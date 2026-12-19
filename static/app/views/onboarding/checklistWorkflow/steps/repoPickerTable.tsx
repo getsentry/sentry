@@ -1,6 +1,5 @@
 import {useCallback, useMemo, useRef, useState} from 'react';
 import styled from '@emotion/styled';
-import {IconArrow} from '@sentry/icons/arrow';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconRefresh} from '@sentry/icons/refresh';
@@ -502,7 +501,7 @@ function RepoRow({
           {isSelected ? (
             <IconCheckmark variant="accent" />
           ) : (
-            <IconArrow direction="right" variant="muted" />
+            <IconChevron direction="right" variant="muted" />
           )}
         </RowToggle>
       </Table.FullWidthCell>

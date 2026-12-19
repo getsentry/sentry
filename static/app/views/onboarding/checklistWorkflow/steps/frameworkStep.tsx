@@ -33,19 +33,14 @@ export function FrameworkStep() {
   // With no repo there is nothing to detect, so the picker is the whole step.
   if (scan.status === 'none') {
     return (
-      <ChecklistStep title={t('Choose a framework')}>
-        <Stack gap="md">
-          <Heading as="h2" size="lg">
-            {t('What’s your app built with?')}
-          </Heading>
-          <FrameworkPicker />
-        </Stack>
+      <ChecklistStep title={t('What’s your app built with?')}>
+        <FrameworkPicker autoFocus />
       </ChecklistStep>
     );
   }
 
   return (
-    <ChecklistStep title={t('Choose a framework')}>
+    <ChecklistStep title={t('What’s your app built with?')}>
       <RepoScanStatus scan={scan} />
       {scan.status === 'looking-up' || scan.status === 'scanning' ? (
         <DetectedFrameworksTable
@@ -75,7 +70,7 @@ export function FrameworkStep() {
           <Heading as="h2" size="lg">
             {t('All frameworks')}
           </Heading>
-          <FrameworkPicker autoFocus={showAll} />
+          <FrameworkPicker autoFocus />
         </Stack>
       )}
     </ChecklistStep>

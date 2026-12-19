@@ -1,25 +1,30 @@
 import type {ComponentType} from 'react';
 import styled from '@emotion/styled';
+import {IconClock} from '@sentry/icons/clock';
 import type {SVGIconProps} from '@sentry/icons/svgIcon';
 import {IconUser} from '@sentry/icons/user';
 
+import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {DisabledTip} from '@sentry/scraps/info';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Switch} from '@sentry/scraps/switch';
 import {Text} from '@sentry/scraps/text';
 
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {isJavaScriptPlatform} from 'sentry/components/onboarding/gettingStartedDoc/utils';
-import {t} from 'sentry/locale';
+import {useScmFeatureMeta} from 'sentry/components/onboarding/scm/useScmFeatureMeta';
+import {t, tct, tn} from 'sentry/locale';
 import {useChecklistSelections} from 'sentry/views/onboarding/checklistWorkflow/checklistContext';
 import {useChecklistData} from 'sentry/views/onboarding/checklistWorkflow/checklistDataContext';
 import {ChecklistStep} from 'sentry/views/onboarding/checklistWorkflow/checklistLayout';
 import {getProductInfo} from 'sentry/views/onboarding/checklistWorkflow/getPlatformProducts';
+import {useBusinessTrialDaysLeft} from 'sentry/views/onboarding/checklistWorkflow/useBusinessTrialDaysLeft';
 
 export function ProductsStep() {
   const {availableProducts} = useChecklistData();
   const {selections, setProducts, submitProducts} = useChecklistSelections();
+  const featureMeta = useScmFeatureMeta();
   // Every feature is on until one is turned off. Errors are always on.
   const checked = availableProducts.filter(
     product =>
@@ -33,7 +38,7 @@ export function ProductsStep() {
 
   if (availableProducts.length === 0) {
     return (
-      <ChecklistStep title={t('Choose features')}>
+      <ChecklistStep title={t('What do you want to monitor?')}>
         <Text variant="muted">{t('Pick a framework first.')}</Text>
       </ChecklistStep>
     );
@@ -41,7 +46,7 @@ export function ProductsStep() {
 
   return (
     <ChecklistStep
-      title={t('Choose features')}
+      title={t('What do you want to monitor?')}
       footerEnd={
         <Button
           variant="primary"
@@ -50,46 +55,91 @@ export function ProductsStep() {
           {t('Continue')}
         </Button>
       }
-    >
-      <Stack role="group" aria-label={t('Features')} gap="md">
-        {availableProducts.map(product => {
-          // Errors are what every install sets up.
-          const isRequired = product === ProductSolution.ERROR_MONITORING;
-          const {description, icon, label} = getProductInfo(product);
-          return (
+      // Up to three columns, as wide as the page allows.
+      wide={
+        <Grid
+          role="group"
+          aria-label={t('Features')}
+          columns="repeat(auto-fill, minmax(min(100%, 280px), 1fr))"
+          gap="xl"
+        >
+          {availableProducts.map(product => {
+            // Errors are what every install sets up.
+            const isRequired = product === ProductSolution.ERROR_MONITORING;
+            const {description, icon, label} = getProductInfo(product);
+            // How much the free plan includes. User Feedback has no limit.
+            const volume =
+              product === 'user-feedback' || featureMeta.isLoading
+                ? null
+                : (featureMeta.meta[product]?.volume ?? null);
+            return (
+              <FeatureRow
+                key={product}
+                icon={icon}
+                label={label}
+                description={description}
+                volume={volume}
+                checked={isRequired || checked.includes(product)}
+                lockedReason={isRequired ? t('Errors are always included') : undefined}
+                onChange={isOn =>
+                  setProducts(
+                    isOn
+                      ? availableProducts.filter(
+                          item => item === product || checked.includes(item)
+                        )
+                      : checked.filter(item => item !== product),
+                    dataCollection(userInfo)
+                  )
+                }
+              />
+            );
+          })}
+          {hasDataCollection ? (
             <FeatureRow
-              key={product}
-              icon={icon}
-              label={label}
-              description={description}
-              checked={isRequired || checked.includes(product)}
-              lockedReason={isRequired ? t('Errors are always included') : undefined}
-              onChange={isOn =>
-                setProducts(
-                  isOn
-                    ? availableProducts.filter(
-                        item => item === product || checked.includes(item)
-                      )
-                    : checked.filter(item => item !== product),
-                  dataCollection(userInfo)
-                )
-              }
+              icon={IconUser}
+              label={t('Send user info')}
+              description={t(
+                'IP address, user ID and similar, so you can see who each issue affects'
+              )}
+              checked={userInfo}
+              onChange={isOn => setProducts(checked, dataCollection(isOn))}
             />
-          );
-        })}
-        {hasDataCollection ? (
-          <FeatureRow
-            icon={IconUser}
-            label={t('Send user info')}
-            description={t(
-              'IP address, user ID and similar, so you can see who each issue affects'
-            )}
-            checked={userInfo}
-            onChange={isOn => setProducts(checked, dataCollection(isOn))}
-          />
-        ) : null}
-      </Stack>
+          ) : null}
+        </Grid>
+      }
+    >
+      <TrialNote />
     </ChecklistStep>
+  );
+}
+
+/**
+ * How long the business trial's unlimited usage lasts, so turning everything
+ * on is free for now. Nothing shows without a trial.
+ */
+function TrialNote() {
+  const daysLeft = useBusinessTrialDaysLeft();
+  if (daysLeft === null) {
+    return null;
+  }
+
+  return (
+    <Flex align="start" gap="md" padding="lg" radius="md" background="secondary">
+      {/* One text line high, so the icon stays beside the first line. */}
+      <Flex align="center" flexShrink={0} height="1lh">
+        <IconClock size="sm" variant="accent" aria-hidden />
+      </Flex>
+      <Text textWrap="pretty">
+        {daysLeft === 0
+          ? t(
+              'Today is the last day of unlimited usage on your trial. After that, free plan limits apply.'
+            )
+          : tct(
+              'You have [days] of unlimited usage left on your trial. After that, free plan limits apply.',
+              {days: <Text bold>{tn('%s day', '%s days', daysLeft)}</Text>}
+            )}
+      </Text>
+    </Flex>
   );
 }
 
@@ -103,6 +153,10 @@ interface FeatureRowProps {
    * Why the feature is on and cannot be turned off.
    */
   lockedReason?: string;
+  /**
+   * How much the free plan includes, for features with a limit.
+   */
+  volume?: string | null;
 }
 
 /**
@@ -116,6 +170,7 @@ function FeatureRow({
   label,
   lockedReason,
   onChange,
+  volume,
 }: FeatureRowProps) {
   const isLocked = lockedReason !== undefined;
   return (
@@ -126,38 +181,52 @@ function FeatureRow({
       gap="lg"
       padding="lg"
       borderColor="primary"
+      background="primary"
       radius="md"
       cursor="pointer"
     >
       <Flex align="start" gap="md" minWidth="0">
-        {/* One text line high, so the icon stays beside the label. */}
-        <Flex align="center" flexShrink={0} height="1lh">
-          <Icon size="sm" variant="secondary" aria-hidden />
-        </Flex>
-        <Stack gap="xs" minWidth="0">
+        {/* One line of the label high, so the icon stays beside it. */}
+        <Text as="div" size="md">
+          <Flex align="center" flexShrink={0} height="1lh">
+            {/* As tall as the md text beside it. */}
+            <Icon size="sm" variant="secondary" aria-hidden />
+          </Flex>
+        </Text>
+        {/* A little lower, so the bold label looks centred on the icon. */}
+        <Stack gap="xs" minWidth="0" paddingTop="2xs">
           <Flex align="center" gap="xs">
-            <Text bold>{label}</Text>
+            <Text size="md" bold>
+              {label}
+            </Text>
             {isLocked ? <DisabledTip title={lockedReason} size="xs" /> : null}
           </Flex>
-          <Text variant="muted" bold={false} textWrap="pretty">
+          <Text size="md" variant="muted" bold={false} textWrap="pretty">
             {description}
           </Text>
+          {volume ? (
+            <Flex paddingTop="xs">
+              <Tag variant="muted">{volume}</Tag>
+            </Flex>
+          ) : null}
         </Stack>
       </Flex>
       {/* A locked switch stays focusable, so screen readers still find it and
           hear that it cannot be changed. It looks disabled, and clicks do
           nothing. */}
-      <SwitchSlot align="center" flexShrink={0} height="1lh" data-locked={isLocked}>
-        <Switch
-          checked={checked}
-          aria-disabled={isLocked || undefined}
-          onChange={event => {
-            if (!isLocked) {
-              onChange(event.target.checked);
-            }
-          }}
-        />
-      </SwitchSlot>
+      <Text as="div" size="md">
+        <SwitchSlot align="center" flexShrink={0} height="1lh" data-locked={isLocked}>
+          <Switch
+            checked={checked}
+            aria-disabled={isLocked || undefined}
+            onChange={event => {
+              if (!isLocked) {
+                onChange(event.target.checked);
+              }
+            }}
+          />
+        </SwitchSlot>
+      </Text>
     </Flex>
   );
 }

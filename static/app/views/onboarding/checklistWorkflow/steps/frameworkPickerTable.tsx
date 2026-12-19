@@ -1,6 +1,6 @@
 import {Fragment, useMemo, useState} from 'react';
-import {IconArrow} from '@sentry/icons/arrow';
 import {IconCheckmark} from '@sentry/icons/checkmark';
+import {IconChevron} from '@sentry/icons/chevron';
 import {PlatformIcon} from 'platformicons';
 
 import {Input} from '@sentry/scraps/input';
@@ -34,7 +34,7 @@ interface FrameworkPickerTableProps {
   onPick: (platform: PlatformKey) => void;
   selectedPlatform: PlatformKey | null;
   /**
-   * Focuses the filter, for when the user just asked to see the list.
+   * Focuses the search, so the user can type as soon as the list shows.
    */
   autoFocus?: boolean;
 }
@@ -65,8 +65,8 @@ export function FrameworkPickerTable({
       <Input
         type="search"
         autoFocus={autoFocus}
-        aria-label={t('Filter frameworks')}
-        placeholder={t('Filter frameworks')}
+        aria-label={t('Search languages and frameworks')}
+        placeholder={t('Search languages and frameworks')}
         value={query}
         onChange={event => setQuery(event.target.value)}
       />
@@ -149,7 +149,7 @@ function FrameworkRow({
           {isSelected ? (
             <IconCheckmark variant="accent" />
           ) : (
-            <IconArrow direction="right" variant="muted" />
+            <IconChevron direction="right" variant="muted" />
           )}
         </RowToggle>
       </Table.FullWidthCell>

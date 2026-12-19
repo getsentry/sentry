@@ -58,8 +58,16 @@ function currentStep(title: string) {
   return screen.getByRole('region', {name: title});
 }
 
+/**
+ * The setup overview. Narrow screens show the organization above the step
+ * instead, and jsdom renders both, so queries for it look in here.
+ */
+function overview() {
+  return screen.getByRole('complementary', {name: 'Your setup'});
+}
+
 function currentStage() {
-  const setup = screen.getByRole('complementary', {name: 'Your setup'});
+  const setup = overview();
   return within(setup)
     .getAllByRole('listitem')
     .find(item => item.getAttribute('aria-current') === 'step');
@@ -70,7 +78,7 @@ function currentStage() {
  * document order, so the first match is the stage.
  */
 function stage(title: string) {
-  const setup = screen.getByRole('complementary', {name: 'Your setup'});
+  const setup = overview();
   return within(setup)
     .getAllByRole('listitem')
     .find(item => within(item).queryByText(title) !== null);
@@ -168,7 +176,8 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(screen.queryByText(/Step \d of \d/)).not.toBeInTheDocument();
     expect(currentStage()).toHaveTextContent('Connect code');
     const account = await screen.findByRole('table', {name: 'GitHub'});
-    expect(currentStage()).toHaveTextContent('Connect codeProviderRepository');
+    // The connected account stands in for the provider task.
+    expect(currentStage()).toHaveTextContent('Connect codeGitHubSelect a repository');
     expect(within(account).getByText('example-org')).toBeInTheDocument();
     expect(
       within(screen.getByRole('main')).getByText(OrganizationFixture().name)
@@ -189,17 +198,17 @@ describe('OnboardingChecklistWorkflow', () => {
     await userEvent.click(within(account).getByRole('button', {name: 'example-org/web'}));
 
     // Set up Sentry: frameworks offered from the scan of the picked repo.
-    expect(currentStage()).toHaveTextContent('Set upSDKFeaturesInstall');
+    expect(currentStage()).toHaveTextContent('Set upSelect an SDKSelect featuresInstall');
     // The finished stage keeps its picks, to show progress.
     expect(stage('Connect code')).not.toHaveAttribute('aria-current');
-    expect(stage('Connect code')).toHaveTextContent(/Repositoryexample-org\/web/);
+    expect(stage('Connect code')).toHaveTextContent('Connect codeGitHubexample-org/web');
     // The repository access lists matter only while connecting code.
     expect(
       within(screen.getByRole('complementary', {name: 'Your setup'})).queryByText(
         'How we use access'
       )
     ).not.toBeInTheDocument();
-    const frameworkStep = currentStep('Choose a framework');
+    const frameworkStep = currentStep('What’s your app built with?');
     const detected = await within(frameworkStep).findByRole('table', {
       name: 'Frameworks detected in example-org/web',
     });
@@ -215,7 +224,9 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(scanRequest).toHaveBeenCalledTimes(1);
     // The full list waits behind a link while detection offers frameworks.
     expect(
-      within(frameworkStep).queryByRole('searchbox', {name: 'Filter frameworks'})
+      within(frameworkStep).queryByRole('searchbox', {
+        name: 'Search languages and frameworks',
+      })
     ).not.toBeInTheDocument();
     await userEvent.click(
       within(frameworkStep).getByRole('button', {
@@ -223,24 +234,32 @@ describe('OnboardingChecklistWorkflow', () => {
       })
     );
     expect(
-      within(frameworkStep).getByRole('searchbox', {name: 'Filter frameworks'})
+      within(frameworkStep).getByRole('searchbox', {
+        name: 'Search languages and frameworks',
+      })
     ).toHaveFocus();
     await userEvent.click(within(detected).getByRole('button', {name: 'React'}));
-    // The picked framework shows beside its label in the set up stage. Every
-    // feature starts on, so they are listed before anything changes.
-    expect(currentStage()).toHaveTextContent(
-      'Set upSDKReactFeaturesErrors, Tracing, Session Replay, Logs, Metrics, User FeedbackInstall'
+    // The picked framework takes the place of its task in the set up stage.
+    expect(currentStage()).toHaveTextContent('Set upReactSelect featuresInstall');
+
+    // Narrow screens get a short stepper instead, with the repo and SDK only.
+    const progress = screen.getByRole('list', {name: 'Setup progress'});
+    expect(progress).toHaveTextContent('Connect codeexample-org/webSet upReactVerify');
+    expect(within(progress).getByRole('listitem', {current: 'step'})).toHaveTextContent(
+      'Set up'
     );
 
     // Features the framework supports, as switches. Errors cannot be turned off.
-    const productsStep = currentStep('Choose features');
+    const productsStep = currentStep('What do you want to monitor?');
     const errors = within(productsStep).getByRole('checkbox', {name: /^Errors/});
     expect(errors).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(errors);
     expect(errors).toBeChecked();
+    // Each card says what the feature does and how much the free plan
+    // includes.
     expect(
       within(productsStep).getByRole('checkbox', {
-        name: /Watch real user sessions to see what went wrong/,
+        name: 'Session Replay Watch real user sessions to see what went wrong 50 replays / mo',
       })
     ).toBeChecked();
     await userEvent.click(
@@ -258,8 +277,9 @@ describe('OnboardingChecklistWorkflow', () => {
     expect(userInfo).toBeChecked();
     await userEvent.click(userInfo);
     await userEvent.click(within(productsStep).getByRole('button', {name: 'Continue'}));
-    // The chosen features show beside "Features", without the one turned off.
-    expect(currentStage()).toHaveTextContent(/FeaturesErrors, Tracing.*User Feedback/);
+    // The chosen features take the place of their task, without the one turned
+    // off.
+    expect(currentStage()).toHaveTextContent(/ReactErrors∙Tracing.*User FeedbackInstall/);
     expect(currentStage()).not.toHaveTextContent('Session Replay');
 
     // Set up, with the handoff code as an agent prompt or a terminal command, or
@@ -358,11 +378,11 @@ describe('OnboardingChecklistWorkflow', () => {
     ).not.toBeInTheDocument();
     expect(currentStage()).toHaveTextContent('VerifySend first event');
     // Every earlier pick is still listed.
-    expect(stage('Connect code')).toHaveTextContent(/Repositoryexample-org\/web/);
+    expect(stage('Connect code')).toHaveTextContent('Connect codeGitHubexample-org/web');
     expect(stage('Set up')).toHaveTextContent(
-      /SDKReactFeaturesErrors, Tracing.*User FeedbackInstallDone/
+      /ReactErrors∙Tracing.*User FeedbackInstall/
     );
-    expect(screen.getByRole('link', {name: 'Exit setup'})).toHaveAttribute(
+    expect(screen.getByRole('button', {name: 'Exit setup'})).toHaveAttribute(
       'href',
       '/organizations/org-slug/issues/'
     );
@@ -377,8 +397,10 @@ describe('OnboardingChecklistWorkflow', () => {
 
     render(<OnboardingChecklistWorkflow />);
 
-    expect(await screen.findByText('Connect a provider')).toBeInTheDocument();
-    expect(currentStage()).toHaveTextContent('Connect codeProviderRepository');
+    expect(await screen.findByRole('button', {name: 'GitHub'})).toBeInTheDocument();
+    expect(currentStage()).toHaveTextContent(
+      'Connect codeConnect a providerSelect a repository'
+    );
     expect(screen.getByRole('region', {name: 'Why connect your code'})).toHaveTextContent(
       /lets us detect your stack/
     );
@@ -387,12 +409,14 @@ describe('OnboardingChecklistWorkflow', () => {
       screen.getByRole('heading', {name: 'Never without your permission'})
     ).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'GitHub'})).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Azure DevOps'})).not.toBeInTheDocument();
+    expect(screen.queryByText('Azure DevOps')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'More providers'}));
-    expect(screen.getByRole('menuitemradio', {name: 'Azure DevOps'})).toBeInTheDocument();
+    expect(
+      await screen.findByRole('menuitemradio', {name: 'Azure DevOps'})
+    ).toBeInTheDocument();
   });
 
-  it('edits the organization avatar from the header', async () => {
+  it('edits the organization avatar from the setup overview', async () => {
     ProjectsStore.loadInitialData([ProjectFixture()]);
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/integrations/',
@@ -403,7 +427,9 @@ describe('OnboardingChecklistWorkflow', () => {
     renderGlobalModal();
 
     await userEvent.click(
-      await screen.findByRole('button', {name: 'Organization Name Change logo'})
+      await within(overview()).findByRole('button', {
+        name: 'Organization Name Change logo',
+      })
     );
     const modal = await screen.findByRole('dialog');
     expect(
@@ -428,7 +454,7 @@ describe('OnboardingChecklistWorkflow', () => {
     render(<OnboardingChecklistWorkflow />);
     renderGlobalModal();
 
-    const trigger = await screen.findByRole('button', {
+    const trigger = await within(overview()).findByRole('button', {
       name: 'Organization Name Change logo',
     });
     act(() => trigger.focus());
@@ -447,8 +473,8 @@ describe('OnboardingChecklistWorkflow', () => {
       organization: OrganizationFixture({access: ['org:read']}),
     });
 
-    expect(await screen.findByText('Connect a provider')).toBeInTheDocument();
-    expect(screen.getByText('Organization Name')).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'GitHub'})).toBeInTheDocument();
+    expect(within(overview()).getByText('Organization Name')).toBeInTheDocument();
     expect(screen.queryByText('Change logo')).not.toBeInTheDocument();
   });
 
@@ -515,7 +541,7 @@ describe('OnboardingChecklistWorkflow', () => {
     ).not.toBeInTheDocument();
     await userEvent.click(within(account).getByRole('button', {name: 'example-org/api'}));
 
-    const frameworkStep = currentStep('Choose a framework');
+    const frameworkStep = currentStep('What’s your app built with?');
     expect(
       await within(frameworkStep).findByText(
         'api is not linked to Sentry yet. Linking it is a write, so it is not scanned here.'
@@ -562,7 +588,7 @@ describe('OnboardingChecklistWorkflow', () => {
     await userEvent.click(
       await within(account).findByRole('button', {name: 'example-org/web'})
     );
-    const frameworkStep = currentStep('Choose a framework');
+    const frameworkStep = currentStep('What’s your app built with?');
     const detected = await within(frameworkStep).findByRole('table', {
       name: 'Frameworks detected in example-org/web',
     });
@@ -593,17 +619,19 @@ describe('OnboardingChecklistWorkflow', () => {
     const explainer = screen.getByRole('region', {name: 'About frameworks'});
     expect(
       within(explainer).getByRole('heading', {
-        name: /^Sentry hooks into \d+ languages and frameworks$/,
+        name: /^Sentry works with \d+ languages and frameworks$/,
       })
     ).toBeInTheDocument();
     expect(
-      within(explainer).getByText('What do you want to set up first?')
+      within(explainer).getByText(/Start with whichever part of your app matters most/)
     ).toBeInTheDocument();
 
     await userEvent.click(
-      within(currentStep('Choose a framework')).getByRole('button', {name: 'Django'})
+      within(currentStep('What’s your app built with?')).getByRole('button', {
+        name: 'Django',
+      })
     );
-    expect(currentStep('Choose features')).toBeInTheDocument();
+    expect(currentStep('What do you want to monitor?')).toBeInTheDocument();
     expect(
       screen.queryByRole('region', {name: 'About frameworks'})
     ).not.toBeInTheDocument();
@@ -617,20 +645,31 @@ describe('OnboardingChecklistWorkflow', () => {
     await userEvent.click(
       await screen.findByRole('button', {name: 'Continue without code'})
     );
-    const frameworkStep = currentStep('Choose a framework');
+    const frameworkStep = currentStep('What’s your app built with?');
     expect(
       within(frameworkStep).getByRole('heading', {name: 'What’s your app built with?'})
     ).toBeInTheDocument();
-    expect(currentStage()).toHaveTextContent('Set upSDKFeaturesInstall');
-    expect(stage('Connect code')).toHaveTextContent('RepositorySkipped');
+    expect(currentStage()).toHaveTextContent('Set upSelect an SDKSelect featuresInstall');
+    // The account stays connected; only the repository was skipped.
+    expect(stage('Connect code')).toHaveTextContent(
+      'Connect codeGitHubSelect a repositorySkipped'
+    );
 
+    // With nothing detected, the search is ready to type in.
+    expect(
+      within(frameworkStep).getByRole('searchbox', {
+        name: 'Search languages and frameworks',
+      })
+    ).toHaveFocus();
     const allFrameworks = within(frameworkStep).getByRole('table', {name: 'Frameworks'});
     expect(within(allFrameworks).getByText('Popular')).toBeInTheDocument();
     expect(
       within(allFrameworks).getByRole('button', {name: 'Django'})
     ).toBeInTheDocument();
     await userEvent.type(
-      within(frameworkStep).getByRole('searchbox', {name: 'Filter frameworks'}),
+      within(frameworkStep).getByRole('searchbox', {
+        name: 'Search languages and frameworks',
+      }),
       'Django'
     );
     expect(
@@ -639,7 +678,7 @@ describe('OnboardingChecklistWorkflow', () => {
     await userEvent.click(within(allFrameworks).getByRole('button', {name: 'Django'}));
     // The Python SDK has no `dataCollection` option.
     expect(
-      within(currentStep('Choose features')).queryByRole('checkbox', {
+      within(currentStep('What do you want to monitor?')).queryByRole('checkbox', {
         name: /^Send user info/,
       })
     ).not.toBeInTheDocument();

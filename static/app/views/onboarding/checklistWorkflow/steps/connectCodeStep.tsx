@@ -1,8 +1,6 @@
-import {useMemo, useState, type ReactNode} from 'react';
-import styled from '@emotion/styled';
+import {useMemo, useState} from 'react';
 import {IconAdd} from '@sentry/icons/add';
-import {IconArrow} from '@sentry/icons/arrow';
-import {SvgIcon} from '@sentry/icons/svgIcon';
+import {IconChevron} from '@sentry/icons/chevron';
 
 import {Button} from '@sentry/scraps/button';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
@@ -51,7 +49,10 @@ export function ConnectCodeStep() {
       title={t('Connect code')}
       footerEnd={
         <Button variant="transparent" onClick={() => selectRepo(null)}>
-          {t('Continue without code')}
+          <Flex as="span" align="center" gap="xs">
+            {t('Continue without code')}
+            <IconChevron direction="right" size="xs" aria-hidden />
+          </Flex>
         </Button>
       }
     >
@@ -71,10 +72,7 @@ export function ConnectCodeStep() {
               </Flex>
             </Stack>
           ) : (
-            <Stack gap="md">
-              <Text bold>{t('Connect a provider')}</Text>
-              <ProviderButtons />
-            </Stack>
+            <ProviderButtons />
           )}
         </Stack>
       )}
@@ -136,42 +134,6 @@ function ConnectedRepos() {
 }
 
 /**
- * A full-width button: icon, label, then an arrow to show it moves on.
- */
-function ArrowButton({
-  busy,
-  icon,
-  label,
-  onClick,
-}: {
-  label: string;
-  onClick: () => void;
-  busy?: boolean;
-  icon?: ReactNode;
-}) {
-  return (
-    <LargeButton size="md" icon={icon} busy={busy} onClick={onClick}>
-      <Flex flexGrow={1} justify="between" align="center" gap="md" padding="md 0">
-        <Text bold={false} size="lg" align="left" ellipsis>
-          {label}
-        </Text>
-        <IconArrow direction="right" />
-      </Flex>
-    </LargeButton>
-  );
-}
-
-// Button sizes stop at `md`, a fixed 36px, which is too small for the main
-// actions on the page. Freeing the height lets padding inside set it.
-const LargeButton = styled(Button)`
-  height: auto;
-`;
-
-const LargeOverlayTriggerButton = styled(OverlayTrigger.Button)`
-  height: auto;
-`;
-
-/**
  * Starts the install for a provider. Installing is the first write in this
  * flow: once it finishes, the new account joins the connected list above.
  */
@@ -219,6 +181,9 @@ function ConnectProviderMenu() {
   );
 }
 
+/**
+ * The main providers as buttons, and the rest in a More providers menu.
+ */
 function ProviderButtons() {
   const {scm} = useChecklistData();
   const {install, state} = useInstallProvider();
@@ -226,17 +191,20 @@ function ProviderButtons() {
     scm.providers.scmProviders
   );
 
+  const providerButton = (provider: IntegrationProvider) => (
+    <Button
+      key={provider.key}
+      icon={getIntegrationIcon(provider.key)}
+      busy={state.status === 'installing' && state.providerKey === provider.key}
+      onClick={() => install(provider)}
+    >
+      {provider.name}
+    </Button>
+  );
+
   return (
     <Stack gap="md">
-      {primaryProviders.map(provider => (
-        <ArrowButton
-          key={provider.key}
-          label={provider.name}
-          icon={getIntegrationIcon(provider.key)}
-          busy={state.status === 'installing' && state.providerKey === provider.key}
-          onClick={() => install(provider)}
-        />
-      ))}
+      {primaryProviders.map(providerButton)}
       {moreProviders.length > 0 ? (
         <DropdownMenu
           items={moreProviders.map(provider => ({
@@ -246,19 +214,18 @@ function ProviderButtons() {
             onAction: () => install(provider),
           }))}
           trigger={triggerProps => (
-            // An empty icon holds the space of the provider icons above, so
-            // the labels line up.
-            <LargeOverlayTriggerButton
+            // The trigger's own chevron sits on the far edge. This one stays
+            // beside the label, centered like the providers above.
+            <OverlayTrigger.Button
               {...triggerProps}
-              size="md"
-              icon={<SvgIcon size="md" role="presentation" />}
+              variant="transparent"
+              showChevron={false}
             >
-              <Flex padding="md 0">
-                <Text bold={false} size="lg">
-                  {t('More providers')}
-                </Text>
+              <Flex as="span" align="center" gap="xs">
+                {t('More providers')}
+                <IconChevron direction="down" size="xs" aria-hidden />
               </Flex>
-            </LargeOverlayTriggerButton>
+            </OverlayTrigger.Button>
           )}
         />
       ) : null}

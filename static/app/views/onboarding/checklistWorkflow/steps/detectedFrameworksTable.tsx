@@ -1,6 +1,6 @@
-import {IconArrow} from '@sentry/icons/arrow';
 import {IconBroadcast} from '@sentry/icons/broadcast';
 import {IconCheckmark} from '@sentry/icons/checkmark';
+import {IconChevron} from '@sentry/icons/chevron';
 import {PlatformIcon} from 'platformicons';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -179,7 +179,7 @@ function FrameworkRow({
           {isSelected ? (
             <IconCheckmark variant="accent" />
           ) : (
-            <IconArrow direction="right" variant="muted" />
+            <IconChevron direction="right" variant="muted" />
           )}
         </RowToggle>
       </Table.FullWidthCell>
