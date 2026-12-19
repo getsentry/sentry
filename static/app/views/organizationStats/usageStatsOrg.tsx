@@ -227,6 +227,7 @@ export function getChartProps({
     usageDateShowUtc: chartData.chartDateUtc,
     usageDateInterval: chartData.chartDateInterval,
     usageStats: chartData.chartStats,
+    enableZoom: true,
     chartTooltip: {
       subLabels: chartData.chartSubLabels,
       skipZeroValuedSubLabels: true,
