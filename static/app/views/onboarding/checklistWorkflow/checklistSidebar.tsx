@@ -1,201 +1,327 @@
 import type {ReactNode} from 'react';
 import styled from '@emotion/styled';
 import {IconCheckmark} from '@sentry/icons/checkmark';
+import {IconCircle} from '@sentry/icons/circle';
+import {IconCircleCheckmark} from '@sentry/icons/circleCheckmark';
 import {IconClose} from '@sentry/icons/close';
+import {IconSubtract} from '@sentry/icons/subtract';
+import {AnimatePresence} from 'motion/react';
 import {PlatformIcon} from 'platformicons';
 
-import brokenCodeImage from 'sentry-images/spot/broken-code-dark-textured.png';
-
+import {Tag} from '@sentry/scraps/badge';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
-import {Link} from '@sentry/scraps/link';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {platforms} from 'sentry/data/platforms';
 import {t} from 'sentry/locale';
-import {useOrganization} from 'sentry/utils/useOrganization';
+import {getIntegrationIcon} from 'sentry/utils/integrationUtil';
 
 import {
   CHECKLIST_STAGES,
   useChecklistSelections,
   useChecklistStep,
   type ChecklistStageId,
-  type ChecklistStepId,
 } from './checklistContext';
 import {useChecklistData} from './checklistDataContext';
+import {MotionContainer, slideIn} from './checklistMotion';
 import {FRAMEWORKS} from './frameworks';
 import {getProductLabel} from './getPlatformProducts';
+import {OrganizationMark} from './organizationMark';
 
 /**
- * The overview beside every step: where the user is in the setup, how Sentry
- * uses code access while they connect it, and the way out of setup.
+ * The overview beside every step: whose setup it is, where the user is in it,
+ * and how Sentry uses code access while they connect it. Wide screens only:
+ * narrow ones get ChecklistProgress above the step instead.
  */
 export function ChecklistSidebar() {
-  const organization = useOrganization();
   const {stage, step} = useChecklistStep();
 
   return (
     <SidebarPane
       as="aside"
       aria-label={t('Your setup')}
+      display={{xs: 'none', '3xl': 'flex'}}
+      // Holds a card on its way out in place.
       position="relative"
-      background="secondary"
-      radius="xl"
-      padding={{xs: 'xl', md: '3xl'}}
-      // On wide screens the pane stays put while the step beside it scrolls.
-      overflowY={{xs: 'visible', md: 'hidden'}}
+      background="primary"
+      borderRightColor="secondary"
+      // Narrow at the sides, so the current task's band reaches near the
+      // edges. Everything else is inset to line up with the tasks' text.
+      padding={`3xl ${PANE_PADDING_X}`}
+      gap="3xl"
+      // The pane stays put while the step beside it scrolls.
+      overflowY="auto"
     >
-      {/* Decoration only. Before the content, so the content paints over it
-          where they meet on short screens. */}
-      <Container display={{xs: 'none', md: 'block'}}>
-        <Illustration src={brokenCodeImage} alt="" />
-      </Container>
-      <Flex justify="center" position="relative">
-        <Stack width="100%" maxWidth="640px" gap="2xl" padding="3xl 0">
-          <SetupStages />
-          {/* Only where the user decides on giving Sentry code access. */}
-          {stage === 'connect-code' ? <CodeAccessCard /> : null}
-          {stage === 'set-up' ? <StepExplainer step={step} /> : null}
-        </Stack>
+      {/* As tall as the Exit setup button across from it, so the two line
+          up. */}
+      <Flex align="center" minHeight="36px" padding={`0 ${CONTENT_INSET}`}>
+        <OrganizationMark />
       </Flex>
-      {/* On wide screens it sits in the corner without pushing the stages
-          down. After the stages, so it paints over their box and stays
-          clickable. */}
-      <Container
-        position={{xs: 'static', md: 'absolute'}}
-        top="0"
-        right="0"
-        padding={{xs: '0', md: '3xl'}}
-        order={{xs: -1, md: 0}}
-      >
-        <Flex justify="end">
-          <Link to={`/organizations/${organization.slug}/issues/`}>
-            <Text size="lg" bold variant="primary">
-              {t('Exit setup')}
-            </Text>
-          </Link>
-        </Flex>
-      </Container>
+      <SetupStages />
+      {/* Context for the step, at the foot of the pane. */}
+      {/* A card on its way out leaves the layout at once, so while it slides
+          away it adds nothing to the pane's height. */}
+      <AnimatePresence initial={false} mode="popLayout">
+        {stage === 'connect-code' || step === 'framework' ? (
+          <MotionContainer
+            key={stage}
+            {...slideIn}
+            padding={`0 ${CONTENT_INSET}`}
+            marginTop="auto"
+          >
+            {stage === 'connect-code' ? <CodeAccessCard /> : <FrameworkExplainer />}
+          </MotionContainer>
+        ) : null}
+      </AnimatePresence>
     </SidebarPane>
   );
+}
+
+const PANE_PADDING_X = 'md';
+// Past the pane's padding, where the stage titles and task rows start.
+const CONTENT_INSET = '2xl';
+
+/**
+ * The stages as a short bar, for narrow screens, which have no sidebar. Each
+ * stage shows its main pick: the repository, then the SDK.
+ */
+export function ChecklistProgress() {
+  const {stage: currentStage} = useChecklistStep();
+  const currentIndex = CHECKLIST_STAGES.indexOf(currentStage);
+
+  return (
+    <Grid
+      as="ol"
+      aria-label={t('Setup progress')}
+      columns="repeat(3, minmax(0, 1fr))"
+      gap="sm"
+      margin="0"
+      padding="0"
+    >
+      {CHECKLIST_STAGES.map((stage, index) => (
+        <ProgressItem
+          as="li"
+          key={stage}
+          gap="xs"
+          minWidth="0"
+          aria-current={index === currentIndex ? 'step' : undefined}
+        >
+          <ProgressSegment
+            height="4px"
+            radius="full"
+            marginBottom="xs"
+            data-filled={index <= currentIndex}
+          />
+          <Text
+            size="sm"
+            bold={index === currentIndex}
+            variant={index === currentIndex ? 'accent' : 'muted'}
+            ellipsis
+          >
+            {getStageTitle(stage)}
+          </Text>
+          <ProgressPick stage={stage} isComplete={index < currentIndex} />
+        </ProgressItem>
+      ))}
+    </Grid>
+  );
+}
+
+function ProgressPick({
+  isComplete,
+  stage,
+}: {
+  isComplete: boolean;
+  stage: ChecklistStageId;
+}) {
+  const {selections} = useChecklistSelections();
+
+  if (stage === 'connect-code') {
+    if (selections.repo) {
+      return (
+        <Text size="sm" ellipsis>
+          {selections.repo.identifier}
+        </Text>
+      );
+    }
+    return isComplete ? (
+      <Text size="sm" variant="muted" ellipsis>
+        {t('Skipped')}
+      </Text>
+    ) : null;
+  }
+  if (stage === 'set-up') {
+    const framework = platforms.find(p => p.id === selections.platform);
+    return framework ? (
+      <Flex align="center" gap="xs" minWidth="0">
+        <Flex flexShrink={0}>
+          <PlatformIcon platform={framework.id} size={14} alt="" />
+        </Flex>
+        <Text size="sm" ellipsis>
+          {framework.name}
+        </Text>
+      </Flex>
+    ) : null;
+  }
+  return null;
 }
 
 function SetupStages() {
   const {stage: currentStage} = useChecklistStep();
   const currentIndex = CHECKLIST_STAGES.indexOf(currentStage);
+  const currentTask = useCurrentTask();
 
   return (
-    <Stack role="list" gap="2xs" padding="3xl 0">
-      {CHECKLIST_STAGES.map((stage, index) =>
-        index <= currentIndex ? (
-          <StageWithTasks
-            key={stage}
-            stage={stage}
-            number={index + 1}
-            isComplete={index < currentIndex}
-          />
-        ) : (
-          <Flex
-            key={stage}
-            role="listitem"
-            gap="lg"
-            align="start"
-            // The first stage starts at the top, level with the step title.
-            paddingTop={index === 0 ? '0' : 'xl'}
-          >
-            <Flex
-              width="28px"
-              height="28px"
-              align="center"
-              justify="center"
-              flexShrink={0}
-            >
-              <Text size="lg" bold variant="muted" density="comfortable">
-                {index + 1}
-              </Text>
-            </Flex>
-            <Container flexGrow={1} minWidth="0" paddingBottom="xl">
-              {/* As tall as the number, so the title centers on it. */}
-              <Flex minHeight="28px" align="center">
-                <Text size="lg" bold variant="muted" density="comfortable">
-                  {getStageTitle(stage)}
-                </Text>
-              </Flex>
-            </Container>
-          </Flex>
-        )
-      )}
+    <Stack as="ol" gap="xl" margin="0" padding="0">
+      {CHECKLIST_STAGES.map((stage, index) => (
+        <Stage
+          key={stage}
+          stage={stage}
+          currentTask={currentTask}
+          state={
+            index < currentIndex
+              ? 'complete'
+              : index === currentIndex
+                ? 'current'
+                : 'next'
+          }
+        />
+      ))}
     </Stack>
   );
 }
 
-interface StageWithTasksProps {
-  /**
-   * A stage the user has moved past. Its picks stay listed, so the user sees
-   * their progress.
-   */
-  isComplete: boolean;
-  number: number;
+type StageState = 'complete' | 'current' | 'next';
+type TaskState = 'complete' | 'current' | 'next' | 'skipped';
+
+/**
+ * One stage: its title, then a row for each task. A finished task shows what
+ * the user picked, so they see their progress. A stage still ahead shows only
+ * its title.
+ */
+function Stage({
+  currentTask,
+  stage,
+  state,
+}: {
+  currentTask: string;
   stage: ChecklistStageId;
+  state: StageState;
+}) {
+  const tasks = useStageTasks(stage);
+  const currentTaskIndex = tasks.findIndex(task => task.key === currentTask);
+
+  return (
+    <StageItem as="li" gap="md" aria-current={state === 'current' ? 'step' : undefined}>
+      <Container padding={`0 ${CONTENT_INSET}`}>
+        <Text size="md" bold variant={state === 'next' ? 'muted' : 'primary'}>
+          {getStageTitle(stage)}
+        </Text>
+      </Container>
+      {state === 'next' ? null : (
+        <TaskList as="ul" margin="0" padding="0">
+          {tasks.map((task, index) => (
+            <Task
+              key={task.key}
+              task={task}
+              state={getTaskState(task, state, index, currentTaskIndex)}
+            />
+          ))}
+        </TaskList>
+      )}
+    </StageItem>
+  );
+}
+
+function getTaskState(
+  task: StageTask,
+  stageState: StageState,
+  index: number,
+  currentTaskIndex: number
+): TaskState {
+  if (stageState === 'current') {
+    if (index === currentTaskIndex) {
+      return 'current';
+    }
+    if (index > currentTaskIndex) {
+      return 'next';
+    }
+  }
+  // Behind the user. A task with no pick was skipped, as when they go on
+  // without connecting code.
+  return task.pick ? 'complete' : 'skipped';
+}
+
+function Task({state, task}: {state: TaskState; task: StageTask}) {
+  return (
+    <TaskRow
+      as="li"
+      align="center"
+      gap="lg"
+      padding={`lg ${CONTENT_INSET}`}
+      radius="md"
+      data-state={state}
+    >
+      <TaskIcon flexShrink={0} data-state={state}>
+        <TaskStateIcon state={state} />
+      </TaskIcon>
+      {state === 'complete' ? (
+        task.pick
+      ) : (
+        <Flex justify="between" gap="md" flexGrow={1} minWidth="0">
+          <Text
+            size="md"
+            variant={
+              state === 'current' ? 'accent' : state === 'skipped' ? 'muted' : 'primary'
+            }
+          >
+            {task.label}
+          </Text>
+          {state === 'skipped' ? (
+            <Text size="md" variant="muted">
+              {t('Skipped')}
+            </Text>
+          ) : null}
+        </Flex>
+      )}
+    </TaskRow>
+  );
+}
+
+function TaskStateIcon({state}: {state: TaskState}) {
+  switch (state) {
+    case 'complete':
+      return <IconCircleCheckmark size="md" aria-label={t('Done')} />;
+    case 'skipped':
+      // The row says it was skipped.
+      return <IconSubtract size="md" aria-hidden />;
+    default:
+      return <IconCircle size="md" aria-hidden />;
+  }
 }
 
 /**
- * The stage the user is in, or one they finished: the tasks listed under the
- * title, joined to the number by a line. A finished stage has a check in
- * place of its number.
+ * The task the user is on. Connecting code is one step, which is about the
+ * provider until one is connected, and about the repository after.
  */
-function StageWithTasks({isComplete, number, stage}: StageWithTasksProps) {
-  const tasks = useStageTasks(stage, isComplete);
+function useCurrentTask(): string {
+  const {step} = useChecklistStep();
+  const {scm} = useChecklistData();
 
-  return (
-    <Flex role="listitem" aria-current={isComplete ? undefined : 'step'} gap="lg">
-      <Stack align="center" gap="lg" flexShrink={0}>
-        <StageNumber align="center" justify="center" radius="full">
-          {isComplete ? (
-            <IconCheckmark size="sm" aria-label={t('Done')} />
-          ) : (
-            <Text size="lg" bold variant="inherit" density="compressed">
-              {number}
-            </Text>
-          )}
-        </StageNumber>
-        <StageLine flexGrow={1} />
-      </Stack>
-      <Stack flexGrow={1} minWidth="0" gap="xl" paddingBottom="xl">
-        {/* As tall as the number, so the title centers on it. */}
-        <Flex minHeight="28px" align="center">
-          <Text
-            size="lg"
-            bold
-            variant={isComplete ? 'primary' : 'accent'}
-            density="comfortable"
-          >
-            {getStageTitle(stage)}
-          </Text>
-        </Flex>
-        <Stack as="ul" gap="xl" margin="0" padding="0">
-          {tasks.map(task => (
-            <TaskRow
-              as="li"
-              key={task.key}
-              justify="between"
-              align="center"
-              gap="md"
-              paddingTop="lg"
-            >
-              <DisabledText size="lg" density="compressed">
-                {task.label}
-              </DisabledText>
-              {task.value ? (
-                <Flex justify="end" minWidth="0">
-                  {task.value}
-                </Flex>
-              ) : null}
-            </TaskRow>
-          ))}
-        </Stack>
-      </Stack>
-    </Flex>
-  );
+  switch (step) {
+    case 'connect-code':
+      return scm.integrationRepos.length > 0 ? 'repository' : 'provider';
+    case 'framework':
+      return 'sdk';
+    case 'products':
+      return 'features';
+    case 'install':
+      return 'install';
+    case 'verify':
+      return 'event';
+    default:
+      return step;
+  }
 }
 
 const ACCESS_USES = [
@@ -217,37 +343,36 @@ const ACCESS_NEVER = [
  */
 function CodeAccessCard() {
   return (
-    <Card
+    <Stack
       as="section"
       aria-label={t('Why connect your code')}
-      background="primary"
-      borderColor="secondary"
-      radius="xl"
+      background="secondary"
+      radius="lg"
       padding="2xl"
-      gap="2xl"
+      gap="xl"
     >
-      <Text size="xl" variant="muted" density="comfortable">
+      <Text size="md" variant="muted" density="comfortable" textWrap="balance">
         {t(
           'Connecting your code lets us detect your stack, point to the commit that caused an issue, and open fixes as pull requests.'
         )}
       </Text>
-      <Grid columns="1fr 1fr">
+      <Stack gap="xl">
         <AccessList
           title={t('How we use access')}
           items={ACCESS_USES}
-          icon={<IconCheckmark aria-hidden size="md" variant="accent" />}
+          icon={<IconCheckmark aria-hidden size="sm" variant="accent" />}
         />
         <AccessList
           title={t('Never without your permission')}
           items={ACCESS_NEVER}
           icon={
             <MutedGraphic>
-              <IconClose aria-hidden size="md" />
+              <IconClose aria-hidden size="sm" />
             </MutedGraphic>
           }
         />
-      </Grid>
-    </Card>
+      </Stack>
+    </Stack>
   );
 }
 
@@ -261,8 +386,8 @@ function AccessList({
   title: string;
 }) {
   return (
-    <Stack gap="lg" minWidth="0">
-      <Heading as="h2" size="lg" variant="primary" density="comfortable">
+    <Stack gap="md" minWidth="0">
+      <Heading as="h2" size="md" variant="primary">
         {title}
       </Heading>
       <Stack as="ul" gap="md" margin="0" padding="0">
@@ -273,7 +398,7 @@ function AccessList({
             <Flex align="center" flexShrink={0} height="1lh">
               {icon}
             </Flex>
-            <Text size="lg" variant="muted" density="comfortable">
+            <Text variant="muted" density="comfortable">
               {item}
             </Text>
           </Flex>
@@ -283,34 +408,31 @@ function AccessList({
   );
 }
 
-// Explains the step on the left. Steps without an explainer show nothing.
-function StepExplainer({step}: {step: ChecklistStepId}) {
-  switch (step) {
-    case 'framework':
-      return <FrameworkExplainer />;
-    default:
-      return null;
-  }
-}
-
 function FrameworkExplainer() {
   return (
-    <Stack as="section" aria-label={t('About frameworks')} gap="md">
-      <Heading as="h2" size="md">
-        {t('Sentry hooks into %s languages and frameworks', FRAMEWORKS.length)}
+    <Stack
+      as="section"
+      aria-label={t('About frameworks')}
+      background="secondary"
+      radius="lg"
+      padding="2xl"
+      gap="lg"
+    >
+      <Heading as="h2" size="md" variant="primary">
+        {t('Sentry works with %s languages and frameworks', FRAMEWORKS.length)}
       </Heading>
-      <Stack gap="sm">
-        <Text variant="muted">{t('What do you want to set up first?')}</Text>
-        <Text variant="muted">{t('You can start with the:')}</Text>
-      </Stack>
-      {/* The last item fades out, to show the list goes on. */}
-      <FadeOut as="ul" gap="xs" margin="0" padding="0">
+      <Text size="md" variant="muted" density="comfortable">
+        {t(
+          'Start with whichever part of your app matters most. You can add the rest later.'
+        )}
+      </Text>
+      <Flex as="ul" wrap="wrap" gap="sm" margin="0" padding="0">
         {APP_KINDS.map(kind => (
-          <Container as="li" key={kind}>
-            <Text>{kind}</Text>
-          </Container>
+          <TagItem as="li" key={kind}>
+            <Tag variant="muted">{kind}</Tag>
+          </TagItem>
         ))}
-      </FadeOut>
+      </Flex>
     </Stack>
   );
 }
@@ -329,9 +451,8 @@ const APP_KINDS = [
   t('Embedded device'),
 ];
 
-const FadeOut = styled(Stack)`
+const TagItem = styled(Container)`
   list-style: none;
-  mask-image: linear-gradient(to bottom, black calc(100% - 2lh), transparent);
 `;
 
 function getStageTitle(stage: ChecklistStageId): string {
@@ -349,69 +470,66 @@ function getStageTitle(stage: ChecklistStageId): string {
 
 interface StageTask {
   key: string;
+  /** What the task asks of the user, shown until it is done. */
   label: string;
-  /**
-   * What the user picked for the task, shown to the right of the label once
-   * there is a pick.
-   */
-  value?: ReactNode;
+  /** What the user picked, shown in place of the label once the task is done. */
+  pick?: ReactNode;
 }
 
-function useStageTasks(stage: ChecklistStageId, isComplete: boolean): StageTask[] {
+function useStageTasks(stage: ChecklistStageId): StageTask[] {
   const {selections} = useChecklistSelections();
-  const {step} = useChecklistStep();
   const {availableProducts, scm} = useChecklistData();
 
   switch (stage) {
     case 'connect-code': {
-      const integration = selections.repo ? scm.selectedIntegration : null;
+      // Before a repo is picked, the first connected account stands in.
+      const integration =
+        scm.selectedIntegration ?? scm.integrationRepos[0]?.integration ?? null;
       return [
         {
           key: 'provider',
-          label: t('Provider'),
-          value: integration ? <TaskValue>{integration.provider.name}</TaskValue> : null,
+          label: t('Connect a provider'),
+          pick: integration ? (
+            <Flex align="center" gap="md" minWidth="0">
+              <Flex flexShrink={0}>{getIntegrationIcon(integration.provider.key)}</Flex>
+              <TaskPick>{integration.provider.name}</TaskPick>
+            </Flex>
+          ) : null,
         },
         {
           key: 'repository',
-          label: t('Repository'),
-          value: selections.repo ? (
-            <TaskValue>{selections.repo.identifier}</TaskValue>
-          ) : isComplete ? (
-            // Past this stage with no repo: the user went on without code.
-            <TaskValue>{t('Skipped')}</TaskValue>
+          label: t('Select a repository'),
+          pick: selections.repo ? (
+            <TaskPick>{selections.repo.identifier}</TaskPick>
           ) : null,
         },
       ];
     }
     case 'set-up': {
       const framework = platforms.find(p => p.id === selections.platform);
-      // On the features step every feature is on until one is turned off, so
-      // the list shows before anything changes.
-      const products =
-        selections.products ?? (step === 'products' ? availableProducts : null);
+      // Every feature is on until one is turned off.
+      const products = selections.products ?? availableProducts;
       return [
         {
           key: 'sdk',
-          label: t('SDK'),
-          value: framework ? (
-            <Flex align="center" gap="sm">
-              <PlatformIcon platform={framework.id} size={16} alt="" />
-              <TaskValue>{framework.name}</TaskValue>
+          label: t('Select an SDK'),
+          pick: framework ? (
+            <Flex align="center" gap="md" minWidth="0">
+              <Flex flexShrink={0}>
+                <PlatformIcon platform={framework.id} size={16} alt="" />
+              </Flex>
+              <TaskPick>{framework.name}</TaskPick>
             </Flex>
           ) : null,
         },
         {
           key: 'features',
-          label: t('Features'),
-          value: products?.length ? (
-            <TaskValue>{products.map(getProductLabel).join(', ')}</TaskValue>
+          label: t('Select features'),
+          pick: products?.length ? (
+            <SelectedFeatures labels={products.map(getProductLabel)} />
           ) : null,
         },
-        {
-          key: 'install',
-          label: t('Install'),
-          value: isComplete ? <TaskValue>{t('Done')}</TaskValue> : null,
-        },
+        {key: 'install', label: t('Install'), pick: <TaskPick>{t('Install')}</TaskPick>},
       ];
     }
     case 'verify':
@@ -421,52 +539,82 @@ function useStageTasks(stage: ChecklistStageId, isComplete: boolean): StageTask[
   }
 }
 
-function TaskValue({children}: {children: ReactNode}) {
+function TaskPick({children}: {children: ReactNode}) {
   return (
-    <Text size="lg" variant="muted" density="compressed" align="right">
+    <Text size="md" density="compressed" textWrap="pretty">
       {children}
     </Text>
   );
 }
 
-// The pane is inset from the window edges, and clips the illustration that
-// hangs off its corner.
+/**
+ * The features, separated with dots. Each dot stays with the feature before
+ * it, so no line starts with one.
+ */
+function SelectedFeatures({labels}: {labels: string[]}) {
+  return (
+    // Tight lines, so the list wraps with the same 6px gap across and down.
+    <Flex wrap="wrap" gap="sm" minWidth="0">
+      {labels.map((label, index) => (
+        <Flex key={label} align="center" gap="sm">
+          <Text size="md" density="compressed">
+            {label}
+          </Text>
+          {index < labels.length - 1 ? (
+            <Text size="md" density="compressed" aria-hidden>
+              ∙
+            </Text>
+          ) : null}
+        </Flex>
+      ))}
+    </Flex>
+  );
+}
+
 const SidebarPane = styled(Stack)`
   overflow-x: hidden;
 `;
 
-const Illustration = styled('img')`
-  position: absolute;
-  right: -228px;
-  bottom: -132px;
-  width: 487px;
-  transform: rotate(-37.98deg);
-  pointer-events: none;
+const StageItem = styled(Stack)`
+  list-style: none;
 `;
 
-const StageNumber = styled(Flex)`
-  width: 28px;
-  height: 28px;
-  background: ${p => p.theme.tokens.background.accent.vibrant};
-  color: ${p => p.theme.tokens.content.onVibrant.light};
-`;
-
-const StageLine = styled(Container)`
-  width: 2px;
-  background: ${p => p.theme.tokens.graphics.neutral.muted};
+const TaskList = styled(Stack)`
+  list-style: none;
 `;
 
 const TaskRow = styled(Flex)`
   list-style: none;
-  border-top: 1px dashed ${p => p.theme.tokens.border.primary};
+
+  &[data-state='current'] {
+    background: ${p =>
+      p.theme.tokens.interactive.transparent.accent.selected.background.rest};
+  }
 `;
 
-const DisabledText = styled(Text)`
-  color: ${p => p.theme.tokens.content.disabled};
+const ProgressItem = styled(Stack)`
+  list-style: none;
 `;
 
-const Card = styled(Stack)`
-  box-shadow: ${p => p.theme.shadow.medium};
+const ProgressSegment = styled(Container)`
+  background: ${p => p.theme.tokens.graphics.neutral.muted};
+  &[data-filled='true'] {
+    background: ${p => p.theme.tokens.background.accent.vibrant};
+  }
+`;
+
+// The icons take their color from here.
+const TaskIcon = styled(Flex)`
+  color: ${p => p.theme.tokens.graphics.neutral.moderate};
+
+  &[data-state='complete'],
+  &[data-state='current'] {
+    color: ${p => p.theme.tokens.content.accent};
+  }
+
+  &[data-state='skipped'] {
+    color: ${p => p.theme.tokens.content.disabled};
+  }
 `;
 
 const MutedGraphic = styled(Flex)`
