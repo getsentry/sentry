@@ -1,3 +1,9 @@
+## 4.4.1
+
+### Bug Fixes 🐛
+
+- (api) Throw a clear error when a page is not a list by @MathurAditya724 with @sentry-junior in [#135637](https://github.com/getsentry/sentry/pull/135637)
+
 ## 4.4.0
 
 ### New Features ✨
