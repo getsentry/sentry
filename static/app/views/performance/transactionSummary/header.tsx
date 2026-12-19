@@ -4,7 +4,6 @@ import type {Location} from 'history';
 import type {TabsComponents} from '@sentry/scraps/tabs';
 
 import {ProjectsBadge} from 'sentry/components/core/badge/projectsBadge';
-import {CreateAlertFromViewButton} from 'sentry/components/createAlertButton';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {ReplayCountBadge} from 'sentry/components/replays/replayCountBadge';
 import {t} from 'sentry/locale';
@@ -31,6 +30,7 @@ import {getSelectedProjectPlatforms} from 'sentry/views/performance/utils';
 import {eventsRouteWithQuery} from './transactionEvents/utils';
 import {profilesRouteWithQuery} from './transactionProfiles/utils';
 import {replaysRouteWithQuery} from './transactionReplays/utils';
+import {CreateAlertFromViewButton} from './createAlertButton';
 import {TAB_ANALYTICS} from './tabAnalytics';
 import {Tab} from './tabs';
 import {TeamKeyTransactionButton} from './teamKeyTransactionButton';

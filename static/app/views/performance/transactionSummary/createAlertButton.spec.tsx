@@ -112,17 +112,21 @@ describe('CreateAlertFromViewButton', () => {
     expect(screen.getByRole('button', {name: 'Create Monitor'})).toBeEnabled();
   });
 
-  it('removes a duplicate project filter', async () => {
+  it('links to a transaction duration monitor without a duplicate project filter', async () => {
     const projects = [ProjectFixture()];
     ProjectsStore.loadInitialData(projects);
 
     const eventView = EventView.fromSavedQuery({
       ...DEFAULT_EVENT_VIEW,
-      query: 'event.type:error project:project-slug',
+      query: 'transaction:checkout project:project-slug',
+      fields: ['transaction', 'p95(transaction.duration)'],
+      environment: ['production'],
       projects: [2],
     });
     const {router} = render(
       <CreateAlertFromViewButton
+        alertType="trans_duration"
+        referrer="performance"
         organization={organization}
         eventView={eventView}
         projects={projects}
@@ -135,7 +139,11 @@ describe('CreateAlertFromViewButton', () => {
         pathname: '/organizations/org-slug/monitors/new/settings',
         query: expect.objectContaining({
           detectorType: 'metric_issue',
-          query: 'event.type:error ',
+          query: 'transaction:checkout ',
+          dataset: 'transactions',
+          environment: 'production',
+          aggregate: 'p95(transaction.duration)',
+          referrer: 'performance',
           project: '2',
         }),
       })
