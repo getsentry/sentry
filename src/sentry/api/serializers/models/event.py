@@ -14,7 +14,10 @@ from sentry_sdk import traces
 
 from sentry import options
 from sentry.api.serializers import Serializer, register, serialize
-from sentry.api.serializers.models.event_metadata import EventMetadataResponse
+from sentry.api.serializers.models.event_metadata import (
+    EventMetadataResponse,
+    serialize_event_metadata,
+)
 from sentry.api.serializers.models.eventattachment import EventAttachmentSerializerResponse
 from sentry.api.serializers.models.release import GroupEventReleaseSerializer
 from sentry.api.serializers.models.userreport import UserReportSerializerResponse
@@ -490,7 +493,7 @@ class EventSerializer(Serializer):
             "context": context,
             "packages": packages,
             "type": obj.get_event_type(),
-            "metadata": cast(EventMetadataResponse, obj.get_event_metadata()),
+            "metadata": serialize_event_metadata(obj.get_event_metadata()),
             "tags": tags,
             "platform": obj.platform,
             "dateReceived": received,
@@ -881,7 +884,7 @@ class SimpleEventSerializer(EventSerializer):
             "dateCreated": obj.datetime,
             # Needed to generate minidump links in UI
             "crashFile": attrs["crash_file"],
-            "metadata": cast(EventMetadataResponse, obj.get_event_metadata()),
+            "metadata": serialize_event_metadata(obj.get_event_metadata()),
         }
 
 

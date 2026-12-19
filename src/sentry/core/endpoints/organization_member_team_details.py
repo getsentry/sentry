@@ -101,6 +101,7 @@ class OrganizationTeamMemberPermission(OrganizationPermission):
             "member:write",
             "member:admin",
             "membership:read",
+            "member_directory:read",
         ],
         "POST": ["org:read", "org:write", "team:write"],
         "PUT": [

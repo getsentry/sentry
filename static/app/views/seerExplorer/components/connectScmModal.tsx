@@ -1,5 +1,5 @@
 import {Fragment, useEffect, useId, useState} from 'react';
-import {useQuery, useQueryClient} from '@tanstack/react-query';
+import {useMutationState, useQuery, useQueryClient} from '@tanstack/react-query';
 import {parseAsString, useQueryState} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -28,11 +28,18 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {organizationConfigIntegrationsQueryOptions} from 'sentry/views/settings/organizationRepositories/hooks/organizationConfigIntegrationsQueryOptions';
 
 import {repoAccessInstallScope, repoAccessQueryOptions} from './repoAccessQuery';
+import {
+  getRequestInstallKey,
+  getTitles,
+  RequestInstallButton,
+  type RequestFailureReason,
+} from './requestInstallButton';
 
 const CONNECT_SCM_REPO_PARAM = 'connectScmRepo';
 
 interface ConnectScmModalProps extends ModalRenderProps {
   repoName: string | null;
+  failureReason?: RequestFailureReason;
   inputId?: string;
   /** Whether a link opened the modal, rather than the chat. Its installs are recorded apart. */
   isFromLink?: boolean;
@@ -44,11 +51,10 @@ export function openConnectScmModal({
   organization,
   inputId,
   repoName,
+  failureReason,
   isFromLink,
   onAccess,
-}: Pick<ConnectScmModalProps, 'repoName' | 'inputId' | 'isFromLink' | 'onAccess'> & {
-  organization: Organization;
-}) {
+}: Omit<ConnectScmModalProps, keyof ModalRenderProps> & {organization: Organization}) {
   trackAnalytics('seer.explorer.connect_scm_modal.opened', {
     organization,
     source: isFromLink ? 'link' : 'chat',
@@ -60,6 +66,7 @@ export function openConnectScmModal({
       <ConnectScmModal
         {...modalProps}
         repoName={repoName}
+        failureReason={failureReason}
         inputId={inputId}
         isFromLink={isFromLink}
         onAccess={onAccess}
@@ -76,7 +83,6 @@ export function useConnectScmModalFromUrl() {
     CONNECT_SCM_REPO_PARAM,
     parseAsString.withOptions({history: 'replace'})
   );
-  const canInstall = canManageIntegrations(organization);
   const hasPrompt = organization.features.includes('ask-seer-scm-connect-prompt');
 
   useEffect(() => {
@@ -84,7 +90,7 @@ export function useConnectScmModalFromUrl() {
       return;
     }
     setRepoParam(null);
-    if (!canInstall || !hasPrompt) {
+    if (!hasPrompt) {
       return;
     }
     const repoName = repoParam.trim() || null;
@@ -93,10 +99,11 @@ export function useConnectScmModalFromUrl() {
     queryClient
       .fetchQuery(repoAccessQueryOptions({orgSlug: organization.slug, repoName}))
       .then(
-        response => response.json.status,
+        response => response.json,
         () => null
       )
-      .then(status => {
+      .then(access => {
+        const status = access?.status;
         if (status === 'found') {
           toast.success(
             repoName
@@ -115,10 +122,21 @@ export function useConnectScmModalFromUrl() {
           );
           return;
         }
+        if (!canManageIntegrations(organization)) {
+          if (status === 'repo_ambiguous') {
+            toast.error(t("Seer couldn't open this repository."));
+            return;
+          }
+          if (access?.syncFailure) {
+            toast.error(t("Sentry couldn't finish importing repositories."));
+            return;
+          }
+        }
         openConnectScmModal({
           organization,
           repoName,
           isFromLink: true,
+          failureReason: status === 'repo_not_in_sentry' ? status : undefined,
           // In the chat, the chat going on is the sign it worked. Here, nothing else says so.
           onAccess: () =>
             toast.success(
@@ -128,11 +146,12 @@ export function useConnectScmModalFromUrl() {
             ),
         });
       });
-  }, [repoParam, setRepoParam, canInstall, hasPrompt, queryClient, organization]);
+  }, [repoParam, setRepoParam, hasPrompt, queryClient, organization]);
 }
 
 function ConnectScmModal({
   repoName,
+  failureReason,
   inputId,
   isFromLink,
   onAccess,
@@ -141,9 +160,16 @@ function ConnectScmModal({
   const {Header, Body} = modalProps;
   const organization = useOrganization();
   const queryClient = useQueryClient();
-  const {data, isPending, isLoadingError} = useQuery(
-    organizationConfigIntegrationsQueryOptions({organization})
-  );
+  const canInstall = canManageIntegrations(organization);
+  const requestMessage = getTitles(repoName).requestStart;
+  const requestedMessages = useMutationState({
+    filters: {mutationKey: getRequestInstallKey(), status: 'success'},
+    select: mutation => mutation.state.variables,
+  });
+  const {data, isPending, isLoadingError} = useQuery({
+    ...organizationConfigIntegrationsQueryOptions({organization}),
+    enabled: canInstall,
+  });
   // The providers Seer can use for this org, the same list as the rest of Seer.
   const supportedProviderIds = useSeerSupportedProviderIds();
   const providers = (data?.providers ?? []).filter(provider =>
@@ -176,6 +202,30 @@ function ConnectScmModal({
         );
       },
     });
+  }
+
+  if (!canInstall) {
+    return (
+      <Fragment>
+        <Header title={t('Connect source control')} />
+        <Body>
+          <Stack gap="xl" align="start">
+            <Text>
+              {requestMessage}{' '}
+              {failureReason
+                ? t('Request access from your Sentry organization owners.')
+                : t('Request source control from your Sentry organization owners.')}
+            </Text>
+            <RequestInstallButton
+              failureReason={failureReason}
+              message={requestMessage}
+              repoName={repoName}
+              requested={requestedMessages.includes(requestMessage)}
+            />
+          </Stack>
+        </Body>
+      </Fragment>
+    );
   }
 
   if (installed) {

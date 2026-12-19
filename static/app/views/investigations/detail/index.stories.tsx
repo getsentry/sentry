@@ -16,13 +16,13 @@ import {
   InvestigationBreachedMetricDetailFixture,
   InvestigationDetailFixture,
   InvestigationFailedDetailFixture,
-  InvestigationOrchestrationFixture,
   InvestigationAwaitingInputExecutionFixture,
   InvestigationExecutionDetailFixture,
   InvestigationMetricSourceFixture,
   InvestigationQueryOutputFixture,
   InvestigationRunningDetailFixture,
   InvestigationTranscriptBlockFixture,
+  InvestigationWorkflowReportFixture,
 } from 'sentry/views/investigations/fixtures';
 import {RouteError} from 'sentry/views/routeError';
 
@@ -181,24 +181,11 @@ const agenticReportInvestigation = {
   ...completedInvestigation,
   id: 'completed-agentic-report',
   status: 'active',
-  orchestration: {
-    phase: 'completed',
-    status: 'completed',
-    heartbeatAt: '2026-08-18T16:19:42Z',
-    notebookRevision: 8,
-  },
+  workflowReport: InvestigationWorkflowReportFixture({
+    activeSeconds: 245,
+    clockRunning: false,
+  }),
 };
-
-const agenticReportOrchestration = InvestigationOrchestrationFixture({
-  investigationId: agenticReportInvestigation.id,
-  phase: 'completed',
-  status: 'completed',
-  startedAt: '2026-08-18T16:02:14Z',
-  finishedAt: '2026-08-18T16:06:19Z',
-  activeSince: null,
-  activeTimeElapsedSeconds: 245,
-  report: {...InvestigationOrchestrationFixture().report, status: 'completed'},
-});
 
 function reportTextBlock(id: string, position: number, title: string, markdown: string) {
   return InvestigationBlockFixture({
@@ -372,12 +359,11 @@ const reportingInvestigation = InvestigationDetailFixture({
   title: 'Checkout latency after the payments-api deploy',
   status: 'active',
   sourceType: 'metric_open_period',
-  orchestration: {
+  workflowReport: InvestigationWorkflowReportFixture({
+    active: true,
+    status: 'running',
     phase: 'reporting',
-    status: 'processing',
-    heartbeatAt: '2026-08-27T15:31:22Z',
-    notebookRevision: 5,
-  },
+  }),
   blocks: [
     InvestigationBlockFixture({
       id: 'reporting-summary',
@@ -403,12 +389,21 @@ const awaitingInputRunInvestigation = InvestigationDetailFixture({
   title: 'Checkout latency after the payments-api deploy',
   status: 'active',
   sourceType: 'manual',
-  orchestration: {
-    phase: 'intake',
+  workflowReport: InvestigationWorkflowReportFixture({
+    active: true,
+    canCommand: true,
     status: 'awaiting_input',
-    heartbeatAt: '2026-08-27T15:31:22Z',
-    notebookRevision: 1,
-  },
+    phase: 'workflow',
+    hypotheses: [],
+    primaryHypothesisId: null,
+    pendingInputs: [
+      {
+        inputId: 'input-1',
+        nodeId: 'node-1',
+        questions: ['What should Seer investigate?'],
+      },
+    ],
+  }),
   blocks: [],
 });
 
@@ -490,23 +485,14 @@ const gatheringContextInvestigation = InvestigationDetailFixture({
   title: 'New breached metrics investigation',
   status: 'active',
   sourceType: 'metric_open_period',
-  orchestration: {
-    phase: 'broad_scan',
-    status: 'processing',
-    heartbeatAt: '2026-10-19T22:34:00Z',
-    notebookRevision: 1,
-  },
-  blocks: [],
-});
-
-const gatheringContextOrchestration = InvestigationOrchestrationFixture({
-  investigationId: gatheringContextInvestigation.id,
-  phase: 'broad_scan',
-  status: 'processing',
-  broadScan: {
+  workflowReport: InvestigationWorkflowReportFixture({
+    active: true,
+    awaitingHypotheses: true,
     status: 'running',
-    summary: null,
-    toolActivity: [
+    phase: 'broad_scan',
+    hypotheses: [],
+    primaryHypothesisId: null,
+    currentActivity: [
       {
         id: 'gathering-releases',
         kind: 'tool',
@@ -520,9 +506,8 @@ const gatheringContextOrchestration = InvestigationOrchestrationFixture({
         title: 'Querying spans for transaction:sentry.tasks.relay.build_project_config',
       },
     ],
-    error: null,
-  },
-  hypotheses: [],
+  }),
+  blocks: [],
 });
 
 const peopleInvestigation = InvestigationDetailFixture({
@@ -596,12 +581,6 @@ export default Storybook.story('Investigations — Detail', story => {
     <InvestigationFixtureApi
       organizationSlug="storybook-investigation-outlined-report"
       details={[outlinedReportInvestigation]}
-      orchestration={{
-        [outlinedReportInvestigation.id]: {
-          ...agenticReportOrchestration,
-          investigationId: outlinedReportInvestigation.id,
-        },
-      }}
     >
       {/*
        * Measured the way the app's main column is, so the outline only shows
@@ -618,7 +597,6 @@ export default Storybook.story('Investigations — Detail', story => {
     <InvestigationFixtureApi
       organizationSlug="storybook-investigation-agentic-report"
       details={[agenticReportInvestigation]}
-      orchestration={{[agenticReportInvestigation.id]: agenticReportOrchestration}}
     >
       <Container minHeight="720px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={agenticReportInvestigation.id} />
@@ -753,13 +731,6 @@ export default Storybook.story('Investigations — Detail', story => {
     <InvestigationFixtureApi
       organizationSlug="storybook-investigation-reporting"
       details={[reportingInvestigation]}
-      orchestration={{
-        [reportingInvestigation.id]: InvestigationOrchestrationFixture({
-          investigationId: reportingInvestigation.id,
-          phase: 'reporting',
-          status: 'processing',
-        }),
-      }}
     >
       <Container minHeight="720px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={reportingInvestigation.id} />
@@ -771,7 +742,6 @@ export default Storybook.story('Investigations — Detail', story => {
     <InvestigationFixtureApi
       organizationSlug="storybook-investigation-gathering-context"
       details={[gatheringContextInvestigation]}
-      orchestration={{[gatheringContextInvestigation.id]: gatheringContextOrchestration}}
     >
       <Container minHeight="720px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={gatheringContextInvestigation.id} />
@@ -783,19 +753,6 @@ export default Storybook.story('Investigations — Detail', story => {
     <InvestigationFixtureApi
       organizationSlug="storybook-investigation-awaiting-input-run"
       details={[awaitingInputRunInvestigation]}
-      orchestration={{
-        [awaitingInputRunInvestigation.id]: InvestigationOrchestrationFixture({
-          investigationId: awaitingInputRunInvestigation.id,
-          phase: 'intake',
-          status: 'awaiting_input',
-          sourceType: 'manual',
-          hypotheses: [],
-          pendingInput: {
-            missingFields: ['prompt'],
-            prompt: 'Provide the missing investigation context to begin the broad scan.',
-          },
-        }),
-      }}
     >
       <Container minHeight="720px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={awaitingInputRunInvestigation.id} />
