@@ -300,8 +300,8 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
     route = "start"
     seer_request = "sentry.receivers.outbox.cell.make_search_agent_start_request"
     access_check = "sentry.seer.endpoints.search_agent_start.has_seer_access_with_detail"
-    default_code_mode = True
     forwards_unknown_options = False
+    ignores_code_mode_flag = False
 
     def setUp(self) -> None:
         super().setUp()
@@ -355,7 +355,7 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
                 assert body["project_ids"] == [self.project.id]
                 assert body["org_id"] == self.organization.id
 
-    def test_code_mode_disabled_omits_capabilities(self) -> None:
+    def test_code_mode_flag_off(self) -> None:
         with self.feature(
             {
                 "organizations:seer-assisted-query-codemode": False,
@@ -365,8 +365,8 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
 
         assert response.status_code == status.HTTP_200_OK
         options_sent = self.transport.call_args[0][0]["options"]
-        assert options_sent["code_mode"] is False
-        assert "transformation_capabilities" not in options_sent
+        assert options_sent["code_mode"] is self.ignores_code_mode_flag
+        assert ("transformation_capabilities" in options_sent) is self.ignores_code_mode_flag
 
     def test_client_cannot_claim_capabilities(self) -> None:
         for capabilities in [None, {"datasets": ["spans"]}]:
@@ -394,11 +394,8 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
 
                 assert response.status_code == status.HTTP_200_OK
                 options = self.transport.call_args[0][0]["options"]
-                assert options["code_mode"] is self.default_code_mode
-                assert (
-                    options.get("transformation_capabilities")
-                    == ({"start": {"datasets": []}, "translate": None}[self.route])
-                )
+                assert options["code_mode"] is True
+                assert options["transformation_capabilities"] == {"datasets": []}
 
     def test_capabilities_preserve_query_options(self) -> None:
         metric_context = {"metric_name": "http.request.duration", "metric_type": "distribution"}
@@ -464,5 +461,5 @@ class SearchAgentTranslateTransformationCapabilitiesTest(SearchAgentTransformati
     access_check = (
         "sentry.seer.endpoints.trace_explorer_ai_translate_agentic.has_seer_access_with_detail"
     )
-    default_code_mode = False
     forwards_unknown_options = True
+    ignores_code_mode_flag = True
