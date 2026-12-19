@@ -21,6 +21,7 @@ from sentry.telemetry_classifiers.datasets import DATASETS
 from sentry.telemetry_classifiers.definitions import (
     InvalidClassifierDefinition,
     resolve_classifier_definition,
+    resolve_prebuilt_definition,
 )
 from sentry.telemetry_classifiers.inference import (
     ClassifierExecutionError,
@@ -29,6 +30,7 @@ from sentry.telemetry_classifiers.inference import (
 )
 from sentry.telemetry_classifiers.inputs import fit_events
 from sentry.telemetry_classifiers.models import TelemetryClassifier
+from sentry.telemetry_classifiers.previews import save_preview_label
 from sentry.telemetry_classifiers.results import write_result
 from sentry.telemetry_classifiers.types import (
     TelemetryClassifierOutputType,
@@ -200,6 +202,33 @@ def classify_entity(classifier_id: int, entity_id: str) -> None:
             "truncated": source.truncated or prepared.truncated,
         },
     )
+
+
+@instrumented_task(
+    name="sentry.telemetry_classifiers.tasks.preview_entity",
+    namespace=telemetry_classifiers_tasks,
+    expires=timedelta(minutes=5),
+    processing_deadline_duration=60,
+    silo_mode=SiloMode.CELL,
+)
+def preview_entity(
+    preview_id: str, project_id: int, dataset: str, prebuilt_classifier_key: str, entity_id: str
+) -> None:
+    """Label one entity for a preview, without writing the result to EAP."""
+    project = Project.objects.get_from_cache(id=project_id)
+    definition = resolve_prebuilt_definition(prebuilt_classifier_key, dataset)
+    source = DATASETS[dataset].load(project, entity_id)
+    events = fit_events(definition.processor(source.events)).events if source else ()
+    label = None
+    if events:
+        try:
+            label = parse_binary_result(classify(definition, events, project.organization))
+        except ClassifierExecutionError as error:
+            logger.warning(
+                "telemetry_classifiers.preview.failed",
+                extra={"preview_id": preview_id, "entity_id": entity_id, "reason": error.reason},
+            )
+    save_preview_label(preview_id, entity_id, label)
 
 
 def _get_enabled_classifier(classifier_id: int) -> TelemetryClassifier | None:
