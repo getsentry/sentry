@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from django.db import router, transaction
 from django.db.models import QuerySet
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field
 
 from sentry import features
 from sentry.constants import ObjectStatus
@@ -17,7 +17,6 @@ from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
-    SeerWorkflowConfigExtras,
     SeerWorkflowExecutionExtras,
     SeerWorkflowFilters,
     SeerWorkflowRunExecution,
@@ -32,6 +31,7 @@ from sentry.seer.workflows.base import (
     IgnoredRun,
     IssueTrigger,
     IssueTriggeredDefinition,
+    NoSettings,
     ScopeSelection,
     SelectedMonitors,
     SelectedProjects,
@@ -62,19 +62,6 @@ RESOLVED_ACTIVITIES = frozenset(
         ActivityType.SET_RESOLVED_IN_COMMIT.value,
     }
 )
-
-
-class TriggerSettings(BaseModel):
-    triggers: list[IssueTrigger]
-
-    class Config:
-        extra = "forbid"
-
-    @validator("triggers")
-    def triggers_are_unique_and_not_empty(cls, value: list[IssueTrigger]) -> list[IssueTrigger]:
-        if not value:
-            raise ValueError("Choose at least one trigger")
-        return sorted(set(value))
 
 
 class EventSource(BaseModel):
@@ -112,7 +99,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
 
     strategy = SeerWorkflowStrategy.TRIGGERED_INVESTIGATION
     inputs_type = IssueTriggerInputs
-    settings_type = TriggerSettings
+    settings_type = NoSettings
     takes_action_settings = True
     scoped_by: Literal["projects", "monitors"] = "projects"
 
@@ -188,14 +175,6 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             config.filters = config.filters | filters.dict()
             update.mark("filters")
 
-    def triggers(self, config: SeerWorkflowConfig) -> list[IssueTrigger]:
-        extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
-        return TriggerSettings.parse_obj(extras.trigger_settings or {}).triggers
-
-    def sync(self, config: SeerWorkflowConfig) -> None:
-        if config.backing_workflow is not None:
-            self.set_triggers(config.backing_workflow, self.triggers(config))
-
     def fired_trigger(self, event_data: WorkflowEventData) -> IssueTrigger | None:
         """Which trigger happened; workflow engine only says that one of the conditions passed."""
         event = event_data.event
@@ -205,8 +184,10 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
                 return IssueTrigger.ISSUE_RESOLVED
             case GroupEvent() if state and state["is_new"]:
                 return IssueTrigger.ISSUE_CREATED
-            case GroupEvent() if (state and state["is_regression"]) or event_data.has_escalated:
+            case GroupEvent() if state and state["is_regression"]:
                 return IssueTrigger.ISSUE_UNRESOLVED
+            case GroupEvent() if event_data.has_escalated:
+                return IssueTrigger.ISSUE_ESCALATED
         return None
 
     def admit_action(self, invocation: ActionInvocation, *, config_id: int) -> ActionAdmission:
@@ -244,7 +225,8 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
 
     def accepts(self, config: SeerWorkflowConfig, inputs: IssueTriggerInputs) -> bool:
         # A trigger condition can also pass for an event that is another trigger.
-        return inputs.trigger in self.triggers(config)
+        workflow = config.backing_workflow
+        return workflow is not None and inputs.trigger in self.triggers(workflow)
 
     def prompt_with_trigger(self, prompt: str, trigger: IssueTrigger, group: Group) -> str:
         """The user's prompt, followed by which trigger fired and the issue it fired for."""
