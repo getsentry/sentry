@@ -1,4 +1,4 @@
-import {Fragment, useCallback, useEffect, useMemo} from 'react';
+import {Fragment, useCallback, useEffect, useEffectEvent, useMemo} from 'react';
 import styled from '@emotion/styled';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
@@ -199,6 +199,20 @@ export function OnboardingLayout({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
+
+  // The product picker reports its products on mount, which is how docs such
+  // as the JavaScript loader save them to the project key. Without the picker,
+  // the products picked before the docs are reported here.
+  const reportPickedProducts = useEffectEvent(() => {
+    onProductSelectionLoad?.(activeProductSelection);
+  });
+  const reportsPickedProducts =
+    configType === 'onboarding' && hideProductSelection && docsPart !== 'verify';
+  useEffect(() => {
+    if (reportsPickedProducts) {
+      reportPickedProducts();
+    }
+  }, [reportsPickedProducts]);
 
   const handleProductSelectionChange = useCallback(
     (params: {previousProducts: ProductSolution[]; products: ProductSolution[]}) => {
