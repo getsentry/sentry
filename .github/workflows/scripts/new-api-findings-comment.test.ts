@@ -130,6 +130,7 @@ async function run(
     create: [] as CommentCall[],
     update: [] as CommentCall[],
     hide: [] as string[],
+    delete: [] as number[],
   };
   // named the way github names a called workflow's job, after the calling job
   const checkRuns: Array<{name: string; conclusion: string}> = [];
@@ -148,6 +149,9 @@ async function run(
         },
         updateComment: async (params: CommentCall) => {
           calls.update.push(params);
+        },
+        deleteComment: async ({comment_id}: {comment_id: number}) => {
+          calls.delete.push(comment_id);
         },
       },
       checks: {listForRef: 'listForRef'},
@@ -343,16 +347,16 @@ describe('syncNewApiFindingsComment', () => {
     assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
   });
 
-  it("doesn't mark the comment fixed after a failed run", async () => {
-    const failed = await afterRun(writeFindings([]), marked, {checkFailed: true});
+  it('removes the comment when a clean run follows a failed one', async () => {
+    const failed = await run(writeFindings([]), {checkFailed: true});
+    const failedComment = {id: 99, body: failed.create[0]!.body!};
 
-    const calls = await run(writeFindings([]), {comments: [failed]});
+    const calls = await run(writeFindings([]), {comments: [failedComment]});
 
-    assert.deepEqual(sectionStates(calls.update[0]!.body!), ALL_CLEAN);
-    assert.equal(calls.update[0]!.body!.includes(FIXED_MARKER), false);
+    assert.deepEqual(calls, {create: [], update: [], hide: [], delete: [99]});
   });
 
-  it("doesn't mark the comment fixed after a failed run, a push and a clean run", async () => {
+  it('removes the comment after a failed run, a push and a clean run', async () => {
     const failed = await run(writeFindings([]), {checkFailed: true});
     const failedComment = {id: 99, body: failed.create[0]!.body!};
     // the push's first tool to report rewrites the comment as running, without the failed marker
@@ -367,8 +371,7 @@ describe('syncNewApiFindingsComment', () => {
       tool: Tool.SCHEMA_DIFF,
     });
 
-    assert.deepEqual(sectionStates(calls.update[0]!.body!), ALL_CLEAN);
-    assert.equal(calls.update[0]!.body!.includes(FIXED_MARKER), false);
+    assert.deepEqual(calls, {create: [], update: [], hide: [], delete: [99]});
   });
 
   it('marks the comment fixed when a push dropped findings shown while a tool ran', async () => {
@@ -416,24 +419,22 @@ describe('syncNewApiFindingsComment', () => {
   });
 
   it("doesn't edit a comment that's already resolved", async () => {
-    const resolved = await afterRun(writeFindings([]), marked);
+    const resolved = await afterRun(writeFindings([]), await firstPost([FINDING]));
 
     const calls = await run(writeFindings([]), {comments: [resolved]});
 
-    assert.deepEqual(calls, {create: [], update: [], hide: []});
+    assert.deepEqual(calls, {create: [], update: [], hide: [], delete: []});
   });
 
-  it('stays unfixed on later clean runs after a failed one', async () => {
-    const failed = await afterRun(writeFindings([]), marked, {checkFailed: true});
-    const resolved = await afterRun(writeFindings([]), failed);
+  it('posts a new comment when a later run fails after the comment was removed', async () => {
+    const calls = await run(writeFindings([]), {checkFailed: true, sha: 'cafef00d'});
 
-    const calls = await run(writeFindings([]), {comments: [resolved]});
-
-    assert.deepEqual(calls, {create: [], update: [], hide: []});
+    assert.equal(calls.create.length, 1);
+    assert.equal(sectionStates(calls.create[0]!.body!)[Tool.FLAKE8], 'failed');
   });
 
   it('brings the findings back after a resolved comment', async () => {
-    const resolved = await afterRun(writeFindings([]), marked);
+    const resolved = await afterRun(writeFindings([]), await firstPost([FINDING]));
 
     const calls = await run(writeFindings([FINDING]), {comments: [resolved]});
 
@@ -444,7 +445,7 @@ describe('syncNewApiFindingsComment', () => {
   it('does nothing when there are no findings and no comment', async () => {
     const calls = await run(writeFindings([]));
 
-    assert.deepEqual(calls, {create: [], update: [], hide: []});
+    assert.deepEqual(calls, {create: [], update: [], hide: [], delete: []});
   });
 
   it('asks Junior to fix the first findings', async () => {
@@ -574,7 +575,7 @@ describe('syncNewApiFindingsComment', () => {
       tool: Tool.SCHEMA_DIFF,
     });
 
-    assert.deepEqual(flake8Clean, {create: [], update: [], hide: []});
+    assert.deepEqual(flake8Clean, {create: [], update: [], hide: [], delete: []});
     assert.deepEqual(sectionStates(schemaDiffClean.update[0]!.body!), ALL_CLEAN);
   });
 

@@ -107,6 +107,11 @@ interface SyncArgs {
           comment_id: number;
           body: string;
         }) => Promise<unknown>;
+        deleteComment: (params: {
+          owner: string;
+          repo: string;
+          comment_id: number;
+        }) => Promise<unknown>;
       };
       checks: {listForRef: unknown};
     };
@@ -901,13 +906,23 @@ export async function syncNewApiFindingsComment({
   } else if (anyRunning) {
     // not resolved until every section reports, so it can't flip back to findings
     body = commentBody(sections, carried, hadFindings, null, CONTACT_LINE);
+  } else if (hadFindings) {
+    body = commentBody(
+      sections,
+      carried,
+      hadFindings,
+      NEW_API_FINDINGS_FIXED_MARKER,
+      RESOLVED_FOOTER
+    );
   } else {
-    // a PR that never had findings has nothing it fixed, i.e it only had a failed run. That
-    // run's marker can't tell, since the running body after a push drops it
-    const marker = hadFindings
-      ? NEW_API_FINDINGS_FIXED_MARKER
-      : NEW_API_FINDINGS_FAILED_MARKER;
-    body = commentBody(sections, carried, hadFindings, marker, RESOLVED_FOOTER);
+    // a PR that never had findings only has a comment because a run couldn't check it, so
+    // there's nothing left to say. A later run that can't check posts a new one. A run with no
+    // comment and nothing to say returned at the top, so there is one here
+    await github.rest.issues.deleteComment({owner, repo, comment_id: existing!.id});
+    core.info(
+      `Removed the new API findings comment on #${pr.number}, it never had findings.`
+    );
+    return;
   }
 
   // a rerun on the same commit would otherwise re-edit the comment
