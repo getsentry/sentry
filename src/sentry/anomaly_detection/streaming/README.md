@@ -104,8 +104,8 @@ could be spread over several without changing detection.
 
 ### `ad2-episodes` (the output)
 
-One message per change to an episode: `open`, `routine` (still open, but now judged routine), `escalate`, `close` or
-`expire`. Each has the organization, the minute that decided the change, and the whole
+One message per change to an episode: `open`, `escalate`, `close`, or `expire` when its series
+goes away. Each has the organization, the minute that decided the change, and the whole
 episode: its series, type, start, and actual and expected values. See `episodes.py`.
 
 Organization IDs are made up for now, derived from the project ID.
@@ -165,7 +165,32 @@ rebuilds its buckets or history.
 - Deduplicating input that extraction sends twice, so a restart there can overcount.
 - Real organization lookup, new issues, and grouping episodes into anomalies.
 
-## Running it
+## Trying it on made-up traffic
+
+With Kafka up (`devservices up`):
+
+```bash
+bin/ad2-stream-demo all
+```
+
+This takes a minute or two. It sends 3.5 hours of made-up errors and spans with planted
+incidents, runs each stage through them, and checks that:
+
+- every count in `ad2-series-buckets` matches what was sent
+- the episodes match what today's `OrgEvaluator` detectors find in the same buckets
+
+It also lists which incidents were found. Missing some is expected and doesn't fail the
+check: the detectors are the same, so they have the same blind spots.
+
+It uses its own `ad2demo-*` topics, and deletes them if everything passes. To look at the
+data yourself, use the `generate`, `run`, `check` and `clean` commands separately. Consumer
+logs are in `.artifacts/ad2-stream-demo`. For a heavier load of about a million messages:
+
+```bash
+bin/ad2-stream-demo all --projects=60 --requests-per-minute=400
+```
+
+## Running it on local events
 
 The consumers are defined in `src/sentry/conf/server.py` when `SENTRY_ENVIRONMENT` is
 `development`. Run each in its own terminal, with Kafka up:

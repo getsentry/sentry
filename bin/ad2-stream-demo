@@ -1,0 +1,799 @@
+#!/usr/bin/env python
+"""Run the streaming anomaly detection prototype on made-up traffic and check the results.
+
+    bin/ad2-stream-demo all
+
+Needs only Kafka (`devservices up`). Everything goes through `ad2demo-*` topics, so your
+usual dev topics aren't touched. See src/sentry/anomaly_detection/streaming/README.md.
+"""
+
+from __future__ import annotations
+
+import heapq
+import math
+import os
+import pickle
+import random
+import signal
+import subprocess
+import sys
+import time
+import uuid
+from collections import Counter, defaultdict
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, NamedTuple
+from unittest import mock
+
+import click
+
+ROOT = Path(__file__).resolve().parent.parent
+WORK_DIR = ROOT / ".artifacts" / "ad2-stream-demo"
+TRAFFIC_FILE = WORK_DIR / "traffic.pkl"
+PREFIX = "ad2demo-"
+PARTITIONS = {
+    "events": 2,
+    "snuba-items": 4,
+    "ad2-observations": 4,
+    "ad2-series-buckets": 4,
+    "ad2-episodes": 4,
+}
+
+
+def configure_sentry() -> None:
+    """Configure this process, and the consumers it starts, to use the demo's topics."""
+    base = Path(os.environ.get("SENTRY_CONF", "~/.sentry")).expanduser()
+    if base.is_dir():
+        base = base / "sentry.conf.py"
+    WORK_DIR.mkdir(parents=True, exist_ok=True)
+    (WORK_DIR / "sentry.conf.py").write_text(
+        f"""\
+exec(compile(open({str(base)!r}).read(), {str(base)!r}, "exec"))
+_topics = {{name: {PREFIX!r} + name for name in {list(PARTITIONS)!r}}}
+KAFKA_TOPIC_OVERRIDES = {{**KAFKA_TOPIC_OVERRIDES, **_topics}}
+KAFKA_TOPIC_TO_CLUSTER = {{**KAFKA_TOPIC_TO_CLUSTER, **{{t: "default" for t in _topics.values()}}}}
+"""
+    )
+    # Linked rather than copied, because it holds the secret key.
+    options = WORK_DIR / "config.yml"
+    options.unlink(missing_ok=True)
+    if (base_options := base.with_name("config.yml").resolve()).exists():
+        options.symlink_to(base_options)
+    os.environ["SENTRY_CONF"] = str(WORK_DIR)
+    os.environ["SENTRY_ENVIRONMENT"] = "development"
+    from sentry.runner import configure
+
+    configure()
+
+
+configure_sentry()
+
+from confluent_kafka import Consumer, Message, Producer, TopicPartition
+from confluent_kafka.admin import AdminClient, NewTopic
+from google.protobuf.timestamp_pb2 import Timestamp
+from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
+from sentry_protos.snuba.v1.trace_item_pb2 import AnyValue, TraceItem
+
+from sentry.anomaly_detection.contracts import Metric, Minute, SeriesKey, SeriesRow, Signal
+from sentry.anomaly_detection.evaluation.organization import OrgEvaluator
+from sentry.anomaly_detection.evaluation.series import build
+from sentry.anomaly_detection.streaming.aggregate import (
+    MINUTE_MS,
+    ProjectPartial,
+    SeriesMessage,
+)
+from sentry.anomaly_detection.streaming.episodes import EpisodeEvent, EpisodeMessage
+from sentry.anomaly_detection.streaming.history import PartitionHistory
+from sentry.anomaly_detection.streaming.watermark import Sources
+from sentry.utils import json
+from sentry.utils.kafka_config import (
+    get_kafka_admin_cluster_options,
+    get_kafka_consumer_cluster_options,
+    get_kafka_producer_cluster_options,
+)
+
+# --- Traffic ---------------------------------------------------------------------------
+
+MINUTES = 210
+FIRST_PROJECT = 700_000_000
+SPAN_HEADERS = [("item_type", str(int(TraceItemType.TRACE_ITEM_TYPE_SPAN)).encode())]
+# Buckets in the first minutes can miss events, depending on what's read first.
+FIRST_CHECKED_MINUTE = 5
+
+
+class Incident(NamedTuple):
+    name: str
+    project: int
+    start: int
+    end: int
+    # Multiplies errors or requests, or fails this share of the spans it covers.
+    errors: float = 1.0
+    requests: float = 1.0
+    failing_endpoint: float = 0.0
+    failing_endpoints: float = 0.0
+    failing_domain: float = 0.0
+
+
+INCIDENTS = [
+    Incident("sustained 2x error rate", 0, 110, 180, errors=2),
+    Incident("6x error spike", 1, 100, 125, errors=6),
+    Incident("80% drop in requests", 2, 120, 145, requests=0.2),
+    Incident("30% of the top endpoint failing", 3, 95, 115, failing_endpoint=0.3),
+    Incident("60% of an outbound domain failing", 4, 105, 125, failing_domain=0.6),
+    Incident("20% of all requests failing", 5, 140, 160, failing_endpoints=0.2),
+    Incident("no requests at all", 6, 130, 150, requests=0),
+    Incident("10x error spike, low traffic", 7, 110, 140, errors=10),
+    Incident("12x error spike, no requests", 8, 120, 140, errors=12),
+]
+ERRORS_ONLY_PROJECT = 8
+
+
+# Project, environment, signal, dimension, minute.
+CountKey = tuple[int, str, str, str, int]
+
+
+@dataclass
+class Traffic:
+    """What was sent, to check the results against."""
+
+    start: int
+    # Weighted counts of events that arrive in time.
+    counts: dict[CountKey, float] = field(default_factory=lambda: defaultdict(float))
+    # Counts of events late enough that their bucket may have closed without them.
+    late: dict[CountKey, float] = field(default_factory=lambda: defaultdict(float))
+
+    @property
+    def end_ms(self) -> int:
+        return self.start * 1000 + MINUTES * MINUTE_MS
+
+
+@dataclass
+class Project:
+    id: int
+    requests_per_minute: float
+    sample_rate: float
+    # Name, relative traffic, and the share that fails.
+    endpoints: list[tuple[str, float, float]]
+    domains: list[tuple[str, float]]
+    error_rate: float
+    has_staging: bool
+    drift: float = 0.0
+
+
+class Generator:
+    """Writes the same traffic every time, apart from the date and hour it's at."""
+
+    def __init__(self, projects: int, requests_per_minute: float) -> None:
+        self.random = random.Random(7)
+        # On the hour, as some detection runs at fixed minutes of it. Not too recent, so
+        # that late events don't arrive in the future.
+        end = (int(time.time()) - 600) // 3600 * 3600
+        self.traffic = Traffic(end - MINUTES * 60)
+        self.projects = [self._project(i, requests_per_minute) for i in range(projects)]
+        self.producer = Producer(
+            {
+                **get_kafka_producer_cluster_options("default"),
+                "compression.type": "lz4",
+                "linger.ms": 50,
+                "queue.buffering.max.messages": 400_000,
+            }
+        )
+        # Messages by arrival time.
+        self.queue: list[tuple[float, int, str, bytes]] = []
+        self.sent: Counter[str] = Counter()
+
+    def _project(self, index: int, busiest: float) -> Project:
+        pick = self.random
+        return Project(
+            id=FIRST_PROJECT + index,
+            requests_per_minute=0 if index == ERRORS_ONLY_PROJECT else busiest / (index + 1) + 2,
+            sample_rate=0.1 if index < 2 else pick.choice([1, 1, 0.5, 0.1]),
+            endpoints=[
+                (f"/api/{n}/", 1 / (n + 1), pick.choice([0, 0.002, 0.005, 0.02]))
+                for n in range(max(3, int(40 / math.sqrt(index + 1))))
+            ],
+            domains=[
+                (f"service{n}.example.com", pick.choice([0.001, 0.01]))
+                for n in range(pick.randint(1, 6))
+            ],
+            error_rate=pick.choice([0.01, 0.03, 0.08]),
+            has_staging=pick.random() < 0.5,
+        )
+
+    def _poisson(self, mean: float) -> int:
+        if mean > 50:
+            return max(0, round(self.random.gauss(mean, math.sqrt(mean))))
+        limit, product, count = math.exp(-mean), self.random.random(), 0
+        while product > limit:
+            product *= self.random.random()
+            count += 1
+        return count
+
+    def run(self) -> None:
+        for minute in range(MINUTES):
+            for index, project in enumerate(self.projects):
+                effect = next(
+                    (i for i in INCIDENTS if i.project == index and i.start <= minute < i.end),
+                    Incident("none", index, 0, 0),
+                )
+                project.drift = 0.8 * project.drift + self.random.gauss(0, 0.05)
+                self._service(project, "production", minute, 1.0, effect)
+                if project.has_staging:
+                    calm = Incident("none", index, 0, 0)
+                    self._service(project, "staging", minute, 0.05, calm)
+            self._send(before=self.traffic.start + (minute + 1) * 60)
+        self._send(before=math.inf)
+        if self.producer.flush(120):
+            raise click.ClickException("Kafka didn't accept all of the traffic in time")
+
+    def _service(
+        self, project: Project, env: str, minute: int, share: float, effect: Incident
+    ) -> None:
+        requests = project.requests_per_minute * math.exp(project.drift) * share * effect.requests
+        weights = [weight for _, weight, _ in project.endpoints]
+        for name, _, failing in self.random.choices(
+            project.endpoints, weights, k=self._poisson(requests)
+        ):
+            failing = max(failing, effect.failing_endpoints)
+            if name == project.endpoints[0][0]:
+                failing = max(failing, effect.failing_endpoint)
+            self._request(project, env, minute, name, self.random.random() < failing, effect)
+
+        # Errors aren't sampled, so they follow the real number of requests. They clump.
+        errors = requests / project.sample_rate * project.error_rate * effect.errors
+        if project.requests_per_minute == 0 and env == "production":
+            errors = 2 * effect.errors
+        if errors:
+            for _ in range(self._poisson(self.random.gammavariate(3, errors / 3))):
+                self._error(project, env, minute)
+
+    def _request(
+        self, project: Project, env: str, minute: int, name: str, failed: bool, effect: Incident
+    ) -> None:
+        signals = [("requests", ""), ("endpoints", name)]
+        if failed:
+            signals.append(("failed_requests", ""))
+        attributes = {
+            "sentry.is_segment": AnyValue(bool_value=True),
+            "sentry.segment_name": AnyValue(string_value=name),
+            "http.response.status_code": AnyValue(string_value="500" if failed else "200"),
+        }
+        self._span(project, env, minute, signals, attributes, failed)
+        for _ in range(self._poisson(1)):
+            if self.random.random() < 0.5:
+                attributes = {
+                    "sentry.category": AnyValue(string_value="db"),
+                    "db.name": AnyValue(string_value="main"),
+                }
+                self._span(project, env, minute, [("outbound_db", "main")], attributes, False)
+                continue
+            domain, failing = self.random.choice(project.domains)
+            if domain == project.domains[0][0]:
+                failing = max(failing, effect.failing_domain)
+            attributes = {
+                "sentry.op": AnyValue(string_value="http.client"),
+                "sentry.domain": AnyValue(string_value=domain),
+            }
+            failed_call = self.random.random() < failing
+            self._span(project, env, minute, [("outbound_http", domain)], attributes, failed_call)
+
+    def _span(
+        self,
+        project: Project,
+        env: str,
+        minute: int,
+        signals: list[tuple[str, str]],
+        attributes: dict[str, AnyValue],
+        failed: bool,
+    ) -> None:
+        at, arrives = self._event(project, env, minute, signals, 1 / project.sample_rate)
+        timestamp, received = Timestamp(), Timestamp()
+        timestamp.FromMilliseconds(int(at * 1000))
+        received.FromMilliseconds(int(arrives * 1000))
+        item = TraceItem(
+            organization_id=1,
+            project_id=project.id,
+            trace_id=uuid.UUID(int=self.random.getrandbits(128)).hex,
+            item_id=self.random.randbytes(16),
+            item_type=TraceItemType.TRACE_ITEM_TYPE_SPAN,
+            timestamp=timestamp,
+            received=received,
+            retention_days=90,
+            client_sample_rate=project.sample_rate,
+            attributes={
+                **attributes,
+                "sentry.environment": AnyValue(string_value=env),
+                "sentry.status": AnyValue(string_value="internal_error" if failed else "ok"),
+                "sentry.duration_ms": AnyValue(double_value=self.random.lognormvariate(4, 0.8)),
+            },
+        )
+        self._queue(arrives, "snuba-items", item.SerializeToString())
+
+    def _error(self, project: Project, env: str, minute: int) -> None:
+        release = f"app@1.{self.random.choice([2, 2, 2, 3])}"
+        signals = [("errors", ""), ("errors_by_release", release)]
+        at, arrives = self._event(project, env, minute, signals, 1.0)
+        event = {
+            "project_id": project.id,
+            "organization_id": 1,
+            "event_id": self.random.randbytes(16).hex(),
+            "group_id": self.random.randrange(1, 30),
+            "datetime": datetime.fromtimestamp(at, UTC).isoformat(),
+            "data": {
+                "received": arrives,
+                "title": "Example error",
+                "tags": [["environment", env], ["sentry:release", release]],
+            },
+        }
+        self._queue(arrives, "events", json.dumps([2, "insert", event, {}]).encode())
+
+    def _event(
+        self,
+        project: Project,
+        env: str,
+        minute: int,
+        signals: list[tuple[str, str]],
+        weight: float,
+    ) -> tuple[float, float]:
+        """Pick when an event happens and arrives, and count it."""
+        at = self.traffic.start + (minute + self.random.random()) * 60
+        counts, delay = self.traffic.counts, self.random.uniform(0, 2)
+        lateness = self.random.random()
+        if lateness < 0.0005:
+            counts, delay = self.traffic.late, self.random.uniform(180, 300)
+        elif lateness < 0.01:
+            delay = self.random.uniform(5, 60)
+        for signal_name, dimension in signals:
+            counts[project.id, env, signal_name, dimension, minute] += weight
+        return at, at + delay
+
+    def _queue(self, arrives: float, topic: str, value: bytes) -> None:
+        # The random number only breaks ties.
+        heapq.heappush(self.queue, (arrives, self.random.getrandbits(62), topic, value))
+
+    def _send(self, before: float) -> None:
+        while self.queue and self.queue[0][0] < before:
+            arrives, _, topic, value = heapq.heappop(self.queue)
+            while True:
+                try:
+                    self.producer.produce(
+                        PREFIX + topic,
+                        value,
+                        partition=self.random.randrange(PARTITIONS[topic]),
+                        timestamp=int(arrives * 1000),
+                        headers=SPAN_HEADERS if topic == "snuba-items" else None,
+                    )
+                    break
+                except BufferError:
+                    self.producer.poll(0.1)
+            self.sent[topic] += 1
+        self.producer.poll(0)
+
+
+# --- Kafka -----------------------------------------------------------------------------
+
+
+def admin_client() -> AdminClient:
+    return AdminClient(get_kafka_admin_cluster_options("default"))
+
+
+def demo_topics(admin: AdminClient) -> list[str]:
+    return [name for name in admin.list_topics(timeout=10).topics if name.startswith(PREFIX)]
+
+
+class Reader:
+    def __init__(self) -> None:
+        options = get_kafka_consumer_cluster_options("default")
+        self.consumer = Consumer(
+            {**options, "group.id": f"{PREFIX}reader", "enable.auto.commit": False}
+        )
+
+    def read(self, topic: str, partition: int, start: int = 0) -> Iterator[Message]:
+        """Every message from `start` to the partition's current end."""
+        name = PREFIX + topic
+        _, end = self.consumer.get_watermark_offsets(TopicPartition(name, partition), timeout=10)
+        if start >= end:
+            return
+        self.consumer.assign([TopicPartition(name, partition, start)])
+        offset = start
+        while offset < end:
+            message = self.consumer.poll(10)
+            if message is None:
+                raise click.ClickException(f"Timed out reading {name}/{partition}")
+            if message.error():
+                raise click.ClickException(str(message.error()))
+            offset = message.offset() + 1
+            yield message
+
+
+# --- Running the stages ----------------------------------------------------------------
+
+
+class Stage(NamedTuple):
+    consumers: list[str]
+    output: str
+    # Partitions whose progress the stage passes on.
+    sources: int
+    options: list[str] = []
+
+
+STAGES = [
+    Stage(
+        ["ad2-extract-errors", "ad2-extract-spans"],
+        "ad2-observations",
+        PARTITIONS["events"] + PARTITIONS["snuba-items"],
+        ["--progress-interval-seconds", "0.1"],
+    ),
+    Stage(["ad2-aggregate-observations"], "ad2-series-buckets", PARTITIONS["ad2-observations"]),
+    Stage(["ad2-detect-episodes"], "ad2-episodes", PARTITIONS["ad2-series-buckets"]),
+]
+STAGE_TIMEOUT_SECONDS = 900
+
+
+class OutputProgress:
+    """Follows a stage's output until every source is past the end of the traffic."""
+
+    def __init__(self, stage: Stage, end_ms: int) -> None:
+        self.stage = stage
+        # Extraction has to get far enough for the aggregator to stop waiting for late data.
+        self.target_ms = end_ms + (2 * MINUTE_MS if stage.output == "ad2-observations" else 0)
+        self.reader = Reader()
+        self.offsets = dict.fromkeys(range(PARTITIONS[stage.output]), 0)
+        self.finished: dict[int, set[tuple[str, int]]] = defaultdict(set)
+
+    def is_done(self) -> bool:
+        for partition, offset in self.offsets.items():
+            for message in self.reader.read(self.stage.output, partition, offset):
+                self.offsets[partition] = message.offset() + 1
+                progress = json.loads(message.value()).get("progress")
+                if progress and progress["through_ms"] >= self.target_ms:
+                    source = progress["source"]
+                    self.finished[partition].add((source["topic"], source["partition"]))
+        return all(len(self.finished[p]) == self.stage.sources for p in self.offsets)
+
+
+def run_stage(stage: Stage, end_ms: int) -> None:
+    progress = OutputProgress(stage, end_ms)
+    started = time.monotonic()
+    processes: dict[str, subprocess.Popen[bytes]] = {}
+    try:
+        for name in stage.consumers:
+            command = [
+                *(sys.executable, "-m", "sentry", "run", "consumer", name),
+                *(f"--consumer-group={PREFIX}{name}", "--auto-offset-reset=earliest"),
+                *("--no-strict-offset-reset", "--", *stage.options),
+            ]
+            with open(WORK_DIR / f"{name}.log", "wb") as log:
+                processes[name] = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=log)
+        while not progress.is_done():
+            for name, process in processes.items():
+                if process.poll() is not None:
+                    raise click.ClickException(f"{name} stopped. See {WORK_DIR / name}.log")
+            if time.monotonic() - started > STAGE_TIMEOUT_SECONDS:
+                raise click.ClickException(f"{stage.consumers} timed out. See {WORK_DIR}/*.log")
+            time.sleep(0.5)
+        for name, process in processes.items():
+            cpu = subprocess.check_output(["ps", "-o", "time=", "-p", str(process.pid)], text=True)
+            click.echo(f"  {name}: {cpu.strip()} CPU, {time.monotonic() - started:.0f}s elapsed")
+    finally:
+        for process in processes.values():
+            process.send_signal(signal.SIGINT)
+        for process in processes.values():
+            try:
+                process.wait(60)
+            except subprocess.TimeoutExpired:
+                process.kill()
+
+
+# --- Checking --------------------------------------------------------------------------
+
+
+class EpisodeChange(NamedTuple):
+    minute: int
+    action: str
+    series: SeriesKey
+    change_type: str
+    start: int
+
+
+def read_partials() -> Iterator[tuple[int, int, SeriesMessage]]:
+    reader = Reader()
+    for partition in range(PARTITIONS["ad2-series-buckets"]):
+        for message in reader.read("ad2-series-buckets", partition):
+            yield partition, message.offset(), SeriesMessage.parse_raw(message.value())
+
+
+def read_episode_events(traffic: Traffic) -> list[EpisodeEvent]:
+    reader = Reader()
+    events = []
+    for partition in range(PARTITIONS["ad2-episodes"]):
+        for message in reader.read("ad2-episodes", partition):
+            event = EpisodeMessage.parse_raw(message.value()).event
+            # The stream keeps going after the traffic ends, up to the present.
+            if event is not None and event.minute.timestamp() * 1000 < traffic.end_ms:
+                events.append(event)
+    return events
+
+
+def check_counts(traffic: Traffic, partials: list[ProjectPartial]) -> bool:
+    """Every count matches what was sent. Late events may or may not be in it."""
+    actual: dict[CountKey, float] = defaultdict(float)
+    for partial in partials:
+        minute = (int(partial.start.timestamp()) - traffic.start) // 60
+        for key, totals in partial.slices:
+            actual[key.project_id, key.env, key.signal.value, key.dim_value, minute] += (
+                totals.weight
+            )
+    keys = [
+        key
+        for key in traffic.counts.keys() | traffic.late.keys() | actual.keys()
+        if key[-1] >= FIRST_CHECKED_MINUTE
+    ]
+    wrong = []
+    for key in keys:
+        expected, late = traffic.counts.get(key, 0.0), traffic.late.get(key, 0.0)
+        if not expected - 1e-6 <= actual.get(key, 0.0) <= expected + late + 1e-6:
+            wrong.append((key, expected, actual.get(key, 0.0)))
+    click.echo(f"Counts: {len(keys)} checked, {len(wrong)} wrong")
+    for key, expected, got in sorted(wrong)[:5]:
+        click.echo(f"  {key}: sent {expected:g}, got {got:g}")
+    return bool(keys) and not wrong
+
+
+def evaluate_directly(
+    traffic: Traffic, messages: list[tuple[int, int, SeriesMessage]]
+) -> set[EpisodeChange]:
+    """Judge the same buckets with `OrgEvaluator`, starting from where detection did."""
+
+    def at(minute: int) -> Minute:
+        return Minute(datetime.fromtimestamp(traffic.start + minute * 60, UTC))
+
+    def minute_of(ms: float) -> int:
+        return int(ms // 1000 - traffic.start) // 60
+
+    by_partition: dict[int, list[tuple[int, SeriesMessage]]] = defaultdict(list)
+    for partition, offset, message in messages:
+        by_partition[partition].append((offset, message))
+
+    changes = set()
+    for partition_messages in by_partition.values():
+        values: dict[SeriesKey, dict[int, float | None]] = defaultdict(dict)
+        # What was known when detection began depends on the order its input came in.
+        history = PartitionHistory(
+            window_ms=150 * MINUTE_MS, sources=Sources(topics=[f"{PREFIX}ad2-observations"])
+        )
+        first_minute = known_from = None
+        for offset, message in partition_messages:
+            if message.partial is not None:
+                history.width_ms = message.partial.width_ms
+                for row in message.partial.rows():
+                    minute = minute_of(row.ts.timestamp() * 1000)
+                    values[row.key][minute] = row.value
+            elif message.progress is not None and first_minute is None:
+                history.apply_progress(offset, message.progress)
+                if history.complete():
+                    assert history.complete_before_ms and history.known_from_ms
+                    first_minute = minute_of(history.complete_before_ms) - 1
+                    known_from = minute_of(history.known_from_ms)
+        if first_minute is None or known_from is None or not values:
+            continue
+        for key in list(values):
+            if key.signal == Signal.REQUESTS:
+                # A service without errors has none, rather than an unknown number.
+                for total in (Signal.ERRORS, Signal.FAILED_REQUESTS):
+                    values.setdefault(SeriesKey(key.project_id, key.env, total, Metric.COUNT), {})
+
+        evaluator = OrgEvaluator(mock.Mock(), projects={key.project_id for key in values})
+        for minute in range(MINUTES):
+            rows = [
+                SeriesRow(
+                    at(minute),
+                    key,
+                    points.get(
+                        minute, 0.0 if key.metric.is_count and minute >= known_from else None
+                    ),
+                )
+                for key, points in values.items()
+                # Detection doesn't read these, and they'd be judged as if it did.
+                if key.signal not in (Signal.ERRORS_BY_RELEASE, Signal.OUTBOUND_DB)
+            ]
+            if minute < first_minute:
+                for key, points_by_minute in build(rows).items():
+                    evaluator.series.setdefault(key, {}).update(points_by_minute)
+                continue
+            if minute == first_minute:
+                evaluator.deviations.refresh()
+                evaluator.rate_shifts.refresh()
+            # Only its detectors: the rest of `advance` groups episodes into anomalies.
+            for action, episode in evaluator._evaluate_measurements(at(minute), rows):
+                changes.add(
+                    EpisodeChange(
+                        minute,
+                        action,
+                        episode.series_key,
+                        episode.change_type.value,
+                        minute_of(episode.start.timestamp() * 1000),
+                    )
+                )
+    return changes
+
+
+def check_episodes(
+    traffic: Traffic,
+    events: list[EpisodeEvent],
+    messages: list[tuple[int, int, SeriesMessage]],
+) -> bool:
+    streamed = {
+        EpisodeChange(
+            (int(event.minute.timestamp()) - traffic.start) // 60,
+            event.action,
+            event.episode.series_key,
+            event.episode.change_type.value,
+            (int(event.episode.start.timestamp()) - traffic.start) // 60,
+        )
+        for event in events
+    }
+    direct = evaluate_directly(traffic, messages)
+    click.echo(
+        f"Episode changes: {len(streamed)} from the stream, {len(direct)} from OrgEvaluator, "
+        f"{len(streamed & direct)} the same"
+    )
+    for name, only in (("stream", streamed - direct), ("OrgEvaluator", direct - streamed)):
+        for change in sorted(only)[:5]:
+            click.echo(f"  only from the {name}: {change}")
+    return bool(streamed) and streamed == direct
+
+
+def report_incidents(traffic: Traffic, events: list[EpisodeEvent]) -> None:
+    """What was found. For information: the detectors don't have to find everything."""
+
+    def minute_of(value: datetime) -> int:
+        return (int(value.timestamp()) - traffic.start) // 60
+
+    def describe(event: EpisodeEvent) -> str:
+        key = event.episode.series_key
+        name = " ".join(filter(None, (key.env, key.signal.value, key.dim_value)))
+        change = event.episode.change_type.value
+        return f"{change} in {name} at minute {minute_of(event.minute)}"
+
+    unexplained = sorted((e for e in events if e.action == "open"), key=lambda e: e.minute)
+    click.echo("Planted incidents:")
+    for incident in INCIDENTS:
+        found = [
+            event
+            for event in unexplained
+            if event.episode.series_key.project_id == FIRST_PROJECT + incident.project
+            # Sustained shifts take a while to confirm.
+            and incident.start <= minute_of(event.minute) <= incident.end + 30
+        ]
+        unexplained = [event for event in unexplained if event not in found]
+        click.echo(f"  {incident.name}, from minute {incident.start}:")
+        for line in map(describe, found):
+            click.echo(f"    {line}")
+        if not found:
+            click.echo("    not found")
+    click.echo(f"Other episodes: {len(unexplained)}")
+    for event in unexplained:
+        project = event.episode.series_key.project_id - FIRST_PROJECT
+        click.echo(f"  project {project}: {describe(event)}")
+
+
+# --- Commands --------------------------------------------------------------------------
+
+
+def load_traffic() -> Traffic:
+    if not TRAFFIC_FILE.exists():
+        raise click.ClickException("There's no traffic yet. Run `generate` first.")
+    with open(TRAFFIC_FILE, "rb") as file:
+        start, counts, late = pickle.load(file)
+    return Traffic(start, counts, late)
+
+
+def traffic_options(command: Any) -> Any:
+    command = click.option(
+        "--projects",
+        default=10,
+        type=click.IntRange(min=10),
+        show_default=True,
+        help="The first 9 have incidents.",
+    )(command)
+    return click.option(
+        "--requests-per-minute",
+        default=120.0,
+        show_default=True,
+        help="Sampled requests in the busiest project. Each next one is quieter.",
+    )(command)
+
+
+@click.group(help=__doc__)
+def main() -> None:
+    pass
+
+
+@main.command()
+@traffic_options
+def generate(projects: int, requests_per_minute: float) -> None:
+    """Replace the demo's topics, and send 3.5 hours of traffic to them."""
+    delete_everything()
+    topics = [NewTopic(PREFIX + name, count, 1) for name, count in PARTITIONS.items()]
+    admin = admin_client()
+    for future in admin.create_topics(topics).values():
+        future.result()
+    generator = Generator(projects, requests_per_minute)
+    generator.run()
+    traffic = generator.traffic
+    with open(TRAFFIC_FILE, "wb") as file:
+        pickle.dump((traffic.start, dict(traffic.counts), dict(traffic.late)), file)
+    click.echo(
+        f"Sent {generator.sent['events']} errors and {generator.sent['snuba-items']} spans "
+        f"from {datetime.fromtimestamp(traffic.start, UTC):%Y-%m-%d %H:%M} UTC"
+    )
+
+
+@main.command()
+def run() -> None:
+    """Run each stage until it's through the traffic."""
+    traffic = load_traffic()
+    click.echo("Running the stages one at a time:")
+    for stage in STAGES:
+        run_stage(stage, traffic.end_ms)
+
+
+@main.command()
+def check() -> None:
+    """Compare the results with what was sent, and with the existing evaluator."""
+    traffic = load_traffic()
+    messages = list(read_partials())
+    events = read_episode_events(traffic)
+    counts_match = check_counts(
+        traffic, [message.partial for _, _, message in messages if message.partial is not None]
+    )
+    episodes_match = check_episodes(traffic, events, messages)
+    report_incidents(traffic, events)
+    if not (counts_match and episodes_match):
+        raise click.ClickException("The results are wrong, or there are none.")
+    click.echo("OK")
+
+
+def delete_everything() -> None:
+    admin = admin_client()
+    groups = [
+        group.group_id
+        for group in admin.list_consumer_groups().result().valid
+        if group.group_id.startswith(PREFIX)
+    ]
+    if groups:
+        for future in admin.delete_consumer_groups(groups).values():
+            future.result()
+    if topics := demo_topics(admin):
+        for future in admin.delete_topics(topics).values():
+            future.result()
+    deadline = time.monotonic() + 30
+    while demo_topics(admin):
+        if time.monotonic() > deadline:
+            raise click.ClickException("Kafka hasn't deleted the old topics yet. Try again.")
+        time.sleep(0.5)
+    TRAFFIC_FILE.unlink(missing_ok=True)
+
+
+@main.command()
+def clean() -> None:
+    """Delete the demo's topics and consumer groups."""
+    delete_everything()
+
+
+@main.command(name="all")
+@traffic_options
+@click.pass_context
+def run_all(ctx: click.Context, projects: int, requests_per_minute: float) -> None:
+    """Generate, run and check, then clean up if it all passed."""
+    ctx.invoke(generate, projects=projects, requests_per_minute=requests_per_minute)
+    ctx.invoke(run)
+    ctx.invoke(check)
+    ctx.invoke(clean)
+
+
+if __name__ == "__main__":
+    main()
