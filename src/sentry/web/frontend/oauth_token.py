@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal, NotRequired, TypedDict
 
 from django.conf import settings
@@ -23,7 +23,7 @@ from sentry.models.apiapplication import ApiApplication, ApiApplicationStatus
 from sentry.models.apidevicecode import DEFAULT_INTERVAL, ApiDeviceCode, DeviceCodeStatus
 from sentry.models.apigrant import ApiGrant, ExpiredGrantError, InvalidGrantError
 from sentry.models.apisetupcode import ApiSetupCode, hash_setup_code
-from sentry.models.apitoken import ApiToken, TokenRefreshError
+from sentry.models.apitoken import DEFAULT_EXPIRATION, ApiToken, TokenRefreshError
 from sentry.ratelimits import backend as ratelimiter
 from sentry.sentry_apps.token_exchange.util import GrantTypes
 from sentry.silo.safety import unguarded_write
@@ -124,6 +124,12 @@ class OAuthTokenView(View):
         - `urn:sentry:params:oauth:grant-type:setup_code`: requires `setup_code`, a
           single-use code minted for a user and this application. Only
           available to applications listed in `oauth.setup-code.allowed-client-ids`.
+
+        Access token lifetime
+        - Every grant type accepts an optional `expires_in`, in seconds, to ask
+          for an access token that expires sooner than the default 30 days.
+          Longer values are capped at the default; a value that is not a
+          positive integer returns `invalid_request`.
 
         Client authentication
         - Either Authorization header (Basic) or form fields `client_id`/`client_secret`
@@ -300,14 +306,37 @@ class OAuthTokenView(View):
                 status=401,
             )
 
+        token_lifetime = DEFAULT_EXPIRATION
+        requested_expires_in = request.POST.get("expires_in")
+        if requested_expires_in is not None:
+            try:
+                expires_in = int(requested_expires_in)
+            except ValueError:
+                expires_in = 0
+            if expires_in <= 0:
+                return self.error(
+                    request=request, name="invalid_request", reason="invalid expires_in"
+                )
+            token_lifetime = timedelta(
+                seconds=min(expires_in, int(DEFAULT_EXPIRATION.total_seconds()))
+            )
+
         if grant_type == GrantTypes.AUTHORIZATION:
-            token_data = self.get_access_tokens(request=request, application=application)
+            token_data = self.get_access_tokens(
+                request=request, application=application, token_lifetime=token_lifetime
+            )
         elif grant_type == GrantTypes.DEVICE_CODE:
-            return self.handle_device_code_grant(request=request, application=application)
+            return self.handle_device_code_grant(
+                request=request, application=application, token_lifetime=token_lifetime
+            )
         elif grant_type == GrantTypes.SETUP_CODE:
-            return self.handle_setup_code_grant(request=request, application=application)
+            return self.handle_setup_code_grant(
+                request=request, application=application, token_lifetime=token_lifetime
+            )
         elif grant_type == GrantTypes.REFRESH:
-            token_data = self.get_refresh_token(request=request, application=application)
+            token_data = self.get_refresh_token(
+                request=request, application=application, token_lifetime=token_lifetime
+            )
         else:
             # Should not reach here due to earlier grant_type validation
             return self.error(request=request, name="unsupported_grant_type")
@@ -405,7 +434,9 @@ class OAuthTokenView(View):
         # Neither header nor body provided credentials.
         return (None, None), None
 
-    def get_access_tokens(self, request: Request, application: ApiApplication) -> _TokenGrantResult:
+    def get_access_tokens(
+        self, request: Request, application: ApiApplication, token_lifetime: timedelta
+    ) -> _TokenGrantResult:
         code = request.POST.get("code")
         try:
             grant = ApiGrant.objects.get(application=application, code=code)
@@ -421,6 +452,7 @@ class OAuthTokenView(View):
                 grant=grant,
                 redirect_uri=request.POST.get("redirect_uri", ""),
                 code_verifier=request.POST.get("code_verifier"),
+                expires_at=timezone.now() + token_lifetime,
             )
         except InvalidGrantError as e:
             return {
@@ -455,7 +487,9 @@ class OAuthTokenView(View):
 
         return token_data
 
-    def get_refresh_token(self, request: Request, application: ApiApplication) -> _TokenGrantResult:
+    def get_refresh_token(
+        self, request: Request, application: ApiApplication, token_lifetime: timedelta
+    ) -> _TokenGrantResult:
         refresh_token_code = request.POST.get("refresh_token")
         scope = request.POST.get("scope")
 
@@ -474,14 +508,14 @@ class OAuthTokenView(View):
             return {"error": "invalid_grant", "reason": "invalid request"}
 
         try:
-            refresh_token.refresh()
+            refresh_token.refresh(expires_at=timezone.now() + token_lifetime)
         except TokenRefreshError as e:
             return {"error": "invalid_grant", "reason": str(e)}
 
         return {"token": refresh_token}
 
     def handle_device_code_grant(
-        self, request: Request, application: ApiApplication
+        self, request: Request, application: ApiApplication, token_lifetime: timedelta
     ) -> HttpResponse:
         """
         Handle device code grant type (RFC 8628 §3.4).
@@ -631,6 +665,7 @@ class OAuthTokenView(View):
                             user_id=device_code.user.id,
                             scope_list=device_code.scope_list,
                             scoping_organization_id=device_code.organization_id,
+                            expires_at=timezone.now() + token_lifetime,
                         )
 
                         # Delete the device code (one-time use)
@@ -677,7 +712,7 @@ class OAuthTokenView(View):
         )
 
     def handle_setup_code_grant(
-        self, request: Request, application: ApiApplication
+        self, request: Request, application: ApiApplication, token_lifetime: timedelta
     ) -> HttpResponse:
         """Exchange a single-use setup code for tokens."""
         setup_code_value = request.POST.get("setup_code")
@@ -724,6 +759,7 @@ class OAuthTokenView(View):
                 user_id=setup_code.user_id,
                 scope_list=setup_code.scope_list,
                 scoping_organization_id=setup_code.organization_id,
+                expires_at=timezone.now() + token_lifetime,
             )
 
         analytics.record(OAuthSetupCodeRedeemedEvent(**analytics_args, outcome="exchanged"))

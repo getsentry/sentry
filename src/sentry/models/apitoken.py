@@ -363,6 +363,7 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
         grant: ApiGrant,
         redirect_uri: str | None = None,
         code_verifier: str | None = None,
+        expires_at: datetime | None = None,
     ) -> ApiToken:
         """Create an ApiToken from an ApiGrant with full OAuth2 validation.
 
@@ -379,6 +380,7 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
             grant: The authorization grant to exchange for a token
             redirect_uri: Must match grant.redirect_uri if grant has one bound
             code_verifier: Required if grant.code_challenge exists (PKCE)
+            expires_at: When the token expires. Defaults to DEFAULT_EXPIRATION from now.
 
         Returns:
             The created ApiToken
@@ -452,6 +454,7 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
                             user=grant.user,
                             scope_list=grant.get_scopes(),
                             scoping_organization_id=grant.organization_id,
+                            expires_at=expires_at or default_expiration(),
                         )
 
                         # Remove the ApiGrant from the database to prevent reuse of the same

@@ -26,6 +26,7 @@ from sentry.testutils.helpers.analytics import (
     assert_analytics_events_recorded,
     assert_not_analytics_event,
 )
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
@@ -519,6 +520,25 @@ class OAuthTokenCodeTest(TestCase):
         expected_seconds = 30 * 24 * 60 * 60  # 2,592,000 seconds
         assert expires_in >= expected_seconds - 60, "expires_in should be close to 30 days"
         assert expires_in <= expected_seconds, "expires_in should not exceed 30 days"
+
+    @freeze_time("2026-01-01 12:00:00")
+    def test_requested_expires_in(self) -> None:
+        self.login_as(self.user)
+
+        resp = self.client.post(
+            self.path,
+            {
+                "grant_type": "authorization_code",
+                "redirect_uri": self.application.get_default_redirect_uri(),
+                "code": self.grant.code,
+                "client_id": self.application.client_id,
+                "client_secret": self.client_secret,
+                "expires_in": "86400",
+            },
+        )
+
+        assert resp.status_code == 200
+        assert json.loads(resp.content)["expires_in"] == 86400
 
     def test_valid_params_id_token(self) -> None:
         self.login_as(self.user)
@@ -1911,6 +1931,42 @@ class OAuthTokenPublicClientRefreshTest(TestCase):
         self.token.refresh_from_db()
         assert self.token.token == data["access_token"]
         assert self.token.refresh_token == data["refresh_token"]
+
+    def _refresh(self, **extra: str) -> _MonkeyPatchedWSGIResponse:
+        return self.client.post(
+            self.path,
+            {
+                "grant_type": "refresh_token",
+                "refresh_token": self.original_refresh_token,
+                "client_id": self.public_application.client_id,
+                **extra,
+            },
+        )
+
+    @freeze_time("2026-01-01 12:00:00")
+    def test_refresh_with_requested_expires_in(self) -> None:
+        resp = self._refresh(expires_in="86400")
+
+        assert resp.status_code == 200
+        assert json.loads(resp.content)["expires_in"] == 86400
+        self.token.refresh_from_db()
+        assert self.token.expires_at == timezone.now() + timedelta(days=1)
+
+    @freeze_time("2026-01-01 12:00:00")
+    def test_refresh_caps_requested_expires_in_at_default(self) -> None:
+        resp = self._refresh(expires_in=str(10**30))
+
+        assert resp.status_code == 200
+        assert json.loads(resp.content)["expires_in"] == 30 * 24 * 60 * 60
+
+    def test_refresh_rejects_invalid_expires_in(self) -> None:
+        for value in ("0", "-1", "soon"):
+            resp = self._refresh(expires_in=value)
+
+            assert resp.status_code == 400
+            assert json.loads(resp.content)["error"] == "invalid_request"
+        self.token.refresh_from_db()
+        assert self.token.refresh_token == self.original_refresh_token
 
     def test_old_refresh_token_cannot_be_reused(self) -> None:
         """Using an already-rotated refresh token should fail."""
