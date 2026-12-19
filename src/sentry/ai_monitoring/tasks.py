@@ -6,6 +6,7 @@ from typing import Any
 from django.db.models import Q
 from taskbroker_client.retry import Retry
 
+from sentry import features
 from sentry.ai_monitoring.conversation_titles import (
     clamp_conversation_id_for_storage,
     clamp_user_message,
@@ -14,7 +15,9 @@ from sentry.ai_monitoring.conversation_titles import (
     first_user_message_from_span,
     generate_conversation_title,
 )
+from sentry.ai_monitoring.default_monitors import ensure_default_agent_detectors
 from sentry.ai_monitoring.models import AIConversationMetadata
+from sentry.constants import ObjectStatus
 from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
 from sentry.silo.base import SiloMode
@@ -151,3 +154,25 @@ def spawn_conversation_title_generation(
                 source_timestamp=source_timestamp,
             )
             metrics.incr("ai_monitoring.conversation_title.enqueued")
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.create_default_agent_monitors",
+    namespace=ai_agent_monitoring_tasks,
+    silo_mode=SiloMode.CELL,
+    # Three monitors, each up to SENTRY_SNUBA_TIMEOUT (30s) of Snuba and
+    # 4 x SEER_ANOMALY_DETECTION_TIMEOUT (5s) of Seer: about 150s, plus margin.
+    processing_deadline_duration=180,
+    retry=Retry(times=3, delay=5, on=(Exception,)),
+)
+def create_default_agent_monitors(project_id: int) -> None:
+    try:
+        project = Project.objects.get_from_cache(id=project_id)
+    except Project.DoesNotExist:
+        return
+    if project.status != ObjectStatus.ACTIVE or not features.has(
+        "organizations:default-agent-monitors", project.organization
+    ):
+        return
+
+    ensure_default_agent_detectors(project)

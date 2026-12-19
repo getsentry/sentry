@@ -22,11 +22,14 @@ from sentry.ai_monitoring.conversation_titles import (
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.ai_monitoring.tasks import (
     CONVERSATION_TITLE_ROLLOUT_RATE_OPTION,
+    create_default_agent_monitors,
     generate_ai_conversation_title,
     spawn_conversation_title_generation,
 )
+from sentry.constants import ObjectStatus
 from sentry.taskworker.adapters import ViewerContextHook
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.utils import json
 from sentry.viewer_context import (
@@ -480,3 +483,36 @@ class SpawnConversationTitleGenerationTest(TestCase):
         )
         assert mock_extract.call_count == 1
         mock_delay.assert_called_once()
+
+
+ENSURE_MONITORS = "sentry.ai_monitoring.tasks.ensure_default_agent_detectors"
+
+
+class CreateDefaultAgentMonitorsTest(TestCase):
+    @with_feature("organizations:default-agent-monitors")
+    @patch(ENSURE_MONITORS)
+    def test_creates_monitors(self, mock_ensure: MagicMock) -> None:
+        create_default_agent_monitors(project_id=self.project.id)
+
+        mock_ensure.assert_called_once_with(self.project)
+
+    @patch(ENSURE_MONITORS)
+    def test_skips_when_flag_is_off(self, mock_ensure: MagicMock) -> None:
+        create_default_agent_monitors(project_id=self.project.id)
+
+        mock_ensure.assert_not_called()
+
+    @with_feature("organizations:default-agent-monitors")
+    @patch(ENSURE_MONITORS)
+    def test_skips_projects_being_deleted(self, mock_ensure: MagicMock) -> None:
+        self.project.update(status=ObjectStatus.PENDING_DELETION)
+
+        create_default_agent_monitors(project_id=self.project.id)
+
+        mock_ensure.assert_not_called()
+
+    @patch(ENSURE_MONITORS)
+    def test_skips_missing_project(self, mock_ensure: MagicMock) -> None:
+        create_default_agent_monitors(project_id=0)
+
+        mock_ensure.assert_not_called()
