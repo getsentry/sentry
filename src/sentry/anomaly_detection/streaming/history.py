@@ -146,7 +146,8 @@ class PartitionHistory(BaseModel):
     def _trim(self, oldest_ms: int) -> None:
         self.first_offsets = {s: o for s, o in self.first_offsets.items() if s >= oldest_ms}
         for points in self.slices:
-            for start_ms in [s for s in points.points if s < oldest_ms]:
+            # Buckets are merged oldest first, so the ones to drop are at the front.
+            while points.points and (start_ms := next(iter(points.points))) < oldest_ms:
                 del points.points[start_ms]
         # A slice idle for a whole window is all zeros, which is what it'd read as if it
         # came back, so there's nothing to keep.

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import zlib
 from collections import deque
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, get_args, get_origin
@@ -41,7 +41,7 @@ from sentry.anomaly_detection.evaluation.rate_shifts import (
     RateShiftTracker,
     RateShiftTrackerConfig,
 )
-from sentry.anomaly_detection.evaluation.series import build
+from sentry.anomaly_detection.evaluation.series import MinuteSeries, build, rate_parts
 from sentry.anomaly_detection.streaming.aggregate import MINUTE_MS, slice_rows
 from sentry.anomaly_detection.streaming.episodes import EpisodeEvent, EpisodeValues
 from sentry.anomaly_detection.streaming.history import HistoryState, PartitionHistory
@@ -73,19 +73,67 @@ def rate_shift_window_minutes(config: RateShiftTrackerConfig) -> int:
     return config.before_min + config.after_min
 
 
-def minute_rows(
-    history: PartitionHistory, slices: Iterable[SeriesSlice]
+@dataclass
+class LiveSeries:
+    """The minute series detectors read, kept up to date with a partition's history.
+
+    Building them from the whole history costs far more than judging them, so each minute
+    only adds itself. They hold nothing the history doesn't, and are rebuilt from it
+    whenever they aren't exactly one minute behind, such as after a restart.
+    """
+
+    series: dict[SeriesKey, MinuteSeries] = field(default_factory=dict)
+    slices: set[SeriesSlice] = field(default_factory=set)
+    # What the series were built up to, and from which bucket width.
+    end_ms: int | None = None
+    width_ms: int | None = None
+
+    def advance(self, history: PartitionHistory, slices: set[SeriesSlice]) -> None:
+        """Bring the series of `slices` up to the end of the history, and drop any others.
+
+        The history has to end on a minute.
+        """
+        end_ms = history.complete_before_ms
+        assert end_ms is not None
+        if self.end_ms != end_ms - MINUTE_MS or self.width_ms != history.width_ms:
+            self.series, self.slices = {}, set()
+        self._drop(self.slices - slices)
+
+        oldest_ms = end_ms - history.window_ms
+        expired = _minute(oldest_ms - MINUTE_MS)
+        for values in self.series.values():
+            values.pop(expired, None)
+
+        rows = [
+            *_minute_rows(history, slices & self.slices, end_ms - MINUTE_MS, end_ms),
+            *_minute_rows(history, slices - self.slices, oldest_ms, end_ms),
+        ]
+        for key, values in build(rows).items():
+            self.series.setdefault(key, {}).update(values)
+        self.slices, self.end_ms, self.width_ms = slices, end_ms, history.width_ms
+
+    def _drop(self, slices: set[SeriesSlice]) -> None:
+        if not slices:
+            return
+        for key in list(self.series):
+            # A derived rate goes with the counts it's derived from.
+            events_and_requests = (rate_parts(key) or ())[:2]
+            if key.slice in slices or any(part.slice in slices for part in events_and_requests):
+                del self.series[key]
+
+
+def _minute(start_ms: int) -> Minute:
+    return Minute(datetime.fromtimestamp(start_ms / 1000, UTC))
+
+
+def _minute_rows(
+    history: PartitionHistory, slices: set[SeriesSlice], start_ms: int, end_ms: int
 ) -> Iterator[SeriesRow[Minute]]:
-    """The slices' values for each minute of the history, which has to end on a minute."""
-    end_ms = history.complete_before_ms
-    assert end_ms is not None
-    minutes = [
-        (start_ms, Minute(datetime.fromtimestamp(start_ms / 1000, UTC)))
-        for start_ms in range(end_ms - history.window_ms, end_ms, MINUTE_MS)
-    ]
+    """The slices' values for each minute from `start_ms` to `end_ms`."""
+    minutes = [(ms, _minute(ms)) for ms in range(start_ms, end_ms, MINUTE_MS)]
     for key in slices:
-        for start_ms, minute in minutes:
-            totals = history.totals(key, start_ms, start_ms + MINUTE_MS)
+        for minute_ms, minute in minutes:
+            totals = history.totals(key, minute_ms, minute_ms + MINUTE_MS)
             for _, series_key, value in slice_rows(minute, key, totals):
                 yield SeriesRow(minute, series_key, value)
 
@@ -128,6 +176,8 @@ class Detectors:
 
     deviations: DeviationTrackerState = field(default_factory=DeviationTrackerState)
     rate_shifts: dict[SeriesKey, RateShiftSeriesState] = field(default_factory=dict)
+    # Not dumped, because it's rebuilt from the history.
+    live: LiveSeries = field(default_factory=LiveSeries, compare=False, repr=False)
 
     def step(
         self, history: PartitionHistory, minute: Minute, config: RateShiftTrackerConfig
@@ -136,7 +186,8 @@ class Detectors:
 
         Episodes in the result are updated by later steps.
         """
-        series = build(minute_rows(history, self._slices(history)))
+        self.live.advance(history, self._slices(history))
+        series = self.live.series
         baseline = Baseline({})
         deviations = DeviationTracker(series, baseline, state=self.deviations)
         rate_shifts = RateShiftTracker(series, baseline, config, state=self.rate_shifts)
@@ -261,7 +312,7 @@ class DetectorState(BaseModel):
             assert end_ms is not None
             if end_ms % MINUTE_MS:
                 continue
-            minute = Minute(datetime.fromtimestamp((end_ms - MINUTE_MS) / 1000, UTC))
+            minute = _minute(end_ms - MINUTE_MS)
             # Copies the episodes, before the next minute updates them.
             events.extend(
                 EpisodeEvent.from_action(

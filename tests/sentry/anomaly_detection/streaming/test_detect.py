@@ -31,6 +31,7 @@ from sentry.anomaly_detection.streaming.consumers import DetectEpisodes
 from sentry.anomaly_detection.streaming.detect import (
     Detectors,
     DetectorState,
+    LiveSeries,
     fake_organization_id,
     rate_shift_window_minutes,
 )
@@ -261,6 +262,30 @@ def test_an_episode_on_a_series_that_goes_idle_expires_with_its_history() -> Non
         ("expire", CHECKOUT_FAILURES, ChangeType.SPIKE, 90),
     ]
     assert events[1].minute == _minute(94 + WINDOW)
+
+
+def test_live_series_match_a_rebuild_every_minute() -> None:
+    # Slices come and go: an endpoint leaves for longer than the history and returns, and
+    # a service first reports errors alone, then requests, then goes silent.
+    no_endpoint = {key: totals for key, totals in _traffic().items() if key != CHECKOUT}
+    errors_only = {ERRORS: Totals(20.0, 20)}
+    timeline = [errors_only] * 20 + [_traffic()] * 20 + [no_endpoint] * (WINDOW + 10)
+    timeline += [_traffic()] * 20 + [{}] * (WINDOW + 10)
+    state = _state()
+    minutes = 0
+
+    for offset, message in enumerate(_messages(timeline, buckets_per_minute=2)):
+        _feed(state, [(offset, message)])
+        live = state.detectors[0].live
+        if message.progress is None or live.end_ms is None:
+            continue
+        rebuilt = LiveSeries()
+        rebuilt.advance(state.history.partitions[0], live.slices)
+        assert live == rebuilt
+        minutes += 1
+
+    # The first progress completes the minute before the timeline.
+    assert minutes == len(timeline) + 1
 
 
 def test_fake_organizations_are_stable_and_shared_between_projects() -> None:
