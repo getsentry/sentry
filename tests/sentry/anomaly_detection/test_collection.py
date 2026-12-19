@@ -479,10 +479,39 @@ class TestCollection(TestCase):
         # Inventories live in the organization's Redis slot and expire on their own.
         for dataset in ("errors", "spans"):
             key = (
-                f"anomaly-detection:{{{self.organization.id}}}:environments:v1:"
+                f"anomaly-detection:{{{self.organization.id}}}:environments:v2:"
                 f"{self.project.id}:{dataset}:60"
             )
             assert 0 < client().ttl(key) <= 600
+
+    def test_errors_inventory_is_not_shared_between_periods(self) -> None:
+        past = START - timedelta(days=30)
+
+        def discover(request: Any, **kwargs: object) -> dict[str, list[dict[str, Any]]]:
+            start, end = (condition.rhs for condition in request.query.where[1:3])
+            if end - start < timedelta(days=1):
+                return {"data": []}  # Only the lookback has errors.
+            return {"data": [{"env": "current" if end >= START else "past"}]}
+
+        windows = [
+            (past, past + 150 * MINUTE),
+            (START, START + MINUTE),
+            (past, past + 150 * MINUTE),
+        ]
+        with (
+            mock.patch(RAW_SNQL, side_effect=discover),
+            mock.patch.object(Spans, "filter_project", return_value=False),
+        ):
+            runs = [
+                collect(self.organization, [self.project], start, end, "1m")
+                for start, end in windows
+            ]
+
+        assert [{row.key.env for row in rows} for rows in runs] == [
+            {"past"},
+            {"current"},
+            {"past"},
+        ]
 
     def test_cached_request_inventory_counts_traffic_since_it_was_built(self) -> None:
         def discover(
