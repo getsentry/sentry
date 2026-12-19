@@ -1,8 +1,10 @@
 import contextlib
+import logging
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from django.conf import settings
 from django.db.models import Q
 from taskbroker_client.retry import Retry
 
@@ -14,6 +16,7 @@ from sentry.ai_monitoring.conversation_titles import (
     first_user_message_from_span,
     generate_conversation_title,
 )
+from sentry.ai_monitoring.model_deprecations import get_deprecations, refresh_deprecations
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
@@ -28,6 +31,8 @@ from sentry.viewer_context import (
     get_viewer_context,
     viewer_context_scope,
 )
+
+logger = logging.getLogger(__name__)
 
 CONVERSATION_TITLE_ROLLOUT_RATE_OPTION = "ai-monitoring.conversation-title-generation.rollout-rate"
 
@@ -151,3 +156,44 @@ def spawn_conversation_title_generation(
                 source_timestamp=source_timestamp,
             )
             metrics.incr("ai_monitoring.conversation_title.enqueued")
+
+
+class NoDeprecationsError(Exception):
+    """
+    There's no deprecated models list to detect with: LiteLLM's list hasn't been fetched
+    or stored for longer than the cache keeps the last good copy.
+    """
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.refresh_deprecated_ai_models",
+    namespace=ai_agent_monitoring_tasks,
+    processing_deadline_duration=60,
+    silo_mode=SiloMode.CELL,
+)
+def refresh_deprecated_ai_models() -> None:
+    """
+    Refresh LiteLLM's deprecated models list once a day. On failure, detection uses the
+    last good copy.
+
+    Raises `NoDeprecationsError` when there's no list, since detection is then off for
+    every organization.
+    """
+    # Air-gapped installs can't fetch the list.
+    if settings.SENTRY_AIR_GAP:
+        return
+
+    today = datetime.now(UTC).date()
+    try:
+        count = refresh_deprecations(today)
+    except Exception:
+        logger.exception("ai_model_deprecations.fetch_failed")
+        result = "error"
+    else:
+        if not count:
+            logger.warning("ai_model_deprecations.empty_list")
+        result = "success" if count else "empty"
+    metrics.incr("ai_model_deprecations.fetch", tags={"result": result}, sample_rate=1.0)
+
+    if get_deprecations(today) is None:
+        raise NoDeprecationsError("No deprecated models list to detect with")
