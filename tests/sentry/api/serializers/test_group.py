@@ -46,7 +46,7 @@ class GroupSerializerTest(TestCase, PerformanceIssueTestCase):
         assert "platform" in result["project"]
 
     def test_null_metadata_title(self) -> None:
-        group = self.create_group(data={"metadata": {"title": None, "value": "oops"}})
+        group = self.create_group(metadata={"title": None, "value": "oops"})
 
         result = serialize(group, self.create_user())
         assert result["metadata"]["title"] == ""
