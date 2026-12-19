@@ -176,9 +176,9 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             config.filters = config.filters | filters.dict()
             update.mark("filters")
 
-    def validate_settings(self, extras: SeerWorkflowConfigExtras) -> tuple[BaseModel, BaseModel]:
+    def validate_settings(self, extras: SeerWorkflowConfigExtras) -> None:
         # Configs created before triggers moved to the workflow still carry them in extras.
-        return NoSettings(), NoSettings()
+        return None
 
     def fired_trigger(self, event_data: WorkflowEventData) -> IssueTrigger | None:
         """Which trigger happened; workflow engine only says that one of the conditions passed."""

@@ -280,13 +280,11 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
             and self.projects(config).filter(id=project_id).exists()
         )
 
-    def validate_settings(self, extras: SeerWorkflowConfigExtras) -> tuple[BaseModel, BaseModel]:
-        """Return the parsed trigger and action settings."""
+    def validate_settings(self, extras: SeerWorkflowConfigExtras) -> None:
+        """Raise when the trigger or action settings don't fit the automation."""
         try:
-            return (
-                self.settings_type.parse_obj(extras.trigger_settings or {}),
-                NoSettings.parse_obj(extras.action_settings or {}),
-            )
+            self.settings_type.parse_obj(extras.trigger_settings or {})
+            NoSettings.parse_obj(extras.action_settings or {})
         except ValidationError as e:
             raise WorkflowUpdateError(
                 "; ".join(
