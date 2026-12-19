@@ -204,6 +204,8 @@ export type KnownSentryApiUrls =
   | '/organizations/$organizationIdOrSlug/integrations/$integrationId/serverless-functions/'
   | '/organizations/$organizationIdOrSlug/integrations/coding-agents/'
   | '/organizations/$organizationIdOrSlug/integrations/direct-enable/$providerKey/'
+  | '/organizations/$organizationIdOrSlug/integrations/github/install-sessions/'
+  | '/organizations/$organizationIdOrSlug/integrations/github/install-sessions/$sessionId/'
   | '/organizations/$organizationIdOrSlug/intercom-jwt/'
   | '/organizations/$organizationIdOrSlug/investigation-workflows/runs/'
   | '/organizations/$organizationIdOrSlug/investigation-workflows/runs/$runId/'

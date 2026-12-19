@@ -102,6 +102,7 @@ proxy.route(
         "/api/0/organizations/<str:org>/integrations/<str:subp>/channels",
         "/api/0/organizations/<str:org>/integrations/<str:subp>/repo-sync",
         "/api/0/organizations/<str:org>/integrations/direct-enable(/<any:subp>)?",
+        "/api/0/organizations/<str:org>/integrations/github/install-sessions(/<any:subp>)?",
         "/api/0/organizations/<str:org>/intercom-jwt",
         "/api/0/organizations/<str:org>/agent-handoff/prompts",
         "/api/0/organizations/<str:org>/monitoring-providers(/<any:subp>)?",
