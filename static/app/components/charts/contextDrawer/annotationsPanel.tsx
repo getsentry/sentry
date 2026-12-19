@@ -1,5 +1,4 @@
 import {Fragment, useMemo, useRef} from 'react';
-import styled from '@emotion/styled';
 import {IconSort} from '@sentry/icons/sort';
 import {useQueryStates} from 'nuqs';
 
@@ -25,7 +24,6 @@ import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMon
 import {Count} from 'sentry/components/count';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
 import {t, tn} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -48,7 +46,6 @@ import {
 import {AnnotationsList} from './annotationsList';
 import {
   useAnnotationListRows,
-  type AnnotationListSort,
   type AnnotationListSortDirection,
 } from './useAnnotationListRows';
 
@@ -121,10 +118,9 @@ export function AnnotationsPanel({
     hasNext,
     goToPage,
     selectedTypes,
-    sort,
     direction,
     setTypes,
-    setSort,
+    setDirection,
   } = useAnnotationListRows({annotationKinds, dataset, interval, focus});
 
   const categoryCounts = CATEGORY_ORDER.filter(
@@ -213,16 +209,12 @@ export function AnnotationsPanel({
   const hasStagedTypes =
     new Set(typeSelect.value).symmetricDifference(new Set(selectedCategories)).size > 0;
 
-  const changeSort = (
-    nextSort: AnnotationListSort,
-    nextDirection: AnnotationListSortDirection
-  ) => {
-    setSort(nextSort, nextDirection);
+  const changeDirection = (nextDirection: AnnotationListSortDirection) => {
+    setDirection(nextDirection);
     trackAnalytics('explore.chart_context.annotation_sort_changed', {
       organization,
       dataset,
       source,
-      sort: nextSort,
       direction: nextDirection,
     });
   };
@@ -368,29 +360,13 @@ export function AnnotationsPanel({
               </OverlayTrigger.Button>
             )}
           />
-          <SortBar size="sm">
-            <CompactSelect
-              size="sm"
-              value={sort}
-              options={[
-                {value: 'time', label: t('Time')},
-                {value: 'kind', label: t('Kind')},
-              ]}
-              onChange={option => changeSort(option.value, direction)}
-              trigger={triggerProps => (
-                <OverlayTrigger.Button {...triggerProps} prefix={t('Sort By')} />
-              )}
-            />
-            <Container data-sort-direction>
-              <Button
-                size="sm"
-                icon={<IconSort />}
-                aria-label={directionToggleLabel}
-                tooltipProps={{title: directionToggleLabel}}
-                onClick={() => changeSort(sort, direction === 'desc' ? 'asc' : 'desc')}
-              />
-            </Container>
-          </SortBar>
+          <Button
+            size="sm"
+            icon={<IconSort />}
+            aria-label={directionToggleLabel}
+            tooltipProps={{title: directionToggleLabel}}
+            onClick={() => changeDirection(direction === 'desc' ? 'asc' : 'desc')}
+          />
         </Flex>
         {isListError ? (
           <LoadingError
@@ -415,12 +391,3 @@ export function AnnotationsPanel({
     </Fragment>
   );
 }
-
-// PageFilterBar only joins buttons that sit inside a div, and stretches its last
-// child to at least 4rem. Keep the direction toggle at its own width instead.
-const SortBar = styled(PageFilterBar)`
-  && > [data-sort-direction] {
-    min-width: 0;
-    flex-grow: 0;
-  }
-`;
