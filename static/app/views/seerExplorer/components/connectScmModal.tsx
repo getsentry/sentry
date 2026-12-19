@@ -83,16 +83,12 @@ export function useConnectScmModalFromUrl() {
     CONNECT_SCM_REPO_PARAM,
     parseAsString.withOptions({history: 'replace'})
   );
-  const hasPrompt = organization.features.includes('ask-seer-scm-connect-prompt');
 
   useEffect(() => {
     if (repoParam === null) {
       return;
     }
     setRepoParam(null);
-    if (!hasPrompt) {
-      return;
-    }
     const repoName = repoParam.trim() || null;
     // Another owner may have fixed it already, or this is a second click on the same link, so
     // check first. If the check fails, open the modal anyway.
@@ -146,7 +142,7 @@ export function useConnectScmModalFromUrl() {
             ),
         });
       });
-  }, [repoParam, setRepoParam, hasPrompt, queryClient, organization]);
+  }, [repoParam, setRepoParam, queryClient, organization]);
 }
 
 function ConnectScmModal({
