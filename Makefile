@@ -75,7 +75,7 @@ build-api-docs: build-deprecated-docs build-spectacular-docs
 	pnpm run deref-api-docs
 
 # Records the undocumented API responses from a test run with SENTRY_OPENAPI_RESPONSE_CHECK=report
-# in tests/apidocs/openapi-response-baseline.json. Only the endpoint methods the run called change.
+# in api_exceptions/exceptions.json. Only the S036/S037 entries of the endpoint methods the run called change.
 api-response-baseline:
 	@python3 -m tools.openapi_response_baseline $(ARGS)
 
