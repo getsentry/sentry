@@ -294,6 +294,10 @@ type ReactHookOverrides = {
     matches: UIMatch[];
   }) => React.ContextType<typeof RouteAnalyticsContext>;
   'react-hook:use-billing-navigation-config': () => NavigationSection | null;
+  /**
+   * Days left on the organization's business trial, or null without one.
+   */
+  'react-hook:use-business-trial-days-left': () => number | null;
   'react-hook:use-button-tracking': () => (props: TrackingProps) => void;
   'react-hook:use-dashboard-dataset-retention-limit': (props: {
     dataset: WidgetType;
