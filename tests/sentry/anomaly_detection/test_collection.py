@@ -38,6 +38,7 @@ from sentry.anomaly_detection.inputs.measurements import (
     MAX_ENVIRONMENTS,
     MAX_SLICES,
     REQUEST_QUERY,
+    ErrorInventory,
     IncompleteCollection,
     RequestInventory,
     bypass_environment_cache,
@@ -570,7 +571,7 @@ class TestCollection(TestCase):
         lookback = START - timedelta(days=1)
         keys = {
             dataset: (
-                f"anomaly-detection:{{{self.organization.id}}}:environments:v1:"
+                f"anomaly-detection:{{{self.organization.id}}}:environments:v2:"
                 f"{self.project.id}:{dataset}:60"
             )
             for dataset in ("errors", "spans")
@@ -578,7 +579,7 @@ class TestCollection(TestCase):
         # Inventories a live run cached just before START, naming an environment that
         # only they know about.
         cached = {
-            "errors": msgspec.msgpack.encode(["stale"]),
+            "errors": msgspec.msgpack.encode(ErrorInventory(START, ["stale"])),
             "spans": msgspec.msgpack.encode(RequestInventory(START, {"stale": 1e6})),
         }
         for dataset, blob in cached.items():
