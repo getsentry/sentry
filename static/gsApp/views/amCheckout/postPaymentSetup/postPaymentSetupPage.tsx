@@ -9,6 +9,11 @@ import {t} from 'sentry/locale';
 import {useExperiment} from 'sentry/utils/useExperiment';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
+import {
+  goToIssuesButtonAnalytics,
+  manageSubscriptionButtonAnalytics,
+  PostPaymentSetupViewTracker,
+} from 'getsentry/views/amCheckout/checkoutSuccessAnalytics';
 import {CheckoutSuccessLayout} from 'getsentry/views/amCheckout/components/checkoutSuccessLayout';
 import {getSubscriptionOverviewUrl} from 'getsentry/views/amCheckout/utils';
 
@@ -34,6 +39,7 @@ export default function PostPaymentSetupPage() {
 
   return (
     <SentryDocumentTitle title={t('Set Up Your Plan')} orgSlug={organization.slug}>
+      <PostPaymentSetupViewTracker />
       {/* The page's breakpoints measure this, as checkout's do, so the cards sit side by side. */}
       <Container containerType="inline-size">
         <CheckoutSuccessLayout
@@ -42,12 +48,17 @@ export default function PostPaymentSetupPage() {
             <PostPaymentHeader
               actions={
                 <Fragment>
-                  <LinkButton variant="transparent" to={subscriptionUrl}>
+                  <LinkButton
+                    variant="transparent"
+                    to={subscriptionUrl}
+                    {...manageSubscriptionButtonAnalytics}
+                  >
                     {t('Manage subscription')}
                   </LinkButton>
                   <LinkButton
                     variant="transparent"
                     to={`/organizations/${organization.slug}/issues/`}
+                    {...goToIssuesButtonAnalytics}
                   >
                     {t('Go to issues')}
                   </LinkButton>

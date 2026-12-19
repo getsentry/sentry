@@ -1,7 +1,5 @@
 import connectChatIllustration from 'sentry-images/checkout/connect-slack.png';
 
-import {Button} from '@sentry/scraps/button';
-
 import {SCM_MESSAGING_PROVIDER_KEYS} from 'sentry/components/onboarding/scm/messagingProviders';
 import {SCM_MESSAGING_PROVIDER_LOGOS} from 'sentry/components/onboarding/scm/scmMessagingProviderRow/logo';
 import {useScmMessagingProviders} from 'sentry/components/onboarding/scm/useScmMessagingProviders';
@@ -18,6 +16,7 @@ import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {openConnectChatModal} from './connectChatModal';
 import {NoIntegrationAccessButton} from './noIntegrationAccessButton';
 import {
+  SetupTaskButton,
   SetupTaskCard,
   SetupTaskConnected,
   SetupTaskIllustration,
@@ -42,6 +41,7 @@ interface ConnectChatTaskProps {
 export function ConnectChatTask({isPrimary}: ConnectChatTaskProps) {
   return (
     <SetupTaskCard
+      task="messaging"
       illustration={
         <SetupTaskIllustration
           src={connectChatIllustration}
@@ -105,14 +105,14 @@ function ConnectChatAction({isPrimary}: ConnectChatTaskProps) {
       features={firstProvider.provider.metadata.features}
     >
       {({disabled, disabledReason}) => (
-        <Button
-          variant={isPrimary ? 'primary' : 'secondary'}
+        <SetupTaskButton
+          isPrimary={isPrimary}
           disabled={disabled}
           tooltipProps={disabled ? {title: disabledReason} : undefined}
           onClick={openConnectChatModal}
         >
           {label}
-        </Button>
+        </SetupTaskButton>
       )}
     </IntegrationFeatures>
   );

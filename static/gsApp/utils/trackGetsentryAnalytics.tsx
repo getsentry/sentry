@@ -8,6 +8,7 @@ import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck'
 import type {EventType} from 'getsentry/components/addEventsCTA';
 import type {SeerOutOfCreditsEscalation} from 'getsentry/components/ai/seerOutOfCreditsNotice';
 import type {AddOnCategory, CheckoutType, Subscription} from 'getsentry/types';
+import type {SetupTaskKey} from 'getsentry/views/amCheckout/postPaymentSetup/setupTasks';
 
 type HasSub = {subscription: Subscription};
 type QuotaAlert = {event_types: string; is_warning: boolean; source?: string} & HasSub;
@@ -133,6 +134,8 @@ export type GetsentryEventParameters = {
     referrer: string;
     traceItemDataset: string;
   };
+  'post_payment_setup.learn_more_clicked': {task: SetupTaskKey};
+  'post_payment_setup.viewed': {total_members: number | null};
   'power_icon.clicked': {source?: string} & HasSub;
   'product_trial.clicked_snooze': QuotaAlert;
   'product_unavailable_upsell_alert.viewed': ProductUnavailableUpsellAlert;
@@ -204,6 +207,8 @@ const GETSENTRY_EVENT_MAP: Record<GetsentryEventKey, string> = {
   'checkout.exit': 'Checkout: Back to Subscription Overview',
   'checkout.upgrade': 'Application: Upgrade',
   'checkout_success.viewed': 'Checkout Success: Viewed',
+  'post_payment_setup.learn_more_clicked': 'Post Payment Setup: Learn More Clicked',
+  'post_payment_setup.viewed': 'Post Payment Setup: Viewed',
   'checkout.updated_cc': 'Checkout: Updated CC',
   'checkout.updated_billing_details': 'Checkout: Updated billing details',
   'checkout.transactions_upgrade': 'Application: Transactions Upgrade',
