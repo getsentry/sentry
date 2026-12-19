@@ -6,10 +6,10 @@ from sentry.runner import configure
 
 configure()
 
+import random
 import subprocess
 import sys
 import time
-from uuid import uuid4
 
 from django.db.models import Max, Min
 
@@ -49,7 +49,7 @@ sentry_sdk.init(dsn=sys.argv[1], default_integrations=False)
 scope = sentry_sdk.get_isolation_scope()
 scope.fingerprint = [sys.argv[2]]
 scope.set_tag("tier", sys.argv[3])
-sentry_sdk.capture_message(sys.argv[2], level="error")
+sentry_sdk.capture_message(sys.argv[2], level="error", fingerprint=[sys.argv[2]])
 sentry_sdk.flush(10)
 """
 
@@ -115,7 +115,7 @@ def main() -> None:
     dsn = ProjectKey.objects.filter(project=project).first().dsn_public
     messages = {}
     for tier in ("enterprise", "free"):
-        messages[tier] = f"Filter demo {uuid4().hex[:8]} ({tier}): cannot unpack NoneType"
+        messages[tier] = f"{''.join(random.choices('ghijklmnopqrstuvwxyz', k=12))} filter demo ({tier})"
         subprocess.run([sys.executable, "-c", SEND, dsn, messages[tier], tier], check=True)
         write(f"Sent a new error tagged tier={tier}")
 
