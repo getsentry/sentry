@@ -139,7 +139,7 @@ class SeerWorkflowConfigResponse(TypedDict):
     actionSettings: SeerInvestigationActionData
     # None when no cron schedules are stored.
     cronSchedules: list[CronScheduleResponse] | None
-    triggers: list[str] | None
+    triggers: list[IssueTrigger] | None
     # When the automation next starts a run on its schedule, or None if it isn't scheduled to.
     nextFireAt: datetime | None
     dateAdded: datetime
@@ -1003,8 +1003,8 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 triggers_changed = (
                     triggers is not None
                     and update.config.backing_workflow is not None
-                    and sorted(triggers)
-                    != TriggeredDefinition().triggers(update.config.backing_workflow)
+                    and set(triggers)
+                    != set(TriggeredDefinition().triggers(update.config.backing_workflow))
                 )
                 # Nor is resending the stored prompt or skill.
                 action_settings_changed = (
@@ -1409,8 +1409,8 @@ def serialize_workflow_config(
     filters = SeerWorkflowFilters.parse_obj(config.filters)
     extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
     cron_schedules = (extras.trigger_settings or {}).get("cron_schedules")
-    triggers: list[str] | None = (
-        [trigger.value for trigger in TriggeredDefinition().triggers(config.backing_workflow)]
+    triggers = (
+        TriggeredDefinition().triggers(config.backing_workflow)
         if config.strategy == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION
         and config.backing_workflow is not None
         else None

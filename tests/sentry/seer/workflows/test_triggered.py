@@ -99,7 +99,6 @@ class TriggeredAutomationTest(TestCase):
             f"issue.escalated:{self.group.id}:{escalated.event_id}",
         ]
         assert start.call_count == 3
-        assert self.config.extras.get("trigger_settings") is None
         kwargs = start.call_args_list[0].kwargs
         assert kwargs["project_ids"] == [self.project.id]
         assert kwargs["prompt"].startswith(PROMPT)

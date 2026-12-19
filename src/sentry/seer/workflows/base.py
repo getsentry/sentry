@@ -374,17 +374,16 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
     """An automation that starts when a trigger happens to an issue."""
 
     def triggers(self, workflow: Workflow) -> list[IssueTrigger]:
-        """The triggers that fire the backing workflow, read from its trigger conditions."""
         conditions = set(
             DataCondition.objects.filter(
                 condition_group_id=workflow.when_condition_group_id
             ).values_list("type", flat=True)
         )
-        return sorted(
+        return [
             trigger
             for trigger in IssueTrigger
             if conditions.issuperset(TRIGGER_CONDITIONS[trigger])
-        )
+        ]
 
     def set_triggers(
         self,
@@ -393,10 +392,7 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
         *,
         issue_type: type[GroupType] | None = None,
     ) -> bool:
-        """Fire the backing workflow when a trigger happens to an issue, of ``issue_type`` if given.
-
-        Returns whether anything changed.
-        """
+        """Fire the backing workflow when a trigger happens to an issue, of ``issue_type`` if given."""
         if not triggers:
             raise WorkflowUpdateError("Choose at least one trigger")
         group = workflow.when_condition_group
@@ -582,7 +578,6 @@ class ConfigUpdate:
             self.mark_related_changed()
 
     def set_triggers(self, triggers: Collection[IssueTrigger]) -> None:
-        """Replace the triggers that start an issue-triggered automation."""
         if not isinstance(self.definition, IssueTriggeredDefinition):
             raise WorkflowUpdateError(f"{self.definition.strategy} automations take no triggers")
         if self.definition.set_triggers(self._backing_workflow(), triggers):
