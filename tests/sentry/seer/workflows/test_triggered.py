@@ -9,7 +9,6 @@ from sentry.seer.models.workflow import SeerWorkflowRun, SeerWorkflowStrategy
 from sentry.seer.workflows.actions import SeerInvestigationActionHandler
 from sentry.seer.workflows.base import IssueTrigger, SelectedProjects
 from sentry.seer.workflows.scheduled import start_automation_prompt
-from sentry.seer.workflows.triggered import TriggerSettings
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.services.eventstore.models import GroupEvent
 from sentry.testutils.cases import TestCase
@@ -33,25 +32,35 @@ class TriggeredAutomationTest(TestCase):
             strategy=SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
             enabled=True,
             service_account_id=1,
-            extras={
-                "trigger_settings": TriggerSettings(
-                    triggers=[IssueTrigger.ISSUE_CREATED, IssueTrigger.ISSUE_RESOLVED]
-                ).dict()
-            },
         )
         self.workflow = SeerWorkflow(config_id=self.config.id, organization_id=self.organization.id)
         with self.workflow.update_config() as update:
             update.set_action_settings({"prompt": PROMPT})
             update.set_scope(SelectedProjects((self.project.id,)))
+            update.set_triggers(
+                [
+                    IssueTrigger.ISSUE_CREATED,
+                    IssueTrigger.ISSUE_RESOLVED,
+                    IssueTrigger.ISSUE_ESCALATED,
+                ]
+            )
         self.config.refresh_from_db()
 
-    def execute(self, event: GroupEvent | Activity, group_state: GroupState | None = None) -> None:
+    def execute(
+        self,
+        event: GroupEvent | Activity,
+        group_state: GroupState | None = None,
+        has_escalated: bool = False,
+    ) -> None:
         assert self.config.backing_workflow_id is not None
         with self.captureOnCommitCallbacks(execute=True):
             SeerInvestigationActionHandler.execute(
                 ActionInvocation(
                     event_data=WorkflowEventData(
-                        event=event, group=self.group, group_state=group_state
+                        event=event,
+                        group=self.group,
+                        group_state=group_state,
+                        has_escalated=has_escalated,
                     ),
                     action=Action.objects.get(type=Action.Type.SEER_INVESTIGATION),
                     detector=self.detector,
@@ -81,12 +90,16 @@ class TriggeredAutomationTest(TestCase):
             self.execute(self.group_event(), new)
             self.execute(self.group_event(), regression)
             self.execute(resolved)
+            escalated = self.group_event()
+            self.execute(escalated, has_escalated=True)
 
         assert self.trigger_keys() == [
             f"issue.created:{self.group.id}",
             f"issue.resolved:{self.group.id}:{resolved.id}",
+            f"issue.escalated:{self.group.id}:{escalated.event_id}",
         ]
-        assert start.call_count == 2
+        assert start.call_count == 3
+        assert self.config.extras.get("trigger_settings") is None
         kwargs = start.call_args_list[0].kwargs
         assert kwargs["project_ids"] == [self.project.id]
         assert kwargs["prompt"].startswith(PROMPT)
