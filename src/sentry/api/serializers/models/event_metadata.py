@@ -54,5 +54,6 @@ def serialize_event_metadata(metadata: Mapping[str, Any]) -> EventMetadataRespon
     # A null title means "no custom title", the same as a missing one. Copy rather than
     # mutate: this is the group's or event's stored metadata.
     if "title" in metadata and metadata["title"] is None:
-        metadata = {key: value for key, value in metadata.items() if key != "title"}
+        metadata = dict(metadata)
+        del metadata["title"]
     return cast(EventMetadataResponse, metadata)
