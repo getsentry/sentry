@@ -24,7 +24,7 @@ export interface TrackedButton {
   rect: DOMRect;
 }
 
-export function describeTrackedElement(
+function describeTrackedElement(
   element: Element
 ): Omit<TrackedButton, 'rect' | 'element'> | null {
   const clickType =

@@ -4,9 +4,12 @@ import {localStorageWrapper} from 'sentry/utils/localStorage';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 
 /**
- * Analytics XRay Mode: on/off state for each overlay, shared by the command
- * palette toggles and the overlay. Module-level rather than a context, because
- * the two live in unrelated parts of the tree.
+ * Analytics XRay Mode: on/off state for each overlay, plus captured events,
+ * shared between the analytics sinks, the command palette toggles, and the
+ * overlay.
+ *
+ * Module-level rather than a context: the analytics sink runs outside React,
+ * and the toggle and the overlay live in unrelated parts of the tree.
  */
 
 export type AnalyticsXRayMode = 'areas' | 'buttons';
@@ -15,15 +18,72 @@ const STORAGE_KEYS: Record<AnalyticsXRayMode, string> = {
   areas: 'analytics-xray-mode-enabled',
   buttons: 'analytics-xray-buttons-enabled',
 };
+const MAX_CAPTURED_EVENTS = 100;
 
-// Read on first use, not at import, so code and tests that never open the
-// overlay never touch localStorage.
+type EventMap = Record<string, string | null>;
+
+const registeredEventMaps: EventMap[] = [];
+// The overlay reads this on every render and every scan; it only changes when
+// a lazily loaded chunk registers another tracker.
+let knownEvents: ReadonlyMap<string, string | null> | null = null;
+
+/**
+ * Called once per analytics function factory. Keeping a reference is O(1) at
+ * startup; the merged key list is only built when the overlay asks for it.
+ */
+export function registerAnalyticsEventMap(eventMap: EventMap) {
+  registeredEventMaps.push(eventMap);
+  knownEvents = null;
+}
+
+/**
+ * Every event key that a `makeAnalyticsFunction` tracker knows, mapped to its
+ * Amplitude name (`null` when the event goes to Reload only).
+ */
+export function getKnownAnalyticsEvents(): ReadonlyMap<string, string | null> {
+  if (!knownEvents) {
+    const known = new Map<string, string | null>();
+    for (const eventMap of registeredEventMaps) {
+      for (const [key, name] of Object.entries(eventMap)) {
+        known.set(key, name);
+      }
+    }
+    knownEvents = known;
+  }
+  return knownEvents;
+}
+
+export interface CapturedAnalyticsEvent {
+  eventKey: string | undefined;
+  id: number;
+  /**
+   * The element the user interacted with, when the event was tracked while a
+   * DOM event was being dispatched.
+   */
+  target: Element | null;
+  time: number;
+}
+
+// Read on first use, not at import: every analytics function imports this
+// module, so an import-time read runs in code and tests that never use it.
 const enabled: Partial<Record<AnalyticsXRayMode, boolean>> = {};
-const listeners = new Set<() => void>();
 
 function getEnabled(mode: AnalyticsXRayMode): boolean {
   enabled[mode] ??= localStorageWrapper.getItem(STORAGE_KEYS[mode]) === '1';
   return enabled[mode];
+}
+
+// Set by the overlay gate once the user is allowed to see the overlay, so a
+// stale localStorage value never makes the sink keep events for nobody.
+let capturing = false;
+let events: CapturedAnalyticsEvent[] = [];
+let nextId = 1;
+const listeners = new Set<() => void>();
+
+function emitChange() {
+  for (const listener of listeners) {
+    listener();
+  }
 }
 
 function subscribe(listener: () => void) {
@@ -37,9 +97,15 @@ export function setAnalyticsXRayEnabled(mode: AnalyticsXRayMode, next: boolean) 
   }
   enabled[mode] = next;
   localStorageWrapper.setItem(STORAGE_KEYS[mode], next ? '1' : '0');
-  for (const listener of listeners) {
-    listener();
+  // Captured events belong to the main (areas) mode.
+  if (mode === 'areas' && !next) {
+    events = [];
   }
+  emitChange();
+}
+
+export function toggleAnalyticsXRay(mode: AnalyticsXRayMode) {
+  setAnalyticsXRayEnabled(mode, !getEnabled(mode));
 }
 
 export function useAnalyticsXRayEnabled(mode: AnalyticsXRayMode) {
@@ -63,4 +129,60 @@ export function useAnalyticsXRayActive(mode: AnalyticsXRayMode): boolean {
   const isEnabled = useAnalyticsXRayEnabled(mode);
   const canUse = useCanUseAnalyticsXRay();
   return isEnabled && canUse;
+}
+
+export function setAnalyticsXRayCapturing(next: boolean) {
+  capturing = next;
+  if (!next && events.length) {
+    events = [];
+    emitChange();
+  }
+}
+
+export function isAnalyticsXRayCapturing() {
+  return capturing;
+}
+
+export function useCapturedAnalyticsEvents() {
+  return useSyncExternalStore(subscribe, () => events);
+}
+
+const INTERACTION_EVENT_TYPES = new Set([
+  'click',
+  'auxclick',
+  'pointerdown',
+  'pointerup',
+  'mousedown',
+  'mouseup',
+  'keydown',
+  'keyup',
+  'change',
+  'input',
+  'submit',
+]);
+
+/**
+ * `window.event` is set while a DOM listener runs, React's delegated handlers
+ * included. A tracker called synchronously from an `onClick` can be tied to
+ * the clicked element without any change at the call site.
+ */
+function currentInteractionTarget(): Element | null {
+  // Deprecated but supported by every target browser, and the only way to
+  // read the in-flight event without changing each call site.
+  const domEvent = window.event;
+  if (!domEvent || !INTERACTION_EVENT_TYPES.has(domEvent.type)) {
+    return null;
+  }
+  return domEvent.target instanceof Element ? domEvent.target : null;
+}
+
+export function recordAnalyticsXRayEvent({eventKey}: {eventKey?: string}) {
+  const captured: CapturedAnalyticsEvent = {
+    id: nextId++,
+    eventKey,
+    target: currentInteractionTarget(),
+    time: Date.now(),
+  };
+  events = [captured, ...events].slice(0, MAX_CAPTURED_EVENTS);
+  emitChange();
 }

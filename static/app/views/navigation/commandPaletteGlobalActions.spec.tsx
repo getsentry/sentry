@@ -802,14 +802,14 @@ describe('GlobalCommandPaletteActions - Analytics XRay gating', () => {
     });
   });
 
-  it('lets a Sentry employee turn the areas on', async () => {
+  it('lets a Sentry employee turn the mode on', async () => {
     const organization = OrganizationFixture();
     mockOrgApis(organization);
     setStaffUserEmail('employee@sentry.io');
     renderPalette(organization);
 
     const input = await screen.findByRole('searchbox', {name: 'Search commands'});
-    await userEvent.type(input, 'analytics area');
+    await userEvent.type(input, 'analytics xray');
     await userEvent.click(
       await screen.findByRole('option', {name: /Enable Analytics X-ray Mode/})
     );

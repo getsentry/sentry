@@ -3,6 +3,7 @@ import type {Organization} from 'sentry/types/organization';
 import type {Overrides} from 'sentry/types/overrides';
 
 import {logEventWithoutDestinations} from './analyticsDebug';
+import {registerAnalyticsEventMap} from './analyticsXRay';
 
 /**
  * Should NOT be used directly. Instead, use makeAnalyticsFunction to generate
@@ -32,13 +33,20 @@ type Options = Parameters<Overrides['analytics:raw-track-event']>[1];
  * Each function can only handle the event types specified by the
  * generic for EventParameters and the events in eventKeyToNameMap.
  * Can make orgnization required with the second generic.
+ *
+ * Marked free of side effects so a tracker that a chunk imports but never
+ * calls is still dropped: registering its event map is only for the X-ray
+ * overlay, which has no use for a tracker that cannot fire.
  */
+/* @__NO_SIDE_EFFECTS__ */
 export function makeAnalyticsFunction<
   EventParameters extends Record<string, Record<string, any>>,
   // This is used to provide a nice curried type for consumers.
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
   OrgRequirement extends OptionalOrg = OptionalOrg,
 >(eventKeyToNameMap: Record<keyof EventParameters, string | null>) {
+  registerAnalyticsEventMap(eventKeyToNameMap);
+
   /**
    * Function used for analytics of specifc types determined from factory function
    * Uses the current session ID or generates a new one if startSession == true.
