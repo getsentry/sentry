@@ -49,10 +49,7 @@ sentry_sdk.init(dsn=sys.argv[1], default_integrations=False)
 scope = sentry_sdk.get_isolation_scope()
 scope.fingerprint = [sys.argv[2]]
 scope.set_tag("tier", sys.argv[3])
-try:
-    raise RuntimeError(sys.argv[2])
-except RuntimeError as e:
-    sentry_sdk.capture_exception(e)
+sentry_sdk.capture_message(sys.argv[2], level="error")
 sentry_sdk.flush(10)
 """
 
