@@ -1496,8 +1496,7 @@ def test_get_generic_filters_omits_gated_sources_without_configuration(
         default_project.update_option(f"filters:{builtin_filter_id}", "0")
 
     assert (
-        get_generic_filters(default_project, InboundFilterFeatures(True, True, True, True))
-        is None
+        get_generic_filters(default_project, InboundFilterFeatures(True, True, True, True)) is None
     )
 
 
