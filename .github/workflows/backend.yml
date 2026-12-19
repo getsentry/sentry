@@ -209,6 +209,8 @@ jobs:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
           persist-credentials: false
+          # The merge commit's first parent is the base, which --base-rev reads.
+          fetch-depth: 2
 
       - name: Get changed files
         id: changed
@@ -245,6 +247,7 @@ jobs:
             --coverage-db "$COVERAGE_DB" \
             --changed-files "$CHANGED_FILES" \
             --previous-filenames "$PREVIOUS_FILENAMES" \
+            --base-rev HEAD^1 \
             --output .artifacts/selected-tests.txt \
             --github-output
 
