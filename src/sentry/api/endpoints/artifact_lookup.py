@@ -46,6 +46,48 @@ logger = logging.getLogger("sentry.api")
 RELEASE_BUNDLE_TYPE = "release.bundle"
 # The number of files returned by the `get_releasefiles` query
 MAX_RELEASEFILES_QUERY = 10
+# Trimmed from the end of a file name in this order, see `extract_file_stem`.
+FILE_SUFFIX_PATTERNS = (".min", ".js", ".map", ".cjs", ".mjs", ".ts", ".d", ".jsx", ".tsx")
+
+
+def _strip_hostname(path: str) -> str:
+    if path.startswith("~"):
+        return path[1:]
+    if "://" in path:
+        _scheme, rest = path.split("://", 1)
+        slash = rest.find("/")
+        return rest[slash:] if slash >= 0 else rest
+    return path
+
+
+def extract_file_stem(path: str) -> str:
+    """
+    Extracts the file stem, such as `/path/to/file` from `https://example.com/path/to/file.min.js?a=b`.
+
+    The URL lookup is a substring match, so the stem matches every stored variant of the file,
+    such as `~/path/to/file.js`, `https://example.com/path/to/file.min.js`, or source maps.
+
+    Older Symbolicator versions send stems that they computed themselves, so applying this to a
+    stem must not lose matches.
+    """
+    # XXX: Keep in sync with `extract_file_stem` in getsentry/symbolicator
+    # (`crates/symbolicli/src/js_local_source.rs`).
+    path = _strip_hostname(path)
+    prefix, slash, name = path.rpartition("/")
+    if not slash:
+        return path
+
+    name = name.split("?", 1)[0].split("#", 1)[0]
+    while True:
+        trimmed = name
+        for suffix in FILE_SUFFIX_PATTERNS:
+            while trimmed.endswith(suffix):
+                trimmed = trimmed.removesuffix(suffix)
+        if trimmed == name:
+            break
+        name = trimmed
+
+    return f"{prefix}/{name}"
 
 
 class _Artifact(TypedDict):
@@ -161,7 +203,8 @@ class ProjectArtifactLookupEndpoint(ProjectEndpoint):
                                  bundle that matches the given `debug_id`.
         :qparam string url: if set, will query and return all the individual
                             artifacts, or artifact bundles that contain files
-                            that match the `url`. This is using a substring-match.
+                            that match the `url`. The `url` is reduced to its
+                            file stem, which is then substring-matched.
         :qparam string release: used in conjunction with `url`.
         :qparam string dist: used in conjunction with `url`.
 
@@ -178,7 +221,7 @@ class ProjectArtifactLookupEndpoint(ProjectEndpoint):
             debug_id = normalize_debug_id(debug_id)
         except SymbolicError:
             pass
-        url = request.GET.get("url") or NULL_STRING
+        url = extract_file_stem(request.GET.get("url") or NULL_STRING)
         release_name = request.GET.get("release") or NULL_STRING
         dist_name = request.GET.get("dist") or NULL_STRING
 
