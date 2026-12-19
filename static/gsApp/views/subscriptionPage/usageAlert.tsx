@@ -1,8 +1,9 @@
-import type {ReactNode} from 'react';
+import {Fragment, type ReactNode} from 'react';
 import styled from '@emotion/styled';
 import {IconFire} from '@sentry/icons/fire';
 import {IconStats} from '@sentry/icons/stats';
 
+import {LinkButton} from '@sentry/scraps/button';
 import {Container, Stack, Grid} from '@sentry/scraps/layout';
 
 import {t, tct} from 'sentry/locale';
@@ -30,6 +31,7 @@ import {
   getPlanCategoryName,
   sortCategoriesWithKeys,
 } from 'getsentry/utils/dataCategory';
+import {isProfilingPaygIneligible} from 'getsentry/utils/profiling';
 
 import {ButtonWrapper, SubscriptionBody} from './styles';
 
@@ -38,12 +40,12 @@ type ProjectedOverages = string[];
 type Props = {subscription: Subscription; usage: CustomerUsage};
 
 type ExceededInfoProps = {
-  getActionSentence: () => string;
+  actionSentence: ReactNode;
   primaryCTA: ReactNode;
   subscription: Subscription;
 };
 
-function ExceededInfo({getActionSentence, primaryCTA, subscription}: ExceededInfoProps) {
+function ExceededInfo({actionSentence, primaryCTA, subscription}: ExceededInfoProps) {
   const exceededList = sortCategoriesWithKeys(subscription.categories)
     .filter(
       ([category, metricHistory]) =>
@@ -91,7 +93,7 @@ function ExceededInfo({getActionSentence, primaryCTA, subscription}: ExceededInf
                 'Your organization has depleted its [quotasExceeded] capacity for the current usage period.',
                 {quotasExceeded}
               )}{' '}
-              {getActionSentence()}
+              {actionSentence}
             </Description>
           </div>
         </Grid>
@@ -215,9 +217,28 @@ export function UsageAlert({subscription, usage}: Props) {
   // These alerts ask for more reserved volume to avoid data loss. Seer credits
   // don't fit that: Seer pauses when they run out, and the Seer wallet card
   // offers auto-reload instead.
-  const hasExceeded = Object.values(subscription.categories).some(
-    metricHistory => metricHistory.usageExceeded && !isTokenBilledSeer(metricHistory)
+  const exceededCategories = Object.entries(subscription.categories)
+    .filter(
+      ([, metricHistory]) =>
+        metricHistory.usageExceeded && !isTokenBilledSeer(metricHistory)
+    )
+    .map(([category]) => category as DataCategory);
+  const hasExceeded = exceededCategories.length > 0;
+  // A bigger budget doesn't unblock profiling for these organizations, so they
+  // contact support instead.
+  const supportCategories = exceededCategories.filter(category =>
+    isProfilingPaygIneligible(organization, subscription, category)
   );
+  const onlySupportCategoriesExceeded =
+    supportCategories.length > 0 &&
+    supportCategories.length === exceededCategories.length;
+  const supportSentence =
+    supportCategories.length > 0
+      ? tct(
+          'To increase your profiling quota, contact us at [mailto:support@sentry.io].',
+          {mailto: <a href="mailto:support@sentry.io" />}
+        )
+      : null;
   const projectedOverages = getProjectedOverages();
   const hasOverage = hasExceeded || !!projectedOverages.length;
 
@@ -269,13 +290,30 @@ export function UsageAlert({subscription, usage}: Props) {
     <Stack gap="xl" data-test-id="usage-alert">
       {hasExceeded && (
         <ExceededInfo
-          getActionSentence={getActionSentence}
+          actionSentence={
+            onlySupportCategoriesExceeded ? (
+              supportSentence
+            ) : (
+              <Fragment>
+                {getActionSentence()}
+                {supportSentence && <Fragment> {supportSentence}</Fragment>}
+              </Fragment>
+            )
+          }
           primaryCTA={
-            <PrimaryCTA
-              alertType="exceded-quota"
-              organization={organization}
-              subscription={subscription}
-            />
+            onlySupportCategoriesExceeded ? (
+              <ButtonWrapper gap="0">
+                <LinkButton href="mailto:support@sentry.io" external size="sm">
+                  {t('Contact Support')}
+                </LinkButton>
+              </ButtonWrapper>
+            ) : (
+              <PrimaryCTA
+                alertType="exceded-quota"
+                organization={organization}
+                subscription={subscription}
+              />
+            )
           }
           subscription={subscription}
         />
