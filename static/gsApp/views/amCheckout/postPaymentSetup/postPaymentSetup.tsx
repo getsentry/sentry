@@ -2,21 +2,27 @@ import {motion} from 'motion/react';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 
+import {useScmMessagingProviders} from 'sentry/components/onboarding/scm/useScmMessagingProviders';
 import {ONBOARDING_STAGGER} from 'sentry/views/onboarding/animations';
 
 import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
 
+import {ConnectChatTask} from './connectChatTask';
 import {InviteTeammatesTask} from './inviteTeammatesTask';
 import {SETUP_PAGE_WIDTH} from './postPaymentHeader';
 import {scaledFromDesign} from './setupTaskCard';
 
+const TASK_ORDER = ['invite', 'messaging'] as const;
+
 const SIDE_CARD_OFFSET = scaledFromDesign(59);
+const MIDDLE_CARD_OFFSET = '0px';
 // Room for the art that rises above a card, once the cards stack in one column.
 const STACKED_CARD_OFFSET = '140px';
 
 export function PostPaymentSetup() {
   const subscription = useSubscription();
+  const {activeIntegration: connectedChatApp} = useScmMessagingProviders();
 
   // The invite card follows the member count, so wait for the subscription.
   if (!subscription) {
@@ -24,6 +30,9 @@ export function PostPaymentSetup() {
   }
   // The person who paid is one member, so more than one means the team has started.
   const hasTeammates = (subscription.totalMembers ?? 0) > 1;
+
+  const isTaskDone = {invite: hasTeammates, messaging: connectedChatApp !== undefined};
+  const nextTask = TASK_ORDER.find(task => !isTaskDone[task]);
 
   return (
     <Flex width="100%" justify="center" padding="0 2xl 2xl">
@@ -36,7 +45,13 @@ export function PostPaymentSetup() {
         {...ONBOARDING_STAGGER}
       >
         <SetupTaskSlot sideBySideOffset={SIDE_CARD_OFFSET}>
-          <InviteTeammatesTask hasTeammates={hasTeammates} />
+          <InviteTeammatesTask
+            hasTeammates={hasTeammates}
+            isPrimary={nextTask === 'invite'}
+          />
+        </SetupTaskSlot>
+        <SetupTaskSlot sideBySideOffset={MIDDLE_CARD_OFFSET}>
+          <ConnectChatTask isPrimary={nextTask === 'messaging'} />
         </SetupTaskSlot>
       </MotionFlex>
     </Flex>

@@ -50,7 +50,7 @@ export function OAuthLoginStep({
   });
 
   return (
-    <Stack gap="lg" align="start">
+    <Stack gap="xl" align="start">
       <Stack gap="sm">
         {description === null ||
         description === undefined ||

@@ -24,9 +24,10 @@ interface InviteTeammatesTaskProps {
    * Whether the org has members besides the person who paid, pending invites included.
    */
   hasTeammates: boolean;
+  isPrimary: boolean;
 }
 
-export function InviteTeammatesTask({hasTeammates}: InviteTeammatesTaskProps) {
+export function InviteTeammatesTask({hasTeammates, isPrimary}: InviteTeammatesTaskProps) {
   const organization = useOrganization();
   const openInvite = () =>
     openInviteMembersModal({
@@ -59,7 +60,7 @@ export function InviteTeammatesTask({hasTeammates}: InviteTeammatesTaskProps) {
           <Button onClick={openInvite}>{t('Add another member')}</Button>
         </Stack>
       ) : (
-        <Button variant="primary" onClick={openInvite}>
+        <Button variant={isPrimary ? 'primary' : 'secondary'} onClick={openInvite}>
           {t('Invite Teammates')}
         </Button>
       )}

@@ -1,6 +1,8 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
+import {BillingConfigFixture} from 'getsentry-test/fixtures/billingConfig';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
+import {PlanTier} from 'getsentry-test/planTier';
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {registerOverride} from 'sentry/overrideRegistry';
@@ -22,13 +24,26 @@ describe('PostPaymentSetupPage', () => {
   let exposureRequest: jest.Mock;
 
   beforeEach(() => {
-    // The invite card reads the org's member count from the subscription.
+    // The invite card reads the member count from the subscription, and the chat
+    // card waits for it and the billing config before it renders its plan gate.
     SubscriptionStore.set(organization.slug, SubscriptionFixture({organization}));
+    MockApiClient.addMockResponse({
+      url: `/customers/${organization.slug}/billing-config/`,
+      body: BillingConfigFixture(PlanTier.AM3),
+    });
     registerOverride('react-hook:use-experiment', useExperiment);
     _resetExposureTracking();
     exposureRequest = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/experiment-exposure/`,
       method: 'POST',
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/config/integrations/`,
+      body: {providers: []},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/`,
+      body: [],
     });
   });
 
