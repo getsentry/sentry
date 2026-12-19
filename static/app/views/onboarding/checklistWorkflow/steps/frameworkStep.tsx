@@ -51,7 +51,9 @@ export function FrameworkStep() {
         />
       ) : hasDetected ? (
         <DetectedFrameworksTable
-          detected={scan.detectedPlatforms.toSorted((a, b) => b.priority - a.priority)}
+          // The scan returns the platforms ranked, the same order the SCM
+          // onboarding picks its default from.
+          detected={scan.detectedPlatforms}
           onPick={selectPlatform}
           repoIdentifier={scan.repo.identifier}
           selectedPlatform={selections.platform}

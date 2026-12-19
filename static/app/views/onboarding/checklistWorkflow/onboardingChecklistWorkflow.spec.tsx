@@ -135,11 +135,12 @@ describe('OnboardingChecklistWorkflow', () => {
             bytes: 100,
             paths: ['packages/app'],
           },
+          // Ranked second by the API although its priority is higher.
           {
             platform: 'bun',
             language: 'TypeScript',
             confidence: 'high',
-            priority: 1,
+            priority: 2,
             bytes: 100,
             paths: ['packages/runtime-host', 'packages/launcher'],
           },
