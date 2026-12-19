@@ -605,3 +605,18 @@ class ArtifactBundlesEndpointTest(APITestCase):
         assert not ProjectArtifactBundle.objects.filter(
             project_id=project_a.id, artifact_bundle_id=artifact_bundle_b.id
         ).exists()
+
+    def test_delete_artifact_bundle_with_invalid_bundle_id(self) -> None:
+        url = reverse(
+            "sentry-api-0-artifact-bundles",
+            kwargs={
+                "organization_id_or_slug": self.project.organization.slug,
+                "project_id_or_slug": self.project.slug,
+            },
+        )
+
+        self.login_as(user=self.user)
+        response = self.client.delete(url + "?bundleId=not-a-uuid")
+
+        assert response.status_code == 404
+        assert response.data == {"error": "Supplied an invalid bundle_id not-a-uuid"}
