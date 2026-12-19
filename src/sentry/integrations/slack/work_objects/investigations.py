@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, TypedDict
 from urllib.parse import urlencode
@@ -501,6 +502,32 @@ def get_monitor_link(notebook: Notebook) -> str | None:
     # Brackets would end the link text early; escaping keeps the name from mentioning anyone.
     text = escape_slack_text(str(name)).replace("[", "(").replace("]", ")")
     return f"[{text}]({url})"
+
+
+@dataclass(frozen=True)
+class InvestigationCardFields:
+    title: str
+    summary: str | None
+    status: str
+    participants: list[str]
+    chart_url: str | None
+    chart_alt_text: str
+
+
+def get_investigation_card_fields(notebook: Notebook) -> InvestigationCardFields:
+    """
+    What the investigation's Slack card shows, for notifications that show the investigation
+    outside Slack, such as email. Keep in step with `build_investigation_entity`.
+    """
+    _, run = _latest_workflow(notebook)
+    return InvestigationCardFields(
+        title=notebook.title,
+        summary=notebook.summary or None,
+        status=get_status(notebook=notebook, run=run),
+        participants=[person["name"] for person in get_participants(run)],
+        chart_url=get_investigation_chart(notebook),
+        chart_alt_text=get_trigger_name(notebook) or "Breached metric",
+    )
 
 
 def build_investigation_entity(
