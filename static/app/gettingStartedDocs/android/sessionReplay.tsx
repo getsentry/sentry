@@ -4,24 +4,32 @@ import type {
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {
+  formatSampleRate,
   getReplayMobileConfigureDescription,
+  getReplaySampleRates,
   getReplayVerifyStep,
 } from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
 import {t, tct} from 'sentry/locale';
 import {getPackageVersion} from 'sentry/utils/gettingStartedDocs/getPackageVersion';
 
-const getReplaySetupSnippetKotlin = (params: DocsParams) => `
+const getReplaySetupSnippetKotlin = (params: DocsParams) => {
+  const {sessionSampleRate, onErrorSampleRate} = getReplaySampleRates(params);
+  return `
 SentryAndroid.init(context) { options ->
   options.dsn = "${params.dsn.public}"
   options.isDebug = true
 
-  options.sessionReplay.onErrorSampleRate = 1.0
-  options.sessionReplay.sessionSampleRate = 0.1
+  options.sessionReplay.onErrorSampleRate = ${formatSampleRate(onErrorSampleRate)}
+  options.sessionReplay.sessionSampleRate = ${formatSampleRate(sessionSampleRate)}
 }`;
+};
 
-const getReplaySetupSnippetXml = () => `
-<meta-data android:name="io.sentry.session-replay.on-error-sample-rate" android:value="1.0" />
-<meta-data android:name="io.sentry.session-replay.session-sample-rate" android:value="1.0" />`;
+const getReplaySetupSnippetXml = (params: DocsParams) => {
+  const {sessionSampleRate, onErrorSampleRate} = getReplaySampleRates(params);
+  return `
+<meta-data android:name="io.sentry.session-replay.on-error-sample-rate" android:value="${formatSampleRate(onErrorSampleRate)}" />
+<meta-data android:name="io.sentry.session-replay.session-sample-rate" android:value="${formatSampleRate(sessionSampleRate)}" />`;
+};
 
 const getReplayConfigurationSnippet = () => `
 options.sessionReplay.maskAllText = true
@@ -124,7 +132,7 @@ export const sessionReplay: OnboardingConfig = {
               label: 'XML',
               language: 'xml',
               filename: 'AndroidManifest.xml',
-              code: getReplaySetupSnippetXml(),
+              code: getReplaySetupSnippetXml(params),
             },
           ],
         },

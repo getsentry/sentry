@@ -15,6 +15,7 @@ import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {useSourcePackageRegistries} from 'sentry/components/onboarding/gettingStartedDoc/useSourcePackageRegistries';
 import {useUrlPlatformOptions} from 'sentry/components/onboarding/platformOptionsControl';
 import {ConfigStore} from 'sentry/stores/configStore';
+import {useReplaySampleRates} from 'sentry/utils/replays/useReplaySampleRates';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -32,6 +33,7 @@ export function ReplayOnboardingLayout({
 }: OnboardingLayoutProps & {hideMaskBlockToggles?: boolean}) {
   const api = useApi();
   const organization = useOrganization();
+  const replaySampleRates = useReplaySampleRates();
   const {isPending: isLoadingRegistry, data: registryData} =
     useSourcePackageRegistries(organization);
   const selectedOptions = useUrlPlatformOptions(docsConfig.platformOptions);
@@ -62,6 +64,7 @@ export function ReplayOnboardingLayout({
       platformOptions: selectedOptions,
       docsFlow,
       replayOptions: {mask, block},
+      replaySampleRates,
       isSelfHosted,
       urlPrefix,
     };
@@ -92,6 +95,7 @@ export function ReplayOnboardingLayout({
     isSelfHosted,
     api,
     projectKeyId,
+    replaySampleRates,
   ]);
 
   const replayConfigToggle = (
