@@ -1,5 +1,5 @@
 from collections.abc import Callable, Collection
-from typing import Any, NotRequired, TypedDict
+from typing import Annotated, Any, NotRequired, TypedDict
 
 from rest_framework import serializers
 from rest_framework.request import Request
@@ -27,6 +27,7 @@ from sentry.api.endpoints.organization_trace_item_attributes_types import (
     TraceItemAttributeSource,
 )
 from sentry.api.paginator import ChainPaginator, GenericOffsetPaginator
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.response_types import as_validation_errors
 from sentry.auth.staff import is_active_staff
 from sentry.auth.superuser import is_active_superuser
@@ -45,11 +46,29 @@ MERGEABLE_DATASETS = [
 
 
 class MergedTraceItemAttribute(TypedDict):
-    name: str
-    attributeType: ColumnType
-    attributeSource: TraceItemAttributeSource
-    datasets: list[str]
-    context: NotRequired[TraceItemAttributeContext]
+    name: Annotated[str, ApiDescription("Display name of the attribute")]
+    attributeType: Annotated[
+        ColumnType,
+        ApiDescription("Type of the attribute: `string`, `number`, `boolean` or `array`"),
+    ]
+    attributeSource: Annotated[
+        TraceItemAttributeSource, ApiDescription("Where the attribute comes from")
+    ]
+    datasets: Annotated[
+        list[str],
+        ApiDescription(
+            "Trace item datasets the attribute was found in: `spans`, `logs`, or `tracemetrics`"
+        ),
+    ]
+    context: NotRequired[
+        Annotated[
+            TraceItemAttributeContext,
+            ApiDescription(
+                "Metadata about the attribute, from Sentry conventions, Sentry's own attribute "
+                "definitions, or user-written context. Empty when the attribute has none"
+            ),
+        ]
+    ]
 
 
 def _brief(attribute: MergedTraceItemAttribute) -> str:
