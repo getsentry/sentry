@@ -32,6 +32,9 @@ RANKED_MAX_SIZE = 20
 # Expiry we should set on all keys. Set the expiry to twice the flush frequency
 # so that we definitely have time to process.
 KEY_EXPIRY = ORGANIZATION_FLUSH_FREQUENCY * 2
+# After an onboarding monitor fails, how long to wait before trying any url for the organization again.
+# Bounds how often an organization whose urls keep failing gets a new onboarding monitor.
+FAILED_ONBOARDING_ORGANIZATION_RETRY_FREQ = timedelta(days=30)
 
 
 def add_base_url_to_rank(project: Project, base_url: str) -> None:
@@ -172,10 +175,30 @@ def delete_organization_bucket(bucket: datetime) -> None:
     cluster.delete(key)
 
 
+def get_failed_onboarding_organization_key(organization_id: int) -> str:
+    return f"f:o:{organization_id}"
+
+
+def set_failed_onboarding_organization(organization_id: int) -> None:
+    """
+    Pause autodetection for an organization after its onboarding monitor failed or couldn't get a seat.
+    """
+    get_cluster().set(
+        get_failed_onboarding_organization_key(organization_id),
+        1,
+        ex=FAILED_ONBOARDING_ORGANIZATION_RETRY_FREQ,
+    )
+
+
+def is_failed_onboarding_organization(organization_id: int) -> bool:
+    return get_cluster().exists(get_failed_onboarding_organization_key(organization_id)) == 1
+
+
 def should_autodetect_for_organization(organization: Organization) -> bool:
     if not organization.get_option("sentry:uptime_autodetection", UPTIME_AUTODETECTION):
         return False
 
+    # Also stops a second onboarding monitor while one is still onboarding
     if get_active_auto_monitor_count_for_org(organization) >= MAX_AUTO_SUBSCRIPTIONS_PER_ORG:
         return False
     return True

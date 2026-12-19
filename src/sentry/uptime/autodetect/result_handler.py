@@ -10,6 +10,7 @@ from sentry_kafka_schemas.schema_types.uptime_results_v1 import (
 )
 
 from sentry import audit_log
+from sentry.uptime.autodetect.ranking import set_failed_onboarding_organization
 from sentry.uptime.autodetect.tasks import set_failed_url
 from sentry.uptime.models import UptimeSubscription, get_audit_log_data
 from sentry.uptime.subscriptions.subscriptions import (
@@ -60,8 +61,9 @@ def handle_onboarding_result(
         if failure_count >= ONBOARDING_FAILURE_THRESHOLD:
             # If we've hit too many failures during the onboarding period we stop monitoring
             delete_uptime_detector(detector)
-            # Mark the url as failed so that we don't attempt to autodetect it for a while
+            # Mark the url and organization as failed so that we don't attempt to autodetect them for a while
             set_failed_url(uptime_subscription.url)
+            set_failed_onboarding_organization(detector.linked_project.organization_id)
             redis.delete(key)
             status_reason = "unknown"
             if result["status_reason"]:
@@ -100,6 +102,7 @@ def handle_onboarding_result(
                 # If we're out of seats, we should just delete this detector so that we don't keep attempting
                 # to process it
                 delete_uptime_detector(detector)
+                set_failed_onboarding_organization(detector.linked_project.organization_id)
                 metrics.incr(
                     "uptime.result_processor.autodetection.graduated_onboarding_no_seat",
                     tags={**metric_tags},
@@ -114,8 +117,12 @@ def handle_onboarding_result(
                     },
                 )
                 return
+            # The organization now knows about uptime monitoring, so stop autodetecting for it
+            project = detector.linked_project
+            project.update_option("sentry:uptime_autodetection", False)
+            project.organization.update_option("sentry:uptime_autodetection", False)
             create_system_audit_entry(
-                organization=detector.linked_project.organization,
+                organization=project.organization,
                 target_object=detector.id,
                 event=audit_log.get_event_id("UPTIME_MONITOR_ADD"),
                 data=get_audit_log_data(detector),

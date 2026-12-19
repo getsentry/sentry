@@ -688,7 +688,6 @@ class CreateUptimeDetectorTest(UptimeTestCase):
         assert uptime_subscription.status == UptimeSubscription.Status.DISABLED.value
 
     def test_create_manual_removes_onboarding(self) -> None:
-        assert self.organization.update_option("sentry:uptime_autodetection", True)
         detector = create_uptime_detector(
             self.project,
             self.environment,
@@ -697,7 +696,8 @@ class CreateUptimeDetectorTest(UptimeTestCase):
             timeout_ms=1000,
             mode=UptimeMonitorMode.AUTO_DETECTED_ONBOARDING,
         )
-        assert self.organization.get_option("sentry:uptime_autodetection")
+        # Onboarding leaves the option unset, so the manual path has to read its default as enabled
+        assert self.organization.get_option("sentry:uptime_autodetection") is None
 
         with self.tasks():
             # XXX(epurkhiser): The second creation runs within the tasks
