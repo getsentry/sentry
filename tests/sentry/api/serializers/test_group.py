@@ -49,7 +49,7 @@ class GroupSerializerTest(TestCase, PerformanceIssueTestCase):
         group = self.create_group(metadata={"title": None, "value": "oops"})
 
         result = serialize(group, self.create_user())
-        assert result["metadata"]["title"] == ""
+        assert "title" not in result["metadata"]
         assert result["metadata"]["value"] == "oops"
 
     def test_is_ignored_with_expired_snooze(self) -> None:
