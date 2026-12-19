@@ -220,6 +220,7 @@ pyproject.toml                                           @getsentry/owners-pytho
 .oxfmtrc.json                                            @getsentry/owners-js-build
 vercel.json                                              @getsentry/owners-js-build
 /.github/workflows/frontend.yml                          @getsentry/owners-js-build
+/.github/workflows/frontend-bundle.yml                   @getsentry/owners-js-build @getsentry/dev-infra
 /.github/file-filters.yml                                @getsentry/owners-js-build
 build-utils/                                             @getsentry/owners-js-build
 oxlint.config.ts                                         @getsentry/owners-js-build @getsentry/design-engineering
