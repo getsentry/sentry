@@ -380,8 +380,26 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
 class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
     """An automation that starts when a trigger happens to an issue."""
 
-    def set_triggers(self, workflow: Workflow, triggers: Collection[IssueTrigger]) -> None:
-        """Fire the backing workflow when one of ``triggers`` happens to an issue."""
+    def triggers(self, workflow: Workflow) -> list[IssueTrigger]:
+        """The triggers that start the automation, read from the workflow's WHEN conditions."""
+        conditions = set(
+            DataCondition.objects.filter(
+                condition_group_id=workflow.when_condition_group_id
+            ).values_list("type", flat=True)
+        )
+        return [
+            trigger
+            for trigger in IssueTrigger
+            if conditions.issuperset(TRIGGER_CONDITIONS[trigger])
+        ]
+
+    def set_triggers(self, workflow: Workflow, triggers: Collection[IssueTrigger]) -> bool:
+        """Fire the backing workflow when one of ``triggers`` happens to an issue.
+
+        Returns whether the triggers changed.
+        """
+        if not triggers:
+            raise WorkflowUpdateError("Choose at least one trigger")
         group = workflow.when_condition_group
         if group is None:
             group = DataConditionGroup.objects.create(
@@ -390,7 +408,7 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
             )
             workflow.when_condition_group = group
             workflow.save(update_fields=["when_condition_group", "date_updated"])
-        self._set_conditions(
+        return self._set_conditions(
             group,
             sorted(
                 (condition, True)
@@ -594,6 +612,13 @@ class ConfigUpdate:
                 action.save(update_fields=["data", "date_updated"])
             except JSONSchemaValidationError as e:
                 raise WorkflowUpdateError(e.message) from e
+            self.mark_related_changed()
+
+    def set_triggers(self, triggers: Collection[IssueTrigger]) -> None:
+        """Replace the triggers that start the automation."""
+        if not isinstance(self.definition, IssueTriggeredDefinition):
+            raise WorkflowUpdateError(f"{self.definition.strategy} automations take no triggers")
+        if self.definition.set_triggers(self._backing_workflow(), triggers):
             self.mark_related_changed()
 
     def set_filters(self, filters: Sequence[IssueFilter]) -> None:

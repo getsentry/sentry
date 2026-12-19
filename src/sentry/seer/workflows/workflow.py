@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -27,6 +27,8 @@ from sentry.seer.models.workflow import (
 from sentry.seer.workflows.base import (
     ACTION_WORKFLOW_ID,
     ConfigUpdate,
+    IssueFilter,
+    IssueTrigger,
     LockedConfig,
     ProjectSelection,
     ScopeSelection,
@@ -153,6 +155,8 @@ class SeerWorkflow:
         created_by_id: int | None = None,
         extras: SeerWorkflowConfigExtras | None = None,
         action_settings: Mapping[str, Any] | None = None,
+        triggers: Collection[IssueTrigger] | None = None,
+        issue_filters: Sequence[IssueFilter] | None = None,
         service_account_grant: SeerServiceAccountGrant,
     ) -> SeerWorkflow:
         """
@@ -216,6 +220,10 @@ class SeerWorkflow:
                 if definition.takes_action_settings or action_settings is not None:
                     update.set_action_settings(action_settings or {})
                 update.set_scope(scope)
+                if triggers is not None:
+                    update.set_triggers(triggers)
+                if issue_filters is not None:
+                    update.set_filters(issue_filters)
                 if update.dirty_fields:
                     config.save(using=database, update_fields=sorted(update.dirty_fields))
                 definition.sync(config)

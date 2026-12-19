@@ -14,9 +14,10 @@ from rest_framework.test import APIClient
 from sentry import options
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.seer.models.workflow import SeerWorkflowConfig
 from sentry.seer.workflows.base import REQUIRED_SERVICE_ACCOUNT_SCOPES
 from sentry.users.models.user import User
-from sentry.workflow_engine.models import Detector
+from sentry.workflow_engine.models import DataCondition, Detector
 
 SCOPES = sorted({"event:read", "member:read", "org:read", "project:read", "team:read", *REQUIRED_SERVICE_ACCOUNT_SCOPES})
 
@@ -57,7 +58,7 @@ def main() -> None:
     if response.status_code >= 300:
         sys.exit(f"> {getattr(response, 'data', response)}")
     config = response.data["workflow"] if "workflow" in response.data else response.data
-    write(f"  monitorIds={describe(config['monitorIds'])} projects={config['projects']} issueFilters={config['issueFilters']}")
+    write(f"  monitorIds={describe(config['monitorIds'])} projects={config['projects']} issueFilters={config['issueFilters']} triggers={config['triggers']} version={config['version']}")
 
     other = Detector.objects.filter(project=second, status=0).exclude(type="issue_stream").order_by("id").first()
     other = other or Detector.objects.filter(project=second, status=0).order_by("id").first()
@@ -70,6 +71,15 @@ def main() -> None:
         sys.exit(f"> {getattr(response, 'data', response)}")
     config = response.data["workflow"] if "workflow" in response.data else response.data
     write(f"  monitorIds={describe(config['monitorIds'])} projects={config['projects']} version={config['version']}")
+    response = client.put(detail, {"triggers": ["issue.created", "issue.unresolved"]}, format="json")
+    write(f"PUT triggers -> {response.status_code}")
+    if response.status_code >= 300:
+        sys.exit(f"> {getattr(response, 'data', response)}")
+    stored = SeerWorkflowConfig.objects.get(id=response.data["id"])
+    when = sorted(DataCondition.objects.filter(condition_group_id=stored.backing_workflow.when_condition_group_id).values_list("type", flat=True))
+    write(f"  triggers={response.data['triggers']} version={response.data['version']}")
+    write(f"  WHEN block on the workflow: {when}")
+    write(f"  trigger settings on our config: {stored.extras.get('trigger_settings')}")
     write(f"  edit it at /organizations/{organization.slug}/seer/automations/{config['id']}/")
 
 

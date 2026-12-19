@@ -21,7 +21,6 @@ from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.projectkey import ProjectKey
 from sentry.seer.models.workflow import (
-    SeerWorkflowConfigExtras,
     SeerWorkflowRun,
     SeerWorkflowStrategy,
 )
@@ -36,7 +35,14 @@ from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.users.models.user import User
 from sentry.workflow_engine.registry import condition_handler_registry
 
-SCOPES = ("event:read", "member:read", "org:read", "project:read", *REQUIRED_SERVICE_ACCOUNT_SCOPES, "team:read")
+SCOPES = (
+    "event:read",
+    "member:read",
+    "org:read",
+    "project:read",
+    *REQUIRED_SERVICE_ACCOUNT_SCOPES,
+    "team:read",
+)
 SEND = """
 import sys, sentry_sdk
 sentry_sdk.init(dsn=sys.argv[1], default_integrations=False)
@@ -58,7 +64,9 @@ def write(message: str) -> None:
 
 def main() -> None:
     organization = Organization.objects.get(slug="sentry")
-    project = Project.objects.get(organization=organization, slug=sys.argv[1] if len(sys.argv) > 1 else "seer")
+    project = Project.objects.get(
+        organization=organization, slug=sys.argv[1] if len(sys.argv) > 1 else "seer"
+    )
     user = User.objects.filter(is_superuser=True).order_by("id").first()
 
     registered = "seer_actionability_greater_or_equal" in condition_handler_registry.registrations
@@ -71,7 +79,7 @@ def main() -> None:
         scope=SelectedProjects((project.id,)),
         name="Enterprise issues only (filter demo)",
         created_by_id=user.id if user else None,
-        extras=SeerWorkflowConfigExtras(trigger_settings={"triggers": ["issue.created"]}),
+        triggers=["issue.created"],
         action_settings={"prompt": "Find the root cause of this new issue."},
         service_account_grant=SeerServiceAccountGrant(scopes=SCOPES, all_projects=True),
     )
@@ -83,18 +91,29 @@ def main() -> None:
         write(f"Invalid filter rejected by workflow engine's validator: {str(e)[:160]}")
     with workflow.update_config() as update:
         update.set_filters(
-            [{"type": "tagged_event", "comparison": {"key": "tier", "match": "eq", "value": "enterprise"}}]
+            [
+                {
+                    "type": "tagged_event",
+                    "comparison": {"key": "tier", "match": "eq", "value": "enterprise"},
+                }
+            ]
         )
     config = workflow.get_config()
     if config.service_account_id is None:
         bounds = CellOutbox.objects.aggregate(Min("id"), Max("id"))
         if bounds["id__min"] is not None:
-            drain_outbox_shards(outbox_identifier_low=bounds["id__min"], outbox_identifier_hi=bounds["id__max"] + 1)
+            drain_outbox_shards(
+                outbox_identifier_low=bounds["id__min"], outbox_identifier_hi=bounds["id__max"] + 1
+            )
         config = workflow.get_config()
     definition = get_definition(config.strategy)
     base = f"{options.get('system.url-prefix')}/organizations/{organization.slug}"
-    write(f"Automation {config.id} (version {config.version}): {base}/seer/automations/{config.id}/")
-    write(f"Stored filters, read back from the backing workflow: {definition.filters(config.backing_workflow)}")
+    write(
+        f"Automation {config.id} (version {config.version}): {base}/seer/automations/{config.id}/"
+    )
+    write(
+        f"Stored filters, read back from the backing workflow: {definition.filters(config.backing_workflow)}"
+    )
 
     dsn = ProjectKey.objects.filter(project=project).first().dsn_public
     messages = {}
@@ -107,10 +126,16 @@ def main() -> None:
     groups = {}
     while time.monotonic() < deadline:
         for tier, message in messages.items():
-            groups[tier] = groups.get(tier) or Group.objects.filter(project=project, message__contains=message[:30]).first()
-        if all(groups.values()) and SeerWorkflowRun.objects.filter(
-            workflow_config_id=config.id, trigger_key=f"issue.created:{groups['enterprise'].id}"
-        ).exists():
+            groups[tier] = (
+                groups.get(tier)
+                or Group.objects.filter(project=project, message__contains=message[:30]).first()
+            )
+        if (
+            all(groups.values())
+            and SeerWorkflowRun.objects.filter(
+                workflow_config_id=config.id, trigger_key=f"issue.created:{groups['enterprise'].id}"
+            ).exists()
+        ):
             break
         time.sleep(2)
     # Give the non-matching issue the same chance to start a run before reporting.
@@ -122,7 +147,10 @@ def main() -> None:
         run = SeerWorkflowRun.objects.filter(
             workflow_config_id=config.id, trigger_key=f"issue.created:{group.id}"
         ).first()
-        write(f"tier={tier}: issue {group.qualified_short_id} -> " + (f"run {run.id} ({run.status})" if run else "no run"))
+        write(
+            f"tier={tier}: issue {group.qualified_short_id} -> "
+            + (f"run {run.id} ({run.status})" if run else "no run")
+        )
 
 
 if __name__ == "__main__":
