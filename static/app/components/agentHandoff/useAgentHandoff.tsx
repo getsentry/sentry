@@ -65,7 +65,11 @@ function clipboardError() {
  */
 export function useAgentHandoff<Flow extends AgentHandoffFlow>(
   flow: Flow,
-  context: AgentHandoffContext<Flow> | null
+  context: AgentHandoffContext<Flow> | null,
+  /**
+   * Builds the copied text around the minted code. Defaults to the agent prompt.
+   */
+  formatText?: (code: string, context: AgentHandoffContext<Flow>) => string
 ) {
   const organization = useOrganization();
   const handoff = useRef<CachedHandoff<Flow> | null>(null);
@@ -94,6 +98,12 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
     return () => window.removeEventListener('focus', onFocus);
   }, []);
 
+  function format(code: string, promptTarget: AgentHandoffContext<Flow>) {
+    return formatText
+      ? formatText(code, promptTarget)
+      : formatHandoffPrompt(code, flow, promptTarget);
+  }
+
   async function getPrompt(
     promptTarget: AgentHandoffContext<Flow>
   ): Promise<PreparedPrompt> {
@@ -107,7 +117,7 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
     if (cachedHandoff && !isHandoffStale(cachedHandoff, promptContext)) {
       return {
         handoffId: cachedHandoff.handoffId,
-        text: formatHandoffPrompt(cachedHandoff.code, flow, promptTarget),
+        text: format(cachedHandoff.code, promptTarget),
       };
     }
 
@@ -124,10 +134,7 @@ export function useAgentHandoff<Flow extends AgentHandoffFlow>(
       // the agent_handoff.* analytics events for the agent run.
       Sentry.setTag('agent_handoff.id', minted.handoffId);
 
-      return {
-        handoffId: minted.handoffId,
-        text: formatHandoffPrompt(minted.code, flow, promptTarget),
-      };
+      return {handoffId: minted.handoffId, text: format(minted.code, promptTarget)};
     } catch {
       throw new Error(t('Unable to create your agent prompt.'));
     }

@@ -3,9 +3,9 @@ import {ProjectFixture} from 'sentry-fixture/project';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import {OnboardingLayout} from './onboardingLayout';
+import {OnboardingLayout, type OnboardingLayoutProps} from './onboardingLayout';
 import type {Docs, OnboardingConfig} from './types';
-import {StepType} from './types';
+import {ProductSolution, StepType} from './types';
 
 function makeDocsConfig(overrides: Partial<OnboardingConfig> = {}): Docs {
   const base: OnboardingConfig = {
@@ -19,7 +19,11 @@ function makeDocsConfig(overrides: Partial<OnboardingConfig> = {}): Docs {
   return {onboarding: base};
 }
 
-function renderLayout(docsConfig: Docs, features: string[] = []) {
+function renderLayout(
+  docsConfig: Docs,
+  features: string[] = [],
+  props: Partial<OnboardingLayoutProps> = {}
+) {
   const organization = OrganizationFixture({features});
   const project = ProjectFixture({organization});
 
@@ -54,6 +58,7 @@ function renderLayout(docsConfig: Docs, features: string[] = []) {
       }}
       platformKey="javascript"
       projectKeyId="test-key"
+      {...props}
     />,
     {
       organization,
@@ -102,6 +107,30 @@ describe('OnboardingLayout', () => {
       expect(
         screen.queryByRole('button', {name: 'Copy instructions'})
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('with the product picker hidden', () => {
+    it('reports the picked products, as the picker does on mount', () => {
+      const onLoad = jest.fn();
+      renderLayout(makeDocsConfig({onProductSelectionLoad: () => onLoad}), [], {
+        hideProductSelection: true,
+        activeProductSelection: [ProductSolution.SESSION_REPLAY],
+      });
+
+      expect(onLoad).toHaveBeenCalledTimes(1);
+      expect(onLoad).toHaveBeenCalledWith([ProductSolution.SESSION_REPLAY]);
+    });
+
+    it('does not report them again for the verify part', () => {
+      const onLoad = jest.fn();
+      renderLayout(makeDocsConfig({onProductSelectionLoad: () => onLoad}), [], {
+        hideProductSelection: true,
+        activeProductSelection: [ProductSolution.SESSION_REPLAY],
+        docsPart: 'verify',
+      });
+
+      expect(onLoad).not.toHaveBeenCalled();
     });
   });
 });

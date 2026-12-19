@@ -72,6 +72,7 @@ import {statsRoutes} from 'getsentry/overrides/statsRoutes';
 import {subscriptionSettingsRoutes} from 'getsentry/overrides/subscriptionSettingsRoutes';
 import {SuperuserAccessCategory} from 'getsentry/overrides/superuserAccessCategory';
 import {useBillingNavigationConfig} from 'getsentry/overrides/useBillingNavigationConfig';
+import {useBusinessTrialDaysLeft} from 'getsentry/overrides/useBusinessTrialDaysLeft';
 import {useDashboardDatasetRetentionLimit} from 'getsentry/overrides/useDashboardDatasetRetentionLimit';
 import {useExperiment} from 'getsentry/overrides/useExperiment';
 import {useMetricDetectorLimit} from 'getsentry/overrides/useMetricDetectorLimit';
@@ -251,6 +252,7 @@ const GETSENTRY_OVERRIDES: Partial<Overrides> = {
   'react-hook:use-experiment': useExperiment,
   'react-hook:use-replay-for-critical-flow': useReplayForCriticalFlow,
   'react-hook:use-scm-feature-meta': useScmFeatureMeta,
+  'react-hook:use-business-trial-days-left': useBusinessTrialDaysLeft,
   'component:partnership-agreement': p => (
     <LazyLoad LazyComponent={PartnershipAgreement} {...p} />
   ),
