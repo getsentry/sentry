@@ -39,7 +39,8 @@ export function parseSummaryFacts(summaryDescription?: string | null) {
     if (!match) {
       return null;
     }
-    facts.push({label: match[1]!.trim(), text: ensureSentenceEnd(match[2]!)});
+    const [, label = '', text = ''] = match;
+    facts.push({label: label.trim(), text: ensureSentenceEnd(text)});
   }
   return facts.length > 0 ? facts : null;
 }
