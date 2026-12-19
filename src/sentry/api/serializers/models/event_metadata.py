@@ -51,7 +51,8 @@ class EventMetadataResponse(TypedDict, total=False):
 
 
 def serialize_event_metadata(metadata: Mapping[str, Any]) -> EventMetadataResponse:
-    # Some stored metadata has a null title, but the response schema promises a string.
-    if "title" in metadata and metadata["title"] is None:
-        metadata = {**metadata, "title": ""}
+    if metadata.get("title", "") is None:
+        # Copy rather than mutate: this is the group's or event's stored metadata.
+        metadata = dict(metadata)
+        metadata["title"] = ""
     return cast(EventMetadataResponse, metadata)
