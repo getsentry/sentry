@@ -16,7 +16,7 @@ export function formatInvestigationSummary(
     .join(' ');
 }
 
-export interface SummaryFact {
+interface SummaryFact {
   label: string;
   text: string;
 }
