@@ -21,6 +21,7 @@ import ast
 import re
 from collections.abc import Iterable, Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 SUBPROCESS_CALLS = frozenset(
     {
@@ -49,18 +50,27 @@ SOURCE_CALLS = frozenset(
 # iter_modules on arbitrary directories, too often to count there.
 TEST_ONLY_SOURCE_CALLS = frozenset({("ast", "parse"), ("pkgutil", "iter_modules")})
 REGISTRY_WALK_CALLS = frozenset({"__subclasses__", "get_models", "get_exportable_sentry_models"})
-REGISTRY_NAME = re.compile(r"registr|get_resolver|url_patterns", re.IGNORECASE)
+REGISTRY_NAME = re.compile(r"registr|get_resolver|url_patterns")
 
 # Files without any of these can't match, so they're skipped without parsing.
-TEST_HINTS = re.compile(
-    r"subprocess|os\.system|os\.popen|create_subprocess|getsource|walk_packages|iter_modules"
-    r"|ast\.parse|from ast import|glob\(|__subclasses__|get_models|get_exportable_sentry_models"
-    r"|registr|get_resolver|url_patterns",
+HELPER_HINTS = re.compile(
+    r"subprocess|os\.system|os\.popen|from os import|getsource|walk_packages|glob\("
 )
-HELPER_HINTS = re.compile(r"subprocess|os\.system|os\.popen|getsource|walk_packages|glob\(")
+TEST_HINTS = re.compile(
+    "|".join(
+        (
+            HELPER_HINTS.pattern,
+            r"iter_modules|ast\.parse|from ast import",
+            *REGISTRY_WALK_CALLS,
+            REGISTRY_NAME.pattern,
+        )
+    )
+)
 FROM_IMPORT = re.compile(r"^\s*from\s+((?:sentry|tools)(?:\.\w+)+)\s+import\b", re.MULTILINE)
 
-Imports = dict[str, tuple[str, str | None]]
+if TYPE_CHECKING:
+    # Only for annotations, so the module still imports on Python 3.9.
+    Imports = dict[str, tuple[str, str | None]]
 
 
 def _imports(nodes: Iterable[ast.AST]) -> Imports:

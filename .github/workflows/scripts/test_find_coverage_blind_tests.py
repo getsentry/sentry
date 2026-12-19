@@ -8,7 +8,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from find_coverage_blind_tests import find_coverage_blind_tests
+from find_coverage_blind_tests import (
+    SOURCE_CALLS,
+    SUBPROCESS_CALLS,
+    TEST_ONLY_SOURCE_CALLS,
+    find_coverage_blind_tests,
+)
 
 
 def _write(root: Path, files: dict[str, str]) -> list[str]:
@@ -64,6 +69,22 @@ def test_flags_test_file(tmp_path: Path, source: str, reason: str) -> None:
     files = _write(tmp_path, {"tests/sentry/test_it.py": source})
 
     assert reason in find_coverage_blind_tests(files, tmp_path)["tests/sentry/test_it.py"]
+
+
+@pytest.mark.parametrize(
+    ("module", "function"), sorted(SUBPROCESS_CALLS | SOURCE_CALLS | TEST_ONLY_SOURCE_CALLS)
+)
+@pytest.mark.parametrize("import_form", ["module", "name"])
+def test_flags_every_listed_call(
+    tmp_path: Path, module: str, function: str, import_form: str
+) -> None:
+    if import_form == "module":
+        source = f"import {module}\n\ndef test_it():\n    {module}.{function}('x')\n"
+    else:
+        source = f"from {module} import {function}\n\ndef test_it():\n    {function}('x')\n"
+    files = _write(tmp_path, {"tests/sentry/test_it.py": source})
+
+    assert "tests/sentry/test_it.py" in find_coverage_blind_tests(files, tmp_path)
 
 
 def test_flags_subprocess_in_imported_helper(tmp_path: Path) -> None:

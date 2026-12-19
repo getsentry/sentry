@@ -595,7 +595,7 @@ class TestMain:
         assert set(output.read_text().splitlines()) == ALWAYS_RUN_TESTS
         assert PUBLIC_API_MATRIX_TEST not in output.read_text()
 
-    def test_selective_includes_coverage_blind_tests(self, tmp_path):
+    def test_selective_includes_coverage_blind_tests(self, tmp_path: Path) -> None:
         db_path = tmp_path / "coverage.db"
         _create_coverage_db(str(db_path), {})
         output = tmp_path / "output.txt"
@@ -620,7 +620,7 @@ class TestMain:
 
 
 class TestCoverageBlindTests:
-    def test_skips_excluded_tests(self, tmp_path):
+    def test_skips_excluded_tests(self, tmp_path: Path) -> None:
         script = "import subprocess\n\ndef test_it():\n    subprocess.run(['true'])\n"
         for path in (
             "tests/sentry/test_blind.py",
