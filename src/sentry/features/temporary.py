@@ -177,6 +177,8 @@ def register_temporary_features(manager: FeatureManager) -> None:
     manager.add("organizations:slack-reinstall-nudge-on-issue-alert", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Enable GitHub Enterprise to accept github.com as a valid Installation URL
     manager.add("organizations:github-enterprise-github-com-source", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
+    # Let API callers start connecting GitHub to an org, for a person to approve in their browser
+    manager.add("organizations:github-headless-install", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Load GitHub issue form options asynchronously instead of blocking form config
     # API-driven integration setup pipeline (per-provider rollout)
     # ...

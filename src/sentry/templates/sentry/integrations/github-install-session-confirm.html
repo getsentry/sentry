@@ -1,0 +1,49 @@
+{% extends "sentry/bases/auth.html" %}
+
+{% load i18n %}
+
+{% block title %}{% trans "Connect GitHub" %} | {{ block.super }}{% endblock %}
+
+{% block auth_main %}
+<form class="form-stacked" action="{% url 'sentry-github-install-session-confirm' install_session.id %}" method="post">
+  {% csrf_token %}
+
+  <h3>{% blocktrans with account=install_session.github_org name=organization.name %}Connect the GitHub account {{ account }} to the Sentry organization {{ name }}?{% endblocktrans %}</h3>
+
+  {% if connected_organizations %}
+  <div class="alert alert-warning">
+    <p>{% blocktrans with account=install_session.github_org %}The GitHub account {{ account }} is already connected to your Sentry organization:{% endblocktrans %}</p>
+    <ul>
+      {% for connected in connected_organizations %}<li>{{ connected.name }} ({{ connected.slug }})</li>{% endfor %}
+    </ul>
+    <p>{% blocktrans with name=organization.name slug=organization.slug %}This adds it to a different organization, {{ name }} ({{ slug }}). Only continue if you meant to connect it there too.{% endblocktrans %}</p>
+  </div>
+  {% endif %}
+
+  <p>{% trans "This gives the Sentry organization access to the repositories that the Sentry app can see on this GitHub account. Only continue if you started this, or know who did." %}</p>
+
+  <p>{% trans "You'll be sent to GitHub to sign in. If the app is already installed on this account, it's connected right away. Otherwise you'll install it first." %}</p>
+
+  <dl>
+    <dt>{% trans "GitHub account" %}</dt>
+    <dd>{{ install_session.github_org }}</dd>
+    <dt>{% trans "Sentry organization" %}</dt>
+    <dd>{{ organization.name }} ({{ organization.slug }})</dd>
+    <dt>{% trans "Started with the account of" %}</dt>
+    <dd>
+      {% if creator %}{{ creator.get_display_name }} ({{ creator.email }}){% else %}{% trans "Unknown user" %}{% endif %}{% if install_session.created_by_agent %}, {% trans "by Seer" %}{% endif %}
+    </dd>
+    <dt>{% trans "Code" %}</dt>
+    <dd><strong>{{ install_session.user_code }}</strong></dd>
+  </dl>
+
+  <p>{% trans "A tool or an AI agent can start this with someone's account." %}</p>
+
+  <p>{% trans "Check that this code matches the one you were shown." %}</p>
+
+  <p>
+    <button type="submit" name="decision" value="approve" class="btn btn-primary">{% trans "Continue to GitHub" %}</button>
+    <button type="submit" name="decision" value="deny" class="btn btn-default">{% trans "Cancel" %}</button>
+  </p>
+</form>
+{% endblock %}
