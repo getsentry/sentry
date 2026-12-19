@@ -178,6 +178,20 @@ def test_token_and_ownership_are_validated(service: OnboardingProgressService) -
         )
 
 
+def test_get_active_by_token_returns_only_updatable_runs(
+    service: OnboardingProgressService,
+) -> None:
+    run, token = create_run(service, user_id=1, organization_id=2, client_run_id="browser-run")
+
+    assert service.get_active_by_token(token=token, user_id=1, organization_id=2) == run
+    assert service.get_active_by_token(token=token, user_id=9, organization_id=2) is None
+    assert service.get_active_by_token(token="zzzzzzzzzz", user_id=1, organization_id=2) is None
+
+    service.cancel(run_id=run.run_id, user_id=1, organization_id=2)
+
+    assert service.get_active_by_token(token=token, user_id=1, organization_id=2) is None
+
+
 def test_cancel_is_terminal_and_idempotent(service: OnboardingProgressService) -> None:
     created, _ = create_run(service, user_id=1, organization_id=2, client_run_id="browser-session")
 
