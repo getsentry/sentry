@@ -13,6 +13,7 @@ from sentry.models.environment import Environment
 from sentry.models.groupenvironment import GroupEnvironment
 from sentry.models.organization import Organization
 from sentry.services.eventstore.models import GroupEvent
+from sentry.types.activity import ActivityType
 from sentry.workflow_engine.buffer.batch_client import DelayedWorkflowClient, DelayedWorkflowItem
 from sentry.workflow_engine.caches.action_filters import get_action_filters_by_workflows
 from sentry.workflow_engine.caches.workflow import (
@@ -548,18 +549,23 @@ def get_activity_workflows(
     return get_activity_workflows_by_organization(organization.id, environment)
 
 
+# These activities enter the engine solely to deliver Inbox updates.
+INBOX_ONLY_ACTIVITY_TYPES = (ActivityType.ASSIGNED.value, ActivityType.NOTE.value)
+
+
 def select_workflows(
     event_data: WorkflowEventData,
     detectors: Collection[Detector],
     environment: Environment | None,
 ) -> set[Workflow]:
-    """Select by source; workflow conditions decide which activity kinds match."""
+    """Select the candidate workflows for an event before evaluating their conditions."""
     if isinstance(event_data.event, GroupEvent):
         return get_workflows_by_detectors(detectors, environment)
     if isinstance(event_data.event, Activity):
-        return get_workflows_by_detectors(detectors, environment) | get_activity_workflows(
-            event_data, environment
-        )
+        organization_workflows = get_activity_workflows(event_data, environment)
+        if event_data.event.type in INBOX_ONLY_ACTIVITY_TYPES:
+            return organization_workflows
+        return get_workflows_by_detectors(detectors, environment) | organization_workflows
     # ISWF-3708 will route the concrete InvestigationEvent through get_activity_workflows.
     return set()
 

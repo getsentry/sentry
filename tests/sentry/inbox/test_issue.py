@@ -1,4 +1,4 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import pytest
@@ -32,7 +32,11 @@ from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.types.activity import ActivityType
-from sentry.workflow_engine.models import Action
+from sentry.workflow_engine.defaults.workflows import ensure_inbox_workflow
+from sentry.workflow_engine.models import Action, Detector
+from sentry.workflow_engine.models.data_condition import Condition
+from sentry.workflow_engine.tasks.actions import trigger_action
+from sentry.workflow_engine.tasks.workflows import process_workflow_activity
 from sentry.workflow_engine.types import UnsupportedActionEvent, WorkflowEventData
 
 
@@ -160,10 +164,17 @@ def test_event_types(event_type: str, data_class: type[InboxEventData]) -> None:
 
 
 @with_feature(
-    {"organizations:universal-inbox-recording": True, "organizations:universal-inbox": False}
+    {
+        "organizations:universal-inbox-recording": True,
+        "organizations:universal-inbox": False,
+        "organizations:workflow-engine-activity-workflows": False,
+    }
 )
 class IssueProducerRecordingTest(TestCase):
-    def test_assignment_ignores_delivery_preferences_and_unchanged_assignments(self) -> None:
+    @patch.object(process_workflow_activity, "delay")
+    def test_assignment_ignores_delivery_preferences_and_unchanged_assignments(
+        self, delay: Mock
+    ) -> None:
         assignee = self.create_user()
         self.create_member(organization=self.organization, user=assignee, teams=[self.team])
         for provider in ("email", "slack"):
@@ -179,6 +190,7 @@ class IssueProducerRecordingTest(TestCase):
         GroupAssignee.objects.assign(self.group, assignee, acting_user=self.user)
         GroupAssignee.objects.assign(self.group, assignee, acting_user=self.user)
 
+        delay.assert_not_called()
         event = InboxItemEvent.objects.get()
         assert event.type == "issue.user_assigned"
         assert event.inbox_item.user_id == assignee.id
@@ -276,7 +288,8 @@ class IssueProducerRecordingTest(TestCase):
         ).exists()
         assert not InboxItem.objects.exists()
 
-    def test_comment_records_user_and_team_mentions_separately(self) -> None:
+    @patch.object(process_workflow_activity, "delay")
+    def test_comment_records_user_and_team_mentions_separately(self, delay: Mock) -> None:
         mentioned = self.create_user()
         self.create_member(organization=self.organization, user=mentioned, teams=[self.team])
         subscriber = self.create_user()
@@ -300,6 +313,7 @@ class IssueProducerRecordingTest(TestCase):
         )
 
         assert note is not None
+        delay.assert_not_called()
         event = InboxItemEvent.objects.get(type="issue.user_mentioned")
         assert event.inbox_item.user_id == mentioned.id
         assert event.data == {"comment_id": note.id}
@@ -626,6 +640,136 @@ class IssueProducerRecordingTest(TestCase):
         assert note is not None
         assert Activity.objects.filter(id=note.id).exists()
         assert not InboxItem.objects.exists()
+
+
+@with_feature("organizations:workflow-engine-activity-workflows")
+class IssueActivityWorkflowTest(TestCase):
+    def setUp(self) -> None:
+        self.group = self.create_group(project=self.project)
+        detector = Detector.get_issue_stream_detector_for_project(self.group.project_id)
+        triggers = self.create_data_condition_group()
+        self.create_data_condition(
+            condition_group=triggers,
+            type=Condition.EVERY_EVENT,
+            comparison=True,
+            condition_result=True,
+        )
+        self.alert = self.create_workflow(when_condition_group=triggers)
+        self.create_detector_workflow(detector=detector, workflow=self.alert)
+        actions = self.create_data_condition_group()
+        self.create_workflow_data_condition_group(workflow=self.alert, condition_group=actions)
+        self.create_data_condition_group_action(condition_group=actions)
+        self.recipient = self.create_user()
+        self.create_member(organization=self.organization, user=self.recipient, teams=[self.team])
+        ensure_inbox_workflow(self.organization)
+
+    def group_without_detectors(self) -> Group:
+        return self.create_group(project=self.create_project(create_default_detectors=False))
+
+    def run_committed_activity(self, delay: Mock, activity: Activity) -> None:
+        delay.assert_called_once_with(
+            activity_id=activity.id, group_id=activity.group_id, detector_id=None
+        )
+        assert not InboxItemEvent.objects.exists()
+        with (
+            self.feature("organizations:universal-inbox-recording"),
+            self.tasks(),
+            patch.object(
+                trigger_action, "apply_async", wraps=trigger_action.apply_async
+            ) as enqueue,
+        ):
+            process_workflow_activity(**delay.call_args.kwargs)
+        assert self.alert.id not in {
+            call.kwargs["kwargs"]["workflow_id"] for call in enqueue.call_args_list
+        }
+
+    def test_team_assignment_enqueues_after_commit(self) -> None:
+        with patch.object(process_workflow_activity, "delay") as delay:
+            with transaction.atomic(using=router.db_for_write(Activity)):
+                GroupAssignee.objects.assign(self.group, self.team, acting_user=self.user)
+                delay.assert_not_called()
+        activity = Activity.objects.get(group=self.group, type=ActivityType.ASSIGNED.value)
+        self.run_committed_activity(delay, activity)
+        event = InboxItemEvent.objects.get(type="issue.team_assigned")
+        assert event.inbox_item.user_id == self.recipient.id
+        assert event.data["activity_id"] == activity.id
+
+    def test_mixed_mentions_enqueue_one_activity(self) -> None:
+        with patch.object(process_workflow_activity, "delay") as delay:
+            note = create_comment(
+                group=self.group,
+                user=self.user,
+                source="web",
+                data={
+                    "text": "Please take a look",
+                    "mentions": [
+                        {"id": self.recipient.id, "actor_type": "User"},
+                        {"id": self.team.id, "actor_type": "Team"},
+                    ],
+                },
+            )
+        assert note is not None
+        self.run_committed_activity(delay, note)
+        events = InboxItemEvent.objects.filter(
+            data__comment_id=note.id, inbox_item__subject_id=str(self.group.id)
+        )
+        assert list(events.order_by("type").values_list("type", flat=True)) == [
+            "issue.team_mentioned",
+            "issue.user_mentioned",
+        ]
+
+    def test_removed_mentions_do_not_fire_issue_alert(self) -> None:
+        with patch.object(process_workflow_activity, "delay") as delay:
+            note = create_comment(
+                group=self.group,
+                user=self.user,
+                source="web",
+                data={
+                    "text": "Review",
+                    "mentions": [{"id": self.recipient.id, "actor_type": "User"}],
+                },
+            )
+            assert note is not None
+            update_comment(note, user=self.user, source="web", data={"mentions": []})
+        self.run_committed_activity(delay, note)
+
+    def test_assignment_without_a_detector_records_inbox_event(self) -> None:
+        group = self.group_without_detectors()
+        with patch.object(process_workflow_activity, "delay") as delay:
+            GroupAssignee.objects.assign(group, self.recipient, acting_user=self.user)
+        activity = Activity.objects.get(group=group, type=ActivityType.ASSIGNED.value)
+        self.run_committed_activity(delay, activity)
+        assert (
+            InboxItemEvent.objects.get(type="issue.user_assigned").inbox_item.user_id
+            == self.recipient.id
+        )
+
+    def test_rollback_and_plain_notes_do_not_enqueue(self) -> None:
+        with patch.object(process_workflow_activity, "delay") as delay:
+            create_comment(
+                group=self.group, user=self.user, source="web", data={"text": "No mentions"}
+            )
+            with transaction.atomic(using=router.db_for_write(Activity)):
+                GroupAssignee.objects.assign(self.group, self.recipient, acting_user=self.user)
+                transaction.set_rollback(True, using=router.db_for_write(Activity))
+            delay.assert_not_called()
+
+    def test_seer_and_resolution_do_not_match_the_default(self) -> None:
+        group = self.group_without_detectors()
+        for kind in (ActivityType.SEER_PR_READY_FOR_REVIEW, ActivityType.SET_RESOLVED):
+            with (
+                self.assertNoLogs("sentry.workflow_engine", level="ERROR"),
+                patch.object(process_workflow_activity, "delay") as delay,
+                patch.object(trigger_action, "apply_async") as enqueue,
+            ):
+                activity = Activity.objects.create_group_activity(
+                    group, type=kind, send_notification=False
+                )
+                delay.assert_called_once_with(
+                    activity_id=activity.id, group_id=group.id, detector_id=None
+                )
+                process_workflow_activity(**delay.call_args.kwargs)
+                enqueue.assert_not_called()
 
 
 @with_feature("organizations:universal-inbox-recording")

@@ -49,6 +49,7 @@ def process_workflow_activity(
     """Evaluate a persisted issue activity with its linked or organization workflows."""
     from sentry.workflow_engine.processors.detector import get_detector_for_group
     from sentry.workflow_engine.processors.workflow import (
+        INBOX_ONLY_ACTIVITY_TYPES,
         is_activity_workflow_enabled,
         process_workflows,
     )
@@ -73,9 +74,10 @@ def process_workflow_activity(
     activity = event_data.event
     assert isinstance(activity, Activity)
     organization = event_data.get_organization()
-    if detector is None:
+    if detector is None or activity.type in INBOX_ONLY_ACTIVITY_TYPES:
         if not is_activity_workflow_enabled(organization):
             return
+    if detector is None:
         detector = get_detector_for_group(event_data.require_group())
     if detector is not None and detector.get_organization_id() != organization.id:
         logger.error(
