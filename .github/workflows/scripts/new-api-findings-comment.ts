@@ -883,9 +883,9 @@ export async function syncNewApiFindingsComment({
     // not resolved until every section reports, so it can't flip back to findings
     body = commentBody(sections, carried, null, CONTACT_LINE);
   } else {
-    // a clean run after a failed one has nothing it fixed
-    // a run with no comment and nothing to say returned at the top, so there is one here
-    const fixed = !existing!.body?.includes(NEW_API_FINDINGS_FAILED_MARKER);
+    // fixed only if the comment ever recorded findings. A failed run's marker can't tell, since
+    // the running body after a push drops it, and a PR with no findings has nothing it fixed
+    const fixed = handled.size > 0;
     const marker = fixed ? NEW_API_FINDINGS_FIXED_MARKER : NEW_API_FINDINGS_FAILED_MARKER;
     body = commentBody(sections, carried, marker, RESOLVED_FOOTER);
   }

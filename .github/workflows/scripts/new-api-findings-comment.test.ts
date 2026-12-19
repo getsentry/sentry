@@ -323,15 +323,19 @@ describe('syncNewApiFindingsComment', () => {
   });
 
   it('marks the comment fixed once there are no new findings', async () => {
-    const calls = await run(writeFindings([]), {comments: [marked]});
+    const withFindings = await firstPost([FINDING]);
+
+    const calls = await run(writeFindings([]), {comments: [withFindings]});
 
     assert.equal(calls.update[0]!.comment_id, 99);
     assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
   });
 
   it('marks the comment fixed when the check wrote no file', async () => {
+    const withFindings = await firstPost([FINDING]);
+
     const calls = await run(join(tmpdir(), 'missing-api-findings.json'), {
-      comments: [marked],
+      comments: [withFindings],
     });
 
     assert.equal(calls.update[0]!.comment_id, 99);
@@ -345,6 +349,37 @@ describe('syncNewApiFindingsComment', () => {
 
     assert.deepEqual(sectionStates(calls.update[0]!.body!), ALL_CLEAN);
     assert.equal(calls.update[0]!.body!.includes(FIXED_MARKER), false);
+  });
+
+  it("doesn't mark the comment fixed after a failed run, a push and a clean run", async () => {
+    const failed = await run(writeFindings([]), {checkFailed: true});
+    const failedComment = {id: 99, body: failed.create[0]!.body!};
+    // the push's first tool to report rewrites the comment as running, without the failed marker
+    const running = await afterRun(writeFindings([]), failedComment, {
+      sha: 'cafef00d',
+      toolsDone: [],
+    });
+
+    const calls = await run(writeFindings([]), {
+      comments: [running],
+      sha: 'cafef00d',
+      tool: Tool.SCHEMA_DIFF,
+    });
+
+    assert.deepEqual(sectionStates(calls.update[0]!.body!), ALL_CLEAN);
+    assert.equal(calls.update[0]!.body!.includes(FIXED_MARKER), false);
+  });
+
+  it('marks the comment fixed when its findings were recorded with pings off', async () => {
+    const created = await run(writeFindings([FINDING]), {pingsEnabled: false});
+    const withFindings = {id: 99, body: created.create[0]!.body!};
+
+    const calls = await run(writeFindings([]), {
+      comments: [withFindings],
+      pingsEnabled: false,
+    });
+
+    assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
   });
 
   it("doesn't edit a comment that's already resolved", async () => {
