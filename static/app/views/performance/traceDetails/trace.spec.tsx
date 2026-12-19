@@ -1,4 +1,5 @@
 import {useLayoutEffect} from 'react';
+import {useLocation} from 'react-router';
 import * as Sentry from '@sentry/react';
 import MockDate from 'mockdate';
 import {GroupFixture} from 'sentry-fixture/group';
@@ -18,7 +19,6 @@ import {setWindowLocation} from 'sentry-test/utils';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {useLocation} from 'sentry/utils/useLocation';
 
 import {makeEAPError, makeEAPSpan, makeEAPTrace} from './traceModels/traceTreeTestUtils';
 import TraceView from './index';

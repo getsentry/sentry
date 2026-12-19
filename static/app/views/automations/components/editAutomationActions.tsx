@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {Observer} from 'mobx-react-lite';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -13,7 +14,6 @@ import {
   makeAutomationBasePathname,
   makeAutomationDetailsPathname,
 } from 'sentry/utils/url/automationPathnames';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   useDeleteAutomationMutation,
