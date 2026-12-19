@@ -2,6 +2,7 @@ import {Fragment} from 'react';
 import type {Location} from 'history';
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {ReleaseFixture} from 'sentry-fixture/release';
 import {ThemeFixture} from 'sentry-fixture/theme';
 import {UserFixture} from 'sentry-fixture/user';
 
@@ -15,11 +16,12 @@ import * as qs from 'sentry/utils/url/qs';
 import type {AttributesFieldRendererProps} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
 
 import type {RendererExtra} from './fieldRenderers';
-import {LogAttributesRendererMap, SpanIDRenderer} from './fieldRenderers';
+import {LogAttributesRendererMap} from './fieldRenderers';
 import {OurLogKnownFieldKey, type LogRowItem} from './types';
 
 const TimestampRenderer = LogAttributesRendererMap[OurLogKnownFieldKey.TIMESTAMP];
 const TraceIDRenderer = LogAttributesRendererMap[OurLogKnownFieldKey.TRACE_ID];
+const SpanIDRenderer = LogAttributesRendererMap[OurLogKnownFieldKey.SPAN_ID];
 
 type LogFieldRendererProps = AttributesFieldRendererProps<RendererExtra>;
 
@@ -314,6 +316,44 @@ describe('Logs Field Renderers', () => {
       const href = screen.getByRole('link', {name: spanId}).getAttribute('href')!;
 
       expect(qs.parse(href.split('?')[1]!)).not.toHaveProperty('node');
+    });
+  });
+
+  describe('code path renderer', () => {
+    it('loads the source link on hover when called as a plain function', async () => {
+      const filePath = 'src/checkout/cart.py';
+      const releaseVersion = 'shop@1.4.0';
+      MockApiClient.addMockResponse({
+        url: `/projects/${organization.slug}/test-project/releases/${encodeURIComponent(releaseVersion)}/`,
+        body: ReleaseFixture({version: releaseVersion}),
+      });
+      MockApiClient.addMockResponse({
+        url: `/projects/${organization.slug}/test-project/stacktrace-link/`,
+        body: {sourceUrl: 'https://github.com/example/shop/cart.py', integrations: []},
+      });
+
+      // Calling the renderer outside of a render keeps its result fixed, like a
+      // caller memoized by the React Compiler does.
+      const rendered = LogAttributesRendererMap[OurLogKnownFieldKey.CODE_FILE_PATH]!({
+        ...makeRendererProps('2024-01-15T14:30:45.123Z', {
+          [OurLogKnownFieldKey.RELEASE]: releaseVersion,
+        }),
+        item: {
+          fieldKey: OurLogKnownFieldKey.CODE_FILE_PATH,
+          value: filePath,
+          metaFieldType: 'string',
+          unit: null,
+        } as LogRowItem,
+        basicRendered: <span>{filePath}</span>,
+      });
+      render(<Fragment>{rendered}</Fragment>);
+
+      await userEvent.hover(screen.getByText(filePath));
+
+      expect(await screen.findByRole('link', {name: filePath})).toHaveAttribute(
+        'href',
+        'https://github.com/example/shop/cart.py'
+      );
     });
   });
 });

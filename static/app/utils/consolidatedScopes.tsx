@@ -20,6 +20,7 @@ const HUMAN_RESOURCE_NAMES = {
   org: 'Organization',
   member: 'Member',
   alerts: 'Alerts',
+  seer: 'Seer',
 };
 
 const DEFAULT_RESOURCE_PERMISSIONS: Permissions = {
@@ -54,7 +55,7 @@ const permissionLevel = (scope: string): number =>
 
 const compareScopes = (a: string, b: string) => permissionLevel(a) - permissionLevel(b);
 
-const comparePermissionLevels = (
+export const comparePermissionLevels = (
   a: PermissionValue | undefined,
   b: PermissionValue | undefined
 ) => getPermissionLevel(a) - getPermissionLevel(b);
@@ -91,7 +92,7 @@ function topScopes(scopeList: string[]) {
  *      ...
  *    }
  */
-function toResourcePermissions(scopes: string[]): Permissions {
+export function toResourcePermissions(scopes: string[]): Permissions {
   const permissions = {...DEFAULT_RESOURCE_PERMISSIONS};
   let filteredScopes = scopes.filter(scope => !SPECIAL_PERMISSION_SCOPES.has(scope));
   // The scope for releases is `project:releases`, but instead of displaying
@@ -146,7 +147,7 @@ function toResourcePermissions(scopes: string[]): Permissions {
  *      admin: ['Release']
  *    }
  */
-function toPermissions(scopes: string[]): PermissionLevelResources {
+export function toPermissions(scopes: string[]): PermissionLevelResources {
   const permissions: PermissionLevelResources = {read: [], write: [], admin: []};
   for (const [resource, permission] of Object.entries(toResourcePermissions(scopes))) {
     if (permission === 'read' || permission === 'write' || permission === 'admin') {
@@ -156,15 +157,8 @@ function toPermissions(scopes: string[]): PermissionLevelResources {
   return permissions;
 }
 
-function getSpecialPermissions(scopes: string[]): SpecialPermissionObj[] {
+export function getSpecialPermissions(scopes: string[]): SpecialPermissionObj[] {
   return SPECIAL_SENTRY_APP_PERMISSIONS.filter(permission =>
     scopes.includes(permission.scope)
   );
 }
-
-export {
-  comparePermissionLevels,
-  getSpecialPermissions,
-  toPermissions,
-  toResourcePermissions,
-};

@@ -263,11 +263,16 @@ describe('useChartLayers', () => {
       );
     });
 
-    it('opens the drawer on the Annotations tab, focused on a clicked bucket', async () => {
+    it('opens the drawer on the Annotations tab, focused on a clicked bucket, and tracks what was clicked', async () => {
       const {result, router} = renderAnnotationsHook({countRows: [countRow]});
       await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
 
-      act(() => result.current.onAnnotationClick({start: 1000, end: 2000}));
+      act(() =>
+        result.current.onAnnotationClick(
+          {start: 1000, end: 2000},
+          {element: 'marker', categories: ['release', 'custom'], count: 3}
+        )
+      );
 
       await waitFor(() => expect(router.location.query.contextTab).toBe('annotations'));
       expect(router.location.query.droppedData).toBe('spans');
@@ -279,7 +284,19 @@ describe('useChartLayers', () => {
         source: 'explore',
         tab: 'annotations',
         focused: true,
+        entry_point: 'marker',
+        categories: ['release', 'custom'],
+        annotation_count: 3,
       });
+    });
+
+    it('marks annotations as loading until the stats arrive', async () => {
+      const {result} = renderAnnotationsHook({countRows: [countRow]});
+
+      expect(result.current.isAnnotationsLoading).toBe(true);
+
+      await waitFor(() => expect(result.current.annotationCounts).toEqual(counts));
+      expect(result.current.isAnnotationsLoading).toBe(false);
     });
 
     it('draws no annotations band when the range has none', async () => {
@@ -411,5 +428,62 @@ describe('useChartLayers', () => {
       );
       expect(result.current.showConfidence).toBe(true);
     });
+  });
+});
+
+describe('useChartLayers anomalies', () => {
+  const anomaliesOrganization = OrganizationFixture({features: []});
+
+  beforeEach(() => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+  });
+
+  function renderAnomaliesHook(disabledReason?: string) {
+    return renderHookWithProviders(
+      () =>
+        useChartLayers({
+          anomalies: {disabledReason},
+          dataset: DiscoverDatasets.SPANS,
+          interval: '1h',
+          plottables: [],
+          source: 'explore',
+        }),
+      {organization: anomaliesOrganization}
+    );
+  }
+
+  it('offers an Anomalies layer that is off until selected', () => {
+    const {result} = renderAnomaliesHook();
+
+    expect(result.current.layerControl?.layers).toEqual([
+      {
+        value: 'anomalies',
+        label: 'Anomalies',
+        selected: false,
+        disabled: false,
+        tooltip: undefined,
+      },
+    ]);
+    expect(result.current.showAnomalies).toBe(false);
+
+    act(() => result.current.layerControl!.onChange('anomalies', true));
+
+    expect(result.current.showAnomalies).toBe(true);
+    expect(result.current.layerControl?.layers[0]?.selected).toBe(true);
+  });
+
+  it('disables the Anomalies layer with the reason detection cannot run', () => {
+    const {result} = renderAnomaliesHook('Remove the group by to detect anomalies');
+
+    act(() => result.current.layerControl!.onChange('anomalies', true));
+
+    expect(result.current.layerControl?.layers[0]).toEqual(
+      expect.objectContaining({
+        disabled: true,
+        selected: false,
+        tooltip: 'Remove the group by to detect anomalies',
+      })
+    );
+    expect(result.current.showAnomalies).toBe(false);
   });
 });

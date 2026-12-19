@@ -322,9 +322,9 @@ describe('OrganizationRepositories', () => {
 
     render(<OrganizationRepositories />);
 
-    expect(
-      await screen.findByRole('button', {name: 'Integration settings'})
-    ).toBeEnabled();
+    await waitFor(() =>
+      expect(screen.getByRole('button', {name: 'Integration settings'})).toBeEnabled()
+    );
   });
 
   describe('sync', () => {
@@ -443,9 +443,9 @@ describe('OrganizationRepositories', () => {
 
       // Once the settings button enables, the integration is fully loaded — a
       // pending auto-sync would have fired by now.
-      expect(
-        await screen.findByRole('button', {name: 'Integration settings'})
-      ).toBeEnabled();
+      await waitFor(() =>
+        expect(screen.getByRole('button', {name: 'Integration settings'})).toBeEnabled()
+      );
       expect(syncRequest).not.toHaveBeenCalled();
     });
 

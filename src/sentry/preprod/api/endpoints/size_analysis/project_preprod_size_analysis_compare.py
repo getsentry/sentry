@@ -10,7 +10,7 @@ from rest_framework.response import Response
 from sentry import analytics
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.exceptions import StaffRequired
 from sentry.auth.principal import acting_user_id
 from sentry.auth.staff import is_active_staff
@@ -38,7 +38,7 @@ from sentry.preprod.models import (
     PreprodArtifactSizeComparison,
     PreprodArtifactSizeMetrics,
 )
-from sentry.preprod.quotas import get_size_retention_cutoff
+from sentry.preprod.retention import is_size_analysis_expired
 from sentry.preprod.size_analysis.tasks import manual_size_analysis_comparison
 from sentry.preprod.size_analysis.utils import (
     ComparisonValidationResult,
@@ -79,6 +79,8 @@ class ProjectPreprodArtifactSizeAnalysisCompareEndpoint(PreprodArtifactEndpoint)
         "POST": ApiPublishStatus.EXPERIMENTAL,
     }
     permission_classes = (ProjectPreprodArtifactPermission,)
+    # Starting a comparison only computes data derived from builds the caller can already read.
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     def get(
         self,
@@ -114,8 +116,9 @@ class ProjectPreprodArtifactSizeAnalysisCompareEndpoint(PreprodArtifactEndpoint)
             )
         )
 
-        cutoff = get_size_retention_cutoff(project.organization)
-        if head_artifact.date_added < cutoff or base_artifact.date_added < cutoff:
+        if is_size_analysis_expired(
+            head_artifact, project.organization
+        ) or is_size_analysis_expired(base_artifact, project.organization):
             return Response({"detail": "This build's size data has expired."}, status=404)
 
         logger.info(
@@ -275,8 +278,9 @@ class ProjectPreprodArtifactSizeAnalysisCompareEndpoint(PreprodArtifactEndpoint)
             )
         )
 
-        cutoff = get_size_retention_cutoff(project.organization)
-        if head_artifact.date_added < cutoff or base_artifact.date_added < cutoff:
+        if is_size_analysis_expired(
+            head_artifact, project.organization
+        ) or is_size_analysis_expired(base_artifact, project.organization):
             return Response({"detail": "This build's size data has expired."}, status=404)
 
         logger.info(

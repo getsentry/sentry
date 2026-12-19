@@ -246,7 +246,6 @@ class DiscordIntegrationProvider(IntegrationProvider):
 
     # https://discord.com/developers/docs/topics/oauth2#shared-resources-oauth2-scopes
     oauth_scopes = frozenset(["applications.commands", "bot", "identify", "guilds.members.read"])
-    access_token = ""
 
     bot_permissions = (
         DiscordPermissions.VIEW_CHANNEL.value
@@ -281,32 +280,46 @@ class DiscordIntegrationProvider(IntegrationProvider):
         return DiscordInitialDataSerializer
 
     def build_integration(self, state: Mapping[str, Any]) -> IntegrationData:
-        guild_id = str(state.get("guild_id"))
-
-        if not guild_id.isdigit():
+        requested_guild_id = state.get("guild_id")
+        if not isinstance(requested_guild_id, str) or not requested_guild_id.isdigit():
             raise IntegrationError(
                 "Invalid guild ID. The Discord guild ID must be entirely numeric."
             )
 
-        try:
-            guild_name = self.client.get_guild_name(guild_id=guild_id)
-        except (ApiError, AttributeError):
-            guild_name = guild_id
+        auth_code = state.get("code")
+        if not isinstance(auth_code, str) or not auth_code:
+            raise IntegrationError("Missing code from state.")
 
         # App Directory installs initiated OAuth with configure_url as the
         # redirect_uri, so token exchange must echo it back.
         use_configure = state.get("use_configure") == "1"
         url = self.configure_url if use_configure else self.setup_url
 
-        auth_code = str(state.get("code"))
-        if auth_code:
-            discord_user_id = self._get_discord_user_id(auth_code, url)
-            if not self.client.check_user_bot_installation_permission(
-                access_token=self.access_token, guild_id=guild_id
-            ):
+        try:
+            access_token, guild_id = self.client.exchange_code(auth_code, url)
+        except ApiError as e:
+            raise IntegrationError("Failed to verify Discord authorization.") from e
+
+        # Discord's redirect guild_id is only a hint. The code exchange identifies
+        # the server the user authorized the bot to join.
+        if guild_id != requested_guild_id:
+            raise IntegrationError("Discord authorized a different server.")
+
+        try:
+            discord_user_id = self.client.get_user_id(access_token)
+        except (ApiError, KeyError) as e:
+            raise IntegrationError("Failed to get Discord user ID from API.") from e
+
+        try:
+            if not self.client.is_guild_member(access_token, guild_id):
                 raise IntegrationError("User does not have permissions to install bot.")
-        else:
-            raise IntegrationError("Missing code from state.")
+        except ApiError as e:
+            raise IntegrationError("Failed to verify Discord server membership.") from e
+
+        try:
+            guild_name = self.client.get_guild_name(guild_id=guild_id)
+        except (ApiError, AttributeError):
+            guild_name = guild_id
 
         return {
             "name": guild_name,
@@ -354,33 +367,6 @@ class DiscordIntegrationProvider(IntegrationProvider):
                     },
                 )
                 raise ApiError(str(e))
-
-    def _get_discord_user_id(self, auth_code: str, url: str) -> str:
-        """
-        Helper function for completing the oauth2 flow and grabbing the
-        installing user's Discord user id so we can link their identities.
-
-        We don't keep the granted token beyond this function because we don't
-        need it.
-
-        If something goes wrong with this we will throw an error because we
-        need an initial identity to configure the identity provider for this
-        integration.
-
-        """
-        try:
-            self.access_token = self.client.get_access_token(auth_code, url)
-        except ApiError:
-            raise IntegrationError("Failed to get Discord access token from API.")
-        except KeyError:
-            raise IntegrationError("Failed to get Discord access token from key.")
-        try:
-            user_id = self.client.get_user_id(self.access_token)
-        except ApiError:
-            raise IntegrationError("Failed to get Discord user ID from API.")
-        except KeyError:
-            raise IntegrationError("Failed to get Discord user ID from key.")
-        return user_id
 
     def _credentials_exist(self) -> bool:
         has_credentials = all(

@@ -171,6 +171,7 @@ export const getBackendDataset = (dataset: DetectorDataset): Dataset => {
     case DetectorDataset.SPANS:
     case DetectorDataset.LOGS:
     case DetectorDataset.METRICS:
+    case DetectorDataset.CLASSIFIERS:
       return Dataset.EVENTS_ANALYTICS_PLATFORM;
     default:
       unreachable(dataset);
@@ -193,6 +194,7 @@ function createDataSource(data: MetricDetectorFormData): NewDataSource {
       case DetectorDataset.SPANS:
       case DetectorDataset.LOGS:
       case DetectorDataset.METRICS:
+      case DetectorDataset.CLASSIFIERS:
         return SnubaQueryType.PERFORMANCE;
       case DetectorDataset.RELEASES:
         return SnubaQueryType.CRASH_RATE; // Maps to crash rate for metrics dataset
@@ -273,7 +275,7 @@ export function metricDetectorFormDataToEndpointPayload(
     owner: data.owner || null,
     description: data.description || null,
     conditionGroup: {logicType: DataConditionGroupLogicType.ANY, conditions},
-    config,
+    config: {...config, classifierId: data.classifierId},
     dataSources: [dataSource],
     workflowIds: data.workflowIds,
   };
@@ -417,6 +419,7 @@ export function metricSavedDetectorToFormData(
     environment: getDetectorEnvironment(detector) || '',
     owner: detector.owner ? `${detector.owner?.type}:${detector.owner?.id}` : '',
     description: detector.description || null,
+    classifierId: detector.config.classifierId,
     query: datasetConfig.toSnubaQueryString(snubaQuery),
     extrapolationMode: snubaQuery.extrapolationMode,
     aggregateFunction,

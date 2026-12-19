@@ -914,7 +914,7 @@ class TestGetTokenBasedBillingProjectRepos(TestCase):
         )
 
     def test_excludes_unsupported_providers(self) -> None:
-        self._create_project_repo("owner/repo", provider="integrations:bitbucket")
+        self._create_project_repo("owner/repo", provider="integrations:vsts")
 
         assert (
             list(get_token_based_billing_project_repos(self.organization, [self.project.id])) == []

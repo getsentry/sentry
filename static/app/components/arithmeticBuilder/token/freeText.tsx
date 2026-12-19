@@ -284,6 +284,7 @@ function InternalInput({
       type: 'REPLACE_TOKEN',
       token,
       text: inputValue.trim(),
+      commit: true,
       focusOverride: {itemKey: getNextFocusOverride()},
     });
     resetInputValue();
