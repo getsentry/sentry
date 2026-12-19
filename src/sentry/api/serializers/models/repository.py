@@ -61,8 +61,10 @@ class RepositorySerializerResponseOptional(TypedDict, total=False):
         ),
     ]
     externalSlug: Annotated[
-        str | None,
-        ApiDescription("Identifier of the repository in the provider, such as owner/name"),
+        str | int | None,
+        ApiDescription(
+            "Identifier of the repository in the provider, such as owner/name. GitLab gives its numeric project ID"
+        ),
     ]
     externalId: Annotated[str | None, ApiDescription("ID of the repository in the provider")]
     settings: Annotated[

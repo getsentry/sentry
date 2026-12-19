@@ -15,7 +15,10 @@ class EventMetadataResponse(TypedDict, total=False):
     static/app/types/event.tsx. SDKs can send more keys, which are passed through.
     """
 
-    title: Annotated[str, ApiDescription("Title of default and issue platform events")]
+    title: Annotated[
+        str | None,
+        ApiDescription("Title of default and issue platform events. Can be null"),
+    ]
     value: Annotated[str, ApiDescription("Exception value, or the subtitle of an issue")]
     type: Annotated[str, ApiDescription("Exception type of error events")]
     synthetic: Annotated[
