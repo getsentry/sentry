@@ -381,27 +381,42 @@ class AbstractFile(Model, _Parent[BlobIndexType, BlobType]):
         """
         tf = tempfile.NamedTemporaryFile()
 
+        try:
+            file_blobs_qs = self._get_blobs_by_id(blob_ids=file_blob_ids)
+
+            # Ensure blobs are in the order and duplication as provided
+            blobs_by_id = {blob.id: blob for blob in file_blobs_qs}
+            file_blobs = [blobs_by_id[blob_id] for blob_id in file_blob_ids]
+        except Exception:
+            # Most likely a `KeyError` like `SENTRY-11QP` because an `id` in
+            # `file_blob_ids` does suddenly not exist anymore
+            logger.exception("`FileBlob` disappeared during `assemble_file`")
+            raise
+
+        # Download outside of the transaction below. Large files take long
+        # enough to download that the database closes a transaction held open
+        # for the whole download (SENTRY-42W9).
+        blobs_with_offsets = []
+        offset = 0
+        new_checksum = sha1(b"")
+        for blob in file_blobs:
+            blobs_with_offsets.append((blob, offset))
+            offset += blob.size
+            with blob.getfile() as blobfile:
+                for chunk in blobfile.chunks():
+                    new_checksum.update(chunk)
+                    tf.write(chunk)
+
+        self.size = offset
+        self.checksum = new_checksum.hexdigest()
+
+        if checksum != self.checksum:
+            tf.close()
+            raise AssembleChecksumMismatch("Checksum mismatch")
+
         # All file tables are on the same connection and this lets us
         # bypass generics
         with transaction.atomic(using=router.db_for_write(type(self))):
-            try:
-                file_blobs_qs = self._get_blobs_by_id(blob_ids=file_blob_ids)
-
-                # Ensure blobs are in the order and duplication as provided
-                blobs_by_id = {blob.id: blob for blob in file_blobs_qs}
-                file_blobs = [blobs_by_id[blob_id] for blob_id in file_blob_ids]
-            except Exception:
-                # Most likely a `KeyError` like `SENTRY-11QP` because an `id` in
-                # `file_blob_ids` does suddenly not exist anymore
-                logger.exception("`FileBlob` disappeared during `assemble_file`")
-                raise
-
-            blobs_with_offsets = []
-            offset = 0
-            for blob in file_blobs:
-                blobs_with_offsets.append((blob, offset))
-                offset += blob.size
-
             try:
                 self._bulk_create_blob_indexes(blobs_with_offsets)
             except IntegrityError:
@@ -410,22 +425,9 @@ class AbstractFile(Model, _Parent[BlobIndexType, BlobType]):
                 logger.exception("`FileBlob` disappeared trying to link `FileBlobIndex`")
                 raise
 
-            new_checksum = sha1(b"")
-            for blob in file_blobs:
-                with blob.getfile() as blobfile:
-                    for chunk in blobfile.chunks():
-                        new_checksum.update(chunk)
-                        tf.write(chunk)
-
-            self.size = offset
-            self.checksum = new_checksum.hexdigest()
-
-            if checksum != self.checksum:
-                tf.close()
-                raise AssembleChecksumMismatch("Checksum mismatch")
+            self.save()
 
         metrics.distribution("filestore.file-size", offset, unit="byte")
-        self.save()
 
         tf.flush()
         tf.seek(0)
