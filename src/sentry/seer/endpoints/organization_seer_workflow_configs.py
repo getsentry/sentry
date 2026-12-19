@@ -75,7 +75,7 @@ from sentry.seer.workflows.breached_metrics import (
 )
 from sentry.seer.workflows.definitions import get_definition, is_scheduled
 from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
-from sentry.seer.workflows.triggered import TriggeredDefinition, TriggerSettings
+from sentry.seer.workflows.triggered import TriggeredDefinition
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.service_accounts.models import (
@@ -139,7 +139,7 @@ class SeerWorkflowConfigResponse(TypedDict):
     actionSettings: SeerInvestigationActionData
     # None when no cron schedules are stored.
     cronSchedules: list[CronScheduleResponse] | None
-    triggers: list[str] | None
+    triggers: list[IssueTrigger] | None
     # When the automation next starts a run on its schedule, or None if it isn't scheduled to.
     nextFireAt: datetime | None
     dateAdded: datetime
@@ -769,11 +769,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     ),
                     name=data.get("name"),
                     created_by_id=acting_user_id(request.user),
-                    extras=SeerWorkflowConfigExtras(
-                        slack_destination=slack_destination,
-                        trigger_settings=TriggerSettings(triggers=data["triggers"]).dict(),
-                    ),
+                    extras=SeerWorkflowConfigExtras(slack_destination=slack_destination),
                     action_settings=data.get("actionSettings"),
+                    triggers=[IssueTrigger(trigger) for trigger in data["triggers"]],
                     service_account_grant=grant,
                 )
             else:
@@ -997,12 +995,16 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 trigger_settings: dict[str, Any] | None = None
                 if cron_schedules is not None:
                     trigger_settings = ScheduleSettings(cron_schedules=cron_schedules).dict()
-                elif triggers is not None:
-                    trigger_settings = TriggerSettings(triggers=triggers).dict()
                 trigger_settings_changed = (
                     trigger_settings is not None
                     and trigger_settings
                     != SeerWorkflowConfigExtras.parse_obj(update.config.extras).trigger_settings
+                )
+                triggers_changed = (
+                    triggers is not None
+                    and update.config.backing_workflow is not None
+                    and set(triggers)
+                    != set(TriggeredDefinition().triggers(update.config.backing_workflow))
                 )
                 # Nor is resending the stored prompt or skill.
                 action_settings_changed = (
@@ -1014,6 +1016,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                     or environments_changed
                     or action_settings_changed
                     or trigger_settings_changed
+                    or triggers_changed
                     or edit_destination
                 ):
                     denied = _check_project_access(
@@ -1103,6 +1106,9 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
 
                 if trigger_settings is not None and trigger_settings_changed:
                     update.set_trigger_settings(trigger_settings)
+
+                if triggers is not None:
+                    update.set_triggers([IssueTrigger(trigger) for trigger in triggers])
 
                 if edit_destination:
                     extras = SeerWorkflowConfigExtras.parse_obj(update.config.extras)
@@ -1403,7 +1409,12 @@ def serialize_workflow_config(
     filters = SeerWorkflowFilters.parse_obj(config.filters)
     extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
     cron_schedules = (extras.trigger_settings or {}).get("cron_schedules")
-    triggers = (extras.trigger_settings or {}).get("triggers")
+    triggers = (
+        TriggeredDefinition().triggers(config.backing_workflow)
+        if config.strategy == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION
+        and config.backing_workflow is not None
+        else None
+    )
     if not is_scheduled(config.strategy):
         trigger = None
     monitor_ids = [m.monitor_id for m in connected_monitors]
