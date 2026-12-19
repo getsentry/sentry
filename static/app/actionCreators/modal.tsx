@@ -40,6 +40,7 @@ type EmailVerificationModalOptions = {actionMessage?: string; onClose?: () => vo
 type InviteMembersModalOptions = {
   initialData?: Array<Partial<InviteRow>>;
   onClose?: () => void;
+  onInvitesSent?: () => void;
   source?: string;
 };
 

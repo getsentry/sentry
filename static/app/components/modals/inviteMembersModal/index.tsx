@@ -22,6 +22,10 @@ import {useInviteModal} from './useInviteModal';
 
 interface InviteMembersModalProps extends ModalRenderProps {
   initialData?: Array<Partial<InviteRow>>;
+  /**
+   * Called after a send in which at least one invite or invite request went through.
+   */
+  onInvitesSent?: () => void;
   source?: string;
 }
 
@@ -29,6 +33,7 @@ export function InviteMembersModal({
   Header,
   Body,
   initialData,
+  onInvitesSent,
   source,
   Footer,
 }: InviteMembersModalProps) {
@@ -49,7 +54,7 @@ export function InviteMembersModal({
     pendingInvites,
     sendingInvites,
     error,
-  } = useInviteModal({initialData, organization, source});
+  } = useInviteModal({initialData, onInvitesSent, organization, source});
 
   if (memberResult.isPending) {
     return <LoadingIndicator />;
