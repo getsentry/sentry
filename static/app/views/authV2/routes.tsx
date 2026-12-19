@@ -1,7 +1,8 @@
 import {makeLazyloadComponent as make} from 'sentry/makeLazyloadComponent';
+import {getOverride} from 'sentry/overrideRegistry';
 import type {SentryRouteObject} from 'sentry/router/types';
 
-export const authV2Routes: SentryRouteObject = {
+export const authV2Routes = (): SentryRouteObject => ({
   children: [
     {
       component: make(() => import('sentry/views/authV2/plainAuthLayout')),
@@ -39,7 +40,8 @@ export const authV2Routes: SentryRouteObject = {
           path: 'accept/:orgId/:memberId/:token/',
           component: make(() => import('sentry/views/authV2/acceptOrganizationInvite')),
         },
+        getOverride('routes:auth')?.() ?? {},
       ],
     },
   ],
-};
+});
