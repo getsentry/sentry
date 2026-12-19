@@ -88,8 +88,9 @@ class SeerProjectPreference(BaseModel):
     repositories: list[SeerRepoDefinition]
     automated_run_stopping_point: str | None = None
     automation_handoff: SeerAutomationHandoffConfiguration | None = None
-    # Read from the sentry:autofix_automation_tuning project option. That option is
-    # written by update_seer_project_settings; write_preference_to_sentry_db ignores it.
+    # Read from the sentry:autofix_automation_tuning project option.
+    # write_preference_to_sentry_db ignores it; update_seer_project_settings and the
+    # project details endpoint write that option.
     autofix_automation_tuning: AutofixAutomationTuningSettings = AutofixAutomationTuningSettings.OFF
 
 

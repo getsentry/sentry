@@ -325,8 +325,8 @@ def get_org_default_seer_automation_handoff(
 def write_preference_to_sentry_db(preference: SeerProjectPreference) -> None:
     """Write a single Seer project preference to ProjectOption and SeerProjectRepository.
     Replaces the project's existing SeerProjectRepository rows.
-    Does not write autofix_automation_tuning; update_seer_project_settings writes the
-    sentry:autofix_automation_tuning project option."""
+    Ignores preference.autofix_automation_tuning. Other paths, such as
+    update_seer_project_settings, write the sentry:autofix_automation_tuning option."""
     with transaction.atomic(using=router.db_for_write(SeerProjectRepository)):
         # Only delete SeerProjectRepository for active repos.
         SeerProjectRepository.objects.filter(
