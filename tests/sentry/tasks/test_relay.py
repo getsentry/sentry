@@ -6,7 +6,10 @@ from unittest import mock
 
 import pytest
 from django.db import connections, router, transaction
+from django.test import override_settings
 
+from sentry.cache.backends.reconnectingmemcache import ReconnectingMemcache
+from sentry.db.models.manager.option import OptionManager
 from sentry.db.postgres.transactions import in_test_hide_transaction_boundary
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.models.options.project_option import ProjectOption
@@ -20,6 +23,7 @@ from sentry.tasks.relay import (
     build_project_config,
     compute_projectkey_config,
     invalidate_project_config,
+    recover_option_cache,
     schedule_build_project_config,
     schedule_invalidate_project_config,
 )
@@ -28,6 +32,7 @@ from sentry.testutils.helpers.task_runner import BurstTaskRunner
 from sentry.testutils.hybrid_cloud import simulated_transaction_watermarks
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.testutils.thread_leaks.pytest import thread_leak_allowlist
+from sentry.utils.cache import cache
 
 
 def _cache_keys_for_project(project: Project) -> Iterator[str]:
@@ -362,6 +367,174 @@ def test_projectkeys(
 
     for key in ProjectKey.objects.filter(project_id=default_project.id):
         assert not redis_cache.get(cast(str, key.public_key))
+
+
+@django_db_all(transaction=True)
+@pytest.mark.parametrize("scope", ["organization", "project"])
+@pytest.mark.parametrize("failure", [TimeoutError, False], ids=["timeout", "silent"])
+def test_failed_option_eviction_recovers_stale_config(
+    scope: str,
+    failure: type[TimeoutError] | bool,
+    default_project: Project,
+    default_projectkey: ProjectKey,
+    redis_cache: RedisProjectConfigCache,
+    invalidation_debounce_cache: RedisProjectConfigDebounceCache,
+    django_cache: object,
+) -> None:
+    owners: dict[str, Organization | Project] = {
+        "organization": default_project.organization,
+        "project": default_project,
+    }
+    owner = owners[scope]
+    public_key = cast(str, default_projectkey.public_key)
+    option = "sentry:sensitive_fields"
+    with BurstTaskRunner() as run:
+        owner.update_option(option, ["old"])
+        run()
+    build_project_config(public_key)
+    config = redis_cache.get(public_key)
+    assert config["config"]["datascrubbingSettings"]["sensitiveFields"] == ["old"]
+
+    # Let the normal invalidation finish while the old options are still cached.
+    with (
+        BurstTaskRunner() as run,
+        mock.patch.object(recover_option_cache, "apply_async") as recover,
+    ):
+        with (
+            mock.patch.object(OptionManager, "evict_shared_cache", side_effect=[failure]),
+            transaction.atomic(using=router.db_for_write(owner.option_manager.model)),
+        ):
+            owner.update_option(option, ["old", "new"])
+            recover.assert_not_called()
+        run()
+        config = redis_cache.get(public_key)
+        assert config["config"]["datascrubbingSettings"]["sensitiveFields"] == ["old"]
+        recover.assert_called_once()
+        recovery = recover.call_args.kwargs["kwargs"]
+
+    with BurstTaskRunner() as run:
+        recover_option_cache(**recovery)
+        run(max_jobs=1)
+    owner.option_manager.clear_local_cache()
+    assert cache.get(owner.option_manager._make_key(owner.id))[option] == ["old", "new"]
+    assert owner.get_option(option) == ["old", "new"]
+    config = redis_cache.get(public_key)
+    assert config["config"]["datascrubbingSettings"]["sensitiveFields"] == ["old", "new"]
+
+
+@django_db_all(transaction=True)
+def test_organization_recovery_loads_options_once_for_multiple_keys(
+    default_project: Project,
+    default_projectkey: ProjectKey,
+    redis_cache: RedisProjectConfigCache,
+    django_cache: object,
+) -> None:
+    organization = default_project.organization
+    other_key = ProjectKey.objects.create(project=default_project)
+    keys = [cast(str, key.public_key) for key in (default_projectkey, other_key)]
+    option = "sentry:sensitive_fields"
+    organization.update_option(option, ["committed"])
+    manager = OrganizationOption.objects
+    cache.set(manager._make_key(organization.id), {option: ["stale"]})
+    redis_cache.set_many({key: {"dummy": "dummy"} for key in keys})
+
+    with (
+        BurstTaskRunner() as run,
+        mock.patch.object(
+            manager, "_get_values_from_database", wraps=manager._get_values_from_database
+        ) as load_options,
+    ):
+        recover_option_cache(organization_id=organization.id)
+        run()
+    load_options.assert_called_once()
+    for key in keys:
+        config = redis_cache.get(key)
+        assert config["config"]["datascrubbingSettings"]["sensitiveFields"] == ["committed"]
+
+
+@django_db_all(transaction=True)
+def test_pending_organization_invalidation_does_not_suppress_project_recovery(
+    default_project: Project,
+    default_projectkey: ProjectKey,
+    redis_cache: RedisProjectConfigCache,
+    invalidation_debounce_cache: RedisProjectConfigDebounceCache,
+    django_cache: object,
+) -> None:
+    public_key = cast(str, default_projectkey.public_key)
+    option = "sentry:sensitive_fields"
+    build_project_config(public_key)
+    with BurstTaskRunner() as run:
+        schedule_invalidate_project_config(
+            organization_id=default_project.organization_id, trigger="test"
+        )
+        with mock.patch.object(OptionManager, "evict_shared_cache", return_value=False):
+            default_project.update_option(option, ["new"])
+        assert [task.name for task, _, _ in run.queue] == [
+            invalidate_project_config.name,
+            recover_option_cache.name,
+        ]
+
+        # The project recovery can run before the queued organization rebuild.
+        # That rebuild will see the eviction and cover the project's keys.
+        run.queue.reverse()
+        run(max_jobs=2)
+
+    config = redis_cache.get(public_key)
+    assert config["config"]["datascrubbingSettings"]["sensitiveFields"] == ["new"]
+
+
+@django_db_all(transaction=True)
+def test_non_invalidating_project_option_only_repairs_the_cache(
+    default_project: Project, django_cache: object
+) -> None:
+    option = "sentry:_last_auto_resolve"
+    default_project.update_option(option, "old")
+    assert default_project.get_option(option) == "old"
+
+    with BurstTaskRunner() as run:
+        with (
+            mock.patch.object(cache, "delete", side_effect=TimeoutError),
+            pytest.raises(TimeoutError),
+        ):
+            default_project.update_option(option, "new")
+        assert [task.name for task, _, _ in run.queue] == [recover_option_cache.name]
+        run(max_jobs=1)
+    assert default_project.get_option(option) == "new"
+
+
+@django_db_all(transaction=True)
+def test_recovery_retries_unconfirmed_eviction(
+    default_project: Project, django_cache: object
+) -> None:
+    with (
+        override_settings(
+            CACHES={
+                "default": {
+                    "BACKEND": "sentry.cache.backends.reconnectingmemcache.ReconnectingMemcache",
+                    "LOCATION": "localhost:11211",
+                }
+            }
+        ),
+        mock.patch.object(ReconnectingMemcache, "delete_confirmed", return_value=False) as evict,
+        mock.patch.object(invalidate_project_config, "apply_async") as invalidate,
+        pytest.raises(RuntimeError, match="Could not evict cached options"),
+    ):
+        recover_option_cache(project_id=default_project.id)
+    evict.assert_called_once_with(ProjectOption.objects._make_key(default_project.id))
+    invalidate.assert_not_called()
+
+
+@django_db_all(transaction=True)
+def test_missing_option_cache_entry_needs_no_recovery(
+    default_project: Project, django_cache: object
+) -> None:
+    key = ProjectOption.objects._make_key(default_project.id)
+    cache.delete(key)
+    with mock.patch.object(recover_option_cache, "apply_async") as recover:
+        default_project.update_option("sentry:sensitive_fields", ["new"])
+    recover.assert_not_called()
+    assert not cache.has_key(key)
+    assert default_project.get_option("sentry:sensitive_fields") == ["new"]
 
 
 @django_db_all(transaction=True)
