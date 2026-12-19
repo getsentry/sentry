@@ -771,7 +771,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     created_by_id=acting_user_id(request.user),
                     extras=SeerWorkflowConfigExtras(slack_destination=slack_destination),
                     action_settings=data.get("actionSettings"),
-                    triggers=data["triggers"],
+                    triggers=[IssueTrigger(trigger) for trigger in data["triggers"]],
                     service_account_grant=grant,
                 )
             else:
@@ -1108,7 +1108,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                     update.set_trigger_settings(trigger_settings)
 
                 if triggers is not None:
-                    update.set_triggers(triggers)
+                    update.set_triggers([IssueTrigger(trigger) for trigger in triggers])
 
                 if edit_destination:
                     extras = SeerWorkflowConfigExtras.parse_obj(update.config.extras)
@@ -1409,8 +1409,8 @@ def serialize_workflow_config(
     filters = SeerWorkflowFilters.parse_obj(config.filters)
     extras = SeerWorkflowConfigExtras.parse_obj(config.extras)
     cron_schedules = (extras.trigger_settings or {}).get("cron_schedules")
-    triggers = (
-        TriggeredDefinition().triggers(config.backing_workflow)
+    triggers: list[str] | None = (
+        [trigger.value for trigger in TriggeredDefinition().triggers(config.backing_workflow)]
         if config.strategy == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION
         and config.backing_workflow is not None
         else None

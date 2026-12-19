@@ -127,10 +127,7 @@ class SeerWorkflow:
         cls,
         *,
         organization_id: int,
-        strategy: Literal[
-            SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
-            SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
-        ],
+        strategy: Literal[SeerWorkflowStrategy.SCHEDULED_INVESTIGATION],
         enabled: bool = ...,
         scope: ProjectSelection,
         environments: Sequence[str] = ...,
@@ -138,6 +135,23 @@ class SeerWorkflow:
         created_by_id: int | None = ...,
         extras: SeerWorkflowConfigExtras | None = ...,
         action_settings: Mapping[str, Any] | None = ...,
+        service_account_grant: SeerServiceAccountGrant,
+    ) -> SeerWorkflow: ...
+
+    @overload
+    @classmethod
+    def create(
+        cls,
+        *,
+        organization_id: int,
+        strategy: Literal[SeerWorkflowStrategy.TRIGGERED_INVESTIGATION],
+        enabled: bool = ...,
+        scope: ProjectSelection,
+        name: str | None = ...,
+        created_by_id: int | None = ...,
+        extras: SeerWorkflowConfigExtras | None = ...,
+        action_settings: Mapping[str, Any] | None = ...,
+        triggers: Collection[IssueTrigger],
         service_account_grant: SeerServiceAccountGrant,
     ) -> SeerWorkflow: ...
 
