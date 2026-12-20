@@ -1117,6 +1117,44 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
         other_subscription.refresh_from_db()
         assert other_subscription.status == original_status
 
+    @mock.patch("sentry.issues.producer.produce_occurrence_to_kafka")
+    def test_disable_resolves_open_issue(self, mock_produce: mock.MagicMock) -> None:
+        detector = self.create_static_detector()
+        state = self.create_detector_state(
+            detector=detector,
+            is_triggered=True,
+            state=DetectorPriorityLevel.HIGH,
+            activation_id=1234,
+        )
+
+        update_validator = MetricIssueDetectorValidator(
+            instance=detector, data={"enabled": False}, context=self.context, partial=True
+        )
+        assert update_validator.is_valid(), update_validator.errors
+        update_validator.save()
+
+        mock_produce.assert_called_once()
+        status_change = mock_produce.call_args.kwargs["status_change"]
+        assert status_change.fingerprint == [f"detector:{detector.id}:activation:1234"]
+        state.refresh_from_db()
+        assert state.is_triggered is False
+
+    @mock.patch("sentry.issues.producer.produce_occurrence_to_kafka")
+    def test_enable_does_not_resolve(self, mock_produce: mock.MagicMock) -> None:
+        detector = self.create_static_detector()
+        detector.update(enabled=False)
+        self.create_detector_state(
+            detector=detector, is_triggered=True, state=DetectorPriorityLevel.HIGH
+        )
+
+        update_validator = MetricIssueDetectorValidator(
+            instance=detector, data={"enabled": True}, context=self.context, partial=True
+        )
+        assert update_validator.is_valid(), update_validator.errors
+        update_validator.save()
+
+        mock_produce.assert_not_called()
+
     @mock.patch("sentry.quotas.backend.get_metric_detector_limit", return_value=3)
     @with_feature("organizations:workflow-engine-metric-detector-limit")
     def test_enablement_request_rejected_at_limit(self, mock_get_limit: mock.MagicMock) -> None:

@@ -56,8 +56,10 @@ class DetectorDeletionTask(ModelDeletionTask[Detector]):
         return model_relations
 
     def delete_instance(self, instance: Detector) -> None:
+        from sentry.incidents.grouptype import MetricIssue
         from sentry.uptime.subscriptions.subscriptions import remove_uptime_seat
         from sentry.uptime.types import GROUP_TYPE_UPTIME_DOMAIN_CHECK_FAILURE
+        from sentry.workflow_engine.processors.detector import resolve_open_detector_issues
 
         if instance.type == GROUP_TYPE_UPTIME_DOMAIN_CHECK_FAILURE:
             try:
@@ -77,5 +79,11 @@ class DetectorDeletionTask(ModelDeletionTask[Detector]):
                 ).exists()
             ):
                 resolve_uptime_issue(instance)
+
+        elif instance.type == MetricIssue.slug:
+            # Nothing evaluates this detector after it is gone, so resolve its open issues
+            # now. When the whole project is being deleted, its issues go with it.
+            if Project.objects.filter(id=instance.project_id, status=ObjectStatus.ACTIVE).exists():
+                resolve_open_detector_issues(instance)
 
         super().delete_instance(instance)

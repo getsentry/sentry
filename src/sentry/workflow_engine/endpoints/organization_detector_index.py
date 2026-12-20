@@ -82,7 +82,10 @@ from sentry.workflow_engine.endpoints.validators.utils import (
 )
 from sentry.workflow_engine.models import DataSourceDetector, Detector
 from sentry.workflow_engine.models.detector_group import DetectorGroup
-from sentry.workflow_engine.processors.detector import get_all_projects_detector
+from sentry.workflow_engine.processors.detector import (
+    get_all_projects_detector,
+    resolve_open_detector_issues,
+)
 from sentry.workflow_engine.registry import detector_settings_registry
 from sentry.workflow_engine.types import DetectorType, WorkflowEngineAPIOperation
 
@@ -550,6 +553,10 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
                 enable_disable_subscriptions(
                     get_metric_detector_subscriptions(metric_detectors_to_change), enabled
                 )
+                if not enabled:
+                    # Disabled detectors are never evaluated, so they can't resolve their own issues.
+                    for detector in metric_detectors_to_change:
+                        resolve_open_detector_issues(detector)
 
         # Seat detectors commit one at a time, so keep going past failures
         failed_detectors = []

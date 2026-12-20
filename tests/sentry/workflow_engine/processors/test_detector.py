@@ -36,6 +36,7 @@ from sentry.workflow_engine.processors.detector import (
     get_preferred_detector,
     process_detectors,
     query_all_projects_detector,
+    resolve_open_detector_issues,
 )
 from sentry.workflow_engine.processors.evaluations import (
     DetectorEvaluationArtifact,
@@ -1100,3 +1101,76 @@ class TestEnsureAssociationWithDetector(TestCase):
 
         assert not ensure_association_with_detector(group)
         assert not DetectorGroup.objects.filter(group_id=group.id).exists()
+
+
+class TestResolveOpenDetectorIssues(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        condition_group = self.create_data_condition_group()
+        self.create_data_condition(
+            condition_group=condition_group,
+            type="gt",
+            comparison=0,
+            condition_result=DetectorPriorityLevel.HIGH,
+        )
+        self.detector = self.create_detector(
+            project=self.project,
+            type=MetricIssue.slug,
+            workflow_condition_group=condition_group,
+        )
+
+    @patch("sentry.issues.producer.produce_occurrence_to_kafka")
+    def test_resolves_triggered_state_and_resets_it(self, mock_produce: MagicMock) -> None:
+        state = self.create_detector_state(
+            detector=self.detector,
+            is_triggered=True,
+            state=DetectorPriorityLevel.HIGH,
+            activation_id=1234,
+        )
+
+        resolve_open_detector_issues(self.detector)
+
+        mock_produce.assert_called_once()
+        assert mock_produce.call_args.kwargs["payload_type"] == PayloadType.STATUS_CHANGE
+        status_change = mock_produce.call_args.kwargs["status_change"]
+        assert status_change.fingerprint == [f"detector:{self.detector.id}:activation:1234"]
+        assert status_change.project_id == self.project.id
+        assert status_change.new_status == GroupStatus.RESOLVED
+        assert status_change.detector_id is None
+
+        state.refresh_from_db()
+        assert state.is_triggered is False
+        assert state.priority_level == DetectorPriorityLevel.OK
+        assert state.activation_id == 1234
+
+    @patch("sentry.issues.producer.produce_occurrence_to_kafka")
+    def test_issue_opened_before_activation_ids(self, mock_produce: MagicMock) -> None:
+        self.create_detector_state(
+            detector=self.detector, is_triggered=True, state=DetectorPriorityLevel.HIGH
+        )
+
+        resolve_open_detector_issues(self.detector)
+
+        status_change = mock_produce.call_args.kwargs["status_change"]
+        assert status_change.fingerprint == [f"detector:{self.detector.id}"]
+
+    @patch("sentry.issues.producer.produce_occurrence_to_kafka")
+    def test_not_triggered(self, mock_produce: MagicMock) -> None:
+        self.create_detector_state(
+            detector=self.detector, is_triggered=False, state=DetectorPriorityLevel.OK
+        )
+
+        resolve_open_detector_issues(self.detector)
+
+        mock_produce.assert_not_called()
+
+    @patch("sentry.issues.producer.produce_occurrence_to_kafka")
+    def test_stateless_detector(self, mock_produce: MagicMock) -> None:
+        detector = self.create_detector(project=self.project, type=ErrorGroupType.slug)
+        self.create_detector_state(
+            detector=detector, is_triggered=True, state=DetectorPriorityLevel.HIGH
+        )
+
+        resolve_open_detector_issues(detector)
+
+        mock_produce.assert_not_called()
