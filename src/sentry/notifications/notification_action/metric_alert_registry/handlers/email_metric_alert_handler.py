@@ -20,8 +20,11 @@ from sentry.notifications.notification_action.metric_alert_registry.handlers.uti
 )
 from sentry.notifications.notification_action.registry import metric_alert_handler_registry
 from sentry.notifications.notification_action.types import BaseMetricAlertHandler
-from sentry.notifications.types import NotificationSettingEnum
-from sentry.notifications.utils.participants import get_notification_recipients
+from sentry.notifications.types import FallthroughChoiceType, NotificationSettingEnum
+from sentry.notifications.utils.participants import (
+    get_fallthrough_recipients,
+    get_notification_recipients,
+)
 from sentry.types.actor import Actor, ActorType
 from sentry.utils.email import get_email_addresses
 from sentry.workflow_engine.models import Action, Detector
@@ -85,6 +88,9 @@ def get_targets(
     project: Project,
     notification_context: NotificationContext,
 ) -> set[int]:
+    if notification_context.target_type == ActionTarget.ISSUE_OWNERS:
+        return get_issue_owners_targets(organization, project, notification_context)
+
     target = get_target(organization, notification_context)
     if not target:
         return set()
@@ -112,6 +118,42 @@ def get_targets(
         return {user.id for user in users}
 
     return set()
+
+
+def get_issue_owners_targets(
+    organization: Organization,
+    project: Project,
+    notification_context: NotificationContext,
+) -> set[int]:
+    """
+    Metric issues have no stack trace, so ownership rules and suspect commits never match
+    and there are no suggested assignees. Send to the action's fallthrough choice instead,
+    as the issue alert email does when it finds no owners.
+    """
+    try:
+        fallthrough_choice = (
+            FallthroughChoiceType(notification_context.fallthrough_type)
+            if notification_context.fallthrough_type
+            else None
+        )
+    except ValueError:
+        fallthrough_choice = None
+    if fallthrough_choice is None:
+        logger.warning(
+            "notification_action.email_metric_alert.issue_owners_missing_fallthrough",
+            extra={"action_id": notification_context.id},
+        )
+        return set()
+
+    users = get_fallthrough_recipients(project, fallthrough_choice)
+    out = get_notification_recipients(
+        recipients=[Actor(id=user.id, actor_type=ActorType.USER) for user in users],
+        type=NotificationSettingEnum.ISSUE_ALERTS,
+        organization_id=organization.id,
+        project_ids=[project.id],
+        actor_type=ActorType.USER,
+    )
+    return {user.id for user in out[ExternalProviders.EMAIL]}
 
 
 def get_target(

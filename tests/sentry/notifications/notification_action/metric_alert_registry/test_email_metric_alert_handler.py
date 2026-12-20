@@ -32,6 +32,7 @@ from sentry.notifications.notification_action.metric_alert_registry.handlers.ema
 from sentry.notifications.notification_action.metric_alert_registry.handlers.utils import (
     get_detector_serializer,
 )
+from sentry.notifications.types import FallthroughChoiceType
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.types.activity import ActivityType
@@ -235,6 +236,44 @@ class TestEmailMetricAlertHandler(MetricAlertHandlerBase):
             "referrer": ["metric_alert_email"],
             "notification_uuid": [notification_uuid],
         }
+
+    def _invoke_issue_owners_action(self, fallthrough_type: str | None) -> None:
+        action = self.create_action(
+            type=Action.Type.EMAIL,
+            integration_id=None,
+            config={"target_identifier": None, "target_type": ActionTarget.ISSUE_OWNERS},
+            data={"fallthrough_type": fallthrough_type} if fallthrough_type else {},
+        )
+        invocation = ActionInvocation(
+            event_data=self.event_data,
+            action=action,
+            detector=self.detector,
+            notification_uuid=str(uuid.uuid4()),
+            workflow_id=self.workflow.id,
+        )
+        with self.tasks():
+            self.handler.invoke_legacy_registry(invocation)
+
+    def test_issue_owners_falls_back_to_active_members(self) -> None:
+        # Metric issues never have suggested assignees, so the fallthrough decides who is emailed.
+        self._invoke_issue_owners_action(FallthroughChoiceType.ACTIVE_MEMBERS.value)
+        assert [message.to for message in mail.outbox] == [[self.user.email]]
+
+    def test_issue_owners_falls_back_to_all_members(self) -> None:
+        other_user = self.create_user(email="other-member@example.com")
+        self.create_member(user=other_user, organization=self.organization, teams=[self.team])
+        self._invoke_issue_owners_action(FallthroughChoiceType.ALL_MEMBERS.value)
+        assert sorted(message.to[0] for message in mail.outbox) == sorted(
+            [self.user.email, other_user.email]
+        )
+
+    def test_issue_owners_fallthrough_no_one(self) -> None:
+        self._invoke_issue_owners_action(FallthroughChoiceType.NO_ONE.value)
+        assert mail.outbox == []
+
+    def test_issue_owners_without_fallthrough_sends_nothing(self) -> None:
+        self._invoke_issue_owners_action(None)
+        assert mail.outbox == []
 
     def test_send_rendered_email_with_enhanced_privacy(self) -> None:
         self.organization.flags.enhanced_privacy = True
