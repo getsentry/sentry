@@ -219,10 +219,10 @@ def changed_flag_names(base_rev: str) -> set[str] | None:
     return names["added"] | names["removed"]
 
 
-def _files_mentioning(roots: list[str], names: set[str]) -> set[str]:
+def _files_mentioning(roots: list[str], names: set[str], pattern: str = "*.py") -> set[str]:
     found: set[str] = set()
     for root in roots:
-        for path in Path(root).rglob("*.py"):
+        for path in Path(root).rglob(pattern):
             text = path.read_text(encoding="utf-8", errors="ignore")
             if any(name in text for name in names):
                 found.add(path.as_posix())
@@ -332,7 +332,7 @@ def main() -> int:
 
             flag_tests: set[str] = set()
             if flag_names:
-                flag_tests = _files_mentioning(list(TEST_DIRS), flag_names)
+                flag_tests = _files_mentioning(list(TEST_DIRS), flag_names, "test_*.py")
                 flag_tests.update(
                     p.as_posix() for p in Path(FEATURE_REGISTRY_TESTS).rglob("test_*.py")
                 )

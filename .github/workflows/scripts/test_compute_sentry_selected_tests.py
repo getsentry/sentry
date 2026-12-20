@@ -755,6 +755,7 @@ class TestFlagRegistrationSelection:
             "tests/sentry/test_names_flag.py": (
                 'def test_it():\n    assert "organizations:new-thing"\n'
             ),
+            "tests/sentry/helpers/__init__.py": 'FLAG = "organizations:new-thing"\n',
             "tests/sentry/test_via_helper.py": "def test_it(): pass\n",
             "tests/sentry/test_unrelated.py": "def test_it(): pass\n",
         }
