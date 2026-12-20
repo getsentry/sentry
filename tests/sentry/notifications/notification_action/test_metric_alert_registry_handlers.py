@@ -203,6 +203,7 @@ class MetricAlertHandlerBase(BaseWorkflowTest):
         notes: str | None = None,
         workflow_id: int | None = None,
         workflow_name: str | None = None,
+        fallthrough_type: str | None = None,
     ) -> None:
         assert asdict(notification_context) == {
             "id": notification_context.id,
@@ -215,6 +216,7 @@ class MetricAlertHandlerBase(BaseWorkflowTest):
             "notes": notes,
             "workflow_id": workflow_id,
             "workflow_name": workflow_name,
+            "fallthrough_type": fallthrough_type,
         }
 
     def assert_alert_context(
