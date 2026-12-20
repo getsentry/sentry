@@ -25,6 +25,7 @@ from sentry.utils.cache import cache
 from sentry.workflow_engine.defaults.detectors import ensure_default_all_projects_detector
 from sentry.workflow_engine.handlers.detector_outcome import DetectorOutcome
 from sentry.workflow_engine.models import DataPacket, Detector
+from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.models.detector_group import DetectorGroup
 from sentry.workflow_engine.processors import DetectorEvaluation, ProcessDetectorsResult
 from sentry.workflow_engine.processors.detector import (
@@ -1109,7 +1110,7 @@ class TestResolveOpenDetectorIssues(TestCase):
         condition_group = self.create_data_condition_group()
         self.create_data_condition(
             condition_group=condition_group,
-            type="gt",
+            type=Condition.GREATER,
             comparison=0,
             condition_result=DetectorPriorityLevel.HIGH,
         )
