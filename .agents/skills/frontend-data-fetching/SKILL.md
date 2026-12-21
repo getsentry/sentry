@@ -12,7 +12,15 @@ import {skipToken, useQuery} from '@tanstack/react-query';
 
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 
-// Basic usage
+// Basic usage: the response type comes from the published API contract
+const query = useQuery(
+  apiOptions('/organizations/$organizationIdOrSlug/teams/', {
+    path: {organizationIdOrSlug: organization.slug},
+    staleTime: 30_000,
+  })
+);
+
+// A route outside the published API: pass the response type
 const query = useQuery(
   apiOptions.as<ResponseType>()('/organizations/$organizationIdOrSlug/endpoint/', {
     path: {organizationIdOrSlug: organization.slug},
@@ -31,6 +39,7 @@ const query = useQuery(
 
 Key rules:
 
+- **Call `apiOptions(path, options)` when the route is in Sentry's published API.** It takes the response type from `@sentry/api` instead of a hand-written one. `apiOptions.infinite()` is the infinite version. Routes outside the published spec don't typecheck there; use `as<T>()` or `asInfinite<T>()` for them, for routes whose response depends on the request (like `events/` with its `field` params), and where the published type lacks fields your code needs.
 - **`staleTime` is required** — you must choose a value (`0`, a number in ms, `Infinity`, or `'static'`).
 - **Build abstractions over `apiOptions`**, not over `useQuery`. Return the options object so consumers can pass it to `useQuery`, `useQueries`, `prefetchQuery`, etc.
 - **Cache stores `{json, headers}`**, not just the body. `apiOptions` uses `select` to extract `.json` by default, but `getQueryData`, `setQueryData`, `retry` functions, and `predicate` callbacks all receive the raw `ApiResponse<T>` shape.
