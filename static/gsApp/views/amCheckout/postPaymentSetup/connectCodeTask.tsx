@@ -7,7 +7,6 @@ import connectCodeIllustration from 'sentry-images/checkout/connect-code.png';
 import {openModal} from '@sentry/scraps/modal';
 
 import {
-  SCM_CONNECT_DESCRIPTION,
   ScmAccessInfo,
   ScmRevokeAccessNote,
 } from 'sentry/components/onboarding/scm/scmAccessInfo';
@@ -86,6 +85,7 @@ function ConnectCodeAction({isPrimary}: ConnectCodeTaskProps) {
   if (activeIntegrationExisting) {
     return (
       <SetupTaskConnected
+        manageLabel={t('Manage integrations')}
         manageUrl={`/settings/${organization.slug}/integrations/${activeIntegrationExisting.provider.key}/`}
       />
     );
@@ -107,7 +107,9 @@ function openConnectCodeModal() {
       <ScmConnectModal
         {...modalProps}
         title={t('Connect your code')}
-        description={SCM_CONNECT_DESCRIPTION}
+        description={t(
+          'With your repo connected, Sentry links each stack trace to the matching file in your code, tracks your commits, and more.'
+        )}
         analyticsFlow="post-payment-setup"
         isOfferedProvider={isScmProvider}
         onInstall={modalProps.closeModal}

@@ -1,7 +1,7 @@
 import connectChatIllustration from 'sentry-images/checkout/connect-slack.png';
 
 import {SCM_MESSAGING_PROVIDER_KEYS} from 'sentry/components/onboarding/scm/messagingProviders';
-import {SCM_MESSAGING_PROVIDER_LOGOS} from 'sentry/components/onboarding/scm/scmMessagingProviderRow/logo';
+import {SCM_MESSAGING_PROVIDER_LOGOS} from 'sentry/components/onboarding/scm/scmMessagingProviderButton/logo';
 import {useScmMessagingProviders} from 'sentry/components/onboarding/scm/useScmMessagingProviders';
 import {t} from 'sentry/locale';
 import {
@@ -9,6 +9,7 @@ import {
   getIntegrationFeatureGate,
 } from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {makeAlertsPathname} from 'sentry/views/alerts/pathnames';
 
 import {useBillingConfig} from 'getsentry/hooks/useBillingConfig';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
@@ -84,7 +85,8 @@ function ConnectChatAction({isPrimary}: ConnectChatTaskProps) {
   if (activeIntegration) {
     return (
       <SetupTaskConnected
-        manageUrl={`/settings/${organization.slug}/integrations/${activeIntegration.provider.key}/`}
+        manageLabel={t('Configure alerts')}
+        manageUrl={makeAlertsPathname({organization, path: '/'})}
       />
     );
   }

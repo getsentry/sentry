@@ -8,7 +8,7 @@ import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegr
 import {BillingConfigFixture} from 'getsentry-test/fixtures/billingConfig';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {PlanTier} from 'getsentry-test/planTier';
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {Button} from '@sentry/scraps/button';
 import {GlobalModal} from '@sentry/scraps/modal';
@@ -119,9 +119,10 @@ describe('PostPaymentSetup', () => {
     await userEvent.click(screen.getByRole('button', {name: 'Connect Slack'}));
     await userEvent.click(screen.getByRole('button', {name: 'Finish install'}));
 
-    expect(
-      await screen.findByRole('button', {name: 'Manage integrations'})
-    ).toHaveAttribute('href', `/settings/${organization.slug}/integrations/slack/`);
+    expect(await screen.findByRole('button', {name: 'Configure alerts'})).toHaveAttribute(
+      'href',
+      `/organizations/${organization.slug}/issues/alerts/`
+    );
     expect(screen.getByText('Connected')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Connect chat'})).not.toBeInTheDocument();
   });
@@ -147,9 +148,10 @@ describe('PostPaymentSetup', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Connect Slack'}));
     await userEvent.click(screen.getByRole('button', {name: 'Finish install'}));
 
-    expect(
-      await screen.findByRole('button', {name: 'Manage integrations'})
-    ).toHaveAttribute('href', `/settings/${organization.slug}/integrations/slack/`);
+    expect(await screen.findByRole('button', {name: 'Configure alerts'})).toHaveAttribute(
+      'href',
+      `/organizations/${organization.slug}/issues/alerts/`
+    );
   });
 
   it('shows the Microsoft Teams hand-off in the picker, with a way back', async () => {
@@ -205,17 +207,13 @@ describe('PostPaymentSetup', () => {
     mockCodeIntegrations([githubIntegration]);
     render(<PostPaymentSetup />, {organization});
 
-    // The cards load separately, so wait for both links, not just the first.
-    await waitFor(() =>
-      expect(
-        screen
-          .getAllByRole('button', {name: 'Manage integrations'})
-          .map(link => link.getAttribute('href'))
-      ).toEqual([
-        `/settings/${organization.slug}/integrations/slack/`,
-        `/settings/${organization.slug}/integrations/github/`,
-      ])
+    expect(await screen.findByRole('button', {name: 'Configure alerts'})).toHaveAttribute(
+      'href',
+      `/organizations/${organization.slug}/issues/alerts/`
     );
+    expect(
+      await screen.findByRole('button', {name: 'Manage integrations'})
+    ).toHaveAttribute('href', `/settings/${organization.slug}/integrations/github/`);
   });
 
   it('does not let a user without integration access connect anything', async () => {
@@ -343,7 +341,10 @@ describe('PostPaymentSetup', () => {
       ([props]) => props.analyticsEventKey === 'post_payment_setup.chat_provider_clicked'
     );
     expect(providerClicks).toHaveLength(1);
-    expect(providerClicks[0]![0].analyticsParams).toEqual({provider: 'slack'});
+    expect(providerClicks[0]![0].analyticsParams).toEqual({
+      provider: 'slack',
+      variant: 'primary',
+    });
   });
 
   it('sends one click event when a manage link is clicked', async () => {
