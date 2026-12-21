@@ -101,7 +101,7 @@ describe('postDesignEngineeringReview', () => {
     assert.equal(calls[0]!.authorization, `Bearer ${TOKEN}`);
     assert.deepEqual(calls[0]!.body, {
       channel: CHANNEL,
-      text: `<${PR_URL}|feat(ui): Add &lt;Thing&gt; &amp; more> by @author (draft), requested by @labeler`,
+      text: `_labeler requested your team's review on [sentry#7] <${PR_URL}|feat(ui): Add &lt;Thing&gt; &amp; more> (draft)_`,
       metadata: {event_type: METADATA_EVENT_TYPE, event_payload: {pr: 7}},
       unfurl_links: false,
     });
@@ -111,7 +111,10 @@ describe('postDesignEngineeringReview', () => {
   it('says a ready PR is not a draft', async () => {
     const {calls, result} = post({draft: false});
     await result;
-    assert.match(calls[0]!.body!.text as string, /> by @author, requested by @labeler$/);
+    assert.match(
+      calls[0]!.body!.text as string,
+      /\|feat\(ui\): Add &lt;Thing&gt; &amp; more>_$/
+    );
   });
 
   for (const action of ['review_requested', 'ready_for_review']) {
@@ -153,9 +156,9 @@ describe('postDesignEngineeringReview', () => {
   });
 });
 
-const POSTED_TITLE = `<${PR_URL}|feat(ui): Add a thing>`;
-const POSTED_DETAILS = ' by @author, requested by @labeler';
-const POSTED_TEXT = `${POSTED_TITLE}${POSTED_DETAILS}`;
+const POSTED_SENTENCE = `labeler requested your team's review on [sentry#7] <${PR_URL}|feat(ui): Add a thing>`;
+const POSTED_TEXT = `_${POSTED_SENTENCE}_`;
+const DRAFT_TEXT = `_${POSTED_SENTENCE} (draft)_`;
 
 function postedMessage(pr: number, text = POSTED_TEXT) {
   return {
@@ -232,26 +235,26 @@ describe('updateDesignEngineeringReviewStatus', () => {
       },
       line: 'Approved by @reviewer',
       emoji: 'white_check_mark',
-      title: POSTED_TITLE,
+      sentence: POSTED_TEXT,
     },
     {
       name: 'merged',
       args: {merged: true},
       line: 'Merged',
       emoji: 'large_purple_circle',
-      title: `~${POSTED_TITLE}~`,
+      sentence: `~${POSTED_TEXT}~`,
     },
     {
       name: 'closed',
       args: {merged: false},
       line: 'Closed',
       emoji: 'x',
-      title: `~${POSTED_TITLE}~`,
+      sentence: `~${POSTED_TEXT}~`,
     },
   ];
 
-  for (const {name, args, line, emoji, title} of cases) {
-    it(`appends "${line}", ${title === POSTED_TITLE ? 'keeps' : 'strikes'} the title, and reacts when ${name}`, async () => {
+  for (const {name, args, line, emoji, sentence} of cases) {
+    it(`appends "${line}", ${sentence === POSTED_TEXT ? 'keeps' : 'strikes'} the message, and reacts when ${name}`, async () => {
       const {calls, result} = updateStatus(args);
       await result;
       const ts = postedMessage(7).ts;
@@ -261,7 +264,7 @@ describe('updateDesignEngineeringReviewStatus', () => {
           body: {
             channel: CHANNEL,
             ts,
-            text: `${title}${POSTED_DETAILS} · ${line}`,
+            text: `${sentence} · ${line}`,
             metadata: {event_type: METADATA_EVENT_TYPE, event_payload: {pr: 7}},
           },
         },
@@ -285,9 +288,7 @@ describe('updateDesignEngineeringReviewStatus', () => {
   it('changes the draft tag to ready, without a status or reaction', async () => {
     const {calls, result} = updateStatus({
       action: 'ready_for_review',
-      pages: [
-        [postedMessage(7, `${POSTED_TITLE} by @author (draft), requested by @labeler`)],
-      ],
+      pages: [[postedMessage(7, DRAFT_TEXT)]],
     });
     await result;
     assert.deepEqual(writes(calls), [
@@ -296,7 +297,7 @@ describe('updateDesignEngineeringReviewStatus', () => {
         body: {
           channel: CHANNEL,
           ts: postedMessage(7).ts,
-          text: `${POSTED_TITLE} by @author (ready), requested by @labeler`,
+          text: `_${POSTED_SENTENCE} (ready)_`,
           metadata: {event_type: METADATA_EVENT_TYPE, event_payload: {pr: 7}},
         },
       },
@@ -304,32 +305,49 @@ describe('updateDesignEngineeringReviewStatus', () => {
   });
 
   it('keeps the draft tag when a draft is approved', async () => {
-    const draftText = `${POSTED_TITLE} by @author (draft), requested by @labeler`;
     const {calls, result} = updateStatus({
       eventName: 'pull_request_review',
       action: 'submitted',
       draft: true,
       review: {state: 'approved', user: {login: 'reviewer'}},
-      pages: [[postedMessage(7, draftText)]],
+      pages: [[postedMessage(7, DRAFT_TEXT)]],
     });
     await result;
-    assert.equal(writes(calls)[0]!.body!.text, `${draftText} · Approved by @reviewer`);
+    assert.equal(writes(calls)[0]!.body!.text, `${DRAFT_TEXT} · Approved by @reviewer`);
   });
 
-  it('strikes the title of an approved PR once it closes', async () => {
+  it('strikes the message of an approved PR once it closes', async () => {
     const {calls, result} = updateStatus({
-      pages: [[postedMessage(7, `${POSTED_TEXT} · Approved by @reviewer`)]],
+      pages: [[postedMessage(7, `${DRAFT_TEXT} · Approved by @reviewer`)]],
     });
     await result;
     assert.equal(
       writes(calls)[0]!.body!.text,
-      `~${POSTED_TITLE}~${POSTED_DETAILS} · Approved by @reviewer · Closed`
+      `~_${POSTED_SENTENCE} (ready)_~ · Approved by @reviewer · Closed`
+    );
+  });
+
+  it('updates a message posted in the earlier format', async () => {
+    const {calls, result} = updateStatus({
+      pages: [
+        [
+          postedMessage(
+            7,
+            `<${PR_URL}|feat(ui): Add a thing> by @author (draft), requested by @labeler`
+          ),
+        ],
+      ],
+    });
+    await result;
+    assert.equal(
+      writes(calls)[0]!.body!.text,
+      `~<${PR_URL}|feat(ui): Add a thing> by @author (ready), requested by @labeler~ · Closed`
     );
   });
 
   it('does not change a message that already shows the status', async () => {
     const {calls, result} = updateStatus({
-      pages: [[postedMessage(7, `~${POSTED_TITLE}~${POSTED_DETAILS} · Closed`)]],
+      pages: [[postedMessage(7, `~${POSTED_TEXT}~ · Closed`)]],
     });
     await result;
     assert.deepEqual(
