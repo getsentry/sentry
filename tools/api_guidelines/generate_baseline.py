@@ -15,7 +15,7 @@ from tools.api_guidelines.entries import (
     merge_entries,
 )
 from tools.api_guidelines.owners import owner_for
-from tools.api_guidelines.rules import BASELINED_RULES
+from tools.api_guidelines.rules import FLAKE8_BASELINED_RULES
 from tools.api_guidelines.scan import collect_findings
 from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import ApiInputViolation, PublishStatus
@@ -243,14 +243,22 @@ def main(argv: list[str] | None = None) -> int:
     unlisted_gone: Counter[str] = Counter()
 
     old_commit: str | None = None
+    flake8_old_entries: list[dict[str, object]] = []
     if merging:
         old_data = json.loads(args.output.read_text())
         old_entries = old_data["entries"]
         old_commit = old_data.get("commit")
+        # other sources' entries, i.e the response check's, go straight to kept_entries since the
+        # scan can't see them
+        for entry in old_entries:
+            if entry["rule"] in FLAKE8_BASELINED_RULES:
+                flake8_old_entries.append(entry)
+            else:
+                kept_entries.append(entry)
 
     if args.files:
         paths_with_entries: set[object] = set()
-        for entry in old_entries:
+        for entry in flake8_old_entries:
             paths_with_entries.add(entry["path"])
 
         rescan_paths = []
@@ -275,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
 
-        for entry in old_entries:
+        for entry in flake8_old_entries:
             if entry["path"] in rescan_paths:
                 continue
             # a file that's gone has no findings left, i.e it was renamed and only its new path was
@@ -291,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
     # happens before build_entries so the count check below still adds up
     finding: list[tuple[str, ApiInputViolation]] = []
     for path, scanned in collect_findings(args.root, rescan_paths):
-        if scanned.rule in BASELINED_RULES:
+        if scanned.rule in FLAKE8_BASELINED_RULES:
             finding.append((path, scanned))
 
     entries = build_entries(findings=finding, owner_map=owner_map, today=args.date)
