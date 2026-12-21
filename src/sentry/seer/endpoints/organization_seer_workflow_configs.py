@@ -74,7 +74,7 @@ from sentry.seer.workflows.breached_metrics import (
     get_config_monitors_bulk,
     get_monitor_project_ids,
 )
-from sentry.seer.workflows.definitions import is_scheduled
+from sentry.seer.workflows.definitions import get_definition, is_scheduled
 from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
 from sentry.seer.workflows.triggered import TriggeredDefinition
 from sentry.seer.workflows.workflow import SeerWorkflow
