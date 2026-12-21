@@ -1,3 +1,4 @@
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
@@ -19,14 +20,21 @@ from sentry.ai_monitoring.conversation_titles import (
     generate_conversation_title,
     generate_title_with_seer,
 )
+from sentry.ai_monitoring.default_monitors import (
+    AGENT_MONITORS_DELAY,
+    PENDING_AGENT_MONITORS_OPTION,
+)
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.ai_monitoring.tasks import (
     CONVERSATION_TITLE_ROLLOUT_RATE_OPTION,
     create_default_agent_monitors,
     generate_ai_conversation_title,
+    schedule_default_agent_monitors,
     spawn_conversation_title_generation,
 )
 from sentry.constants import ObjectStatus
+from sentry.models.options.project_option import ProjectOption
+from sentry.models.project import Project
 from sentry.taskworker.adapters import ViewerContextHook
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.features import with_feature
@@ -485,34 +493,91 @@ class SpawnConversationTitleGenerationTest(TestCase):
         mock_delay.assert_called_once()
 
 
-ENSURE_MONITORS = "sentry.ai_monitoring.tasks.ensure_default_agent_detectors"
+def _mark_pending(project: Project, age: timedelta = AGENT_MONITORS_DELAY) -> ProjectOption:
+    project.update_option(PENDING_AGENT_MONITORS_OPTION, int(time.time() - age.total_seconds()))
+    return ProjectOption.objects.get(project=project, key=PENDING_AGENT_MONITORS_OPTION)
 
 
-class CreateDefaultAgentMonitorsTest(TestCase):
+@patch("sentry.ai_monitoring.tasks.create_default_agent_monitors.delay")
+class ScheduleDefaultAgentMonitorsTest(TestCase):
     @with_feature("organizations:default-agent-monitors")
-    @patch(ENSURE_MONITORS)
-    def test_creates_monitors(self, mock_ensure: MagicMock) -> None:
-        create_default_agent_monitors(project_id=self.project.id)
+    def test_dispatches_projects_that_waited_long_enough(self, mock_delay: MagicMock) -> None:
+        ready = _mark_pending(self.project)
+        _mark_pending(self.create_project(), AGENT_MONITORS_DELAY - timedelta(minutes=1))
+        _mark_pending(self.create_project(status=ObjectStatus.PENDING_DELETION))
+        self.create_project()
+
+        schedule_default_agent_monitors()
+
+        mock_delay.assert_called_once_with(ready.id)
+
+    def test_dispatches_only_orgs_with_the_feature(self, mock_delay: MagicMock) -> None:
+        _mark_pending(self.project)
+        enabled_org = self.create_organization()
+        ready = _mark_pending(self.create_project(organization=enabled_org))
+
+        with self.feature({"organizations:default-agent-monitors": [enabled_org.slug]}):
+            schedule_default_agent_monitors()
+
+        mock_delay.assert_called_once_with(ready.id)
+
+    def test_retries_on_the_next_tick_when_the_feature_check_fails(
+        self, mock_delay: MagicMock
+    ) -> None:
+        ready = _mark_pending(self.project)
+
+        with (
+            patch(
+                "sentry.ai_monitoring.tasks.features.batch_has_for_organizations",
+                return_value=None,
+            ),
+            pytest.raises(RuntimeError),
+        ):
+            schedule_default_agent_monitors()
+        mock_delay.assert_not_called()
+
+        with self.feature("organizations:default-agent-monitors"):
+            schedule_default_agent_monitors()
+        mock_delay.assert_called_once_with(ready.id)
+
+
+@patch("sentry.ai_monitoring.tasks.ensure_default_agent_detectors")
+class CreateDefaultAgentMonitorsTest(TestCase):
+    def is_pending(self) -> bool:
+        return ProjectOption.objects.filter(
+            project=self.project, key=PENDING_AGENT_MONITORS_OPTION
+        ).exists()
+
+    @with_feature("organizations:default-agent-monitors")
+    def test_creates_monitors_once(self, mock_ensure: MagicMock) -> None:
+        option = _mark_pending(self.project)
+
+        create_default_agent_monitors(option.id)
+        create_default_agent_monitors(option.id)
 
         mock_ensure.assert_called_once_with(self.project)
-
-    @patch(ENSURE_MONITORS)
-    def test_skips_when_flag_is_off(self, mock_ensure: MagicMock) -> None:
-        create_default_agent_monitors(project_id=self.project.id)
-
-        mock_ensure.assert_not_called()
+        assert not self.is_pending()
 
     @with_feature("organizations:default-agent-monitors")
-    @patch(ENSURE_MONITORS)
-    def test_skips_projects_being_deleted(self, mock_ensure: MagicMock) -> None:
-        self.project.update(status=ObjectStatus.PENDING_DELETION)
+    def test_stays_pending_on_failure(self, mock_ensure: MagicMock) -> None:
+        mock_ensure.side_effect = Exception("Seer unavailable")
 
-        create_default_agent_monitors(project_id=self.project.id)
+        with pytest.raises(Exception, match="Seer unavailable"):
+            create_default_agent_monitors(_mark_pending(self.project).id)
+
+        assert self.is_pending()
+
+    def test_stays_pending_when_flag_is_off(self, mock_ensure: MagicMock) -> None:
+        create_default_agent_monitors(_mark_pending(self.project).id)
 
         mock_ensure.assert_not_called()
+        assert self.is_pending()
 
-    @patch(ENSURE_MONITORS)
-    def test_skips_missing_project(self, mock_ensure: MagicMock) -> None:
-        create_default_agent_monitors(project_id=0)
+    @with_feature("organizations:default-agent-monitors")
+    def test_skips_projects_being_deleted(self, mock_ensure: MagicMock) -> None:
+        option = _mark_pending(self.project)
+        self.project.update(status=ObjectStatus.PENDING_DELETION)
+
+        create_default_agent_monitors(option.id)
 
         mock_ensure.assert_not_called()

@@ -853,6 +853,7 @@ SENTRY_SUBNET_SECRET = os.environ.get("SENTRY_SUBNET_SECRET", None)
 # We prefer using crontab, as the time for timedelta will reset on each deployment.
 TIMEDELTA_ALLOW_LIST = {
     "cadence-tick",
+    "default-agent-monitors",
     "outage-detector-detect",
     "deliver-from-outbox-control",
     "deliver-webhooks-control",
@@ -1331,6 +1332,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "fetch-ai-model-metadata": {
         "task": "ai_agent_monitoring:sentry.tasks.ai_agent_monitoring.fetch_ai_model_metadata",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
+    },
+    "default-agent-monitors": {
+        "task": "ai_agent_monitoring:sentry.ai_monitoring.tasks.schedule_default_agent_monitors",
+        "schedule": timedelta(minutes=10),
     },
     "preprod-detect-expired-artifacts": {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",

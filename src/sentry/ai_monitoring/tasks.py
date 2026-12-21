@@ -1,6 +1,7 @@
 import contextlib
+import time
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from django.db.models import Q
@@ -16,15 +17,22 @@ from sentry.ai_monitoring.conversation_titles import (
     first_user_message_from_span,
     generate_conversation_title,
 )
-from sentry.ai_monitoring.default_monitors import ensure_default_agent_detectors
+from sentry.ai_monitoring.default_monitors import (
+    AGENT_MONITORS_DELAY,
+    PENDING_AGENT_MONITORS_OPTION,
+    ensure_default_agent_detectors,
+)
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.constants import ObjectStatus
+from sentry.models.options.project_option import ProjectOption
+from sentry.models.organization import OrganizationStatus
 from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import ai_agent_monitoring_tasks
 from sentry.utils import metrics
+from sentry.utils.cursored_scheduler import CursoredScheduler
 from sentry.viewer_context import (
     Actor,
     ActorType,
@@ -158,6 +166,47 @@ def spawn_conversation_title_generation(
             metrics.incr("ai_monitoring.conversation_title.enqueued")
 
 
+def _ready_for_agent_monitors(pending: Sequence[ProjectOption]) -> list[int]:
+    """The ids of the options that are old enough, in orgs that have the feature."""
+    cutoff = time.time() - AGENT_MONITORS_DELAY.total_seconds()
+    old_enough = [option for option in pending if option.value <= cutoff]
+    organizations = {
+        option.project.organization_id: option.project.organization for option in old_enough
+    }
+    enabled = features.batch_has_for_organizations(
+        "organizations:default-agent-monitors", list(organizations.values())
+    )
+    if enabled is None:
+        # Fail the tick, so the next one tries again instead of waiting for the next cycle.
+        raise RuntimeError("Failed to check organizations:default-agent-monitors")
+    return [
+        option.id
+        for option in old_enough
+        if enabled.get(f"organization:{option.project.organization_id}")
+    ]
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.schedule_default_agent_monitors",
+    namespace=ai_agent_monitoring_tasks,
+    silo_mode=SiloMode.CELL,
+)
+def schedule_default_agent_monitors() -> None:
+    """Once a day, create monitors for each project whose first agent span is old enough."""
+    CursoredScheduler(
+        name="default_agent_monitors",
+        schedule_key="default-agent-monitors",
+        queryset=ProjectOption.objects.filter(
+            key=PENDING_AGENT_MONITORS_OPTION,
+            project__status=ObjectStatus.ACTIVE,
+            project__organization__status=OrganizationStatus.ACTIVE,
+        ).select_related("project__organization"),
+        task=create_default_agent_monitors,
+        cycle_duration=timedelta(days=1),
+        prevalidate_batch=_ready_for_agent_monitors,
+    ).tick()
+
+
 @instrumented_task(
     name="sentry.ai_monitoring.tasks.create_default_agent_monitors",
     namespace=ai_agent_monitoring_tasks,
@@ -167,14 +216,20 @@ def spawn_conversation_title_generation(
     processing_deadline_duration=180,
     retry=Retry(times=3, delay=5, on=(Exception,)),
 )
-def create_default_agent_monitors(project_id: int) -> None:
+def create_default_agent_monitors(pending_option_id: int) -> None:
     try:
-        project = Project.objects.get_from_cache(id=project_id)
-    except Project.DoesNotExist:
+        option = ProjectOption.objects.select_related("project__organization").get(
+            id=pending_option_id, key=PENDING_AGENT_MONITORS_OPTION
+        )
+    except ProjectOption.DoesNotExist:
         return
+    project = option.project
+    # The scheduler checked these up to a day ago.
     if project.status != ObjectStatus.ACTIVE or not features.has(
         "organizations:default-agent-monitors", project.organization
     ):
         return
 
+    # If this raises, the option stays and the scheduler tries again the next day.
     ensure_default_agent_detectors(project)
+    project.delete_option(PENDING_AGENT_MONITORS_OPTION)

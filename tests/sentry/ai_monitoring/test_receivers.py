@@ -1,20 +1,20 @@
-from unittest import mock
-
+from sentry.ai_monitoring.default_monitors import PENDING_AGENT_MONITORS_OPTION
 from sentry.constants import InsightModules
 from sentry.models.project import Project
 from sentry.signals import first_insight_span_received
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
 
 
-@mock.patch("sentry.ai_monitoring.receivers.create_default_agent_monitors.delay")
 class FirstAgentSpanReceiverTest(TestCase):
     def send(self, module: InsightModules) -> None:
         first_insight_span_received.send(project=self.project, module=module, sender=Project)
 
-    def test_queues_task(self, mock_delay: mock.MagicMock) -> None:
+    @freeze_time("2026-01-01T00:00:00Z")
+    def test_marks_project_as_pending(self) -> None:
         self.send(InsightModules.AGENTS)
-        mock_delay.assert_called_once_with(project_id=self.project.id)
+        assert self.project.get_option(PENDING_AGENT_MONITORS_OPTION) == 1767225600
 
-    def test_ignores_other_modules(self, mock_delay: mock.MagicMock) -> None:
+    def test_ignores_other_modules(self) -> None:
         self.send(InsightModules.MCP)
-        mock_delay.assert_not_called()
+        assert self.project.get_option(PENDING_AGENT_MONITORS_OPTION) is None

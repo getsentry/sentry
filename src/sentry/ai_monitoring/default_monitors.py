@@ -67,6 +67,13 @@ DEFAULT_AGENT_MONITORS: tuple[AgentMonitor, ...] = (
 )
 _WINDOW = timedelta(minutes=15)
 
+# Project option set when a project sends its first agent span and removed once its monitors are
+# created. The value is the time it was set, in epoch seconds.
+PENDING_AGENT_MONITORS_OPTION = "sentry:default_agent_monitors_pending"
+# Seer only ignores the empty history before a project's first data if at least 7 days of history
+# follow it. Any earlier, and normal traffic is flagged as anomalous. The extra day is a margin.
+AGENT_MONITORS_DELAY = timedelta(days=8)
+
 
 def _span_monitor_queries(project: Project) -> set[tuple[str, str]]:
     """The (query, aggregate) of every metric monitor the project already has."""
