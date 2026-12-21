@@ -28,6 +28,11 @@ export type OpenSeerExplorerDrawerOptions = {
    */
   chatPrompt?: ChatPrompt;
   /**
+   * Text to put in the composer of a new chat without sending it. The provider
+   * stores it in chat state; the drawer only opens.
+   */
+  draftQuery?: string;
+  /**
    * Optional query string to auto-submit once the drawer opens. Takes effect on
    * an empty session, or the open one with `appendToOpenRun`.
    */

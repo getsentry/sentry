@@ -4,9 +4,9 @@ import {z} from 'zod';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -105,9 +105,7 @@ function ChangeDatesModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h2">Change Contract and Current On-Demand Period Dates</Heading>
-      </Header>
+      <Header title="Change Contract and Current On-Demand Period Dates" />
       <Body>
         <Stack gap="lg">
           <Alert.Container>
@@ -137,10 +135,8 @@ function ChangeDatesModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Submit</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Submit</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

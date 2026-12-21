@@ -113,7 +113,7 @@ export function AdminSearchCombobox<TQueryData, TResult, TQueryKey extends Query
       <Select<string, AdminSearchComboboxOption<TResult>>
         id={inputId}
         inputValue={inputValue}
-        isLoading={isLoading}
+        loading={isLoading}
         searchable
         openMenuOnClick={hasInput}
         openMenuOnFocus={hasInput}
@@ -135,9 +135,12 @@ export function AdminSearchCombobox<TQueryData, TResult, TQueryKey extends Query
           </Flex>
         )}
         filterOption={null}
-        noOptionsMessage={() =>
-          query.isError ? 'Unable to load results' : 'No results found'
-        }
+        noOptionsMessage={() => {
+          if (!hasInput) {
+            return null;
+          }
+          return query.isError ? 'Unable to load results' : 'No results found';
+        }}
         onInputChange={(value, reason) => {
           if (reason !== 'input') {
             return;

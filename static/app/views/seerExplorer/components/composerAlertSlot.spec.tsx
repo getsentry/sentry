@@ -5,6 +5,7 @@ const noAlerts: ComposerAlertState = {
   hasRequestError: false,
   isAutofixOutOfCredits: false,
   isComposerShown: true,
+  isLinkPrompt: false,
   isOutOfCredits: false,
   isRestartPending: false,
   isTimedOut: false,
@@ -22,6 +23,7 @@ const everyAlert: ComposerAlertState = {
   hasRequestError: true,
   isAutofixOutOfCredits: true,
   isComposerShown: true,
+  isLinkPrompt: true,
   isOutOfCredits: true,
   isRestartPending: true,
   isTimedOut: true,
@@ -43,6 +45,7 @@ describe('getComposerAlert', () => {
       'isOutOfCredits',
       'isAutofixOutOfCredits',
       'isRestartPending',
+      'isLinkPrompt',
       'hasRequestError',
       'isTimedOut',
       'showSlackUpgrade',
@@ -58,6 +61,7 @@ describe('getComposerAlert', () => {
       'out of credits',
       'autofix out of credits',
       'restart',
+      'link prompt',
       'request error',
       'timed out',
       'slack upgrade',
@@ -70,7 +74,7 @@ describe('getComposerAlert', () => {
     expect(getComposerAlert(everyAlert)).toEqual({type: 'pending input', prompt});
   });
 
-  it('skips credit and restart notices while the composer is hidden', () => {
+  it('skips credit, restart, and link prompt notices while the composer is hidden', () => {
     expect(
       getComposerAlert({
         ...noAlerts,
@@ -78,6 +82,7 @@ describe('getComposerAlert', () => {
         isOutOfCredits: true,
         isAutofixOutOfCredits: true,
         isRestartPending: true,
+        isLinkPrompt: true,
         isTimedOut: true,
       })
     ).toEqual({type: 'timed out'});

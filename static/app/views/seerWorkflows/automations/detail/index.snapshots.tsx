@@ -24,6 +24,7 @@ jest.mock('sentry/views/seerWorkflows/automations/hooks/configs', () => ({
 jest.mock('@sentry/scraps/markdown', () => ({}));
 
 const editor = UserFixture({id: '7', name: 'Jane Bloggs', email: 'jane@example.com'});
+const creator = UserFixture({id: '3', name: 'Sam Rivera', email: 'sam@example.com'});
 
 const LONG_NAME_CONFIG = SeerWorkflowConfigFixture({
   id: '7',
@@ -54,7 +55,7 @@ const CONFIGS: Record<string, SeerWorkflowConfigResponse> = {
     monitorIds: [1, 2],
     nextFireAt: null,
     dateLastRun: minutesAgo(5),
-    createdBy: '3',
+    createdBy: creator.id,
     updatedBy: editor.id,
   }),
   'long-name': LONG_NAME_CONFIG,
@@ -87,6 +88,13 @@ function renderDetail(
         staleTime: Infinity,
       }).queryKey,
       {json: editor, headers: {}},
+    ],
+    [
+      apiOptions.as<User>()('/organizations/$organizationIdOrSlug/users/$userId/', {
+        path: {organizationIdOrSlug: snapshotOrganization.slug, userId: creator.id},
+        staleTime: Infinity,
+      }).queryKey,
+      {json: creator, headers: {}},
     ],
   ]);
 

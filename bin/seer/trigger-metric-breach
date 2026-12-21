@@ -33,7 +33,11 @@ from sentry.seer.models.workflow import (
     SeerWorkflowRunStatus,
     SeerWorkflowStrategy,
 )
-from sentry.seer.workflows.base import SeerServiceAccountGrant, SelectedMonitors
+from sentry.seer.workflows.base import (
+    REQUIRED_SERVICE_ACCOUNT_SCOPES,
+    SeerServiceAccountGrant,
+    SelectedMonitors,
+)
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.snuba import errors
 from sentry.snuba.dataset import Dataset
@@ -46,7 +50,14 @@ from sentry.workflow_engine.models import DataPacket, DataSourceDetector, Detect
 from sentry.workflow_engine.processors.data_packet import process_data_packet
 
 AUTOMATION_NAME = "Script-triggered metric breaches"
-SERVICE_ACCOUNT_SCOPES = ("event:read", "member:read", "org:read", "project:read", "team:read")
+SERVICE_ACCOUNT_SCOPES = (
+    "event:read",
+    "member:read",
+    "org:read",
+    "project:read",
+    *REQUIRED_SERVICE_ACCOUNT_SCOPES,
+    "team:read",
+)
 SEED_TOKEN_SCOPES = (
     "alerts:read",
     "alerts:write",

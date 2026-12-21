@@ -3,7 +3,7 @@ import styled from '@emotion/styled';
 import {IconDelete} from '@sentry/icons/delete';
 import {IconFile} from '@sentry/icons/file';
 import {IconUpload} from '@sentry/icons/upload';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';

@@ -26,7 +26,7 @@ import {defined} from 'sentry/utils/defined';
 import {valueIsEqual} from 'sentry/utils/object/valueIsEqual';
 import {encodeSort} from 'sentry/utils/queryString';
 import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
@@ -54,8 +54,7 @@ function Content({datePageFilterProps}: ContentProps) {
   const queries = useReadQueriesFromLocation().slice(0, MAX_QUERIES_ALLOWED);
   const addQuery = useAddQuery();
   const totalQueryRows = queries.length;
-  const id =
-    loadQueryParamsFromLocation(SAVED_QUERY_ID_PARSERS, location).id ?? undefined;
+  const id = loadQueryParams(SAVED_QUERY_ID_PARSERS, location.query).id ?? undefined;
 
   useVisitQuery(id);
 

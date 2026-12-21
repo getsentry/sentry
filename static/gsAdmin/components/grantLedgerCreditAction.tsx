@@ -4,9 +4,9 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
@@ -17,6 +17,7 @@ import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 
+import {ticketUrlSchema} from 'admin/components/adminConfirmationModal';
 import {displayPriceWithCents} from 'getsentry/utils/billing';
 
 const MAX_CLIENT_KEY_LENGTH = 16;
@@ -36,7 +37,7 @@ const schema = z
       ),
     multipleGrantsToday: z.boolean(),
     clientKey: z.string(),
-    ticketUrl: z.string(),
+    ticketUrl: ticketUrlSchema,
     notes: z.string().max(500),
   })
   .superRefine((value, ctx) => {
@@ -151,9 +152,7 @@ function GrantLedgerCreditModal({
   if (isPending || isError) {
     return (
       <Fragment>
-        <Header closeButton>
-          <Heading as="h2">Grant Ledger Credit</Heading>
-        </Header>
+        <Header title="Grant Ledger Credit" />
         <Body>
           {isPending ? <LoadingIndicator /> : <LoadingError onRetry={refetch} />}
         </Body>
@@ -168,9 +167,7 @@ function GrantLedgerCreditModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h2">Grant Ledger Credit</Heading>
-      </Header>
+      <Header title="Grant Ledger Credit" />
       <Body>
         <Stack gap="lg">
           <Text>
@@ -265,10 +262,8 @@ function GrantLedgerCreditModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Grant Credit</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Grant Credit</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

@@ -56,7 +56,6 @@ const config: KnipConfig = {
         'jest', // CI runner and regression tests resolve Jest from tests/js.
         'tslib', // subdependency of many packages, declare the latest version
         'odiff-bin', // raw binary consumed by Python backend, not a JS import
-        '@sentry/decision-model-linter', // run by .github/workflows/scripts/run-decision-model-lint.sh
         'zrender', // used in echarts
       ],
     },
@@ -124,8 +123,9 @@ const config: KnipConfig = {
       ignoreDependencies: ['nuqs', 'react-router'],
       project: [
         '**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx,mdx}!',
-        // Test helpers and package verification scripts are not production code.
+        // Test helpers, package verification scripts, and story demos are not production code.
         '!{test,scripts}/**!',
+        '!**/__stories__/*.{js,ts,tsx}!',
       ],
     },
     'static/packages/search-syntax': {jest: scopedJest, oxlint: scopedOxlint},

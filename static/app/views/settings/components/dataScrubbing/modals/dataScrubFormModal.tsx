@@ -2,7 +2,6 @@ import {Fragment, useState} from 'react';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
-import sortBy from 'lodash/sortBy';
 import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -24,22 +23,18 @@ import type {Project} from 'sentry/types/project';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {canUseMetricsPiiScrubbingUI} from 'sentry/views/explore/metrics/metricsFlags';
 import {submitRules} from 'sentry/views/settings/components/dataScrubbing/submitRules';
-import type {
-  EditableRule,
-  Rule,
-} from 'sentry/views/settings/components/dataScrubbing/types';
+import type {Rule} from 'sentry/views/settings/components/dataScrubbing/types';
 import {
   AllowedDataScrubbingDatasets,
   MethodType,
   RuleType,
 } from 'sentry/views/settings/components/dataScrubbing/types';
 import {
-  areScrubbingDatasetsEnabled,
   getDatasetLabelLong,
   getMethodLabel,
   getRuleLabel,
-  TraceItemFieldSelector,
-  validateTraceItemFieldSelector,
+  parseRuleSource,
+  serializeRuleSource,
 } from 'sentry/views/settings/components/dataScrubbing/utils';
 
 import {AttributeField} from './form/attributeField';
@@ -61,25 +56,48 @@ const dataScrubSchema = z.object({
   eventId: z.string(),
 });
 
+function buildRule(
+  id: number,
+  source: string,
+  values: z.infer<typeof dataScrubSchema>
+): Rule {
+  const {type, method, pattern, replaceCaptured, placeholder} = values;
+  if (type === RuleType.PATTERN) {
+    return method === MethodType.REPLACE
+      ? {id, source, type, method, pattern, replaceCaptured, placeholder}
+      : {id, source, type, method, pattern, replaceCaptured};
+  }
+  return method === MethodType.REPLACE
+    ? {id, source, type, method, placeholder}
+    : {id, source, type, method};
+}
+
+const attributeSchema = z
+  .string()
+  .refine(
+    value => !value.includes("'"),
+    t('Enter an attribute name without single quotes.')
+  );
+
 export type DataScrubFormModalProps = ModalRenderProps & {
   api: Client;
   endpoint: string;
-  onGetNewRules: (values: EditableRule) => Rule[];
   onSubmitSuccess: (data: {relayPiiConfig: string}) => void;
   orgSlug: string;
+  savedRules: Rule[];
   title: string;
-  initialState?: Partial<EditableRule>;
   projectId?: Project['id'];
+  rule?: Rule;
 };
 
 export function DataScrubFormModal({
   api,
   endpoint,
-  onGetNewRules,
+  savedRules,
   onSubmitSuccess,
   orgSlug,
   title,
-  initialState,
+  rule,
   projectId,
   closeModal,
   Header,
@@ -88,7 +106,6 @@ export function DataScrubFormModal({
 }: DataScrubFormModalProps) {
   const theme = useTheme();
   const organization = useOrganization();
-  const traceItemDatasetsEnabled = areScrubbingDatasetsEnabled(organization);
   const enabledDatasets = [AllowedDataScrubbingDatasets.DEFAULT];
   if (organization.features.includes('ourlogs-enabled')) {
     enabledDatasets.push(AllowedDataScrubbingDatasets.LOGS);
@@ -98,22 +115,11 @@ export function DataScrubFormModal({
   }
   const {sourceGroupData} = useSourceGroupData();
 
-  // Compute initial dataset from initialState
-  const initialValues = {
-    type: (initialState?.type as RuleType) ?? RuleType.CREDITCARD,
-    method: (initialState?.method as MethodType) ?? MethodType.MASK,
-    source: initialState?.source ?? '',
-    placeholder: initialState?.placeholder ?? '',
-    pattern: initialState?.pattern ?? '',
-    replaceCaptured: initialState?.replaceCaptured ?? false,
-  };
-
-  const tempRule = {...initialValues, id: 0} as Rule;
-  const traceItemFieldSelector = TraceItemFieldSelector.fromRule(tempRule);
-  const initialDataset =
-    traceItemFieldSelector?.getDataset() ?? AllowedDataScrubbingDatasets.DEFAULT;
-
-  const [dataset, setDataset] = useState(initialDataset);
+  const initialSource = rule?.source ?? '';
+  const traceItemDatasetsEnabled = enabledDatasets.length > 1;
+  const initial = traceItemDatasetsEnabled
+    ? parseRuleSource(initialSource)
+    : {dataset: AllowedDataScrubbingDatasets.DEFAULT, source: initialSource};
   const [displayEventId, setDisplayEventId] = useState(!!sourceGroupData.eventId);
   const [sourceSuggestions, setSourceSuggestions] = useState(
     sourceGroupData.sourceSuggestions
@@ -123,21 +129,32 @@ export function DataScrubFormModal({
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues: {
-      ...initialValues,
-      dataset: initialDataset,
+      type: rule?.type ?? RuleType.CREDITCARD,
+      method: rule?.method ?? MethodType.MASK,
+      ...initial,
+      placeholder: rule?.method === MethodType.REPLACE ? (rule.placeholder ?? '') : '',
+      pattern: rule?.type === RuleType.PATTERN ? rule.pattern : '',
+      replaceCaptured: rule?.type === RuleType.PATTERN && rule.replaceCaptured,
       eventId: sourceGroupData.eventId,
     },
     validators: {onDynamic: dataScrubSchema},
     onSubmit: async ({value}) => {
-      // Strip dataset and eventId from values before creating rules
-      const {dataset: _dataset, eventId: _eventId, ...ruleValues} = value;
-      const newRules = onGetNewRules(ruleValues);
+      const {dataset, source} = value;
+      // Both $log.body and a literal "message" attribute display as "message".
+      const selector =
+        dataset === initial.dataset && source === initial.source
+          ? initialSource
+          : serializeRuleSource(dataset, source);
+      const updated = buildRule(rule?.id ?? savedRules.length, selector, value);
+      const newRules = rule
+        ? savedRules.map(saved => (saved.id === rule.id ? updated : saved))
+        : [...savedRules, updated];
 
       try {
         const data = await submitRules(api, endpoint, newRules);
         onSubmitSuccess(data);
         closeModal();
-      } catch (error: any) {
+      } catch (error) {
         const parsedError = handleError(error);
         switch (parsedError.type) {
           case ErrorType.INVALID_SELECTOR:
@@ -155,36 +172,25 @@ export function DataScrubFormModal({
   });
 
   const type = useStore(form.store, state => state.values.type);
-
-  const handleValidateAttributeField = (value: string) => {
-    const traceItemField = TraceItemFieldSelector.fromField(dataset, value);
-
-    if (!traceItemField) {
-      return;
-    }
-
-    const validation = validateTraceItemFieldSelector(traceItemField);
-    if (!validation.isValid && validation.error) {
-      setFieldErrors(form, {source: {message: validation.error}});
-    }
-  };
+  const dataset = useStore(form.store, state => state.values.dataset);
 
   const containsRootDeepWildcard = (source: string) => {
     return /(^|[^.])\*\*$/.test(source);
   };
 
-  const methodOptions = sortBy(Object.values(MethodType)).map(value => ({
-    ...getMethodLabel(value),
-    value,
-    details: getMethodLabel(value).description
-      ? `(${getMethodLabel(value).description})`
-      : undefined,
-  }));
+  const methodOptions = Object.values(MethodType)
+    .toSorted()
+    .map(value => ({
+      ...getMethodLabel(value),
+      value,
+      details: getMethodLabel(value).description
+        ? `(${getMethodLabel(value).description})`
+        : undefined,
+    }));
 
-  const typeOptions = sortBy(Object.values(RuleType)).map(value => ({
-    label: getRuleLabel(value),
-    value,
-  }));
+  const typeOptions = Object.values(RuleType)
+    .toSorted()
+    .map(value => ({label: getRuleLabel(value), value}));
 
   const eventIdFieldBlock = (
     <form.AppField name="eventId">
@@ -201,7 +207,7 @@ export function DataScrubFormModal({
               <Flex gap="sm" align="center" flexGrow={1}>
                 <EventIdField
                   fieldProps={fieldProps}
-                  value={eventIdField.state.value ?? ''}
+                  value={eventIdField.state.value}
                   onChange={eventIdField.handleChange}
                   onSuggestionsLoaded={setSourceSuggestions}
                   onErrorChange={setEventIdError}
@@ -219,9 +225,7 @@ export function DataScrubFormModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <h5>{title}</h5>
-      </Header>
+      <Header title={title} />
       <Body>
         <Stack gap={{sm: 'md', xl: 'xl'}}>
           {traceItemDatasetsEnabled && (
@@ -231,8 +235,11 @@ export function DataScrubFormModal({
                   value={field.state.value}
                   onChange={value => {
                     field.handleChange(value);
-                    setDataset(value);
-                    form.setFieldValue('source', '');
+                    form.resetField('source');
+                    form.setFieldValue('source', '', {
+                      dontUpdateMeta: true,
+                      dontValidate: true,
+                    });
                   }}
                 >
                   {({Item}) => (
@@ -242,7 +249,7 @@ export function DataScrubFormModal({
                       variant="compact"
                     >
                       <Stack gap="lg">
-                        {sortBy(enabledDatasets).map(value => (
+                        {enabledDatasets.toSorted().map(value => (
                           <Item key={value} value={value}>
                             {getDatasetLabelLong(value)}
                           </Item>
@@ -393,102 +400,40 @@ export function DataScrubFormModal({
             )}
           </Grid>
 
-          <form.AppField name="source">
+          <form.AppField
+            name="source"
+            validators={{
+              onBlur:
+                dataset === AllowedDataScrubbingDatasets.DEFAULT
+                  ? undefined
+                  : attributeSchema,
+            }}
+          >
             {sourceField => {
               const sourceValue = sourceField.state.value;
               const isRegExMatchesSelected = type === RuleType.PATTERN;
 
-              if (traceItemDatasetsEnabled) {
+              if (dataset !== AllowedDataScrubbingDatasets.DEFAULT) {
                 return (
                   <SourceGroup>
-                    {dataset === AllowedDataScrubbingDatasets.DEFAULT ? (
-                      <Fragment>
-                        <Flex justify="end">
-                          {displayEventId ? (
-                            <Toggle
-                              variant="link"
-                              onClick={() => setDisplayEventId(false)}
-                            >
-                              {t('Hide event ID field')}
-                              <IconChevron size="xs" />
-                            </Toggle>
-                          ) : (
-                            <Toggle
-                              variant="link"
-                              onClick={() => setDisplayEventId(true)}
-                            >
-                              {t('Use event ID for auto-completion')}
-                              <IconChevron direction="down" size="xs" />
-                            </Toggle>
-                          )}
-                        </Flex>
-                        <SourceGroup isExpanded={displayEventId}>
-                          {displayEventId && eventIdFieldBlock}
-                          <sourceField.Layout.Stack
-                            label={t('Source')}
-                            hintText={t(
-                              'Where to look. In the simplest case this can be an attribute name.'
-                            )}
-                            variant="compact"
-                            required
-                          >
-                            <sourceField.Base>
-                              {fieldProps => (
-                                <SourceField
-                                  fieldProps={fieldProps}
-                                  onChange={value => sourceField.handleChange(value)}
-                                  value={sourceValue}
-                                  isRegExMatchesSelected={isRegExMatchesSelected}
-                                  suggestions={sourceSuggestions}
-                                />
-                              )}
-                            </sourceField.Base>
-                          </sourceField.Layout.Stack>
-                          {containsRootDeepWildcard(sourceValue) && (
-                            <Alert variant="warning" style={{marginTop: theme.space.md}}>
-                              {tct(
-                                'Deep wildcards ([wildcard]) also apply to log and metric attributes marked as [conventionsLink:auto scrubbed in Sentry Conventions], and to attributes not listed there.',
-                                {
-                                  wildcard: <code>**</code>,
-                                  conventionsLink: (
-                                    <ExternalLink href="https://conventions.sentry.dev/attributes/?scrubbing=auto" />
-                                  ),
-                                }
-                              )}
-                            </Alert>
-                          )}
-                        </SourceGroup>
-                      </Fragment>
-                    ) : (
-                      <sourceField.Layout.Stack
-                        label={t('Attribute')}
-                        hintText={t('The attribute to scrub')}
-                        variant="compact"
-                        required
-                      >
-                        <sourceField.Base>
-                          {fieldProps => (
-                            <AttributeField
-                              fieldProps={fieldProps}
-                              dataset={dataset}
-                              onChange={value =>
-                                sourceField.handleChange(
-                                  TraceItemFieldSelector.fromField(
-                                    dataset,
-                                    value
-                                  )?.getSelector() ?? ''
-                                )
-                              }
-                              value={sourceValue}
-                              onBlur={(value, _event) => {
-                                handleValidateAttributeField(value);
-                              }}
-                              projectId={projectId}
-                            />
-                          )}
-                        </sourceField.Base>
-                      </sourceField.Layout.Stack>
-                    )}
+                    <sourceField.Layout.Stack
+                      label={t('Attribute')}
+                      hintText={t('The attribute to scrub')}
+                      variant="compact"
+                      required
+                    >
+                      <sourceField.Base>
+                        {fieldProps => (
+                          <AttributeField
+                            fieldProps={fieldProps}
+                            dataset={dataset}
+                            onChange={sourceField.handleChange}
+                            value={sourceValue}
+                            projectId={projectId}
+                          />
+                        )}
+                      </sourceField.Base>
+                    </sourceField.Layout.Stack>
                   </SourceGroup>
                 );
               }
@@ -522,7 +467,7 @@ export function DataScrubFormModal({
                         {fieldProps => (
                           <SourceField
                             fieldProps={fieldProps}
-                            onChange={value => sourceField.handleChange(value)}
+                            onChange={sourceField.handleChange}
                             value={sourceValue}
                             isRegExMatchesSelected={isRegExMatchesSelected}
                             suggestions={sourceSuggestions}
@@ -530,6 +475,20 @@ export function DataScrubFormModal({
                         )}
                       </sourceField.Base>
                     </sourceField.Layout.Stack>
+                    {traceItemDatasetsEnabled &&
+                      containsRootDeepWildcard(sourceValue) && (
+                        <Alert variant="warning" style={{marginTop: theme.space.md}}>
+                          {tct(
+                            'Deep wildcards ([wildcard]) also apply to log and metric attributes marked as [conventionsLink:auto scrubbed in Sentry Conventions], and to attributes not listed there.',
+                            {
+                              wildcard: <code>**</code>,
+                              conventionsLink: (
+                                <ExternalLink href="https://conventions.sentry.dev/attributes/?scrubbing=auto" />
+                              ),
+                            }
+                          )}
+                        </Alert>
+                      )}
                   </SourceGroup>
                 </Fragment>
               );
@@ -538,10 +497,8 @@ export function DataScrubFormModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="lg">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Save Rule')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Save Rule')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

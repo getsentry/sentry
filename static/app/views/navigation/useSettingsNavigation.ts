@@ -1,6 +1,5 @@
-import {matchPath} from 'react-router';
+import {useLocation, matchPath} from 'react-router';
 
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 export function useSettingsNavigation(): boolean {

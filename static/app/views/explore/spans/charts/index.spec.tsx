@@ -4,7 +4,14 @@ import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
-import {act, render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import type {OutcomeRow} from 'sentry/components/droppedData/types';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
@@ -318,9 +325,200 @@ describe('ExploreCharts', () => {
       '[[[1729796400000,10]]]',
       '[[[1729796400000,20]]]',
     ]);
-    expect(
-      screen.queryByRole('button', {name: 'Add Transformation'})
-    ).not.toBeInTheDocument();
+  });
+
+  it('shows that anomalies are being detected once the Anomalies layer is on', async () => {
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({
+        datetime: {period: '7d', start: null, end: null, utc: null},
+        projects: [2],
+      })
+    );
+    // History never arrives, so detection stays in progress
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: []},
+      asyncDelay: new Promise(() => {}),
+    });
+    const timeseriesResult = timeseriesResultFixture({
+      data: {
+        'count(span.duration)': [
+          TimeSeriesFixture({
+            yAxis: 'count(span.duration)',
+            values: [{timestamp: 1729796400000, value: 10}],
+          }),
+        ],
+      },
+    });
+
+    render(
+      <SpansQueryParamsProvider>
+        <ChartSelectionProvider>
+          <ExploreCharts
+            extrapolate
+            query=""
+            timeseriesResult={timeseriesResult}
+            visualizes={defaultVisualizes()}
+            setVisualizes={() => {}}
+            rawSpanCounts={{
+              total: {count: 100, isLoading: false},
+              normal: {count: 100, isLoading: false},
+            }}
+          />
+        </ChartSelectionProvider>
+      </SpansQueryParamsProvider>,
+      {
+        organization: OrganizationFixture({
+          features: ['explore-anomaly-detection', 'anomaly-detection-alerts'],
+        }),
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/explore/traces/',
+            query: {interval: '1h'},
+          },
+        },
+      }
+    );
+
+    expect(screen.queryByText('Detecting anomalies')).not.toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Chart layers'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Anomalies'}));
+
+    expect(await screen.findByText('Detecting anomalies')).toBeInTheDocument();
+  });
+
+  it('says when retention leaves too little history to detect anomalies', async () => {
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({
+        datetime: {period: '7d', start: null, end: null, utc: null},
+        projects: [2],
+      })
+    );
+    // Every history bucket is outside retention, so none come back
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: []},
+    });
+    const seerRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/anomalies/',
+      method: 'POST',
+      body: [],
+    });
+    const timeseriesResult = timeseriesResultFixture({
+      data: {
+        'count(span.duration)': [
+          TimeSeriesFixture({
+            yAxis: 'count(span.duration)',
+            values: [{timestamp: 1729796400000, value: 10}],
+          }),
+        ],
+      },
+    });
+
+    render(
+      <SpansQueryParamsProvider>
+        <ChartSelectionProvider>
+          <ExploreCharts
+            extrapolate
+            query=""
+            timeseriesResult={timeseriesResult}
+            visualizes={defaultVisualizes()}
+            setVisualizes={() => {}}
+            rawSpanCounts={{
+              total: {count: 100, isLoading: false},
+              normal: {count: 100, isLoading: false},
+            }}
+          />
+        </ChartSelectionProvider>
+      </SpansQueryParamsProvider>,
+      {
+        organization: OrganizationFixture({
+          features: ['explore-anomaly-detection', 'anomaly-detection-alerts'],
+        }),
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/explore/traces/',
+            query: {interval: '1h'},
+          },
+        },
+      }
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Chart layers'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Anomalies'}));
+
+    expect(await screen.findByText('Not enough history')).toBeInTheDocument();
+    expect(seerRequest).not.toHaveBeenCalled();
+  });
+
+  it('filters anomaly history like the chart', async () => {
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({
+        datetime: {period: '7d', start: null, end: null, utc: null},
+        projects: [2],
+      })
+    );
+    const historyRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events-timeseries/',
+      body: {timeSeries: []},
+      asyncDelay: new Promise(() => {}),
+    });
+    const timeseriesResult = timeseriesResultFixture({
+      data: {
+        'count(span.duration)': [
+          TimeSeriesFixture({
+            yAxis: 'count(span.duration)',
+            values: [{timestamp: 1729796400000, value: 10}],
+          }),
+        ],
+      },
+    });
+
+    render(
+      <SpansQueryParamsProvider>
+        <ChartSelectionProvider>
+          <ExploreCharts
+            extrapolate
+            query=""
+            timeseriesResult={timeseriesResult}
+            visualizes={defaultVisualizes()}
+            setVisualizes={() => {}}
+            queryExtras={{
+              caseInsensitive: true,
+              logQuery: [],
+              metricQuery: [],
+              spanQuery: ['span.op:db'],
+            }}
+            rawSpanCounts={{
+              total: {count: 100, isLoading: false},
+              normal: {count: 100, isLoading: false},
+            }}
+          />
+        </ChartSelectionProvider>
+      </SpansQueryParamsProvider>,
+      {
+        organization: OrganizationFixture({
+          features: ['explore-anomaly-detection', 'anomaly-detection-alerts'],
+        }),
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/explore/traces/',
+            query: {interval: '1h'},
+          },
+        },
+      }
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Chart layers'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Anomalies'}));
+
+    const historyQuery = () =>
+      historyRequest.mock.calls
+        .map(([, options]) => options.query)
+        .find(query => query.referrer?.endsWith('-anomaly-detection-history'));
+    await waitFor(() => expect(historyQuery()).toBeDefined());
+    expect(historyQuery()).toMatchObject({caseInsensitive: 1, spanQuery: ['span.op:db']});
   });
 
   it('renders the high accuracy message when the widget is loading more data', async () => {
@@ -484,11 +682,7 @@ describe('ExploreCharts', () => {
           ]}
           onSetVisualizes={onSetVisualizes}
         />,
-        {
-          organization: OrganizationFixture({
-            features: ['explore-interpolation-and-smoothing'],
-          }),
-        }
+        {organization: OrganizationFixture({})}
       );
 
       const addButtons = await screen.findAllByRole('button', {
@@ -538,11 +732,7 @@ describe('ExploreCharts', () => {
           ]}
           onSetVisualizes={onSetVisualizes}
         />,
-        {
-          organization: OrganizationFixture({
-            features: ['explore-interpolation-and-smoothing'],
-          }),
-        }
+        {organization: OrganizationFixture({})}
       );
 
       const addButtons = await screen.findAllByRole('button', {
@@ -852,6 +1042,54 @@ describe('ExploreCharts', () => {
 
       expect(await screen.findByLabelText('Chart values')).toBeInTheDocument();
       expect(screen.queryByText(/^Dropped spans ignore/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('sampling warning', () => {
+    function renderLowSampleRateChart(features: string[]) {
+      const visualize = Visualize.fromJSON({yAxes: ['count_unique(user)']})[0]!;
+      const timeseriesResult = timeseriesResultFixture({
+        data: {
+          'count_unique(user)': [
+            TimeSeriesFixture({
+              yAxis: 'count_unique(user)',
+              values: [{timestamp: 1729796400000, value: 10, sampleRate: 0.01}],
+            }),
+          ],
+        },
+      });
+
+      render(
+        <SpansQueryParamsProvider>
+          <ChartSelectionProvider>
+            <ExploreCharts
+              extrapolate
+              query=""
+              timeseriesResult={timeseriesResult}
+              visualizes={[visualize]}
+              setVisualizes={() => {}}
+              rawSpanCounts={{
+                total: {count: 100, isLoading: false},
+                normal: {count: 100, isLoading: false},
+              }}
+            />
+          </ChartSelectionProvider>
+        </SpansQueryParamsProvider>,
+        {organization: OrganizationFixture({features})}
+      );
+    }
+
+    it('shows the sampling warning without the confidence flag', async () => {
+      renderLowSampleRateChart([]);
+
+      expect(await screen.findByTestId('sampling-warning')).toBeInTheDocument();
+    });
+
+    it('hides the sampling warning with the confidence flag', async () => {
+      renderLowSampleRateChart(['data-browsing-time-series-confidence']);
+
+      expect(await screen.findByLabelText('Chart values')).toBeInTheDocument();
+      expect(screen.queryByTestId('sampling-warning')).not.toBeInTheDocument();
     });
   });
 

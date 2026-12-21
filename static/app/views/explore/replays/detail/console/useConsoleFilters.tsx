@@ -3,13 +3,13 @@ import {useCallback, useMemo, useRef} from 'react';
 
 import {defined} from 'sentry/utils/defined';
 import {decodeList, decodeScalar} from 'sentry/utils/queryString';
+import {filterItems} from 'sentry/utils/replays/filterItems';
 import {useFiltersInLocationQuery} from 'sentry/utils/replays/hooks/useFiltersInLocationQuery';
 import {
   isConsoleFrame,
   type BreadcrumbFrame,
   type ConsoleFrame,
 } from 'sentry/utils/replays/types';
-import {filterItems} from 'sentry/views/explore/replays/detail/utils';
 
 type Options = {frames: BreadcrumbFrame[]};
 

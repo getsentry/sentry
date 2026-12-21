@@ -22,6 +22,7 @@ import {
   type Evaluation,
 } from 'sentry/views/insights/pages/agents/utils/evaluation';
 import {
+  getAttachedFilesLabel,
   getExtractedValueLabels,
   getNodeExtraction,
   isExtractionNode,
@@ -72,6 +73,9 @@ export const NOT_REPORTED = '<not reported>';
 function blankToNull(content: string | null): string | null {
   return content && content.trim().length > 0 ? content : null;
 }
+
+export const MESSAGE_BUBBLES = ['user', 'assistant'] as const;
+export type MessageBubble = (typeof MESSAGE_BUBBLES)[number];
 
 export interface ToolCall {
   hasError: boolean;
@@ -1309,9 +1313,13 @@ function evaluationToMarkdown(evaluation: Evaluation | undefined): string[] {
 
 function extractionToMarkdown(extraction: Extraction | undefined): string[] {
   const lines: string[] = [];
-  const source = extraction?.input?.source;
+  const source = extraction?.source;
   if (source) {
     lines.push(toBlockquote(source));
+  }
+  const attachedFiles = getAttachedFilesLabel(extraction?.input ?? null);
+  if (attachedFiles) {
+    lines.push(`Attached files: ${attachedFiles}`);
   }
   const values = getExtractedValueLabels(extraction?.answers ?? []).map(
     ([key, label]) => `- ${key}: ${label}`

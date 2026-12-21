@@ -338,9 +338,7 @@ class ExploreSavedQueryDetailTest(APITestCase, SnubaTestCase):
             url = reverse(
                 "sentry-api-0-explore-saved-query-detail", args=[self.org.slug, self.query_id]
             )
-            with self.feature(
-                [self.feature_name, "organizations:explore-interpolation-and-smoothing"]
-            ):
+            with self.feature(self.feature_name):
                 response = self.client.put(
                     url,
                     {
@@ -368,62 +366,18 @@ class ExploreSavedQueryDetailTest(APITestCase, SnubaTestCase):
             self.model.refresh_from_db()
             assert self.model.query["query"][0][visualization_field] == expected
 
-            with self.feature(
-                {
-                    self.feature_name: True,
-                    "organizations:explore-interpolation-and-smoothing": False,
-                }
-            ):
+            with self.feature(self.feature_name):
                 response = self.client.get(url)
 
             assert response.status_code == 200, response.content
             assert response.data["query"][0][visualization_field] == expected
-
-    def test_put_transformations_requires_feature(self) -> None:
-        for visualization_field, transformations in product(
-            ["visualize", "aggregateField"], [[], ["fill(locf)"]]
-        ):
-            url = reverse(
-                "sentry-api-0-explore-saved-query-detail", args=[self.org.slug, self.query_id]
-            )
-            with self.feature(
-                {
-                    self.feature_name: True,
-                    "organizations:explore-interpolation-and-smoothing": False,
-                }
-            ):
-                response = self.client.put(
-                    url,
-                    {
-                        "name": "Transformed query",
-                        "projects": self.project_ids,
-                        "query": [
-                            {"mode": "aggregate"},
-                            {
-                                "mode": "aggregate",
-                                visualization_field: [
-                                    {"yAxes": ["count()"]},
-                                    {"yAxes": ["count()"], "transformations": transformations},
-                                ],
-                            },
-                        ],
-                    },
-                )
-
-            assert response.status_code == 400, response.content
-            assert response.data == {"detail": "You do not have access to query transformations."}
-            self.model.refresh_from_db()
-            assert self.model.name == "Test query"
-            assert self.model.query == {"query": [{"fields": ["span.op"], "mode": "samples"}]}
 
     def test_put_invalid_transformation_function(self) -> None:
         for visualization_field in ["visualize", "aggregateField"]:
             url = reverse(
                 "sentry-api-0-explore-saved-query-detail", args=[self.org.slug, self.query_id]
             )
-            with self.feature(
-                [self.feature_name, "organizations:explore-interpolation-and-smoothing"]
-            ):
+            with self.feature(self.feature_name):
                 response = self.client.put(
                     url,
                     {
@@ -454,12 +408,9 @@ class ExploreSavedQueryDetailTest(APITestCase, SnubaTestCase):
             assert self.model.query == {"query": [{"fields": ["span.op"], "mode": "samples"}]}
 
     def test_put_clears_transformations(self) -> None:
-        for visualization_field, (visualization, transformations_enabled) in product(
+        for visualization_field, visualization in product(
             ["visualize", "aggregateField"],
-            [
-                ({"yAxes": ["count()"], "transformations": []}, True),
-                ({"yAxes": ["count()"]}, False),
-            ],
+            [{"yAxes": ["count()"], "transformations": []}, {"yAxes": ["count()"]}],
         ):
             self.model.query = {
                 "query": [
@@ -475,12 +426,7 @@ class ExploreSavedQueryDetailTest(APITestCase, SnubaTestCase):
             url = reverse(
                 "sentry-api-0-explore-saved-query-detail", args=[self.org.slug, self.query_id]
             )
-            with self.feature(
-                {
-                    self.feature_name: True,
-                    "organizations:explore-interpolation-and-smoothing": transformations_enabled,
-                }
-            ):
+            with self.feature(self.feature_name):
                 response = self.client.put(
                     url,
                     {
@@ -861,7 +807,6 @@ class OrganizationExploreQueryVisitTest(APITestCase, SnubaTestCase):
         assert query.last_visited > last_visited
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_visit_query_as_service_account(self) -> None:
         service_account = self.create_service_account(
             organization=self.org, scope_list=["saved_query:read"], project_ids=self.project_ids

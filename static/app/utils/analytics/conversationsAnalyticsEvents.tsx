@@ -16,7 +16,7 @@ export type ConversationsEventParameters = {
   'conversations.detail.select-span': Record<string, unknown>;
   'conversations.detail.span-limit-reached': Record<string, unknown>;
   'conversations.detail.tab-switch': {fromTab: string; toTab: string};
-  'conversations.message.click': Record<string, unknown>;
+  'conversations.message.click': {message: 'user' | 'assistant'};
   'conversations.message.click-evaluation': Record<string, unknown>;
   'conversations.message.click-extraction': Record<string, unknown>;
   'conversations.message.click-memory': Record<string, unknown>;

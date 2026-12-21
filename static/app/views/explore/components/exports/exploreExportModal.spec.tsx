@@ -2,12 +2,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeCloseButton,
-  makeClosableHeader,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import {ExportQueryType} from 'sentry/components/exports/useDataExport';
@@ -57,7 +52,6 @@ function ExampleExploreExportModal({
       Body={ModalBody}
       Footer={ModalFooter}
       Header={makeClosableHeader(closeModal)}
-      CloseButton={makeCloseButton(closeModal)}
       closeModal={closeModal}
       config={config}
       onCancel={onCancel}

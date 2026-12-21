@@ -4,6 +4,8 @@ import {act, render, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationCount} from 'sentry/components/charts/annotations/types';
 import {BaseChart} from 'sentry/components/charts/baseChart';
+import {trackAnalytics} from 'sentry/utils/analytics';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import {getAnnotationCategoryColors} from './annotationCategoryColors';
 import {
@@ -13,6 +15,7 @@ import {
   getAnnotationBucket,
 } from './annotationsChart';
 
+jest.mock('sentry/utils/analytics');
 jest.mock('sentry/components/charts/baseChart', () => ({BaseChart: jest.fn(() => null)}));
 
 function bucket(
@@ -103,8 +106,9 @@ describe('AnnotationsChart', () => {
     render(
       <AnnotationsChart
         counts={[bucket('custom', MINUTE), bucket('custom', 120 * MINUTE)]}
-        pinned={[]}
         colors={getAnnotationCategoryColors(ThemeFixture())}
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
         interval="1m"
         timeRange={{start: MINUTE, end: 121 * MINUTE}}
       />
@@ -121,9 +125,15 @@ describe('AnnotationsChart', () => {
     const HOUR = 3_600_000;
     const {router} = render(
       <AnnotationsChart
-        counts={[bucket('custom', 2 * HOUR)]}
-        pinned={[]}
+        counts={[
+          bucket('custom', 2 * HOUR),
+          bucket('release', 2 * HOUR + 1),
+          bucket('custom', 2 * HOUR + 2, 2),
+          bucket('custom', 4 * HOUR),
+        ]}
         colors={getAnnotationCategoryColors(ThemeFixture())}
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
         interval="1h"
         timeRange={{start: 0, end: 6 * HOUR}}
       />
@@ -131,7 +141,7 @@ describe('AnnotationsChart', () => {
     const chartProps = () => jest.mocked(BaseChart).mock.calls.at(-1)![0];
     const seriesIndex = (predicate: (series: any) => boolean) =>
       [chartProps().series].flat().findIndex(predicate);
-    const barsIndex = seriesIndex(({name}) => name === 'Custom');
+    const barsIndex = seriesIndex(({name}) => name === 'Release');
     const hoverIndex = () => seriesIndex(({id}) => id === 'hover');
     const hover = (dataIndex: number, event: 'onHighlight' | 'onDownplay') =>
       act(() =>
@@ -154,6 +164,16 @@ describe('AnnotationsChart', () => {
       expect(router.location.query).toMatchObject({
         contextStart: String(2 * HOUR),
         contextEnd: String(3 * HOUR),
+      })
+    );
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'explore.chart_context.annotation_chart_clicked',
+      expect.objectContaining({
+        dataset: DiscoverDatasets.SPANS,
+        source: 'explore',
+        element: 'chip',
+        categories: ['release', 'custom'],
+        annotation_count: 4,
       })
     );
 

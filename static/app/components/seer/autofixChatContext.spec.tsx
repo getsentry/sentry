@@ -1,4 +1,5 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {SeerModelsFixture} from 'sentry-fixture/seerModels';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -223,6 +224,14 @@ describe('AutofixChatProvider', () => {
     const creditsOrganization = OrganizationFixture({
       ...organization,
       features: [...organization.features, 'token-billed-seer-enabled'],
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-models/`,
+      body: SeerModelsFixture(),
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/chat-model-selection/`,
+      body: {last_model_selection: null, default_model_selection: null},
     });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/credit-check/`,
