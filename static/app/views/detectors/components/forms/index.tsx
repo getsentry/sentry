@@ -10,6 +10,7 @@ import {unreachable} from 'sentry/utils/unreachable';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {detectorTypeIsAvailableForCreation} from 'sentry/views/detectors/utils/detectorTypeConfig';
 
+import {MonitorBuilderNode} from './common/monitorBuilderLLMContext';
 import {EditExistingMetricDetectorForm, NewMetricDetectorForm} from './metric/metric';
 import {useDetectorFormContext} from './context';
 import {EditExistingCronDetectorForm, NewCronDetectorForm} from './cron';
@@ -103,6 +104,7 @@ export function EditExistingDetectorForm({
     case 'issue_stream':
       return (
         <Alert.Container>
+          <MonitorBuilderNode detector={detector} unsavedValues={{}} />
           <Alert variant="danger">{t('Issue stream monitors can not be edited.')}</Alert>
         </Alert.Container>
       );
