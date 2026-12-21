@@ -1,6 +1,6 @@
 import {IS_BOLD, IS_CODE, IS_ITALIC, IS_STRIKETHROUGH, IS_UNDERLINE} from 'lexical';
 
-import {MarkedLexer, type Token} from '@sentry/scraps/markdown';
+import {MarkedLexer, type Token} from '@sentry/scraps/markdown/marked';
 
 export type MarkdownLineKind =
   | 'bullet'
