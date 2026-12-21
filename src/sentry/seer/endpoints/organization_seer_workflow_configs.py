@@ -1100,16 +1100,6 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
 
                 scope = serializer.scope(update.config)
                 if scope is not None:
-                    # Narrowing an all-projects config drops future projects the caller may
-                    # not see, so it needs the same global access as selecting all projects.
-                    if (
-                        config_all_projects
-                        and not isinstance(scope, AllProjects)
-                        and not request.access.has_global_access
-                    ):
-                        raise PermissionDenied(
-                            detail="You do not have permission to narrow this config's project scope"
-                        )
                     if isinstance(scope, SelectedProjects):
                         # Replace only what the caller can see; keep current projects they can't.
                         scope = SelectedProjects(
@@ -1137,6 +1127,16 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                             )
                         )
                     update.set_scope(scope)
+                    # Narrowing an all-projects config drops future projects the caller may
+                    # not see, so it needs the same global access as selecting all projects.
+                    if (
+                        config_all_projects
+                        and not SeerWorkflowFilters.parse_obj(update.config.filters).all_projects
+                        and not request.access.has_global_access
+                    ):
+                        raise PermissionDenied(
+                            detail="You do not have permission to narrow this config's project scope"
+                        )
 
                 if grant is not None:
                     current_grant = update.current_service_account_grant()

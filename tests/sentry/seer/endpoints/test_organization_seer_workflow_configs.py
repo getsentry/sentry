@@ -38,11 +38,13 @@ from sentry.seer.workflows.base import (
     AllProjects,
     AutomationDefinition,
     ConfigUpdate,
+    IssueTrigger,
     SeerServiceAccountGrant,
     SelectedMonitors,
     WorkflowUpdateError,
 )
 from sentry.seer.workflows.breached_metrics import ConnectedMonitor
+from sentry.seer.workflows.triggered import TriggeredDefinition
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.service_accounts.models import (
     ServiceAccount,
@@ -56,6 +58,7 @@ from sentry.testutils.factories import Factories
 from sentry.testutils.helpers import parse_link_header
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.requests import drf_request_from_request
 from sentry.testutils.silo import assume_test_silo_mode
@@ -999,6 +1002,37 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         assert config.filters["all_projects"] is True
         assert AutomationDefinition.is_enabled(config) is False
         assert self.selected_project_ids(config) == []
+
+    def test_triggered_all_projects_is_the_all_projects_monitor(self) -> None:
+        member, accessible = self.create_member_with_project(open_membership=False)
+        with override_options({"workflow_engine.all_projects_detectors.rollout-rate": 1.0}):
+            config = SeerWorkflow.create(
+                organization_id=self.organization.id,
+                strategy=SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
+                scope=TriggeredDefinition().scope(
+                    self.organization.id, monitor_ids=(), all_issues_monitor_project_ids=[-1]
+                ),
+                action_settings=PROMPT,
+                triggers=[IssueTrigger.ISSUE_CREATED],
+                service_account_grant=GRANT,
+            ).get_config()
+        connection = DetectorWorkflow.objects.get(workflow_id=config.backing_workflow_id)
+        assert connection.detector.project_id is None
+        assert config.filters["all_projects"] is True
+        self.login_as(member)
+
+        response = self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            projectIds=[accessible.id],
+            status_code=403,
+        )
+
+        assert response.data["detail"] == (
+            "You do not have permission to narrow this config's project scope"
+        )
+        assert DetectorWorkflow.objects.get(workflow_id=config.backing_workflow_id) == connection
 
     def test_member_cannot_put_all_projects(self) -> None:
         member, accessible = self.create_member_with_project(open_membership=False)

@@ -6,7 +6,7 @@ from typing import Annotated, Literal, assert_never
 from uuid import uuid4
 
 from django.db import router, transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from pydantic import BaseModel, Field
 
 from sentry import features
@@ -126,10 +126,11 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         monitor_ids: Sequence[int] | None,
         all_issues_monitor_project_ids: Sequence[int] | None,
         current: SeerWorkflowConfig | None = None,
-    ) -> AllProjects | SelectedMonitors:
+    ) -> SelectedMonitors:
         """
-        The scope made of ``monitor_ids`` plus the all-issues monitor of each project in
-        ``all_issues_monitor_project_ids``. None keeps that part of ``current``'s scope.
+        ``monitor_ids`` plus the all-issues monitor of each project in
+        ``all_issues_monitor_project_ids``, where ``[-1]`` is the one monitor that covers
+        every project. None keeps that part of ``current``'s scope.
         """
         if all_issues_monitor_project_ids is None:
             covers_all_projects = (
@@ -138,9 +139,10 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         else:
             covers_all_projects = list(all_issues_monitor_project_ids) == [ALL_ACCESS_PROJECT_ID]
         if covers_all_projects:
-            if monitor_ids:
-                raise WorkflowUpdateError("All projects cannot be combined with monitors.")
-            return AllProjects()
+            if not in_rollout_group(ALL_PROJECTS_DETECTOR_ROLLOUT, organization_id):
+                raise WorkflowUpdateError("Triggered automations must select their projects.")
+            all_projects_monitor = ensure_default_all_projects_detector(organization_id)
+            return SelectedMonitors((*(monitor_ids or ()), all_projects_monitor.id))
 
         connected = get_config_monitors_bulk([current]).get(current.id, []) if current else []
         if monitor_ids is None:
@@ -171,28 +173,33 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         """Connect the backing workflow to the selected monitors."""
         config = update.config
         match selection:
-            case AllProjects():
-                # Only the all-projects detector covers every project, including later ones.
-                if not in_rollout_group(ALL_PROJECTS_DETECTOR_ROLLOUT, config.organization_id):
-                    raise WorkflowUpdateError("Triggered automations must select their projects.")
-                wanted = {ensure_default_all_projects_detector(config.organization_id).id}
             case SelectedMonitors(monitor_ids=selected):
-                wanted = set(
-                    Detector.objects.filter(
-                        id__in=selected,
-                        project__organization_id=config.organization_id,
-                        project__status=ObjectStatus.ACTIVE,
-                        status=ObjectStatus.ACTIVE,
-                    ).values_list("id", flat=True)
+                # The monitor that covers every project, including later ones, has no project.
+                monitors = list(
+                    Detector.objects.filter(id__in=selected, status=ObjectStatus.ACTIVE)
+                    .filter(
+                        Q(
+                            project__organization_id=config.organization_id,
+                            project__status=ObjectStatus.ACTIVE,
+                        )
+                        | Q(
+                            project__isnull=True,
+                            type=IssueStreamGroupType.slug,
+                            config__organization_id=config.organization_id,
+                        )
+                    )
+                    .values_list("id", "project_id")
                 )
+                wanted = {monitor_id for monitor_id, _ in monitors}
                 if wanted != set(selected):
                     raise WorkflowUpdateError(
                         "Selected monitors must be active monitors in this organization."
                     )
-            case SelectedProjects():
-                raise WorkflowUpdateError(
-                    "Triggered automations select projects by their all-issues monitors."
-                )
+                all_projects = any(project_id is None for _, project_id in monitors)
+                if all_projects and len(wanted) > 1:
+                    raise WorkflowUpdateError("All projects cannot be combined with monitors.")
+            case AllProjects() | SelectedProjects():
+                raise WorkflowUpdateError("Triggered automations select their scope by monitors.")
             case _:
                 assert_never(selection)
 
@@ -202,7 +209,6 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             update.mark_related_changed()
 
         filters = SeerWorkflowFilters.parse_obj(config.filters)
-        all_projects = isinstance(selection, AllProjects)
         if filters.all_projects != all_projects:
             filters.all_projects = all_projects
             config.filters = config.filters | filters.dict()
