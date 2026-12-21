@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import {useEffect} from 'react';
 import {useParams} from 'react-router';
 import {z} from 'zod';
 
@@ -27,9 +28,19 @@ import {convertBuilderStateToWidget} from 'sentry/views/dashboards/widgetBuilder
 
 const widgetBuilderFormSchema = z.object({
   title: z.string().min(1, t('Title is required.')),
+  dataset: z
+    .enum(WidgetType)
+    .refine(
+      dataset => dataset !== WidgetType.TRANSACTIONS,
+      t('Transaction widgets can no longer be saved. Switch to the Spans dataset.')
+    ),
 });
 
-export const widgetBuilderFormOptions = formOptions({defaultValues: {title: ''}});
+type WidgetBuilderFormValues = z.input<typeof widgetBuilderFormSchema>;
+
+const emptyValues: WidgetBuilderFormValues = {title: '', dataset: WidgetType.ERRORS};
+
+export const widgetBuilderFormOptions = formOptions({defaultValues: emptyValues});
 
 type OnSaveWidget = (params: {index: number | undefined; widget: Widget}) => void;
 
@@ -45,9 +56,14 @@ function useWidgetBuilderForm({
   const api = useApi();
   const organization = useOrganization();
 
-  return useScrapsForm({
+  const values: WidgetBuilderFormValues = {
+    title: state.title ?? '',
+    dataset: state.dataset ?? WidgetType.ERRORS,
+  };
+
+  const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: {title: state.title ?? ''},
+    defaultValues: values,
     validators: {onDynamic: widgetBuilderFormSchema},
     onSubmit: async ({formApi}) => {
       const widget = convertBuilderStateToWidget(state);
@@ -81,6 +97,16 @@ function useWidgetBuilderForm({
       }
     },
   });
+
+  // The builder state is the only writer of these values: fields dispatch to
+  // it, and other controls (templates, dataset cache, the spans link) replace
+  // it wholesale. Mirror it into the form so zod validates what will be saved.
+  useEffect(() => {
+    form.setFieldValue('title', values.title);
+    form.setFieldValue('dataset', values.dataset);
+  }, [form, values.title, values.dataset]);
+
+  return form;
 }
 
 type WidgetBuilderFormApi = ReturnType<typeof useWidgetBuilderForm>;

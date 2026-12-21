@@ -48,9 +48,8 @@ export const WidgetBuilderNameAndDescription = withForm({
                       autoComplete="off"
                       placeholder={t('Name')}
                       aria-label={t('Name')}
-                      value={field.state.value}
+                      value={state.title ?? ''}
                       onChange={e => {
-                        field.handleChange(e.target.value);
                         dispatch(
                           {type: BuilderStateAction.SET_TITLE, payload: e.target.value},
                           {debounceUrl: true}

@@ -159,7 +159,7 @@ export function WidgetBuilderTypeSelector() {
         tooltipText={t('This is the type of visualization (ex. line chart)')}
         title={t('Type')}
       />
-      <Stack width="100%" position="relative">
+      <Stack width="100%">
         <CompactSelect
           value={state.displayType}
           options={displayTypeOrder.map(({type, label, details}) => {

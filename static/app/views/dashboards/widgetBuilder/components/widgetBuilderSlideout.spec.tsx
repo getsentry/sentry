@@ -990,6 +990,123 @@ describe('WidgetBuilderSlideout', () => {
     expect(screen.queryByText('Sort by')).not.toBeInTheDocument();
   });
 
+  it('changes the dataset', async () => {
+    const onSave = jest.fn();
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/members/', body: []});
+    const {router} = render(
+      <WidgetBuilderSlideout
+        dashboard={DashboardFixture([])}
+        dashboardFilters={{release: undefined}}
+        onClose={jest.fn()}
+        onQueryConditionChange={jest.fn()}
+        onSave={onSave}
+        setIsPreviewDraggable={jest.fn()}
+        openWidgetTemplates={false}
+        setOpenWidgetTemplates={jest.fn()}
+      />,
+      {organization, additionalWrapper: WidgetBuilderProvider}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Errors'}));
+    expect(screen.queryByRole('option', {name: 'Transactions'})).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('option', {name: 'Issues'}));
+
+    await waitFor(() => {
+      expect(router.location.query).toEqual(expect.objectContaining({dataset: 'issue'}));
+    });
+  });
+
+  it('does not restore a Trace Metrics table when the feature is disabled', async () => {
+    const onSave = jest.fn();
+    const {router} = render(
+      <WidgetBuilderSlideout
+        dashboard={DashboardFixture([])}
+        dashboardFilters={{release: undefined}}
+        onClose={jest.fn()}
+        onQueryConditionChange={jest.fn()}
+        onSave={onSave}
+        setIsPreviewDraggable={jest.fn()}
+        openWidgetTemplates={false}
+        setOpenWidgetTemplates={jest.fn()}
+      />,
+      {
+        organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
+        additionalWrapper: WidgetBuilderProvider,
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/dashboard/1/',
+            query: {
+              dataset: WidgetType.TRACEMETRICS,
+              displayType: DisplayType.TABLE,
+              field: ['sum(value,alpha_metric,counter,none)'],
+            },
+          },
+        },
+      }
+    );
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Application Metrics'})
+    );
+    await userEvent.click(await screen.findByRole('option', {name: 'Errors'}));
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Errors'}));
+    await userEvent.click(
+      await screen.findByRole('option', {name: 'Application Metrics'})
+    );
+
+    await waitFor(() => {
+      expect(router.location.query).toEqual(
+        expect.objectContaining({displayType: DisplayType.LINE})
+      );
+    });
+  });
+
+  it('shows an error on the dataset and does not save a transaction widget', async () => {
+    const onSave = jest.fn();
+    const validateRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/dashboards/widgets/',
+      method: 'POST',
+      statusCode: 200,
+    });
+
+    render(
+      <WidgetBuilderSlideout
+        dashboard={DashboardFixture([])}
+        dashboardFilters={{release: undefined}}
+        onClose={jest.fn()}
+        onQueryConditionChange={jest.fn()}
+        onSave={onSave}
+        setIsPreviewDraggable={jest.fn()}
+        openWidgetTemplates={false}
+        setOpenWidgetTemplates={jest.fn()}
+      />,
+      {
+        organization,
+        additionalWrapper: WidgetBuilderProvider,
+        initialRouterConfig: {
+          location: {
+            pathname: '/dashboards/',
+            query: {
+              dataset: WidgetType.TRANSACTIONS,
+              displayType: DisplayType.LINE,
+              title: 'Transactions widget',
+            },
+          },
+        },
+      }
+    );
+
+    const addWidget = await screen.findByRole('button', {name: 'Add Widget'});
+    expect(addWidget).toBeEnabled();
+    await userEvent.click(addWidget);
+
+    // The dataset picker has no Transactions option, so its trigger reads None.
+    expect(await screen.findByRole('button', {name: 'None'})).toBeInvalid();
+    expect(validateRequest).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it('stays in series mode after a dataset round-trip', async () => {
     render(
       <WidgetBuilderSlideout

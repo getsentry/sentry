@@ -67,7 +67,6 @@ import {LegendTypeSelector} from './legendTypeSelector';
 import {WidgetBuilderNameAndDescription} from './nameAndDescFields';
 import {type ThresholdMetaState} from './newWidgetBuilder';
 import {WidgetBuilderQueryFilterBuilder} from './queryFilterBuilder';
-import {SaveButtonGroup} from './saveButtonGroup';
 import {WidgetBuilderSortBySelector} from './sortBySelector';
 import {ThresholdsSection} from './thresholds';
 import {WidgetBuilderTypeSelector} from './typeSelector';
@@ -441,7 +440,7 @@ function WidgetBuilderSlideoutInner({
                       </DisableTransactionWidget>
                       {showDatasetSelector && (
                         <Section>
-                          <WidgetBuilderDatasetSelector />
+                          <WidgetBuilderDatasetSelector form={form} />
                         </Section>
                       )}
                       <DisableTransactionWidget>
@@ -520,11 +519,14 @@ function WidgetBuilderSlideoutInner({
                           </Section>
                         )}
                       </DisableTransactionWidget>
-                      <SaveButtonGroup
-                        form={form}
-                        isEditing={isEditing}
-                        onClose={onCloseWithModal}
-                      />
+                      <Flex gap="lg">
+                        <Button onClick={onCloseWithModal} variant="secondary">
+                          {t('Cancel')}
+                        </Button>
+                        <form.SubmitButton>
+                          {isEditing ? t('Update Widget') : t('Add Widget')}
+                        </form.SubmitButton>
+                      </Flex>
                     </Fragment>
                   )}
                 </WidgetBuilderForm>

@@ -536,7 +536,7 @@ export function Visualize({traceMetricsVisualizeMode}: VisualizeProps) {
         <MetricsEquationVisualize equationSnapshot={equationSnapshot} />
       ) : (
         <Fragment>
-          <Stack width="100%" position="relative">
+          <Stack width="100%">
             <DndContext
               collisionDetection={closestCenter}
               onDragStart={({active}) => {
