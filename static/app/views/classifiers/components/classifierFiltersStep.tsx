@@ -1,5 +1,5 @@
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading} from '@sentry/scraps/text';
 
 import {EnvironmentPageFilter} from 'sentry/components/pageFilters/environment/environmentPageFilter';
@@ -37,30 +37,29 @@ export function ClassifierFiltersStep({
   return (
     <WizardStep>
       <WizardBody maxWidth="1088px">
-        <Container borderColor="primary" radius="md" padding="xl">
-          <Stack gap="xl">
-            <Stack gap="md">
-              <Heading as="h2" size="md">
-                {t('Filter classifier')}
-              </Heading>
-              <Flex gap="md" align="center" wrap="wrap">
-                <ClassifierProjectSelect resetParams={resetParamsOnProjectChange} />
-                <EnvironmentPageFilter />
-                {filters}
-              </Flex>
-            </Stack>
-            <Stack gap="md">
-              <Heading as="h2" size="md">
-                {t('Prebuilt classifiers')}
-              </Heading>
-              <PrebuiltClassifierPicker
-                dataset={dataset}
-                selectedKey={prebuilt?.key}
-                onSelect={onSelectPrebuilt}
-              />
-            </Stack>
+        {/* Design prototype: no grey outlined container around this step. */}
+        <Stack gap="2xl">
+          <Stack gap="md">
+            <Heading as="h2" size="md">
+              {t('Filter classifier')}
+            </Heading>
+            <Flex gap="md" align="center" wrap="wrap">
+              <ClassifierProjectSelect resetParams={resetParamsOnProjectChange} />
+              <EnvironmentPageFilter />
+              {filters}
+            </Flex>
           </Stack>
-        </Container>
+          <Stack gap="md">
+            <Heading as="h2" size="md">
+              {t('Classifier type')}
+            </Heading>
+            <PrebuiltClassifierPicker
+              dataset={dataset}
+              selectedKey={prebuilt?.key}
+              onSelect={onSelectPrebuilt}
+            />
+          </Stack>
+        </Stack>
       </WizardBody>
       <WizardFooter step={1}>
         <LinkButton to={getClassifiersPath(organization.slug)}>{t('Back')}</LinkButton>

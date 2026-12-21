@@ -99,3 +99,43 @@ export function ClassifierMonitors({classifier}: {classifier: TelemetryClassifie
     </Stack>
   );
 }
+
+/**
+ * Design prototype: the Monitors sidebar section is replaced by a single
+ * "Set up alerts" button in the page header, next to Disable and the
+ * overflow menu.
+ */
+export function ClassifierSetUpAlertsButton({
+  classifier,
+}: {
+  classifier: TelemetryClassifier;
+}) {
+  const organization = useOrganization();
+  const canCreate = useCanEditDetector({
+    detectorType: 'metric_issue',
+    projectId: classifier.projectId,
+  });
+  const supportsAlerts = classifier.binaryThreshold !== null;
+
+  return (
+    <LinkButton
+      disabled={!canCreate || !supportsAlerts}
+      tooltipProps={{
+        title: supportsAlerts
+          ? canCreate
+            ? undefined
+            : getNoPermissionToCreateMonitorsTooltip()
+          : t('Alerts are not available for this classifier.'),
+      }}
+      to={{
+        pathname: makeMonitorCreateSettingsPathname(organization.slug),
+        query: {
+          detectorType: 'metric_issue',
+          draft: JSON.stringify(getMonitorFormData(classifier)),
+        },
+      }}
+    >
+      {t('Set up alerts')}
+    </LinkButton>
+  );
+}

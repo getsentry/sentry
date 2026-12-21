@@ -36,9 +36,14 @@ const ALL_AGENTS_VALUE = '__all_agents__';
 
 interface AgentSelectorProps {
   referrer: string;
+  /**
+   * Tooltip on the disabled trigger when no agents are found. Defaults to a
+   * message that mentions the date range.
+   */
+  noAgentsReason?: string;
 }
 
-export function AgentSelector({referrer}: AgentSelectorProps) {
+export function AgentSelector({referrer, noAgentsReason}: AgentSelectorProps) {
   const organization = useOrganization();
 
   const [{agent: urlAgents}, setQueryStates] = useQueryStates(
@@ -187,7 +192,8 @@ export function AgentSelector({referrer}: AgentSelectorProps) {
   // message is never visible. Explain why on the disabled trigger instead.
   const disabledReason =
     !isPending && options.length === 0
-      ? t('No agents found for the selected projects, environments, and date range.')
+      ? (noAgentsReason ??
+        t('No agents found for the selected projects, environments, and date range.'))
       : undefined;
 
   return (
