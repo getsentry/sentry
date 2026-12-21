@@ -1,5 +1,3 @@
-import type {FormFieldProps} from 'sentry/components/forms/formField';
-import {FormField} from 'sentry/components/forms/formField';
 import {uniqueId} from 'sentry/utils/guid';
 import {resolveErroredAssertionOp} from 'sentry/views/detectors/components/uptime/formErrors';
 import {usePreviewCheckResult} from 'sentry/views/detectors/components/uptime/previewCheckContext';
@@ -107,25 +105,4 @@ export function getNormalizedUptimeAssertion(
   }
   const {root} = assertion;
   return {root: {...root, children: root.children.map(normalizeAssertion)}};
-}
-
-export function UptimeAssertionsField(props: Omit<FormFieldProps, 'children'>) {
-  return (
-    <FormField
-      defaultValue={{root: createDefaultAssertionRoot()}}
-      {...props}
-      flexibleControlStateSize
-      getValue={getNormalizedUptimeAssertion}
-    >
-      {({onBlur, onChange, value}) => (
-        <UptimeAssertionsControl
-          value={value}
-          onChange={nextValue => {
-            onChange(nextValue, {});
-            onBlur(nextValue, {});
-          }}
-        />
-      )}
-    </FormField>
-  );
 }
