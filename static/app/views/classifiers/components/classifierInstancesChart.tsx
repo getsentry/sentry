@@ -3,15 +3,16 @@ import {IconClock} from '@sentry/icons/clock';
 import {IconGraph} from '@sentry/icons/graph';
 
 import {CompactSelect} from '@sentry/scraps/compactSelect';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Placeholder} from 'sentry/components/placeholder';
-import {t} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
+import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {getIntervalOptionsForPageFilter} from 'sentry/utils/useChartInterval';
 import {useClassifiedCounts} from 'sentry/views/classifiers/hooks/useClassifiedCounts';
 import {useClassifierOutput} from 'sentry/views/classifiers/hooks/useClassifierOutput';
@@ -23,22 +24,30 @@ import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 
 const TITLE = t('Instances');
 
-function ClassifiedCounts({
-  conversations,
-  users,
+function ClassifiedCount({
+  count,
+  isFiltered,
+  total,
+  unit,
 }: {
-  conversations: number;
-  users: number;
+  count: number;
+  isFiltered: boolean;
+  total: number;
+  unit: string;
 }) {
   return (
-    <Flex gap="lg">
-      <Text size="sm" variant="muted">
-        {conversations === 1
-          ? t('1 conversation')
-          : t('%s conversations', formatAbbreviatedNumber(conversations))}
+    <Flex align="baseline" gap="xs">
+      <Text size="xl" bold tabular>
+        {formatAbbreviatedNumber(count)}
       </Text>
-      <Text size="sm" variant="muted">
-        {users === 1 ? t('1 user') : t('%s users', formatAbbreviatedNumber(users))}
+      <Text size="sm" variant="muted" tabular>
+        {isFiltered
+          ? t('of %(total)s %(unit)s (%(rate)s)', {
+              total: formatAbbreviatedNumber(total),
+              unit,
+              rate: formatPercentage(total ? count / total : 0, 1, {minimumValue: 0.001}),
+            })
+          : unit}
       </Text>
     </Flex>
   );
@@ -50,7 +59,7 @@ interface ClassifierInstancesChartProps {
 
 export function ClassifierInstancesChart({classifier}: ClassifierInstancesChartProps) {
   const selection = useClassifierPageFilters(classifier);
-  const {filter, output} = useClassifierOutput(classifier);
+  const {filter, isFiltered, output} = useClassifierOutput(classifier);
   const {data: classifiedCounts, isPending: isCountPending} =
     useClassifiedCounts(classifier);
   const [chartType, setChartType] = useState(ChartType.BAR);
@@ -109,11 +118,29 @@ export function ClassifierInstancesChart({classifier}: ClassifierInstancesChartP
     </Fragment>
   );
 
-  let footer: React.ReactNode;
+  let counts: React.ReactNode;
   if (isCountPending) {
-    footer = <Placeholder width="160px" height="1lh" />;
+    counts = <Placeholder width="240px" height="1lh" />;
   } else if (classifiedCounts !== undefined) {
-    footer = <ClassifiedCounts {...classifiedCounts} />;
+    const {conversations, users} = classifiedCounts;
+    counts = (
+      <Flex gap="xs xl" wrap="wrap">
+        <ClassifiedCount
+          {...conversations}
+          isFiltered={isFiltered}
+          unit={tn(
+            'classified conversation',
+            'classified conversations',
+            conversations.total
+          )}
+        />
+        <ClassifiedCount
+          {...users}
+          isFiltered={isFiltered}
+          unit={tn('user', 'users', users.total)}
+        />
+      </Flex>
+    );
   }
 
   return (
@@ -123,15 +150,19 @@ export function ClassifierInstancesChart({classifier}: ClassifierInstancesChartP
         Actions={actions}
         revealActions="always"
         Visualization={
-          <output.Visualization
-            chartType={chartType}
-            classifier={classifier}
-            filter={filter}
-            interval={chartInterval}
-            pageFilters={pageFilters}
-          />
+          <Stack gap="md" height="100%">
+            {counts}
+            <Stack position="relative" flex="1" minHeight="0">
+              <output.Visualization
+                chartType={chartType}
+                classifier={classifier}
+                filter={filter}
+                interval={chartInterval}
+                pageFilters={pageFilters}
+              />
+            </Stack>
+          </Stack>
         }
-        Footer={footer}
       />
     </Container>
   );

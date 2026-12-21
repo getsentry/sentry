@@ -20,7 +20,8 @@ import {Referrer} from './constants';
 import ClassifierDetail from './detail';
 
 const RESULT_FIELD = 'tags[sentry.enrichment.user_frustration,number]';
-const COUNT_FIELDS = ['count_unique(gen_ai.conversation.id)', 'count_unique(user)'];
+const MATCHED_CONVERSATIONS = `count_unique_if(\`${RESULT_FIELD}:>=0.8\`,gen_ai.conversation.id)`;
+const MATCHED_USERS = `count_unique_if(\`${RESULT_FIELD}:>=0.8\`,user)`;
 
 function minutesAgo(minutes: number) {
   return new Date(Date.now() - minutes * 60_000).toISOString();
@@ -88,7 +89,7 @@ describe('ClassifierDetail', () => {
     return MockApiClient.addMockResponse({
       url: eventsUrl,
       body: {data: [counts]},
-      match: [MockApiClient.matchQuery({field: COUNT_FIELDS})],
+      match: [MockApiClient.matchQuery({referrer: Referrer.DETAIL_CONVERSATION_COUNT})],
     });
   }
 
@@ -235,23 +236,35 @@ describe('ClassifierDetail', () => {
     expect(screen.queryByRole('heading', {name: 'Filters'})).not.toBeInTheDocument();
   });
 
-  it('shows the number of classified conversations and affected users', async () => {
+  it('shows matching conversations and users as a share of all classified ones', async () => {
     mockClassifier();
     const countRequest = mockCounts({
       'count_unique(gen_ai.conversation.id)': 1234,
-      'count_unique(user)': 56,
+      'count_unique(user)': 80,
+      [MATCHED_CONVERSATIONS]: 56,
+      [MATCHED_USERS]: 20,
     });
 
     renderDetail();
 
-    expect(await screen.findByText('1.2K conversations')).toBeInTheDocument();
-    expect(screen.getByText('56 users')).toBeInTheDocument();
+    expect(
+      await screen.findByText('of 1.2K classified conversations (4.5%)')
+    ).toBeInTheDocument();
+    expect(screen.getByText('56')).toBeInTheDocument();
+    expect(screen.getByText('of 80 users (25%)')).toBeInTheDocument();
+    expect(screen.getByText('20')).toBeInTheDocument();
     expect(countRequest).toHaveBeenCalledWith(
       eventsUrl,
       expect.objectContaining({
         query: expect.objectContaining({
           dataset: 'enrichment_attributes',
-          query: `${RESULT_FIELD}:>=0.8`,
+          field: [
+            'count_unique(gen_ai.conversation.id)',
+            'count_unique(user)',
+            MATCHED_CONVERSATIONS,
+            MATCHED_USERS,
+          ],
+          query: `has:${RESULT_FIELD}`,
           project: [1],
           statsPeriod: '24h',
         }),
@@ -516,7 +529,10 @@ describe('ClassifierDetail', () => {
   it('filters the results to non-matches', async () => {
     mockClassifier();
     const resultsRequest = mockResults([]);
-    const countRequest = mockCounts({'count_unique(gen_ai.conversation.id)': 3});
+    mockCounts({
+      'count_unique(gen_ai.conversation.id)': 4,
+      [`count_unique_if(\`${RESULT_FIELD}:<0.8\`,gen_ai.conversation.id)`]: 3,
+    });
     const timeSeriesRequest = MockApiClient.addMockResponse({
       url: timeSeriesUrl,
       body: {timeSeries: []},
@@ -527,19 +543,22 @@ describe('ClassifierDetail', () => {
     await userEvent.click(await screen.findByRole('button', {name: 'Show matches'}));
     await userEvent.click(screen.getByRole('option', {name: 'Show non-matches'}));
 
-    expect(await screen.findByText('3 conversations')).toBeInTheDocument();
+    expect(
+      await screen.findByText('of 4 classified conversations (75%)')
+    ).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
     expect(router.location.query.results).toBe('non-matches');
     expect(router.location.query.tableCursor).toBeUndefined();
     const nonMatchQuery = expect.objectContaining({
       query: expect.objectContaining({query: `${RESULT_FIELD}:<0.8`}),
     });
     expect(resultsRequest).toHaveBeenLastCalledWith(eventsUrl, nonMatchQuery);
-    expect(countRequest).toHaveBeenLastCalledWith(eventsUrl, nonMatchQuery);
     expect(timeSeriesRequest).toHaveBeenCalledTimes(1);
   });
 
   it('shows every result without a filter for non-binary classifiers', async () => {
     mockClassifier({outputType: 'score', binaryThreshold: null});
+    mockCounts({'count_unique(gen_ai.conversation.id)': 1, 'count_unique(user)': 2});
     mockResults([
       {
         'gen_ai.conversation.id': 'conv-1',
@@ -552,6 +571,8 @@ describe('ClassifierDetail', () => {
     renderDetail(organization, {results: 'non-matches'});
 
     expect(await screen.findByText('First conversation')).toBeInTheDocument();
+    expect(await screen.findByText('classified conversation')).toBeInTheDocument();
+    expect(screen.getByText('users')).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toEqual(
       ['Conversation', 'sentry.enrichment.user_frustration', 'Age']
     );
