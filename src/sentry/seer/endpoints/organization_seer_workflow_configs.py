@@ -100,8 +100,8 @@ logger = logging.getLogger(__name__)
 MAX_CRON_SCHEDULES = 20
 TRIGGERED_SCOPE_FIELDS = "Triggered automations take allIssuesProjectIds and monitorIds."
 ALL_ISSUES_PROJECT_IDS_HELP = (
-    "Triggered automations only. A shortcut that connects each project's all-issues monitor, "
-    "the same as passing those monitors in `monitorIds`. `[-1]` covers all projects."
+    "Triggered automations only. Connects each project's all-issues monitor, so callers don't "
+    "have to look those up for `monitorIds`. `[-1]` covers all projects."
 )
 
 type ServiceAccountAuditEvent = Literal[
@@ -136,7 +136,8 @@ class SeerWorkflowConfigResponse(TypedDict):
     version: int
     projects: list[int]
     monitorIds: list[int]
-    # Triggered automations only: the projects whose all-issues monitor is connected.
+    # Triggered automations only: the projects whose all-issues monitor is connected. Those
+    # monitors are left out of monitorIds.
     allIssuesProjectIds: list[int] | None
     serviceAccount: SeerServiceAccountResponse | None
     environments: list[str]
@@ -727,9 +728,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         Triggered automations (``triggered_investigation``) run a ``prompt`` from
         ``actionSettings`` when one of their ``triggers`` (such as ``issue.created`` or
         ``issue.resolved``) happens to an issue from one of their monitors. ``monitorIds``
-        connects monitors directly. ``allIssuesProjectIds`` is a shortcut that connects
-        each project's all-issues monitor, the same as passing those monitors in
-        ``monitorIds``; ``[-1]`` covers all projects. ``projectIds`` is rejected.
+        connects monitors directly. ``allIssuesProjectIds`` connects each project's
+        all-issues monitor, so callers don't have to look those up; ``[-1]`` covers all
+        projects. ``projectIds`` is rejected.
 
         The number of automations per organization is capped, and creation is rate
         limited. A create the caller isn't allowed to make returns a 403. One that is
@@ -930,8 +931,8 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         - ``monitorIds`` replaces the monitors of a metric or triggered automation and is
           rejected for other strategies.
         - A triggered automation's scope is ``monitorIds`` plus the all-issues monitor of
-          each project in ``allIssuesProjectIds``. Sending either replaces the whole scope,
-          and ``projectIds`` is rejected.
+          each project in ``allIssuesProjectIds``. Each replaces its own part of the scope
+          and leaves the other, and ``projectIds`` is rejected.
         - ``triggers`` replaces the triggers that start a triggered automation and
           is rejected for other strategies.
         - Enabling or pausing requires access to every project the config covers.
@@ -1134,18 +1135,24 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                         )
                     )
                 elif scope_sent:
+                    current = get_config_monitors_bulk([update.config]).get(config.id, [])
+                    # Each field replaces its own kind of monitor and leaves the other.
+                    if monitor_ids is None:
+                        monitor_ids = [m.monitor_id for m in current if not m.all_issues]
+                    all_issues_monitor_ids = (
+                        [m.monitor_id for m in current if m.all_issues]
+                        if all_issues_project_ids is None
+                        else TriggeredDefinition().all_issues_monitor_ids(
+                            organization.id, all_issues_project_ids
+                        )
+                    )
                     # Replace only what the caller can see; keep monitors in projects they can't.
                     update.set_scope(
                         SelectedMonitors(
                             tuple(
                                 _with_no_access_monitor_ids(
-                                    [
-                                        *(monitor_ids or []),
-                                        *TriggeredDefinition().all_issues_monitor_ids(
-                                            organization.id, all_issues_project_ids or []
-                                        ),
-                                    ],
-                                    get_config_monitors_bulk([update.config]).get(config.id, []),
+                                    [*monitor_ids, *all_issues_monitor_ids],
+                                    current,
                                     request=request,
                                     organization=organization,
                                     endpoint=self,
@@ -1480,7 +1487,7 @@ def serialize_workflow_config(
     )
     if not is_scheduled(config.strategy):
         trigger = None
-    monitor_ids = [m.monitor_id for m in connected_monitors]
+    monitor_ids = [m.monitor_id for m in connected_monitors if not m.all_issues]
     if filters.all_projects:
         project_ids = [ALL_ACCESS_PROJECT_ID]
     elif get_definition(config.strategy).scoped_by == "monitors":

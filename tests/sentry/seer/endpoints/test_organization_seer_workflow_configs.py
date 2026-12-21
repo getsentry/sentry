@@ -64,7 +64,6 @@ from sentry.users.models.user import User
 from sentry.utils import json
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 from sentry.workflow_engine.models import Detector, DetectorWorkflow, Workflow
-from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
 GRANT = SeerServiceAccountGrant(scopes=["event:read"])
 PROMPT = {"prompt": "Check checkout latency"}
@@ -1954,10 +1953,6 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
 
     def test_triggered_automation_scope_is_its_monitors(self) -> None:
         other_project = self.create_project(organization=self.organization)
-        all_issues = Detector.objects.get(project=self.project, type=IssueStreamGroupType.slug)
-        other_all_issues = Detector.objects.get(
-            project=other_project, type=IssueStreamGroupType.slug
-        )
         error_monitor = Detector.objects.get(project=other_project, type=ErrorGroupType.slug)
 
         created = self.get_success_response(
@@ -1969,7 +1964,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             monitorIds=[error_monitor.id],
             status_code=201,
         )
-        assert created.data["monitorIds"] == sorted([all_issues.id, error_monitor.id])
+        assert created.data["monitorIds"] == [error_monitor.id]
         assert created.data["allIssuesProjectIds"] == [self.project.id]
         assert created.data["projects"] == sorted([self.project.id, other_project.id])
 
@@ -1986,15 +1981,10 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             format="json",
         )
         assert unchanged.data["version"] == created.data["version"]
-        added = self.client.put(
-            url,
-            {"monitorIds": created.data["monitorIds"], "allIssuesProjectIds": [other_project.id]},
-            format="json",
-        )
-        assert added.data["monitorIds"] == sorted(
-            [all_issues.id, error_monitor.id, other_all_issues.id]
-        )
-        assert added.data["allIssuesProjectIds"] == sorted([self.project.id, other_project.id])
+        swapped = self.client.put(url, {"allIssuesProjectIds": [other_project.id]}, format="json")
+        assert swapped.data["allIssuesProjectIds"] == [other_project.id]
+        assert swapped.data["monitorIds"] == [error_monitor.id]
+        assert swapped.data["projects"] == [other_project.id]
 
     def test_creates_config_with_defaults(self) -> None:
         response = self.get_success_response(
