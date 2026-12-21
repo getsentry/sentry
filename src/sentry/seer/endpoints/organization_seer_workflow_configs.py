@@ -402,6 +402,19 @@ class WorkflowConfigCreateSerializer(RejectUnknownFieldsSerializer):
     name = serializers.CharField(default=None, allow_null=True, max_length=64)
     serviceAccount = ServiceAccountGrantSerializer()
 
+    def scope_project_ids(self, organization: Organization) -> list[int]:
+        """The projects this automation would cover, which the caller must be able to read."""
+        raise NotImplementedError
+
+    def create_workflow(
+        self,
+        organization: Organization,
+        *,
+        created_by_id: int | None,
+        slack_destination: WorkflowSlackDestination | None,
+    ) -> SeerWorkflow:
+        raise NotImplementedError
+
 
 class ScheduledCreateSerializer(
     LimitsCronSchedules, ProjectScopeFields, WorkflowConfigCreateSerializer
@@ -413,6 +426,38 @@ class ScheduledCreateSerializer(
         child=serializers.CharField(max_length=64), default=list, allow_empty=True
     )
 
+    def scope_project_ids(self, organization: Organization) -> list[int]:
+        return self.validated_data.get("projectIds") or []
+
+    def create_workflow(
+        self,
+        organization: Organization,
+        *,
+        created_by_id: int | None,
+        slack_destination: WorkflowSlackDestination | None,
+    ) -> SeerWorkflow:
+        data = self.validated_data
+        project_ids = self.scope_project_ids(organization)
+        return SeerWorkflow.create(
+            organization_id=organization.id,
+            strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
+            enabled=data["enabled"],
+            scope=(
+                AllProjects()
+                if set(project_ids) == ALL_ACCESS_PROJECTS
+                else SelectedProjects(tuple(project_ids))
+            ),
+            environments=data["environments"],
+            name=data.get("name"),
+            created_by_id=created_by_id,
+            extras=SeerWorkflowConfigExtras(
+                slack_destination=slack_destination,
+                trigger_settings=ScheduleSettings(cron_schedules=data["cronSchedules"]).dict(),
+            ),
+            action_settings=data.get("actionSettings"),
+            service_account_grant=data["serviceAccount"],
+        )
+
 
 class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerializer):
     strategy = serializers.ChoiceField(choices=[SeerWorkflowStrategy.TRIGGERED_INVESTIGATION.value])
@@ -421,6 +466,34 @@ class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerial
         allow_empty=False,
     )
     actionSettings = PromptSettingsSerializer()
+
+    def scope_project_ids(self, organization: Organization) -> list[int]:
+        return self.validated_data.get("projectIds") or []
+
+    def create_workflow(
+        self,
+        organization: Organization,
+        *,
+        created_by_id: int | None,
+        slack_destination: WorkflowSlackDestination | None,
+    ) -> SeerWorkflow:
+        data = self.validated_data
+        return SeerWorkflow.create(
+            organization_id=organization.id,
+            strategy=SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
+            enabled=data["enabled"],
+            scope=TriggeredDefinition().scope(
+                organization.id,
+                monitor_ids=(),
+                all_issues_monitor_project_ids=self.scope_project_ids(organization),
+            ),
+            name=data.get("name"),
+            created_by_id=created_by_id,
+            extras=SeerWorkflowConfigExtras(slack_destination=slack_destination),
+            action_settings=data.get("actionSettings"),
+            triggers=[IssueTrigger(trigger) for trigger in data["triggers"]],
+            service_account_grant=data["serviceAccount"],
+        )
 
 
 class MetricCreateSerializer(WorkflowConfigCreateSerializer):
@@ -434,6 +507,30 @@ class MetricCreateSerializer(WorkflowConfigCreateSerializer):
     environments = serializers.ListField(
         child=serializers.CharField(max_length=64), default=list, allow_empty=True
     )
+
+    def scope_project_ids(self, organization: Organization) -> list[int]:
+        return get_monitor_project_ids(self.validated_data.get("monitorIds") or [], organization)
+
+    def create_workflow(
+        self,
+        organization: Organization,
+        *,
+        created_by_id: int | None,
+        slack_destination: WorkflowSlackDestination | None,
+    ) -> SeerWorkflow:
+        data = self.validated_data
+        return SeerWorkflow.create(
+            organization_id=organization.id,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            enabled=data["enabled"],
+            scope=SelectedMonitors(tuple(data.get("monitorIds") or [])),
+            environments=data["environments"],
+            name=data.get("name"),
+            created_by_id=created_by_id,
+            extras=SeerWorkflowConfigExtras(slack_destination=slack_destination),
+            action_settings=data.get("actionSettings"),
+            service_account_grant=data["serviceAccount"],
+        )
 
 
 CREATE_SERIALIZERS: dict[str, type[WorkflowConfigCreateSerializer]] = {
@@ -741,88 +838,30 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)
         data = serializer.validated_data
-        strategy = SeerWorkflowStrategy(data["strategy"])
 
-        project_ids: list[int] = data.get("projectIds") or []
-        monitor_ids: list[int] = data.get("monitorIds") or []
-        if strategy is SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION:
-            denied = _check_project_access(
-                get_monitor_project_ids(monitor_ids, organization),
-                request=request,
-                organization=organization,
-                endpoint=self,
-            )
-        else:
-            denied = _check_project_access(
-                project_ids, request=request, organization=organization, endpoint=self
-            )
+        denied = _check_project_access(
+            serializer.scope_project_ids(organization),
+            request=request,
+            organization=organization,
+            endpoint=self,
+        )
         if denied is not None:
             raise PermissionDenied(detail=denied)
 
-        grant: SeerServiceAccountGrant = data["serviceAccount"]
-        check_can_grant_service_account(grant, request, organization, self)
+        check_can_grant_service_account(data["serviceAccount"], request, organization, self)
         slack_destination = SlackChannelSerializer.resolve_slack_destination(data, organization)
         try:
-            if strategy is SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION:
-                workflow = SeerWorkflow.create(
-                    organization_id=organization.id,
-                    strategy=strategy,
-                    enabled=data["enabled"],
-                    scope=SelectedMonitors(tuple(monitor_ids)),
-                    environments=data["environments"],
-                    name=data.get("name"),
-                    created_by_id=acting_user_id(request.user),
-                    extras=SeerWorkflowConfigExtras(slack_destination=slack_destination),
-                    action_settings=data.get("actionSettings"),
-                    service_account_grant=grant,
-                )
-            elif strategy is SeerWorkflowStrategy.SCHEDULED_INVESTIGATION:
-                workflow = SeerWorkflow.create(
-                    organization_id=organization.id,
-                    strategy=strategy,
-                    enabled=data["enabled"],
-                    scope=(
-                        AllProjects()
-                        if set(project_ids) == ALL_ACCESS_PROJECTS
-                        else SelectedProjects(tuple(project_ids))
-                    ),
-                    environments=data["environments"],
-                    name=data.get("name"),
-                    created_by_id=acting_user_id(request.user),
-                    extras=SeerWorkflowConfigExtras(
-                        slack_destination=slack_destination,
-                        trigger_settings=ScheduleSettings(
-                            cron_schedules=data["cronSchedules"]
-                        ).dict(),
-                    ),
-                    action_settings=data.get("actionSettings"),
-                    service_account_grant=grant,
-                )
-            elif strategy is SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
-                workflow = SeerWorkflow.create(
-                    organization_id=organization.id,
-                    strategy=strategy,
-                    enabled=data["enabled"],
-                    scope=TriggeredDefinition().scope(
-                        organization.id,
-                        monitor_ids=(),
-                        all_issues_monitor_project_ids=project_ids,
-                    ),
-                    name=data.get("name"),
-                    created_by_id=acting_user_id(request.user),
-                    extras=SeerWorkflowConfigExtras(slack_destination=slack_destination),
-                    action_settings=data.get("actionSettings"),
-                    triggers=[IssueTrigger(trigger) for trigger in data["triggers"]],
-                    service_account_grant=grant,
-                )
-            else:
-                raise WorkflowUpdateError(f"{strategy} automations cannot be configured")
+            workflow = serializer.create_workflow(
+                organization,
+                created_by_id=acting_user_id(request.user),
+                slack_destination=slack_destination,
+            )
         except (WorkflowUpdateError, PydanticValidationError) as e:
             logger.info(
                 "seer.workflow_config.create_rejected",
                 extra={
                     "organization_id": organization.id,
-                    "strategy": strategy.value,
+                    "strategy": data["strategy"],
                     "reason": str(e),
                 },
             )
