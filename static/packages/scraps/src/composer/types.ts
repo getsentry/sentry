@@ -107,6 +107,12 @@ export interface ComposerProps extends Omit<
   plugins: readonly ComposerPlugin[];
   /** Controlled editor text and structured mention ranges. */
   value: ComposerValue;
+  /**
+   * Formats markdown as it is typed, such as bold text and list bullets. The
+   * value stays the markdown source, and Enter at the end of a list item
+   * continues the list.
+   */
+  markdown?: boolean;
   minHeight?: number;
   /** Return true after writing clipboard data. Also handles the copy part of a cut. */
   onCopy?(event: ComposerClipboardEvent): boolean | void;

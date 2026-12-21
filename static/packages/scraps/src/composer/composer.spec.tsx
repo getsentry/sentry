@@ -132,7 +132,7 @@ function ControlledComposer({
   initialMentions?: readonly Mention[];
   initialValue?: string;
   sources?: ReadonlyArray<ComposerSource<unknown>>;
-} & Pick<ComposerProps, 'onCopy' | 'onPaste' | 'onFilesDrop'>) {
+} & Pick<ComposerProps, 'markdown' | 'onCopy' | 'onPaste' | 'onFilesDrop'>) {
   const [value, setValue] = useState<ComposerValue>({
     text: initialValue,
     mentions: initialMentions,
@@ -740,7 +740,7 @@ describe('Composer', () => {
     );
   });
 
-  it('merges suggestions from sources sharing a trigger', async () => {
+  it('groups suggestions from sources sharing a trigger', async () => {
     render(<ControlledComposer sources={[MEMBER_SOURCE, TEAM_SOURCE]} />, {
       wrapper: ComposerProviders,
     });
@@ -751,8 +751,16 @@ describe('Composer', () => {
     expect(
       await screen.findByRole('listbox', {name: 'Members, Teams suggestions'})
     ).toBeVisible();
-    expect(screen.getByRole('option', {name: 'Alice Example'})).toBeVisible();
-    const teamOption = screen.getByRole('option', {name: '#infra-alerts'});
+    expect(
+      within(screen.getByRole('group', {name: 'Members'})).getByRole('option', {
+        name: 'Alice Example',
+      })
+    ).toBeVisible();
+    expect(screen.getByText('Enter to insert · Esc to close')).toBeVisible();
+    const teamOption = within(screen.getByRole('group', {name: 'Teams'})).getByRole(
+      'option',
+      {name: '#infra-alerts'}
+    );
     await userEvent.click(teamOption);
 
     expect(textbox).toHaveTextContent('#infra-alerts');
@@ -1049,5 +1057,66 @@ describe('Composer', () => {
     });
 
     expect(onKeyDown).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Composer markdown', () => {
+  it('formats markdown as it is typed and keeps the source as the value', async () => {
+    render(<ControlledComposer markdown />, {wrapper: ComposerProviders});
+
+    await userEvent.type(getEditor(), 'Fix **this** now');
+
+    expect(getEditorValue()).toHaveTextContent('Fix **this** now|');
+    expect(
+      getEditor().querySelector('.composer-text-bold:not([data-composer-marker])')
+    ).toHaveTextContent('this');
+    expect(getEditor().querySelectorAll('[data-composer-marker]')).toHaveLength(2);
+  });
+
+  it('hides span markers once the caret leaves the span', async () => {
+    render(<ControlledComposer markdown />, {wrapper: ComposerProviders});
+
+    await userEvent.type(getEditor(), 'a `b`');
+    const markers = () =>
+      Array.from(getEditor().querySelectorAll('[data-composer-marker]'));
+    expect(markers().every(marker => !marker.hasAttribute('data-hidden'))).toBe(true);
+
+    await userEvent.type(getEditor(), ' c');
+    expect(markers()).toHaveLength(2);
+    expect(markers().every(marker => marker.hasAttribute('data-hidden'))).toBe(true);
+  });
+
+  it('continues and ends lists on a line break', async () => {
+    render(<ControlledComposer markdown />, {wrapper: ComposerProviders});
+
+    await userEvent.type(
+      getEditor(),
+      '1. one{Shift>}{Enter}{/Shift}two{Shift>}{Enter}{Enter}{/Shift}done'
+    );
+
+    expect(getEditorValue()).toHaveTextContent(/^1\. one\n2\. two\ndone\|$/, {
+      normalizeWhitespace: false,
+    });
+  });
+
+  it('keeps mentions intact inside formatted text', async () => {
+    render(<ControlledComposer markdown />, {wrapper: ComposerProviders});
+
+    await userEvent.type(getEditor(), '**ask @Ali');
+    await userEvent.keyboard('{Enter}');
+    await userEvent.type(getEditor(), 'now**');
+
+    expect(getEditorValue()).toHaveTextContent('**ask @Alice Example now**|user:1');
+    expect(getEditor().querySelector('[data-mention]')).toHaveTextContent(
+      '@Alice Example'
+    );
+  });
+
+  it('leaves markdown as plain text when the prop is off', async () => {
+    render(<ControlledComposer />, {wrapper: ComposerProviders});
+
+    await userEvent.type(getEditor(), 'Fix **this**');
+
+    expect(getEditor().querySelector('[data-composer-marker]')).not.toBeInTheDocument();
   });
 });

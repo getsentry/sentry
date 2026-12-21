@@ -32,6 +32,88 @@ export const ComposerEditor = styled(InputDiv)`
     margin: 0;
   }
 
+  .composer-text-bold {
+    font-weight: ${p => p.theme.font.weight.sans.medium};
+  }
+
+  .composer-text-italic {
+    font-style: italic;
+  }
+
+  .composer-text-strikethrough {
+    text-decoration: line-through;
+  }
+
+  .composer-text-underline {
+    color: ${p => p.theme.tokens.content.accent};
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .composer-text-code {
+    border-radius: ${p => p.theme.radius.xs};
+    padding: 0 ${p => p.theme.space['2xs']};
+    background: ${p => p.theme.tokens.background.secondary};
+    font-family: ${p => p.theme.font.family.mono};
+    font-size: 0.9em;
+  }
+
+  /* Markdown syntax stays in the text; hidden markers take no space. */
+  [data-composer-marker] {
+    color: ${p => p.theme.tokens.content.secondary};
+  }
+
+  [data-composer-marker][data-hidden] {
+    font-size: 0;
+  }
+
+  /* Hidden line markers keep their width, drawn as the rendered bullet,
+     number, quote bar, or rule. */
+  [data-composer-marker='line'][data-hidden] {
+    position: relative;
+    font-size: inherit;
+    color: transparent;
+
+    &::before {
+      position: absolute;
+      left: 0;
+      color: ${p => p.theme.tokens.content.secondary};
+      white-space: nowrap;
+    }
+
+    &[data-markdown-line='bullet']::before {
+      content: '•';
+    }
+
+    &[data-markdown-line='ordered']::before {
+      left: auto;
+      right: 0.25em;
+      content: attr(data-number);
+    }
+
+    &[data-markdown-line='quote']::before {
+      content: '│';
+    }
+
+    &[data-markdown-line='rule'] {
+      display: inline-block;
+      width: 100%;
+      height: 0;
+      border-top: 1px solid ${p => p.theme.tokens.border.primary};
+      vertical-align: middle;
+      font-size: 0;
+
+      &::before {
+        content: none;
+      }
+    }
+
+    &[data-markdown-line='code']::before,
+    &[data-markdown-line='text']::before {
+      content: none;
+    }
+  }
+
   /* Lexical always renders a paragraph, so the placeholder keys off the
      controlled value instead of :empty. */
   &[data-empty]::before {
@@ -72,6 +154,16 @@ export const SuggestionListBox = styled(ListBox)`
   max-width: 360px;
   max-height: 200px;
 `;
+
+export function SuggestionHint({children}: {children: React.ReactNode}) {
+  return (
+    <Flex aria-hidden padding="xs md" borderTopColor="primary">
+      <Text size="xs" variant="muted">
+        {children}
+      </Text>
+    </Flex>
+  );
+}
 
 export function SuggestionStatus({children}: {children: React.ReactNode}) {
   return (

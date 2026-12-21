@@ -280,6 +280,7 @@ export function InputSection({
             isWarningPlaceholder={interruptState === 'completed'}
             ref={composerRef}
             aria-label={t('Ask Seer a question')}
+            markdown
             plugins={[]}
             value={inputValue}
             onChange={onInputChange}

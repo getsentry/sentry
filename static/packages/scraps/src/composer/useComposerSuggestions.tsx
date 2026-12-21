@@ -1,7 +1,7 @@
 import type * as React from 'react';
 import {useId, useMemo, useRef} from 'react';
 import {ListKeyboardDelegate, useSelectableCollection} from '@react-aria/selection';
-import {Item} from '@react-stately/collections';
+import {Item, Section} from '@react-stately/collections';
 import {useListState} from '@react-stately/list';
 import {skipToken, useQueries} from '@tanstack/react-query';
 
@@ -15,6 +15,12 @@ interface SuggestionListItem {
   source: ComposerSource<unknown>;
   suggestion: unknown;
   textValue: string;
+}
+
+interface SuggestionListSection {
+  key: string;
+  label: string;
+  options: SuggestionListItem[];
 }
 
 interface UseComposerSuggestionsOptions {
@@ -103,14 +109,35 @@ export function useComposerSuggestions({
     );
   }, [suggestionsBySource]);
 
-  const listState = useListState<SuggestionListItem>({
-    items,
+  // Suggestions from more than one source are grouped under each source's label.
+  const collectionItems = useMemo(() => {
+    const sections = suggestionsBySource
+      .map(({source}): SuggestionListSection => ({
+        key: source.id,
+        label: source.label,
+        options: items.filter(item => item.source === source),
+      }))
+      .filter(section => section.options.length > 0);
+    return sections.length > 1 ? sections : items;
+  }, [items, suggestionsBySource]);
+
+  const listState = useListState<SuggestionListItem | SuggestionListSection>({
+    items: collectionItems,
     selectionMode: 'none',
-    children: item => (
-      <Item<SuggestionListItem> {...item} key={item.key}>
-        {item.label}
-      </Item>
-    ),
+    children: item =>
+      'options' in item ? (
+        <Section key={item.key} title={item.label}>
+          {item.options.map(option => (
+            <Item<SuggestionListItem> {...option} key={option.key}>
+              {option.label}
+            </Item>
+          ))}
+        </Section>
+      ) : (
+        <Item<SuggestionListItem> {...item} key={item.key}>
+          {item.label}
+        </Item>
+      ),
   });
 
   const listBoxId = useId();
