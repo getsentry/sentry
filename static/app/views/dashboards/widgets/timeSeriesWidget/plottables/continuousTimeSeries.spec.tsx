@@ -254,6 +254,12 @@ describe('ContinuousTimeSeries', () => {
       expect(plottable.lowConfidenceTimeRanges).toEqual([{start: 500, end: 3_500}]);
     });
 
+    it('keeps the full width of a lone bucket', () => {
+      expect(timeSeriesWith([{confidence: 'low'}]).lowConfidenceTimeRanges).toEqual([
+        {start: -500, end: 500},
+      ]);
+    });
+
     it('ignores high, null, empty, and incomplete buckets', () => {
       const plottable = timeSeriesWith([
         {confidence: 'high'},

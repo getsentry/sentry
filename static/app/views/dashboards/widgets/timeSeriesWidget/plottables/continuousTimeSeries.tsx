@@ -241,11 +241,11 @@ export abstract class ContinuousTimeSeries<
       coordSys: CartesianCoordSys
     ) => CustomSeriesRenderItemReturn
   ): CustomSeriesOption {
-    const marks = splitTimeSeriesAtGaps(
-      scaleTimeSeriesData(this.timeSeries, unit)
-    ).flatMap(line =>
-      lowConfidenceTimeRangesOf(line).map(timeRange => ({line, timeRange}))
-    );
+    const marks = splitTimeSeriesAtGaps(scaleTimeSeriesData(this.timeSeries, unit))
+      .filter(line => line.values.length > 1)
+      .flatMap(line =>
+        lowConfidenceTimeRangesOf(line).map(timeRange => ({line, timeRange}))
+      );
 
     return {
       // The series' own name, so hiding the series from the legend hides its marks
@@ -324,7 +324,8 @@ function lowConfidenceTimeRangesOf(timeSeries: TimeSeries): TimeRange[] {
 /**
  * Time covered by some of a time series' buckets. A bucket spans half an
  * interval either side of its timestamp, the slot a bar fills, and stops at the
- * time series' first and last buckets, so it doesn't grow the X axis
+ * time series' first and last buckets, so it doesn't grow the X axis. A time
+ * series with one bucket has no span to stop at, so its bucket keeps its width
  */
 function timeRangesOf(
   timeSeries: TimeSeries,
@@ -339,7 +340,7 @@ function timeRangesOf(
     {
       alignment: 'center',
       interval: timeSeries.meta.interval,
-      bounds: defined(start) && defined(end) ? {start, end} : undefined,
+      bounds: defined(start) && defined(end) && start < end ? {start, end} : undefined,
     }
   );
 }

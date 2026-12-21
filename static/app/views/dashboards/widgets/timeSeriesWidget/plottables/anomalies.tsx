@@ -163,12 +163,13 @@ export class Anomalies implements Plottable {
 
     // Each value is drawn at its bucket's start, so an area runs from half a
     // bucket before its first point to half a bucket after its last, and stops
-    // at the first and last buckets
+    // at the first and last buckets. A lone bucket has nothing to stop at, so
+    // it keeps its width
     const {start, end} = this;
     const anomalyAreaTimeRanges = bucketTimeRanges(this.#anomalousTimestamps, {
       alignment: 'center',
       interval: this.config.interval,
-      bounds: defined(start) && defined(end) ? {start, end} : undefined,
+      bounds: defined(start) && defined(end) && start < end ? {start, end} : undefined,
     });
 
     const renderAnomalyArea: CustomSeriesRenderItem = (params, api) => {

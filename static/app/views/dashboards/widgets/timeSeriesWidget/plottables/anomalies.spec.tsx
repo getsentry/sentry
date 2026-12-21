@@ -73,6 +73,12 @@ describe('Anomalies', () => {
     ]);
   });
 
+  it('draws an area for a lone anomalous bucket', () => {
+    const [, , areas] = new Anomalies([bucket(1, true)], config).toSeries({theme});
+
+    expect(areas?.data).toEqual([[HOUR_MS / 2, 1.5 * HOUR_MS]]);
+  });
+
   it('draws each anomaly area over the full plot height, darker when hovered', () => {
     const [, , areas] = new Anomalies([bucket(1, true)], config).toSeries({theme});
     const values = [HOUR_MS, 2 * HOUR_MS];
