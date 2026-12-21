@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import meteorjson as orjson
 import pytest
@@ -15,13 +15,22 @@ from sentry.integrations.atlassian_forge.installation import (
     FORGE_SYSTEM_TOKEN_MIN_TTL,
     uninstalled_cache_key,
 )
-from sentry.integrations.bitbucket.tasks import store_forge_push_commits, sync_forge_installation
+from sentry.integrations.bitbucket.forge.migration import (
+    CONNECT_MOVES_QUEUED_KEY,
+    MOVED_FROM_INTEGRATION_KEY,
+)
+from sentry.integrations.bitbucket.tasks import (
+    move_connect_link_to_forge,
+    store_forge_push_commits,
+    sync_forge_installation,
+)
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.models.commit import Commit
 from sentry.models.commitauthor import CommitAuthor
 from sentry.shared_integrations.exceptions import ApiError, ApiTimeoutError, ApiUnauthorized
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import (
     assume_test_silo_mode_of,
     cell_silo_test,
@@ -29,11 +38,16 @@ from sentry.testutils.silo import (
 )
 
 WORKSPACE_UUID = "{b7ea02c9-0871-4858-a2a6-a190d7de977c}"
+MIGRATION_ENABLED = {
+    "bitbucket.forge.connect-migration.enabled": True,
+    "repository.repoint-integration-data.enabled-ops": ["bitbucket_connect_to_forge"],
+}
 INSTALLATION_ID = "ari:cloud:ecosystem::installation/test"
 API_BASE_URL = "https://api.bitbucket.org"
 SYSTEM_TOKEN = "opaque-system-token"
 SYSTEM_TOKEN_EXPIRES_AT = 1900000000
 WORKSPACE_URL = f"{API_BASE_URL}/2.0/workspaces/{WORKSPACE_UUID}"
+CONNECT_HOOKS_URL = f"https://api.bitbucket.org/2.0/workspaces/{WORKSPACE_UUID}/hooks"
 
 
 @control_silo_test
@@ -129,6 +143,154 @@ class SyncForgeInstallationTest(TestCase):
         integration.refresh_from_db()
         assert integration.status == ObjectStatus.DISABLED
         assert "forge" not in integration.metadata
+
+    @override_options(MIGRATION_ENABLED)
+    @responses.activate
+    @patch("sentry.integrations.bitbucket.tasks.finish_move_to_forge_task.delay")
+    def test_first_install_moves_orgs_linked_through_connect(self, mock_finish: MagicMock) -> None:
+        responses.get(WORKSPACE_URL, json={"uuid": WORKSPACE_UUID, "slug": "acme"})
+        responses.get(CONNECT_HOOKS_URL, json={"values": []})
+        connect = self.create_provider_integration(
+            provider="bitbucket",
+            external_id="connect:acme",
+            name="acme",
+            metadata={"uuid": WORKSPACE_UUID, "shared_secret": "secret"},
+        )
+        org_integration = connect.add_organization(self.organization, self.user)
+        assert org_integration is not None
+
+        with self.tasks():
+            self.sync()
+
+        forge = Integration.objects.get(provider="bitbucket", external_id=WORKSPACE_UUID)
+        org_integration.refresh_from_db()
+        assert org_integration.integration_id == forge.id
+        mock_finish.assert_called_with(org_integration_id=org_integration.id)
+
+    @responses.activate
+    @patch("sentry.integrations.bitbucket.tasks.move_connect_link_to_forge.delay")
+    def test_queues_no_moves_while_paused(self, mock_move: MagicMock) -> None:
+        responses.get(WORKSPACE_URL, json={"uuid": WORKSPACE_UUID, "slug": "acme"})
+        connect = self.create_provider_integration(
+            provider="bitbucket",
+            external_id="connect:acme",
+            name="acme",
+            metadata={"uuid": WORKSPACE_UUID, "shared_secret": "secret"},
+        )
+        connect.add_organization(self.organization, self.user)
+
+        self.sync()
+
+        mock_move.assert_not_called()
+        forge = Integration.objects.get(provider="bitbucket", external_id=WORKSPACE_UUID)
+        assert CONNECT_MOVES_QUEUED_KEY not in (forge.debug_data or {})
+
+    @override_options(MIGRATION_ENABLED)
+    @responses.activate
+    @patch("sentry.integrations.bitbucket.tasks.move_connect_link_to_forge.delay")
+    def test_queues_the_moves_on_a_retry_after_the_integration_was_created(
+        self, mock_move: MagicMock
+    ) -> None:
+        responses.get(WORKSPACE_URL, json={"uuid": WORKSPACE_UUID, "slug": "acme"})
+        connect = self.create_provider_integration(
+            provider="bitbucket",
+            external_id="connect:acme",
+            name="acme",
+            metadata={"uuid": WORKSPACE_UUID, "shared_secret": "secret"},
+        )
+        org_integration = connect.add_organization(self.organization, self.user)
+        assert org_integration is not None
+        with (
+            patch(
+                "sentry.integrations.bitbucket.tasks.store_forge_installation",
+                side_effect=ApiError("boom"),
+            ),
+            pytest.raises(ApiError),
+        ):
+            self.sync()
+
+        self.sync()
+        self.sync()
+
+        forge = Integration.objects.get(provider="bitbucket", external_id=WORKSPACE_UUID)
+        mock_move.assert_called_once_with(
+            org_integration_id=org_integration.id, forge_integration_id=forge.id
+        )
+
+    def test_a_paused_move_looks_for_the_organizations_again(self) -> None:
+        forge = self.create_provider_integration(
+            provider="bitbucket",
+            external_id=WORKSPACE_UUID,
+            name="acme",
+            metadata={"forge": self.forge_metadata()},
+        )
+        forge.update(debug_data={CONNECT_MOVES_QUEUED_KEY: True, "other": 1})
+        connect = self.create_provider_integration(
+            provider="bitbucket",
+            external_id="connect:acme",
+            name="acme",
+            metadata={"uuid": WORKSPACE_UUID, "shared_secret": "secret"},
+        )
+        org_integration = connect.add_organization(self.organization, self.user)
+        assert org_integration is not None
+
+        move_connect_link_to_forge(
+            org_integration_id=org_integration.id, forge_integration_id=forge.id
+        )
+
+        forge.refresh_from_db()
+        assert forge.debug_data == {"other": 1}
+
+    @patch("sentry.integrations.bitbucket.tasks.current_task")
+    @patch(
+        "sentry.integrations.bitbucket.tasks.move_org_integration_to_forge",
+        side_effect=ApiError("unavailable", code=503),
+    )
+    def test_a_move_out_of_retries_looks_for_the_organizations_again(
+        self, mock_move: MagicMock, mock_current_task: MagicMock
+    ) -> None:
+        forge = self.create_provider_integration(
+            provider="bitbucket",
+            external_id=WORKSPACE_UUID,
+            name="acme",
+            metadata={"forge": self.forge_metadata()},
+        )
+        forge.update(debug_data={CONNECT_MOVES_QUEUED_KEY: True})
+
+        mock_current_task.return_value = MagicMock(retries_remaining=True)
+        with pytest.raises(ApiError):
+            move_connect_link_to_forge(org_integration_id=1, forge_integration_id=forge.id)
+        forge.refresh_from_db()
+        assert forge.debug_data == {CONNECT_MOVES_QUEUED_KEY: True}
+
+        mock_current_task.return_value = MagicMock(retries_remaining=False)
+        with pytest.raises(ApiError):
+            move_connect_link_to_forge(org_integration_id=1, forge_integration_id=forge.id)
+        forge.refresh_from_db()
+        assert forge.debug_data == {}
+
+    @override_options(MIGRATION_ENABLED)
+    @patch("sentry.integrations.bitbucket.tasks.move_connect_link_to_forge.delay")
+    @patch("sentry.integrations.bitbucket.tasks.finish_move_to_forge_task.delay")
+    def test_later_runs_only_retry_unfinished_moves(
+        self, mock_finish: MagicMock, mock_move: MagicMock
+    ) -> None:
+        forge = self.create_provider_integration(
+            provider="bitbucket",
+            external_id=WORKSPACE_UUID,
+            name="acme",
+            metadata={"domain_name": "bitbucket.org/acme", "forge": self.forge_metadata()},
+        )
+        forge.update(debug_data={CONNECT_MOVES_QUEUED_KEY: True})
+        unfinished = forge.add_organization(self.organization, self.user)
+        assert unfinished is not None
+        unfinished.update(config={MOVED_FROM_INTEGRATION_KEY: 1})
+        forge.add_organization(self.create_organization(), self.user)
+
+        self.sync(system_token_expires_at=SYSTEM_TOKEN_EXPIRES_AT + 3600)
+
+        mock_move.assert_not_called()
+        mock_finish.assert_called_once_with(org_integration_id=unfinished.id)
 
 
 FORGE_API_BASE_URL = "https://api.atlassian.com/ex/bitbucket/cloud-id"
