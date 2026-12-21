@@ -86,7 +86,7 @@ function ConnectCodeAction({isPrimary}: ConnectCodeTaskProps) {
     return (
       <SetupTaskConnected
         manageLabel={t('Manage integrations')}
-        manageUrl={`/settings/${organization.slug}/integrations/${activeIntegrationExisting.provider.key}/`}
+        manageUrl={`/settings/${organization.slug}/integrations/`}
       />
     );
   }

@@ -197,7 +197,7 @@ describe('PostPaymentSetup', () => {
 
     expect(
       await screen.findByRole('button', {name: 'Manage integrations'})
-    ).toHaveAttribute('href', `/settings/${organization.slug}/integrations/github/`);
+    ).toHaveAttribute('href', `/settings/${organization.slug}/integrations/`);
     expect(screen.getByText('Connected')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Add GitHub'})).not.toBeInTheDocument();
   });
@@ -213,7 +213,7 @@ describe('PostPaymentSetup', () => {
     );
     expect(
       await screen.findByRole('button', {name: 'Manage integrations'})
-    ).toHaveAttribute('href', `/settings/${organization.slug}/integrations/github/`);
+    ).toHaveAttribute('href', `/settings/${organization.slug}/integrations/`);
   });
 
   it('does not let a user without integration access connect anything', async () => {
