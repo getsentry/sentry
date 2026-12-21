@@ -1,15 +1,20 @@
-import {Flex, Grid} from '@sentry/scraps/layout';
+import {Flex, Grid, type GridProps} from '@sentry/scraps/layout';
 
 import {LogoSentry} from 'sentry/components/logoSentry';
 
 interface CheckoutSuccessLayoutProps {
   children: React.ReactNode;
   header: React.ReactNode;
+  background?: GridProps['background'];
 }
 
-export function CheckoutSuccessLayout({children, header}: CheckoutSuccessLayoutProps) {
+export function CheckoutSuccessLayout({
+  background = 'secondary',
+  children,
+  header,
+}: CheckoutSuccessLayoutProps) {
   return (
-    <Grid columns="1fr" rows="max-content 1fr" minHeight="100vh" background="secondary">
+    <Grid columns="1fr" rows="max-content 1fr" minHeight="100vh" background={background}>
       {header}
       <Flex height="100%" align="center" justify="center">
         {children}
