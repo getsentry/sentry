@@ -1312,7 +1312,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
                 status_code=400,
             )
 
-        assert response.data == {"detail": "Couldn't update the automation."}
+        assert response.data == {"detail": "The automation doesn't have a service account"}
         with assume_test_silo_mode(SiloMode.CONTROL):
             assert not ServiceAccount.objects.filter(organization_id=self.organization.id).exists()
 
@@ -1559,7 +1559,9 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
                 monitorIds=[monitor.id],
                 status_code=400,
             )
-            assert response.data == {"detail": "Couldn't update the automation."}
+            assert response.data == {
+                "detail": "Selected monitors must be active metric monitors in this organization."
+            }
 
         assert self.connected_monitor_ids(workflow) == {connected.id}
 
@@ -1609,7 +1611,9 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             status_code=400,
         )
 
-        assert response.data == {"detail": "Couldn't update the automation."}
+        assert response.data == {
+            "detail": "Breached metric projects are selected by connecting monitors"
+        }
         assert self.selected_project_ids(workflow.get_config()) == []
 
     def test_agent_projects_remain_independent_when_monitors_change(self) -> None:
@@ -2475,7 +2479,10 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             status_code=400,
         )
 
-        assert response.data["detail"] == "Couldn't create the automation."
+        assert (
+            response.data["detail"]
+            == f"Organizations can have at most {MAX_WORKFLOW_CONFIGS_PER_ORG} automations"
+        )
         assert (
             SeerWorkflowConfig.objects.filter(
                 organization=self.organization,
@@ -2593,7 +2600,9 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
                 monitorIds=[monitor.id],
                 status_code=400,
             )
-            assert response.data == {"detail": "Couldn't create the automation."}
+            assert response.data == {
+                "detail": "Selected monitors must be active metric monitors in this organization."
+            }
 
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 

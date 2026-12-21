@@ -123,11 +123,13 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         validate_project_ids(organization_id, set(project_ids))
         monitors = list(
             Detector.objects.filter(
-                project_id__in=project_ids, type=IssueStreamGroupType.slug
+                project_id__in=project_ids,
+                type=IssueStreamGroupType.slug,
+                status=ObjectStatus.ACTIVE,
             ).values_list("project_id", "id")
         )
         if {project_id for project_id, _ in monitors} != set(project_ids):
-            raise WorkflowUpdateError("Selected projects must have an issue stream monitor.")
+            raise WorkflowUpdateError("Selected projects must have an active all-issues monitor.")
         return [monitor_id for _, monitor_id in monitors]
 
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:

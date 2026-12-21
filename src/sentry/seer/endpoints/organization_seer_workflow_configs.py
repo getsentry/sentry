@@ -333,11 +333,10 @@ class CronScheduleSerializer(serializers.Serializer):
         return value
 
 
-def _rejection_detail(error: WorkflowUpdateError | PydanticValidationError, generic: str) -> str:
-    """Say what is wrong with a rejected cron schedule. Other rejections stay generic."""
+def _rejection_detail(error: WorkflowUpdateError | PydanticValidationError) -> str:
     if isinstance(error, PydanticValidationError):
         return error.errors()[0]["msg"]
-    return generic
+    return str(error)
 
 
 class WorkflowConfigCreateSerializer(serializers.Serializer):
@@ -835,9 +834,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     "reason": str(e),
                 },
             )
-            return Response(
-                {"detail": _rejection_detail(e, "Couldn't create the automation.")}, status=400
-            )
+            return Response({"detail": _rejection_detail(e)}, status=400)
 
         account = workflow.get_service_account()
         if account is not None:
@@ -1216,9 +1213,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                     "reason": str(e),
                 },
             )
-            return Response(
-                {"detail": _rejection_detail(e, "Couldn't update the automation.")}, status=400
-            )
+            return Response({"detail": _rejection_detail(e)}, status=400)
 
         account: RpcServiceAccount | None = None
         if grant is not None:
