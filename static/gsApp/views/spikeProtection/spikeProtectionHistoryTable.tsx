@@ -290,6 +290,7 @@ export function SpikeProtectionHistoryTable(props: Props) {
             {t('Spike Protection')}
           </Text>
           <InfoTip
+            aria-label={t('Spike protection')}
             title={
               <DocumentationHint docsUrl={SPIKE_PROTECTION_DOCS_LINK}>
                 {t(

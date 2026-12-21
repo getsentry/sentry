@@ -277,7 +277,6 @@ class OrganizationEventsEndpointTest(APITestCase):
             query,
             features={
                 "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": True,
             },
         )
 
@@ -286,7 +285,6 @@ class OrganizationEventsEndpointTest(APITestCase):
         assert kwargs["attributes"] == {
             "org_id": self.organization.id,
             "org_slug": self.organization.slug,
-            "is_blocked": True,
             # no dataset param was passed, so the requested value is empty
             "requested_dataset": "",
             # but the default dataset is used
@@ -306,7 +304,6 @@ class OrganizationEventsEndpointTest(APITestCase):
             query,
             features={
                 "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": True,
             },
         )
 
@@ -314,26 +311,6 @@ class OrganizationEventsEndpointTest(APITestCase):
         _, kwargs = mock_sdk_logger.warning.call_args
         assert kwargs["attributes"]["effective_dataset"] == "transactions"
         assert kwargs["attributes"]["requested_dataset"] == "transactions"
-
-    @mock.patch("sentry.api.endpoints.organization_events.sdk_logger")
-    @mock.patch("sentry.snuba.discover.query")
-    def test_legacy_dataset_log_fires_for_allowlisted_org(
-        self, mock_query: mock.MagicMock, mock_sdk_logger: mock.MagicMock
-    ) -> None:
-        mock_query.return_value = {}
-
-        query = {"field": ["user"], "project": [self.project.id]}
-        self._api_token_request(
-            query,
-            features={
-                "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": False,
-            },
-        )
-
-        mock_sdk_logger.warning.assert_called_once()
-        _, kwargs = mock_sdk_logger.warning.call_args
-        assert kwargs["attributes"]["is_blocked"] is False
 
     @mock.patch("sentry.api.endpoints.organization_events.sdk_logger")
     @mock.patch("sentry.snuba.discover.query")
@@ -348,7 +325,6 @@ class OrganizationEventsEndpointTest(APITestCase):
             query,
             features={
                 "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": True,
             },
         )
 
@@ -366,7 +342,6 @@ class OrganizationEventsEndpointTest(APITestCase):
             query,
             features={
                 "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": True,
             },
         )
 
