@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   select:
+    permissions:
+      contents: read
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 2
     outputs:
@@ -22,14 +24,15 @@ jobs:
         run: python3 .github/workflows/scripts/cow_trial.py select >> "$GITHUB_OUTPUT"
 
   trial:
+    permissions:
+      contents: read
     needs: select
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 14
     strategy:
       fail-fast: false
       max-parallel: 2
-      matrix:
-        include: ${{ fromJSON(needs.select.outputs.trials) }}
+      matrix: ${{ fromJSON(needs.select.outputs.trials) }}
     env:
       SNUBA_NO_WORKERS: 1
       SENTRY_SKIP_SELENIUM_PLUGIN: '1'

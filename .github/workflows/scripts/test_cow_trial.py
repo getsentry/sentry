@@ -4,8 +4,22 @@ import hashlib
 import json
 from pathlib import Path
 
+import cow_metrics
 import pytest
 from cow_trial import trials, verify
+
+
+def test_worker_metrics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cow_metrics, "OUTPUT", tmp_path)
+    for worker in ["gw0", "gw1"]:
+        monkeypatch.setattr(cow_metrics, "WORKER", worker)
+        cow_metrics.record("configure")
+        cow_metrics.record("finish", exitstatus=0)
+        (file,) = tmp_path.glob(f"{worker}-*.jsonl")
+        first, last = map(json.loads, file.read_text().splitlines())
+        assert first["phase"] == "configure" and last["exitstatus"] == 0
+        assert first["monotonic_ns"] <= last["monotonic_ns"]
+        assert first["cpu_s"] <= last["cpu_s"]
 
 
 def test_matched_arms() -> None:

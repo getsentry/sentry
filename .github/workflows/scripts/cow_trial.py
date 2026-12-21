@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Expand explicit trial requests and reject incomplete backend observations."""
 
 from __future__ import annotations
@@ -48,14 +49,16 @@ def verify(directory: Path, workers: int, expected: str) -> None:
     digest = hashlib.sha256("".join(f"{node}\n" for node, _ in outcomes).encode()).hexdigest()
     if report["exitcode"] or digest != expected:
         raise ValueError("execution differs from the pinned collection")
-    (directory / "outcomes.json").write_text(json.dumps(outcomes))
+    temporary = directory / "outcomes.tmp"
+    temporary.write_text(json.dumps(outcomes))
+    temporary.replace(directory / "outcomes.json")
 
 
 if __name__ == "__main__":
     match sys.argv[1:]:
         case ["select"]:
             request = json.loads(Path(__file__).with_name("cow-trial.json").read_text())
-            print("trials=" + json.dumps(trials(request)))
+            print("trials=" + json.dumps({"include": trials(request)}))
         case ["verify"]:
             verify(Path(".artifacts/cow"), int(os.environ["XDIST_WORKERS"]), EXPECTED)
         case _:
