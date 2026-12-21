@@ -43,7 +43,6 @@ from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import start_prompt_workflow
 from sentry.services.eventstore.models import GroupEvent
 from sentry.types.activity import ActivityType
-from sentry.workflow_engine.defaults.detectors import ensure_default_all_projects_detector
 from sentry.workflow_engine.models import (
     Action,
     Detector,
@@ -144,7 +143,14 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         if covers_all_projects:
             if not in_rollout_group(ALL_PROJECTS_DETECTOR_ROLLOUT, organization_id):
                 raise WorkflowUpdateError("Triggered automations must select their projects.")
-            all_projects_monitor = ensure_default_all_projects_detector(organization_id)
+            all_projects_monitor = Detector.objects.filter(
+                type=IssueStreamGroupType.slug,
+                project=None,
+                config__organization_id=organization_id,
+                status=ObjectStatus.ACTIVE,
+            ).first()
+            if all_projects_monitor is None:
+                raise WorkflowUpdateError("This organization has no all-projects monitor.")
             return SelectedMonitors((*(monitor_ids or ()), all_projects_monitor.id))
 
         connected = get_config_monitors_bulk([current]).get(current.id, []) if current else []

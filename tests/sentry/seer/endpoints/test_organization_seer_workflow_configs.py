@@ -1007,6 +1007,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
 
     def test_triggered_all_projects_is_the_all_projects_monitor(self) -> None:
         member, accessible = self.create_member_with_project(open_membership=False)
+        monitor = self.create_all_projects_detector(organization=self.organization)
         with override_options({"workflow_engine.all_projects_detectors.rollout-rate": 1.0}):
             config = SeerWorkflow.create(
                 organization_id=self.organization.id,
@@ -1019,7 +1020,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
                 service_account_grant=GRANT,
             ).get_config()
         connection = DetectorWorkflow.objects.get(workflow_id=config.backing_workflow_id)
-        assert connection.detector.project_id is None
+        assert connection.detector_id == monitor.id
         assert config.filters["all_projects"] is True
         self.login_as(member)
 
