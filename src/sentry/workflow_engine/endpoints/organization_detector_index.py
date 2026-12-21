@@ -553,10 +553,12 @@ class OrganizationDetectorIndexEndpoint(OrganizationEndpoint):
                 enable_disable_subscriptions(
                     get_metric_detector_subscriptions(metric_detectors_to_change), enabled
                 )
-                if not enabled:
-                    # Disabled detectors are never evaluated, so they can't resolve their own issues.
-                    for detector in metric_detectors_to_change:
-                        resolve_open_detector_issues(detector)
+
+        if not enabled:
+            # Disabled detectors are never evaluated, so they can't resolve their own issues.
+            # Done after the commit, so a rollback can't leave an enabled detector's issue resolved.
+            for detector in metric_detectors_to_change:
+                resolve_open_detector_issues(detector)
 
         # Seat detectors commit one at a time, so keep going past failures
         failed_detectors = []
