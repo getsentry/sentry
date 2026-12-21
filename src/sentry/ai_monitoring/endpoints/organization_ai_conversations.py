@@ -22,7 +22,11 @@ from sentry.ai_monitoring.conversation_query import (
     is_conversation_id_lookup,
     split_classifier_filters,
 )
-from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
+from sentry.ai_monitoring.conversation_titles import (
+    CUSTOM_TITLE_COLUMN,
+    fetch_conversation_titles,
+    normalize_custom_title,
+)
 from sentry.ai_monitoring.serializers import OrganizationAIConversationsSerializer
 from sentry.ai_monitoring.utils import (
     MAX_RETENTION_DAYS,
@@ -419,6 +423,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
             selected_columns=[
                 "gen_ai.conversation.id",
                 *CONVERSATION_AGGREGATE_COLUMNS,
+                CUSTOM_TITLE_COLUMN,
                 f"{time_span_expression} as time_span",
                 f"collect_unique_if(`{operation_filter}`, trace) as trace_ids",
                 f"collect_unique_if(`{operation_filter}`, project.id) as project_ids",
@@ -471,7 +476,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                 "conversationId": conversation_id,
                 # elapsed_if returns seconds; API timespans use milliseconds.
                 "timeSpan": float(row.get("time_span") or 0) * 1000,
-                "title": None,
+                "title": normalize_custom_title(row.get("custom_title")),
                 "projectId": min(project_ids, default=None),
                 "flow": row.get("flow") or [],
                 "traceCount": len(trace_ids),
@@ -486,7 +491,8 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
                 ),
                 **parse_conversation_aggregates(row),
             }
-            title_pairs.extend((conversation_id, project_id) for project_id in project_ids)
+            if conversations_map[conversation_id]["title"] is None:
+                title_pairs.extend((conversation_id, project_id) for project_id in project_ids)
 
         for conversation_id, title in fetch_conversation_titles(title_pairs).items():
             conversations_map[conversation_id]["title"] = title

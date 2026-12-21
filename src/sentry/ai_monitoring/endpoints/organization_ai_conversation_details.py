@@ -17,7 +17,11 @@ from sentry.ai_monitoring.conversation_aggregates import (
     AIConversationAggregates,
     parse_conversation_aggregates,
 )
-from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
+from sentry.ai_monitoring.conversation_titles import (
+    CUSTOM_TITLE_COLUMN,
+    fetch_conversation_titles,
+    normalize_custom_title,
+)
 from sentry.ai_monitoring.utils import (
     MAX_RETENTION_DAYS,
     ConversationClassifier,
@@ -259,6 +263,7 @@ class AIConversationQueryResult(TypedDict):
     # GenericOffsetPaginator requires the paginated list under this key.
     data: list[SpanRow]
     stats: AIConversationStats | None
+    custom_title: str | None
 
 
 @sentry_schema_serializer(
@@ -454,9 +459,11 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 project_ids = [
                     value for span in spans if isinstance(value := span.get("project.id"), int)
                 ]
-                titles = fetch_conversation_titles(
-                    [(conversation_id, value) for value in project_ids]
-                )
+                title = query_result["custom_title"]
+                if title is None:
+                    title = fetch_conversation_titles(
+                        [(conversation_id, value) for value in project_ids]
+                    ).get(conversation_id)
                 # Treat conversations as single-project for now. Multi-project conversations are
                 # an edge case, so this response exposes only one of their projects.
                 project_id = next(iter(project_ids), None)
@@ -464,7 +471,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 project = projects_by_id.get(project_id) if project_id is not None else None
                 response: AIConversationDetailsResponse = {
                     "conversationId": conversation_id,
-                    "title": titles.get(conversation_id),
+                    "title": title,
                     "projects": [serialize_conversation_project(project)] if project else [],
                     "webUrl": absolute_url(
                         get_conversation_url(organization, conversation_id, project_id)
@@ -716,7 +723,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             SearchResolverConfig(
                 auto_fields=True,
                 disable_aggregate_extrapolation=True,
-                fields_acl=FieldsACL(functions={"collect_unique_if"}),
+                fields_acl=FieldsACL(functions={"collect_unique_if", "last_if"}),
             ),
         )
         queries = [
@@ -730,7 +737,19 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 referrer=Referrer.API_AI_CONVERSATION_DETAILS.value,
                 sampling_mode="HIGHEST_ACCURACY",
                 resolver=resolver,
-            )
+            ),
+            # Separate from the aggregates, which are grouped by model and only on the first page.
+            TableQuery(
+                name="title",
+                query_string=query_string,
+                selected_columns=[CUSTOM_TITLE_COLUMN],
+                orderby=None,
+                offset=0,
+                limit=1,
+                referrer=Referrer.API_AI_CONVERSATION_DETAILS.value,
+                sampling_mode="HIGHEST_ACCURACY",
+                resolver=resolver,
+            ),
         ]
         if offset == 0:
             queries.append(
@@ -760,7 +779,9 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             stats = _parse_grouped_stats(aggregate_result.get("data", []))
         spans = results["spans"].get("data", [])
         _move_meta_columns(spans)
-        return {"data": spans, "stats": stats}
+        title_rows = results["title"].get("data", [])
+        custom_title = normalize_custom_title(title_rows[0]["custom_title"] if title_rows else None)
+        return {"data": spans, "stats": stats, "custom_title": custom_title}
 
     @traces.trace
     def _conversation_exists(self, snuba_params: SnubaParams, conversation_id: str) -> bool:

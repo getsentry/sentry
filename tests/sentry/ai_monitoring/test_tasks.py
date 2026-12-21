@@ -11,9 +11,11 @@ from sentry_protos.taskbroker.v1.taskbroker_pb2 import TaskActivation
 from urllib3.response import HTTPResponse
 
 from sentry.ai_monitoring.conversation_titles import (
+    CONVERSATION_TITLE_ATTRIBUTE,
     MAX_USER_MESSAGE_CHARS,
     conversation_id_from_span,
     conversation_id_hash,
+    custom_title_from_span,
     fallback_title_from_message,
     first_user_message_from_span,
     generate_conversation_title,
@@ -52,6 +54,7 @@ def make_gen_ai_span(
     messages: Any | None = None,
     omit_conversation_id: bool = False,
     omit_messages: bool = False,
+    title: Any | None = None,
 ) -> dict[str, Any]:
     if messages is None:
         messages = json.dumps([{"role": "user", "content": "How do I reset my password?"}])
@@ -61,6 +64,8 @@ def make_gen_ai_span(
         attributes[ATTRIBUTE.GEN_AI_CONVERSATION_ID] = _attr(conversation_id)
     if not omit_messages:
         attributes[ATTRIBUTE.GEN_AI_INPUT_MESSAGES] = _attr(messages)
+    if title is not None:
+        attributes[CONVERSATION_TITLE_ATTRIBUTE] = _attr(title)
 
     return {
         "project_id": project_id,
@@ -77,6 +82,19 @@ def _ts(offset_seconds: float = 0.0) -> datetime:
 
 
 class TitleHelpersTest(TestCase):
+    def test_custom_title_from_span(self) -> None:
+        for raw, expected in [
+            ("  Support\n ticket ", "Support ticket"),
+            ("a" * 300, "a" * 253 + "..."),
+            (None, None),
+            ("  ", None),
+            ("[Filtered]", None),
+            (42, None),
+        ]:
+            with self.subTest(raw=raw):
+                span = make_gen_ai_span(project_id=1, title=raw)
+                assert custom_title_from_span(span) == expected
+
     def test_conversation_id_from_span(self) -> None:
         assert (
             conversation_id_from_span(make_gen_ai_span(project_id=1, conversation_id="  abc  "))
@@ -434,6 +452,24 @@ class SpawnConversationTitleGenerationTest(TestCase):
             self.project,
         )
         mock_delay.assert_not_called()
+
+    @patch(DELAY)
+    def test_skips_conversations_with_custom_title(self, mock_delay: MagicMock) -> None:
+        # One titled span is enough, wherever it is among the conversation's spans.
+        spawn_conversation_title_generation(
+            [
+                make_gen_ai_span(project_id=self.project.id, start_timestamp=TS + 30),
+                make_gen_ai_span(
+                    project_id=self.project.id, start_timestamp=TS + 60, title="Custom"
+                ),
+                make_gen_ai_span(project_id=self.project.id, start_timestamp=TS),
+                make_gen_ai_span(project_id=self.project.id, conversation_id="untitled"),
+            ],
+            self.project,
+        )
+
+        mock_delay.assert_called_once()
+        assert mock_delay.call_args.kwargs["conversation_id"] == "untitled"
 
     @patch(DELAY)
     def test_clamps_user_message_before_enqueue(self, mock_delay: MagicMock) -> None:

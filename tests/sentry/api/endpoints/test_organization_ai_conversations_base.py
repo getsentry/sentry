@@ -25,6 +25,7 @@ class BaseAIConversationsTestCase(BaseSpansTestCase, SpanTestCase, APITestCase):
         self,
         conversation_id: str,
         timestamp: datetime,
+        conversation_title: str | None = None,
         op: str = "gen_ai.chat",
         description: str | None = None,
         status: str = "ok",
@@ -75,6 +76,7 @@ class BaseAIConversationsTestCase(BaseSpansTestCase, SpanTestCase, APITestCase):
         Args:
             conversation_id: The gen_ai.conversation.id(old), and ai_conversation_id(new), attribute
             timestamp: The span start timestamp
+            conversation_title: The gen_ai.conversation.title attribute
             op: The span operation (default: "gen_ai.chat")
             description: Span description
             status: Span status (default: "ok")
@@ -120,6 +122,8 @@ class BaseAIConversationsTestCase(BaseSpansTestCase, SpanTestCase, APITestCase):
             # deprecated in favour of `ai_conversation_id` down below.
             "gen_ai.conversation.id": conversation_id,
         }
+        if conversation_title is not None:
+            span_data["gen_ai.conversation.title"] = conversation_title
         if operation_name is not None:
             span_data["gen_ai.operation.name"] = operation_name
         if operation_type:
