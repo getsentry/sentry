@@ -18,6 +18,7 @@ from sentry.testutils.pytest.openapi_responses import (
     bundle_deprecated_docs,
     read_baseline,
 )
+from tools.api_guidelines import openapi_response
 from tools.api_guidelines.rules import ApiRule
 
 ISSUE = "/organizations/{organization_id_or_slug}/issues/{issue_id}/"
@@ -234,3 +235,8 @@ def test_rule_codes_match_the_api_guidelines_registry() -> None:
     # src can't import tools/, so this keeps the codes in sync with tools/api_guidelines/rules.py
     assert UNDOCUMENTED_STATUS == ApiRule.S036
     assert BODY_MISMATCH == ApiRule.S037
+
+
+def test_reports_carry_the_version_the_tools_read() -> None:
+    # src can't import tools/, so this keeps the two in sync
+    assert Checker(SPEC, set()).report()["version"] == openapi_response.REPORT_VERSION

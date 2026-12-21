@@ -11,7 +11,7 @@ from unittest import mock
 
 import pytest
 
-from tools.api_guidelines import check_new, generate_baseline
+from tools.api_guidelines import check_new, generate_baseline, openapi_response
 from tools.api_guidelines.baseline import ApiEnforcementBaselineFinding, build_baseline_entries
 from tools.api_guidelines.check_new import baseline_finding
 from tools.api_guidelines.generate_baseline import main, write_exceptions
@@ -820,3 +820,123 @@ def test_rescan_keeps_other_sources_entries(
     entry = _find(_entries(fake_repo / "out.json"), "ExampleEndpoint.get", "status:404")
     assert entry == RESPONSE_CHECK_ENTRY
     assert "0 new, 0 fixed, 0 with a changed count" in capsys.readouterr().out
+
+
+def _write_report(repo: Path, exercised: list[str], findings: list[dict[str, object]]) -> None:
+    """Writes a response check report to `repo`, as if a test run had"""
+    report_dir = repo / openapi_response.REPORT_DIR
+    report_dir.mkdir(parents=True, exist_ok=True)
+    methods: list[list[str]] = []
+    for scope in exercised:
+        methods.append([PATH, scope])
+    report = {
+        "version": openapi_response.REPORT_VERSION,
+        "exercised": methods,
+        "findings": findings,
+    }
+    (report_dir / "report-gw0.json").write_text(json.dumps(report))
+
+
+def _response_keys(output: Path) -> list[object]:
+    """The keys of a generated file's S036 entries, in the file's order"""
+    keys: list[object] = []
+    for entry in _entries(output):
+        if entry["rule"] == "S036":
+            keys.append(entry["key"])
+    return keys
+
+
+def _response_finding(scope: str, key: str) -> dict[str, object]:
+    return {
+        "rule": "S036",
+        "path": PATH,
+        "scope": scope,
+        "key": key,
+        "owner": "issues-feed",
+        "publish_status": "public",
+    }
+
+
+def test_update_records_the_response_check_reports(
+    fake_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run_main(fake_repo) == 0
+    _write_report(
+        fake_repo, ["ExampleEndpoint.get"], [_response_finding("ExampleEndpoint.get", "status:402")]
+    )
+
+    assert _run_main(fake_repo, "--update") == 0
+
+    entry = _find(_entries(fake_repo / "out.json"), "ExampleEndpoint.get", "status:402")
+    assert entry is not None
+    assert (entry["publish_status"], entry["reason"]) == ("public", "new since the baseline")
+    # a report left from an earlier run would be recorded too, so the output names each one
+    assert "report-gw0.json" in capsys.readouterr().out
+
+
+def test_update_only_replaces_the_response_entries_of_exercised_endpoint_methods(
+    fake_repo: Path,
+) -> None:
+    assert _run_main(fake_repo) == 0
+    output = fake_repo / "out.json"
+    reviewed = RESPONSE_CHECK_ENTRY | {"key": "status:402", "status": "accepted"}
+    fixed = RESPONSE_CHECK_ENTRY | {"key": "status:409"}
+    untouched = RESPONSE_CHECK_ENTRY | {"scope": "ExampleEndpoint.put", "key": "status:400"}
+    entries = _entries(output)
+    entries += [reviewed, fixed, untouched]
+    write_exceptions(entries, output, generated=TODAY)
+    _write_report(
+        fake_repo, ["ExampleEndpoint.get"], [_response_finding("ExampleEndpoint.get", "status:402")]
+    )
+
+    assert _run_main(fake_repo, "--update") == 0
+
+    # the 409 is fixed, since the run called ExampleEndpoint.get and didn't get it
+    assert _response_keys(output) == ["status:402", "status:400"]
+    assert _find(_entries(output), "ExampleEndpoint.get", "status:402") == reviewed
+
+
+def test_update_records_every_shards_reports(
+    fake_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run_main(fake_repo) == 0
+    # CI downloads each shard's reports into its own folder, and every shard names them the same
+    for shard, key in (("0", "status:402"), ("1", "status:409")):
+        shard_dir = fake_repo / openapi_response.REPORT_DIR / f"openapi-response-check-v2-1-{shard}"
+        shard_dir.mkdir(parents=True)
+        report = {
+            "version": openapi_response.REPORT_VERSION,
+            "exercised": [[PATH, "ExampleEndpoint.get"]],
+            "findings": [_response_finding("ExampleEndpoint.get", key)],
+        }
+        (shard_dir / "report-gw0.json").write_text(json.dumps(report))
+
+    assert _run_main(fake_repo, "--update") == 0
+
+    assert _response_keys(fake_repo / "out.json") == ["status:402", "status:409"]
+    assert "openapi-response-check-v2-1-1/report-gw0.json" in capsys.readouterr().out
+
+
+def test_files_leaves_the_response_check_reports_alone(fake_repo: Path) -> None:
+    assert _run_main(fake_repo) == 0
+    _write_report(
+        fake_repo, ["ExampleEndpoint.get"], [_response_finding("ExampleEndpoint.get", "status:402")]
+    )
+
+    assert _run_main(fake_repo, "--files", PATH) == 0
+
+    assert _response_keys(fake_repo / "out.json") == []
+
+
+def test_update_stops_on_a_report_from_an_older_check(
+    fake_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run_main(fake_repo) == 0
+    report_dir = fake_repo / openapi_response.REPORT_DIR
+    report_dir.mkdir(parents=True)
+    (report_dir / "report-gw0.json").write_text(json.dumps({"exercised": [], "findings": []}))
+
+    assert _run_main(fake_repo, "--update") == 1
+    assert (
+        "Run the tests with SENTRY_OPENAPI_RESPONSE_CHECK=report again" in capsys.readouterr().err
+    )

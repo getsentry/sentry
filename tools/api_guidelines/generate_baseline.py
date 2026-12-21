@@ -9,7 +9,9 @@ from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
+from tools.api_guidelines import openapi_response
 from tools.api_guidelines.baseline import (
+    ApiEnforcementBaselineCoverage,
     ApiEnforcementFileCoverage,
     build_baseline_entries,
     merge_covered_entries,
@@ -123,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--update",
         action="store_true",
-        help="rescan every file and merge into the existing file, keeping each entry's status, reason and first_seen",
+        help="rescan every file and record the response check reports, if any, merging into the existing file and keeping each entry's status, reason and first_seen",
     )
     parser.add_argument(
         "--commit",
@@ -255,8 +257,28 @@ def main(argv: list[str] | None = None) -> int:
         # entries
         if isinstance(coverage, ApiEnforcementFileCoverage) and coverage.paths is not None:
             coverage = replace(coverage, paths=coverage.paths | frozenset(unlisted_gone))
+        coverages: list[ApiEnforcementBaselineCoverage] = [coverage]
+
+        # the response check covers the endpoint methods its test run called rather than files,
+        # so only a full update records its reports
+        if args.update:
+            report_dir = _REPO_ROOT / openapi_response.REPORT_DIR
+            try:
+                reports = openapi_response.read_reports(report_dir)
+            except ValueError as error:
+                print(error, file=sys.stderr)
+                return 1
+            if reports:
+                # a report left from an earlier test run would be recorded too, so say which ones
+                print(f"Recording {len(reports)} response check reports from {report_dir}:")
+                for report_path in reports:
+                    print(f"    {report_path.relative_to(report_dir)}")
+                responses = openapi_response.repo_findings(tuple(reports.values()))
+                entries += build_baseline_entries(responses.findings, today=args.date)
+                coverages.append(responses.coverage)
+
         entries = merge_covered_entries(
-            new_entries=entries, old_entries=old_entries, coverages=[coverage]
+            new_entries=entries, old_entries=old_entries, coverages=coverages
         )
 
     if args.commit:
