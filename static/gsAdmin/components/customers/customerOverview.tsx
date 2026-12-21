@@ -51,6 +51,7 @@ import {
   formatReservedWithUnits,
   getActiveProductTrial,
   getProductTrial,
+  isTokenBilledSeer,
   isTrial,
   normalizeMetricHistory,
   RETENTION_SETTINGS_CATEGORIES,
@@ -63,6 +64,7 @@ import {
 import {formatCurrency} from 'getsentry/utils/formatCurrency';
 import {getCountryByCode} from 'getsentry/utils/ISO3166codes';
 import {titleCase} from 'getsentry/utils/titleCase';
+import {seerWalletBalanceOptions} from 'getsentry/views/subscriptionPage/seerWallet/seerWalletOptions';
 
 type UpdateMutation = Pick<
   UseMutationResult<unknown, RequestError, Record<string, unknown>>,
@@ -158,7 +160,34 @@ function SubscriptionSummary({customer, updateMutation}: SubscriptionSummaryProp
 
 type ReservedDataProps = {customer: Subscription};
 
-function ReservedData({customer}: ReservedDataProps) {
+function SeerCreditBalance({organization}: {organization: Organization}) {
+  const {
+    data: wallet,
+    isError,
+    isPending,
+  } = useQuery(seerWalletBalanceOptions(organization));
+
+  if (isPending) {
+    return null;
+  }
+
+  if (isError) {
+    return <DetailLabel title="Current Credit Balance">Unavailable</DetailLabel>;
+  }
+
+  return (
+    <DetailLabel title="Current Credit Balance">
+      {wallet.balance.toLocaleString()}
+      {defined(wallet.creditPriceCents) &&
+        ` (${displayPriceWithCents({cents: wallet.balance * wallet.creditPriceCents})})`}
+    </DetailLabel>
+  );
+}
+
+function ReservedData({
+  customer,
+  organization,
+}: Pick<Props, 'customer' | 'organization'>) {
   const reservedBudgetMetricHistories: Record<string, ReservedBudgetMetricHistory> = {};
   customer.reservedBudgets?.forEach(budget => {
     Object.entries(budget.categories).forEach(([category, history]) => {
@@ -184,12 +213,11 @@ function ReservedData({customer}: ReservedDataProps) {
               <DetailLabel title={`Reserved ${categoryName}`}>
                 {formatReservedWithUnits(categoryHistory.reserved, category)}
               </DetailLabel>
-              {categoryHistory.creditBalance && (
-                <DetailLabel title="Current Credit Balance">
-                  {categoryHistory.creditBalance.credits.toLocaleString()} (
-                  {displayPriceWithCents({cents: categoryHistory.creditBalance.cents})})
-                </DetailLabel>
-              )}
+              {isTokenBilledSeer(categoryHistory) &&
+                !categoryHistory.isDisabled &&
+                organization.features.includes('token-billed-seer-enabled') && (
+                  <SeerCreditBalance organization={organization} />
+                )}
               {reservedBudgetMetricHistories[category] && (
                 <Fragment>
                   <DetailLabel title={`Reserved Cost-Per-Event ${categoryName}`}>
@@ -792,7 +820,7 @@ export function CustomerOverview({customer, updateMutation, organization}: Props
 
         <DetailsHeading>Subscription</DetailsHeading>
         <SubscriptionSummary customer={customer} updateMutation={updateMutation} />
-        <ReservedData customer={customer} />
+        <ReservedData customer={customer} organization={organization} />
         <ReservedBudgetsData customer={customer} />
         <DetailsHeading>PCSS</DetailsHeading>
         <DescriptionList gap="md">
