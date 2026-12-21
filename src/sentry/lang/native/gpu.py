@@ -205,7 +205,10 @@ def _apply_cuda_symbolication(
     category = response.get("fault_category") or "unknown"
     fault_type = fault.get("type")
     fault_code = fault.get("code")
-    faulted = _faulted_frame(response)
+    # Only a frame teapot marked: CUDA frames run from the kernel inwards, so the
+    # first frame is the kernel, and a warp that stopped with no exception has
+    # no faulted frame at all.
+    faulted = _faulted_frame(response, marked_only=True)
 
     kernel = to_single_line_str(fault.get("kernel") or "") or None
     # teapot names the function whenever it can blame one. A frame is no substitute:
@@ -333,18 +336,18 @@ def _apply_cuda_symbolication(
     return data
 
 
-def _faulted_frame(response: Mapping[str, Any]) -> dict[str, Any]:
+def _faulted_frame(response: Mapping[str, Any], marked_only: bool = False) -> dict[str, Any]:
     """The frame of the shader that faulted, which teapot marks with `data.faulted`.
 
     The frames follow the order of the active shaders. Without a mark, the first
     frame is the faulted one on a hang, but on a page fault it can be any shader
-    that was running, so there is none.
+    that was running, so there is none. `marked_only` leaves that guess out.
     """
     frames = [frame for frame in response.get("frames") or [] if isinstance(frame, dict)]
     for frame in frames:
         if (frame.get("data") or {}).get("faulted") is True:
             return frame
-    if not frames or response.get("fault_category") == "page_fault":
+    if marked_only or not frames or response.get("fault_category") == "page_fault":
         return {}
     return frames[0]
 

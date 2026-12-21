@@ -986,6 +986,33 @@ def test_apply_cuda_keeps_the_frames_teapot_marks() -> None:
     ]
 
 
+def test_apply_cuda_takes_no_source_from_a_frame_teapot_did_not_mark() -> None:
+    # A warp that stopped with no exception: teapot marks no frame as faulted.
+    # CUDA frames run from the kernel inwards, so the first frame is the kernel,
+    # not the place the function in the title is at.
+    data = _relay_gpu_event()
+    base = _cuda_response()
+    frames = [{k: v for k, v in frame.items() if k != "data"} for frame in base["frames"]]
+    fault = {k: v for k, v in base["fault"].items() if k != "code"}
+    response = _cuda_response(
+        status="partial",
+        fault_category="unknown",
+        title="CUDA Warp Stopped in sample_field",
+        fingerprint=["cuda", "unknown", "stopped_warp", "integrate", "sample_field"],
+        fault={**fault, "type": "Warp Stopped"},
+        frames=frames,
+    )
+
+    apply_gpu_crash_symbolication(data, response)
+
+    assert data["culprit"] == "sample_field"
+    assert "source" not in data["contexts"]["gpu_crash"]
+    assert [f["function"] for f in data["exception"]["values"][0]["stacktrace"]["frames"]] == [
+        "integrate",
+        "sample_field",
+    ]
+
+
 def test_apply_cuda_does_not_take_a_symbol_teapot_left_out() -> None:
     # A device assert stops in the runtime and teapot blames the kernel. It gives the
     # fault no symbol then, and the runtime frame's symbol is not the kernel's.
