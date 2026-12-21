@@ -221,7 +221,7 @@ class RejectUnknownFieldsSerializer(serializers.Serializer):
         unknown = set(data) - set(self.fields)
         if unknown:
             raise serializers.ValidationError(
-                {name: ["This automation type does not take this field."] for name in unknown}
+                {"detail": f"This automation type does not take {', '.join(sorted(unknown))}."}
             )
         return validated
 
@@ -353,6 +353,15 @@ class CronScheduleSerializer(serializers.Serializer):
         return value
 
 
+class LimitsCronSchedules:
+    def validate_cronSchedules(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
+        if len(value) > MAX_CRON_SCHEDULES:
+            raise serializers.ValidationError(
+                f"Configs do not support more than {MAX_CRON_SCHEDULES} crontabs"
+            )
+        return value
+
+
 def _rejection_detail(error: WorkflowUpdateError | PydanticValidationError) -> str:
     if isinstance(error, PydanticValidationError):
         return error.errors()[0]["msg"]
@@ -388,11 +397,9 @@ class WorkflowConfigCreateSerializer(RejectUnknownFieldsSerializer):
     serviceAccount = ServiceAccountGrantSerializer()
 
 
-class ScheduledCreateSerializer(WorkflowConfigCreateSerializer):
+class ScheduledCreateSerializer(LimitsCronSchedules, WorkflowConfigCreateSerializer):
     strategy = serializers.ChoiceField(choices=[SeerWorkflowStrategy.SCHEDULED_INVESTIGATION.value])
-    cronSchedules = CronScheduleSerializer(
-        many=True, allow_empty=False, max_length=MAX_CRON_SCHEDULES
-    )
+    cronSchedules = CronScheduleSerializer(many=True, allow_empty=False)
     actionSettings = ActionSettingsSerializer(required=False)
     environments = serializers.ListField(
         child=serializers.CharField(max_length=64), default=list, allow_empty=True
@@ -446,10 +453,8 @@ class WorkflowConfigUpdateSerializer(RejectUnknownFieldsSerializer):
         return data
 
 
-class ScheduledUpdateSerializer(WorkflowConfigUpdateSerializer):
-    cronSchedules = CronScheduleSerializer(
-        many=True, required=False, allow_empty=False, max_length=MAX_CRON_SCHEDULES
-    )
+class ScheduledUpdateSerializer(LimitsCronSchedules, WorkflowConfigUpdateSerializer):
+    cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
     actionSettings = ActionSettingsSerializer(required=False)
     # [] selects all environments.
     environments = serializers.ListField(
