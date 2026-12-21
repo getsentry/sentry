@@ -4,7 +4,7 @@ import type {Theme} from '@sentry/scraps/theme';
 
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
-import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import type {TimeRanges} from 'sentry/utils/timeSeries/timeRanges';
 import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/hatchLinesDecal';
 
 import type {
@@ -37,14 +37,6 @@ type HatchAreasConfig = {
   name: string;
 };
 
-type HatchAreasPlottingOptions = {
-  /**
-   * Areas are clipped to these bounds. The X axis grows to fit any series that
-   * runs past the plotted data, so pass the data's first and last timestamps
-   */
-  bounds?: TimeRange;
-};
-
 /**
  * Colors of the columns that mark low confidence data. Muted graphics stand
  * out over the dark theme's column, so the column there sits a step lighter
@@ -65,8 +57,8 @@ export function lowConfidenceAreaColors(
 }
 
 /**
- * Hatched columns that span the full height of the plot over stretches of
- * time, drawn under the data and the grid lines. They mark the stretches even
+ * Hatched columns that span the full height of the plot over time ranges,
+ * drawn under the data and the grid lines. They mark the time ranges even
  * where the data draws nothing, such as zero-value buckets, hairline bars, or
  * the space around a line, with thin diagonal lines over a light fill.
  *
@@ -74,7 +66,7 @@ export function lowConfidenceAreaColors(
  * up a Y axis, a legend item, or a tooltip row.
  */
 export class HatchAreas implements Plottable {
-  ranges: readonly TimeRange[];
+  timeRanges: TimeRanges;
   config: Readonly<HatchAreasConfig>;
 
   // Required by `Plottable`. The areas have no data, so none of it is extrapolated
@@ -82,11 +74,8 @@ export class HatchAreas implements Plottable {
   dataUnit = null;
   needsColor = false;
 
-  /**
-   * @param ranges Sorted ranges that don't overlap, such as the output of `mergeTimeRanges`
-   */
-  constructor(ranges: readonly TimeRange[], config: HatchAreasConfig) {
-    this.ranges = ranges;
+  constructor(timeRanges: TimeRanges, config: HatchAreasConfig) {
+    this.timeRanges = timeRanges;
     this.config = config;
   }
 
@@ -103,33 +92,24 @@ export class HatchAreas implements Plottable {
   }
 
   get isEmpty(): boolean {
-    return this.ranges.length === 0;
+    return this.timeRanges.isEmpty;
   }
 
   get start(): number | null {
-    return this.ranges.at(0)?.start ?? null;
+    return this.timeRanges.ranges.at(0)?.start ?? null;
   }
 
   get end(): number | null {
-    return this.ranges.at(-1)?.end ?? null;
+    return this.timeRanges.ranges.at(-1)?.end ?? null;
   }
 
-  toSeries({bounds}: HatchAreasPlottingOptions = {}): CustomSeriesOption[] {
-    const ranges = bounds
-      ? this.ranges
-          .map(({start, end}) => ({
-            start: Math.max(start, bounds.start),
-            end: Math.min(end, bounds.end),
-          }))
-          .filter(({start, end}) => start < end)
-      : this.ranges;
-
+  toSeries(): CustomSeriesOption[] {
     return [
       {
         id: this.name,
         name: this.name,
         type: 'custom',
-        data: ranges.map(({start, end}) => [start, end]),
+        data: this.timeRanges.ranges.map(({start, end}) => [start, end]),
         // Mapping only `x` keeps the timestamps out of the Y axis extent
         encode: {x: [0, 1]},
         renderItem: this.renderItem,

@@ -326,7 +326,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
   const heatMapPlottable = plottables[0];
 
   const lowConfidenceColumns = showConfidence
-    ? new HatchAreas(heatMapPlottable.lowConfidenceRanges, {
+    ? new HatchAreas(heatMapPlottable.lowConfidenceTimeRanges, {
         name: LOW_CONFIDENCE_COLUMNS_NAME,
         ...lowConfidenceAreaColors(theme),
         dataType: heatMapPlottable.yAxisValueType,

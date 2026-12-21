@@ -2,8 +2,10 @@ import type {CustomSeriesOption, CustomSeriesRenderItem, LineSeriesOption} from 
 
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
+import {defined} from 'sentry/utils/defined';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import {segmentTimeSeriesByDisplayStyle} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
+import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
 import {
   LINE_SERIES_Z,
   LOW_CONFIDENCE_OPACITY,
@@ -16,9 +18,8 @@ import {
   DEFAULT_SEGMENT_BY,
   type ContinuousTimeSeriesPlottingOptions,
 } from './continuousTimeSeries';
-import {findLowConfidenceStretches} from './findLowConfidenceStretches';
+import {linePoints} from './linePoints';
 import type {Plottable} from './plottable';
-import {stretchVertices} from './stretchVertices';
 import {YAxisOffsets} from './yAxisOffsets';
 
 type AreaPlottingOptions = ContinuousTimeSeriesPlottingOptions & {
@@ -119,35 +120,42 @@ export class Area extends ContinuousTimeSeries implements Plottable {
   }
 
   /**
-   * A custom series that draws a striped polygon over each low confidence
-   * stretch of the area. Drawing the stripes separately keeps the area itself
-   * a single line series, instead of splitting it into segments.
+   * A custom series that draws a striped polygon over each low confidence time
+   * range of the area. Drawing the stripes separately keeps the area itself a
+   * single line series, instead of splitting it into segments.
    *
    * The polygons have to match the area ECharts draws, so they follow its
    * edges: the top of the areas stacked under it, and that plus its values
-   * (see `YAxisOffsets`). A stretch spans half a bucket either side of its low
-   * confidence data points, so its ends usually fall between two data points
+   * (see `YAxisOffsets`)
    */
   private lowConfidenceStripesSeries(
     {unit, yAxisPosition, yAxisOffsets = new YAxisOffsets()}: AreaPlottingOptions,
     stripeColor: string
   ): CustomSeriesOption {
-    const stretches = findLowConfidenceStretches(
-      scaleTimeSeriesData(this.timeSeries, unit).values,
-      this.lowConfidenceRanges,
-      yAxisOffsets
-    );
+    const lines = this.lowConfidenceLines(scaleTimeSeriesData(this.timeSeries, unit));
+    const place = ({timestamp, value}: TimeSeriesItem) =>
+      defined(value) ? yAxisOffsets.place(timestamp, value) : undefined;
 
     const renderItem: CustomSeriesRenderItem = (params, api) => {
-      const stretch = stretches[params.dataIndex];
-      if (!stretch) {
+      const line = lines[params.dataIndex];
+      if (!line) {
         return null;
       }
 
-      const vertices = stretchVertices(
-        stretch,
+      const coordSys = params.coordSys as CartesianCoordSys;
+      const top = linePoints(
+        line.timeSeries,
+        line.timeRange,
+        item => place(item)?.top,
         api,
-        params.coordSys as CartesianCoordSys
+        coordSys
+      );
+      const bottom = linePoints(
+        line.timeSeries,
+        line.timeRange,
+        item => place(item)?.bottom,
+        api,
+        coordSys
       );
 
       return {
@@ -158,12 +166,9 @@ export class Area extends ContinuousTimeSeries implements Plottable {
         // drawn after it
         z2: AREA_FILL_Z2,
         shape: {
-          // Along the area's top edge from the stretch's start to its end, then
-          // back along its bottom edge
-          points: [
-            ...vertices.map(({x, top}) => [x, top]),
-            ...vertices.map(({x, bottom}) => [x, bottom]).reverse(),
-          ],
+          // Along the area's top edge from the time range's start to its end,
+          // then back along its bottom edge
+          points: [...top, ...bottom.reverse()],
         },
         style: {
           // A decal only draws over a fill
@@ -178,7 +183,7 @@ export class Area extends ContinuousTimeSeries implements Plottable {
       name: this.name,
       type: 'custom',
       yAxisIndex: yAxisPosition === 'left' ? 0 : 1,
-      data: stretches.map(({start, end}) => [start, end]),
+      data: lines.map(({timeRange}) => [timeRange.start, timeRange.end]),
       // Mapping only `x` keeps the timestamps out of the Y axis extent
       encode: {x: [0, 1]},
       renderItem,

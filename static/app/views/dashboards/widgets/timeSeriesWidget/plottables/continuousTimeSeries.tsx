@@ -1,13 +1,16 @@
 import type {SeriesOption} from 'echarts';
+import max from 'lodash/max';
+import min from 'lodash/min';
 import uniq from 'lodash/uniq';
 
 import {isTokenFunction} from 'sentry/components/arithmeticBuilder/token';
 import {tokenizeExpression} from 'sentry/components/arithmeticBuilder/tokenizer';
 import {defined} from 'sentry/utils/defined';
 import {isEquation, stripEquationPrefix} from 'sentry/utils/discover/fields';
-import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import type {TimeSeriesSegmentField} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
+import {TimeRanges} from 'sentry/utils/timeSeries/timeRanges';
 import {
   isExtrapolatedTimeSeriesItem,
   isLowConfidenceTimeSeriesItem,
@@ -23,6 +26,7 @@ import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesW
 import {formatTimeSeriesName} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesName';
 import {formatTimeSeriesTransformations} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesTransformations';
 import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
+import {splitTimeSeriesAtGaps} from 'sentry/views/dashboards/widgets/timeSeriesWidget/splitTimeSeriesAtGaps';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
 import type {PlottableConfidence, PlottableTimeSeriesValueType} from './plottable';
@@ -150,50 +154,38 @@ export abstract class ContinuousTimeSeries<
   }
 
   /**
-   * Stretches of time covered by low confidence buckets. A bucket spans half an
-   * interval either side of its timestamp, the slot a bar fills, so consecutive
-   * buckets merge into one range. Incomplete buckets don't count, as in `confidence`
+   * Time covered by low confidence buckets. Incomplete buckets don't count, as
+   * in `confidence`
    */
-  get lowConfidenceRanges(): TimeRange[] {
-    return this.#toBucketRanges(
-      this.#completeValues.filter(isLowConfidenceTimeSeriesItem)
+  get lowConfidenceTimeRanges(): TimeRanges {
+    return lowConfidenceTimeRangesOf(this.timeSeries);
+  }
+
+  /**
+   * Time covered by complete buckets, including empty ones, so sparse data
+   * doesn't make a few low confidence buckets look like most of the chart.
+   * Incomplete buckets don't count, as in `confidence`
+   */
+  get completeTimeRanges(): TimeRanges {
+    return bucketTimeRanges(
+      this.timeSeries,
+      this.timeSeries.values.filter(datum => !datum.incomplete)
     );
   }
 
   /**
-   * Stretches of time covered by complete buckets, including empty ones, so
-   * sparse data doesn't make a few low confidence buckets look like most of the
-   * chart. Incomplete buckets don't count, as in `confidence`
+   * The low confidence time ranges of each line ECharts draws for the series,
+   * with the time series of that line. ECharts breaks the line at a missing
+   * value, so the time ranges stop at the line's first and last values. A lone
+   * value between two missing ones draws no line, so it gets no time ranges
    */
-  get completeRanges(): TimeRange[] {
-    return this.#toBucketRanges(this.#completeBuckets);
-  }
-
-  /**
-   * Values from complete buckets that have data
-   */
-  get #completeValues(): TimeSeriesItem[] {
-    return this.#completeBuckets.filter(datum => datum.value !== null);
-  }
-
-  /**
-   * Incomplete buckets are partial and drawn in their own style, so confidence
-   * calculations skip them
-   */
-  get #completeBuckets(): TimeSeriesItem[] {
-    return this.timeSeries.values.filter(datum => !datum.incomplete);
-  }
-
-  /**
-   * Converts bucket items into the merged time ranges they span
-   */
-  #toBucketRanges(items: readonly TimeSeriesItem[]): TimeRange[] {
-    const {interval} = this.timeSeries.meta;
-
-    return mergeTimeRanges(
-      items.map(({timestamp}) => ({
-        start: timestamp - interval / 2,
-        end: timestamp + interval / 2,
+  protected lowConfidenceLines(
+    timeSeries: TimeSeries
+  ): Array<{timeRange: TimeRange; timeSeries: TimeSeries}> {
+    return splitTimeSeriesAtGaps(timeSeries).flatMap(line =>
+      lowConfidenceTimeRangesOf(line).ranges.map(timeRange => ({
+        timeRange,
+        timeSeries: line,
       }))
     );
   }
@@ -272,6 +264,36 @@ export function isLowConfidenceDataPoint(data: unknown): boolean {
     'confidence' in data &&
     data.confidence === 'low' &&
     !('completeness' in data && data.completeness === 'incomplete')
+  );
+}
+
+/**
+ * Time covered by a time series' low confidence buckets
+ */
+function lowConfidenceTimeRangesOf(timeSeries: TimeSeries): TimeRanges {
+  return bucketTimeRanges(timeSeries, timeSeries.values.filter(isMarkedLowConfidence));
+}
+
+/**
+ * Time covered by some of a time series' buckets. A bucket spans half an
+ * interval either side of its timestamp, the slot a bar fills, and stops at the
+ * time series' first and last buckets, so it doesn't grow the X axis
+ */
+function bucketTimeRanges(
+  timeSeries: TimeSeries,
+  items: readonly TimeSeriesItem[]
+): TimeRanges {
+  const timestamps = timeSeries.values.map(({timestamp}) => timestamp);
+  const start = min(timestamps);
+  const end = max(timestamps);
+
+  return TimeRanges.fromBuckets(
+    items.map(({timestamp}) => timestamp),
+    {
+      alignment: 'center',
+      interval: timeSeries.meta.interval,
+      bounds: defined(start) && defined(end) ? {start, end} : undefined,
+    }
   );
 }
 

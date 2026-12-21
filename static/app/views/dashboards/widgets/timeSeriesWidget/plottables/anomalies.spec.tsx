@@ -23,7 +23,7 @@ describe('Anomalies', () => {
       config
     );
 
-    expect(anomalies.anomalyRanges).toEqual([
+    expect(anomalies.anomalyTimeRanges.ranges).toEqual([
       {start: HOUR_MS, end: 3 * HOUR_MS},
       {start: 4 * HOUR_MS, end: 5 * HOUR_MS},
     ]);
@@ -57,17 +57,20 @@ describe('Anomalies', () => {
     expect(series[0]).toEqual(
       expect.objectContaining({areaStyle: expect.objectContaining({origin: 'end'})})
     );
-    // Centered on the anomalous point, half a bucket either side
-    expect(series[2]?.data).toEqual([[HOUR_MS / 2, 1.5 * HOUR_MS]]);
+    // Centered on the anomalous point, stopping at the last bucket
+    expect(series[2]?.data).toEqual([[HOUR_MS / 2, HOUR_MS]]);
   });
 
-  it('clips anomaly areas to the bounds, dropping those outside', () => {
+  it('stops anomaly areas at the first and last buckets', () => {
     const [, , areas] = new Anomalies(
       [bucket(0, true), bucket(1), bucket(2, true)],
       config
-    ).toSeries({theme, bounds: {start: HOUR_MS, end: 2 * HOUR_MS}});
+    ).toSeries({theme});
 
-    expect(areas?.data).toEqual([[1.5 * HOUR_MS, 2 * HOUR_MS]]);
+    expect(areas?.data).toEqual([
+      [0, HOUR_MS / 2],
+      [1.5 * HOUR_MS, 2 * HOUR_MS],
+    ]);
   });
 
   it('draws each anomaly area over the full plot height, darker when hovered', () => {

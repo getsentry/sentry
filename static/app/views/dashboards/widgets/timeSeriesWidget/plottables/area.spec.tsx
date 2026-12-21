@@ -163,7 +163,7 @@ describe('Area', () => {
       );
     }
 
-    it("stripes low confidence stretches over the area's own band of the stack", () => {
+    it("stripes low confidence time ranges over the area's own band of the stack", () => {
       const stripes = stripesSeries(
         new Area(lowTimeSeries),
         new YAxisOffsets().stack([
@@ -307,7 +307,7 @@ describe('Area', () => {
       ]);
     });
 
-    it('stripes over an incomplete stretch of the area under', () => {
+    it('stripes over an incomplete part of the area under', () => {
       const under = new Area(
         TimeSeriesFixture({
           values: [
@@ -342,7 +342,7 @@ describe('Area', () => {
       ]);
     });
 
-    it('interpolates only at the ends of a long stretch', () => {
+    it('interpolates only at the ends of a long time range', () => {
       const values = Array.from({length: 5000}, (_, index) => ({
         timestamp: index * 100,
         value: 10,
@@ -355,9 +355,9 @@ describe('Area', () => {
       );
 
       expect(polygon).toHaveLength(10000);
-      // The zero line, then each data point's top. Nothing is under the area, so
-      // its bottom edge is the zero line
-      expect(coord).toHaveBeenCalledTimes(1 + 5000);
+      // For each edge, the zero line and then each data point. Nothing is under
+      // the area, so its bottom edge is the zero line
+      expect(coord).toHaveBeenCalledTimes(2 * (1 + 5000));
     });
 
     it('disables hover emphasis, which would lift the fill over the stripes', () => {

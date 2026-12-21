@@ -212,7 +212,7 @@ describe('ContinuousTimeSeries', () => {
     });
   });
 
-  describe('lowConfidenceRanges', () => {
+  describe('lowConfidenceTimeRanges', () => {
     const interval = 1_000;
 
     function timeSeriesWith(items: Array<Partial<TimeSeriesItem>>) {
@@ -228,7 +228,7 @@ describe('ContinuousTimeSeries', () => {
       );
     }
 
-    it('covers half an interval either side of each low confidence bucket', () => {
+    it('covers half an interval either side of each low confidence bucket, within the series', () => {
       const plottable = timeSeriesWith([
         {},
         {confidence: 'low'},
@@ -236,9 +236,9 @@ describe('ContinuousTimeSeries', () => {
         {confidence: 'low'},
       ]);
 
-      expect(plottable.lowConfidenceRanges).toEqual([
+      expect(plottable.lowConfidenceTimeRanges.ranges).toEqual([
         {start: 500, end: 1_500},
-        {start: 2_500, end: 3_500},
+        {start: 2_500, end: 3_000},
       ]);
     });
 
@@ -251,7 +251,9 @@ describe('ContinuousTimeSeries', () => {
         {},
       ]);
 
-      expect(plottable.lowConfidenceRanges).toEqual([{start: 500, end: 3_500}]);
+      expect(plottable.lowConfidenceTimeRanges.ranges).toEqual([
+        {start: 500, end: 3_500},
+      ]);
     });
 
     it('ignores high, null, empty, and incomplete buckets', () => {
@@ -262,10 +264,10 @@ describe('ContinuousTimeSeries', () => {
         {confidence: 'low', incomplete: true},
       ]);
 
-      expect(plottable.lowConfidenceRanges).toEqual([]);
+      expect(plottable.lowConfidenceTimeRanges.isEmpty).toBe(true);
     });
 
-    it('covers complete buckets, including empty ones, in completeRanges', () => {
+    it('covers complete buckets, including empty ones, in completeTimeRanges', () => {
       const plottable = timeSeriesWith([
         {confidence: 'high'},
         {confidence: 'low'},
@@ -274,7 +276,7 @@ describe('ContinuousTimeSeries', () => {
         {incomplete: true},
       ]);
 
-      expect(plottable.completeRanges).toEqual([{start: -500, end: 3_500}]);
+      expect(plottable.completeTimeRanges.ranges).toEqual([{start: 0, end: 3_500}]);
     });
   });
 

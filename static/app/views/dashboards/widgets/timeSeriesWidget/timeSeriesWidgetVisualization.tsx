@@ -55,7 +55,7 @@ import {getUserTimezone} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
 import {getTimestampOfEChartsData} from 'sentry/utils/timeSeries/getTimestampOfEChartsData';
-import {mergeTimeRanges} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {TimeRanges} from 'sentry/utils/timeSeries/timeRanges';
 import * as qs from 'sentry/utils/url/qs';
 import {useWidgetSyncContext} from 'sentry/views/dashboards/contexts/widgetSyncContext';
 import {getAxisRange, type AxisRange} from 'sentry/views/dashboards/utils/axisRange';
@@ -783,13 +783,13 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
 
   const lowConfidenceAreas = props.showConfidence
     ? new HatchAreas(
-        mergeTimeRanges(
+        TimeRanges.union(
           props.plottables
             // Series hidden from the legend don't mark their low confidence data
             .filter(isShownInLegend)
             .flatMap(plottable =>
               plottable instanceof ContinuousTimeSeries
-                ? plottable.lowConfidenceRanges
+                ? [plottable.lowConfidenceTimeRanges]
                 : []
             )
         ),
@@ -818,11 +818,6 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   // lookup
   let seriesIndex = 0;
   const seriesIndexToPlottableMapRanges: Array<Range<Plottable>> = [];
-
-  const dataBounds =
-    defined(earliestTimeStamp) && defined(latestTimeStamp)
-      ? {start: earliestTimeStamp, end: latestTimeStamp}
-      : undefined;
 
   // Keeping track of the area series stacking manually. We need this for painting
   // custom area series for hatching. Each custom series needs to be "offset" upward
@@ -858,7 +853,6 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       unit,
       theme,
       maxOffset: thresholdMaxOffset,
-      bounds: dataBounds,
       lowConfidenceStripes: props.showConfidence,
       yAxisOffsets: areaYAxisOffsets,
     });
