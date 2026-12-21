@@ -94,6 +94,15 @@ describe('AttributesContent', () => {
     expect(searchParams.getAll('environment')).toEqual(['prod', 'test']);
   });
 
+  it('links the conversation ID to the conversation, focused on the span', () => {
+    renderAttributes([{name: 'gen_ai.conversation.id', type: 'str', value: 'conv/1'}]);
+
+    expect(screen.getByRole('link', {name: 'conv/1'})).toHaveAttribute(
+      'href',
+      expect.stringContaining('/conversations/conv%2F1/?spanId=span-id')
+    );
+  });
+
   it.each(['precise.start_ts', 'precise.finish_ts'])(
     'keeps the raw %s value visible with a human-readable card on hover',
     name => {

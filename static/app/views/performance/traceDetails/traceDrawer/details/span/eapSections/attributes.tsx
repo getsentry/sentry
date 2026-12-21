@@ -26,6 +26,7 @@ import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {looksLikeAJSONArray} from 'sentry/utils/string/looksLikeAJSONArray';
 import {looksLikeAJSONObject} from 'sentry/utils/string/looksLikeAJSONObject';
+import {getConversationHref} from 'sentry/utils/url/conversationPathnames';
 import {AssertionFailureTree} from 'sentry/views/detectors/components/uptime/assertions/assertionFailure/assertionFailureTree';
 import type {AttributesFieldRendererProps} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
 import {AttributesTree} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
@@ -197,6 +198,14 @@ export function AttributesContent({
           referrer: 'performance.trace_view.details',
         },
       };
+      return <StyledLink to={target}>{props.item.value}</StyledLink>;
+    },
+    [SpanFields.GEN_AI_CONVERSATION_ID]: (props: CustomRenderersProps) => {
+      const target = getConversationHref(
+        {id: String(props.item.value), spanId: node.value.event_id},
+        organization.slug,
+        'trace-view'
+      );
       return <StyledLink to={target}>{props.item.value}</StyledLink>;
     },
     [SpanFields.GEN_AI_COST_INPUT_TOKENS]: (props: CustomRenderersProps) => {
