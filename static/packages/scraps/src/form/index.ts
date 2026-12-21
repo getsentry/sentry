@@ -2,7 +2,6 @@
 export {
   formOptions,
   useScrapsForm,
-  useScrapsFormContext,
   defaultFormOptions,
   setFieldErrors,
   type FieldErrors,

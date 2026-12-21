@@ -241,23 +241,6 @@ Group related fields into titled sections using `form.FieldGroup`. It renders a 
 </form.FieldGroup>
 ```
 
-## Splitting a Form Across Components
-
-When a large form is split into section components, read the form from context instead of passing it down as a prop. `form.AppForm` already provides it, and `useScrapsFormContext` returns it typed by the options you pass. Wrap it in a hook next to the form's default values:
-
-```tsx
-export function useProjectForm() {
-  return useScrapsFormContext({defaultValues: PROJECT_FORM_DEFAULT_VALUES});
-}
-
-function NotificationsSection() {
-  const form = useProjectForm();
-  return <form.AppField name="channel">{/* ... */}</form.AppField>;
-}
-```
-
-The types come from the options, not from the form in context, so only call the hook in components rendered inside that form's `form.AppForm`.
-
 ## Disabled State
 
 Fields accept `disabled` as a boolean or a string. When a string is provided, it displays as a tooltip explaining why the field is disabled.

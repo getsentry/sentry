@@ -1,7 +1,5 @@
 import {z} from 'zod';
 
-import {useScrapsFormContext} from '@sentry/scraps/form';
-
 import {t} from 'sentry/locale';
 import {
   buildIntegrationAction,
@@ -103,12 +101,4 @@ function isProjectNameManuallyModified(
   }
   // Sessions stored before this flag existed contain an explicit project name.
   return projectDetailsForm.projectName !== undefined;
-}
-
-/**
- * The SCM project-details form, read from the `form.AppForm` the page renders.
- * Only call it from a component rendered inside that form.
- */
-export function useScmProjectDetailsForm() {
-  return useScrapsFormContext({defaultValues: SCM_PROJECT_DETAILS_DEFAULT_VALUES});
 }

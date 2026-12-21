@@ -353,6 +353,7 @@ function ScmCreateProjectWizard({
 
                 <MotionContainer layout="position" paddingBottom="2xl">
                   <ScmProjectDetailsCore
+                    form={form}
                     defaultProjectName={details.defaultProjectName}
                     defaultTeamSlug={details.defaultTeamSlug}
                     isOrgMemberWithNoAccess={details.isOrgMemberWithNoAccess}
@@ -364,7 +365,10 @@ function ScmCreateProjectWizard({
                 </MotionContainer>
 
                 <MotionContainer layout="position">
-                  <ScmAlertFrequencySection notificationSeed={details.notificationSeed} />
+                  <ScmAlertFrequencySection
+                    form={form}
+                    notificationSeed={details.notificationSeed}
+                  />
                 </MotionContainer>
               </MotionStack>
               <MotionStack
