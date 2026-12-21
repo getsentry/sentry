@@ -2758,7 +2758,7 @@ class WithNoAccessIdsTest(TestCase):
             # Everything else is a monitor in a project the caller can't read.
             assert set(result) - set(requested) <= no_access_ids
             # No current monitor without access is dropped.
-            assert {monitor_id for monitor_id, _ in curr} & no_access_ids <= set(result)
+            assert {m.monitor_id for m in curr} & no_access_ids <= set(result)
 
 
 def get_service_account(config_id: int) -> ServiceAccount:

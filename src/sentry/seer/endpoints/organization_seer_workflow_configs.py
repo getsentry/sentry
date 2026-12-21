@@ -467,9 +467,12 @@ class TriggeredUpdateSerializer(WorkflowConfigUpdateSerializer):
         project_ids = self.validated_data.get("projectIds")
         if project_ids is None:
             return None
-        if project_ids == [ALL_ACCESS_PROJECT_ID]:
-            return AllProjects()
-        return SelectedProjects(tuple(project_ids))
+        return TriggeredDefinition().scope(
+            config.organization_id,
+            monitor_ids=None,
+            all_issues_monitor_project_ids=project_ids,
+            current=config,
+        )
 
 
 class MetricUpdateSerializer(WorkflowConfigUpdateSerializer):
@@ -792,10 +795,10 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     organization_id=organization.id,
                     strategy=strategy,
                     enabled=data["enabled"],
-                    scope=(
-                        AllProjects()
-                        if set(project_ids) == ALL_ACCESS_PROJECTS
-                        else SelectedProjects(tuple(project_ids))
+                    scope=TriggeredDefinition().scope(
+                        organization.id,
+                        monitor_ids=(),
+                        all_issues_monitor_project_ids=project_ids,
                     ),
                     name=data.get("name"),
                     created_by_id=acting_user_id(request.user),
@@ -1361,11 +1364,6 @@ def get_selected_project_ids(
     ).order_by("project_id")
     for config_id, project_id in links.values_list("config_id", "project_id"):
         selected_projects[config_id].append(project_id)
-    # Triggered automations keep their projects as monitor connections.
-    for config_id, project_id in TriggeredDefinition().connected_project_ids(
-        configs, accessible_project_ids
-    ):
-        selected_projects[config_id].append(project_id)
     return selected_projects
 
 
@@ -1436,12 +1434,11 @@ def serialize_workflow_config(
     )
     if not is_scheduled(config.strategy):
         trigger = None
-    monitor_ids = [m.monitor_id for m in connected_monitors]
-    if config.strategy == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION:
-        # Metric automation projects come from their connected monitors.
-        project_ids = sorted({m.project_id for m in connected_monitors})
-    elif filters.all_projects:
+    monitor_ids = [m.monitor_id for m in connected_monitors if not m.all_issues]
+    if filters.all_projects:
         project_ids = [ALL_ACCESS_PROJECT_ID]
+    elif get_definition(config.strategy).scoped_by == "monitors":
+        project_ids = sorted({m.project_id for m in connected_monitors})
     else:
         project_ids = selected_project_ids
     destination = extras.slack_destination

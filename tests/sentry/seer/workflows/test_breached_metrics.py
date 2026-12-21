@@ -47,7 +47,11 @@ from sentry.seer.workflows.base import (
     SelectedMonitors,
     SelectedProjects,
 )
-from sentry.seer.workflows.breached_metrics import MetricBreachInputs, get_config_monitors_bulk
+from sentry.seer.workflows.breached_metrics import (
+    ConnectedMonitor,
+    MetricBreachInputs,
+    get_config_monitors_bulk,
+)
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.slack import announce_workflow_run
 from sentry.seer.workflows.workflow import SeerWorkflow
@@ -917,7 +921,9 @@ class GetConfigMonitorsBulkTest(TestCase):
             project_filter=[first_project.id, second_project.id],
         )
 
-        assert result == {connected.id: sorted((m.id, m.project_id) for m in monitors)}
+        assert result == {
+            connected.id: sorted(ConnectedMonitor(m.id, m.project_id) for m in monitors)
+        }
 
 
 @with_feature("organizations:seer-automations")
