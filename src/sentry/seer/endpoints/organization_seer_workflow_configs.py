@@ -214,6 +214,28 @@ class ServiceAccountGrantSerializer(serializers.Serializer):
         )
 
 
+class RejectUnknownFieldsSerializer(serializers.Serializer):
+    def to_internal_value(self, data: Any) -> Any:
+        validated = super().to_internal_value(data)
+        # DRF drops fields a serializer doesn't declare without saying so.
+        unknown = set(data) - set(self.fields)
+        if unknown:
+            raise serializers.ValidationError(
+                {name: ["This automation type does not take this field."] for name in unknown}
+            )
+        return validated
+
+
+class ProjectIdsField(serializers.ListField):
+    child = serializers.IntegerField(min_value=ALL_ACCESS_PROJECT_ID)
+
+    def to_internal_value(self, data: Any) -> list[int]:
+        value = super().to_internal_value(data)
+        if ALL_ACCESS_PROJECT_ID in value and value != [ALL_ACCESS_PROJECT_ID]:
+            raise serializers.ValidationError("[-1] cannot be combined with project IDs.")
+        return value
+
+
 class ActionSettingsSerializer(serializers.Serializer):
     prompt = serializers.CharField(required=False, max_length=4096)
     skill = serializers.ChoiceField(choices=[skill.value for skill in SeerSkill], required=False)
@@ -222,6 +244,10 @@ class ActionSettingsSerializer(serializers.Serializer):
         if ("prompt" in data) == ("skill" in data):
             raise serializers.ValidationError("Set a prompt or a skill.")
         return data
+
+
+class PromptSettingsSerializer(RejectUnknownFieldsSerializer):
+    prompt = serializers.CharField(max_length=4096)
 
 
 def _resolve_slack_channel_destination(
@@ -333,39 +359,7 @@ def _rejection_detail(error: WorkflowUpdateError | PydanticValidationError) -> s
     return str(error)
 
 
-class ProjectIdsField(serializers.ListField):
-    """Project IDs, or ``[-1]`` for all projects."""
-
-    child = serializers.IntegerField(min_value=ALL_ACCESS_PROJECT_ID)
-
-    def to_internal_value(self, data: Any) -> list[int]:
-        value = super().to_internal_value(data)
-        if ALL_ACCESS_PROJECT_ID in value and value != [ALL_ACCESS_PROJECT_ID]:
-            raise serializers.ValidationError("[-1] cannot be combined with project IDs.")
-        return value
-
-
-class StrictSerializer(serializers.Serializer):
-    def validate(self, data: dict[str, Any]) -> dict[str, Any]:
-        # DRF drops fields a serializer doesn't declare without saying so.
-        unknown = set(self.initial_data) - set(self.fields)
-        if unknown:
-            raise serializers.ValidationError(
-                {name: "This automation type does not take this field." for name in unknown}
-            )
-        return data
-
-
-class ScheduledFields:
-    def validate_cronSchedules(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
-        if len(value) > MAX_CRON_SCHEDULES:
-            raise serializers.ValidationError(
-                f"Configs do not support more than {MAX_CRON_SCHEDULES} crontabs"
-            )
-        return value
-
-
-class TriggeredFields(StrictSerializer):
+class TriggeredScopeFields(RejectUnknownFieldsSerializer):
     monitorIds = serializers.ListField(
         child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
     )
@@ -378,11 +372,6 @@ class TriggeredFields(StrictSerializer):
         ),
     )
 
-    def validate_actionSettings(self, value: dict[str, Any]) -> dict[str, Any]:
-        if "prompt" not in value:
-            raise serializers.ValidationError("Triggered automations run a prompt.")
-        return value
-
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         data = super().validate(data)
         if data.get("allIssuesProjectIds") == [ALL_ACCESS_PROJECT_ID] and data.get("monitorIds"):
@@ -392,16 +381,18 @@ class TriggeredFields(StrictSerializer):
         return data
 
 
-class WorkflowConfigCreateSerializer(StrictSerializer):
+class WorkflowConfigCreateSerializer(RejectUnknownFieldsSerializer):
     slackChannel = SlackChannelSerializer(required=False, allow_null=True)
     enabled = serializers.BooleanField(default=False)
     name = serializers.CharField(default=None, allow_null=True, max_length=64)
     serviceAccount = ServiceAccountGrantSerializer()
 
 
-class ScheduledCreateSerializer(ScheduledFields, WorkflowConfigCreateSerializer):
+class ScheduledCreateSerializer(WorkflowConfigCreateSerializer):
     strategy = serializers.ChoiceField(choices=[SeerWorkflowStrategy.SCHEDULED_INVESTIGATION.value])
-    cronSchedules = CronScheduleSerializer(many=True, allow_empty=False)
+    cronSchedules = CronScheduleSerializer(
+        many=True, allow_empty=False, max_length=MAX_CRON_SCHEDULES
+    )
     actionSettings = ActionSettingsSerializer(required=False)
     environments = serializers.ListField(
         child=serializers.CharField(max_length=64), default=list, allow_empty=True
@@ -410,13 +401,13 @@ class ScheduledCreateSerializer(ScheduledFields, WorkflowConfigCreateSerializer)
     projectIds = ProjectIdsField(required=False, allow_empty=True)
 
 
-class TriggeredCreateSerializer(TriggeredFields, WorkflowConfigCreateSerializer):
+class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerializer):
     strategy = serializers.ChoiceField(choices=[SeerWorkflowStrategy.TRIGGERED_INVESTIGATION.value])
     triggers = serializers.ListField(
         child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
         allow_empty=False,
     )
-    actionSettings = ActionSettingsSerializer()
+    actionSettings = PromptSettingsSerializer()
 
 
 class MetricCreateSerializer(WorkflowConfigCreateSerializer):
@@ -443,23 +434,22 @@ class StrategySerializer(serializers.Serializer):
     strategy = serializers.ChoiceField(choices=sorted(CREATE_SERIALIZERS))
 
 
-class WorkflowConfigUpdateSerializer(StrictSerializer):
-    """Omitted fields are left unchanged."""
-
+class WorkflowConfigUpdateSerializer(RejectUnknownFieldsSerializer):
     slackChannel = SlackChannelSerializer(required=False, allow_null=True)
     enabled = serializers.BooleanField(required=False)
     serviceAccount = ServiceAccountGrantSerializer(required=False)
     name = serializers.CharField(required=False, max_length=64)
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
-        data = super().validate(data)
         if not data:
             raise serializers.ValidationError("Send fields to update.")
         return data
 
 
-class ScheduledUpdateSerializer(ScheduledFields, WorkflowConfigUpdateSerializer):
-    cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
+class ScheduledUpdateSerializer(WorkflowConfigUpdateSerializer):
+    cronSchedules = CronScheduleSerializer(
+        many=True, required=False, allow_empty=False, max_length=MAX_CRON_SCHEDULES
+    )
     actionSettings = ActionSettingsSerializer(required=False)
     # [] selects all environments.
     environments = serializers.ListField(
@@ -468,13 +458,13 @@ class ScheduledUpdateSerializer(ScheduledFields, WorkflowConfigUpdateSerializer)
     projectIds = ProjectIdsField(required=False, allow_empty=True)
 
 
-class TriggeredUpdateSerializer(TriggeredFields, WorkflowConfigUpdateSerializer):
+class TriggeredUpdateSerializer(TriggeredScopeFields, WorkflowConfigUpdateSerializer):
     triggers = serializers.ListField(
         child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
         required=False,
         allow_empty=False,
     )
-    actionSettings = ActionSettingsSerializer(required=False)
+    actionSettings = PromptSettingsSerializer(required=False)
 
 
 class MetricUpdateSerializer(WorkflowConfigUpdateSerializer):
