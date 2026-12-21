@@ -126,6 +126,49 @@ describe('ExtractionTab', () => {
     expect(inferred.closest('[data-active]')).toBeNull();
   });
 
+  it('shows the results without a source section when there is no source text', () => {
+    const rawInput = JSON.stringify([
+      {images: ['[Blob substitute]'], fields: {total: {type: 'number'}}},
+    ]);
+    const rawOutput = JSON.stringify([
+      {answers: {total: {type: 'number', span: null, value: 1080}}},
+    ]);
+    render(
+      <ExtractionTab
+        extraction={{
+          input: parseExtractionInput(rawInput),
+          answers: parseExtractionOutput(rawOutput),
+          rawInput,
+          rawOutput,
+        }}
+      />
+    );
+
+    expect(screen.queryByText('Source')).not.toBeInTheDocument();
+    expect(screen.getByText('Results')).toBeInTheDocument();
+    expect(screen.getByText('1080')).toBeInTheDocument();
+    expect(screen.queryByText('Inferred')).not.toBeInTheDocument();
+    expect(screen.queryByText('Unrecognized')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', {name: 'Raw'})).toBeInTheDocument();
+  });
+
+  it('shows the messages as recorded when there is nothing to format', () => {
+    const rawInput = JSON.stringify([{fields: {}, rawOnlyKey: true}]);
+    render(
+      <ExtractionTab
+        extraction={{
+          input: parseExtractionInput(rawInput),
+          answers: null,
+          rawInput,
+          rawOutput: undefined,
+        }}
+      />
+    );
+
+    expect(screen.getByText('Input')).toBeInTheDocument();
+    expect(screen.getByText(/rawOnlyKey/)).toBeInTheDocument();
+  });
+
   it('shows malformed fields and answers as recorded', () => {
     const rawInput = JSON.stringify([
       {state: 'Invoice INV-2291', fields: {total: {type: 3}}},

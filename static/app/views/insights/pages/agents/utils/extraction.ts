@@ -49,15 +49,17 @@ const answerSchema = z.union([
       confidence: z.number().optional(),
       /** Probability that the source text doesn't contain the field. */
       p_null: z.number().optional(),
-      /** Where the value was found; `spans` for list fields with one per item. */
-      span: offsetsSchema.optional(),
-      spans: z.array(offsetsSchema).optional(),
+      /** Null when the value has no unique location in the text. */
+      span: offsetsSchema.nullish(),
+      spans: z.array(offsetsSchema.nullable()).optional(),
+      source: z.string().optional(),
     })
-    .transform(({p_null, span, spans, ...answer}) => ({
+    .transform(({p_null, span, spans, source, ...answer}) => ({
       ...answer,
       kind: 'answer' as const,
       nullProbability: p_null,
-      offsets: spans ?? (span ? [span] : []),
+      offsets: (spans ?? [span]).filter(offsets => !!offsets),
+      origin: source,
     })),
   invalidEntrySchema,
 ]);
@@ -70,15 +72,15 @@ export type ExtractedValue = Extract<ExtractionAnswer, {kind: 'answer'}>;
 
 export interface ExtractionInput {
   fields: ExtractionField[];
-  /** The text the fields are extracted from. */
-  source: string;
+  source?: string;
 }
 
-const inputItemSchema = z.object({
-  // The source text is the core of the input, so it must be present.
-  state: z.string(),
-  fields: z.record(z.string(), fieldSchema).optional(),
-});
+const inputItemSchema = z
+  .object({
+    state: z.string().nullish(),
+    fields: z.record(z.string(), fieldSchema).optional(),
+  })
+  .refine(item => typeof item.state === 'string' || item.fields !== undefined);
 
 const outputItemSchema = z.object({answers: z.record(z.string(), answerSchema)});
 
@@ -108,17 +110,13 @@ function findExtractionItem<T extends z.ZodType>(
   return null;
 }
 
-/**
- * Parses the source text and fields, or returns null when the message isn't an
- * extraction.
- */
 export function parseExtractionInput(raw: unknown): ExtractionInput | null {
   const item = findExtractionItem(raw, inputItemSchema);
   if (!item) {
     return null;
   }
   return {
-    source: item.state,
+    source: item.state ?? undefined,
     fields: Object.entries(item.fields ?? {}).map(([key, field]): ExtractionField => ({
       key,
       ...field,
@@ -242,13 +240,27 @@ export function hasValue(answer: ExtractedValue): boolean {
   return answer.value !== null && answer.value !== undefined;
 }
 
-/**
- * Whether a value was found but not located in the source, i.e. the model
- * worked it out rather than copying it, e.g. a due date from "issued
- * 2026-09-02, net 30". Such values have nothing to highlight in the source.
- */
-export function isInferredAnswer(answer: ExtractionAnswer | undefined): boolean {
-  return answer?.kind === 'answer' && hasValue(answer) && answer.offsets.length === 0;
+/** A value that the text repeats has no location either, but isn't inferred. */
+export function isInferredAnswer(
+  answer: ExtractionAnswer | undefined,
+  source: string | undefined
+): boolean {
+  if (!source || answer?.kind !== 'answer' || !hasValue(answer)) {
+    return false;
+  }
+  if (answer.origin !== undefined && answer.origin !== 'input') {
+    return false;
+  }
+  return answer.offsets.length === 0 && !containsValue(source, answer.value);
+}
+
+function containsValue(source: string, value: unknown): boolean {
+  const items: unknown[] = Array.isArray(value) ? value : [value];
+  return items.every(
+    item =>
+      (typeof item === 'string' || typeof item === 'number') &&
+      source.includes(String(item))
+  );
 }
 
 /**
