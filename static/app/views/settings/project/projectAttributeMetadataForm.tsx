@@ -98,17 +98,24 @@ export function ProjectAttributeMetadataForm({
         {path: {organizationIdOrSlug: organization.slug, key: attribute.name}}
       );
       if (!payload.brief && !payload.additionalContext && !payload.examples.length) {
-        await fetchMutation({
-          url,
-          method: 'DELETE',
-          options: {
-            query: {
-              project: project.id,
-              dataset: Object.keys(DATASET_LABELS),
-              attributeType: attribute.attributeType,
+        try {
+          await fetchMutation({
+            url,
+            method: 'DELETE',
+            options: {
+              query: {
+                project: project.id,
+                dataset: Object.keys(DATASET_LABELS),
+                attributeType: attribute.attributeType,
+              },
             },
-          },
-        });
+          });
+        } catch (error) {
+          // A 404 means no context matched
+          if (!(error instanceof RequestError && error.status === 404)) {
+            throw error;
+          }
+        }
         return {};
       }
       const {contexts} = await fetchMutation<{

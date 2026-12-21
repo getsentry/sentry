@@ -23,7 +23,6 @@ from sentry.incidents.metric_issue_detector import (
 )
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.investigations.contracts import StrictFloatField, StrictIntegerField
-from sentry.investigations.models import InvestigationOrchestrationRun
 from sentry.models.environment import Environment
 from sentry.models.organization import Organization
 from sentry.notebooks.contracts import (
@@ -309,13 +308,6 @@ def _metric_detectors(organization_id: int) -> DetectorQuerySet:
     )
 
 
-def source_detector_id(source: Mapping[str, Any]) -> str | None:
-    """The monitor an investigation's run started from, if it started from one."""
-
-    detector_id = source.get("detectorId")
-    return str(detector_id) if detector_id is not None else None
-
-
 def detector_cannot_apply_reason(
     detector_id: str,
     *,
@@ -408,12 +400,6 @@ class UpdateDetectorKind(ActionKind[UpdateDetectorAppliedDetails]):
         access: Access,
         user: RequestPrincipal,
     ) -> dict[int, CannotApplyReason | None]:
-        source_detector_ids = {
-            investigation_id: source_detector_id(source)
-            for investigation_id, source in InvestigationOrchestrationRun.objects.filter(
-                investigation_id__in={item.notebook_id for item in action_requests}
-            ).values_list("investigation_id", "source")
-        }
         detector_ids_by_org: dict[int, set[int]] = defaultdict(set)
         for item in action_requests:
             organization_id = notebooks[item.notebook_id].organization_id
@@ -430,10 +416,8 @@ class UpdateDetectorKind(ActionKind[UpdateDetectorAppliedDetails]):
         for item in action_requests:
             detector_id = _action_detector_id(item)
             investigation = notebooks[item.notebook_id]
-            source_id = source_detector_ids.get(item.notebook_id)
-            if item.workflow_run_id:
-                monitor = (investigation.source.get("snapshot") or {}).get("monitor") or {}
-                source_id = str(monitor["id"]) if monitor.get("id") is not None else None
+            monitor = (investigation.source.get("snapshot") or {}).get("monitor") or {}
+            source_id = str(monitor["id"]) if monitor.get("id") is not None else None
             key = (detector_id, source_id, investigation.organization_id)
             if key not in detector_reasons:
                 detector_reasons[key] = detector_cannot_apply_reason(

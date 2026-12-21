@@ -165,17 +165,25 @@ describe('useAnnotationBand', () => {
     expect(screen.getByText('2')).toBeInTheDocument();
   });
 
-  it('passes the range of a clicked bucket to onClick, even when it has no annotations', () => {
+  it('passes the range and contents of a clicked bucket to onClick, even when it has no annotations', () => {
     const onClick = jest.fn();
     const {result} = renderHookWithProviders(() =>
       useAnnotationBand({buckets, counts: [releases(2, 5 * MINUTE)], onClick})
     );
 
     result.current!.onClick?.(5 * MINUTE);
-    expect(onClick).toHaveBeenCalledWith(bar(5));
+    expect(onClick).toHaveBeenCalledWith(bar(5), {
+      element: 'band',
+      categories: ['release'],
+      count: 2,
+    });
 
     result.current!.onClick?.(3 * MINUTE);
-    expect(onClick).toHaveBeenLastCalledWith(bar(3));
+    expect(onClick).toHaveBeenLastCalledWith(bar(3), {
+      element: 'band',
+      categories: [],
+      count: 0,
+    });
   });
 
   it('counts each category in the band on its own tooltip row', () => {

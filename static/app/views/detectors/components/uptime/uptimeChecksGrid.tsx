@@ -216,6 +216,7 @@ function CheckInBodyCell({
           <Placeholder height="20px" width="60px" />
         ) : hasOnlySystemSpans ? (
           <Tooltip
+            aria-label={t('Trace sampling')}
             title={
               traceSampling
                 ? tct(

@@ -237,15 +237,16 @@ def _main_args(tmp_path: Path, kind: BaselineKind) -> list[str]:
 def test_main_writes_the_rows_for_the_comment_step(tmp_path: Path) -> None:
     out = tmp_path / "out" / "findings.json"
 
-    assert main(_main_args(tmp_path, BaselineKind.ARTIFACT)) == 0
+    assert main(_main_args(tmp_path, BaselineKind.BUILD)) == 0
 
     rows = json.loads(out.read_text())
     assert len(rows) == 1
     assert rows[0]["key"] == "200:role"
 
 
-def test_main_fails_without_the_merge_base_spec(tmp_path: Path) -> None:
+@pytest.mark.parametrize("kind", [BaselineKind.ARTIFACT, BaselineKind.RELEASE])
+def test_main_fails_without_a_built_merge_base_spec(tmp_path: Path, kind: BaselineKind) -> None:
     out = tmp_path / "out" / "findings.json"
 
-    assert main(_main_args(tmp_path, BaselineKind.RELEASE)) == 1
+    assert main(_main_args(tmp_path, kind)) == 1
     assert not out.exists()

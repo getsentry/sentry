@@ -32,6 +32,7 @@ export function EventMessage({
     typeof message === 'string' ? <AnsiText>{message}</AnsiText> : message;
   const renderedMessage = message ? (
     <Tooltip
+      aria-label={t('Event message')}
       title={
         <Text as="div" align="left">
           {messageContent}

@@ -5,7 +5,7 @@ import tracingKeyboardShortcuts from 'sentry-images/spot/tracing-keyboard-shortc
 import {Image} from '@sentry/scraps/image';
 import {Grid, Stack} from '@sentry/scraps/layout';
 import {type ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 
@@ -24,9 +24,7 @@ const TIMELINE_SHORTCUTS: Array<[string, string]> = [
 export function TraceShortcutsModal({Header, Body}: ModalRenderProps) {
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Shortcuts')}</Heading>
-      </Header>
+      <Header title={t('Shortcuts')} />
       <Body>
         <Grid columns="1fr 38%" gap="xl">
           <Stack as="ul" margin="0" padding="0">

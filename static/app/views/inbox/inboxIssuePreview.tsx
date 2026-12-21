@@ -1,5 +1,5 @@
 import {Fragment, type ReactNode} from 'react';
-import {useParams} from 'react-router';
+import {useLocation, useParams} from 'react-router';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
@@ -32,7 +32,6 @@ import type {Project} from 'sentry/types/project';
 import {getMessage, getTitle} from 'sentry/utils/events';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {
@@ -493,6 +492,7 @@ function InboxIssueRelatedRow({
         <Tooltip
           skipWrapper
           maxWidth={350}
+          aria-label={t('Issue preview')}
           title={
             <Stack gap="xs">
               <Text bold>

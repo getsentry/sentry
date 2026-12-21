@@ -100,7 +100,7 @@ export function HypothesisCard({
       <Flex justify="between" align="center" gap="sm">
         <Flex align="center" gap="md" wrap="wrap" minWidth={0}>
           <HypothesisNumber size="xs" variant="muted" tabular>
-            {/* `order` is zero-based in the projection; people count from one. */}
+            {/* `order` is zero-based in the data; people count from one. */}
             {t('Hypothesis %s', hypothesis.order + 1)}
           </HypothesisNumber>
           <HypothesisStatus hypothesis={hypothesis} />

@@ -283,13 +283,19 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
   }
 
   private _reparentSSRUnderBrowserRequestSpan(node: BaseNode) {
-    const serverRequestHandler = node.parent?.children.find(n => n.op === 'http.server');
+    // The server handler, or the middleware that ran before it
+    const serverRequest = node.parent?.children.find(
+      n =>
+        (n.op === 'http.server' || n.op === 'middleware') &&
+        n.reparent_reason === 'pageload server handler'
+    );
 
-    if (serverRequestHandler?.reparent_reason === 'pageload server handler') {
-      serverRequestHandler.parent!.children =
-        serverRequestHandler.parent!.children.filter(n => n !== serverRequestHandler);
-      node.children.push(serverRequestHandler);
-      serverRequestHandler.parent = node;
+    if (serverRequest) {
+      serverRequest.parent!.children = serverRequest.parent!.children.filter(
+        n => n !== serverRequest
+      );
+      node.children.push(serverRequest);
+      serverRequest.parent = node;
     }
   }
 

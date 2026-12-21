@@ -52,6 +52,7 @@ export default function DataConsentModal({closeModal}: ModalRenderProps) {
         height="200px"
         overflow="hidden"
         radius="md md 0 0"
+        // oxlint-disable-next-line react/todo
         css={theme => css`
           margin: -${theme.space['3xl']} -${theme.space['2xl']} 0;
 

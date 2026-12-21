@@ -21,11 +21,6 @@ const PATHS_FOR_PRODUCT_TRIALS: Record<Path, Product> = {
     product: DataCategory.PROFILES,
     categories: [DataCategory.PROFILES, DataCategory.TRANSACTIONS],
   },
-  '/insights/crons/': {
-    product: DataCategory.MONITOR_SEATS,
-    categories: [DataCategory.MONITOR_SEATS],
-  },
-  '/insights/uptime/': {product: DataCategory.UPTIME, categories: [DataCategory.UPTIME]},
   '/traces/': {
     product: DataCategory.TRANSACTIONS,
     categories: [DataCategory.TRANSACTIONS],

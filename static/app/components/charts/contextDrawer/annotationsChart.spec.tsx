@@ -2,8 +2,14 @@ import {ThemeFixture} from 'sentry-fixture/theme';
 
 import {act, render, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import type {AnnotationCount} from 'sentry/components/charts/annotations/types';
+import type {
+  AnnotationCount,
+  AnnotationItem,
+} from 'sentry/components/charts/annotations/types';
 import {BaseChart} from 'sentry/components/charts/baseChart';
+import {ANNOTATION_MARKERS_SERIES_ID} from 'sentry/components/charts/markers/useAnnotationMarkers';
+import {trackAnalytics} from 'sentry/utils/analytics';
+import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
 import {getAnnotationCategoryColors} from './annotationCategoryColors';
 import {
@@ -13,6 +19,7 @@ import {
   getAnnotationBucket,
 } from './annotationsChart';
 
+jest.mock('sentry/utils/analytics');
 jest.mock('sentry/components/charts/baseChart', () => ({BaseChart: jest.fn(() => null)}));
 
 function bucket(
@@ -105,6 +112,8 @@ describe('AnnotationsChart', () => {
         counts={[bucket('custom', MINUTE), bucket('custom', 120 * MINUTE)]}
         pinned={[]}
         colors={getAnnotationCategoryColors(ThemeFixture())}
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
         interval="1m"
         timeRange={{start: MINUTE, end: 121 * MINUTE}}
       />
@@ -121,9 +130,16 @@ describe('AnnotationsChart', () => {
     const HOUR = 3_600_000;
     const {router} = render(
       <AnnotationsChart
-        counts={[bucket('custom', 2 * HOUR)]}
+        counts={[
+          bucket('custom', 2 * HOUR),
+          bucket('release', 2 * HOUR + 1),
+          bucket('custom', 2 * HOUR + 2, 2),
+          bucket('custom', 4 * HOUR),
+        ]}
         pinned={[]}
         colors={getAnnotationCategoryColors(ThemeFixture())}
+        dataset={DiscoverDatasets.SPANS}
+        source="explore"
         interval="1h"
         timeRange={{start: 0, end: 6 * HOUR}}
       />
@@ -131,7 +147,7 @@ describe('AnnotationsChart', () => {
     const chartProps = () => jest.mocked(BaseChart).mock.calls.at(-1)![0];
     const seriesIndex = (predicate: (series: any) => boolean) =>
       [chartProps().series].flat().findIndex(predicate);
-    const barsIndex = seriesIndex(({name}) => name === 'Custom');
+    const barsIndex = seriesIndex(({name}) => name === 'Release');
     const hoverIndex = () => seriesIndex(({id}) => id === 'hover');
     const hover = (dataIndex: number, event: 'onHighlight' | 'onDownplay') =>
       act(() =>
@@ -156,8 +172,68 @@ describe('AnnotationsChart', () => {
         contextEnd: String(3 * HOUR),
       })
     );
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'explore.chart_context.annotation_chart_clicked',
+      expect.objectContaining({
+        dataset: DiscoverDatasets.SPANS,
+        source: 'explore',
+        element: 'chip',
+        categories: ['release', 'custom'],
+        annotation_count: 4,
+      })
+    );
 
     hover(2, 'onDownplay');
     expect(hoverIndex()).toBe(-1);
+  });
+
+  it('focuses the bucket of a clicked pinned marker and tracks its contents', async () => {
+    const HOUR = 3_600_000;
+    const pinned: AnnotationItem = {
+      id: 'timeseriesAnnotation:1',
+      kind: 'timeseriesAnnotation',
+      category: 'infrastructure_change',
+      start: 4 * HOUR,
+      title: 'Span ingestion outage',
+      pinned: true,
+    };
+    const {router} = render(
+      <AnnotationsChart
+        counts={[bucket('infrastructure_change', 4 * HOUR)]}
+        pinned={[pinned]}
+        colors={getAnnotationCategoryColors(ThemeFixture())}
+        dataset={DiscoverDatasets.OURLOGS}
+        source="dashboards"
+        interval="1h"
+        timeRange={{start: 0, end: 6 * HOUR}}
+      />
+    );
+
+    act(() =>
+      jest
+        .mocked(BaseChart)
+        .mock.calls.at(-1)![0]
+        .onClick?.(
+          {seriesId: ANNOTATION_MARKERS_SERIES_ID, dataIndex: 0} as any,
+          {} as any
+        )
+    );
+
+    await waitFor(() =>
+      expect(router.location.query).toMatchObject({
+        contextStart: String(4 * HOUR),
+        contextEnd: String(5 * HOUR),
+      })
+    );
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'explore.chart_context.annotation_chart_clicked',
+      expect.objectContaining({
+        dataset: DiscoverDatasets.OURLOGS,
+        source: 'dashboards',
+        element: 'marker',
+        categories: ['infrastructure_change'],
+        annotation_count: 1,
+      })
+    );
   });
 });

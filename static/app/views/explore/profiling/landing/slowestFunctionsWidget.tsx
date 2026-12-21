@@ -391,6 +391,7 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
           <Tooltip title={frame.package}>{frame.name}</Tooltip>
         </FunctionName>
         <Tooltip
+          aria-label={t('Function activity')}
           title={tct('Appeared [count] times for a total time spent of [totalSelfTime]', {
             count: <Count value={func['count()'] as number} />,
             totalSelfTime: (
@@ -421,7 +422,7 @@ function SlowestFunctionEntry<F extends BreakdownFunction>({
           }}
           items={examples}
           menuTitle={t('Example Profiles')}
-          maxHeight={300}
+          maxMenuHeight={300}
         />
       </AccordionItem>
       {isExpanded && (
