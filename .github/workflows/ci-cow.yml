@@ -55,19 +55,14 @@ jobs:
       - run: .github/workflows/scripts/reconnect-postgres-socket.sh
       - run: .github/workflows/scripts/install-odiff.sh
       - run: python3 "$BOOTSTRAP" --wait
+      - run: python3 .github/workflows/scripts/monitor-resources.py --phase tests
       - name: Execute fixed backend selection
         env:
           SELECTED_TESTS_FILE: .github/workflows/scripts/cow-tests.txt
-          COW_DJANGO: ${{ matrix.django }}
-        run: |
-          export PYTHONPATH="$PWD/.github/workflows/scripts${PYTHONPATH:+:$PYTHONPATH}"
-          export PYTEST_ADDOPTS="$PYTEST_ADDOPTS -p cow_metrics"
-          if [ "$COW_DJANGO" = true ]; then
-            export PYTEST_ADDOPTS="$PYTEST_ADDOPTS -p cow_django"
-          fi
-          python3 .github/workflows/scripts/monitor-resources.py --phase tests
-          .github/workflows/scripts/run-backend-tests.sh
-          python3 .github/workflows/scripts/cow_trial.py verify
+          PYTHONPATH: ${{ github.workspace }}/.github/workflows/scripts
+          PYTEST_PLUGINS: ${{ matrix.django && 'cow_metrics,cow_django' || 'cow_metrics' }}
+        run: .github/workflows/scripts/run-backend-tests.sh
+      - run: python3 .github/workflows/scripts/cow_trial.py verify
       - if: always()
         run: python3 .github/workflows/scripts/monitor-resources.py --stop
       - if: always() && matrix.snuba != 'stock'
