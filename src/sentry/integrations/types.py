@@ -112,6 +112,7 @@ class IntegrationProviderSlug(StrEnum):
     LINEAR = "linear"
     SUPABASE = "supabase"
     PLANETSCALE = "planetscale"
+    CLOUDFLARE = "cloudflare"
 
 
 MONITORING_PROVIDERS: frozenset[str] = frozenset(
