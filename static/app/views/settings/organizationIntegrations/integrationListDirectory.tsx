@@ -40,6 +40,7 @@ import {
   integrationRequiresUpgrade,
   isDocIntegration,
   isSentryApp,
+  isSentryAppHiddenForOrg,
   sortIntegrations,
 } from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -210,8 +211,23 @@ function useIntegrationList() {
   }, [orgOwnedApps, extraApp, publishedApps]);
 
   const list = useMemo(() => {
-    return [...publishedApps, ...sentryAppList, ...config.providers, ...docIntegrations];
-  }, [config.providers, publishedApps, sentryAppList, docIntegrations]);
+    const visibleApps = [...publishedApps, ...sentryAppList].filter(
+      app =>
+        !isSentryAppHiddenForOrg(
+          app,
+          organization,
+          appInstalls.some(install => install.app.slug === app.slug)
+        )
+    );
+    return [...visibleApps, ...config.providers, ...docIntegrations];
+  }, [
+    appInstalls,
+    config.providers,
+    docIntegrations,
+    organization,
+    publishedApps,
+    sentryAppList,
+  ]);
 
   return {
     anyPending,
