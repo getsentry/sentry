@@ -154,18 +154,14 @@ function useNotificationPicker(resolveRestore: RestoreResolver) {
 
   // The messaging action for the current selection, or undefined when the
   // integration checkbox is off or the selection is incomplete.
-  const integrationAction = useMemo(
-    () =>
-      actions.includes(MultipleCheckboxOptions.INTEGRATION)
-        ? buildIntegrationAction({
-            provider,
-            integrationId: integration?.id,
-            channel: getChannelTarget(provider, channel),
-            channelId: channel?.channelId,
-          })
-        : undefined,
-    [actions, provider, integration, channel]
-  );
+  const integrationAction = actions.includes(MultipleCheckboxOptions.INTEGRATION)
+    ? buildIntegrationAction({
+        provider,
+        integrationId: integration?.id,
+        channel: getChannelTarget(provider, channel),
+        channelId: channel?.channelId,
+      })
+    : undefined;
 
   return {
     integrationAction,
