@@ -49,6 +49,7 @@ from sentry.workflow_engine.models import (
     DetectorWorkflow,
     Workflow,
 )
+from sentry.workflow_engine.processors.detector import query_all_projects_detector
 from sentry.workflow_engine.types import ActionInvocation, WorkflowEventData
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
@@ -140,12 +141,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         if covers_all_projects:
             if not in_rollout_group(ALL_PROJECTS_DETECTOR_ROLLOUT, organization_id):
                 raise WorkflowUpdateError("Triggered automations must select their projects.")
-            all_projects_monitor = Detector.objects.filter(
-                type=IssueStreamGroupType.slug,
-                project=None,
-                config__organization_id=organization_id,
-                status=ObjectStatus.ACTIVE,
-            ).first()
+            all_projects_monitor = query_all_projects_detector(organization_id=organization_id)
             if all_projects_monitor is None:
                 raise WorkflowUpdateError("This organization has no all-projects monitor.")
             return SelectedMonitors((*(monitor_ids or ()), all_projects_monitor.id))
