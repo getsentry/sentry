@@ -11,21 +11,13 @@ import {toast} from '@sentry/scraps/toast';
 
 import {useSeerSupportedProviderIds} from 'sentry/components/events/autofix/utils';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {ScmProviderPills} from 'sentry/components/onboarding/scm/scmProviderPills';
-import {
-  PipelineModal,
-  type OpenPipelineModalOptions,
-} from 'sentry/components/pipeline/modal';
-import {Placeholder} from 'sentry/components/placeholder';
+import {ScmConnectModal} from 'sentry/components/onboarding/scm/scmConnectModal';
 import {t, tct} from 'sentry/locale';
 import type {Integration} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {canManageIntegrations} from 'sentry/utils/integrationUtil';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {organizationConfigIntegrationsQueryOptions} from 'sentry/views/settings/organizationRepositories/hooks/organizationConfigIntegrationsQueryOptions';
 
 import {repoAccessInstallScope, repoAccessQueryOptions} from './repoAccessQuery';
 import {
@@ -166,20 +158,9 @@ function ConnectScmModal({
     filters: {mutationKey: getRequestInstallKey(), status: 'success'},
     select: mutation => mutation.state.variables,
   });
-  const {data, isPending, isLoadingError} = useQuery({
-    ...organizationConfigIntegrationsQueryOptions({organization}),
-    enabled: canInstall,
-  });
   // The providers Seer can use for this org, the same list as the rest of Seer.
   const supportedProviderIds = useSeerSupportedProviderIds();
-  const providers = (data?.providers ?? []).filter(provider =>
-    supportedProviderIds.includes(provider.key)
-  );
-  const [installPipeline, setInstallPipeline] =
-    useState<OpenPipelineModalOptions<'integration'>>();
   const [installed, setInstalled] = useState<Integration>();
-
-  useEffect(() => () => installPipeline?.onClose?.(), [installPipeline]);
 
   function handleInstall(integration: Integration) {
     if (inputId) {
@@ -189,19 +170,6 @@ function ConnectScmModal({
       );
     }
     setInstalled(integration);
-
-    void queryClient.invalidateQueries({
-      ...apiOptions.queryFilter('/organizations/$organizationIdOrSlug/integrations/', {
-        path: {organizationIdOrSlug: organization.slug},
-      }),
-      predicate: ({queryKey}) => {
-        const query = safeParseQueryKey(queryKey)?.options.query;
-        return (
-          (!query?.providerKey || query.providerKey === integration.provider.key) &&
-          (!query?.integrationType || query.integrationType === 'source_code_management')
-        );
-      },
-    });
   }
 
   if (!canInstall) {
@@ -240,55 +208,24 @@ function ConnectScmModal({
     );
   }
 
-  if (installPipeline) {
-    return (
-      <PipelineModal
-        {...modalProps}
-        type={installPipeline.type}
-        provider={installPipeline.provider}
-        initialData={installPipeline.initialData}
-        title={installPipeline.title}
-        description={installPipeline.description}
-        onComplete={installPipeline.onComplete}
-        onError={installPipeline.onError}
-        onBack={() => setInstallPipeline(undefined)}
-        closeModal={() => setInstallPipeline(undefined)}
-      />
-    );
-  }
-
   return (
-    <Fragment>
-      <Header title={t('Connect source control')} />
-      <Body>
-        <Stack gap="xl">
-          <Text>
-            {repoName
-              ? tct(
-                  'Seer needs access to [repoName]. Connect the source control account it belongs to.',
-                  {repoName: <Text bold>{repoName}</Text>}
-                )
-              : t(
-                  "Seer can't see this organization's repos. Connect the source control account they're on."
-                )}
-          </Text>
-          {isPending ? (
-            <Placeholder height="36px" width="240px" />
-          ) : isLoadingError ? (
-            <Alert variant="danger">
-              {t("Couldn't load the source control providers. Try again in a moment.")}
-            </Alert>
-          ) : (
-            <ScmProviderPills
-              analyticsFlow={isFromLink ? 'seer-explorer-link' : 'seer-explorer'}
-              providers={providers}
-              onInstall={handleInstall}
-              openInstallPipeline={setInstallPipeline}
-            />
-          )}
-        </Stack>
-      </Body>
-    </Fragment>
+    <ScmConnectModal
+      {...modalProps}
+      title={t('Connect source control')}
+      description={
+        repoName
+          ? tct(
+              'Seer needs access to [repoName]. Connect the source control account it belongs to.',
+              {repoName: <Text bold>{repoName}</Text>}
+            )
+          : t(
+              "Seer can't see this organization's repos. Connect the source control account they're on."
+            )
+      }
+      analyticsFlow={isFromLink ? 'seer-explorer-link' : 'seer-explorer'}
+      isOfferedProvider={provider => supportedProviderIds.includes(provider.key)}
+      onInstall={handleInstall}
+    />
   );
 }
 
