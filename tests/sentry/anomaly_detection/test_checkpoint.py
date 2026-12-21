@@ -18,6 +18,7 @@ from sentry.anomaly_detection.contracts import (
     ChangeType,
     Episode,
     Hour,
+    Level,
     Metric,
     Minute,
     SeriesKey,
@@ -28,7 +29,7 @@ from sentry.anomaly_detection.contracts import (
     hour_of,
     utc_minute,
 )
-from sentry.anomaly_detection.correlation.correlator import MemberState, episode_key
+from sentry.anomaly_detection.correlation.correlator import MemberState
 from sentry.anomaly_detection.correlation.footprint import (
     CallEdge,
     ServiceSlice,
@@ -51,6 +52,7 @@ from sentry.anomaly_detection.evaluation.organization import (
     OrgEvaluator,
 )
 from sentry.anomaly_detection.evaluation.series import build, samples_key
+from sentry.anomaly_detection.inputs import runs
 from sentry.anomaly_detection.inputs.measurements import MAX_ENVIRONMENTS, MAX_SLICES, SPAN_SLICES
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, SeriesShape, compute, day_of
 from sentry.anomaly_detection.inputs.shapes import store as store_shapes
@@ -172,7 +174,7 @@ def test_shared_episode_identity_survives_round_trip() -> None:
     assert episode is not None
     (anomaly,) = restored.state.correlation.open_anomalies.values()
     assert anomaly.root is episode
-    assert anomaly.members[episode_key(episode)].episode is episode
+    assert anomaly.members[episode.key].episode is episode
 
 
 @pytest.mark.parametrize(
@@ -299,7 +301,7 @@ def test_split_during_change_point_persistence_and_open_episode() -> None:
 def test_closed_anomaly_can_continue_with_pending_issue_after_restart() -> None:
     def issue(start: int, detected: int) -> Episode:
         return Episode(
-            key=SeriesKey(PROJECT, ENV, Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "123"),
+            series_key=SeriesKey(PROJECT, ENV, Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "123"),
             change_type=ChangeType.NEW_FAILURE_MODE,
             start=_at(start),
             detected_at=_at(detected),
@@ -403,7 +405,7 @@ def test_series_and_count_windows_round_trip_at_full_history_depth() -> None:
         state.frozen_trial_reference = TrialReference(2.0, 400.0)
         state.count_prefix_sums = deque(
             (
-                WindowPrefixSum(minute, i, i / 2, 20 * i, 0, i, 24 * i, 0.05)
+                WindowPrefixSum(minute, i, i / 2, 20 * i, 0, i, 24 * i, 20 * i, Level(0.05))
                 for i, minute in enumerate(minutes[-rolling_length:])
             ),
             maxlen=rolling_length,
@@ -682,16 +684,16 @@ def test_checkpoint_prunes_old_anomaly_members_without_losing_live_aliases() -> 
     root = Episode(LATENCY, ChangeType.SLOWDOWN, START, 400.0, 100.0, 0.9, ended_at=_at(5))
     evaluator.correlator.step(START, [("open", root)])
     (anomaly,) = evaluator.correlator.anomalies
-    anomaly.members[episode_key(root)].closed_at = _at(5)
+    anomaly.members[root.key].closed_at = _at(5)
 
     alias_key = LATENCY._replace(dim_value="/alias")
-    old = root.replace(key=alias_key._replace(project_id=43), start=_at(1), issue_ids=(123,))
-    live = root.replace(key=alias_key, start=_at(400), ended_at=None)
-    recent = root.replace(key=alias_key, start=_at(390), ended_at=_at(395), issue_ids=(456,))
-    anomaly.members[episode_key(old)] = MemberState(old, 4.0, closed_at=old.ended_at)
-    anomaly.members[episode_key(live)] = MemberState(live, 4.0, alias_parent=episode_key(old))
-    anomaly.members[episode_key(recent)] = MemberState(
-        recent, 4.0, closed_at=recent.ended_at, alias_parent=episode_key(old)
+    old = root.replace(series_key=alias_key._replace(project_id=43), start=_at(1), issue_ids=(123,))
+    live = root.replace(series_key=alias_key, start=_at(400), ended_at=None)
+    recent = root.replace(series_key=alias_key, start=_at(390), ended_at=_at(395), issue_ids=(456,))
+    anomaly.members[old.key] = MemberState(old, 4.0, closed_at=old.ended_at)
+    anomaly.members[live.key] = MemberState(live, 4.0, alias_parent=old.key)
+    anomaly.members[recent.key] = MemberState(
+        recent, 4.0, closed_at=recent.ended_at, alias_parent=old.key
     )
     anomaly.localization = f"{PROJECT}/{ENV} endpoint {ENDPOINT} (shared with 43/{ENV})"
     evaluator.state.next_minute = _at(410)
@@ -706,12 +708,12 @@ def test_checkpoint_prunes_old_anomaly_members_without_losing_live_aliases() -> 
     assert continued.driving_issues == [456]
     assert continued.localization == f"{PROJECT}/{ENV} endpoint {ENDPOINT}"
     assert set(restored.correlator.by_episode) == {
-        episode_key(root),
-        episode_key(live),
-        episode_key(recent),
+        root.key,
+        live.key,
+        recent.key,
     }
     assert restored.correlator.independent_count(continued) == 2
-    assert continued.members[episode_key(live)].alias_parent == episode_key(recent)
+    assert continued.members[live.key].alias_parent == recent.key
 
 
 def test_novelty_retains_recent_episodes_but_ages_out_old_ones() -> None:
@@ -761,12 +763,12 @@ def test_project_scope_change_retires_mixed_anomaly_without_rebinding(
     )
     evaluator = OrgEvaluator(Footprints(), projects=(PROJECT, disabled))
     for episode in (retained, removed):
-        evaluator.series[episode.key] = {episode.start: episode.actual}
-        evaluator.novelty.observe(episode.key, episode.start)
+        evaluator.series[episode.series_key] = {episode.start: episode.actual}
+        evaluator.novelty.observe(episode.series_key, episode.start)
         evaluator.novelty.record(episode)
     evaluator.deviations.refresh()
     for episode in (retained, removed):
-        evaluator.deviations.state.series_states[episode.key].active_episode = episode
+        evaluator.deviations.state.series_states[episode.series_key].active_episode = episode
 
     record = evaluator.decision_log.record
     record(evaluator.correlator.step(START, [("open", retained)]))
@@ -828,7 +830,7 @@ def test_project_scope_change_retires_mixed_anomaly_without_rebinding(
     assert not restored.correlation.edges
     assert not restored.correlation.edge_seen_at
     assert not restored.correlation.shared.pairs
-    routine = restored.correlation.routine[episode_key(retained)]
+    routine = restored.correlation.routine[retained.key]
     assert routine is restored.deviations.series_states[retained_key].active_episode
 
 
@@ -879,7 +881,7 @@ def test_empty_advance_with_narrower_scope_keeps_other_projects_shape_support() 
     for key in keys:
         state = evaluator.deviations.state.series_states[key]
         state.active_episode = Episode(key, ChangeType.SLOWDOWN, _at(-1), 400.0, 100.0, 0.9)
-        state.frozen_baseline = FrozenBaseline(level=100.0, sigma=0.1, point_count=60)
+        state.frozen_baseline = FrozenBaseline(level=Level(100.0), sigma=0.1, point_count=60)
     evaluator.state.next_minute = START
 
     # An empty range snapshots without reconciling scope; it must not silently
@@ -966,8 +968,8 @@ class TestDenseWorkerCheckpoint(TestCase):
             # The second run resumes only while its checkpoint is within the resume lag of now.
             freeze_time(second_end + timedelta(minutes=2)),
             self.feature(schedule.FEATURE),
-            patch.object(schedule, "collect", side_effect=collect),
-            patch.object(schedule, "collect_new_failure_modes", return_value=[]),
+            patch.object(runs, "collect", side_effect=collect),
+            patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(TraceLookup, "footprint", return_value=None),
         ):
             assert not schedule._run_organization(self.organization.id, first_end)

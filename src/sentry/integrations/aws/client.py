@@ -5,10 +5,12 @@ import re
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import datetime
 from typing import Any, TypedDict
+from urllib.parse import urlencode
 
 import boto3
-import orjson
+import meteorjson as orjson
 from botocore.auth import SigV4Auth
 from botocore.awsrequest import AWSRequest
 from botocore.client import Config
@@ -24,6 +26,7 @@ from sentry import options
 from sentry.http import safe_urlopen
 from sentry.seer.utils import encrypt_access_token_for_seer
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError, IntegrationError
+from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
 
@@ -48,8 +51,15 @@ AWS_CUSTOMER_ROLE_PATH = "/sentry-seer/"
 AWS_ROLE_ARN_MESSAGE = (
     f"Enter the ARN of an AWS IAM role created under the {AWS_CUSTOMER_ROLE_PATH} path."
 )
+AWS_ACCOUNT_ID_RE = re.compile(r"[0-9]{12}")
+AWS_ACCOUNT_ID_MESSAGE = "Enter your 12-digit AWS account ID."
+# AWS gives the caller no reason for refusing a cross-account assumption, so name the
+# causes seen in practice: a wrong account, a stack that never finished, and policies
+# that refuse every principal outside the account's organization (as AWS's free plan does).
 AWS_ROLE_ACCESS_MESSAGE = (
-    "Could not assume the AWS role. Check the role ARN and trust policy, then try again."
+    "AWS refused to let Sentry use the role. Check that the account ID matches the account "
+    "where the stack finished creating. AWS accounts on the free plan, and organizations "
+    "whose policies block other AWS accounts, can't be connected."
 )
 AWS_EXTERNAL_ID_MESSAGE = (
     "The AWS role must require the Sentry external ID in its trust policy. "
@@ -144,7 +154,9 @@ def parse_role_arn(value: Any) -> str:
 
 
 def get_sentry_principal_arn() -> str:
-    principal_arn = options.get("aws-seer.principal-arn")
+    # The `aws-seer.principal-arn` option is the fallback until every cell sets the
+    # setting; then the option is removed.
+    principal_arn = settings.AWS_SEER_PRINCIPAL_ARN or options.get("aws-seer.principal-arn")
     if not principal_arn:
         raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE)
     return _parse_iam_role_arn(principal_arn)
@@ -157,21 +169,98 @@ def get_external_id(organization_id: int) -> str:
     return f"sentry-org-{organization_id}"
 
 
+def get_role_arn(account_id: str, organization_id: int) -> str:
+    """The ARN of the role the CloudFormation template creates in `account_id`.
+
+    The template names the role after the organization's external ID, so Sentry can
+    derive its ARN from the account ID alone. Naming it per organization, not with one
+    fixed name, lets several Sentry organizations connect the same AWS account.
+    """
+    if not AWS_ACCOUNT_ID_RE.fullmatch(account_id):
+        raise IntegrationConfigurationError(AWS_ACCOUNT_ID_MESSAGE)
+    return parse_role_arn(
+        f"arn:aws:iam::{account_id}:role{AWS_CUSTOMER_ROLE_PATH}{get_external_id(organization_id)}"
+    )
+
+
 def get_mcp_url(region: str) -> str:
     if region not in AWS_MCP_REGIONS:
         raise IntegrationConfigurationError("Select a supported AWS MCP region.")
     return f"https://aws-mcp.{region}.api.aws/mcp"
 
 
-def build_cloudformation_template(principal_arn: str, external_id: str) -> dict[str, Any]:
-    """Provision a customer-owned machine identity without creating access keys."""
+# One static template for every organization and cell, published at an immutable,
+# versioned S3 key (settings.SENTRY_AWS_SEER_CLOUDFORMATION_URL) and launched with a
+# CloudFormation Quick Create link. Bump the version, publish a new key, and point the
+# setting at it whenever the template changes; never overwrite a published version.
+AWS_SEER_TEMPLATE_VERSION = 1
+# Stack names are unique per AWS account and region, so each organization's stack is
+# named after its external ID, like its role: several organizations can share an account.
+AWS_SEER_STACK_NAME = "Sentry-Seer"
+# The template trusts only Sentry's own cell workload roles (getsentry/ops,
+# role_seer_aws_mcp.tf). A link that names any other principal fails the parameter
+# constraint before CloudFormation creates anything.
+AWS_SEER_PRINCIPAL_PATTERN = r"arn:aws:iam::943013980633:role/seer-aws-mcp-[a-z0-9-]{1,32}"
+AWS_SEER_EXTERNAL_ID_PATTERN = r"sentry-org-[0-9]{1,20}"
+
+
+def build_cloudformation_template(
+    principal_arn: str | None = None, external_id: str | None = None
+) -> dict[str, Any]:
+    """The template that creates the customer's AWS for Seer role, without access keys.
+
+    With no arguments, the published template, which the Quick Create link opens with
+    Sentry's values passed as parameters. With an organization's values, the same
+    template with those values as the parameters' defaults and no principal constraint,
+    for setup to offer as a download that deploys without typing anything.
+    """
+    if (principal_arn is None) != (external_id is None):
+        raise ValueError("Pass both the principal ARN and the external ID, or neither.")
+    sentry_principal: dict[str, str] = {
+        "Type": "String",
+        "Description": "The Sentry role that may assume this role. Copy it from Sentry.",
+        "AllowedPattern": AWS_SEER_PRINCIPAL_PATTERN,
+        "ConstraintDescription": "Must be a Sentry workload role shown in Sentry's setup.",
+    }
+    external_id_parameter: dict[str, str] = {
+        "Type": "String",
+        "Description": "Your Sentry organization's external ID. Copy it from Sentry.",
+        "AllowedPattern": AWS_SEER_EXTERNAL_ID_PATTERN,
+        "ConstraintDescription": "Must look like sentry-org-123.",
+    }
+    if principal_arn is not None and external_id is not None:
+        # Sentry generates the download with its own principal, so the principal constraint
+        # only guards the published template against a link naming another principal.
+        # Dropping it lets the download deploy wherever the principal is not a Sentry cell
+        # role, such as development.
+        del sentry_principal["AllowedPattern"], sentry_principal["ConstraintDescription"]
+        sentry_principal["Default"] = principal_arn
+        external_id_parameter["Default"] = external_id
     return {
         "AWSTemplateFormatVersion": "2010-09-09",
-        "Description": "Read infrastructure telemetry for Sentry Seer investigations",
+        "Description": (
+            f"Read infrastructure telemetry for Sentry Seer investigations "
+            f"(template v{AWS_SEER_TEMPLATE_VERSION}). Do not change the parameters."
+        ),
+        "Metadata": {
+            "AWS::CloudFormation::Interface": {
+                "ParameterLabels": {
+                    "SentryPrincipalArn": {"default": "Sentry workload role (set by Sentry)"},
+                    "ExternalId": {"default": "External ID (set by Sentry)"},
+                }
+            }
+        },
+        "Parameters": {
+            "SentryPrincipalArn": sentry_principal,
+            "ExternalId": external_id_parameter,
+        },
         "Resources": {
             "SeerRole": {
                 "Type": "AWS::IAM::Role",
                 "Properties": {
+                    # Named after the external ID so Sentry can derive the ARN from the
+                    # account ID (`get_role_arn`). A custom name needs CAPABILITY_NAMED_IAM.
+                    "RoleName": {"Ref": "ExternalId"},
                     "Path": AWS_CUSTOMER_ROLE_PATH,
                     "MaxSessionDuration": 3600,
                     "AssumeRolePolicyDocument": {
@@ -179,9 +268,11 @@ def build_cloudformation_template(principal_arn: str, external_id: str) -> dict[
                         "Statement": [
                             {
                                 "Effect": "Allow",
-                                "Principal": {"AWS": principal_arn},
+                                "Principal": {"AWS": {"Ref": "SentryPrincipalArn"}},
                                 "Action": "sts:AssumeRole",
-                                "Condition": {"StringEquals": {"sts:ExternalId": external_id}},
+                                "Condition": {
+                                    "StringEquals": {"sts:ExternalId": {"Ref": "ExternalId"}}
+                                },
                             }
                         ],
                     },
@@ -204,8 +295,57 @@ def build_cloudformation_template(principal_arn: str, external_id: str) -> dict[
                 },
             }
         },
-        "Outputs": {"RoleArn": {"Value": {"Fn::GetAtt": ["SeerRole", "Arn"]}}},
+        "Outputs": {
+            "RoleArn": {"Value": {"Fn::GetAtt": ["SeerRole", "Arn"]}},
+            "TemplateVersion": {"Value": str(AWS_SEER_TEMPLATE_VERSION)},
+        },
     }
+
+
+def build_quick_create_url(principal_arn: str, external_id: str, region: str) -> str | None:
+    """A console link that opens the published template with Sentry's values prefilled.
+
+    None when no published template is configured, when the region is not a supported
+    AWS MCP region, or when the cell's principal is not one the published template
+    accepts (for example in development); setup then offers only the template download.
+    """
+    template_url = settings.SENTRY_AWS_SEER_CLOUDFORMATION_URL
+    if not template_url:
+        # Expected where the template is not published, such as development.
+        logger.info("aws.quick_create.template_url_unset")
+        return None
+    if not re.fullmatch(AWS_SEER_PRINCIPAL_PATTERN, principal_arn):
+        # The published template would reject this principal: the cell's
+        # `aws-seer.principal-arn` and AWS_SEER_PRINCIPAL_PATTERN disagree.
+        logger.warning(
+            "aws.quick_create.principal_not_accepted",
+            extra={"principal_arn": principal_arn, "pattern": AWS_SEER_PRINCIPAL_PATTERN},
+        )
+        return None
+    if not re.fullmatch(AWS_SEER_EXTERNAL_ID_PATTERN, external_id):
+        logger.warning(
+            "aws.quick_create.external_id_not_accepted",
+            extra={"external_id": external_id, "pattern": AWS_SEER_EXTERNAL_ID_PATTERN},
+        )
+        return None
+    if region not in AWS_MCP_REGIONS:
+        logger.warning(
+            "aws.quick_create.unsupported_region",
+            extra={"region": region, "supported_regions": AWS_MCP_REGIONS},
+        )
+        return None
+    query = urlencode(
+        {
+            "templateURL": template_url,
+            "stackName": f"{AWS_SEER_STACK_NAME}-{external_id}",
+            "param_SentryPrincipalArn": principal_arn,
+            "param_ExternalId": external_id,
+        }
+    )
+    return (
+        f"https://{region}.console.aws.amazon.com/cloudformation/home?region={region}"
+        f"#/stacks/create/review?{query}"
+    )
 
 
 class AwsRoleAccessError(IntegrationError):
@@ -226,13 +366,34 @@ def _new_sts_client(region: str, **credentials: str) -> Any:
     )
 
 
+# STS credentials are reusable until they expire, so each process keeps them per
+# (region, principal) instead of exchanging a Google ID token on every operation.
+AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS = 120
+_WORKLOAD_REJECTED_CODES = frozenset({"ExpiredToken", "InvalidClientTokenId"})
+_workload_credentials_cache: dict[tuple[str, str], tuple[float, dict[str, str]]] = {}
+
+
 def _workload_credentials(region: str, principal_arn: str) -> dict[str, str]:
+    key = (region, principal_arn)
+    cached = _workload_credentials_cache.get(key)
+    if cached:
+        cached_expires_at, cached_credentials = cached
+        if cached_expires_at - time.time() > AWS_WORKLOAD_CREDENTIALS_REFRESH_MARGIN_SECONDS:
+            metrics.incr("aws.workload_credentials", tags={"outcome": "hit"})
+            return cached_credentials
+    metrics.incr("aws.workload_credentials", tags={"outcome": "miss"})
+    expires_at, credentials = _fetch_workload_credentials(region, principal_arn)
+    _workload_credentials_cache[key] = (expires_at, credentials)
+    return credentials
+
+
+def _fetch_workload_credentials(region: str, principal_arn: str) -> tuple[float, dict[str, str]]:
     """Exchange this cell's Google ID token for its AWS workload role.
 
     Cells run on GKE, so the workload's identity is its Google service account. Unlike a
     Kubernetes service account token, a Google ID token is not a file the pod can mount,
     so the AWS SDK credential chain cannot find it; fetch it from the metadata server.
-    The returned keyword arguments are for `_new_sts_client`.
+    Returns the expiry (epoch seconds) and keyword arguments for `_new_sts_client`.
     """
     try:
         token = google_id_token.fetch_id_token(GoogleAuthRequest(), AWS_WORKLOAD_TOKEN_AUDIENCE)
@@ -249,7 +410,8 @@ def _workload_credentials(region: str, principal_arn: str) -> dict[str, str]:
     except (GoogleAuthError, BotoCoreError, ClientError):
         logger.exception("aws.workload_identity_unavailable")
         raise IntegrationConfigurationError(AWS_NOT_CONFIGURED_MESSAGE) from None
-    return {
+    expiration: datetime = credentials["Expiration"]
+    return expiration.timestamp(), {
         "aws_access_key_id": credentials["AccessKeyId"],
         "aws_secret_access_key": credentials["SecretAccessKey"],
         "aws_session_token": credentials["SessionToken"],
@@ -262,6 +424,13 @@ def _sts_client(region: str, principal_arn: str) -> Iterator[Any]:
     client = _new_sts_client(region, **_workload_credentials(region, principal_arn))
     try:
         yield client
+    except ClientError as error:
+        # Cached credentials AWS no longer accepts would otherwise fail every operation
+        # until they expire.
+        if error.response.get("Error", {}).get("Code") in _WORKLOAD_REJECTED_CODES:
+            metrics.incr("aws.workload_credentials", tags={"outcome": "evicted"})
+            _workload_credentials_cache.pop((region, principal_arn), None)
+        raise
     finally:
         client.close()
 

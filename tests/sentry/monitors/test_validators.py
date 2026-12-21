@@ -12,6 +12,7 @@ from rest_framework.exceptions import ErrorDetail
 from sentry.analytics.events.cron_monitor_created import CronMonitorCreated, FirstCronMonitorCreated
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.constants import ObjectStatus
+from sentry.models.group import GroupStatus
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.monitors.models import (
     Monitor,
@@ -1541,6 +1542,31 @@ class MonitorIncidentDetectorValidatorTest(BaseMonitorValidatorTestCase):
 
         # Verify disable_seat was called exactly once
         mock_disable_seat.assert_called_once_with(seat_object=monitor)
+
+    @patch("sentry.monitors.logic.resolve_issue.produce_occurrence_to_kafka")
+    def test_update_disable_resolves_open_incident_issue(self, mock_produce: MagicMock) -> None:
+        monitor = self._create_monitor(status=ObjectStatus.ACTIVE)
+        detector = ensure_cron_detector(monitor)
+        assert detector
+        monitor_environment = self.create_monitor_environment(
+            monitor=monitor, environment_id=self.environment.id, status=MonitorStatus.ERROR
+        )
+        incident = self.create_monitor_incident(
+            monitor=monitor,
+            monitor_environment=monitor_environment,
+            grouphash=monitor_environment.build_occurrence_fingerprint(),
+        )
+
+        validator = MonitorIncidentDetectorValidator(
+            instance=detector, data={"enabled": False}, context=self.context, partial=True
+        )
+        assert validator.is_valid(), validator.errors
+        validator.save()
+
+        mock_produce.assert_called_once()
+        status_change = mock_produce.call_args.kwargs["status_change"]
+        assert status_change.fingerprint == [incident.grouphash]
+        assert status_change.new_status == GroupStatus.RESOLVED
 
     @patch("sentry.quotas.backend.remove_seat")
     def test_delete_removes_seat(self, mock_remove_seat: MagicMock) -> None:

@@ -4,6 +4,7 @@ import pytest
 
 from sentry.spans.consumers.process.factory import (
     OUTAGE_DETECTOR_SPAN_DECODER,
+    StatusCodeAttributeValue,
     decode_process_span_event,
 )
 
@@ -163,12 +164,17 @@ def test_decode_extracts_outage_detector_attributes() -> None:
         attributes={
             "sentry.op": {"type": "string", "value": "http.client"},
             "url.full": {"type": "string", "value": "https://api.example.com/v1/charges"},
+            "http.url": {"type": "string", "value": "https://api.example.com/v1/http-url"},
+            "url": {"type": "string", "value": "https://api.example.com/v1/url"},
+            "sentry.description": {"type": "string", "value": "GET https://api.example.com/v1"},
             "http.response.status_code": {"type": "integer", "value": 503},
             "sentry.status_code": {"type": "string", "value": "502"},
+            "sentry.status": {"type": "string", "value": "cancelled"},
             "sentry.client_sample_rate": {"type": "double", "value": 0.25},
             "sentry.server_sample_rate": {"type": "integer", "value": 1},
             "sentry.platform": {"type": "string", "value": "python"},
             "sentry.sdk.name": {"type": "string", "value": "sentry.python.django"},
+            "sentry.origin": {"type": "string", "value": "auto.http.httpx"},
         }
     )
     attributes = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(payload)).attributes
@@ -176,9 +182,16 @@ def test_decode_extracts_outage_detector_attributes() -> None:
     assert attributes.op is not None and attributes.op.value == "http.client"
     assert attributes.url_full is not None
     assert attributes.url_full.value == "https://api.example.com/v1/charges"
+    assert attributes.http_url is not None
+    assert attributes.http_url.value == "https://api.example.com/v1/http-url"
+    assert attributes.url is not None and attributes.url.value == "https://api.example.com/v1/url"
+    assert attributes.description is not None
+    assert attributes.description.value == "GET https://api.example.com/v1"
     assert attributes.http_status_code is not None and attributes.http_status_code.as_int == 503
     assert attributes.sentry_status_code is not None
     assert attributes.sentry_status_code.as_int == 502
+    assert attributes.sentry_status is not None
+    assert attributes.sentry_status.as_str == "cancelled"
     assert attributes.client_sample_rate is not None
     assert attributes.client_sample_rate.value == 0.25
     assert attributes.server_sample_rate is not None
@@ -187,6 +200,7 @@ def test_decode_extracts_outage_detector_attributes() -> None:
     assert attributes.platform is not None and attributes.platform.value == "python"
     assert attributes.sdk_name is not None
     assert attributes.sdk_name.value == "sentry.python.django"
+    assert attributes.origin is not None and attributes.origin.value == "auto.http.httpx"
 
 
 def test_decode_without_outage_detector_attributes() -> None:
@@ -196,12 +210,17 @@ def test_decode_without_outage_detector_attributes() -> None:
     assert attributes is not None
     assert attributes.op is None
     assert attributes.url_full is None
+    assert attributes.http_url is None
+    assert attributes.url is None
+    assert attributes.description is None
     assert attributes.http_status_code is None
     assert attributes.sentry_status_code is None
+    assert attributes.sentry_status is None
     assert attributes.client_sample_rate is None
     assert attributes.server_sample_rate is None
     assert attributes.platform is None
     assert attributes.sdk_name is None
+    assert attributes.origin is None
 
 
 @pytest.mark.parametrize(
@@ -213,6 +232,10 @@ def test_decode_without_outage_detector_attributes() -> None:
         ("-1", None),
         ("9" * 5000, None),
         (None, None),
+        (True, None),
+        (False, None),
+        (200.0, 200),
+        (200.5, None),
     ],
 )
 def test_status_code_as_int(value: object, expected: int | None) -> None:
@@ -222,13 +245,40 @@ def test_status_code_as_int(value: object, expected: int | None) -> None:
     assert attributes.http_status_code.as_int == expected
 
 
+@pytest.mark.parametrize("name", ["http.url", "url", "sentry.description"])
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        ("https://api.example.com/", "https://api.example.com/"),
+        ("", None),
+        (None, None),
+        (1, None),
+        (1.5, None),
+        (True, None),
+        (["https://api.example.com/"], None),
+        ({"value": "https://api.example.com/"}, None),
+    ],
+)
+def test_decode_accepts_any_url_attribute_type(
+    name: str, value: object, expected: str | None
+) -> None:
+    payload = _valid_span(attributes={name: {"value": value}})
+    attributes = OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(payload)).attributes
+    assert attributes is not None
+    attribute = {
+        "http.url": attributes.http_url,
+        "url": attributes.url,
+        "sentry.description": attributes.description,
+    }[name]
+    assert attribute is not None and attribute.as_str == expected
+
+
 @pytest.mark.parametrize(
     "name,value",
     [
         ("url.full", 1),
         ("sentry.op", ["http.client"]),
-        ("http.response.status_code", 503.0),
-        ("http.response.status_code", True),
+        ("http.response.status_code", [503]),
         ("sentry.client_sample_rate", "0.5"),
     ],
 )
@@ -237,3 +287,18 @@ def test_decode_rejects_wrong_attribute_type(name: str, value: object) -> None:
     with pytest.raises(msgspec.ValidationError):
         OUTAGE_DETECTOR_SPAN_DECODER.decode(orjson.dumps(payload))
     decode_process_span_event(orjson.dumps(payload))
+
+
+@pytest.mark.parametrize(
+    "value,scrubbed",
+    [
+        ("[Filtered]", True),
+        ("[max-breadth]", True),
+        ("503", False),
+        ("Filtered", False),
+        (503, False),
+        (None, False),
+    ],
+)
+def test_status_code_is_scrubbed(value: int | str | None, scrubbed: bool) -> None:
+    assert StatusCodeAttributeValue(value=value).is_scrubbed is scrubbed

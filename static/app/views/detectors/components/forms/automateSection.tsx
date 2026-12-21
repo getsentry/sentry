@@ -96,9 +96,10 @@ function AutomateSectionInner({
   const canEditWorkflowConnections = useCanEditDetectorWorkflowConnections({
     projectId: project.id,
   });
-  const permissionTooltipText = canEditWorkflowConnections
-    ? undefined
-    : getNoAlertWritePermissionTooltip();
+  const permissionTooltip = {
+    'aria-label': t('Alert permissions'),
+    title: canEditWorkflowConnections ? undefined : getNoAlertWritePermissionTooltip(),
+  };
   const toggleDrawer = () => {
     if (isDrawerOpen) {
       closeDrawer();
@@ -168,7 +169,7 @@ function AutomateSectionInner({
             icon={<IconEdit />}
             onClick={toggleDrawer}
             disabled={!canEditWorkflowConnections}
-            tooltipProps={{title: permissionTooltipText}}
+            tooltipProps={permissionTooltip}
           >
             {t('Edit Alerts')}
           </Button>
@@ -197,7 +198,7 @@ function AutomateSectionInner({
                   style={{width: 'min-content'}}
                   onClick={toggleDrawer}
                   disabled={!canEditWorkflowConnections}
-                  tooltipProps={{title: permissionTooltipText}}
+                  tooltipProps={permissionTooltip}
                 >
                   {t('Connect Existing Alerts')}
                 </Button>

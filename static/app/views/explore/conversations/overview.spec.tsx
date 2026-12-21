@@ -2,6 +2,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
+import {TelemetryClassifierFixture} from 'sentry-fixture/telemetryClassifier';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -722,6 +723,52 @@ describe('ConversationsOverviewPage', () => {
     // `ai.toolCall.args` matches the input more literally.
     expect(matchedKeys[0]).toMatch(/^conversation\.toolCalls/);
     expect(matchedKeys[1]).toMatch(/^conversation\.toolErrors/);
+  });
+
+  it('filters conversations by classifier result', async () => {
+    const classifiersOrganization = OrganizationFixture({features: ['classifiers-ui']});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/classifiers/`,
+      match: [MockApiClient.matchQuery({query: 'dataset:conversation'})],
+      body: [
+        TelemetryClassifierFixture({resultAttribute: 'user_frustration'}),
+        TelemetryClassifierFixture({
+          resultAttribute: 'user_mood',
+          outputType: 'choice',
+          binaryThreshold: null,
+        }),
+      ],
+    });
+    const conversationsRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/agents/conversations/`,
+      body: [],
+    });
+
+    render(<ConversationsOverviewPage />, {organization: classifiersOrganization});
+
+    await userEvent.click(
+      await screen.findByRole('combobox', {name: 'Add a search term'})
+    );
+    const option = await screen.findByRole('option', {
+      name: 'sentry.enrichment.user_frustration',
+    });
+    expect(
+      screen.queryByRole('option', {name: 'sentry.enrichment.user_mood'})
+    ).not.toBeInTheDocument();
+    await userEvent.click(option);
+    await userEvent.click(await screen.findByRole('option', {name: 'false'}));
+    await userEvent.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(conversationsRequest).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({
+            query: 'sentry.enrichment.user_frustration:false',
+          }),
+        })
+      )
+    );
   });
 
   it('offers conversation aggregate aliases as filters', async () => {

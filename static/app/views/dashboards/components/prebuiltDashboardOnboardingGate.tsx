@@ -3,17 +3,25 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {getSelectedProjectList} from 'sentry/utils/project/useSelectedProjectsHaveField';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import type {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
-import {getPrebuiltDashboardConfig} from 'sentry/views/dashboards/utils/prebuiltConfigs';
+import {
+  getPrebuiltDashboardConfig,
+  PrebuiltDashboardId,
+} from 'sentry/views/dashboards/utils/prebuiltConfigs';
 import * as ModuleLayout from 'sentry/views/insights/common/components/moduleLayout';
 import {ModulesOnboardingPanel} from 'sentry/views/insights/common/components/modulesOnboarding';
 import {useHasFirstSpan} from 'sentry/views/insights/common/queries/useHasFirstSpan';
 import {useOnboardingProject} from 'sentry/views/insights/common/queries/useOnboardingProject';
+import {
+  AgentTracingEmptyState,
+  type AgentDashboardSurface,
+} from 'sentry/views/insights/pages/agents/agentTracingEmptyState';
 import {useHasAgentSpans} from 'sentry/views/insights/pages/agents/hooks/useHasAgentSpans';
 import {Onboarding as AgentOnboarding} from 'sentry/views/insights/pages/agents/onboarding';
+import {useAgentTracingOnboardingVariant} from 'sentry/views/insights/pages/agents/useAgentTracingOnboardingVariant';
 import {ElixirRuntimeMetricsOnboarding} from 'sentry/views/insights/pages/elixirRuntime/onboarding';
 import {Onboarding as MCPOnboarding} from 'sentry/views/insights/pages/mcp/onboarding';
 import {NodeRuntimeMetricsOnboarding} from 'sentry/views/insights/pages/nodeRuntime/onboarding';
+import {useOnboardingProject as useAgentOnboardingProject} from 'sentry/views/insights/pages/onboardingUtils';
 import {ModuleName} from 'sentry/views/insights/types';
 import {LegacyOnboarding} from 'sentry/views/performance/onboarding';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
@@ -57,9 +65,20 @@ export function PrebuiltDashboardOnboardingGate({
     return children;
   }
 
+  const selectedProjects = getSelectedProjectList(
+    pageFilters.selection.projects,
+    projects
+  );
+
   // If the dashboard uses module-specific onboarding, check whether
   // module-specific data is available
   if (onboarding.type === 'module') {
+    if (
+      onboarding.requiredProjectFlags?.some(flag => selectedProjects.some(p => p[flag]))
+    ) {
+      return children;
+    }
+
     if (!hasAnySpanData) {
       return (
         <DashboardOnboarding title={prebuiltDashboard?.title}>
@@ -85,16 +104,14 @@ export function PrebuiltDashboardOnboardingGate({
 
   if (onboarding.type === 'custom' && onboarding.componentId === 'agent-monitoring') {
     return (
-      <AgentDashboardOnboardingGate title={prebuiltDashboard?.title}>
+      <AgentDashboardOnboardingGate
+        title={prebuiltDashboard?.title}
+        surface={getAgentTracingSurface(prebuiltId)}
+      >
         {children}
       </AgentDashboardOnboardingGate>
     );
   }
-
-  const selectedProjects = getSelectedProjectList(
-    pageFilters.selection.projects,
-    projects
-  );
 
   const hasData = onboarding.requiredProjectFlags.some(flag =>
     selectedProjects.some(p => p[flag])
@@ -135,14 +152,29 @@ export function PrebuiltDashboardOnboardingGate({
   );
 }
 
+function getAgentTracingSurface(
+  prebuiltId: PrebuiltDashboardId | undefined
+): AgentDashboardSurface {
+  switch (prebuiltId) {
+    case PrebuiltDashboardId.AI_AGENTS_MODELS:
+      return 'models';
+    case PrebuiltDashboardId.AI_AGENTS_TOOLS:
+      return 'tools';
+    default:
+      return 'overview';
+  }
+}
+
 function AgentDashboardOnboardingGate({
   children,
+  surface,
   title,
 }: {
   children: React.ReactNode;
+  surface: AgentDashboardSurface;
   title: string | undefined;
 }) {
-  const {hasAgenticSpans, isLoading, isError} = useHasAgentSpans();
+  const {hasAgenticSpans, isLoading, isError, refetch} = useHasAgentSpans();
 
   if (isLoading) {
     return <LoadingIndicator />;
@@ -155,8 +187,24 @@ function AgentDashboardOnboardingGate({
 
   return (
     <DashboardOnboarding title={title}>
-      <AgentOnboarding />
+      <AgentTracingOnboarding surface={surface} onReceived={refetch} />
     </DashboardOnboarding>
+  );
+}
+
+function AgentTracingOnboarding({
+  onReceived,
+  surface,
+}: {
+  onReceived: () => void;
+  surface: AgentDashboardSurface;
+}) {
+  const project = useAgentOnboardingProject();
+  const variant = useAgentTracingOnboardingVariant({page: 'agents', project});
+  return variant === 'agent_handoff' ? (
+    <AgentTracingEmptyState surface={surface} onReceived={onReceived} />
+  ) : (
+    <AgentOnboarding />
   );
 }
 

@@ -7,6 +7,10 @@ from urllib.parse import parse_qs
 from rest_framework import status
 
 from sentry.integrations.slack.requests.base import SlackDMRequest, SlackRequestError
+from sentry.integrations.slack.requests.event import (
+    SeerResolutionResult,
+    resolve_seer_organization,
+)
 
 
 class SlackCommandRequest(SlackDMRequest):
@@ -37,3 +41,17 @@ class SlackCommandRequest(SlackDMRequest):
     def validate_integration(self) -> None:
         super().validate_integration()
         self._validate_identity()
+
+    def resolve_seer_organization(self) -> SeerResolutionResult:
+        """The organization a Seer conversation this user starts in Slack runs in, when nothing in
+        the thread names one."""
+        return resolve_seer_organization(
+            integration=self.integration,
+            slack_user_id=self.user_id or "",
+            channel_id=self.channel_id or "",
+            # Without a thread, we skip reading its history.
+            thread_ts="",
+            message_ts="",
+            event_type="slash_command",
+            message_text="",
+        )

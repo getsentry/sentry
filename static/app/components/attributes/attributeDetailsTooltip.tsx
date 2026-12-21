@@ -3,6 +3,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
 import {
   DEFAULT_TAG_DESCRIPTION,
   FieldValueType,
@@ -88,7 +89,13 @@ export function AttributeDetailsTooltip({
     return (
       <Text monospace variant="muted">
         {styleProps => (
-          <Tooltip title={title} skipWrapper showUnderline underlineColor="muted">
+          <Tooltip
+            aria-label={t('Attribute details')}
+            title={title}
+            skipWrapper
+            showUnderline
+            underlineColor="muted"
+          >
             <ExternalLink href={href} aria-label={attributeName} {...styleProps}>
               {label}
             </ExternalLink>
@@ -99,7 +106,7 @@ export function AttributeDetailsTooltip({
   }
 
   return (
-    <InfoText monospace variant="muted" title={title}>
+    <InfoText monospace variant="muted" aria-label={t('Attribute details')} title={title}>
       {label}
     </InfoText>
   );

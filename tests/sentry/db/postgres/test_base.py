@@ -108,7 +108,12 @@ class SavepointMetricsTest(TransactionTestCase):
     ) -> None:
         current_task.return_value = mock.Mock(taskname="sentry.tasks.example")
         metrics.distribution.side_effect = RuntimeError
-        tags = {"taskname": "sentry.tasks.example", "view": "none", "alias": "default"}
+        tags = {
+            "taskname": "sentry.tasks.example",
+            "view": "none",
+            "consumer_name": "none",
+            "alias": "default",
+        }
         api_tags = {**tags, "view": "sentry-api-0-organization-teams"}
         rpc_tags = {**tags, "view": "rpc:organization.get_organization_by_id"}
         api_request = _request_resolved_to("/api/0/organizations/example/teams/")
@@ -195,6 +200,28 @@ class SavepointMetricsTest(TransactionTestCase):
             mock.call("db.transaction.savepoints", 10, tags=api_tags, sample_rate=1.0),
             mock.call("db.transaction.savepoints", 10, tags=rpc_tags, sample_rate=1.0),
         ]
+
+    @override_settings(SENTRY_SAVEPOINT_OVERFLOW_DSN="https://public@o1.ingest.example.com/1")
+    @mock.patch.object(savepoint_overflow, "_overflow_scope", None)
+    def test_names_the_consumer_an_overflow_happens_in(self) -> None:
+        savepoint_overflow.setup_overflow_client()
+        overflow_scope = savepoint_overflow._overflow_scope
+        assert overflow_scope is not None
+        overflow_client = overflow_scope.client
+        assert isinstance(overflow_client, sentry_sdk.Client)
+        transport = mock.Mock()
+        overflow_client.transport = transport
+
+        with (
+            mock.patch.dict("os.environ", {"SENTRY_CONSUMER_NAME": "ingest-occurrences"}),
+            transaction.atomic(using="default"),
+        ):
+            _open_savepoints(65)
+
+        [envelope] = [call.args[0] for call in transport.capture_envelope.call_args_list]
+        event = envelope.get_event()
+        assert event["transaction"] == "ingest-occurrences"
+        assert event["tags"]["consumer_name"] == "ingest-occurrences"
 
     @override_settings(SENTRY_SAVEPOINT_OVERFLOW_DSN="https://public@o1.ingest.example.com/1")
     @mock.patch.object(savepoint_overflow, "_overflow_scope", None)

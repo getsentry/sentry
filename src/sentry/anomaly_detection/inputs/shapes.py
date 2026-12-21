@@ -32,7 +32,15 @@ from typing import TYPE_CHECKING, NamedTuple
 import msgspec
 from sentry_sdk import traces
 
-from sentry.anomaly_detection.contracts import Hour, Metric, SeriesKey, Service, Signal, as_hour
+from sentry.anomaly_detection.contracts import (
+    Hour,
+    Metric,
+    SeriesKey,
+    Service,
+    ShapeMultiplier,
+    Signal,
+    as_hour,
+)
 from sentry.anomaly_detection.evaluation.series import HourSeries, build, is_rate
 from sentry.anomaly_detection.inputs.measurements import collect
 from sentry.anomaly_detection.inputs.query import project_map
@@ -78,7 +86,8 @@ class SeriesShape(NamedTuple):
     factors: bytes  # One per hour from first_hour; see the module docstring.
 
     def at(self, hour: Hour) -> float | None:
-        """The shape of the hour starting at `hour`, or None without one."""
+        """The usual value of the hour starting at `hour`, in the series' units, or None
+        without one. Detection uses `carried`, which is relative to the scale."""
         index, offset = divmod(hour - self.first_hour, HOUR)
         if offset or not 0 <= index < len(self.factors):
             return None
@@ -87,8 +96,8 @@ class SeriesShape(NamedTuple):
             return None
         return self.scale * _relative(factor)
 
-    def carried(self, t: datetime) -> float | None:
-        """The shape of t's hour relative to the scale, or a neighbour's when it has none.
+    def carried(self, t: datetime) -> ShapeMultiplier | None:
+        """The multiplier of t's hour, or a neighbour's when it has none.
 
         An hour without a shape takes the nearest earlier covered hour's, so a level keeps
         its recent units; before the first shaped hour it takes that hour's. None if no
@@ -102,8 +111,8 @@ class SeriesShape(NamedTuple):
         return None
 
 
-def _relative(factor: int) -> float:
-    return 2 ** ((factor - _CENTER) / _STEPS_PER_DOUBLING)
+def _relative(factor: int) -> ShapeMultiplier:
+    return ShapeMultiplier(2 ** ((factor - _CENTER) / _STEPS_PER_DOUBLING))
 
 
 @dataclass(frozen=True)
@@ -244,13 +253,10 @@ def load(organization_id: int, day: datetime) -> DailyShapes | None:
     )
 
 
-def build_shapes(
+def collect_shapes(
     organization: Organization, projects: Sequence[Project], day: datetime
-) -> DailyShapes | None:
-    """Collect the hourly history behind `day` and store the organization's shapes.
-
-    One build of an organization's day runs at a time: this returns None while another
-    holds it, and the stored shapes when they already cover `projects`.
+) -> DailyShapes:
+    """Collect the hourly history behind `day` and shape it, storing nothing.
 
     Every series and service belongs to one project, so projects are shaped one at a time
     and merged: the result is the same, but a build holds one project's history at once.
@@ -258,6 +264,23 @@ def build_shapes(
     by_id = project_map(organization, projects)
     # Validates the day before any query and holds the merged shapes.
     shapes = compute({}, day, by_id)
+    for project in by_id.values():
+        part = compute(build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ())
+        shapes.series.update(part.series)
+        for covered, medians in part.users.items():
+            shapes.users[covered].update(medians)
+    return shapes
+
+
+def build_shapes(
+    organization: Organization, projects: Sequence[Project], day: datetime
+) -> DailyShapes | None:
+    """Collect the hourly history behind `day` and store the organization's shapes.
+
+    One build of an organization's day runs at a time: this returns None while another
+    holds it, and the stored shapes when they already cover `projects`.
+    """
+    by_id = project_map(organization, projects)
     # The lock is released when the build ends, failed or not; its duration only bounds
     # a worker that dies mid-build, and outlasts the build task's deadline.
     lock = locks.get(
@@ -272,14 +295,8 @@ def build_shapes(
         return None
     with acquired:
         stored = load(organization.id, day)
-        if stored is not None and stored.projects >= shapes.projects:
+        if stored is not None and by_id.keys() <= stored.projects:
             return stored
-        for project in by_id.values():
-            part = compute(
-                build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ()
-            )
-            shapes.series.update(part.series)
-            for covered, medians in part.users.items():
-                shapes.users[covered].update(medians)
+        shapes = collect_shapes(organization, projects, day)
         store(organization.id, shapes)
     return shapes

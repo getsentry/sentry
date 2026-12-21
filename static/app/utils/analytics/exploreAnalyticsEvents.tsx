@@ -25,9 +25,22 @@ type DroppedDataAnalyticsContext = {
 };
 
 export type ExploreAnalyticsEventParameters = {
+  'explore.chart_context.annotation_chart_clicked': DroppedDataAnalyticsContext & {
+    annotation_count: number;
+    categories: string[];
+    element: 'chip' | 'marker';
+  };
+  'explore.chart_context.annotation_page_changed': DroppedDataAnalyticsContext & {
+    direction: 'next' | 'previous';
+    focused: boolean;
+    page: number;
+  };
+  'explore.chart_context.annotation_release_clicked': DroppedDataAnalyticsContext & {
+    focused: boolean;
+    page: number;
+  };
   'explore.chart_context.annotation_sort_changed': DroppedDataAnalyticsContext & {
-    direction: string;
-    sort: string;
+    direction: 'asc' | 'desc';
   };
   'explore.chart_context.annotation_types_changed': DroppedDataAnalyticsContext & {
     categories: string[];
@@ -35,6 +48,10 @@ export type ExploreAnalyticsEventParameters = {
   'explore.chart_context.drawer_opened': DroppedDataAnalyticsContext & {
     focused: boolean;
     tab: string;
+    // Set when an annotations band chip or pinned marker opened the drawer
+    annotation_count?: number;
+    categories?: string[];
+    entry_point?: 'band' | 'marker';
   };
   'explore.chart_context.tab_selected': DroppedDataAnalyticsContext & {tab: string};
   'explore.confidence.layer_toggled': DroppedDataAnalyticsContext & {selected: boolean};
@@ -107,6 +124,12 @@ export type ExploreAnalyticsEventParameters = {
 type ExploreAnalyticsEventKey = keyof ExploreAnalyticsEventParameters;
 
 export const exploreAnalyticsEventMap = {
+  'explore.chart_context.annotation_chart_clicked':
+    'Explore: Chart Context Annotation Chart Clicked',
+  'explore.chart_context.annotation_page_changed':
+    'Explore: Chart Context Annotation Page Changed',
+  'explore.chart_context.annotation_release_clicked':
+    'Explore: Chart Context Annotation Release Clicked',
   'explore.chart_context.annotation_sort_changed':
     'Explore: Chart Context Annotation Sort Changed',
   'explore.chart_context.annotation_types_changed':

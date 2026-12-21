@@ -1,21 +1,25 @@
-import type {NavigateOptions} from 'react-router';
-import type {Location} from 'history';
+import type {Location, NavigateOptions, Path} from 'react-router';
 
 import * as qs from './url/qs';
-import type {ReactRouter3Navigate} from './useNavigate';
+import type {QueryValue} from './queryString';
 
 interface NavigateTarget {
-  query: Location['query'];
+  query: Readonly<Record<string, QueryValue>>;
+  hash?: string;
   pathname?: string;
 }
 
 export function navigateIfQueryChanged(
-  navigate: ReactRouter3Navigate,
-  location: Location,
+  navigate: (to: Path, options?: NavigateOptions) => void,
+  location: Pick<Location, 'pathname' | 'search'>,
   target: NavigateTarget,
   options?: NavigateOptions
 ): void {
-  if (qs.stringify(target.query) !== qs.stringify(location.query)) {
-    navigate({...target, pathname: target.pathname ?? location.pathname}, options);
+  const search = qs.stringifySearch(target.query);
+  if (search !== qs.stringifySearch(qs.parse(location.search))) {
+    navigate(
+      {pathname: target.pathname ?? location.pathname, search, hash: target.hash ?? ''},
+      options
+    );
   }
 }

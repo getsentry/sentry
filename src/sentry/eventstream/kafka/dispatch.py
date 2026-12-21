@@ -16,7 +16,6 @@ from sentry.eventstream.kafka.protocol import (
 from sentry.post_process_forwarder.post_process_forwarder import PostProcessForwarderStrategyFactory
 from sentry.tasks.post_process import post_process_group
 from sentry.utils import metrics
-from sentry.utils.cache import cache_key_for_event
 
 _DURATION_METRIC = "eventstream.duration"
 
@@ -50,7 +49,6 @@ def dispatch_post_process_group_task(
     if skip_consume:
         logger.info("post_process.skip.raw_event", extra={"event_id": event_id})
     else:
-        cache_key = cache_key_for_event({"project": project_id, "event_id": event_id})
         post_process_group.apply_async(
             kwargs={
                 "event_id": event_id,
@@ -58,7 +56,6 @@ def dispatch_post_process_group_task(
                 "is_regression": is_regression,
                 "is_new_group_environment": is_new_group_environment,
                 "primary_hash": primary_hash,
-                "cache_key": cache_key,
                 "group_id": group_id,
                 "group_states": group_states,
                 "occurrence_id": occurrence_id,

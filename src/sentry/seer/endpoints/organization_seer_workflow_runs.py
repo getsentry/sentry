@@ -41,6 +41,7 @@ from sentry.seer.models.workflow import (
 )
 from sentry.seer.monitor_cleanup.runs import create_monitor_cleanup_run
 from sentry.seer.workflows.breached_metrics import MetricBreachInputs
+from sentry.seer.workflows.triggered import IssueTriggerInputs
 from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils.safe import get_path
@@ -130,6 +131,15 @@ class MonitorTriggerResponse(TypedDict):
     projectId: str
 
 
+class IssueTriggerResponse(TypedDict):
+    type: Literal["issue"]
+    trigger: str
+    groupExists: bool
+    groupId: str
+    groupShortId: str | None
+    projectId: str
+
+
 class CronTriggerResponse(TypedDict):
     # TODO: Include triggeredAt (parsed from trigger_key) once scheduled investigations
     # start creating runs.
@@ -142,7 +152,9 @@ class ManualTriggerResponse(TypedDict):
 
 
 # Discriminated by `type`; add new trigger variants to this union.
-TriggerResponse = MonitorTriggerResponse | CronTriggerResponse | ManualTriggerResponse
+TriggerResponse = (
+    MonitorTriggerResponse | IssueTriggerResponse | CronTriggerResponse | ManualTriggerResponse
+)
 
 
 class SeerWorkflowRunResponseBase(TypedDict):
@@ -473,6 +485,19 @@ def serialize_trigger(
                 "observedAt": trigger.observed_at,
                 "occurrenceId": trigger.occurrence_id,
                 "projectId": str(trigger.project_id),
+            }
+        except ValidationError:
+            logger.exception("seer.workflow_run.invalid_trigger", extra={"run_id": run.id})
+    if strategy == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
+        try:
+            issue = IssueTriggerInputs.parse_obj(get_path(run.extras, "snapshot", "inputs"))
+            return {
+                "type": "issue",
+                "trigger": issue.trigger.value,
+                "groupExists": issue.group_id in existing_group_ids,
+                "groupId": str(issue.group_id),
+                "groupShortId": issue.group_short_id,
+                "projectId": str(issue.project_id),
             }
         except ValidationError:
             logger.exception("seer.workflow_run.invalid_trigger", extra={"run_id": run.id})

@@ -28,8 +28,17 @@ describe('InboxNotebookPreview', () => {
   it('shows the investigation header, report, and activity', async () => {
     render(<InboxNotebookPreview investigationId={investigation.id} />, {organization});
 
-    expect(await screen.findByRole('textbox', {name: 'Investigation title'})).toHaveValue(
-      'Investigate database latency'
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: 'Investigation, Investigate database latency',
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', {name: 'Investigation, Investigate database latency'})
+    ).toHaveAttribute(
+      'href',
+      `/organizations/${organization.slug}/seer/investigations/${investigation.id}/`
     );
     expect(screen.getByText('Manual investigation')).toBeInTheDocument();
     expect(screen.getByLabelText('Block actions for Summary')).toBeInTheDocument();
@@ -39,11 +48,14 @@ describe('InboxNotebookPreview', () => {
   it("leaves the page's top bar alone", async () => {
     render(<InboxNotebookPreview investigationId={investigation.id} />, {organization});
 
-    await screen.findByRole('textbox', {name: 'Investigation title'});
+    await screen.findByRole('heading', {
+      level: 2,
+      name: 'Investigation, Investigate database latency',
+    });
 
     expect(screen.queryByRole('link', {name: 'Investigations'})).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('heading', {name: 'Investigate database latency'})
+      screen.queryByRole('heading', {level: 1, name: 'Investigate database latency'})
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', {name: 'Investigation actions'})

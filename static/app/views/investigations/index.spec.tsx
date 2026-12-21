@@ -9,6 +9,7 @@ import {
   screen,
   userEvent,
   waitFor,
+  within,
 } from 'sentry-test/reactTestingLibrary';
 
 import {toast} from '@sentry/scraps/toast';
@@ -23,7 +24,7 @@ import {
   getInvestigationDetailQueryOptions,
 } from './api';
 import {InvestigationListItemFixture as InvestigationFixture} from './fixtures';
-import type {InvestigationDetail} from './types';
+import type {InvestigationDetail, InvestigationListItem} from './types';
 
 const organization = OrganizationFixture({
   features: ['investigations'],
@@ -150,6 +151,50 @@ describe('Explore Investigations', () => {
     );
   });
 
+  it('shows the monitor that triggered an investigation', async () => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [
+        InvestigationFixture({
+          id: '1',
+          trigger: {
+            type: 'detector',
+            detector: {id: '9', name: 'Checkout latency', type: 'anomaly_detection'},
+          },
+        }),
+        InvestigationFixture({
+          id: '2',
+          trigger: {type: 'detector', detector: {id: '10', name: null, type: null}},
+        }),
+      ],
+    });
+
+    renderView();
+
+    expect(await screen.findByRole('link', {name: 'Checkout latency'})).toHaveAttribute(
+      'href',
+      '/organizations/org-slug/monitors/9/'
+    );
+    expect(screen.getByText('Deleted monitor')).toBeInTheDocument();
+    expect(screen.queryByRole('link', {name: 'Deleted monitor'})).not.toBeInTheDocument();
+  });
+
+  it('shows nothing for a trigger type it does not know', async () => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [
+        InvestigationFixture({
+          title: 'Future trigger',
+          trigger: {type: 'webhook'} as unknown as InvestigationListItem['trigger'],
+        }),
+      ],
+    });
+
+    renderView();
+
+    expect(await screen.findByText('Future trigger')).toBeInTheDocument();
+  });
+
   it('does not link automations the organization cannot open', async () => {
     MockApiClient.addMockResponse({
       url: listUrl,
@@ -173,11 +218,13 @@ describe('Explore Investigations', () => {
   });
 
   it('shows the state of each investigation run', async () => {
-    const statuses: Array<[string, string]> = [
+    const statuses: Array<
+      [NonNullable<InvestigationListItem['workflowStatus']>, string]
+    > = [
       ['pending', 'Queued'],
-      ['processing', 'Running'],
+      ['running', 'Running'],
       ['awaiting_input', 'Needs input'],
-      ['completed', 'Completed'],
+      ['succeeded', 'Completed'],
       ['failed', 'Failed'],
       ['cancelled', 'Cancelled'],
     ];
@@ -185,22 +232,8 @@ describe('Explore Investigations', () => {
       url: listUrl,
       body: [
         InvestigationFixture({id: 'manual', title: 'manual'}),
-        InvestigationFixture({
-          id: 'workflow',
-          title: 'Workflow checkout',
-          workflowStatus: 'running',
-        }),
         ...statuses.map(([status]) =>
-          InvestigationFixture({
-            id: status,
-            title: status,
-            orchestration: {
-              heartbeatAt: null,
-              notebookRevision: 1,
-              phase: 'investigating',
-              status,
-            },
-          })
+          InvestigationFixture({id: status, title: status, workflowStatus: status})
         ),
       ],
     });
@@ -211,8 +244,8 @@ describe('Explore Investigations', () => {
     const rows = screen.getAllByRole('row').map(row => row.textContent);
     expect(rows).toEqual(
       expect.arrayContaining(
-        [['manual', 'Active'], ['Workflow checkout', 'Running'], ...statuses].map(
-          ([title, label]) => expect.stringMatching(new RegExp(`${title}.*${label}`))
+        [['manual', 'Active'], ...statuses].map(([title, label]) =>
+          expect.stringMatching(new RegExp(`${title}.*${label}`))
         )
       )
     );
@@ -404,6 +437,83 @@ describe('Explore Investigations', () => {
     );
   });
 
+  it('renames from the overflow menu without refetching the list', async () => {
+    const listRequest = MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [
+        InvestigationFixture(),
+        InvestigationFixture({id: '2', title: 'Checkout errors'}),
+      ],
+    });
+    const renameRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/notebooks/1/',
+      method: 'PUT',
+      body: {
+        ...InvestigationFixture({title: 'Slow queries', version: 4}),
+        blocks: [],
+      } satisfies InvestigationDetail,
+    });
+
+    renderView();
+    renderGlobalModal();
+    await userEvent.click(
+      await screen.findByLabelText('More options for Database latency investigation')
+    );
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Rename'}));
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByRole('textbox', {name: 'Title'});
+    expect(input).toHaveValue('Database latency investigation');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Slow queries');
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+    expect(await screen.findByRole('link', {name: 'Slow queries'})).toBeInTheDocument();
+    expect(renameRequest).toHaveBeenCalledWith(
+      '/organizations/org-slug/notebooks/1/',
+      expect.objectContaining({data: {title: 'Slow queries', notebookVersion: 3}})
+    );
+    expect(screen.getByRole('link', {name: 'Checkout errors'})).toBeInTheDocument();
+    expect(
+      screen.queryByRole('link', {name: 'Database latency investigation'})
+    ).not.toBeInTheDocument();
+    expect(listRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('enables rename while a workflow runs', async () => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [InvestigationFixture({workflowStatus: 'running'})],
+    });
+
+    renderView();
+    await userEvent.click(
+      await screen.findByLabelText('More options for Database latency investigation')
+    );
+
+    expect(
+      await screen.findByRole('menuitemradio', {name: 'Rename'})
+    ).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('disables rename for an archived investigation', async () => {
+    MockApiClient.addMockResponse({
+      url: listUrl,
+      body: [InvestigationFixture({status: 'archived'})],
+    });
+
+    renderView();
+    await userEvent.click(
+      await screen.findByLabelText('More options for Database latency investigation')
+    );
+    const rename = await screen.findByRole('menuitemradio', {name: 'Rename'});
+    expect(rename).toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.hover(within(rename).getByText('Rename'));
+    expect(
+      await screen.findByText("Archived investigations can't be renamed")
+    ).toBeInTheDocument();
+  });
+
   it('copies the investigation link from the overflow menu', async () => {
     const writeText = jest.fn().mockResolvedValue(undefined);
     Object.defineProperty(window.navigator, 'clipboard', {
@@ -495,7 +605,7 @@ describe('Explore Investigations', () => {
       sources: [{type: 'metric_open_period', ref: {groupId: '123', openPeriodId: '456'}}],
     });
     queryClient.setQueryData(candidateOptions.queryKey, {
-      json: {items: [{status: 'view', investigationId: '1'}]},
+      json: {items: [{status: 'investigate', workflowInvestigationId: '1'}]},
       headers: {},
     });
     await userEvent.click(

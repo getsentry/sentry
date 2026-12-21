@@ -327,13 +327,17 @@ class FloatAttributeValue(msgspec.Struct, gc=False):
 
 
 class StatusCodeAttributeValue(msgspec.Struct, gc=False):
-    # Relay reads status codes as either a string or an int, so we do too.
-    value: int | str | None = None
+    # Relay reads status codes as either a string or an int, so we do too. Some clients
+    # send a float or a bool. A bool is never a status code.
+    value: int | float | str | bool | None = None
 
     @property
     def as_int(self) -> int | None:
-        if isinstance(self.value, int):
+        # A bool is an int in Python.
+        if type(self.value) is int:
             return self.value
+        if isinstance(self.value, float):
+            return int(self.value) if self.value.is_integer() else None
         # Longer strings would hit Python's int conversion limit.
         if (
             isinstance(self.value, str)
@@ -344,16 +348,39 @@ class StatusCodeAttributeValue(msgspec.Struct, gc=False):
             return int(self.value)
         return None
 
+    @property
+    def is_scrubbed(self) -> bool:
+        # Scrubbers replace the value with a marker like `[Filtered]`.
+        return (
+            isinstance(self.value, str) and self.value.startswith("[") and self.value.endswith("]")
+        )
+
+
+class AnyTypeAttributeValue(msgspec.Struct, gc=False):
+    # Some SDKs send a number or a list in attributes that are usually strings, like url.
+    value: str | int | float | bool | list[object] | dict[str, object] | None = None
+
+    @property
+    def as_str(self) -> str | None:
+        return self.value if isinstance(self.value, str) and self.value else None
+
 
 class OutageDetectorSpanAttributes(SpanAttributes, gc=False):
     op: StrAttributeValue | None = msgspec.field(name="sentry.op", default=None)
     url_full: StrAttributeValue | None = msgspec.field(name="url.full", default=None)
+    http_url: AnyTypeAttributeValue | None = msgspec.field(name="http.url", default=None)
+    url: AnyTypeAttributeValue | None = msgspec.field(name="url", default=None)
+    description: AnyTypeAttributeValue | None = msgspec.field(
+        name="sentry.description", default=None
+    )
     http_status_code: StatusCodeAttributeValue | None = msgspec.field(
         name="http.response.status_code", default=None
     )
     sentry_status_code: StatusCodeAttributeValue | None = msgspec.field(
         name="sentry.status_code", default=None
     )
+    # Relay folds detailed statuses like `cancelled` into the span's `error` status.
+    sentry_status: AnyTypeAttributeValue | None = msgspec.field(name="sentry.status", default=None)
     client_sample_rate: FloatAttributeValue | None = msgspec.field(
         name="sentry.client_sample_rate", default=None
     )
@@ -362,6 +389,7 @@ class OutageDetectorSpanAttributes(SpanAttributes, gc=False):
     )
     platform: StrAttributeValue | None = msgspec.field(name="sentry.platform", default=None)
     sdk_name: StrAttributeValue | None = msgspec.field(name="sentry.sdk.name", default=None)
+    origin: StrAttributeValue | None = msgspec.field(name="sentry.origin", default=None)
 
 
 class OutageDetectorSpanEvent(ProcessSpanEvent, gc=False):

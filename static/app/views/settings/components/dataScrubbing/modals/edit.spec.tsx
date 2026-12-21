@@ -5,12 +5,7 @@ import {createMockTraceItemAttributesResponse} from 'sentry-fixture/traceItemAtt
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import {OrganizationContext} from 'sentry/utils/organizationContext';
@@ -47,7 +42,6 @@ describe('Edit Modal', () => {
       <Edit
         Body={ModalBody}
         closeModal={handleCloseModal}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         projectId={projectId}
@@ -134,7 +128,6 @@ describe('Edit Modal', () => {
       <Edit
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         projectId={projectId}
@@ -187,7 +180,6 @@ describe('Edit Modal', () => {
       <Edit
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         projectId={projectId}
@@ -220,7 +212,6 @@ describe('Edit Modal', () => {
       <Edit
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         projectId={projectId}
@@ -251,7 +242,6 @@ describe('Edit Modal', () => {
       <Edit
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         projectId={projectId}
@@ -282,7 +272,6 @@ describe('Edit Modal', () => {
       <Edit
         Body={ModalBody}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
         projectId={projectId}
@@ -319,13 +308,128 @@ describe('Edit Modal with ourlogs-enabled', () => {
     });
   });
 
+  const editProps = {
+    Body: ModalBody,
+    closeModal: jest.fn(),
+    Header: makeClosableHeader(jest.fn()),
+    Footer: ModalFooter,
+    projectId,
+    api,
+    endpoint,
+    orgSlug: organizationSlug,
+    onSubmitSuccess: jest.fn(),
+  };
+
+  it.each([
+    ['$log.body', 'message'],
+    ["$log.attributes.'message'.value", 'message'],
+    [
+      "$log.attributes.'sentry.message.parameters.0'.value",
+      'sentry.message.parameters.0',
+    ],
+  ])(
+    'preserves %s and adjacent rules when only the method changes',
+    async (source, field) => {
+      const config = {
+        ...relayPiiConfig,
+        applications: {
+          '$logentry.formatted': ['0'],
+          "$log.attributes.'user.email'.value": ['1'],
+          [source]: ['2'],
+        },
+      };
+      const savedRules = convertRelayPiiConfig(JSON.stringify(config));
+      const put = MockApiClient.addMockResponse({
+        url: endpoint,
+        method: 'PUT',
+        body: {relayPiiConfig: '{}'},
+      });
+
+      render(<Edit {...editProps} savedRules={savedRules} rule={savedRules[2]!} />, {
+        organization,
+      });
+
+      expect(screen.getByRole('radio', {name: 'Logs'})).toBeChecked();
+      expect(await screen.findByRole('textbox', {name: 'Attribute'})).toHaveValue(field);
+      await selectEvent.select(screen.getByText('Replace'), 'Mask');
+      await userEvent.click(screen.getByRole('button', {name: 'Save Rule'}));
+      await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(put.mock.calls[0][1].data.relayPiiConfig)).toEqual({
+        applications: config.applications,
+        rules: {
+          ...config.rules,
+          2: {...config.rules[2], redaction: {method: MethodType.MASK}},
+        },
+      });
+    }
+  );
+
+  it.each([
+    [
+      "$trace_metric.attributes.'old.key'.value",
+      'old.key',
+      'url.full',
+      "$trace_metric.attributes.'url.full'.value",
+    ],
+    [
+      "$log.attributes.'message'.value",
+      'message',
+      'message',
+      "$log.attributes.'message'.value",
+    ],
+    ['$log.body', 'message', 'url.full', "$log.attributes.'url.full'.value"],
+  ])(
+    'keeps invalid input editable and saves a single selector for %s',
+    async (source, field, corrected, expected) => {
+      const existingRule = {...rule, source};
+      const put = MockApiClient.addMockResponse({
+        url: endpoint,
+        method: 'PUT',
+        body: {relayPiiConfig: '{}'},
+      });
+      render(<Edit {...editProps} savedRules={[existingRule]} rule={existingRule} />, {
+        organization: OrganizationFixture({
+          features: [
+            'ourlogs-enabled',
+            'tracemetrics-enabled',
+            'tracemetrics-pii-scrubbing-ui',
+          ],
+        }),
+      });
+
+      const input = await screen.findByRole('textbox', {name: 'Attribute'});
+      expect(input).toHaveValue(field);
+      await userEvent.clear(input);
+      await userEvent.click(input);
+      const selector = "$span.attributes.'url.full'.value";
+      await userEvent.paste(selector);
+      expect(input).toHaveValue(selector);
+      await userEvent.keyboard('{Backspace}');
+      expect(input).toHaveValue(selector.slice(0, -1));
+      await userEvent.tab();
+      expect(
+        await screen.findByText('Enter an attribute name without single quotes.')
+      ).toBeInTheDocument();
+      const save = screen.getByRole('button', {name: 'Save Rule'});
+      await userEvent.click(save);
+      expect(put).not.toHaveBeenCalled();
+
+      await userEvent.clear(input);
+      await userEvent.type(input, corrected);
+      await userEvent.click(save);
+      await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(put.mock.calls[0][1].data.relayPiiConfig).applications).toEqual({
+        [expected]: ['0'],
+      });
+    }
+  );
+
   it('shows dataset selector when ourlogs-enabled', () => {
     render(
       <OrganizationContext.Provider value={organization}>
         <Edit
           Body={ModalBody}
           closeModal={jest.fn()}
-          CloseButton={makeCloseButton(jest.fn())}
           Header={makeClosableHeader(jest.fn())}
           Footer={ModalFooter}
           projectId={projectId}
@@ -350,7 +454,6 @@ describe('Edit Modal with ourlogs-enabled', () => {
         <Edit
           Body={ModalBody}
           closeModal={jest.fn()}
-          CloseButton={makeCloseButton(jest.fn())}
           Header={makeClosableHeader(jest.fn())}
           Footer={ModalFooter}
           projectId={projectId}

@@ -38,10 +38,8 @@ from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
     ModelSelection,
     ModelSelectionSerializer,
-    can_pick_chat_model,
-    get_chat_model_selection,
-    get_org_default_chat_model_selection,
     get_seer_models,
+    get_starting_chat_model_selection,
     offers_chat_models,
 )
 from sentry.seer.agent.scm_connect_analytics import (
@@ -206,8 +204,7 @@ class SeerAgentChatSerializer(serializers.Serializer):
         default=None,
         help_text=(
             "The model and reasoning effort for this message and the ones after it. Only "
-            "organizations with token-billed Seer can pick them, and a new chat takes one only "
-            "with the seer-chat-model-selection flag."
+            "organizations with token-billed Seer can pick them."
         ),
     )
 
@@ -275,23 +272,6 @@ def _with_current_chat_model(session: SeerRunState) -> tuple[SeerRunState, bool]
     if current is None:
         return session, False
     return session.copy(update={"model_selection": RunModelSelection(**current)}), True
-
-
-def _get_starting_model_selection(
-    organization: Organization, user_id: int | None
-) -> ModelSelection | None:
-    """What a new chat starts on: the user's last pick, else the organization's default."""
-    if user_id is not None:
-        try:
-            return get_chat_model_selection(organization, user_id)
-        except Exception:
-            # The pick only chooses the model, so a control silo outage shouldn't fail the
-            # message.
-            logger.exception(
-                "seer.agent_chat.read_model_selection_failed",
-                extra={"organization_id": organization.id, "user_id": user_id},
-            )
-    return get_org_default_chat_model_selection(organization)
 
 
 def _maybe_reply_to_single_run(
@@ -464,8 +444,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         - retry_input_revision: Optional input_revision last seen. Not checked if omitted.
         - on_page_context: Optional context from the user's screen.
         - model_selection: Optional {model, reasoning_effort}, from this message on. Honored
-          only for token-billed organizations, and on a new chat only with the
-          seer-chat-model-selection flag.
+          only for token-billed organizations.
 
         Returns:
         - run_id: The numeric Seer run id.
@@ -477,13 +456,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         if not has_access and (run_id is None or not has_seer_access):
             raise PermissionDenied(error)
 
-        # Without the rollout flag, new chats keep Seer's default. We still take a pick on a
-        # started chat, so a chat on a picked model can move off a retired one.
-        can_pick_model = (
-            offers_chat_models(organization, request.user)
-            if run_id is not None
-            else can_pick_chat_model(organization, request.user)
-        )
+        can_pick_model = offers_chat_models(organization, request.user)
         data = request.data
         if not can_pick_model and "model_selection" in data:
             # We ignore a pick from an organization that can't pick, so we don't check it against
@@ -578,7 +551,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         model_selection: ModelSelection | None = None
         if can_pick_model:
             if resolved is None:
-                model_selection = requested_model_selection or _get_starting_model_selection(
+                model_selection = requested_model_selection or get_starting_chat_model_selection(
                     organization, acting_user_id(request.user)
                 )
             elif _is_chat_run(resolved):
@@ -588,7 +561,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         try:
             # Seer only exposes write_pull_request when coding is also on.
             has_create_pr = features.has(
-                "organizations:ask-seer-create-pr", organization, actor=request.user
+                "organizations:scm-git-endpoint", organization, actor=request.user
             )
             enable_coding = has_create_pr and organization.get_option(
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT

@@ -9,7 +9,7 @@
     "emitDeclarationOnly": true,
     "rootDir": "src",
     "outDir": "dist",
-    "types": ["node"],
+    "types": ["node", "trusted-types"],
     "paths": {"@sentry/scraps/*": ["./src/*"]}
   },
   "include": ["src"],

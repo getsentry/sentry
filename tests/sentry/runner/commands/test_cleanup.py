@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import os
+import tempfile
+import time
 from datetime import datetime, timedelta
 from io import BytesIO
 from typing import Any
@@ -8,6 +11,7 @@ from unittest.mock import patch
 import click
 import pytest
 from django.db import DatabaseError
+from django.test import override_settings
 
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.constants import ObjectStatus
@@ -32,6 +36,7 @@ from sentry.runner.commands.cleanup import (
     remove_expired_timeseries_annotations,
     remove_inactive_notification_threads,
     remove_old_notification_messages,
+    remove_old_replay_recordings,
     run_bulk_deletes_by_project,
     run_bulk_deletes_in_deletes,
     run_bulk_query_deletes,
@@ -939,3 +944,72 @@ class RemoveInactiveNotificationThreadsTest(TestCase):
         remove_inactive_notification_threads(lambda model: False, models_attempted)
 
         assert {"notificationthread", "notificationrecord"} <= models_attempted
+
+
+class RemoveOldReplayRecordingsTest(TestCase):
+    RECORDING = "90/42/0123456789abcdef0123456789abcdef"
+
+    def setUp(self) -> None:
+        super().setUp()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.location = tmp.name
+
+    def _write(self, path: str, days_old: int) -> str:
+        full_path = os.path.join(self.location, path)
+        os.makedirs(os.path.dirname(full_path), exist_ok=True)
+        with open(full_path, "w") as f:
+            f.write("data")
+        mtime = time.time() - days_old * 86400
+        os.utime(full_path, (mtime, mtime))
+        return full_path
+
+    def _run(self, backend: str = "filesystem") -> None:
+        with override_settings(
+            SENTRY_REPLAY_STORAGE_BACKEND=backend,
+            SENTRY_REPLAY_STORAGE_OPTIONS={"location": self.location},
+        ):
+            remove_old_replay_recordings(30)
+
+    def test_deletes_segments_older_than_days(self) -> None:
+        expired = self._write(f"{self.RECORDING}/0", days_old=31)
+        expired_video = self._write(f"{self.RECORDING}/0.video", days_old=31)
+        fresh = self._write(f"{self.RECORDING}/1", days_old=1)
+
+        self._run()
+
+        assert not os.path.exists(expired)
+        assert not os.path.exists(expired_video)
+        assert os.path.exists(fresh)
+
+    def test_removes_replay_directory_once_empty(self) -> None:
+        self._write(f"{self.RECORDING}/0", days_old=31)
+
+        self._run()
+
+        assert not os.path.exists(os.path.join(self.location, self.RECORDING))
+
+    def test_keeps_files_outside_recording_layout(self) -> None:
+        blob = self._write("ab/cdef/0123456789abcdefghijklmnop", days_old=31)
+        other = self._write("90/42/not-a-replay-id/0", days_old=31)
+
+        self._run()
+
+        assert os.path.exists(blob)
+        assert os.path.exists(other)
+
+    def test_noop_without_replay_storage_backend(self) -> None:
+        expired = self._write(f"{self.RECORDING}/0", days_old=31)
+
+        self._run(backend="")
+
+        assert os.path.exists(expired)
+
+    def test_noop_for_non_filesystem_backend(self) -> None:
+        expired = self._write(f"{self.RECORDING}/0", days_old=31)
+
+        with patch("sentry.models.files.utils.get_storage") as mock_get_storage:
+            self._run(backend="s3")
+
+        mock_get_storage.assert_called_once()
+        assert os.path.exists(expired)

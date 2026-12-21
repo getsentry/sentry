@@ -22,7 +22,11 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.models.project import Project
 from sentry.replays.endpoints.project_replay_endpoint import ProjectReplayEndpoint
 from sentry.replays.lib.storage import storage
-from sentry.replays.usecases.reader import download_segments, fetch_segments_metadata
+from sentry.replays.usecases.reader import (
+    download_segments,
+    fetch_segments_metadata,
+    has_bounded_segment_reads,
+)
 
 
 @cell_silo_endpoint
@@ -70,5 +74,7 @@ class ProjectReplayRecordingSegmentIndexEndpoint(ProjectReplayEndpoint):
                 response_kwargs={"content_type": "application/json"},
                 paginator_cls=GenericOffsetPaginator,
                 data_fn=functools.partial(fetch_segments_metadata, project.id, replay_id),
-                on_results=download_segments,
+                on_results=functools.partial(
+                    download_segments, bounded=has_bounded_segment_reads(project.organization)
+                ),
             )

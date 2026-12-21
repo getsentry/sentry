@@ -19,7 +19,12 @@ from sentry.anomaly_detection.detector import (
     AnomalyDetectionDetectorHandler,
     MinuteDecisions,
 )
-from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, AnomalyEvidence
+from sentry.anomaly_detection.evaluation.organization import (
+    AnomalyDecision,
+    AnomalyEvidence,
+    Checkpoint,
+    EvaluatorState,
+)
 from sentry.seer.sentry_data_models import GcpSaImpersonationConnectionData
 from sentry.testutils.cases import TestCase
 from sentry.testutils.outbox import outbox_runner
@@ -38,7 +43,7 @@ from sentry.workflow_engine.types import (
     DetectorType,
     WorkflowEngineAPIOperation,
 )
-from tests.sentry.anomaly_detection.test_helpers import anomaly_decision
+from tests.sentry.anomaly_detection.test_helpers import NoFootprints, anomaly_decision
 
 MINUTE = utc_minute(2025, 1, 1, 12)
 
@@ -56,13 +61,47 @@ EVIDENCE: AnomalyEvidence = {
 }
 
 
+def test_prepare_window_keeps_last_decision_and_reconciles_every_selected_project() -> None:
+    active = Detector(id=1, project_id=20)
+    idle = Detector(id=2, project_id=10)
+    last_minute = MINUTE + timedelta(minutes=1)
+    earlier = anomaly_decision(20, MINUTE)
+    superseded = anomaly_decision(20, last_minute, is_resolved=True)
+    final = anomaly_decision(20, last_minute, urgency=Urgency.HIGH)
+    disabled = anomaly_decision(30, MINUTE, is_resolved=True)
+    checkpoint = Checkpoint(
+        series={}, shapes={}, state=EvaluatorState(published={final.group_key: final})
+    )
+
+    with patch(
+        "sentry.anomaly_detection.detector.advance_org",
+        return_value=([superseded, disabled, earlier, final], checkpoint),
+    ):
+        packets, _ = AnomalyDetectionDetectorHandler.prepare_window(
+            detectors={20: active, 10: idle},
+            rows=[],
+            shapes={},
+            start=MINUTE,
+            end=last_minute + timedelta(minutes=1),
+            footprints=NoFootprints(),
+        )
+
+    assert [(detector, packet.source_id, packet.packet) for detector, packet in packets] == [
+        (active, "1", MinuteDecisions(MINUTE, {earlier.group_key: earlier}, None)),
+        (idle, "2", MinuteDecisions(last_minute, {}, frozenset())),
+        (
+            active,
+            "1",
+            MinuteDecisions(last_minute, {final.group_key: final}, frozenset({final.group_key})),
+        ),
+    ]
+
+
 @cell_silo_test
 class TestAnomalyDetectionDetectorHandler(TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.enterContext(
-            self.feature(["organizations:investigations", "organizations:service-accounts"])
-        )
+        self.enterContext(self.feature("organizations:investigations"))
         self.organization.flags.allow_joinleave = True
         self.organization.save()
         self.service_account_id = self.service_account("anomalies", [self.project.id])
@@ -182,7 +221,12 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "evidence": EVIDENCE,
                 },
                 "monitoringProviders": [gcp.dict()],
-                "userOrgContext": {"org_slug": self.organization.slug},
+                "userOrgContext": {
+                    "org_slug": self.organization.slug,
+                    "all_org_projects": [
+                        {"id": self.project.id, "slug": self.project.slug, "repos": []}
+                    ],
+                },
             },
         )
 
@@ -225,6 +269,21 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         assert self.process(self.decision(MINUTE + timedelta(minutes=1), resolved=True)) == []
         assert self.process(self.decision(MINUTE + timedelta(minutes=2))) == []
         assert self.seer.call_count == 2
+
+    def test_counts_each_open_once_by_urgency(self) -> None:
+        with patch.object(metrics, "incr") as incr:
+            self.open(self.decision(MINUTE))
+            self.process(self.decision(MINUTE + timedelta(minutes=1), urgency=Urgency.HIGH))
+            self.resolve(self.decision(MINUTE + timedelta(minutes=2), resolved=True))
+            self.open(self.decision(MINUTE + timedelta(minutes=3), urgency=Urgency.HIGH))
+            # A retry before the checkpoint commit republishes the same minutes.
+            self.process(self.decision(MINUTE + timedelta(minutes=3), urgency=Urgency.HIGH))
+
+        assert [
+            call.kwargs["tags"]
+            for call in incr.call_args_list
+            if call.args == ("anomaly_detection.anomalies_detected",)
+        ] == [{"urgency": "medium"}, {"urgency": "high"}]
 
     def test_replayed_minute_is_skipped(self) -> None:
         self.open(self.decision(MINUTE))

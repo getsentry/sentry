@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 import pytest
+from click.testing import CliRunner
 from confluent_kafka import KafkaError, KafkaException
 
 import sentry.eventstream.kafka  # noqa: F401  # registers the backend subclasses
@@ -15,6 +16,8 @@ from sentry.runner.commands.devserver import (
     _POST_PROCESS_FORWARDER_EVENTSTREAMS,
     _after_kafka_topics,
     _create_kafka_topics_or_stop,
+    _get_apigw_daemon,
+    devserver,
 )
 from sentry.utils.imports import import_string
 from sentry.utils.kafka_config import get_kafka_admin_cluster_options
@@ -116,3 +119,35 @@ def test_consumers_start_after_kafka_topics(tmp_path: Path) -> None:
 
         stdout, _ = consumer.communicate(timeout=5)
     assert stdout == "subscribed\n"
+
+
+def test_apigw_daemon_with_reload() -> None:
+    assert _get_apigw_daemon(8001, reload=True) == (
+        "apigw",
+        [
+            "emmett55",
+            "-a",
+            "apigw.web",
+            "develop",
+            "--reloader",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "8001",
+        ],
+    )
+
+
+def test_apigw_daemon_without_reload() -> None:
+    assert _get_apigw_daemon(8001, reload=False) == (
+        "apigw",
+        ["emmett55", "-a", "apigw.web", "serve", "--host", "127.0.0.1", "--port", "8001"],
+    )
+
+
+@pytest.mark.parametrize("silo_args", [[], ["--silo=region"]])
+def test_apigw_requires_control_silo(silo_args: list[str]) -> None:
+    result = CliRunner().invoke(devserver, ["--apigw", *silo_args])
+
+    assert result.exit_code == 2
+    assert "--apigw requires --silo=control" in result.output

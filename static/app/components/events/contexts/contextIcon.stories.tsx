@@ -21,6 +21,7 @@ export default Storybook.story('ContextIcon', story => {
         const props = {name, size: 'xl' as const};
         return (
           <Tooltip
+            aria-label="Icon usage"
             key={name}
             maxWidth={440}
             title={<Storybook.JSXNode name="ContextIcon" props={props} />}
