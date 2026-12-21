@@ -12,7 +12,6 @@ import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEv
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {WidgetType} from 'sentry/views/dashboards/types';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
-import {useCacheBuilderState} from 'sentry/views/dashboards/widgetBuilder/hooks/useCacheBuilderState';
 import {useDashboardWidgetSource} from 'sentry/views/dashboards/widgetBuilder/hooks/useDashboardWidgetSource';
 import {useIsEditingWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/useIsEditingWidget';
 import {isLogsEnabled} from 'sentry/views/explore/logs/isLogsEnabled';
@@ -27,7 +26,6 @@ export const WidgetBuilderDatasetSelector = withForm({
     const {state} = useWidgetBuilderContext();
     const source = useDashboardWidgetSource();
     const isEditing = useIsEditingWidget();
-    const {cacheBuilderState, restoreOrSetBuilderState} = useCacheBuilderState();
 
     const datasetOptions: Array<SelectOption<WidgetType>> = [];
     datasetOptions.push({
@@ -93,17 +91,11 @@ export const WidgetBuilderDatasetSelector = withForm({
         <form.AppField name="dataset">
           {field => (
             <field.CompactSelect
-              value={state.dataset ?? WidgetType.ERRORS}
+              value={field.state.value}
               options={datasetOptions}
               menuWidth={300}
               onChange={newDataset => {
-                // Set the current dataset state in local storage for recovery
-                // when the user navigates back to this dataset
-                cacheBuilderState(state.dataset ?? WidgetType.ERRORS);
-
-                // Restore the builder state for the new dataset
-                // or set the dataset if there is no cached state
-                restoreOrSetBuilderState(newDataset);
+                field.handleChange(newDataset);
 
                 Sentry.setTag('widget_builder.dataset', newDataset);
                 Sentry.setAttribute('widget_builder.dataset', newDataset);

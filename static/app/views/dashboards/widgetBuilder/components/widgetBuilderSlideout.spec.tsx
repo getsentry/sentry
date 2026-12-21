@@ -869,6 +869,53 @@ describe('WidgetBuilderSlideout', () => {
     );
   });
 
+  it('saves a transaction widget as spans after clicking the spans link', async () => {
+    const onSave = jest.fn();
+    render(
+      <WidgetBuilderSlideout
+        dashboard={DashboardFixture([])}
+        dashboardFilters={{release: undefined}}
+        onClose={jest.fn()}
+        onQueryConditionChange={jest.fn()}
+        onSave={onSave}
+        setIsPreviewDraggable={jest.fn()}
+        openWidgetTemplates={false}
+        setOpenWidgetTemplates={jest.fn()}
+      />,
+      {
+        organization: OrganizationFixture({
+          features: ['performance-transaction-deprecation-banner'],
+        }),
+        additionalWrapper: WidgetBuilderProvider,
+        initialRouterConfig: {
+          route: '/dashboards/:widgetIndex/',
+          location: {
+            pathname: '/dashboards/1/',
+            query: {
+              dataset: WidgetType.TRANSACTIONS,
+              displayType: DisplayType.LINE,
+              title: 'Transactions widget',
+            },
+          },
+        },
+      }
+    );
+
+    await userEvent.click(await screen.findByRole('link', {name: 'spans'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Update Widget'}));
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith({
+        index: 1,
+        widget: expect.objectContaining({
+          title: 'Transactions widget',
+          widgetType: WidgetType.SPANS,
+          queries: [expect.objectContaining({conditions: 'is_transaction:true'})],
+        }),
+      });
+    });
+  });
+
   it('should not show deprecation alert for non-transaction widgets', async () => {
     const organizationWithFeature = OrganizationFixture({
       features: ['performance-transaction-deprecation-banner'],
@@ -1186,6 +1233,61 @@ describe('WidgetBuilderSlideout', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('radio', {name: 'Series'})).toBeChecked();
+    });
+  });
+
+  it('saves the restored dataset after switching back to a cached dataset', async () => {
+    const onSave = jest.fn();
+    render(
+      <WidgetBuilderSlideout
+        dashboard={DashboardFixture([])}
+        dashboardFilters={{release: undefined}}
+        onClose={jest.fn()}
+        onQueryConditionChange={jest.fn()}
+        onSave={onSave}
+        setIsPreviewDraggable={jest.fn()}
+        openWidgetTemplates={false}
+        setOpenWidgetTemplates={jest.fn()}
+      />,
+      {
+        organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
+        additionalWrapper: WidgetBuilderProvider,
+        initialRouterConfig: {
+          location: {
+            pathname: '/dashboards/',
+            query: {
+              dataset: WidgetType.TRACEMETRICS,
+              displayType: DisplayType.LINE,
+              yAxis: ['sum(value,alpha_metric,counter,none)'],
+            },
+          },
+        },
+      }
+    );
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Application Metrics'})
+    );
+    await userEvent.click(screen.getByRole('option', {name: 'Errors'}));
+    await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), 'Metrics widget');
+    await userEvent.click(screen.getByRole('button', {name: 'Errors'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Application Metrics'}));
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Widget'}));
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith({
+        index: undefined,
+        widget: expect.objectContaining({
+          title: 'Metrics widget',
+          widgetType: WidgetType.TRACEMETRICS,
+          queries: [
+            expect.objectContaining({
+              aggregates: ['sum(value,alpha_metric,counter,none)'],
+            }),
+          ],
+        }),
+      });
     });
   });
 
