@@ -29,6 +29,13 @@ const invalidEntrySchema = z
   .unknown()
   .transform(value => ({kind: 'invalid' as const, value}));
 
+/** Free-form text, or a structured value such as `{"summary": "Refunds"}`. */
+const descriptionSchema = z.union([
+  z.string(),
+  z.record(z.string(), z.unknown()),
+  z.array(z.unknown()),
+]);
+
 const optionSchema = z.union([z.string(), z.boolean().transform(String)]);
 
 /** Probability per option or score value, e.g. `{"billing": 0.62}`. */
@@ -51,7 +58,7 @@ const scoreAnswerSchema = z
     probabilities: probabilitiesSchema.optional(),
     confidence: z.number().optional(),
     /** Names for each score value, e.g. `{"0": "low", "2": "high"}`. */
-    legend: z.record(z.string(), z.string()).optional(),
+    legend: z.record(z.string(), descriptionSchema).optional(),
   })
   .transform(({type: _type, ...answer}) => ({...answer, kind: 'score' as const}));
 
@@ -83,7 +90,7 @@ const questionSchema = z.union([
   z
     .object({
       type: z.string(),
-      instructions: z.string().optional(),
+      instructions: descriptionSchema.nullish(),
       /**
        * The allowed answers. Score questions list their scale, where the index
        * is the score value (`["low", "medium", "high"]`); choice questions
@@ -92,14 +99,19 @@ const questionSchema = z.union([
        * its name alone.
        */
       criteria: z
-        .union([z.array(optionSchema), z.record(z.string(), z.string().nullable())])
-        .optional(),
+        .union([
+          z.array(z.union([optionSchema, descriptionSchema])),
+          z.record(z.string(), descriptionSchema.nullable()),
+        ])
+        .nullish(),
       /** Descriptions of score values, e.g. `{"2": "Blocks the customer"}`. */
       descriptions: z.record(z.string(), z.string()).optional(),
     })
     .transform(question => ({...question, kind: 'question' as const})),
   invalidEntrySchema,
 ]);
+
+export type Description = z.output<typeof descriptionSchema>;
 
 type WithKey<T> = T & {key: string};
 
@@ -152,31 +164,31 @@ const stateMessageSchema = z
   }));
 
 // Every `state` normalizes to a message list: a plain string becomes one text
-// message, an unrecognized value one raw-JSON message. `undefined` is rejected so
-// an evaluation item without state doesn't match.
+// message, an unrecognized value one raw-JSON message.
 const evaluatedStateSchema = z.union([
   z.string().transform((text): EvaluatedMessage[] => [{parts: [{kind: 'text', text}]}]),
   z.array(stateMessageSchema).min(1),
-  z
-    .unknown()
-    .refine(value => value !== undefined)
-    .transform((value): EvaluatedMessage[] => [{parts: [{kind: 'raw', value}]}]),
+  z.unknown().transform((value): EvaluatedMessage[] => [{parts: [{kind: 'raw', value}]}]),
 ]);
 
 export interface EvaluationInput {
   questions: EvaluationQuestionEntry[];
-  state: EvaluatedMessage[];
   /** Set when `questions` isn't a map of questions, holding its raw value. */
   invalidQuestions?: {value: unknown};
+  /** Missing when the request didn't include the evaluated content. */
+  state?: EvaluatedMessage[];
 }
 
 const questionsSchema = z.record(z.string(), questionSchema);
 
-const inputItemSchema = z.object({
-  // The evaluated content is the core of the input, so it must be present.
-  state: evaluatedStateSchema,
-  questions: z.unknown().optional(),
-});
+const inputItemSchema = z
+  .object({state: evaluatedStateSchema.nullish(), questions: z.unknown().optional()})
+  // Both are optional, but an item with neither isn't an evaluation.
+  .refine(item => isSet(item.state) || isSet(item.questions));
+
+function isSet(value: unknown): boolean {
+  return value !== undefined && value !== null;
+}
 
 const outputItemSchema = z.object({answers: z.record(z.string(), answerSchema)});
 
@@ -215,15 +227,16 @@ export function parseEvaluationInput(raw: unknown): EvaluationInput | null {
   if (!item) {
     return null;
   }
-  if (item.questions === undefined) {
-    return {state: item.state, questions: []};
+  const state = item.state ?? undefined;
+  if (!isSet(item.questions)) {
+    return {state, questions: []};
   }
   const questions = questionsSchema.safeParse(item.questions);
   if (!questions.success) {
-    return {state: item.state, questions: [], invalidQuestions: {value: item.questions}};
+    return {state, questions: [], invalidQuestions: {value: item.questions}};
   }
   return {
-    state: item.state,
+    state,
     questions: Object.entries(questions.data).map(
       ([key, question]): EvaluationQuestionEntry => ({key, ...question})
     ),
@@ -379,7 +392,8 @@ export function getEvaluationResults(
 /**
  * The name for a score value, from the answer's legend or else the question's
  * criteria. Fractional scores use the closest value, e.g. 1.6 is "high" on
- * `["low", "medium", "high"]`.
+ * `["low", "medium", "high"]`. Structured values describe a level rather than
+ * name it, so they give no name.
  */
 export function getScoreName(
   answer: ScoreAnswer,
@@ -388,7 +402,8 @@ export function getScoreName(
 ): string | undefined {
   const index = Math.round(value);
   const scale = Array.isArray(question?.criteria) ? question.criteria : undefined;
-  return answer.legend?.[index] ?? scale?.[index];
+  const name = answer.legend?.[index] ?? scale?.[index];
+  return typeof name === 'string' ? name : undefined;
 }
 
 /**

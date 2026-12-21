@@ -116,6 +116,74 @@ describe('EvaluationResults', () => {
     expect(screen.getByText('tech')).toBeInTheDocument();
   });
 
+  it('lays out structured instructions, criteria and legend values', async () => {
+    render(
+      <EvaluationResults
+        questions={[
+          {
+            key: 'isSpam',
+            kind: 'question',
+            type: 'noul',
+            instructions: {ask: 'Is it spam?'},
+            criteria: {true: {signs: ['links']}, false: null},
+          },
+          {
+            key: 'urgency',
+            kind: 'question',
+            type: 'score',
+            instructions: ['How urgent?'],
+            criteria: ['low', {name: 'high', reply: 'today'}],
+          },
+        ]}
+        answers={[
+          {
+            kind: 'score',
+            key: 'urgency',
+            score: 1,
+            legend: {0: 'low', 1: {name: 'high', reply: 'today'}},
+            probabilities: {0: 0.1, 1: 0.9},
+          },
+        ]}
+      />
+    );
+
+    expect(screen.queryByText('Unrecognized')).not.toBeInTheDocument();
+    expect(screen.getByRole('term')).toHaveTextContent('ask');
+    expect(screen.getByRole('definition')).toHaveTextContent('Is it spam?');
+    expect(screen.getByText('How urgent?')).toBeInTheDocument();
+    expect(screen.queryByText('today')).not.toBeInTheDocument();
+
+    await userEvent.hover(screen.getByText('true'));
+    expect(await screen.findByText('signs')).toBeInTheDocument();
+    expect(screen.getByText('links')).toBeInTheDocument();
+
+    await userEvent.hover(screen.getAllByText('1')[1]!);
+    expect(await screen.findByText('reply')).toBeInTheDocument();
+    expect(screen.getByText('today')).toBeInTheDocument();
+    expect(screen.getAllByText('1')).toHaveLength(2);
+  });
+
+  it('shows questions whose instructions and criteria are null', () => {
+    render(
+      <EvaluationResults
+        questions={[
+          {
+            key: 'isSpam',
+            kind: 'question',
+            type: 'noul',
+            instructions: null,
+            criteria: null,
+          },
+        ]}
+        answers={[{kind: 'boolean', key: 'isSpam', probability: 0.9}]}
+      />
+    );
+
+    expect(screen.getByText('isSpam')).toBeInTheDocument();
+    expect(screen.getByText('Yes')).toBeInTheDocument();
+    expect(screen.queryByText(/null/)).not.toBeInTheDocument();
+  });
+
   it('shows option descriptions in a tooltip', async () => {
     render(
       <EvaluationResults

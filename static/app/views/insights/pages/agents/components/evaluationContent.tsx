@@ -1,8 +1,10 @@
+import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import {IconImage} from '@sentry/icons/image';
 import round from 'lodash/round';
 
 import {Badge, Tag} from '@sentry/scraps/badge';
+import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
@@ -16,6 +18,7 @@ import {
   getAnswerLabel,
   getEvaluationResults,
   getScoreName,
+  type Description,
   type EvaluatedContentPart,
   type EvaluatedMessage,
   type EvaluationAnswer,
@@ -139,6 +142,8 @@ function ResultCard({result}: {result: EvaluationResult}) {
   const {key, question, answer} = result;
   const validQuestion = question?.kind === 'question' ? question : undefined;
   const type = question?.kind === 'invalid' ? t('Unrecognized') : getResultType(result);
+  const instructions = validQuestion?.instructions;
+  const isKeyValue = typeof instructions === 'object' && !Array.isArray(instructions);
   const confidence = getConfidence(answer);
   return (
     <Container borderColor="primary" radius="md" padding="md lg">
@@ -169,9 +174,9 @@ function ResultCard({result}: {result: EvaluationResult}) {
             {confidence === undefined ? null : <ConfidenceBadge value={confidence} />}
           </Flex>
         </Flex>
-        {validQuestion?.instructions ? (
-          <Text size="sm" variant="muted">
-            {validQuestion.instructions}
+        {instructions ? (
+          <Text as="div" size="sm" variant={isKeyValue ? 'primary' : 'muted'}>
+            <DescriptionValue value={instructions} />
           </Text>
         ) : null}
         {question?.kind === 'invalid' ? <RawValue value={question.value} /> : null}
@@ -336,11 +341,53 @@ function AnswerHeadline({label, detail}: {label: string; detail?: string}) {
   );
 }
 
+// Deeper values collapse to compact JSON, so nesting can't squeeze out the text.
+const MAX_DESCRIPTION_DEPTH = 2;
+
+/**
+ * Instructions, criteria or a legend value: text as is, objects as key-value
+ * rows and arrays as one line per item.
+ */
+function DescriptionValue({value, depth = 0}: {value: unknown; depth?: number}) {
+  if (typeof value !== 'object' || value === null || depth >= MAX_DESCRIPTION_DEPTH) {
+    return toText(value);
+  }
+  if (Array.isArray(value)) {
+    return (
+      <Stack gap="2xs">
+        {value.map((item, index) => (
+          <Container key={index}>
+            <DescriptionValue value={item} depth={depth + 1} />
+          </Container>
+        ))}
+      </Stack>
+    );
+  }
+  return (
+    <DescriptionList gap="2xs md" columns="fit-content(40%) minmax(0, 1fr)">
+      {Object.entries(value).map(([key, item]) => (
+        <Fragment key={key}>
+          <DescriptionList.Term>{key}</DescriptionList.Term>
+          <DescriptionList.Details>
+            <DescriptionValue value={item} depth={depth + 1} />
+          </DescriptionList.Details>
+        </Fragment>
+      ))}
+    </DescriptionList>
+  );
+}
+
+function toText(value: unknown): string {
+  return typeof value === 'string' ? value : JSON.stringify(value);
+}
+
 interface AnswerOption {
   label: string;
   /** Matches a score value or choice, e.g. "2" or "billing". */
   value: string;
-  description?: string;
+  description?: Description | null;
+  /** The structured value of a score level, which has no name to use as label. */
+  structuredLevel?: Description;
 }
 
 /**
@@ -352,17 +399,25 @@ function getQuestionOptions(question: EvaluationQuestion): AnswerOption[] {
   const {criteria, descriptions} = question;
   if (Array.isArray(criteria)) {
     const isScore = question.type === 'score';
-    return criteria.map((label, index) => ({
-      value: isScore ? String(index) : label,
-      label: isScore ? `${index} · ${label}` : label,
-      description: descriptions?.[index],
-    }));
+    return criteria.map((criterion, index) => {
+      if (!isScore) {
+        const label = toText(criterion);
+        return {value: label, label, description: descriptions?.[index]};
+      }
+      const value = String(index);
+      const name = typeof criterion === 'string' ? criterion : undefined;
+      return {
+        value,
+        label: formatScoreValue(value, name),
+        description: descriptions?.[index],
+        structuredLevel: name === undefined ? criterion : undefined,
+      };
+    });
   }
   return Object.entries(criteria ?? {}).map(([value, description]) => ({
     value,
     label: value,
-    // A `null` description means the option is interpreted by its name alone.
-    description: description ?? undefined,
+    description,
   }));
 }
 
@@ -386,15 +441,20 @@ function AnswerOptions({
     if (probabilities.length === 0) {
       return <OptionTags options={options} selected={selected} />;
     }
-    const entries = probabilities.map(([value, probability]) => ({
-      value,
-      probability,
-      label:
-        answer.kind === 'score'
-          ? formatScoreValue(value, getScoreName(answer, Number(value), question))
-          : value,
-      description: options.find(option => option.value === value)?.description,
-    }));
+    const entries = probabilities.map(([value, probability]) => {
+      const option = options.find(({value: optionValue}) => optionValue === value);
+      const legend = answer.kind === 'score' ? answer.legend?.[value] : undefined;
+      return {
+        value,
+        probability,
+        label:
+          answer.kind === 'score'
+            ? formatScoreValue(value, getScoreName(answer, Number(value), question))
+            : value,
+        description: option?.description,
+        structuredLevel: typeof legend === 'object' ? legend : option?.structuredLevel,
+      };
+    });
     return (
       <ProbabilityList
         entries={
@@ -427,7 +487,7 @@ function OptionTags({options, selected}: {options: AnswerOption[]; selected?: st
           key={option.value}
           aria-label={t('Answer details')}
           title={getOptionTitle(option)}
-          showOnlyOnOverflow={!option.description}
+          showOnlyOnOverflow={!hasOptionDetails(option)}
           skipWrapper
         >
           <Tag variant={option.value === selected ? 'info' : 'muted'}>{option.label}</Tag>
@@ -437,18 +497,36 @@ function OptionTags({options, selected}: {options: AnswerOption[]; selected?: st
   );
 }
 
+function hasOptionDetails({description, structuredLevel}: AnswerOption): boolean {
+  return Boolean(description || structuredLevel);
+}
+
 /**
- * Tooltip content for an option: its label above its description, so a
- * truncated label can still be read, or else just the label.
+ * Tooltip content for an option: its label above its details, so a
+ * truncated label can still be read, or else just the label. The bare number of
+ * an unnamed score level is left out, since it's already next to the tooltip.
  */
-function getOptionTitle({label, description}: AnswerOption): React.ReactNode {
-  if (!description) {
+function getOptionTitle(option: AnswerOption): React.ReactNode {
+  const {label, value: optionValue, description, structuredLevel} = option;
+  if (!hasOptionDetails(option)) {
     return label;
   }
+  const isStructured = Boolean(structuredLevel) || typeof description === 'object';
+  const align = isStructured ? 'left' : undefined;
   return (
     <Stack gap="xs">
-      <Text bold>{label}</Text>
-      <Text>{description}</Text>
+      {structuredLevel && label === optionValue ? null : (
+        <Text bold align={align}>
+          {label}
+        </Text>
+      )}
+      {[structuredLevel, description].map((value, index) =>
+        value ? (
+          <Text key={index} as="div" align={align}>
+            <DescriptionValue value={value} />
+          </Text>
+        ) : null
+      )}
     </Stack>
   );
 }
@@ -468,14 +546,14 @@ function ProbabilityList({
     <Container paddingTop="xs">
       <Grid columns="fit-content(50%) minmax(0, 1fr) 3em" gap="xs md" align="center">
         {entries.map(entry => {
-          const {value, label, description, probability} = entry;
+          const {value, label, probability} = entry;
           const isSelected = value === selected;
           return [
             <InfoText
               key={`${value}:label`}
               aria-label={t('Answer details')}
               title={getOptionTitle(entry)}
-              mode={description ? undefined : 'overflowOnly'}
+              mode={hasOptionDetails(entry) ? undefined : 'overflowOnly'}
               size="sm"
               variant={isSelected ? 'primary' : 'muted'}
               bold={isSelected}
