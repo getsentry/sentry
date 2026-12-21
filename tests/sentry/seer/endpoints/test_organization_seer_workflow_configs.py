@@ -1027,12 +1027,19 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             self.organization.slug,
             config.id,
             method="put",
-            projectIds=[accessible.id],
+            allIssuesMonitorProjectIds=[accessible.id],
             status_code=403,
         )
 
         assert response.data["detail"] == (
             "You do not have permission to narrow this config's project scope"
+        )
+        self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            monitorIds=[connection.detector_id],
+            status_code=400,
         )
         assert DetectorWorkflow.objects.get(workflow_id=config.backing_workflow_id) == connection
 

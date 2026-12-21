@@ -132,6 +132,9 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         ``all_issues_monitor_project_ids``, where ``[-1]`` is the one monitor that covers
         every project. None keeps that part of ``current``'s scope.
         """
+        # Its id would otherwise select every project without the all-projects access check.
+        if monitor_ids and Detector.objects.filter(id__in=monitor_ids, project=None).exists():
+            raise WorkflowUpdateError("The all-projects monitor is selected as all projects.")
         if all_issues_monitor_project_ids is None:
             covers_all_projects = (
                 current is not None and SeerWorkflowFilters.parse_obj(current.filters).all_projects
