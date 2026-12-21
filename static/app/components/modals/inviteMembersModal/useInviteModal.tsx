@@ -4,6 +4,7 @@ import {useMutation, useQuery} from '@tanstack/react-query';
 import {t} from 'sentry/locale';
 import type {Member, Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import type {InviteModalSource} from 'sentry/utils/analytics/growthAnalyticsEvents';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {uniqueId} from 'sentry/utils/guid';
@@ -23,7 +24,7 @@ interface Props {
   organization: Organization;
   initialData?: Array<Partial<InviteRow>>;
   onInvitesSent?: () => void;
-  source?: string;
+  source?: InviteModalSource;
 }
 
 function defaultInvite(): InviteRow {
@@ -44,7 +45,7 @@ function useLogInviteModalOpened({
 }: {
   organization: Organization;
   sessionId: string;
-  source: string | undefined;
+  source: InviteModalSource | undefined;
 }) {
   useEffect(() => {
     trackAnalytics('invite_modal.opened', {
@@ -115,7 +116,12 @@ export function useInviteModal({
   }, [organization]);
 
   const {mutateAsync: createInvite} = useMutation({
-    mutationFn: (data: {email: string; role: string; teams: string[]}) =>
+    mutationFn: (data: {
+      email: string;
+      role: string;
+      teams: string[];
+      referrer?: string;
+    }) =>
       fetchMutation({
         url: willInvite
           ? getApiUrl('/organizations/$organizationIdOrSlug/members/', {
@@ -131,7 +137,13 @@ export function useInviteModal({
 
   const sendInvite = useCallback(
     async (invite: NormalizedInvite) => {
-      const data = {email: invite.email, teams: [...invite.teams], role: invite.role};
+      // The backend records the referrer on the member.invited event.
+      const data = {
+        email: invite.email,
+        teams: [...invite.teams],
+        role: invite.role,
+        referrer: source,
+      };
 
       setState(prev => ({
         ...prev,
@@ -173,7 +185,7 @@ export function useInviteModal({
       }));
       return true;
     },
-    [createInvite]
+    [createInvite, source]
   );
 
   const removeSentInvites = useCallback(() => {
