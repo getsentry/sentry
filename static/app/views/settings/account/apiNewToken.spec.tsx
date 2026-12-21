@@ -19,10 +19,31 @@ describe('ApiNewToken', () => {
     render(<ApiNewToken />);
   });
 
-  it('renders with disabled "Create Token" button', () => {
+  it('requires a permission to create a token', async () => {
+    const createToken = MockApiClient.addMockResponse({
+      method: 'POST',
+      url: '/api-tokens/',
+    });
     render(<ApiNewToken />);
 
-    expect(screen.getByRole('button', {name: 'Create Token'})).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', {name: 'Create Token'}));
+
+    expect(await screen.findByText('Select at least one permission')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', {name: 'Project'})).toBeInvalid();
+    expect(createToken).not.toHaveBeenCalled();
+  });
+
+  it('offers the personal token permissions', () => {
+    render(<ApiNewToken />);
+
+    expect(screen.getByRole('combobox', {name: 'Personal Inbox'})).toBeInTheDocument();
+    expect(screen.getByRole('combobox', {name: 'Attachments'})).toBeInTheDocument();
+    expect(
+      screen.queryByRole('combobox', {name: 'Distribution'})
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('checkbox', {name: 'Continuous Integration (CI)'})
+    ).not.toBeInTheDocument();
   });
 
   it('submits with correct hierarchical scopes', async () => {
@@ -389,12 +410,27 @@ describe('ApiNewToken', () => {
       ).not.toBeChecked();
       expect(screen.getByRole('radio', {name: /^Custom/})).not.toBeChecked();
       expect(screen.queryByRole('combobox', {name: 'Project'})).not.toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Create Token'})).toBeDisabled();
       expect(screen.getByLabelText('experimental')).toBeInTheDocument();
       expect(screen.getByText(/Sentry-managed group of permissions/)).toBeInTheDocument();
       expect(
         screen.getByText(/Your role still limits every permission/)
       ).toBeInTheDocument();
+    });
+
+    it('requires a bundle or custom permissions to create a token', async () => {
+      mockScopeBundles();
+      const createToken = MockApiClient.addMockResponse({
+        method: 'POST',
+        url: '/api-tokens/',
+      });
+      render(<ApiNewToken />, {organization});
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Create Token'}));
+
+      expect(
+        await screen.findByText('Choose a permission bundle or custom permissions')
+      ).toBeInTheDocument();
+      expect(createToken).not.toHaveBeenCalled();
     });
 
     it('lists the permissions a bundle includes', async () => {

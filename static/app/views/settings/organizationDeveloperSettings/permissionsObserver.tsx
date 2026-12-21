@@ -6,7 +6,8 @@ import {useDisclosureState} from '@react-stately/disclosure';
 import {IconChevron} from '@sentry/icons/chevron';
 
 import {Alert} from '@sentry/scraps/alert';
-import {Flex} from '@sentry/scraps/layout';
+import {useStore, withFieldGroup} from '@sentry/scraps/form';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {Panel} from 'sentry/components/panels/panel';
@@ -14,149 +15,139 @@ import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION} from 'sentry/constants';
 import {t} from 'sentry/locale';
-import type {Scope} from 'sentry/types/core';
-import type {PermissionResource, Permissions} from 'sentry/types/integrations';
-import {
-  comparePermissionLevels,
-  toResourcePermissions,
-} from 'sentry/utils/consolidatedScopes';
+import type {Permissions} from 'sentry/types/integrations';
+import {toResourcePermissions} from 'sentry/utils/consolidatedScopes';
 
 import type {WebhookSubscription} from './constants';
 import {PermissionSelection, permissionStateToList} from './permissionSelection';
 import {Subscriptions} from './resourceSubscriptions';
 
-type Props = {
-  events: WebhookSubscription[];
-  newApp: boolean;
-  scopes: Scope[];
-  appPublished?: boolean;
-  collapsePanels?: boolean;
-  continuousIntegrationError?: string;
-  onEventsChange?: (events: WebhookSubscription[]) => void;
-  onScopesChange?: (scopes: Scope[]) => void;
-  permissionErrors?: Partial<Record<PermissionResource, string>>;
-};
-
-export function PermissionsObserver({
-  appPublished = false,
-  events: initialEvents,
-  newApp,
-  scopes,
-  collapsePanels = false,
-  continuousIntegrationError,
-  onEventsChange,
-  onScopesChange,
-  permissionErrors = {},
-}: Props) {
-  const checkContinuousIntegration = () =>
-    scopes.includes(CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION.scope);
-
-  const [permissions, setPermissions] = useState<Permissions>(() =>
-    toResourcePermissions(scopes)
+function isElevating(
+  permissions: Permissions,
+  continuousIntegration: boolean,
+  savedScopes: string[]
+) {
+  const saved = new Set(
+    permissionStateToList(
+      toResourcePermissions(savedScopes),
+      savedScopes.includes(CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION.scope)
+    )
   );
-  const [events, setEvents] = useState(initialEvents);
-  const [hasContinuousIntegration, setHasContinuousIntegration] = useState<boolean>(() =>
-    checkContinuousIntegration()
-  );
-  const [elevating, setElevating] = useState(false);
-  const forcePermissionsExpanded = [
-    continuousIntegrationError,
-    ...Object.values(permissionErrors),
-  ].some(Boolean);
-
-  const handlePermissionChange = (
-    newPermissions: Permissions,
-    newHasContinuousIntegration: boolean
-  ) => {
-    setPermissions(newPermissions);
-    setHasContinuousIntegration(newHasContinuousIntegration);
-    onScopesChange?.(permissionStateToList(newPermissions, newHasContinuousIntegration));
-
-    const originalPermissions = toResourcePermissions(scopes);
-
-    let isElevating = false;
-    Object.entries(newPermissions).some(([resource_name, permission]) => {
-      if (
-        comparePermissionLevels(
-          permission,
-          originalPermissions[resource_name as PermissionResource]
-        ) > 0
-      ) {
-        isElevating = true;
-        return true;
-      }
-      return false;
-    });
-
-    if (!isElevating && newHasContinuousIntegration && !checkContinuousIntegration()) {
-      isElevating = true;
-    }
-
-    setElevating(isElevating);
-  };
-
-  const handleEventChange = (newEvents: WebhookSubscription[]) => {
-    setEvents(newEvents);
-    onEventsChange?.(newEvents);
-  };
-
-  const permissionsContent = (
-    <Fragment>
-      <PermissionSelection
-        hasContinuousIntegration={hasContinuousIntegration}
-        permissions={permissions}
-        onChange={handlePermissionChange}
-        appPublished={appPublished}
-        errors={permissionErrors}
-        continuousIntegrationError={continuousIntegrationError}
-      />
-      {!newApp && elevating && (
-        <Alert.Container>
-          <Alert variant="warning">
-            {t(
-              'You are going to increase privileges for this integration. Organization members who already had access to the Client Secret may gain extra permissions due to this change. If this is not what you are expecting, consider rotating the Client Secret below.'
-            )}
-          </Alert>
-        </Alert.Container>
-      )}
-    </Fragment>
-  );
-
-  const permissionsPanel = collapsePanels ? (
-    <CollapsiblePanel title={t('Permissions')} forceExpanded={forcePermissionsExpanded}>
-      {permissionsContent}
-    </CollapsiblePanel>
-  ) : (
-    <Panel>
-      <PanelHeader>{t('Permissions')}</PanelHeader>
-      <PanelBody>{permissionsContent}</PanelBody>
-    </Panel>
-  );
-
-  const webhooksContent = (
-    <Subscriptions
-      permissions={permissions}
-      events={events}
-      onChange={handleEventChange}
-    />
-  );
-
-  const webhooksPanel = collapsePanels ? (
-    <CollapsiblePanel title={t('Webhooks')}>{webhooksContent}</CollapsiblePanel>
-  ) : (
-    <Panel>
-      <PanelHeader>{t('Webhooks')}</PanelHeader>
-      <PanelBody>{webhooksContent}</PanelBody>
-    </Panel>
-  );
-
-  return (
-    <Fragment>
-      {permissionsPanel}
-      {webhooksPanel}
-    </Fragment>
+  return permissionStateToList(permissions, continuousIntegration).some(
+    scope => !saved.has(scope)
   );
 }
+
+const NO_EVENTS: WebhookSubscription[] = [];
+
+const defaultProps: {
+  appPublished?: boolean;
+  collapsePanels?: boolean;
+  /**
+   * Scopes of a saved app. Used to warn when the selection raises its privileges.
+   */
+  savedScopes?: string[];
+} = {};
+
+export const PermissionsObserver = withFieldGroup({
+  defaultValues: {
+    permissions: toResourcePermissions([]),
+    continuousIntegration: false,
+    events: NO_EVENTS,
+  },
+  props: defaultProps,
+  render: function PermissionsObserverGroup({
+    group,
+    appPublished = false,
+    collapsePanels = false,
+    savedScopes,
+  }) {
+    const permissions = useStore(group.store, state => state.values.permissions);
+    const continuousIntegration = useStore(
+      group.store,
+      state => state.values.continuousIntegration
+    );
+    const events = useStore(group.store, state => state.values.events);
+    // Server errors land on these fields; a collapsed panel would hide them.
+    const hasPermissionErrors = useStore(group.form.store, state => {
+      const permissionsName = group.getFormFieldName('permissions');
+      const continuousIntegrationName = group.getFormFieldName('continuousIntegration');
+      return Object.entries(state.fieldMeta).some(
+        ([name, meta]) =>
+          (name === continuousIntegrationName ||
+            name.startsWith(`${permissionsName}.`)) &&
+          !!meta?.errors.length
+      );
+    });
+
+    const permissionsContent = (
+      <Fragment>
+        <PermissionSelection
+          form={group}
+          fields={{permissions: 'permissions'}}
+          appPublished={appPublished}
+        />
+        <group.AppField name="continuousIntegration">
+          {field => (
+            <Container padding="xl">
+              <field.Checkbox
+                checked={field.state.value}
+                onChange={field.handleChange}
+                label={CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION.label}
+                hintText={CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION.help}
+                disabled={
+                  appPublished &&
+                  t('Cannot update permissions on a published integration')
+                }
+              />
+            </Container>
+          )}
+        </group.AppField>
+        {savedScopes && isElevating(permissions, continuousIntegration, savedScopes) && (
+          <Alert.Container>
+            <Alert variant="warning">
+              {t(
+                'You are going to increase privileges for this integration. Organization members who already had access to the Client Secret may gain extra permissions due to this change. If this is not what you are expecting, consider rotating the Client Secret below.'
+              )}
+            </Alert>
+          </Alert.Container>
+        )}
+      </Fragment>
+    );
+
+    const webhooksContent = (
+      <Subscriptions
+        permissions={permissions}
+        events={events}
+        onChange={nextEvents => group.setFieldValue('events', nextEvents)}
+      />
+    );
+
+    if (collapsePanels) {
+      return (
+        <Fragment>
+          <CollapsiblePanel title={t('Permissions')} forceExpanded={hasPermissionErrors}>
+            {permissionsContent}
+          </CollapsiblePanel>
+          <CollapsiblePanel title={t('Webhooks')}>{webhooksContent}</CollapsiblePanel>
+        </Fragment>
+      );
+    }
+
+    return (
+      <Fragment>
+        <Panel>
+          <PanelHeader>{t('Permissions')}</PanelHeader>
+          <PanelBody>{permissionsContent}</PanelBody>
+        </Panel>
+        <Panel>
+          <PanelHeader>{t('Webhooks')}</PanelHeader>
+          <PanelBody>{webhooksContent}</PanelBody>
+        </Panel>
+      </Fragment>
+    );
+  },
+});
 
 type CollapsiblePanelProps = {
   children: React.ReactNode;

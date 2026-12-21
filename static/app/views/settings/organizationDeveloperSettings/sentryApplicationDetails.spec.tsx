@@ -337,6 +337,45 @@ describe('Sentry Application Details', () => {
         );
       });
 
+      it('expands the permissions panel for permission errors', async () => {
+        MockApiClient.addMockResponse({
+          url: '/sentry-apps/',
+          method: 'POST',
+          statusCode: 400,
+          body: {
+            scopes: [
+              "Requested permission of event:write exceeds requester's permission.",
+            ],
+          },
+        });
+
+        render(<SentryApplicationDetails />, {
+          initialRouterConfig: templateRouterConfig,
+          organization,
+        });
+
+        await userEvent.click(
+          screen.getByRole('textbox', {name: 'Anthropic Routine URL'})
+        );
+        await userEvent.paste(
+          'https://api.anthropic.com/v1/claude_code/routines/trig_123/fire'
+        );
+        await userEvent.click(screen.getByRole('textbox', {name: 'Routine Token'}));
+        await userEvent.paste('sk-ant-oat01-test');
+        await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+        expect(
+          await screen.findByText(
+            "Requested permission of event:write exceeds requester's permission."
+          )
+        ).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Permissions'})).toHaveAttribute(
+          'aria-expanded',
+          'true'
+        );
+        expect(screen.getByRole('combobox', {name: 'Issue & Event'})).toBeInvalid();
+      });
+
       it('requires the routine URL', async () => {
         createAppRequest = MockApiClient.addMockResponse({
           url: '/sentry-apps/',
@@ -749,6 +788,103 @@ describe('Sentry Application Details', () => {
       );
     });
 
+    it('shows the saved permissions', async () => {
+      sentryApp.scopes = ['project:read', 'project:releases', 'org:ci'];
+      MockApiClient.addMockResponse({
+        url: `/sentry-apps/${sentryApp.slug}/`,
+        body: sentryApp,
+      });
+      renderComponent();
+
+      await selectEvent.openMenu(await screen.findByRole('combobox', {name: 'Project'}));
+      expect(screen.getByRole('option', {name: 'Read'})).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      await userEvent.keyboard('{Escape}');
+      expect(
+        screen.getByRole('checkbox', {name: 'Continuous Integration (CI)'})
+      ).toBeChecked();
+
+      await selectEvent.openMenu(screen.getByRole('combobox', {name: 'Release'}));
+      expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+        'No Access',
+        'Admin',
+      ]);
+      expect(screen.getByRole('option', {name: 'Admin'})).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+    });
+
+    it('warns only when the permissions are raised', async () => {
+      renderComponent();
+      const warning = /You are going to increase privileges for this integration/;
+
+      await selectEvent.select(
+        await screen.findByRole('combobox', {name: 'Project'}),
+        'No Access'
+      );
+      expect(screen.queryByText(warning)).not.toBeInTheDocument();
+
+      await selectEvent.select(screen.getByRole('combobox', {name: 'Member'}), 'Read');
+      expect(screen.getByText(warning)).toBeInTheDocument();
+
+      await selectEvent.select(
+        screen.getByRole('combobox', {name: 'Member'}),
+        'No Access'
+      );
+      expect(screen.queryByText(warning)).not.toBeInTheDocument();
+
+      await userEvent.click(
+        screen.getByRole('checkbox', {name: 'Continuous Integration (CI)'})
+      );
+      expect(screen.getByText(warning)).toBeInTheDocument();
+    });
+
+    it('submits the selected permissions as scopes', async () => {
+      renderComponent();
+
+      await selectEvent.select(
+        await screen.findByRole('combobox', {name: 'Project'}),
+        'Read & Write'
+      );
+      await selectEvent.select(screen.getByRole('combobox', {name: 'Team'}), 'Admin');
+      await userEvent.click(screen.getByRole('button', {name: 'Save Changes'}));
+
+      await waitFor(() =>
+        expect(editAppRequest).toHaveBeenCalledWith(
+          `/sentry-apps/${sentryApp.slug}/`,
+          expect.objectContaining({
+            data: expect.objectContaining({
+              scopes: [
+                'project:read',
+                'project:write',
+                'team:read',
+                'team:write',
+                'team:admin',
+                'event:read',
+              ],
+            }),
+          })
+        )
+      );
+    });
+
+    it('locks the permissions of a published app', async () => {
+      MockApiClient.addMockResponse({
+        url: `/sentry-apps/${sentryApp.slug}/`,
+        body: {...sentryApp, status: 'published'},
+      });
+      renderComponent();
+
+      expect(await screen.findByRole('combobox', {name: 'Project'})).toBeDisabled();
+      expect(screen.getByRole('combobox', {name: 'Organization'})).toBeDisabled();
+      expect(
+        screen.getByRole('checkbox', {name: 'Continuous Integration (CI)'})
+      ).toBeDisabled();
+    });
+
     it('strips events no longer backed by scopes on load, so saving succeeds', async () => {
       // Scopes can be reduced through the API without resubmitting events,
       // leaving a subscription the backend would reject on the next save.
@@ -1007,7 +1143,7 @@ describe('Sentry Application Details', () => {
       });
     });
 
-    it('renders the error', async () => {
+    it('renders the errors on the matching permissions', async () => {
       renderComponent();
       await screen.findByRole('button', {name: 'Save Changes'});
 
@@ -1018,6 +1154,16 @@ describe('Sentry Application Details', () => {
           "Requested permission of org:ci exceeds requester's permission. Please contact an administrator to make the requested change."
         )
       ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Requested permission of member:write exceeds requester's permission. Please contact an administrator to make the requested change."
+        )
+      ).toBeInTheDocument();
+      expect(screen.getByRole('combobox', {name: 'Member'})).toBeInvalid();
+      expect(
+        screen.getByRole('checkbox', {name: 'Continuous Integration (CI)'})
+      ).toBeInvalid();
+      expect(screen.getByRole('combobox', {name: 'Project'})).toBeValid();
     });
 
     it('handles client secret rotation', async () => {
