@@ -1,3 +1,9 @@
+## 4.4.2
+
+### Internal Changes 🔧
+
+- (integrations) Remove skip_oldest from start_grace_period_for_provider by @giovanni-guidini and @bruno-garcia with @sentry-junior in [#135575](https://github.com/getsentry/sentry/pull/135575)
+
 ## 4.4.1
 
 ### Bug Fixes 🐛
