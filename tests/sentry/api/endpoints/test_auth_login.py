@@ -5,7 +5,6 @@ from unittest.mock import ANY, MagicMock, patch
 from urllib.parse import urlparse
 
 from django.conf import settings
-from django.db import IntegrityError
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -31,7 +30,7 @@ from sentry.testutils.helpers import override_options
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.users.models.lostpasswordhash import LostPasswordHash
-from sentry.users.models.user import User
+from sentry.users.models.user import EmailTakenError, User
 from sentry.users.models.user_option import UserOption
 from sentry.users.models.useremail import UserEmail
 from sentry.utils.auth import SsoSession
@@ -508,11 +507,7 @@ class AuthRegisterEndpointTest(APITestCase):
         assert response.data["nextUri"] == invite_path
 
     def test_duplicate_created_during_registration_returns_validation_error(self) -> None:
-        with (
-            patch.object(User, "save", side_effect=IntegrityError) as save_user,
-            patch.object(User.objects, "filter") as user_filter,
-        ):
-            user_filter.return_value.exists.side_effect = [False, True]
+        with patch.object(User, "save", side_effect=EmailTakenError) as save_user:
             response = self.register(
                 email="new@example.com",
                 name="New User",

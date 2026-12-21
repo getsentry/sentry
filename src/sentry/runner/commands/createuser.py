@@ -133,7 +133,7 @@ def createuser(
         raise click.ClickException("No password set and --no-password not passed.")
 
     from sentry import roles
-    from sentry.users.models.user import User
+    from sentry.users.models.user import EmailTakenError, User
 
     # Loop through the email list provided.
     for email in emails:
@@ -162,7 +162,11 @@ def createuser(
 
         # Create a new user if they don't already exist.
         else:
-            user = User.objects.create(**fields)
+            try:
+                user = User.objects.create(**fields)
+            except EmailTakenError:
+                click.echo(f"User: another user already has the email {email}.")
+                continue
             verb = "created"
 
             # TODO(dcramer): kill this when we improve flows

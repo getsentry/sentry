@@ -101,6 +101,18 @@ class CreateUserTest(CliTestCase):
                 member_count = OrganizationMember.objects.count()
             assert member_count == 0
 
+    def test_email_held_by_another_user_is_skipped_and_the_rest_are_created(self) -> None:
+        self.create_user(email="you@somewhereawesome.com", username="someone-else")
+        rv = self.invoke(
+            "--email=YOU@somewhereawesome.com",
+            "--email=new@somewhereawesome.com",
+            "--password=awesome",
+        )
+        assert rv.exit_code == 0, rv.output
+        assert "another user already has the email YOU@somewhereawesome.com." in rv.output
+        assert not User.objects.filter(username="YOU@somewhereawesome.com").exists()
+        assert User.objects.filter(username="new@somewhereawesome.com").exists()
+
     def test_no_input(self) -> None:
         rv = self.invoke()
         assert rv.exit_code != 0, rv.output

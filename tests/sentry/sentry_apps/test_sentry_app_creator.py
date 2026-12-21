@@ -90,8 +90,7 @@ class TestCreator(TestCase):
         )
 
     def test_creator_label_no_email(self) -> None:
-        self.user.email = ""
-        self.user.save()
+        self.user.update(email="", email_unique=None)
         sentry_app = self.creator.run(user=self.user)
 
         assert sentry_app.creator_user == self.user

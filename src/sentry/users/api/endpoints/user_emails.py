@@ -1,7 +1,6 @@
 import logging
 
 from django.db import IntegrityError, router, transaction
-from django.db.models import Q
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 from rest_framework.request import Request
@@ -146,11 +145,7 @@ class UserEmailsEndpoint(UserEndpoint):
 
         # Check if new_email is the primary email on another User.
         # User can only see result if they have verified new_email
-        if (
-            User.objects.filter(Q(email__iexact=new_email) | Q(username__iexact=new_email))
-            .exclude(id=user.id)
-            .exists()
-        ):
+        if User.is_email_taken(new_email, exclude_user_id=user.id):
             return self.respond(
                 {"email": _("That email address is already associated with another account.")},
                 status=400,

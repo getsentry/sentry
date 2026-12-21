@@ -1,6 +1,5 @@
 from typing import Any
 
-from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 from rest_framework.fields import empty
@@ -18,13 +17,12 @@ class AllowedEmailField(serializers.EmailField):
     Set `for_registration=True` when the address will become a new account's
     login. The field then:
 
-    - Rejects case-insensitive matches against existing logins, including
-      non-ASCII matches such as "ı" and "i", to block look-alike logins.
+    - Rejects addresses another user holds, per `User.is_email_taken()`.
     - Lowercases only ASCII A-Z in the returned address. Python's `.lower()`
       can turn some non-ASCII letters into ASCII and save the address as
       someone else's.
 
-    Registration still needs to handle uniqueness errors when saving the account.
+    Registration still needs to handle EmailTakenError when saving the account.
     """
 
     type_name = "AllowedEmailField"
@@ -43,9 +41,7 @@ class AllowedEmailField(serializers.EmailField):
         if not self.for_registration or not email:
             return email
 
-        if User.objects.filter(
-            Q(username__iexact=email) | Q(email__iexact=email) | Q(email_unique__iexact=email)
-        ).exists():
+        if User.is_email_taken(email):
             raise serializers.ValidationError(EMAIL_ALREADY_REGISTERED)
 
         return ascii_casefold(email)
