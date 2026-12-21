@@ -369,6 +369,30 @@ def _rejection_detail(error: WorkflowUpdateError | PydanticValidationError) -> s
     return str(error)
 
 
+class ProjectScopeFields(RejectUnknownFieldsSerializer):
+    # Omitted means no projects on create and no change on update.
+    projectIds = ProjectIdsField(required=False, allow_empty=True)
+
+    def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:
+        project_ids = self.validated_data.get("projectIds")
+        if project_ids is None:
+            return None
+        if project_ids == [ALL_ACCESS_PROJECT_ID]:
+            return AllProjects()
+        return SelectedProjects(tuple(project_ids))
+
+
+class MonitorScopeFields(RejectUnknownFieldsSerializer):
+    # The automation's projects come from the connected monitors.
+    monitorIds = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
+    )
+
+    def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:
+        monitor_ids = self.validated_data.get("monitorIds")
+        return None if monitor_ids is None else SelectedMonitors(tuple(monitor_ids))
+
+
 class TriggeredScopeFields(RejectUnknownFieldsSerializer):
     monitorIds = serializers.ListField(
         child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
@@ -392,6 +416,18 @@ class TriggeredScopeFields(RejectUnknownFieldsSerializer):
             )
         return data
 
+    def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:
+        monitor_ids = self.validated_data.get("monitorIds")
+        all_issues_monitor_project_ids = self.validated_data.get("allIssuesMonitorProjectIds")
+        if monitor_ids is None and all_issues_monitor_project_ids is None:
+            return None
+        return TriggeredDefinition().scope(
+            config.organization_id,
+            monitor_ids=monitor_ids,
+            all_issues_monitor_project_ids=all_issues_monitor_project_ids,
+            current=config,
+        )
+
 
 class WorkflowConfigCreateSerializer(RejectUnknownFieldsSerializer):
     slackChannel = SlackChannelSerializer(required=False, allow_null=True)
@@ -400,15 +436,15 @@ class WorkflowConfigCreateSerializer(RejectUnknownFieldsSerializer):
     serviceAccount = ServiceAccountGrantSerializer()
 
 
-class ScheduledCreateSerializer(LimitsCronSchedules, WorkflowConfigCreateSerializer):
+class ScheduledCreateSerializer(
+    LimitsCronSchedules, ProjectScopeFields, WorkflowConfigCreateSerializer
+):
     strategy = serializers.ChoiceField(choices=[SeerWorkflowStrategy.SCHEDULED_INVESTIGATION.value])
     cronSchedules = CronScheduleSerializer(many=True, allow_empty=False)
     actionSettings = ActionSettingsSerializer(required=False)
     environments = serializers.ListField(
         child=serializers.CharField(max_length=64), default=list, allow_empty=True
     )
-    # Omitted means no projects.
-    projectIds = ProjectIdsField(required=False, allow_empty=True)
 
 
 class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerializer):
@@ -420,13 +456,9 @@ class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerial
     actionSettings = PromptSettingsSerializer()
 
 
-class MetricCreateSerializer(WorkflowConfigCreateSerializer):
+class MetricCreateSerializer(MonitorScopeFields, WorkflowConfigCreateSerializer):
     strategy = serializers.ChoiceField(
         choices=[SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION.value]
-    )
-    # The automation's projects come from the connected monitors.
-    monitorIds = serializers.ListField(
-        child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
     )
     environments = serializers.ListField(
         child=serializers.CharField(max_length=64), default=list, allow_empty=True
@@ -460,22 +492,15 @@ class WorkflowConfigUpdateSerializer(RejectUnknownFieldsSerializer):
         raise NotImplementedError
 
 
-class ScheduledUpdateSerializer(LimitsCronSchedules, WorkflowConfigUpdateSerializer):
+class ScheduledUpdateSerializer(
+    LimitsCronSchedules, ProjectScopeFields, WorkflowConfigUpdateSerializer
+):
     cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
     actionSettings = ActionSettingsSerializer(required=False)
     # [] selects all environments.
     environments = serializers.ListField(
         child=serializers.CharField(max_length=64), required=False, allow_empty=True
     )
-    projectIds = ProjectIdsField(required=False, allow_empty=True)
-
-    def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:
-        project_ids = self.validated_data.get("projectIds")
-        if project_ids is None:
-            return None
-        if project_ids == [ALL_ACCESS_PROJECT_ID]:
-            return AllProjects()
-        return SelectedProjects(tuple(project_ids))
 
 
 class TriggeredUpdateSerializer(TriggeredScopeFields, WorkflowConfigUpdateSerializer):
@@ -486,31 +511,12 @@ class TriggeredUpdateSerializer(TriggeredScopeFields, WorkflowConfigUpdateSerial
     )
     actionSettings = PromptSettingsSerializer(required=False)
 
-    def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:
-        monitor_ids = self.validated_data.get("monitorIds")
-        all_issues_monitor_project_ids = self.validated_data.get("allIssuesMonitorProjectIds")
-        if monitor_ids is None and all_issues_monitor_project_ids is None:
-            return None
-        return TriggeredDefinition().scope(
-            config.organization_id,
-            monitor_ids=monitor_ids,
-            all_issues_monitor_project_ids=all_issues_monitor_project_ids,
-            current=config,
-        )
 
-
-class MetricUpdateSerializer(WorkflowConfigUpdateSerializer):
-    monitorIds = serializers.ListField(
-        child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
-    )
+class MetricUpdateSerializer(MonitorScopeFields, WorkflowConfigUpdateSerializer):
     # [] selects all environments.
     environments = serializers.ListField(
         child=serializers.CharField(max_length=64), required=False, allow_empty=True
     )
-
-    def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:
-        monitor_ids = self.validated_data.get("monitorIds")
-        return None if monitor_ids is None else SelectedMonitors(tuple(monitor_ids))
 
 
 UPDATE_SERIALIZERS: dict[str, type[WorkflowConfigUpdateSerializer]] = {
