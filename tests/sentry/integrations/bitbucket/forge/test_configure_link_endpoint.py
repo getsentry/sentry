@@ -89,7 +89,9 @@ class BitbucketForgeConfigureLinkEndpointTest(APITestCase):
         assert responses.calls[0].request.headers["Authorization"] == "Bearer user-token"
         link = urlparse(response.data["link"])
         assert link.path == "/extensions/bitbucket/link/"
-        signed_params = parse_qs(link.query)["signed_params"][0]
+        query = parse_qs(link.query)
+        assert query["organization"] == [self.organization.slug]
+        signed_params = query["signed_params"][0]
         assert unsign(signed_params, salt=FORGE_CONFIGURE_LINK_SALT) == {
             "external_id": WORKSPACE_UUID,
             "organization_id": self.organization.id,
