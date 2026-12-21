@@ -39,12 +39,12 @@ from sentry.seer.workflows.base import (
     AllProjects,
     AutomationDefinition,
     ConfigUpdate,
+    ConnectedMonitor,
     IssueTrigger,
     SeerServiceAccountGrant,
     SelectedMonitors,
     WorkflowUpdateError,
 )
-from sentry.seer.workflows.breached_metrics import ConnectedMonitor
 from sentry.seer.workflows.triggered import TriggeredDefinition
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.service_accounts.models import (

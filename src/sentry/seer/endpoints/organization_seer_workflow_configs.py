@@ -62,6 +62,7 @@ from sentry.seer.workflows.base import (
     REQUIRED_SERVICE_ACCOUNT_SCOPES,
     AllProjects,
     AutomationDefinition,
+    ConnectedMonitor,
     IssueTrigger,
     ScopeSelection,
     SeerServiceAccountGrant,
@@ -70,12 +71,8 @@ from sentry.seer.workflows.base import (
     WorkflowUpdateError,
     lock_config,
 )
-from sentry.seer.workflows.breached_metrics import (
-    ConnectedMonitor,
-    get_config_monitors_bulk,
-    get_monitor_project_ids,
-)
-from sentry.seer.workflows.definitions import get_definition, is_scheduled
+from sentry.seer.workflows.breached_metrics import get_monitor_project_ids
+from sentry.seer.workflows.definitions import DEFINITIONS, get_definition, is_scheduled
 from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
 from sentry.seer.workflows.triggered import TriggeredDefinition
 from sentry.seer.workflows.workflow import SeerWorkflow
@@ -1154,7 +1151,9 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                             tuple(
                                 _with_no_access_monitor_ids(
                                     scope.monitor_ids,
-                                    get_config_monitors_bulk([update.config]).get(config.id, []),
+                                    get_definition(config.strategy)
+                                    .connected_monitors([update.config])
+                                    .get(config.id, []),
                                     request=request,
                                     organization=organization,
                                     endpoint=self,
@@ -1389,7 +1388,13 @@ def serialize_workflow_configs(
     selected_projects = get_selected_project_ids(
         configs, accessible_project_ids=accessible_project_ids
     )
-    connected_monitors = get_config_monitors_bulk(configs, project_filter=accessible_project_ids)
+    connected_monitors = {
+        config_id: monitors
+        for definition in DEFINITIONS.values()
+        for config_id, monitors in definition.connected_monitors(
+            configs, project_filter=accessible_project_ids
+        ).items()
+    }
     last_runs = get_config_last_runs(
         configs,
         accessible_project_ids=accessible_project_ids,

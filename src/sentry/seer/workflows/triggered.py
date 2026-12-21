@@ -38,7 +38,6 @@ from sentry.seer.workflows.base import (
     WorkflowUpdateError,
     validate_project_ids,
 )
-from sentry.seer.workflows.breached_metrics import get_config_monitors_bulk
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import start_prompt_workflow
 from sentry.services.eventstore.models import GroupEvent
@@ -142,7 +141,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
                 raise WorkflowUpdateError("This organization has no all-projects monitor.")
             return SelectedMonitors((*(monitor_ids or ()), all_projects_monitor.id))
 
-        connected = get_config_monitors_bulk([current]).get(current.id, []) if current else []
+        connected = self.connected_monitors([current]).get(current.id, []) if current else []
         if monitor_ids is None:
             monitor_ids = [m.monitor_id for m in connected if not m.all_issues]
         if project_ids is None:

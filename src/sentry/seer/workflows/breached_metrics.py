@@ -1,14 +1,13 @@
 from __future__ import annotations
 
 import logging
-from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal
 
 from django.db import router, transaction
-from django.db.models import Q, QuerySet
+from django.db.models import QuerySet
 from pydantic import BaseModel, PositiveInt, ValidationError
 
 from sentry import features
@@ -50,7 +49,6 @@ from sentry.workflow_engine.models import (
     Workflow,
 )
 from sentry.workflow_engine.types import ActionInvocation
-from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +79,7 @@ class MetricAlertDefinition(IssueTriggeredDefinition[MetricBreachInputs]):
     inputs_type = MetricBreachInputs
     settings_type = NoSettings
     scoped_by: Literal["projects", "monitors"] = "monitors"
+    monitor_statuses = (ObjectStatus.ACTIVE,)
 
     def projects(self, config: SeerWorkflowConfig) -> QuerySet[Project]:
         projects = Project.objects.filter(
@@ -244,60 +243,12 @@ class MetricAlertDefinition(IssueTriggeredDefinition[MetricBreachInputs]):
         return None
 
 
-class ConnectedMonitor(NamedTuple):
-    monitor_id: int
-    project_id: int
-    all_issues: bool = False
-
-
 @dataclass(frozen=True)
 class MonitorSelectionChange:
     workflow_id: int
     monitor_count: int
     added_count: int
     removed_count: int
-
-
-def get_config_monitors_bulk(
-    configs: Sequence[SeerWorkflowConfig], *, project_filter: Sequence[int] | None = None
-) -> dict[int, list[ConnectedMonitor]]:
-    """
-    Return the monitors connected to each metric or triggered automation, sorted by
-    monitor ID. With ``project_filter``, only monitors in
-    those projects are included.
-    """
-    config_ids_by_workflow_id = {
-        config.backing_workflow_id: config.id
-        for config in configs
-        if config.strategy
-        in (
-            SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
-            SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
-        )
-        and config.backing_workflow_id is not None
-    }
-    connections = DetectorWorkflow.objects.filter(
-        Q(detector__type=MetricIssue.slug, detector__status=ObjectStatus.ACTIVE)
-        | Q(
-            workflow__seer_workflow_config__strategy=SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
-            detector__status__in=(ObjectStatus.ACTIVE, ObjectStatus.DISABLED),
-        ),
-        workflow_id__in=config_ids_by_workflow_id,
-        workflow__status=ObjectStatus.ACTIVE,
-        detector__project__status=ObjectStatus.ACTIVE,
-    )
-    if project_filter is not None:
-        connections = connections.filter(detector__project_id__in=project_filter)
-
-    monitors: defaultdict[int, list[ConnectedMonitor]] = defaultdict(list)
-    for workflow_id, detector_id, project_id, detector_type in connections.order_by(
-        "detector_id"
-    ).values_list("workflow_id", "detector_id", "detector__project_id", "detector__type"):
-        monitors[config_ids_by_workflow_id[workflow_id]].append(
-            ConnectedMonitor(detector_id, project_id, detector_type == IssueStreamGroupType.slug)
-        )
-
-    return dict(monitors)
 
 
 def get_monitor_project_ids(monitor_ids: Sequence[int], organization: Organization) -> list[int]:
