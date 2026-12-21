@@ -21,6 +21,7 @@ from sentry.incidents.typings.metric_detector import (
     OpenPeriodContext,
 )
 from sentry.models.activity import Activity
+from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupopenperiod import create_open_period, get_latest_open_period
 from sentry.models.organization import Organization
 from sentry.models.team import Team
@@ -255,7 +256,7 @@ class TestEmailMetricAlertHandler(MetricAlertHandlerBase):
             self.handler.invoke_legacy_registry(invocation)
 
     def test_issue_owners_falls_back_to_active_members(self) -> None:
-        # Metric issues never have suggested assignees, so the fallthrough decides who is emailed.
+        # Nobody is assigned, so the fallthrough decides who is emailed.
         self._invoke_issue_owners_action(FallthroughChoiceType.ACTIVE_MEMBERS.value)
         assert [message.to for message in mail.outbox] == [[self.user.email]]
 
@@ -266,6 +267,24 @@ class TestEmailMetricAlertHandler(MetricAlertHandlerBase):
         assert sorted(message.to[0] for message in mail.outbox) == sorted(
             [self.user.email, other_user.email]
         )
+
+    def test_issue_owners_emails_only_the_assigned_user(self) -> None:
+        assignee = self.create_user(email="assignee@example.com")
+        self.create_member(user=assignee, organization=self.organization, teams=[self.team])
+        GroupAssignee.objects.create(group=self.group, project=self.project, user_id=assignee.id)
+
+        self._invoke_issue_owners_action(FallthroughChoiceType.ACTIVE_MEMBERS.value)
+        assert [message.to for message in mail.outbox] == [[assignee.email]]
+
+    def test_issue_owners_emails_only_the_assigned_team(self) -> None:
+        team_member = self.create_user(email="team-member@example.com")
+        assigned_team = self.create_team(organization=self.organization)
+        self.create_member(user=team_member, organization=self.organization, teams=[assigned_team])
+        self.project.add_team(assigned_team)
+        GroupAssignee.objects.create(group=self.group, project=self.project, team=assigned_team)
+
+        self._invoke_issue_owners_action(FallthroughChoiceType.ACTIVE_MEMBERS.value)
+        assert [message.to for message in mail.outbox] == [[team_member.email]]
 
     def test_issue_owners_fallthrough_no_one(self) -> None:
         self._invoke_issue_owners_action(FallthroughChoiceType.NO_ONE.value)
