@@ -23,11 +23,13 @@ from sentry.integrations.bitbucket.client import BitbucketApiClient
 from sentry.integrations.bitbucket.forge.migration import (
     CONNECT_MOVES_QUEUED_KEY,
     MoveOutcome,
+    find_connect_integrations_to_retire,
     find_connect_org_integrations,
     find_unfinished_moves,
     finish_move_to_forge,
     is_migration_enabled,
     move_org_integration_to_forge,
+    retire_connect_integration,
     set_connect_moves_queued,
 )
 from sentry.integrations.bitbucket.repository import bitbucket_scm
@@ -122,9 +124,14 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
             move_connect_link_to_forge.delay(
                 org_integration_id=org_integration.id, forge_integration_id=integration.id
             )
-    # Every run, including the hourly one, picks up moves whose cell data didn't follow.
+    # Every run, including the hourly one, picks up moves whose cell data didn't follow,
+    # and Connect installations that weren't uninstalled yet.
     for org_integration_id in find_unfinished_moves(integration):
         finish_move_to_forge_task.delay(org_integration_id=org_integration_id)
+    for connect_integration_id in find_connect_integrations_to_retire(integration):
+        retire_connect_integration_task.delay(
+            integration_id=connect_integration_id, forge_integration_id=integration.id
+        )
 
 
 @instrumented_task(
@@ -164,7 +171,23 @@ def move_connect_link_to_forge(org_integration_id: int, forge_integration_id: in
     silo_mode=SiloMode.CONTROL,
 )
 def finish_move_to_forge_task(org_integration_id: int) -> None:
-    finish_move_to_forge(org_integration_id)
+    moved = finish_move_to_forge(org_integration_id)
+    if moved is not None:
+        connect_integration_id, forge_integration_id = moved
+        retire_connect_integration_task.delay(
+            integration_id=connect_integration_id, forge_integration_id=forge_integration_id
+        )
+
+
+@instrumented_task(
+    name="sentry.integrations.bitbucket.tasks.retire_connect_integration",
+    namespace=integrations_control_tasks,
+    retry=Retry(times=5, delay=60, on=(ApiError,)),
+    silo_mode=SiloMode.CONTROL,
+)
+def retire_connect_integration_task(integration_id: int, forge_integration_id: int) -> None:
+    """Uninstalls a workspace's Connect app once every organization moved off it."""
+    retire_connect_integration(integration_id, forge_integration_id)
 
 
 @instrumented_task(
