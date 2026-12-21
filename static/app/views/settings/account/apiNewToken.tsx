@@ -238,15 +238,19 @@ export default function ApiNewToken() {
                       {field => (
                         <field.Base>
                           {() => (
-                            <PermissionSelection
-                              appPublished={false}
-                              displaySpecialPermissions={false}
-                              permissions={field.state.value}
-                              onChange={nextPermissions =>
-                                field.handleChange({...nextPermissions})
-                              }
-                              displayedPermissions={DISPLAYED_PERMISSIONS}
-                            />
+                            // BaseField lays out its children in a row, and
+                            // PermissionSelection renders one row per permission.
+                            <Stack flexGrow={1}>
+                              <PermissionSelection
+                                appPublished={false}
+                                displaySpecialPermissions={false}
+                                permissions={field.state.value}
+                                onChange={nextPermissions =>
+                                  field.handleChange({...nextPermissions})
+                                }
+                                displayedPermissions={DISPLAYED_PERMISSIONS}
+                              />
+                            </Stack>
                           )}
                         </field.Base>
                       )}

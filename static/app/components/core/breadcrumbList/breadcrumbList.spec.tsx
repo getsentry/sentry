@@ -77,7 +77,6 @@ describe('BreadcrumbList container-query collapse', () => {
     const title = screen.getByText('General');
     expect(title).toBeInTheDocument();
 
-    // Parent links must not be marked current.
     expect(screen.getByRole('link', {name: 'Settings'})).not.toHaveAttribute(
       'aria-current'
     );
@@ -86,7 +85,6 @@ describe('BreadcrumbList container-query collapse', () => {
       'breadcrumb-link'
     );
 
-    // The decorative slash dividers are hidden from the accessibility tree.
     const dividers = document.querySelectorAll('svg[role="img"]:not([aria-hidden])');
     expect(dividers).toHaveLength(0);
   });
@@ -109,8 +107,6 @@ describe('BreadcrumbList container-query collapse', () => {
       />
     );
 
-    // The trigger names both its purpose and the current selection.
-    // findBy lets CompactSelect's deferred mount-time state update flush in act.
     expect(
       await screen.findByRole('button', {name: 'Switch javascript'})
     ).toBeInTheDocument();
@@ -263,7 +259,6 @@ describe('BreadcrumbList rich page-title items', () => {
       />
     );
 
-    // LinkButton renders role="button" for both link and disabled states.
     expect(screen.getByRole('button', {name: 'Next issue'})).toHaveAttribute(
       'aria-disabled',
       'true'

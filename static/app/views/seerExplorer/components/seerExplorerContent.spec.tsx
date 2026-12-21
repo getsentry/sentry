@@ -3000,6 +3000,17 @@ describe('SeerExplorerContent', () => {
       hideAiFeatures: false,
     });
 
+    beforeEach(() => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${creditsOrganization.slug}/seer/chat-models/`,
+        body: SeerModelsFixture(),
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${creditsOrganization.slug}/seer/chat-model-selection/`,
+        body: {last_model_selection: null, default_model_selection: null},
+      });
+    });
+
     function mockCreditCheck(
       hasEnoughCredits: boolean,
       denialReason: SeerCreditDenialReason | null = null
