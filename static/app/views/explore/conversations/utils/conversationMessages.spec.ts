@@ -784,7 +784,7 @@ describe('conversationMessages utilities', () => {
         nodeId: 'extract-1',
         duration: 500,
       });
-      expect(message?.extraction?.input?.source).toBe('Invoice INV-2291');
+      expect(message?.extraction?.source).toBe('Invoice INV-2291');
       expect(message?.extraction?.answers?.map(answer => answer.key)).toEqual([
         'invoice_number',
         'po_number',

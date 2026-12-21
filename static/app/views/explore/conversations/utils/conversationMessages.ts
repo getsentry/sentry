@@ -1309,7 +1309,7 @@ function evaluationToMarkdown(evaluation: Evaluation | undefined): string[] {
 
 function extractionToMarkdown(extraction: Extraction | undefined): string[] {
   const lines: string[] = [];
-  const source = extraction?.input?.source;
+  const source = extraction?.source;
   if (source) {
     lines.push(toBlockquote(source));
   }

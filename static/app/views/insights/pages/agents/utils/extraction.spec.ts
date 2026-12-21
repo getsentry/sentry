@@ -5,6 +5,7 @@ import {
   getNodeExtraction,
   getSourceSegments,
   isInferredAnswer,
+  parseExtraction,
   parseExtractionInput,
   parseExtractionOutput,
 } from './extraction';
@@ -95,7 +96,7 @@ describe('parseExtractionInput', () => {
 
 describe('parseExtractionOutput', () => {
   it('normalizes single and list offsets', () => {
-    const answers = parseExtractionOutput(RAW_OUTPUT);
+    const answers = parseExtractionOutput(RAW_OUTPUT)?.answers;
     expect(answers).toEqual([
       {
         key: 'invoice_number',
@@ -130,7 +131,7 @@ describe('parseExtractionOutput', () => {
   });
 
   it('accepts null locations', () => {
-    const answers = parseExtractionOutput(
+    const {answers} = parseExtractionOutput(
       JSON.stringify({
         answers: {
           currency: {type: 'text', span: null, value: 'USD'},
@@ -141,7 +142,7 @@ describe('parseExtractionOutput', () => {
           },
         },
       })
-    );
+    )!;
     expect(answers).toEqual([
       {key: 'currency', kind: 'answer', type: 'text', value: 'USD', offsets: []},
       {
@@ -159,6 +160,25 @@ describe('parseExtractionOutput', () => {
   });
 });
 
+describe('parseExtraction', () => {
+  it('uses the text returned with the answers as the source', () => {
+    const rawOutput = JSON.stringify([
+      {state_text: 'Total: 1080', answers: {total: {type: 'number', value: 1080}}},
+    ]);
+    const rawFilesInput = JSON.stringify([
+      {documents: ['[Blob substitute]'], fields: {total: {type: 'number'}}},
+    ]);
+
+    expect(parseExtraction(RAW_INPUT, rawOutput).source).toBe('Total: 1080');
+    expect(parseExtraction(rawFilesInput, rawOutput).source).toBe('Total: 1080');
+  });
+
+  it('falls back to the input text', () => {
+    expect(parseExtraction(RAW_INPUT, RAW_OUTPUT).source).toBe(SOURCE);
+    expect(parseExtraction(RAW_INPUT, undefined).source).toBe(SOURCE);
+  });
+});
+
 describe('getNodeExtraction', () => {
   it('reads extraction spans by operation name', () => {
     const extraction = getNodeExtraction(
@@ -168,7 +188,7 @@ describe('getNodeExtraction', () => {
         'gen_ai.output.messages': RAW_OUTPUT,
       })
     );
-    expect(extraction?.input?.source).toBe(SOURCE);
+    expect(extraction?.source).toBe(SOURCE);
     expect(extraction?.answers).toHaveLength(3);
     expect(getExtractionPreview(extraction ?? undefined)).toBe(
       'invoice_number: INV-2291, contacts: Dana Ruiz, Priya Shah'
@@ -193,7 +213,7 @@ describe('getExtractedValueLabel', () => {
           paid: {type: 'bool', value: false},
         },
       })
-    )!;
+    )!.answers;
     expect(getExtractedValueLabel(total!)).toBe('1080');
     expect(getExtractedValueLabel(paid!)).toBe('No');
   });
@@ -201,7 +221,7 @@ describe('getExtractedValueLabel', () => {
   it('returns null for fields that were not found', () => {
     const [poNumber] = parseExtractionOutput(
       JSON.stringify({answers: {po_number: {type: 'text', value: null}}})
-    )!;
+    )!.answers;
     expect(getExtractedValueLabel(poNumber!)).toBeNull();
   });
 });
@@ -209,7 +229,7 @@ describe('getExtractedValueLabel', () => {
 describe('getExtractionRows', () => {
   it('pairs fields with answers, keeping field order', () => {
     const fields = parseExtractionInput(RAW_INPUT)!.fields;
-    const answers = parseExtractionOutput(RAW_OUTPUT)!;
+    const {answers} = parseExtractionOutput(RAW_OUTPUT)!;
     expect(
       getExtractionRows(fields, answers).map(row => [
         row.key,
@@ -235,7 +255,7 @@ describe('getExtractionRows', () => {
 
 describe('isInferredAnswer', () => {
   function parseAnswer(answer: Record<string, unknown>) {
-    return parseExtractionOutput(JSON.stringify({answers: {field: answer}}))![0];
+    return parseExtractionOutput(JSON.stringify({answers: {field: answer}}))!.answers[0];
   }
 
   it('flags values that the source text does not contain', () => {
@@ -274,7 +294,10 @@ describe('isInferredAnswer', () => {
 
 describe('getSourceSegments', () => {
   it('splits the source around matched values', () => {
-    const segments = getSourceSegments(SOURCE, parseExtractionOutput(RAW_OUTPUT));
+    const segments = getSourceSegments(
+      SOURCE,
+      parseExtractionOutput(RAW_OUTPUT)?.answers
+    );
     expect(segments).toEqual([
       {text: 'Invoice '},
       {text: 'INV-2291', keys: ['invoice_number']},
@@ -288,18 +311,18 @@ describe('getSourceSegments', () => {
   });
 
   it('does not highlight candidates for fields that were not found', () => {
-    const answers = parseExtractionOutput(
+    const {answers} = parseExtractionOutput(
       JSON.stringify({
         answers: {
           po_number: {type: 'text', span: [8, 16], guess: 'INV-2291', value: null},
         },
       })
-    );
+    )!;
     expect(getSourceSegments(SOURCE, answers)).toEqual([{text: SOURCE}]);
   });
 
   it('merges overlaps and drops out-of-range offsets', () => {
-    const answers = parseExtractionOutput(
+    const {answers} = parseExtractionOutput(
       JSON.stringify({
         answers: {
           a: {type: 'text', span: [0, 7], value: 'Invoice'},
@@ -307,7 +330,7 @@ describe('getSourceSegments', () => {
           c: {type: 'text', span: [10, 999], value: 'x'},
         },
       })
-    );
+    )!;
     expect(getSourceSegments(SOURCE, answers)).toEqual([
       {text: 'Invoice INV-2291', keys: ['a', 'b']},
       {text: SOURCE.slice(16)},

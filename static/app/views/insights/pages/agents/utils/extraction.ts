@@ -82,7 +82,15 @@ const inputItemSchema = z
   })
   .refine(item => typeof item.state === 'string' || item.fields !== undefined);
 
-const outputItemSchema = z.object({answers: z.record(z.string(), answerSchema)});
+export interface ExtractionOutput {
+  answers: ExtractionAnswer[];
+  source?: string;
+}
+
+const outputItemSchema = z.object({
+  answers: z.record(z.string(), answerSchema),
+  state_text: z.string().nullish(),
+});
 
 /**
  * Parses a messages attribute and returns its first item matching `schema`.
@@ -124,19 +132,18 @@ export function parseExtractionInput(raw: unknown): ExtractionInput | null {
   };
 }
 
-/**
- * Parses the extracted values, or returns null when the message isn't an
- * extraction.
- */
-export function parseExtractionOutput(raw: unknown): ExtractionAnswer[] | null {
+export function parseExtractionOutput(raw: unknown): ExtractionOutput | null {
   const item = findExtractionItem(raw, outputItemSchema);
   if (!item) {
     return null;
   }
-  return Object.entries(item.answers).map(([key, answer]): ExtractionAnswer => ({
-    key,
-    ...answer,
-  }));
+  return {
+    source: item.state_text ?? undefined,
+    answers: Object.entries(item.answers).map(([key, answer]): ExtractionAnswer => ({
+      key,
+      ...answer,
+    })),
+  };
 }
 
 /** Whether a `gen_ai.operation.name` is the one of an extraction span. */
@@ -167,6 +174,20 @@ export interface Extraction {
   input: ExtractionInput | null;
   rawInput: string | undefined;
   rawOutput: string | undefined;
+  source: string | undefined;
+}
+
+export function parseExtraction(rawInput: unknown, rawOutput: unknown): Extraction {
+  const input = parseExtractionInput(rawInput);
+  const output = parseExtractionOutput(rawOutput);
+  return {
+    input,
+    answers: output?.answers ?? null,
+    // The offsets point into the output's text when it has one.
+    source: output?.source ?? input?.source,
+    rawInput: typeof rawInput === 'string' ? rawInput : undefined,
+    rawOutput: typeof rawOutput === 'string' ? rawOutput : undefined,
+  };
 }
 
 /**
@@ -193,12 +214,7 @@ export function getNodeExtraction(
     event,
     attributes
   );
-  return {
-    input: parseExtractionInput(rawInput),
-    answers: parseExtractionOutput(rawOutput),
-    rawInput: typeof rawInput === 'string' ? rawInput : undefined,
-    rawOutput: typeof rawOutput === 'string' ? rawOutput : undefined,
-  };
+  return parseExtraction(rawInput, rawOutput);
 }
 
 export interface ExtractionRow {

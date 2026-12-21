@@ -1,8 +1,7 @@
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {
-  parseExtractionInput,
-  parseExtractionOutput,
+  parseExtraction,
   type Extraction,
 } from 'sentry/views/insights/pages/agents/utils/extraction';
 
@@ -46,13 +45,7 @@ const RAW_OUTPUT = JSON.stringify([
 ]);
 
 function makeExtraction(overrides: Partial<Extraction> = {}): Extraction {
-  return {
-    input: parseExtractionInput(RAW_INPUT),
-    answers: parseExtractionOutput(RAW_OUTPUT),
-    rawInput: RAW_INPUT,
-    rawOutput: RAW_OUTPUT,
-    ...overrides,
-  };
+  return {...parseExtraction(RAW_INPUT, RAW_OUTPUT), ...overrides};
 }
 
 function getMark(text: string) {
@@ -133,16 +126,7 @@ describe('ExtractionTab', () => {
     const rawOutput = JSON.stringify([
       {answers: {total: {type: 'number', span: null, value: 1080}}},
     ]);
-    render(
-      <ExtractionTab
-        extraction={{
-          input: parseExtractionInput(rawInput),
-          answers: parseExtractionOutput(rawOutput),
-          rawInput,
-          rawOutput,
-        }}
-      />
-    );
+    render(<ExtractionTab extraction={parseExtraction(rawInput, rawOutput)} />);
 
     expect(screen.queryByText('Source')).not.toBeInTheDocument();
     expect(screen.getByText('Results')).toBeInTheDocument();
@@ -154,19 +138,26 @@ describe('ExtractionTab', () => {
 
   it('shows the messages as recorded when there is nothing to format', () => {
     const rawInput = JSON.stringify([{fields: {}, rawOnlyKey: true}]);
-    render(
-      <ExtractionTab
-        extraction={{
-          input: parseExtractionInput(rawInput),
-          answers: null,
-          rawInput,
-          rawOutput: undefined,
-        }}
-      />
-    );
+    render(<ExtractionTab extraction={parseExtraction(rawInput, undefined)} />);
 
     expect(screen.getByText('Input')).toBeInTheDocument();
     expect(screen.getByText(/rawOnlyKey/)).toBeInTheDocument();
+  });
+
+  it('highlights values in the text returned with the answers', () => {
+    const rawInput = JSON.stringify([
+      {state: 'Read the attached invoice.', fields: {total: {type: 'number'}}},
+    ]);
+    const rawOutput = JSON.stringify([
+      {
+        state_text: 'Total due: 1080 USD',
+        answers: {total: {type: 'number', span: [11, 15], value: 1080}},
+      },
+    ]);
+    render(<ExtractionTab extraction={parseExtraction(rawInput, rawOutput)} />);
+
+    expect(getMark('1080')).toBeDefined();
+    expect(screen.queryByText(/Read the attached invoice/)).not.toBeInTheDocument();
   });
 
   it('shows malformed fields and answers as recorded', () => {
@@ -176,16 +167,7 @@ describe('ExtractionTab', () => {
     const rawOutput = JSON.stringify([
       {answers: {total: {type: 'number', value: 1080, confidence: 'unsureRawValue'}}},
     ]);
-    render(
-      <ExtractionTab
-        extraction={{
-          input: parseExtractionInput(rawInput),
-          answers: parseExtractionOutput(rawOutput),
-          rawInput,
-          rawOutput,
-        }}
-      />
-    );
+    render(<ExtractionTab extraction={parseExtraction(rawInput, rawOutput)} />);
 
     expect(screen.getByText('total')).toBeInTheDocument();
     expect(screen.getAllByText('Unrecognized')).toHaveLength(2);
@@ -230,16 +212,7 @@ describe('ExtractionTab', () => {
   });
 
   it('shows an empty state without any messages', () => {
-    render(
-      <ExtractionTab
-        extraction={{
-          input: null,
-          answers: null,
-          rawInput: undefined,
-          rawOutput: undefined,
-        }}
-      />
-    );
+    render(<ExtractionTab extraction={parseExtraction(undefined, undefined)} />);
 
     expect(screen.getByText('No extraction for this span')).toBeInTheDocument();
   });
