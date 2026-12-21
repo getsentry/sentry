@@ -296,6 +296,91 @@ function SubmenuNavigationDemo() {
 }
 ```
 
+## Multi-select menus
+
+Open **Columns** to toggle Status and Owner, then open **Dates** to toggle First seen and Last seen.
+
+Set `selectionMode="multiple"` on the main menu and `submenu: {selectionMode: 'multiple'}` on the item that opens the submenu. Each menu defaults to single selection independently.
+
+Each toggle's `onAction` updates its `isSelected` boolean. Omit `isSelected` for ordinary actions. Set `closeOnSelect={false}` to keep the menu open between changes.
+
+export function MultiSelectMenuDemo() {
+  const [columns, setColumns] = useState(['Status', 'Last seen']);
+  /** @param {string} label */
+  function column(label) {
+    return {
+      key: label,
+      label,
+      isSelected: columns.includes(label),
+      onAction: () =>
+        setColumns(current =>
+          current.includes(label)
+            ? current.filter(name => name !== label)
+            : [...current, label]
+        ),
+    };
+  }
+  return (
+    <DropdownMenu
+      triggerLabel="Columns"
+      selectionMode="multiple"
+      closeOnSelect={false}
+      items={[
+        column('Status'),
+        column('Owner'),
+        {
+          key: 'dates',
+          label: 'Dates',
+          submenu: {selectionMode: 'multiple'},
+          children: [column('First seen'), column('Last seen')],
+        },
+      ]}
+    />
+  );
+}
+
+<Storybook.Demo>
+  <MultiSelectMenuDemo />
+</Storybook.Demo>
+
+```jsx
+function MultiSelectMenuDemo() {
+  const [columns, setColumns] = useState(['Status', 'Last seen']);
+
+  function column(label) {
+    return {
+      key: label,
+      label,
+      isSelected: columns.includes(label),
+      onAction: () =>
+        setColumns(current =>
+          current.includes(label)
+            ? current.filter(name => name !== label)
+            : [...current, label]
+        ),
+    };
+  }
+
+  return (
+    <DropdownMenu
+      triggerLabel="Columns"
+      selectionMode="multiple"
+      closeOnSelect={false}
+      items={[
+        column('Status'),
+        column('Owner'),
+        {
+          key: 'dates',
+          label: 'Dates',
+          submenu: {selectionMode: 'multiple'},
+          children: [column('First seen'), column('Last seen')],
+        },
+      ]}
+    />
+  );
+}
+```
+
 ## Sizes and Footers
 
 The `size` prop controls the trigger and menu item size. The available values are `md` (default), `sm`, and `xs`. Set `disabled` to disable the trigger and menu.

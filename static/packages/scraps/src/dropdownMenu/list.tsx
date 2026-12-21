@@ -60,17 +60,17 @@ import {
   removeHiddenItemsAndSetHref,
 } from './utils';
 
+const NO_SELECTED_KEYS = [] as const;
+
 export interface DropdownMenuListProps
   extends
     Omit<
-      AriaMenuOptions<MenuItemProps>,
-      | 'selectionMode'
+      AriaMenuOptions<MenuItemProps> & TreeProps<MenuItemProps>,
       | 'selectedKeys'
       | 'defaultSelectedKeys'
       | 'onSelectionChange'
       | 'disallowEmptySelection'
     >,
-    TreeProps<MenuItemProps>,
     DropdownMenuContentSizeOptions {
   /**
    * Where this menu sits in the menu tree.
@@ -318,6 +318,7 @@ function DropdownMenuRows({
 
 function DropdownMenuList({
   closeOnSelect = true,
+  selectionMode = 'single',
   onClose,
   size,
   menuTitle,
@@ -343,7 +344,14 @@ function DropdownMenuList({
   const isRootMenu = menuLevel.type === 'root';
   const rootMenuState = isRootMenu ? menuLevel.state : context.rootMenuState;
   const submenuLevel = isRootMenu ? 0 : menuLevel.level + 1;
-  const state = useTreeState<MenuItemProps>({...props, selectionMode: 'single'});
+  // Items own their checked state via isSelected and onAction. Keep React Aria
+  // from tracking a second selection that also includes ordinary actions.
+  const state = useTreeState<MenuItemProps>({
+    ...props,
+    selectionMode,
+    selectedKeys: NO_SELECTED_KEYS,
+    onSelectionChange: undefined,
+  });
   const stateCollection = useMemo(() => [...state.collection], [state.collection]);
   const flatNodes = useMemo(() => flattenSections(stateCollection), [stateCollection]);
   const items = useMemo(
@@ -373,7 +381,7 @@ function DropdownMenuList({
       ...props,
       // A searchable menu focuses its search field instead (see FocusScope below).
       autoFocus: searchState ? false : autoFocus,
-      selectionMode: 'single',
+      selectionMode,
     },
     state,
     menuRef
@@ -704,7 +712,10 @@ function DropdownSubmenu({
       !portalContainer?.parentElement?.contains(target),
     position: options.position ?? 'right-start',
     offset: -4,
-    preventOverflowOptions: {boundary: document.body, crossAxis: true},
+    preventOverflowOptions: {
+      boundary: submenuState.isOpen ? document.body : undefined,
+      crossAxis: true,
+    },
   });
   const {submenuTriggerProps, submenuProps} = useSubmenuTrigger<MenuItemProps>(
     {parentMenuRef, submenuRef, isDisabled, type: 'menu'},
@@ -737,6 +748,7 @@ function DropdownSubmenu({
               closeOnSelect={closeOnSelect}
               disableTextSelection={disableTextSelection}
               menuTitle={options.title}
+              selectionMode={options.selectionMode}
               emptyMessage={options.emptyMessage}
               maxHeight={options.maxHeight}
               maxWidth={options.maxWidth}

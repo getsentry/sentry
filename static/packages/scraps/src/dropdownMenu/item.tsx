@@ -9,6 +9,8 @@ import type {Node} from '@react-types/shared';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconChevron} from '@sentry/icons/chevron';
 
+import {Checkbox} from '@sentry/scraps/checkbox';
+import {Flex} from '@sentry/scraps/layout';
 import type {LinkProps} from '@sentry/scraps/link';
 import {useLinkBehavior} from '@sentry/scraps/link/linkBehaviorContext';
 import {
@@ -84,7 +86,7 @@ export interface MenuItemProps extends ListItemProps {
    * from the selection manager.
    */
   hidden?: boolean;
-  /** Shows a selection checkmark and reserves its space when false. */
+  /** Shows a checkmark, or a checkbox in a multi-select menu. */
   isSelected?: boolean;
   /**
    * Menu item label. Should preferably be a string. If not, provide a `textValue` prop
@@ -115,6 +117,8 @@ export interface MenuItemProps extends ListItemProps {
         emptyMessage?: React.ReactNode;
         position?: UseOverlayProps['position'];
         search?: DropdownMenuSearchOptions;
+        /** Defaults to 'single' regardless of the parent menu's selection mode. */
+        selectionMode?: 'single' | 'multiple';
         title?: string;
       });
   /**
@@ -193,6 +197,7 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
   const innerWrapRef = useRef<HTMLElement | null>(null);
   const trailingActionRef = useRef<HTMLButtonElement>(null);
   const state = useContext(DropdownMenuTreeStateContext);
+  const isMultiSelect = state.selectionManager.selectionMode === 'multiple';
   const isDisabled = state.disabledKeys.has(node.key);
   const isFocused = state.selectionManager.focusedKey === node.key;
   const {
@@ -297,9 +302,12 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
   };
   const mergedMenuItemContentProps: React.HTMLAttributes<HTMLElement> = mergeProps(
     props,
-    menuItemProps,
-    // React Aria checks an item only when the menu's selection holds its key, and the
-    // menu has no selection. Without this, every item reads as unchecked.
+    // React Aria treats every leaf in a multi-select menu as a checkbox.
+    // Only items with an explicit isSelected are toggles.
+    isMultiSelect && isSelected === undefined
+      ? {...menuItemProps, role: 'menuitem', 'aria-checked': undefined}
+      : menuItemProps,
+    // The caller controls the checked state through isSelected.
     isSelected === undefined || isSubmenu ? {} : {'aria-checked': isSelected},
     keyboardProps,
     makeInnerWrapProps(),
@@ -355,12 +363,24 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
           ? leadingItems
           : itemState => (
               <Fragment>
-                <IconCheckmark
-                  size="md"
-                  variant="accent"
-                  aria-hidden
-                  visibility={isSelected ? 'visible' : 'hidden'}
-                />
+                {isMultiSelect ? (
+                  <Flex aria-hidden pointerEvents="none">
+                    <Checkbox
+                      size={size === 'xs' ? 'xs' : 'sm'}
+                      checked={isSelected}
+                      disabled={isDisabled}
+                      readOnly
+                      tabIndex={-1}
+                    />
+                  </Flex>
+                ) : (
+                  <IconCheckmark
+                    size="md"
+                    variant="accent"
+                    aria-hidden
+                    visibility={isSelected ? 'visible' : 'hidden'}
+                  />
+                )}
                 {typeof leadingItems === 'function'
                   ? leadingItems(itemState)
                   : leadingItems}
