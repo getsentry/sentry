@@ -433,6 +433,32 @@ export function SubmitComposerDemo() {
   );
 }
 
+const MARKDOWN_TEXT = [
+  'Formatting shows as you type: **bold**, *italic*, ~~struck~~, `code`, and [links](https://sentry.io).',
+  '',
+  '- Shift+Enter continues a list',
+  '- Shift+Enter on an empty item ends it',
+  '',
+  '> Markers show again when the caret is on them.',
+].join('\n');
+
+export function MarkdownComposerDemo() {
+  const [value, setValue] = useComposerValue({text: MARKDOWN_TEXT, mentions: []});
+
+  return (
+    <Stack width="100%" maxWidth="720px" gap="md">
+      <Composer
+        aria-label="Markdown message"
+        markdown
+        plugins={[MENTION_PLUGIN]}
+        value={value}
+        onChange={setValue}
+      />
+      <ValuePreview value={value} />
+    </Stack>
+  );
+}
+
 export function SizesComposerDemo() {
   const [small, setSmall] = useComposerValue();
   const [medium, setMedium] = useComposerValue();

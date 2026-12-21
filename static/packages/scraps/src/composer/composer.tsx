@@ -1,5 +1,6 @@
 import type * as React from 'react';
 import {
+  Fragment,
   useCallback,
   useEffectEvent,
   useLayoutEffect,
@@ -19,11 +20,16 @@ import {VisuallyHidden} from '@react-aria/visually-hidden';
 import type {QueryStatus} from '@tanstack/react-query';
 import {
   $setSelection,
+  BLUR_COMMAND,
   CLEAR_HISTORY_COMMAND,
   COMMAND_PRIORITY_CRITICAL,
+  COMMAND_PRIORITY_LOW,
   createEditor,
+  FOCUS_COMMAND,
   HISTORY_MERGE_TAG,
   KEY_DOWN_COMMAND,
+  KEY_ENTER_COMMAND,
+  RootNode,
   type EditorState,
   type LexicalEditor,
 } from 'lexical';
@@ -43,6 +49,13 @@ import {
   $writeComposerValue,
   getDOMRange,
 } from './editorState';
+import {
+  $insertMarkdownLineBreak,
+  $styleMarkdown,
+  placeCaretOutsideHiddenMarkers,
+  syncMarkerVisibility,
+} from './liveMarkdown';
+import {ComposerMarkerNode} from './markerNode';
 import {findActiveTrigger, getRequestKey, type ActiveTrigger} from './matching';
 import {
   ComposerMentionNode,
@@ -50,13 +63,110 @@ import {
   registerMentionClick,
 } from './mentionNode';
 import {isSameComposerValue, type ComposerValue} from './model';
-import {CaretAnchor, ComposerEditor, SuggestionListBox, SuggestionStatus} from './styles';
+import {
+  CaretAnchor,
+  ComposerEditor,
+  SuggestionHint,
+  SuggestionListBox,
+  SuggestionStatus,
+} from './styles';
 import type {ComposerProps} from './types';
 import {useComposerClipboard} from './useComposerClipboard';
 import {useComposerSuggestions} from './useComposerSuggestions';
 
 /** Marks updates that apply the controlled value, so they are not reported back. */
 const VALUE_SYNC_TAG = 'composer-value-sync';
+
+/** Class names for formatted text, styled by `ComposerEditor`. */
+const EDITOR_THEME = {
+  text: {
+    bold: 'composer-text-bold',
+    code: 'composer-text-code',
+    italic: 'composer-text-italic',
+    strikethrough: 'composer-text-strikethrough',
+    underline: 'composer-text-underline',
+  },
+};
+
+/**
+ * Formats markdown as it is typed. The syntax stays in the text, so the value
+ * is still the markdown source; markers hide while the caret is elsewhere.
+ */
+function registerLiveMarkdown(editor: LexicalEditor) {
+  // A pointer places the caret where the person clicked, even between markers.
+  let isPointerPlaced = false;
+  const onPointerDown = () => {
+    isPointerPlaced = true;
+  };
+  const syncMarkers = () => syncMarkerVisibility(editor);
+  const cleanups = [
+    editor.registerNodeTransform(RootNode, () => {
+      if (!editor.isComposing()) {
+        $styleMarkdown();
+      }
+    }),
+    editor.registerUpdateListener(() => {
+      if (!isPointerPlaced) {
+        placeCaretOutsideHiddenMarkers(editor);
+      }
+      syncMarkers();
+    }),
+    editor.registerRootListener((root, previousRoot) => {
+      previousRoot?.removeEventListener('pointerdown', onPointerDown);
+      root?.addEventListener('pointerdown', onPointerDown);
+    }),
+    editor.registerCommand(
+      KEY_DOWN_COMMAND,
+      () => {
+        isPointerPlaced = false;
+        return false;
+      },
+      COMMAND_PRIORITY_LOW
+    ),
+    editor.registerCommand(
+      FOCUS_COMMAND,
+      () => {
+        syncMarkers();
+        return false;
+      },
+      COMMAND_PRIORITY_LOW
+    ),
+    editor.registerCommand(
+      BLUR_COMMAND,
+      () => {
+        // Focus leaves the editor after the blur event.
+        requestAnimationFrame(syncMarkers);
+        return false;
+      },
+      COMMAND_PRIORITY_LOW
+    ),
+    // Runs ahead of plain text's line break, and only for keys that the owner
+    // left alone, such as Shift+Enter in a composer that sends on Enter.
+    editor.registerCommand(
+      KEY_ENTER_COMMAND,
+      event => {
+        if (
+          event?.isComposing ||
+          event?.altKey ||
+          event?.ctrlKey ||
+          event?.metaKey ||
+          !$insertMarkdownLineBreak()
+        ) {
+          return false;
+        }
+        event?.preventDefault();
+        return true;
+      },
+      COMMAND_PRIORITY_LOW
+    ),
+  ];
+  // Style the value that is already there.
+  editor.update($styleMarkdown, {tag: [VALUE_SYNC_TAG, HISTORY_MERGE_TAG]});
+  return () => {
+    editor.getRootElement()?.removeEventListener('pointerdown', onPointerDown);
+    cleanups.forEach(cleanup => cleanup());
+  };
+}
 
 function getSuggestionStatusMessage(
   status: QueryStatus,
@@ -91,12 +201,14 @@ function hasFocus(editor: LexicalEditor) {
 
 function useComposerEditor(
   initialValue: ComposerValue,
-  rootRef: React.RefObject<HTMLDivElement | null>
+  rootRef: React.RefObject<HTMLDivElement | null>,
+  markdown: boolean
 ) {
   const [editor] = useState(() => {
     const nextEditor = createEditor({
       namespace: 'Composer',
-      nodes: [ComposerMentionNode],
+      nodes: [ComposerMarkerNode, ComposerMentionNode],
+      theme: EDITOR_THEME,
       onError: error => {
         throw error;
       },
@@ -167,6 +279,11 @@ function useComposerEditor(
     ];
     return () => cleanups.forEach(cleanup => cleanup());
   }, [editor]);
+
+  useLayoutEffect(
+    () => (markdown ? registerLiveMarkdown(editor) : undefined),
+    [editor, markdown]
+  );
 
   const portals = Object.entries(decorators).map(([key, decorator]) => {
     const element = editor.getElementByKey(key);
@@ -249,6 +366,7 @@ export function Composer({
   onPaste,
   onFilesDrop,
   onKeyDown,
+  markdown = false,
   minHeight,
   placeholder,
   style,
@@ -257,7 +375,11 @@ export function Composer({
   const theme = useTheme();
   const {t} = useTranslation();
   const inputRef = useRef<HTMLDivElement>(null);
-  const {editor, portals, resetHistory} = useComposerEditor(inputValue, inputRef);
+  const {editor, portals, resetHistory} = useComposerEditor(
+    inputValue,
+    inputRef,
+    markdown
+  );
   const reportedValueRef = useRef<ComposerValue>(inputValue);
   const [reportVersion, markValueReported] = useReducer(version => version + 1, 0);
   const [isComposing, setIsComposing] = useState(false);
@@ -585,20 +707,23 @@ export function Composer({
         >
           <Overlay>
             {hasSuggestions ? (
-              <SuggestionListBox
-                id={listBoxId}
-                aria-label={t('%s suggestions', popupLabel)}
-                autoFocus="first"
-                ref={listBoxRef}
-                scrollContainerRef={listBoxScrollRef}
-                listState={listState}
-                overlayIsOpen
-                onAction={selectSuggestion}
-                selectionMode="none"
-                shouldUseVirtualFocus
-                size="sm"
-                virtualized={suggestionCount > 10}
-              />
+              <Fragment>
+                <SuggestionListBox
+                  id={listBoxId}
+                  aria-label={t('%s suggestions', popupLabel)}
+                  autoFocus="first"
+                  ref={listBoxRef}
+                  scrollContainerRef={listBoxScrollRef}
+                  listState={listState}
+                  overlayIsOpen
+                  onAction={selectSuggestion}
+                  selectionMode="none"
+                  shouldUseVirtualFocus
+                  size="sm"
+                  virtualized={suggestionCount > 10}
+                />
+                <SuggestionHint>{t('Enter to insert · Esc to close')}</SuggestionHint>
+              </Fragment>
             ) : (
               <Container minWidth="220px" maxWidth="360px">
                 <SuggestionStatus>

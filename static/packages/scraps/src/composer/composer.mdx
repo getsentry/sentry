@@ -13,6 +13,7 @@ import {
   ComposerDemo,
   InlineComponentComposerDemo,
   InteractiveMentionComposerDemo,
+  MarkdownComposerDemo,
   RestoredComposerDemo,
   SharedTriggerComposerDemo,
   SizesComposerDemo,
@@ -304,6 +305,24 @@ Composer inserts a line break on Enter. Handle `onKeyDown` to submit instead, an
 />
 ```
 
+## Format markdown as you type
+
+Pass `markdown` to format bold, italic, strikethrough, code, links, lists, quotes, and rules while the person types. The syntax stays in the text, so the value is still the markdown source; markers hide until the caret is inside them. A line break at the end of a list item continues the list, and one on an empty item ends it.
+
+<Storybook.Demo overflow="visible">
+  <MarkdownComposerDemo />
+</Storybook.Demo>
+
+```jsx
+<Composer
+  markdown
+  aria-label="Message"
+  plugins={plugins}
+  value={value}
+  onChange={setValue}
+/>
+```
+
 ## Sizes and long content
 
 Composer accepts the shared form `size` values and grows with its content. Constrain its height with `maxHeight` to scroll long drafts.
@@ -340,4 +359,4 @@ These handlers use browser data and Composer values. Consumers do not register L
 
 The current value is plain text plus mention ranges. A source's `renderMention` can render an interactive React component, but each mention remains an atomic inline item. Arbitrary embed properties, block structure, and text formatting are not represented in `ComposerValue`.
 
-Lexical's editor state is private. A richer persisted document format can be introduced independently of that implementation. Inline Markdown preview should derive its presentation from document content, rather than give React ownership of editable text nodes.
+Lexical's editor state is private. A richer persisted document format can be introduced independently of that implementation. The `markdown` preview derives its presentation from the text itself, so React never owns editable text nodes.
