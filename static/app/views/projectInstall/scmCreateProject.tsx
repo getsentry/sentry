@@ -1,10 +1,9 @@
-import {useCallback, useState} from 'react';
+import {useState} from 'react';
 import {IconProject} from '@sentry/icons/project';
 import {LayoutGroup, motion} from 'motion/react';
 import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
-import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Separator} from '@sentry/scraps/separator';
@@ -18,10 +17,9 @@ import {ScmFeatureSelectionPanel} from 'sentry/components/onboarding/scm/scmFeat
 import {ScmIntegrationConnect} from 'sentry/components/onboarding/scm/scmIntegrationConnect';
 import {ScmPlatformFeaturesCore} from 'sentry/components/onboarding/scm/scmPlatformFeaturesCore';
 import {ScmProjectDetailsCore} from 'sentry/components/onboarding/scm/scmProjectDetailsCore';
-import type {ProjectDetailsFormState} from 'sentry/components/onboarding/scm/scmProjectDetailsTypes';
+import {SCM_PROJECT_DETAILS_DEFAULT_VALUES} from 'sentry/components/onboarding/scm/scmProjectDetailsForm';
 import {useScmPlatformDetection} from 'sentry/components/onboarding/scm/useScmPlatformDetection';
 import {
-  isProjectNameManuallyModified,
   type ScmProjectDetailsCompletion,
   useScmProjectDetails,
 } from 'sentry/components/onboarding/scm/useScmProjectDetails';
@@ -164,44 +162,76 @@ function ScmCreateProjectWizard({
 
   useScmPlatformDetection(selectedRepository);
 
-  const handleIntegrationChange = useCallback(
-    (integration: Integration | undefined) => {
-      setState(s => ({...s, selectedIntegration: integration}));
-    },
-    [setState]
-  );
+  const handleIntegrationChange = (integration: Integration | undefined) => {
+    setState(s => ({...s, selectedIntegration: integration}));
+  };
 
-  const handleRepositoryChange = useCallback(
-    (repository: Repository | undefined) => {
-      setState(s => ({...s, selectedRepository: repository}));
-    },
-    [setState]
-  );
+  const handleRepositoryChange = (repository: Repository | undefined) => {
+    setState(s => ({...s, selectedRepository: repository}));
+  };
 
-  const handlePlatformChange = useCallback(
-    (platform: OnboardingSelectedSDK | undefined) => {
-      setState(s => {
-        const form = s.projectDetailsForm;
-        // A manual name survives a platform change; an untouched name tracks
-        // the platform default, so drop it and let the hook re-derive it.
-        const shouldResetName = !!form && !isProjectNameManuallyModified(form);
+  const handleFeaturesChange = (features: ProductSolution[] | undefined) => {
+    setState(s => ({...s, selectedFeatures: features}));
+  };
 
-        return {
-          ...s,
-          selectedPlatform: platform,
-          projectDetailsForm: shouldResetName ? {...form, projectName: undefined} : form,
-        };
-      });
-    },
-    [setState]
-  );
+  // Snapshot the completed session (the created project's id validates the
+  // return from getting-started, the slug feeds the reuse check, and the form
+  // seeds the fields) so it can be restored later (see ScmCreateProject), then
+  // leave for the project's getting-started page. Live wizard state never
+  // holds the created project, so there is nothing to commit before unmount.
+  const handleComplete = ({
+    project,
+    projectDetailsForm: submittedForm,
+  }: ScmProjectDetailsCompletion) => {
+    writeStorageValue(WIZARD_STORAGE_KEY, {
+      ...wizardState,
+      // An optimistic repo (empty id, see useScmRepoSelection) can never
+      // fetch detection; restoring one would strand the platform section in
+      // a permanent spinner, so it is not worth persisting.
+      selectedRepository: wizardState.selectedRepository?.id
+        ? wizardState.selectedRepository
+        : undefined,
+      createdProjectId: project.id,
+      createdProjectSlug: project.slug,
+      projectDetailsForm: submittedForm,
+    });
+    navigate(
+      {
+        pathname: makeProjectsPathname({
+          path: `/${project.slug}/getting-started/`,
+          organization,
+        }),
+        // Carry both the creating flow and upfront product selection into the
+        // setup-docs and getting-started analytics to the SCM variant; the
+        // product query seeds the selected instructions.
+        query: {
+          projectCreationVariant: 'scm',
+          ...(wizardState.selectedFeatures
+            ? {product: wizardState.selectedFeatures}
+            : {}),
+        },
+      },
+      {state: FROM_PROJECT_CREATION_STATE}
+    );
+  };
 
-  const handleFeaturesChange = useCallback(
-    (features: ProductSolution[] | undefined) => {
-      setState(s => ({...s, selectedFeatures: features}));
-    },
-    [setState]
-  );
+  const details = useScmProjectDetails({
+    selectedPlatform,
+    selectedRepository,
+    createdProjectSlug,
+    projectDetailsForm,
+    onComplete: handleComplete,
+  });
+  const {form} = details;
+
+  const handlePlatformChange = (platform: OnboardingSelectedSDK | undefined) => {
+    setState(s => ({...s, selectedPlatform: platform}));
+    // A typed name survives a platform change; an untouched or cleared name
+    // follows the new platform's default.
+    if (!form.getFieldValue('projectName')) {
+      form.setFieldValue('projectName', undefined, {dontUpdateMeta: true});
+    }
+  };
 
   // Clear state derived from the repository when the repo changes. Platform,
   // features, and the project-details form are all repo-dependent: auto-detection
@@ -209,7 +239,7 @@ function ScmCreateProjectWizard({
   // created project is too: the reuse check skips the repository link, so a
   // new repository must create a new project (mirrors onboarding's
   // clearDerivedState).
-  const handleClearDerivedState = useCallback(() => {
+  const handleClearDerivedState = () => {
     setState(s => ({
       ...s,
       createdProjectId: undefined,
@@ -218,77 +248,19 @@ function ScmCreateProjectWizard({
       selectedFeatures: undefined,
       projectDetailsForm: undefined,
     }));
-  }, [setState]);
-
-  const handleProjectDetailsFormChange = useCallback(
-    (projectDetailsFormState: ProjectDetailsFormState) => {
-      setState(s => ({...s, projectDetailsForm: projectDetailsFormState}));
-    },
-    [setState]
-  );
-
-  // Snapshot the completed session (the created project's id validates the
-  // return from getting-started, the slug feeds the reuse check, and the form
-  // seeds the fields) so it can be restored later (see ScmCreateProject), then
-  // leave for the project's getting-started page. Live wizard state never
-  // holds the created project, so there is nothing to commit before unmount.
-  const handleComplete = useCallback(
-    ({project, projectDetailsForm: submittedForm}: ScmProjectDetailsCompletion) => {
-      writeStorageValue(WIZARD_STORAGE_KEY, {
-        ...wizardState,
-        // An optimistic repo (empty id, see useScmRepoSelection) can never
-        // fetch detection; restoring one would strand the platform section in
-        // a permanent spinner, so it is not worth persisting.
-        selectedRepository: wizardState.selectedRepository?.id
-          ? wizardState.selectedRepository
-          : undefined,
-        createdProjectId: project.id,
-        createdProjectSlug: project.slug,
-        projectDetailsForm: submittedForm,
+    for (const field of ['projectName', 'teamSlug', 'alertRuleConfig'] as const) {
+      form.setFieldValue(field, SCM_PROJECT_DETAILS_DEFAULT_VALUES[field], {
+        dontUpdateMeta: true,
       });
-      navigate(
-        {
-          pathname: makeProjectsPathname({
-            path: `/${project.slug}/getting-started/`,
-            organization,
-          }),
-          // Carry both the creating flow and upfront product selection into the
-          // setup-docs and getting-started analytics to the SCM variant; the
-          // product query seeds the selected instructions.
-          query: {
-            projectCreationVariant: 'scm',
-            ...(wizardState.selectedFeatures
-              ? {product: wizardState.selectedFeatures}
-              : {}),
-          },
-        },
-        {state: FROM_PROJECT_CREATION_STATE}
-      );
-    },
-    [wizardState, navigate, organization]
-  );
-
-  const form = useScmProjectDetails({
-    selectedPlatform,
-    selectedRepository,
-    createdProjectSlug,
-    projectDetailsForm,
-    onProjectDetailsFormChange: handleProjectDetailsFormChange,
-    onComplete: handleComplete,
-  });
-
-  // A real form so Enter in the project name field submits through the
-  // Create project button (implicit submission). form.submit() is a no-op
-  // while canSubmit is false.
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    form.submit();
+    }
   };
 
   return (
     <SentryDocumentTitle title={t('Create a project')}>
       <Access access={canUserCreateProject ? ['project:read'] : ['project:admin']}>
-        <form onSubmit={handleSubmit}>
+        {/* Enter in the project name field submits through the Create project
+        button (implicit submission). */}
+        <form.AppForm form={form}>
           <Stack padding="3xl" gap="2xl" align="center">
             <LayoutGroup>
               {/* Keep spacing inside each animated section so it collapses with it. */}
@@ -381,12 +353,10 @@ function ScmCreateProjectWizard({
 
                 <MotionContainer layout="position" paddingBottom="2xl">
                   <ScmProjectDetailsCore
-                    projectName={form.projectName}
-                    onProjectNameChange={form.onProjectNameChange}
-                    onProjectNameBlur={form.onProjectNameBlur}
-                    teamSlug={form.teamSlug}
-                    onTeamChange={form.onTeamChange}
-                    isOrgMemberWithNoAccess={form.isOrgMemberWithNoAccess}
+                    form={form}
+                    defaultProjectName={details.defaultProjectName}
+                    defaultTeamSlug={details.defaultTeamSlug}
+                    isOrgMemberWithNoAccess={details.isOrgMemberWithNoAccess}
                   />
                 </MotionContainer>
 
@@ -396,10 +366,8 @@ function ScmCreateProjectWizard({
 
                 <MotionContainer layout="position">
                   <ScmAlertFrequencySection
-                    analyticsFlow="project-creation"
-                    alertRuleConfig={form.alertRuleConfig}
-                    notificationProps={form.notificationProps}
-                    onAlertChange={form.onAlertChange}
+                    form={form}
+                    notificationSeed={details.notificationSeed}
                   />
                 </MotionContainer>
               </MotionStack>
@@ -409,27 +377,26 @@ function ScmCreateProjectWizard({
                 width="100%"
                 layout="position"
               >
-                <ProjectCreationErrorAlert error={form.error} />
+                <ProjectCreationErrorAlert error={details.error} />
                 <Flex justify={agentSetupAction ? 'between' : 'end'} gap="md" wrap="wrap">
                   {agentSetupAction}
                   {/* aria-disabled rather than disabled so the CTA stays
-                  focusable and the tooltip that says what is missing opens on
-                  keyboard focus. */}
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    aria-disabled={!form.canSubmit}
-                    busy={form.isBusy}
+                  focusable and the missing-platform tooltip opens on keyboard
+                  focus. Missing fields show their errors on submit. */}
+                  <form.SubmitButton
+                    aria-disabled={!details.isReady}
                     icon={<IconProject />}
-                    tooltipProps={{title: form.submitTooltipText}}
+                    tooltipProps={{
+                      title: selectedPlatform ? undefined : t('Please select a platform'),
+                    }}
                   >
                     {t('Create project')}
-                  </Button>
+                  </form.SubmitButton>
                 </Flex>
               </MotionStack>
             </LayoutGroup>
           </Stack>
-        </form>
+        </form.AppForm>
       </Access>
     </SentryDocumentTitle>
   );

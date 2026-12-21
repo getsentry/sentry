@@ -10,14 +10,12 @@ import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLib
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
-import * as analytics from 'sentry/utils/analytics';
-import {MultipleCheckboxOptions} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {
   DEFAULT_ISSUE_ALERT_OPTIONS_VALUES,
   RuleAction,
 } from 'sentry/views/projectInstall/issueAlertOptions';
 
-import {useScmProjectDetails, getSubmitTooltipText} from './useScmProjectDetails';
+import {useScmProjectDetails} from './useScmProjectDetails';
 
 const pythonPlatform: OnboardingSelectedSDK = {
   key: 'python',
@@ -27,49 +25,6 @@ const pythonPlatform: OnboardingSelectedSDK = {
   link: 'https://docs.sentry.io/platforms/python/',
   category: 'popular',
 };
-
-describe('getSubmitTooltipText', () => {
-  const noMissingFields = {
-    platform: false,
-    projectName: false,
-    team: false,
-    notificationChannel: false,
-  };
-
-  it('returns undefined when nothing is missing', () => {
-    expect(getSubmitTooltipText(noMissingFields)).toBeUndefined();
-  });
-
-  it('returns a summary when multiple fields are missing', () => {
-    expect(
-      getSubmitTooltipText({...noMissingFields, platform: true, projectName: true})
-    ).toBe('Please fill out all the required fields');
-  });
-
-  it('names the platform when it is the only missing field', () => {
-    expect(getSubmitTooltipText({...noMissingFields, platform: true})).toBe(
-      'Please select a platform'
-    );
-  });
-
-  it('names the project name when it is the only missing field', () => {
-    expect(getSubmitTooltipText({...noMissingFields, projectName: true})).toBe(
-      'Please provide a project name'
-    );
-  });
-
-  it('names the team when it is the only missing field', () => {
-    expect(getSubmitTooltipText({...noMissingFields, team: true})).toBe(
-      'Please select a team'
-    );
-  });
-
-  it('names the notification channel when it is the only missing field', () => {
-    expect(getSubmitTooltipText({...noMissingFields, notificationChannel: true})).toBe(
-      'Please provide an integration channel for alert notifications'
-    );
-  });
-});
 
 describe('useScmProjectDetails', () => {
   const organization = OrganizationFixture();
@@ -84,7 +39,6 @@ describe('useScmProjectDetails', () => {
           selectedPlatform: pythonPlatform,
           selectedRepository: undefined,
           projectDetailsForm: {projectName: 'my-project'},
-          onProjectDetailsFormChange: jest.fn(),
           onComplete: jest.fn(),
           ...overrides,
         }),
@@ -107,67 +61,44 @@ describe('useScmProjectDetails', () => {
     jest.restoreAllMocks();
   });
 
-  it('tracks threshold edits for SCM project creation', () => {
-    const trackAnalyticsSpy = jest.spyOn(analytics, 'trackAnalytics');
-    const {result} = renderDetails();
-
-    act(() => result.current.onAlertChange('threshold', '10'));
-
-    expect(trackAnalyticsSpy).toHaveBeenCalledWith(
-      'project_creation.alert_threshold_edited',
-      expect.objectContaining({field: 'threshold', variant: 'scm'})
-    );
-  });
-
-  it('requires an integration channel when notifying via integration', () => {
+  it('requires an integration channel when notifying via integration', async () => {
     TeamStore.loadInitialData([adminTeam]);
     ProjectsStore.loadInitialData([]);
+    const onComplete = jest.fn();
 
-    const {result} = renderDetails();
+    const {result} = renderDetails({onComplete});
 
-    // Default actions are email-only, so no channel is required.
-    expect(result.current.missingFields.notificationChannel).toBe(false);
+    act(() => result.current.form.setFieldValue('notifyViaIntegration', true));
+    await act(() => result.current.form.handleSubmit());
 
-    // Selecting the integration action with no channel blocks submission.
-    act(() => {
-      result.current.notificationProps.setActions([
-        MultipleCheckboxOptions.EMAIL,
-        MultipleCheckboxOptions.INTEGRATION,
-      ]);
-    });
-    expect(result.current.missingFields.notificationChannel).toBe(true);
-    expect(result.current.canSubmit).toBe(false);
-
-    // Picking a channel clears the requirement.
-    act(() => {
-      result.current.notificationProps.setChannel({label: '#general', value: '#general'});
-    });
-    expect(result.current.missingFields.notificationChannel).toBe(false);
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(result.current.form.state.fieldMeta.channel?.errors).toEqual([
+      expect.objectContaining({
+        message: 'Please provide an integration channel for alert notifications',
+      }),
+    ]);
   });
 
-  it('does not report the team as missing while teams are still loading', () => {
+  it('is not ready while teams are still loading', () => {
     // TeamStore starts in its loading state with no teams, as during the
-    // initial fetch. The team is unresolved only because firstAdminTeam isn't
-    // available yet, not because the user needs to pick one.
+    // initial fetch.
     TeamStore.reset();
     ProjectsStore.loadInitialData([]);
 
     const {result} = renderDetails();
 
-    expect(result.current.missingFields.team).toBe(false);
-    // Submission is still blocked until teams finish loading.
-    expect(result.current.canSubmit).toBe(false);
+    expect(result.current.defaultTeamSlug).toBeUndefined();
+    expect(result.current.isReady).toBe(false);
   });
 
-  it('resolves the team from the first admin team once teams have loaded', () => {
+  it('defaults the team to the first admin team once teams have loaded', () => {
     TeamStore.loadInitialData([adminTeam]);
     ProjectsStore.loadInitialData([]);
 
     const {result} = renderDetails();
 
-    expect(result.current.teamSlug).toBe(adminTeam.slug);
-    expect(result.current.missingFields.team).toBe(false);
-    expect(result.current.canSubmit).toBe(true);
+    expect(result.current.defaultTeamSlug).toBe(adminTeam.slug);
+    expect(result.current.isReady).toBe(true);
   });
 
   describe('notification action persist/restore/reuse', () => {
@@ -209,7 +140,7 @@ describe('useScmProjectDetails', () => {
       ProjectsStore.loadInitialData([]);
     });
 
-    it('includes notificationSelection in the submittedForm passed to onComplete', async () => {
+    it('sends the picked channel and saves the selection on submit', async () => {
       const createdProject = ProjectFixture({slug: 'my-project', platform: 'python'});
 
       const projectRequest = MockApiClient.addMockResponse({
@@ -239,19 +170,21 @@ describe('useScmProjectDetails', () => {
       });
 
       await waitFor(() =>
-        expect(result.current.notificationProps.provider).toBe('slack')
+        expect(result.current.form.state.values.provider).toBe('slack')
       );
 
       act(() => {
-        result.current.notificationProps.setActions([
-          MultipleCheckboxOptions.EMAIL,
-          MultipleCheckboxOptions.INTEGRATION,
-        ]);
-        result.current.notificationProps.setChannel({label: '#eng', value: '#eng'});
+        result.current.form.setFieldValue('notifyViaIntegration', true);
+        result.current.form.setFieldValue('channel', {
+          label: '#eng',
+          value: '#eng',
+          channelId: 'C123',
+          channelName: '#eng',
+        });
       });
 
       act(() => {
-        result.current.submit();
+        result.current.form.handleSubmit();
       });
 
       await waitFor(() => expect(onComplete).toHaveBeenCalled());
@@ -285,7 +218,14 @@ describe('useScmProjectDetails', () => {
               expect.objectContaining({
                 actions: [
                   expect.objectContaining({type: 'email'}),
-                  expect.objectContaining({type: 'slack'}),
+                  expect.objectContaining({
+                    type: 'slack',
+                    integrationId: slackIntegration.id,
+                    config: expect.objectContaining({
+                      targetIdentifier: 'C123',
+                      targetDisplay: '#eng',
+                    }),
+                  }),
                 ],
               }),
             ],
@@ -326,18 +266,15 @@ describe('useScmProjectDetails', () => {
       // The integration checkbox stays selected in hook state even though the
       // notification picker is hidden while alerts are off.
       await waitFor(() =>
-        expect(result.current.notificationProps.provider).toBe('slack')
+        expect(result.current.form.state.values.provider).toBe('slack')
       );
       act(() => {
-        result.current.notificationProps.setActions([
-          MultipleCheckboxOptions.EMAIL,
-          MultipleCheckboxOptions.INTEGRATION,
-        ]);
-        result.current.notificationProps.setChannel({label: '#eng', value: '#eng'});
+        result.current.form.setFieldValue('notifyViaIntegration', true);
+        result.current.form.setFieldValue('channel', {label: '#eng', value: '#eng'});
       });
 
       act(() => {
-        result.current.submit();
+        result.current.form.handleSubmit();
       });
 
       await waitFor(() => expect(onComplete).toHaveBeenCalled());
@@ -373,12 +310,12 @@ describe('useScmProjectDetails', () => {
       });
 
       await waitFor(() =>
-        expect(result.current.notificationProps.provider).toBe('slack')
+        expect(result.current.form.state.values.provider).toBe('slack')
       );
 
       // No change to the form; the project should be reused.
       act(() => {
-        result.current.submit();
+        result.current.form.handleSubmit();
       });
 
       await waitFor(() => expect(onComplete).toHaveBeenCalled());
@@ -414,27 +351,27 @@ describe('useScmProjectDetails', () => {
         onComplete,
       });
 
-      // Before the messaging query resolves, the restore is pending: canSubmit
+      // Before the messaging query resolves, the restore is pending: isReady
       // must be false so a premature click can't create a duplicate.
-      expect(result.current.canSubmit).toBe(false);
+      expect(result.current.isReady).toBe(false);
 
       act(() => {
-        result.current.submit();
+        result.current.form.handleSubmit();
       });
 
       // The submit bailed — no create POST, no completion.
       expect(createMock).not.toHaveBeenCalled();
       expect(onComplete).not.toHaveBeenCalled();
 
-      // Once integrations load the restore settles: canSubmit becomes true.
+      // Once integrations load the restore settles: isReady becomes true.
       await waitFor(() =>
-        expect(result.current.notificationProps.provider).toBe('slack')
+        expect(result.current.form.state.values.provider).toBe('slack')
       );
-      expect(result.current.canSubmit).toBe(true);
+      expect(result.current.isReady).toBe(true);
 
       // Now submit reuses the existing project without a new create.
       act(() => {
-        result.current.submit();
+        result.current.form.handleSubmit();
       });
 
       await waitFor(() => expect(onComplete).toHaveBeenCalled());
@@ -465,16 +402,16 @@ describe('useScmProjectDetails', () => {
 
       // Restore settles: the gate opens.
       await waitFor(() =>
-        expect(result.current.notificationProps.provider).toBe('slack')
+        expect(result.current.form.state.values.provider).toBe('slack')
       );
-      expect(result.current.canSubmit).toBe(true);
+      expect(result.current.isReady).toBe(true);
 
       // Unchecking "notify via integration" drops INTEGRATION from actions.
-      // The restore-complete latch must keep canSubmit true rather than wedging it.
+      // The restore-complete latch must keep isReady true rather than wedging it.
       act(() => {
-        result.current.notificationProps.setActions([MultipleCheckboxOptions.EMAIL]);
+        result.current.form.setFieldValue('notifyViaIntegration', false);
       });
-      expect(result.current.canSubmit).toBe(true);
+      expect(result.current.isReady).toBe(true);
     });
 
     it('unblocks submit when the messaging query fails permanently', async () => {
@@ -514,11 +451,11 @@ describe('useScmProjectDetails', () => {
       });
 
       // Gate starts blocked while the query is in flight.
-      expect(result.current.canSubmit).toBe(false);
+      expect(result.current.isReady).toBe(false);
       // After the query errors, the gate must release — the init effect never runs on
       // error so notificationPickerSettled stays false, but queryError is a standalone
       // escape hatch that bypasses that check.
-      await waitFor(() => expect(result.current.canSubmit).toBe(true));
+      await waitFor(() => expect(result.current.isReady).toBe(true));
     });
 
     it('unblocks submit and falls back to email-only when saved integration is deleted', async () => {
@@ -552,19 +489,19 @@ describe('useScmProjectDetails', () => {
       });
 
       // Gate starts blocked while query is in flight.
-      expect(result.current.canSubmit).toBe(false);
+      expect(result.current.isReady).toBe(false);
 
       // Once the query resolves and the picker shows the setup CTA (because the
       // saved integration is absent), the gate must release.
       await waitFor(() =>
-        expect(result.current.notificationProps.shouldRenderSetupButton).toBe(true)
+        expect(result.current.notificationSeed.shouldRenderSetupButton).toBe(true)
       );
-      expect(result.current.canSubmit).toBe(true);
+      expect(result.current.isReady).toBe(true);
 
       // Submitting falls back to email-only: no messaging rule is created and
       // onComplete receives notificationSelection === undefined.
       act(() => {
-        result.current.submit();
+        result.current.form.handleSubmit();
       });
 
       await waitFor(() => expect(onComplete).toHaveBeenCalled());
@@ -613,19 +550,19 @@ describe('useScmProjectDetails', () => {
       });
 
       await waitFor(() =>
-        expect(result.current.notificationProps.provider).toBe('slack')
+        expect(result.current.form.state.values.provider).toBe('slack')
       );
 
       // User changes the channel, so the action differs from the saved one.
       act(() => {
-        result.current.notificationProps.setChannel({
+        result.current.form.setFieldValue('channel', {
           label: '#different',
           value: '#different',
         });
       });
 
       act(() => {
-        result.current.submit();
+        result.current.form.handleSubmit();
       });
 
       await waitFor(() => expect(onComplete).toHaveBeenCalled());

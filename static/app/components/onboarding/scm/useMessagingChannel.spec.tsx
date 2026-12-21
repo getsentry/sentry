@@ -26,26 +26,26 @@ function mockChannels(integrationId: string, results: Array<Record<string, strin
   });
 }
 
-function mockChannelValidate(valid: boolean, integrationId: string) {
-  return MockApiClient.addMockResponse({
-    url: `/organizations/${organization.slug}/integrations/${integrationId}/channel-validate/`,
-    body: {valid},
-  });
-}
-
 type RenderChannelOpts = {
-  channel?: IntegrationChannel;
-  options?: Parameters<typeof useMessagingChannel>[0]['options'];
+  channel?: IntegrationChannel | null;
+  onChannelSelected?: jest.Mock;
   setChannel?: jest.Mock;
 };
 
 function renderChannel(
   provider: string,
   integration: typeof slackIntegration,
-  {channel, setChannel = jest.fn(), options}: RenderChannelOpts = {}
+  {channel = null, setChannel = jest.fn(), onChannelSelected}: RenderChannelOpts = {}
 ) {
   return renderHookWithProviders(
-    () => useMessagingChannel({channel, integration, provider, setChannel, options}),
+    () =>
+      useMessagingChannel({
+        channel,
+        integrationId: integration.id,
+        provider,
+        setChannel,
+        onChannelSelected,
+      }),
     {organization}
   );
 }
@@ -139,6 +139,39 @@ describe('useMessagingChannel', () => {
     });
   });
 
+  describe('onChannelChange', () => {
+    it('maps a listed value to its channel and a typed value to a new channel', async () => {
+      mockChannels(slackIntegration.id, [
+        {id: 'C123', name: 'general', display: '#general', type: 'channel'},
+      ]);
+      const setChannel = jest.fn();
+      const onChannelSelected = jest.fn();
+      const {result} = renderChannel('slack', slackIntegration, {
+        setChannel,
+        onChannelSelected,
+      });
+      await waitFor(() => expect(result.current.channelOptions).toBeDefined());
+
+      act(() => result.current.onChannelChange('#general'));
+      expect(setChannel).toHaveBeenLastCalledWith(
+        expect.objectContaining({value: '#general', channelId: 'C123', new: false})
+      );
+      expect(onChannelSelected).toHaveBeenLastCalledWith('list');
+
+      act(() => result.current.onChannelChange('#typed'));
+      expect(setChannel).toHaveBeenLastCalledWith({
+        value: '#typed',
+        label: '#typed',
+        new: true,
+      });
+      expect(onChannelSelected).toHaveBeenLastCalledWith('typed');
+
+      act(() => result.current.onChannelChange(null));
+      expect(setChannel).toHaveBeenLastCalledWith(null);
+      expect(onChannelSelected).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe('background refetch resilience', () => {
     it('keeps channelOptions when a later channels refetch fails', async () => {
       const queryClient = makeTestQueryClient();
@@ -149,11 +182,10 @@ describe('useMessagingChannel', () => {
       const {result} = renderHookWithProviders(
         () =>
           useMessagingChannel({
-            channel: undefined,
-            integration: slackIntegration,
+            channel: null,
+            integrationId: slackIntegration.id,
             provider: 'slack',
             setChannel: jest.fn(),
-            options: {refetchOnWindowFocus: true},
           }),
         {
           organization,
@@ -164,7 +196,6 @@ describe('useMessagingChannel', () => {
       );
 
       await waitFor(() => expect(result.current.channelOptions).toBeDefined());
-      expect(result.current.isChannelsError).toBe(false);
 
       // Swap the endpoint for a 500 and trigger a background refetch.
       MockApiClient.addMockResponse({
@@ -175,8 +206,7 @@ describe('useMessagingChannel', () => {
         await queryClient.invalidateQueries();
       });
 
-      // isLoadingError stays false — cached options must remain intact.
-      expect(result.current.isChannelsError).toBe(false);
+      // A failed background refetch keeps the cached options.
       expect(result.current.channelOptions).toEqual([
         {
           channelId: 'C123',
@@ -185,43 +215,6 @@ describe('useMessagingChannel', () => {
           value: '#general',
         },
       ]);
-    });
-
-    it('keeps channelError undefined when a later channel-validate refetch fails', async () => {
-      const queryClient = makeTestQueryClient();
-      mockChannels('10', []);
-      mockChannelValidate(true, '10');
-
-      const {result} = renderHookWithProviders(
-        () =>
-          useMessagingChannel({
-            channel: {label: '#monitoring', value: '#monitoring', new: true},
-            integration: slackIntegration,
-            provider: 'slack',
-            setChannel: jest.fn(),
-            options: {refetchOnWindowFocus: true},
-          }),
-        {
-          organization,
-          additionalWrapper: ({children}) => (
-            <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
-          ),
-        }
-      );
-
-      await waitFor(() => expect(result.current.channelError).toBeUndefined());
-
-      // Swap validate for a 500 and trigger a background refetch.
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/integrations/10/channel-validate/`,
-        statusCode: 500,
-      });
-      await act(async () => {
-        await queryClient.invalidateQueries();
-      });
-
-      // isLoadingError stays false — channelError must remain undefined.
-      expect(result.current.channelError).toBeUndefined();
     });
   });
 });
