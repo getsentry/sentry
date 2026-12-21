@@ -1032,6 +1032,8 @@ export function turnsToMessages(turns: ConversationTurn[]): ConversationMessage[
       (isFiltered(turn.assistantContent) ||
         turn.assistantContent === EMPTY_TEXT_CONTENT ||
         turn.assistantContent === NOT_REPORTED ||
+        !hasHistory ||
+        userCountGrew ||
         !seenAssistantContent.has(turn.assistantContent));
     const hasToolCalls = turn.toolCalls.length > 0;
 
