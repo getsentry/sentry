@@ -8,7 +8,7 @@ from typing import Any, Literal, NotRequired, TypedDict
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import OuterRef, Subquery, prefetch_related_objects
-from drf_spectacular.utils import OpenApiParameter, extend_schema
+from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
@@ -98,12 +98,6 @@ logger = logging.getLogger(__name__)
 
 # The most cron schedules one config can store.
 MAX_CRON_SCHEDULES = 20
-
-TRIGGERED_SCOPE_FIELDS = "Triggered automations take allIssuesProjectIds and monitorIds."
-ALL_ISSUES_PROJECT_IDS_HELP = (
-    "Triggered automations only. Connects each project's all-issues monitor, so callers don't "
-    "have to look those up for `monitorIds`. `[-1]` covers all projects."
-)
 
 type ServiceAccountAuditEvent = Literal[
     "SERVICE_ACCOUNT_ADD", "SERVICE_ACCOUNT_EDIT", "SERVICE_ACCOUNT_REMOVE"
@@ -339,51 +333,30 @@ def _rejection_detail(error: WorkflowUpdateError | PydanticValidationError) -> s
     return str(error)
 
 
-class WorkflowConfigCreateSerializer(serializers.Serializer):
-    slackChannel = SlackChannelSerializer(required=False, allow_null=True)
-    strategy = serializers.ChoiceField(
-        choices=sorted(s.value for s in SEER_CONFIGURABLE_WORKFLOW_STRATEGIES)
-    )
-    enabled = serializers.BooleanField(default=False)
-    environments = serializers.ListField(
-        child=serializers.CharField(max_length=64), default=list, allow_empty=True
-    )
-    # [-1] selects all projects; omitted means no projects.
-    projectIds = serializers.ListField(
-        child=serializers.IntegerField(min_value=ALL_ACCESS_PROJECT_ID),
-        required=False,
-        allow_empty=True,
-    )
-    name = serializers.CharField(default=None, allow_null=True, max_length=64)
-    serviceAccount = ServiceAccountGrantSerializer()
-    actionSettings = ActionSettingsSerializer(required=False)
-    # Required for scheduled investigations, and rejected for other strategies.
-    cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
-    triggers = serializers.ListField(
-        child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
-        required=False,
-        allow_empty=False,
-    )
-    # Metric and triggered automations only; their projects come from the connected monitors.
-    monitorIds = serializers.ListField(
-        child=serializers.IntegerField(min_value=1),
-        required=False,
-        allow_empty=True,
-    )
-    allIssuesProjectIds = serializers.ListField(
-        child=serializers.IntegerField(min_value=ALL_ACCESS_PROJECT_ID),
-        required=False,
-        allow_empty=True,
-        help_text=ALL_ISSUES_PROJECT_IDS_HELP,
-    )
+class ProjectIdsField(serializers.ListField):
+    """Project IDs, or ``[-1]`` for all projects."""
 
-    def validate_projectIds(self, value: list[int]) -> list[int]:
+    child = serializers.IntegerField(min_value=ALL_ACCESS_PROJECT_ID)
+
+    def to_internal_value(self, data: Any) -> list[int]:
+        value = super().to_internal_value(data)
         if ALL_ACCESS_PROJECT_ID in value and value != [ALL_ACCESS_PROJECT_ID]:
             raise serializers.ValidationError("[-1] cannot be combined with project IDs.")
         return value
 
-    validate_allIssuesProjectIds = validate_projectIds
 
+class StrictSerializer(serializers.Serializer):
+    def validate(self, data: dict[str, Any]) -> dict[str, Any]:
+        # DRF drops fields a serializer doesn't declare without saying so.
+        unknown = set(self.initial_data) - set(self.fields)
+        if unknown:
+            raise serializers.ValidationError(
+                {name: "This automation type does not take this field." for name in unknown}
+            )
+        return data
+
+
+class ScheduledFields:
     def validate_cronSchedules(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
         if len(value) > MAX_CRON_SCHEDULES:
             raise serializers.ValidationError(
@@ -391,126 +364,134 @@ class WorkflowConfigCreateSerializer(serializers.Serializer):
             )
         return value
 
+
+class TriggeredFields(StrictSerializer):
+    monitorIds = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
+    )
+    allIssuesProjectIds = ProjectIdsField(
+        required=False,
+        allow_empty=True,
+        help_text=(
+            "Connects each project's all-issues monitor, so callers don't have to look those "
+            "up for `monitorIds`. `[-1]` covers all projects."
+        ),
+    )
+
+    def validate_actionSettings(self, value: dict[str, Any]) -> dict[str, Any]:
+        if "prompt" not in value:
+            raise serializers.ValidationError("Triggered automations run a prompt.")
+        return value
+
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
-        if data["strategy"] == SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION:
-            if "projectIds" in data:
-                raise serializers.ValidationError(
-                    {
-                        "projectIds": "Metric automation projects are selected by connecting monitors."
-                    }
-                )
-            if "cronSchedules" in data:
-                raise serializers.ValidationError(
-                    {
-                        "cronSchedules": "Metric automations run when a monitor breaches, not on a schedule."
-                    }
-                )
-            if "cronSchedules" in data:
-                raise serializers.ValidationError(
-                    {
-                        "cronSchedules": "Metric automations run when a monitor breaches, not on a schedule."
-                    }
-                )
-        elif (
-            "monitorIds" in data
-            and data["strategy"] != SeerWorkflowStrategy.TRIGGERED_INVESTIGATION
-        ):
+        data = super().validate(data)
+        if data.get("allIssuesProjectIds") == [ALL_ACCESS_PROJECT_ID] and data.get("monitorIds"):
             raise serializers.ValidationError(
-                {"monitorIds": "This automation type does not support monitor selection."}
-            )
-        if is_scheduled(data["strategy"]) and "cronSchedules" not in data:
-            raise serializers.ValidationError({"cronSchedules": "This field is required."})
-        if data["strategy"] == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
-            if "triggers" not in data:
-                raise serializers.ValidationError({"triggers": "This field is required."})
-            if "prompt" not in data.get("actionSettings", {}):
-                raise serializers.ValidationError(
-                    {"actionSettings": "Triggered automations run a prompt."}
-                )
-            if "cronSchedules" in data:
-                raise serializers.ValidationError(
-                    {"cronSchedules": "Triggered automations do not run on a schedule."}
-                )
-            if data["environments"]:
-                raise serializers.ValidationError(
-                    {"environments": "Triggered automations cover all environments."}
-                )
-            if "projectIds" in data:
-                raise serializers.ValidationError({"projectIds": TRIGGERED_SCOPE_FIELDS})
-            if data.get("allIssuesProjectIds") == [ALL_ACCESS_PROJECT_ID] and data.get(
-                "monitorIds"
-            ):
-                raise serializers.ValidationError(
-                    {"monitorIds": "All projects cannot be combined with monitors."}
-                )
-        elif "triggers" in data:
-            raise serializers.ValidationError(
-                {"triggers": "This automation type does not start on a trigger."}
-            )
-        elif "allIssuesProjectIds" in data:
-            raise serializers.ValidationError(
-                {"allIssuesProjectIds": "Only triggered automations take this field."}
+                {"monitorIds": "All projects cannot be combined with monitors."}
             )
         return data
 
 
-class WorkflowConfigUpdateSerializer(serializers.Serializer):
+class WorkflowConfigCreateSerializer(StrictSerializer):
+    slackChannel = SlackChannelSerializer(required=False, allow_null=True)
+    enabled = serializers.BooleanField(default=False)
+    name = serializers.CharField(default=None, allow_null=True, max_length=64)
+    serviceAccount = ServiceAccountGrantSerializer()
+
+
+class ScheduledCreateSerializer(ScheduledFields, WorkflowConfigCreateSerializer):
+    strategy = serializers.ChoiceField(choices=[SeerWorkflowStrategy.SCHEDULED_INVESTIGATION.value])
+    cronSchedules = CronScheduleSerializer(many=True, allow_empty=False)
+    actionSettings = ActionSettingsSerializer(required=False)
+    environments = serializers.ListField(
+        child=serializers.CharField(max_length=64), default=list, allow_empty=True
+    )
+    # Omitted means no projects.
+    projectIds = ProjectIdsField(required=False, allow_empty=True)
+
+
+class TriggeredCreateSerializer(TriggeredFields, WorkflowConfigCreateSerializer):
+    strategy = serializers.ChoiceField(choices=[SeerWorkflowStrategy.TRIGGERED_INVESTIGATION.value])
+    triggers = serializers.ListField(
+        child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
+        allow_empty=False,
+    )
+    actionSettings = ActionSettingsSerializer()
+
+
+class MetricCreateSerializer(WorkflowConfigCreateSerializer):
+    strategy = serializers.ChoiceField(
+        choices=[SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION.value]
+    )
+    # The automation's projects come from the connected monitors.
+    monitorIds = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
+    )
+    environments = serializers.ListField(
+        child=serializers.CharField(max_length=64), default=list, allow_empty=True
+    )
+
+
+CREATE_SERIALIZERS: dict[str, type[WorkflowConfigCreateSerializer]] = {
+    SeerWorkflowStrategy.SCHEDULED_INVESTIGATION.value: ScheduledCreateSerializer,
+    SeerWorkflowStrategy.TRIGGERED_INVESTIGATION.value: TriggeredCreateSerializer,
+    SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION.value: MetricCreateSerializer,
+}
+
+
+class StrategySerializer(serializers.Serializer):
+    strategy = serializers.ChoiceField(choices=sorted(CREATE_SERIALIZERS))
+
+
+class WorkflowConfigUpdateSerializer(StrictSerializer):
+    """Omitted fields are left unchanged."""
+
     slackChannel = SlackChannelSerializer(required=False, allow_null=True)
     enabled = serializers.BooleanField(required=False)
     serviceAccount = ServiceAccountGrantSerializer(required=False)
     name = serializers.CharField(required=False, max_length=64)
-    actionSettings = ActionSettingsSerializer(required=False)
-    # Omitted leaves the schedules unchanged.
+
+    def validate(self, data: dict[str, Any]) -> dict[str, Any]:
+        data = super().validate(data)
+        if not data:
+            raise serializers.ValidationError("Send fields to update.")
+        return data
+
+
+class ScheduledUpdateSerializer(ScheduledFields, WorkflowConfigUpdateSerializer):
     cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
-    # [] selects all environments; omitted leaves them unchanged.
+    actionSettings = ActionSettingsSerializer(required=False)
+    # [] selects all environments.
     environments = serializers.ListField(
         child=serializers.CharField(max_length=64), required=False, allow_empty=True
     )
-    projectIds = serializers.ListField(
-        child=serializers.IntegerField(min_value=ALL_ACCESS_PROJECT_ID),
-        required=False,
-        allow_empty=True,
-    )
+    projectIds = ProjectIdsField(required=False, allow_empty=True)
+
+
+class TriggeredUpdateSerializer(TriggeredFields, WorkflowConfigUpdateSerializer):
     triggers = serializers.ListField(
         child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
         required=False,
         allow_empty=False,
     )
+    actionSettings = ActionSettingsSerializer(required=False)
 
+
+class MetricUpdateSerializer(WorkflowConfigUpdateSerializer):
     monitorIds = serializers.ListField(
-        child=serializers.IntegerField(min_value=1),
-        required=False,
-        allow_empty=True,
+        child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
     )
-    allIssuesProjectIds = serializers.ListField(
-        child=serializers.IntegerField(min_value=ALL_ACCESS_PROJECT_ID),
-        required=False,
-        allow_empty=True,
-        help_text=ALL_ISSUES_PROJECT_IDS_HELP,
+    # [] selects all environments.
+    environments = serializers.ListField(
+        child=serializers.CharField(max_length=64), required=False, allow_empty=True
     )
 
-    def validate_projectIds(self, value: list[int]) -> list[int]:
-        if ALL_ACCESS_PROJECT_ID in value and value != [ALL_ACCESS_PROJECT_ID]:
-            raise serializers.ValidationError("[-1] cannot be combined with project IDs.")
-        return value
 
-    validate_allIssuesProjectIds = validate_projectIds
-
-    def validate_cronSchedules(self, value: list[dict[str, str]]) -> list[dict[str, str]]:
-        if len(value) > MAX_CRON_SCHEDULES:
-            raise serializers.ValidationError(
-                f"Configs do not support more than {MAX_CRON_SCHEDULES} crontabs"
-            )
-        return value
-
-    def validate(self, data: dict[str, Any]) -> dict[str, Any]:
-        if not data:
-            raise serializers.ValidationError("Send fields to update.")
-        if "projectIds" in data and "monitorIds" in data:
-            raise serializers.ValidationError("Send at most one of projectIds or monitorIds.")
-        if data.get("allIssuesProjectIds") == [ALL_ACCESS_PROJECT_ID] and data.get("monitorIds"):
-            raise serializers.ValidationError("All projects cannot be combined with monitors.")
-        return data
+UPDATE_SERIALIZERS: dict[str, type[WorkflowConfigUpdateSerializer]] = {
+    SeerWorkflowStrategy.SCHEDULED_INVESTIGATION.value: ScheduledUpdateSerializer,
+    SeerWorkflowStrategy.TRIGGERED_INVESTIGATION.value: TriggeredUpdateSerializer,
+    SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION.value: MetricUpdateSerializer,
+}
 
 
 @dataclass(frozen=True)
@@ -689,7 +670,11 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
     @extend_schema(
         operation_id="Create a Seer automation workflow",
         parameters=[GlobalParams.ORG_ID_OR_SLUG],
-        request=WorkflowConfigCreateSerializer,
+        request=PolymorphicProxySerializer(
+            component_name="SeerWorkflowConfigCreate",
+            serializers=dict(CREATE_SERIALIZERS),
+            resource_type_field_name="strategy",
+        ),
         responses={
             201: inline_sentry_response_serializer(
                 "SeerWorkflowConfig", SeerWorkflowConfigResponse
@@ -700,8 +685,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
     def post(self, request: Request, organization: Organization) -> Response:
         """Create a Seer automation workflow.
 
-        ``strategy`` and ``serviceAccount`` are required. ``enabled`` defaults to false
-        and ``environments`` to all. ``name`` is optional. Omitting ``projectIds`` selects
+        ``strategy`` and ``serviceAccount`` are required, and ``strategy`` decides which
+        other fields the body takes; a field the strategy doesn't take is rejected.
+        ``enabled`` defaults to false and ``environments`` to all. ``name`` is optional. Omitting ``projectIds`` selects
         no projects. Use ``[-1]`` for all projects.
 
         Metric automations (``breached_metric_investigation``) take ``monitorIds``
@@ -738,7 +724,12 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         if not features.has("organizations:seer-automations", organization, actor=request.user):
             raise NotFound
 
-        serializer = WorkflowConfigCreateSerializer(data=request.data)
+        strategy_choice = StrategySerializer(data=request.data)
+        if not strategy_choice.is_valid():
+            return Response(strategy_choice.errors, status=400)
+        serializer = CREATE_SERIALIZERS[strategy_choice.validated_data["strategy"]](
+            data=request.data
+        )
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)
         data = serializer.validated_data
@@ -907,7 +898,11 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
     @extend_schema(
         operation_id="Update a Seer automation workflow",
         parameters=[GlobalParams.ORG_ID_OR_SLUG],
-        request=WorkflowConfigUpdateSerializer,
+        request=PolymorphicProxySerializer(
+            component_name="SeerWorkflowConfigUpdate",
+            serializers=list(UPDATE_SERIALIZERS.values()),
+            resource_type_field_name=None,
+        ),
         responses={
             200: inline_sentry_response_serializer(
                 "SeerWorkflowConfig", SeerWorkflowConfigResponse
@@ -918,7 +913,8 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
     def put(self, request: Request, organization: Organization, config_id: str) -> Response:
         """Update a saved Seer automation workflow.
 
-        Only the fields sent are changed. ``projectIds`` replaces the projects the
+        Only the fields sent are changed. The automation's strategy decides which
+        fields the body takes; a field it doesn't take is rejected. ``projectIds`` replaces the projects the
         caller can access; selected projects the caller can't access are kept.
 
         - The same project-access rules apply here AND to the associated projects of ``monitorIds``.
@@ -960,10 +956,6 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         if not features.has("organizations:seer-automations", organization, actor=request.user):
             raise NotFound
 
-        serializer = WorkflowConfigUpdateSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=400)
-
         try:
             config = SeerWorkflowConfig.objects.get(
                 id=to_valid_int_id("config_id", config_id),
@@ -972,6 +964,10 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
             )
         except (ValueError, SeerWorkflowConfig.DoesNotExist) as e:
             raise NotFound from e
+
+        serializer = UPDATE_SERIALIZERS[config.strategy](data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=400)
         workflow = SeerWorkflow(config_id=config.id, organization_id=organization.id)
 
         enabled: bool | None = serializer.validated_data.get("enabled")
@@ -987,34 +983,6 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         # None means not sent.
         cron_schedules: list[dict[str, str]] | None = serializer.validated_data.get("cronSchedules")
         triggers: list[str] | None = serializer.validated_data.get("triggers")
-
-        # Checks that depend only on the request run before taking the lock.
-        if monitor_ids is not None and get_definition(config.strategy).scoped_by != "monitors":
-            return Response(
-                {"detail": "This automation type does not support monitor selection."}, status=400
-            )
-        if cron_schedules is not None and not is_scheduled(config.strategy):
-            return Response(
-                {"detail": "This automation type does not run on a schedule."}, status=400
-            )
-
-        if config.strategy == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
-            if environments:
-                return Response(
-                    {"detail": "Triggered automations cover all environments."}, status=400
-                )
-            if action_settings is not None and "prompt" not in action_settings:
-                return Response({"detail": "Triggered automations run a prompt."}, status=400)
-            if project_ids is not None:
-                return Response({"detail": TRIGGERED_SCOPE_FIELDS}, status=400)
-        elif triggers is not None:
-            return Response(
-                {"detail": "This automation type does not start on a trigger."}, status=400
-            )
-        elif all_issues_project_ids is not None:
-            return Response(
-                {"detail": "Only triggered automations take allIssuesProjectIds."}, status=400
-            )
 
         denied = _check_project_access(
             [
