@@ -6,6 +6,7 @@ import {t} from 'sentry/locale';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import type {Plan} from 'getsentry/types';
+import {setUpPlanButtonAnalytics} from 'getsentry/views/amCheckout/checkoutSuccessAnalytics';
 import {
   CheckoutSuccessChanges,
   getCheckoutSuccessCopy,
@@ -49,7 +50,11 @@ export function PostPaymentWelcome({
             </Text>
           </Container>
         </Stack>
-        <LinkButton variant="primary" to={getPostPaymentSetupUrl(organization)}>
+        <LinkButton
+          variant="primary"
+          to={getPostPaymentSetupUrl(organization)}
+          {...setUpPlanButtonAnalytics}
+        >
           {t('Set up my %s plan', basePlan.name)}
         </LinkButton>
       </Stack>

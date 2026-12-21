@@ -42,6 +42,7 @@ import {
   getSingularCategoryName,
   isByteCategory,
 } from 'getsentry/utils/dataCategory';
+import {viewSubscriptionButtonAnalytics} from 'getsentry/views/amCheckout/checkoutSuccessAnalytics';
 import * as utils from 'getsentry/views/amCheckout/utils';
 
 // The receipt images' sizes, so the receipt keeps its height while they load.
@@ -607,6 +608,7 @@ export function CheckoutSuccess({
               variant="primary"
               aria-label={t('View your subscription')}
               to={utils.getSubscriptionOverviewUrl(organization, nextQueryParams)}
+              {...viewSubscriptionButtonAnalytics}
             >
               {t('View your subscription')}
             </LinkButton>
