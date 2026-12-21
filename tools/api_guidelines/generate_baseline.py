@@ -273,7 +273,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Recording {len(reports)} response check reports from {report_dir}:")
                 for report_path in reports:
                     print(f"    {report_path.relative_to(report_dir)}")
-                responses = openapi_response.repo_findings(tuple(reports.values()))
+                responses = openapi_response.OpenApiResponseApiEnforcementTool.for_repo(
+                    tuple(reports.values())
+                ).repo_findings()
                 entries += build_baseline_entries(responses.findings, today=args.date)
                 coverages.append(responses.coverage)
 
