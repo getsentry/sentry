@@ -26,6 +26,7 @@ from sentry.seer.models.workflow import (
 )
 from sentry.seer.workflows.base import (
     ACTION_WORKFLOW_ID,
+    AllProjects,
     ConfigUpdate,
     IssueTrigger,
     LockedConfig,
@@ -146,7 +147,7 @@ class SeerWorkflow:
         organization_id: int,
         strategy: Literal[SeerWorkflowStrategy.TRIGGERED_INVESTIGATION],
         enabled: bool = ...,
-        scope: ProjectSelection,
+        scope: AllProjects | SelectedMonitors,
         name: str | None = ...,
         created_by_id: int | None = ...,
         extras: SeerWorkflowConfigExtras | None = ...,

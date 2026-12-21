@@ -14,6 +14,7 @@ from sentry.auth.access import from_request
 from sentry.constants import ObjectStatus
 from sentry.db.models.fields.bounded import I64_MAX
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
+from sentry.grouping.grouptype import ErrorGroupType
 from sentry.incidents.grouptype import MetricIssue
 from sentry.integrations.slack.actions.form import SlackNotifyServiceForm
 from sentry.integrations.slack.utils.channel import SlackChannelIdData
@@ -63,6 +64,7 @@ from sentry.users.models.user import User
 from sentry.utils import json
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 from sentry.workflow_engine.models import Detector, DetectorWorkflow, Workflow
+from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
 GRANT = SeerServiceAccountGrant(scopes=["event:read"])
 PROMPT = {"prompt": "Check checkout latency"}
@@ -176,6 +178,7 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
             "version": 4,
             "projects": [project.id],
             "monitorIds": [],
+            "allIssuesProjectIds": None,
             "serviceAccount": None,
             "environments": ["production"],
             "filters": {"minEventCount": 10},
@@ -1949,6 +1952,50 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         )
         assert listed.data["configs"][0]["slackChannel"] == created.data["slackChannel"]
 
+    def test_triggered_automation_scope_is_its_monitors(self) -> None:
+        other_project = self.create_project(organization=self.organization)
+        all_issues = Detector.objects.get(project=self.project, type=IssueStreamGroupType.slug)
+        other_all_issues = Detector.objects.get(
+            project=other_project, type=IssueStreamGroupType.slug
+        )
+        error_monitor = Detector.objects.get(project=other_project, type=ErrorGroupType.slug)
+
+        created = self.get_success_response(
+            self.organization.slug,
+            strategy="triggered_investigation",
+            actionSettings=PROMPT,
+            triggers=["issue.created"],
+            allIssuesProjectIds=[self.project.id],
+            monitorIds=[error_monitor.id],
+            status_code=201,
+        )
+        assert created.data["monitorIds"] == sorted([all_issues.id, error_monitor.id])
+        assert created.data["allIssuesProjectIds"] == [self.project.id]
+        assert created.data["projects"] == sorted([self.project.id, other_project.id])
+
+        url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/{created.data['id']}/"
+        rejected = self.client.put(url, {"projectIds": [other_project.id]}, format="json")
+        assert rejected.status_code == 400
+        # Sending back what was read changes nothing.
+        unchanged = self.client.put(
+            url,
+            {
+                "monitorIds": created.data["monitorIds"],
+                "allIssuesProjectIds": created.data["allIssuesProjectIds"],
+            },
+            format="json",
+        )
+        assert unchanged.data["version"] == created.data["version"]
+        added = self.client.put(
+            url,
+            {"monitorIds": created.data["monitorIds"], "allIssuesProjectIds": [other_project.id]},
+            format="json",
+        )
+        assert added.data["monitorIds"] == sorted(
+            [all_issues.id, error_monitor.id, other_all_issues.id]
+        )
+        assert added.data["allIssuesProjectIds"] == sorted([self.project.id, other_project.id])
+
     def test_creates_config_with_defaults(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
@@ -1965,6 +2012,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "version": 1,
             "projects": [],
             "monitorIds": [],
+            "allIssuesProjectIds": None,
             "serviceAccount": {
                 "serviceAccountId": str(config.service_account_id),
                 "scopes": ["event:read", "seer:write"],
