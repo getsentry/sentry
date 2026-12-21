@@ -704,6 +704,73 @@ describe('useChartContextDrawer', () => {
       expect(screen.getAllByText('10%')).toHaveLength(2);
     });
 
+    it('clears picks missing from the current range when picking all', async () => {
+      const clientDiscard = OutcomeRowFixture({
+        outcome: 'client_discard',
+        reason: 'before_send',
+        count: 10,
+      });
+      const mockDrops = (
+        statsPeriod: string,
+        droppedEvents: Array<ReturnType<typeof OutcomeRowFixture>>
+      ) =>
+        MockApiClient.addMockResponse({
+          url: `/organizations/${organization.slug}/events-dropped/`,
+          match: [MockApiClient.matchQuery({statsPeriod})],
+          body: {
+            meta: {dataset: 'spans', start: 0, end: 0, interval: 0},
+            droppedEvents,
+            acceptedEvents: [],
+          },
+        });
+      mockDrops('14d', [clientDiscard, OutcomeRowFixture({count: 20})]);
+      mockDrops('1h', [clientDiscard]);
+
+      render(<DroppedDataTrigger dataset={DiscoverDatasets.SPANS} />, {
+        organization,
+        initialRouterConfig: {location: {pathname: '/explore/traces/'}},
+      });
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open dropped data'}));
+      await screen.findByText('30 dropped and filtered spans');
+      await userEvent.click(screen.getByRole('button', {name: 'Dropped outcomes'}));
+      await userEvent.click(
+        within(screen.getByRole('grid')).getByRole('row', {name: /Rate Limited/})
+      );
+      expect(screen.getByText('20 dropped and filtered spans')).toBeInTheDocument();
+
+      act(() =>
+        PageFiltersStore.updateDateTime({
+          period: '1h',
+          start: null,
+          end: null,
+          utc: false,
+        })
+      );
+      expect(
+        await screen.findByText('10 dropped and filtered spans')
+      ).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Dropped outcomes'}));
+      await userEvent.click(
+        within(screen.getByRole('grid')).getByRole('row', {name: /All/})
+      );
+
+      act(() =>
+        PageFiltersStore.updateDateTime({
+          period: '14d',
+          start: null,
+          end: null,
+          utc: false,
+        })
+      );
+      expect(
+        await screen.findByText('30 dropped and filtered spans')
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Dropped outcomes'})).toHaveTextContent(
+        'All'
+      );
+    });
+
     it('explains when every drop is expected and offers to show them', async () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/events-dropped/`,

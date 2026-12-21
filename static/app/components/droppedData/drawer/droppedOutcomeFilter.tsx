@@ -78,7 +78,9 @@ export function DroppedOutcomeFilter({
     const isUnchanged =
       value === 'unexpected' || nextFilter === 'unexpected'
         ? value === nextFilter
-        : isSameKinds(nextFilter, picked);
+        : nextFilter.length === 0
+          ? value.length === 0
+          : isSameKinds(nextFilter, picked);
     if (!isUnchanged) {
       onChange(nextFilter);
     }
