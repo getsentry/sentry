@@ -459,7 +459,7 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
             )
             other_repo.update(config={"name": "acme/other", "webhook_id": OTHER_WEBHOOK_ID})
         # Both links moved off Connect; only the first organization's move finished.
-        move_org_integration_to_forge(other_org_integration.id, self.forge.id)
+        move_org_integration_to_forge(other_org_integration.id, self.forge.id, verify_connect=False)
         self.finish_move()
 
         assert not retire_connect_integration(self.connect.id, self.forge.id)
