@@ -94,6 +94,18 @@ describe('AttributesContent', () => {
     expect(searchParams.getAll('environment')).toEqual(['prod', 'test']);
   });
 
+  it('links the conversation ID to the conversation, focused on the span', () => {
+    renderAttributes([{name: 'gen_ai.conversation.id', type: 'str', value: 'conv/1'}]);
+
+    const link = screen.getByRole<HTMLAnchorElement>('link', {name: 'conv/1'});
+    const url = new URL(link.href);
+    expect(url.pathname).toBe(
+      `/organizations/${organization.slug}/explore/agents/conversations/conv%2F1/`
+    );
+    expect(url.searchParams.get('spanId')).toBe('span-id');
+    expect(url.searchParams.get('referrer')).toBe('trace-view');
+  });
+
   it.each(['precise.start_ts', 'precise.finish_ts'])(
     'keeps the raw %s value visible with a human-readable card on hover',
     name => {

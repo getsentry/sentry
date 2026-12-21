@@ -26,6 +26,11 @@ import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {looksLikeAJSONArray} from 'sentry/utils/string/looksLikeAJSONArray';
 import {looksLikeAJSONObject} from 'sentry/utils/string/looksLikeAJSONObject';
+import {
+  CONVERSATIONS_DETAIL_SUB_PATH,
+  EXPLORE_AGENTS_SUB_PATH,
+} from 'sentry/utils/url/conversationPathnames';
+import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {AssertionFailureTree} from 'sentry/views/detectors/components/uptime/assertions/assertionFailure/assertionFailureTree';
 import type {AttributesFieldRendererProps} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
 import {AttributesTree} from 'sentry/views/explore/components/traceItemAttributes/attributesTree';
@@ -196,6 +201,16 @@ export function AttributesContent({
           event_t: node.value.start_timestamp,
           referrer: 'performance.trace_view.details',
         },
+      };
+      return <StyledLink to={target}>{props.item.value}</StyledLink>;
+    },
+    [SpanFields.GEN_AI_CONVERSATION_ID]: (props: CustomRenderersProps) => {
+      const conversationId = String(props.item.value);
+      const target: LocationDescriptorObject = {
+        pathname: normalizeUrl(
+          `/organizations/${organization.slug}/explore/${EXPLORE_AGENTS_SUB_PATH}/${CONVERSATIONS_DETAIL_SUB_PATH}/${encodeURIComponent(conversationId)}/`
+        ),
+        query: {spanId: node.value.event_id, referrer: 'trace-view'},
       };
       return <StyledLink to={target}>{props.item.value}</StyledLink>;
     },
