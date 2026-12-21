@@ -4,7 +4,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict, assert_never
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import OuterRef, Subquery, prefetch_related_objects
@@ -62,6 +62,7 @@ from sentry.seer.workflows.base import (
     AllProjects,
     AutomationDefinition,
     IssueTrigger,
+    ScopeSelection,
     SeerServiceAccountGrant,
     SelectedMonitors,
     SelectedProjects,
@@ -73,7 +74,7 @@ from sentry.seer.workflows.breached_metrics import (
     get_config_monitors_bulk,
     get_monitor_project_ids,
 )
-from sentry.seer.workflows.definitions import is_scheduled
+from sentry.seer.workflows.definitions import get_definition, is_scheduled
 from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
 from sentry.seer.workflows.triggered import TriggeredDefinition
 from sentry.seer.workflows.workflow import SeerWorkflow
@@ -430,6 +431,10 @@ class WorkflowConfigUpdateSerializer(RejectUnknownFieldsSerializer):
             raise serializers.ValidationError("Send fields to update.")
         return data
 
+    def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:
+        """The scope this update selects, or None when it leaves the scope alone."""
+        raise NotImplementedError
+
 
 class ScheduledUpdateSerializer(LimitsCronSchedules, WorkflowConfigUpdateSerializer):
     cronSchedules = CronScheduleSerializer(many=True, required=False, allow_empty=False)
@@ -439,6 +444,14 @@ class ScheduledUpdateSerializer(LimitsCronSchedules, WorkflowConfigUpdateSeriali
         child=serializers.CharField(max_length=64), required=False, allow_empty=True
     )
     projectIds = ProjectIdsField(required=False, allow_empty=True)
+
+    def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:
+        project_ids = self.validated_data.get("projectIds")
+        if project_ids is None:
+            return None
+        if project_ids == [ALL_ACCESS_PROJECT_ID]:
+            return AllProjects()
+        return SelectedProjects(tuple(project_ids))
 
 
 class TriggeredUpdateSerializer(WorkflowConfigUpdateSerializer):
@@ -450,6 +463,14 @@ class TriggeredUpdateSerializer(WorkflowConfigUpdateSerializer):
     actionSettings = PromptSettingsSerializer(required=False)
     projectIds = ProjectIdsField(required=False, allow_empty=True)
 
+    def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:
+        project_ids = self.validated_data.get("projectIds")
+        if project_ids is None:
+            return None
+        if project_ids == [ALL_ACCESS_PROJECT_ID]:
+            return AllProjects()
+        return SelectedProjects(tuple(project_ids))
+
 
 class MetricUpdateSerializer(WorkflowConfigUpdateSerializer):
     monitorIds = serializers.ListField(
@@ -459,6 +480,10 @@ class MetricUpdateSerializer(WorkflowConfigUpdateSerializer):
     environments = serializers.ListField(
         child=serializers.CharField(max_length=64), required=False, allow_empty=True
     )
+
+    def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:
+        monitor_ids = self.validated_data.get("monitorIds")
+        return None if monitor_ids is None else SelectedMonitors(tuple(monitor_ids))
 
 
 UPDATE_SERIALIZERS: dict[str, type[WorkflowConfigUpdateSerializer]] = {
@@ -817,6 +842,47 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
     }
     permission_classes = (SeerWorkflowConfigEditPermission,)
 
+    def _with_unreadable_selections(
+        self,
+        request: Request,
+        organization: Organization,
+        config: SeerWorkflowConfig,
+        scope: ScopeSelection,
+    ) -> ScopeSelection:
+        """
+        A caller only sees, and so only sends, the projects and monitors they can read.
+        Add the ones already selected that they can't read, so saving doesn't remove them.
+        """
+        match scope:
+            case AllProjects():
+                return scope
+            case SelectedProjects(project_ids=project_ids):
+                return SelectedProjects(
+                    tuple(
+                        _with_no_access_project_ids(
+                            project_ids,
+                            get_definition(config.strategy).project_ids(config),
+                            request=request,
+                            organization=organization,
+                            endpoint=self,
+                        )
+                    )
+                )
+            case SelectedMonitors(monitor_ids=monitor_ids):
+                return SelectedMonitors(
+                    tuple(
+                        _with_no_access_monitor_ids(
+                            monitor_ids,
+                            get_config_monitors_bulk([config]).get(config.id, []),
+                            request=request,
+                            organization=organization,
+                            endpoint=self,
+                        )
+                    )
+                )
+            case _:
+                assert_never(scope)
+
     def serialize(
         self,
         request: Request,
@@ -970,7 +1036,6 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         # so the transaction can rollback.
         try:
             with workflow.update_config() as update:
-                all_projects = project_ids == [ALL_ACCESS_PROJECT_ID]
                 config_filters = SeerWorkflowFilters.parse_obj(update.config.filters)
                 config_all_projects = config_filters.all_projects
                 # Clients may resend the stored environments on every save; that is not a change.
@@ -1024,51 +1089,21 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 if environments is not None:
                     update.set_environments(environments)
 
-                if project_ids is not None:
+                scope = serializer.scope(update.config)
+                if scope is not None:
                     # Narrowing an all-projects config drops future projects the caller may
                     # not see, so it needs the same global access as selecting all projects.
                     if (
-                        not all_projects
-                        and config_all_projects
+                        config_all_projects
+                        and not isinstance(scope, AllProjects)
                         and not request.access.has_global_access
                     ):
                         raise PermissionDenied(
-                            detail=(
-                                "You do not have permission to narrow this config's project scope"
-                            )
+                            detail="You do not have permission to narrow this config's project scope"
                         )
-
-                    if all_projects:
-                        update.set_scope(AllProjects())
-                    else:
-                        # Replace only what the caller can see; keep current projects they can't.
-                        update.set_scope(
-                            SelectedProjects(
-                                project_ids=tuple(
-                                    _with_no_access_project_ids(
-                                        project_ids,
-                                        workflow.get_project_ids(),
-                                        request=request,
-                                        organization=organization,
-                                        endpoint=self,
-                                    )
-                                )
-                            )
-                        )
-
-                if monitor_ids is not None:
-                    # Replace only what the caller can see; keep monitors in projects they can't.
                     update.set_scope(
-                        SelectedMonitors(
-                            tuple(
-                                _with_no_access_monitor_ids(
-                                    monitor_ids,
-                                    get_config_monitors_bulk([update.config]).get(config.id, []),
-                                    request=request,
-                                    organization=organization,
-                                    endpoint=self,
-                                )
-                            )
+                        self._with_unreadable_selections(
+                            request, organization, update.config, scope
                         )
                     )
 
