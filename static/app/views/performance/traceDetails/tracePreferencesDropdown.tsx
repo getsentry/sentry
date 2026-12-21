@@ -54,6 +54,9 @@ export function TracePreferencesDropdown(props: TracePreferencesDropdownProps) {
   const {projects} = useProjects();
 
   const hasClockDriftCorrection = hasClockDriftCorrectionFeature(organization);
+  // Clock drift correction is on by default, so only point users to it when it shifted spans
+  const showClockDriftCorrectionIndicator =
+    hasClockDriftCorrection && props.clockDriftCorrectionCount > 0;
 
   const traceProject = getTraceProject(projects, props.rootEventResults);
   const selectOptions: Array<SelectOption<string>> = [
@@ -83,11 +86,13 @@ export function TracePreferencesDropdown(props: TracePreferencesDropdownProps) {
             label: (
               <Flex as="span" align="center" gap="sm">
                 {t('Clock Drift Correction')}
-                <StatusIndicator
-                  variant="accent"
-                  animationIterationCount={0}
-                  data-test-id="trace-preferences-clock-drift-correction-new-indicator"
-                />
+                {showClockDriftCorrectionIndicator && (
+                  <StatusIndicator
+                    variant="accent"
+                    animationIterationCount={0}
+                    data-test-id="trace-preferences-clock-drift-correction-new-indicator"
+                  />
+                )}
               </Flex>
             ),
             textValue: t('Clock Drift Correction'),
@@ -207,7 +212,7 @@ export function TracePreferencesDropdown(props: TracePreferencesDropdownProps) {
             // Anchors the dot to the icon, not to the corner of the button
             <Container position="relative" display="inline-flex">
               <IconSettings />
-              {hasClockDriftCorrection && (
+              {showClockDriftCorrectionIndicator && (
                 <Container position="absolute" top="-5px" right="-5px">
                   {p => (
                     <StatusIndicator
