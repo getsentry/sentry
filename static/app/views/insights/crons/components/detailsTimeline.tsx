@@ -220,7 +220,7 @@ export function DetailsTimeline({monitor, onStatsLoaded, onEnvironmentUpdated}: 
                   onAction: () =>
                     openConfirmModal({
                       onConfirm: () => handleDeleteEnvironment(env.name),
-                      header: t('Delete Environment?'),
+                      title: t('Delete Environment?'),
                       message: tct(
                         'Are you sure you want to remove the "[envName]" environment and delete the associated check-ins from this Cron Monitor?',
                         {envName: env.name}

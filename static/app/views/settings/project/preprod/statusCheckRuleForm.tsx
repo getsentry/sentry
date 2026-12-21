@@ -101,7 +101,7 @@ export function StatusCheckRuleForm({
     const ruleDescription = `${getMetricLabel(rule.metric)} - ${getMeasurementLabel(rule.measurement)}`;
 
     openConfirmModal({
-      header: copy.deleteConfirmHeader,
+      title: copy.deleteConfirmHeader,
       message: copy.deleteConfirmMessage(ruleDescription, valueWithUnit),
       confirmText: t('Delete Rule'),
       priority: 'danger',

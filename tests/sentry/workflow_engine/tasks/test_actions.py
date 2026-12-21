@@ -11,7 +11,7 @@ from sentry.eventstream.base import GroupState
 from sentry.services.eventstore.models import GroupEvent
 from sentry.shared_integrations.exceptions import ApiUnauthorized
 from sentry.testutils.cases import TestCase
-from sentry.workflow_engine.models import Action
+from sentry.workflow_engine.models import Action, Detector
 from sentry.workflow_engine.tasks.actions import build_trigger_action_task_params, trigger_action
 from sentry.workflow_engine.types import UnsupportedActionEvent, WorkflowEventData
 
@@ -85,7 +85,20 @@ FINAL_ATTEMPT = RetryState(attempts=2, max_attempts=3)
 
 
 class TestTriggerAction(TestCase):
-    def call_trigger_action(self, action: Mock, retry_state: RetryState) -> None:
+    def test_passes_selected_detector_to_action(self) -> None:
+        detector = self.create_detector(project=self.project)
+        action = Mock(id=1, type=Action.Type.SLACK)
+        self.call_trigger_action(action, FIRST_ATTEMPT, detector_id=detector.id)
+        assert action.trigger.call_args.kwargs["detector"] == detector
+
+    def call_trigger_action(
+        self,
+        action: Mock,
+        retry_state: RetryState,
+        *,
+        detector_error: Exception | None = None,
+        detector_id: int | None = None,
+    ) -> None:
         event_data = Mock()
         detector = Mock(type="error")
         set_current_task(TaskActivation(retry_state=retry_state))
@@ -100,10 +113,12 @@ class TestTriggerAction(TestCase):
             patch(
                 "sentry.workflow_engine.processors.detector.get_preferred_detector",
                 return_value=detector,
+                side_effect=detector_error,
             ),
         ):
             trigger_action(
                 action_id=action.id,
+                detector_id=detector_id,
                 workflow_id=1,
                 event_id="event-id",
                 activity_id=None,
@@ -117,6 +132,18 @@ class TestTriggerAction(TestCase):
                 ),
                 has_escalated=False,
             )
+
+    @patch("sentry.workflow_engine.tasks.actions.sentry_sdk.capture_exception")
+    def test_missing_preferred_detector_follows_retry_policy(self, capture: Mock) -> None:
+        action = Mock(id=1, type=Action.Type.SLACK)
+        error = Detector.DoesNotExist()
+        with pytest.raises(RetryTaskError):
+            self.call_trigger_action(action, FIRST_ATTEMPT, detector_error=error)
+        capture.assert_not_called()
+
+        self.call_trigger_action(action, FINAL_ATTEMPT, detector_error=error)
+        capture.assert_called_once_with(error)
+        action.trigger.assert_not_called()
 
     @patch("sentry.workflow_engine.tasks.actions.sentry_sdk.capture_exception")
     def test_reports_and_suppresses_trigger_exception_on_final_attempt(

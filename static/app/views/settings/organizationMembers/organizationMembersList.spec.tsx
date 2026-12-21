@@ -552,6 +552,31 @@ describe('OrganizationMembersList', () => {
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
 
+    it('sends one view event for the invite button', async () => {
+      const inviteOrg = OrganizationFixture({
+        features: ['invite-members'],
+        access: ['member:admin', 'org:admin', 'member:write'],
+        status: {id: 'active', name: 'active'},
+      });
+
+      render(<OrganizationMembersList />, {organization: inviteOrg});
+
+      expect(
+        await screen.findByRole('button', {name: 'Invite Members'})
+      ).toBeInTheDocument();
+      // Wait for the members to load, so the page has re-rendered before counting.
+      expect(await screen.findByTestId(members[0]!.email)).toBeInTheDocument();
+      const ctaViews = jest
+        .mocked(trackAnalytics)
+        .mock.calls.filter(([eventKey]) => eventKey === 'growth.invite_cta_viewed');
+      expect(ctaViews).toEqual([
+        [
+          'growth.invite_cta_viewed',
+          {organization: inviteOrg, area: '', source: 'members_settings'},
+        ],
+      ]);
+    });
+
     it('can not invite members without the invite-members feature', async () => {
       const org = OrganizationFixture({
         features: [],
