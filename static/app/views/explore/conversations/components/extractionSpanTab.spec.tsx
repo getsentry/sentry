@@ -136,6 +136,29 @@ describe('ExtractionTab', () => {
     expect(screen.getByRole('radio', {name: 'Raw'})).toBeInTheDocument();
   });
 
+  it('shows how many files were attached', () => {
+    const rawInput = JSON.stringify([
+      {
+        state: 'Invoice INV-2291',
+        documents: ['[Blob substitute]', '[Blob substitute]'],
+        images: ['[Blob substitute]'],
+        fields: {},
+      },
+    ]);
+    render(<ExtractionTab extraction={parseExtraction(rawInput, undefined)} />);
+
+    const source = screen.getByText('Source');
+    const files = screen.getByText('Attached Files');
+    expect(source.compareDocumentPosition(files)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByText('2 documents, 1 image')).toBeInTheDocument();
+  });
+
+  it('leaves out the attached files when there are none', () => {
+    render(<ExtractionTab extraction={makeExtraction()} />);
+
+    expect(screen.queryByText('Attached Files')).not.toBeInTheDocument();
+  });
+
   it('shows the messages as recorded when there is nothing to format', () => {
     const rawInput = JSON.stringify([{fields: {}, rawOnlyKey: true}]);
     render(<ExtractionTab extraction={parseExtraction(rawInput, undefined)} />);

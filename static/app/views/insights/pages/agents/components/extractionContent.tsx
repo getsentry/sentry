@@ -1,5 +1,6 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
+import {IconAttachment} from '@sentry/icons/attachment';
 
 import {Tag} from '@sentry/scraps/badge';
 import {InfoText} from '@sentry/scraps/info';
@@ -78,6 +79,17 @@ export function ExtractionSource({
     >
       {source}
     </TraceDrawerComponents.MultilineText>
+  );
+}
+
+export function ExtractionAttachedFiles({label}: {label: string}) {
+  return (
+    <Flex align="center" gap="sm" background="secondary" radius="md" padding="md">
+      <IconAttachment size="sm" variant="muted" />
+      <Text size="sm" variant="muted">
+        {label}
+      </Text>
+    </Flex>
   );
 }
 
