@@ -7,6 +7,7 @@ from scm import actions as scm_actions
 from scm.errors import SCMCodedError
 from scm.types import CompareCommitsProtocol, GetCommitsProtocol
 from taskbroker_client.retry import Retry
+from taskbroker_client.state import current_task
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.atlassian_forge.client import ForgeTokenAuth
@@ -114,11 +115,13 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
     # moves are queued: finding them reads every Bitbucket integration named like the
     # workspace. Later Connect links move when linked from the Forge app instead.
     if is_migration_enabled() and not (integration.debug_data or {}).get(CONNECT_MOVES_QUEUED_KEY):
+        # Set before queuing, so a move that clears it (paused, or out of retries) can't
+        # be overwritten by this.
+        set_connect_moves_queued(integration.id, queued=True)
         for org_integration in find_connect_org_integrations(integration):
             move_connect_link_to_forge.delay(
                 org_integration_id=org_integration.id, forge_integration_id=integration.id
             )
-        set_connect_moves_queued(integration.id, queued=True)
     # Every run, including the hourly one, picks up moves whose cell data didn't follow.
     for org_integration_id in find_unfinished_moves(integration):
         finish_move_to_forge_task.delay(org_integration_id=org_integration_id)
@@ -133,7 +136,16 @@ def sync_forge_installation(key_id: str, encrypted_payload: str) -> None:
 def move_connect_link_to_forge(org_integration_id: int, forge_integration_id: int) -> None:
     """Moves one organization's link from a workspace's Connect integration to its Forge
     integration, then its cell data."""
-    outcome = move_org_integration_to_forge(org_integration_id, forge_integration_id)
+    try:
+        outcome = move_org_integration_to_forge(
+            org_integration_id, forge_integration_id, verify_connect=True
+        )
+    except Exception:
+        task = current_task()
+        if task is None or not task.retries_remaining:
+            # Look for the organization again on the next sync.
+            set_connect_moves_queued(forge_integration_id, queued=False)
+        raise
     if outcome in (MoveOutcome.MOVED, MoveOutcome.ALREADY_MOVED):
         finish_move_to_forge_task.delay(org_integration_id=org_integration_id)
     elif outcome == MoveOutcome.PAUSED:

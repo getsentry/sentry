@@ -396,7 +396,11 @@ class BitbucketIntegrationProvider(IntegrationProvider):
         )
         if org_integration is None:
             return
-        outcome = move_org_integration_to_forge(org_integration.id, forge_integration.id)
+        # The organization confirms this move from a link a workspace admin got in the
+        # Forge app, so the Connect credentials don't need to reach the workspace.
+        outcome = move_org_integration_to_forge(
+            org_integration.id, forge_integration.id, verify_connect=False
+        )
         if outcome == MoveOutcome.PAUSED:
             # Linking now would give the organization a second, empty connection
             # instead of moving its existing one.

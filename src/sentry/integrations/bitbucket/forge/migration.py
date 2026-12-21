@@ -55,6 +55,8 @@ class MoveOutcome(StrEnum):
     ALREADY_MOVED = "already_moved"
     MISSING = "missing"
     CONFLICT = "conflict"
+    # Bitbucket doesn't accept the Connect integration's credentials for the workspace.
+    UNVERIFIED = "unverified"
 
 
 def is_linked_through_forge(workspace_uuid: object, organization_id: int) -> bool:
@@ -181,13 +183,41 @@ def find_unfinished_moves(forge_integration: Integration) -> list[int]:
     )
 
 
+def connect_reaches_workspace(connect_integration: Integration, workspace_uuid: str) -> bool:
+    """Whether Bitbucket accepts the Connect integration's credentials for the workspace.
+
+    The workspace a Connect integration names comes from its install request, which
+    older installs didn't check with Bitbucket. This is the check `installed.py` makes
+    on new installs. Raises ApiError when Bitbucket fails.
+    """
+    if not connect_integration.metadata.get("shared_secret"):
+        return False
+    try:
+        BitbucketApiClient(
+            BitbucketConnectAuth.for_integration(connect_integration)
+        ).get_workspace_hooks(workspace_uuid)
+    except ApiError as e:
+        if e.code is not None and 400 <= e.code < 500 and e.code != 429:
+            logger.warning(
+                "bitbucket.forge.move.connect_not_accepted",
+                extra={"integration_id": connect_integration.id, "status_code": e.code},
+            )
+            return False
+        raise
+    return True
+
+
 def move_org_integration_to_forge(
-    org_integration_id: int, forge_integration_id: int
+    org_integration_id: int, forge_integration_id: int, *, verify_connect: bool
 ) -> MoveOutcome:
     """Points an organization's Connect link at the Forge integration.
 
     The link keeps its ID and config, and records the Connect integration so its cell
     data can follow (`finish_move_to_forge`). Safe to run again.
+
+    With `verify_connect`, the link only moves if Bitbucket accepts the Connect
+    integration's credentials for the Forge integration's workspace. Moves Sentry starts
+    on its own need it; a move the organization confirms from a Forge app link doesn't.
     """
     if not is_migration_enabled():
         return _record(MoveOutcome.PAUSED)
@@ -210,6 +240,13 @@ def move_org_integration_to_forge(
             },
         )
         return _record(MoveOutcome.CONFLICT)
+    if verify_connect:
+        connect_integration = Integration.objects.get_or_none(id=org_integration.integration_id)
+        forge_integration = Integration.objects.get_or_none(id=forge_integration_id)
+        if connect_integration is None or forge_integration is None:
+            return _record(MoveOutcome.MISSING)
+        if not connect_reaches_workspace(connect_integration, forge_integration.external_id):
+            return _record(MoveOutcome.UNVERIFIED)
     # Once the link moves, the organization's cell data must follow, so the cell has to
     # allow the move first. Repointing an integration to itself moves nothing and
     # reports whether it's allowed.
@@ -359,6 +396,7 @@ def delete_connect_repository_webhooks(
         integration_id=forge_integration_id,
         providers=[REPOSITORY_PROVIDER],
     )
+    retry_error: ApiError | None = None
     for repository in repositories:
         webhook_id = repository.config.get("webhook_id")
         name = repository.config.get("name")
@@ -368,9 +406,20 @@ def delete_connect_repository_webhooks(
             try:
                 client.delete(f"/2.0/repositories/{name}/hooks/{quote(webhook_id, safe='')}")
             except ApiError as e:
-                # Already deleted.
+                if e.code is None or e.code >= 500 or e.code == 429:
+                    # Bitbucket may be briefly unreachable. Try the other repositories,
+                    # then raise so this one is retried.
+                    retry_error = retry_error or e
+                    continue
+                # 404 means it's already deleted. Any other client error won't change
+                # on retry (e.g. the app lost access to the repository), so the webhook
+                # is left behind; deliveries to Forge integrations are skipped.
                 if e.code != 404:
-                    raise
+                    logger.warning(
+                        "bitbucket.forge.move.webhook_not_deleted",
+                        extra={"repository_id": repository.id, "status_code": e.code},
+                    )
+                    metrics.incr("bitbucket.forge.move.webhook_not_deleted")
         repository_service.update_repository_config(
             organization_id=organization_id,
             id=repository.id,
@@ -379,6 +428,8 @@ def delete_connect_repository_webhooks(
             expected_config={"webhook_id": webhook_id},
         )
         metrics.incr("bitbucket.forge.move.webhook_deleted")
+    if retry_error is not None:
+        raise retry_error
 
 
 def _record(outcome: MoveOutcome) -> MoveOutcome:

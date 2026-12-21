@@ -47,6 +47,7 @@ API_BASE_URL = "https://api.bitbucket.org"
 SYSTEM_TOKEN = "opaque-system-token"
 SYSTEM_TOKEN_EXPIRES_AT = 1900000000
 WORKSPACE_URL = f"{API_BASE_URL}/2.0/workspaces/{WORKSPACE_UUID}"
+CONNECT_HOOKS_URL = f"https://api.bitbucket.org/2.0/workspaces/{WORKSPACE_UUID}/hooks"
 
 
 @control_silo_test
@@ -148,6 +149,7 @@ class SyncForgeInstallationTest(TestCase):
     @patch("sentry.integrations.bitbucket.tasks.finish_move_to_forge_task.delay")
     def test_first_install_moves_orgs_linked_through_connect(self, mock_finish: MagicMock) -> None:
         responses.get(WORKSPACE_URL, json={"uuid": WORKSPACE_UUID, "slug": "acme"})
+        responses.get(CONNECT_HOOKS_URL, json={"values": []})
         connect = self.create_provider_integration(
             provider="bitbucket",
             external_id="connect:acme",
@@ -238,6 +240,34 @@ class SyncForgeInstallationTest(TestCase):
 
         forge.refresh_from_db()
         assert forge.debug_data == {"other": 1}
+
+    @patch("sentry.integrations.bitbucket.tasks.current_task")
+    @patch(
+        "sentry.integrations.bitbucket.tasks.move_org_integration_to_forge",
+        side_effect=ApiError("unavailable", code=503),
+    )
+    def test_a_move_out_of_retries_looks_for_the_organizations_again(
+        self, mock_move: MagicMock, mock_current_task: MagicMock
+    ) -> None:
+        forge = self.create_provider_integration(
+            provider="bitbucket",
+            external_id=WORKSPACE_UUID,
+            name="acme",
+            metadata={"forge": self.forge_metadata()},
+        )
+        forge.update(debug_data={CONNECT_MOVES_QUEUED_KEY: True})
+
+        mock_current_task.return_value = MagicMock(retries_remaining=True)
+        with pytest.raises(ApiError):
+            move_connect_link_to_forge(org_integration_id=1, forge_integration_id=forge.id)
+        forge.refresh_from_db()
+        assert forge.debug_data == {CONNECT_MOVES_QUEUED_KEY: True}
+
+        mock_current_task.return_value = MagicMock(retries_remaining=False)
+        with pytest.raises(ApiError):
+            move_connect_link_to_forge(org_integration_id=1, forge_integration_id=forge.id)
+        forge.refresh_from_db()
+        assert forge.debug_data == {}
 
     @override_options(MIGRATION_ENABLED)
     @patch("sentry.integrations.bitbucket.tasks.move_connect_link_to_forge.delay")

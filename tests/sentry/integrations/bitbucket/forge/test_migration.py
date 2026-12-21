@@ -34,6 +34,9 @@ WEBHOOK_URL = (
     "%7Baaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee%7D"
 )
 OTHER_WORKSPACE_UUID = "{11111111-2222-3333-4444-555555555555}"
+HOOKS_URL = (
+    "https://api.bitbucket.org/2.0/workspaces/%7Bb7ea02c9-0871-4858-a2a6-a190d7de977c%7D/hooks"
+)
 
 
 MIGRATION_ENABLED = {
@@ -125,9 +128,60 @@ class MoveOrgIntegrationToForgeTest(ForgeMigrationTestCase):
             )
         self.org_integration.update(config={"setting": "kept"})
 
+    @responses.activate
+    def test_checks_the_connect_credentials_with_bitbucket(self) -> None:
+        responses.get(HOOKS_URL, json={"values": []})
+
+        assert (
+            move_org_integration_to_forge(
+                self.org_integration.id, self.forge.id, verify_connect=True
+            )
+            == MoveOutcome.MOVED
+        )
+
+        assert responses.calls[0].request.headers["Authorization"].startswith("JWT ")
+
+    @responses.activate
+    def test_leaves_a_connect_link_bitbucket_rejects_for_the_workspace(self) -> None:
+        responses.get(HOOKS_URL, status=401)
+
+        assert (
+            move_org_integration_to_forge(
+                self.org_integration.id, self.forge.id, verify_connect=True
+            )
+            == MoveOutcome.UNVERIFIED
+        )
+
+        self.org_integration.refresh_from_db()
+        assert self.org_integration.integration_id == self.connect.id
+
+    @responses.activate
+    def test_raises_when_bitbucket_fails_the_credentials_check(self) -> None:
+        responses.get(HOOKS_URL, status=503)
+
+        with pytest.raises(ApiError):
+            move_org_integration_to_forge(
+                self.org_integration.id, self.forge.id, verify_connect=True
+            )
+
+        self.org_integration.refresh_from_db()
+        assert self.org_integration.integration_id == self.connect.id
+
+    def test_leaves_a_connect_link_without_credentials(self) -> None:
+        self.connect.update(metadata={"uuid": WORKSPACE_UUID, "type": "team"})
+
+        assert (
+            move_org_integration_to_forge(
+                self.org_integration.id, self.forge.id, verify_connect=True
+            )
+            == MoveOutcome.UNVERIFIED
+        )
+
     def test_moves_the_link_in_place_then_the_cell_data(self) -> None:
         assert (
-            move_org_integration_to_forge(self.org_integration.id, self.forge.id)
+            move_org_integration_to_forge(
+                self.org_integration.id, self.forge.id, verify_connect=False
+            )
             == MoveOutcome.MOVED
         )
 
@@ -151,17 +205,19 @@ class MoveOrgIntegrationToForgeTest(ForgeMigrationTestCase):
             assert code_mapping.organization_integration_id == self.org_integration.id
 
     def test_running_again_changes_nothing(self) -> None:
-        move_org_integration_to_forge(self.org_integration.id, self.forge.id)
+        move_org_integration_to_forge(self.org_integration.id, self.forge.id, verify_connect=False)
         finish_move_to_forge(self.org_integration.id)
 
         assert (
-            move_org_integration_to_forge(self.org_integration.id, self.forge.id)
+            move_org_integration_to_forge(
+                self.org_integration.id, self.forge.id, verify_connect=False
+            )
             == MoveOutcome.ALREADY_MOVED
         )
         assert not finish_move_to_forge(self.org_integration.id)
 
     def test_keeps_the_marker_until_the_cell_data_moves(self) -> None:
-        move_org_integration_to_forge(self.org_integration.id, self.forge.id)
+        move_org_integration_to_forge(self.org_integration.id, self.forge.id, verify_connect=False)
 
         with (
             patch(
@@ -178,7 +234,9 @@ class MoveOrgIntegrationToForgeTest(ForgeMigrationTestCase):
         self.forge.add_organization(self.organization, self.user)
 
         assert (
-            move_org_integration_to_forge(self.org_integration.id, self.forge.id)
+            move_org_integration_to_forge(
+                self.org_integration.id, self.forge.id, verify_connect=False
+            )
             == MoveOutcome.CONFLICT
         )
 
@@ -191,17 +249,24 @@ class MoveOrgIntegrationToForgeTest(ForgeMigrationTestCase):
         self.org_integration.update(status=ObjectStatus.PENDING_DELETION)
 
         assert (
-            move_org_integration_to_forge(self.org_integration.id, self.forge.id)
+            move_org_integration_to_forge(
+                self.org_integration.id, self.forge.id, verify_connect=False
+            )
             == MoveOutcome.CONFLICT
         )
 
     def test_missing_link(self) -> None:
-        assert move_org_integration_to_forge(0, self.forge.id) == MoveOutcome.MISSING
+        assert (
+            move_org_integration_to_forge(0, self.forge.id, verify_connect=False)
+            == MoveOutcome.MISSING
+        )
 
     def test_paused_moves_nothing(self) -> None:
         with override_options({"bitbucket.forge.connect-migration.enabled": False}):
             assert (
-                move_org_integration_to_forge(self.org_integration.id, self.forge.id)
+                move_org_integration_to_forge(
+                    self.org_integration.id, self.forge.id, verify_connect=False
+                )
                 == MoveOutcome.PAUSED
             )
 
@@ -209,7 +274,7 @@ class MoveOrgIntegrationToForgeTest(ForgeMigrationTestCase):
         assert self.org_integration.integration_id == self.connect.id
 
     def test_finishes_a_started_move_while_paused(self) -> None:
-        move_org_integration_to_forge(self.org_integration.id, self.forge.id)
+        move_org_integration_to_forge(self.org_integration.id, self.forge.id, verify_connect=False)
 
         with override_options({"bitbucket.forge.connect-migration.enabled": False}):
             assert finish_move_to_forge(self.org_integration.id)
@@ -221,7 +286,9 @@ class MoveOrgIntegrationToForgeTest(ForgeMigrationTestCase):
     def test_leaves_the_link_when_the_cell_refuses_the_move(self) -> None:
         with override_options({"repository.repoint-integration-data.enabled-ops": []}):
             assert (
-                move_org_integration_to_forge(self.org_integration.id, self.forge.id)
+                move_org_integration_to_forge(
+                    self.org_integration.id, self.forge.id, verify_connect=False
+                )
                 == MoveOutcome.PAUSED
             )
 
@@ -229,7 +296,7 @@ class MoveOrgIntegrationToForgeTest(ForgeMigrationTestCase):
         assert self.org_integration.integration_id == self.connect.id
 
     def test_keeps_the_move_unfinished_when_the_cell_refuses_it(self) -> None:
-        move_org_integration_to_forge(self.org_integration.id, self.forge.id)
+        move_org_integration_to_forge(self.org_integration.id, self.forge.id, verify_connect=False)
 
         with override_options({"repository.repoint-integration-data.enabled-ops": []}):
             assert not finish_move_to_forge(self.org_integration.id)
@@ -250,7 +317,7 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
                 integration_id=self.connect.id,
             )
             self.repo.update(config={"name": "acme/repo", "webhook_id": WEBHOOK_ID})
-        move_org_integration_to_forge(self.org_integration.id, self.forge.id)
+        move_org_integration_to_forge(self.org_integration.id, self.forge.id, verify_connect=False)
 
     def webhook_id(self) -> object:
         with assume_test_silo_mode(SiloMode.CELL):
@@ -296,13 +363,37 @@ class ConnectCleanupTest(ForgeMigrationTestCase):
         assert find_unfinished_moves(self.forge) == []
 
     @responses.activate
-    def test_an_auth_failure_keeps_the_webhook(self) -> None:
-        responses.delete(WEBHOOK_URL, status=401)
+    def test_a_rejected_delete_leaves_the_webhook_and_finishes(self) -> None:
+        responses.delete(WEBHOOK_URL, status=403)
+
+        assert finish_move_to_forge(self.org_integration.id)
+
+        assert self.webhook_id() is None
+        assert find_unfinished_moves(self.forge) == []
+
+    @responses.activate
+    def test_tries_every_repository_before_raising_for_bitbucket_failures(self) -> None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            other_repo = self.create_repo(
+                project=self.project,
+                name="acme/other",
+                provider="integrations:bitbucket",
+                integration_id=self.forge.id,
+            )
+            other_repo.update(config={"name": "acme/other", "webhook_id": WEBHOOK_ID})
+        responses.delete(WEBHOOK_URL, status=503)
+        responses.delete(
+            WEBHOOK_URL.replace("acme/repo", "acme/other"),
+            status=204,
+        )
 
         with pytest.raises(ApiError):
             finish_move_to_forge(self.org_integration.id)
 
         assert self.webhook_id() == WEBHOOK_ID
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert "webhook_id" not in Repository.objects.get(id=other_repo.id).config
+        assert find_unfinished_moves(self.forge) == [self.org_integration.id]
 
 
 @control_silo_test
