@@ -189,9 +189,16 @@ export async function postDesignEngineeringReview({
   core.info(`Asked design engineering to review ${pr.html_url}.`);
 }
 
-function statusFor({eventName, payload}: StatusArgs['context']) {
+interface Status {
+  strike: boolean;
+  emoji?: string;
+  line?: string;
+}
+
+function statusFor({eventName, payload}: StatusArgs['context']): Status | null {
+  // only flips the draft tag, which every update does
   if (eventName === 'pull_request_target' && payload.action === 'ready_for_review') {
-    return {line: 'Ready for review', emoji: 'eyes', strike: false};
+    return {strike: false};
   }
   if (eventName === 'pull_request_target' && payload.action === 'closed') {
     return payload.pull_request.merged
@@ -251,25 +258,27 @@ export async function updateDesignEngineeringReviewStatus({
   // the message starts with the linked title; a finished PR's is struck through
   const title = message.text.match(/^~?<[^>]*>~?/)?.[0] ?? '';
   const posted = message.text.slice(title.length);
-  // the draft tag is from posting time; drop it once the PR is ready
-  const rest = pr.draft ? posted : posted.replace(/^( by @\S+) \(draft\)/, '$1');
+  // the draft tag is from posting time
+  const rest = pr.draft ? posted : posted.replace(/^( by @\S+) \(draft\)/, '$1 (ready)');
   const struck = title.startsWith('~');
   let text = `${status.strike && title && !struck ? `~${title}~` : title}${rest}`;
   // a rerun shouldn't add the same status twice
-  if (!rest.split(STATUS_SEPARATOR).includes(status.line)) {
+  if (status.line && !rest.split(STATUS_SEPARATOR).includes(status.line)) {
     text += `${STATUS_SEPARATOR}${status.line}`;
   }
   if (text !== message.text) {
     await slack.post('chat.update', {ts: message.ts, text, metadata: metadataFor(pr)});
   }
 
-  try {
-    await slack.post('reactions.add', {timestamp: message.ts, name: status.emoji});
-  } catch (error) {
-    if (!(error instanceof SlackError && error.code === 'already_reacted')) {
-      throw error;
+  if (status.emoji) {
+    try {
+      await slack.post('reactions.add', {timestamp: message.ts, name: status.emoji});
+    } catch (error) {
+      if (!(error instanceof SlackError && error.code === 'already_reacted')) {
+        throw error;
+      }
     }
   }
 
-  core.info(`Marked ${pr.html_url} as "${status.line}" in Slack.`);
+  core.info(`Updated the design engineering Slack message for ${pr.html_url}.`);
 }

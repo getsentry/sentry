@@ -224,13 +224,6 @@ describe('updateDesignEngineeringReviewStatus', () => {
 
   const cases = [
     {
-      name: 'ready for review',
-      args: {action: 'ready_for_review'},
-      line: 'Ready for review',
-      emoji: 'eyes',
-      title: POSTED_TITLE,
-    },
-    {
       name: 'approved',
       args: {
         eventName: 'pull_request_review',
@@ -289,7 +282,7 @@ describe('updateDesignEngineeringReviewStatus', () => {
     assert.equal(writes(calls)[0]!.body!.ts, postedMessage(7).ts);
   });
 
-  it('drops the draft tag once the PR is ready for review', async () => {
+  it('changes the draft tag to ready, without a status or reaction', async () => {
     const {calls, result} = updateStatus({
       action: 'ready_for_review',
       pages: [
@@ -297,7 +290,17 @@ describe('updateDesignEngineeringReviewStatus', () => {
       ],
     });
     await result;
-    assert.equal(writes(calls)[0]!.body!.text, `${POSTED_TEXT} · Ready for review`);
+    assert.deepEqual(writes(calls), [
+      {
+        method: 'chat.update',
+        body: {
+          channel: CHANNEL,
+          ts: postedMessage(7).ts,
+          text: `${POSTED_TITLE} by @author (ready), requested by @labeler`,
+          metadata: {event_type: METADATA_EVENT_TYPE, event_payload: {pr: 7}},
+        },
+      },
+    ]);
   });
 
   it('keeps the draft tag when a draft is approved', async () => {
