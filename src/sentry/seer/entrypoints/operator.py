@@ -31,9 +31,9 @@ from sentry.seer.agent.client_utils import SlackThread, fetch_run_status
 from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
     ModelSelection,
-    can_pick_chat_model,
     get_org_default_chat_model_selection,
     get_seer_models,
+    offers_chat_models,
 )
 from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
 from sentry.seer.autofix.commit_author import commit_author_for_user
@@ -656,10 +656,9 @@ class SeerAgentOperator[CachePayloadT]:
             enable_coding = has_create_pr and organization.get_option(
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
             )
-            # Token-billed organizations pay for the model, so with the rollout flag their new
-            # conversations run on the model they set as default. A conversation on a retired model
-            # moves to its successor even without the flag. Other organizations, and runs that
-            # aren't chats, keep the model Seer or their feature chooses.
+            # Token-billed organizations pay for the model, so their new conversations run on the
+            # model they set as default. Other organizations, and runs that aren't chats, keep the
+            # model Seer or their feature chooses.
             is_token_billed_chat = category_key in CHAT_RUN_SOURCES and features.has(
                 "organizations:token-billed-seer-enabled", organization, actor=user
             )
@@ -727,7 +726,7 @@ class SeerAgentOperator[CachePayloadT]:
                         ),
                         model_selection=(
                             get_org_default_chat_model_selection(organization)
-                            if is_token_billed_chat and can_pick_chat_model(organization, user)
+                            if is_token_billed_chat and offers_chat_models(organization, user)
                             else None
                         ),
                     ).seer_run_state_id

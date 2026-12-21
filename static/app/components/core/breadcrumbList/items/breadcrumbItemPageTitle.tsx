@@ -106,8 +106,6 @@ export function BreadcrumbItemPageTitle({
         </Flex>
       )}
       {leadingGraphic && <BreadcrumbLeadingSlot>{leadingGraphic}</BreadcrumbLeadingSlot>}
-      {/* minWidth={0} lets the title content shrink. The visible-width floor lives
-          on the outer Flex above. */}
       <Container minWidth={0}>
         {containerProps => (
           <Heading as="h1" variant="inherit" {...containerProps}>

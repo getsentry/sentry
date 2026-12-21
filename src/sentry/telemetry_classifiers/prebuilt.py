@@ -1,6 +1,10 @@
 from __future__ import annotations
 
-from sentry.telemetry_classifiers.processors import messages, user_and_assistant_messages
+from sentry.telemetry_classifiers.processors import (
+    messages,
+    tool_calls,
+    user_and_assistant_messages,
+)
 from sentry.telemetry_classifiers.types import (
     Dataset,
     PrebuiltClassifier,
@@ -49,6 +53,27 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         result_attribute="user_praised_agent",
         binary_threshold=0.8,
         processor=user_and_assistant_messages,
+    ),
+    PrebuiltClassifier(
+        key="conversation_frustrated_user",
+        dataset=Dataset.CONVERSATION,
+        output_type=TelemetryClassifierOutputType.BINARY,
+        name="User frustrated",
+        description="When users get annoyed or angry with your agent.",
+        result_attribute="user_frustrated",
+        binary_threshold=0.8,
+        processor=user_and_assistant_messages,
+    ),
+    PrebuiltClassifier(
+        key="conversation_tool_failures",
+        dataset=Dataset.CONVERSATION,
+        output_type=TelemetryClassifierOutputType.BINARY,
+        name="Repeated tool failures",
+        description="When your agent's tool calls keep failing, even if it recovers.",
+        result_attribute="repeated_tool_failures",
+        # Higher thresholds miss too many matches on Seer's eval.
+        binary_threshold=0.5,
+        processor=tool_calls,
     ),
 )
 

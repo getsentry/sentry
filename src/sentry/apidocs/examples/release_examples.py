@@ -125,6 +125,7 @@ class ReleaseExamples:
                     "url": None,
                     "release": "frontend@1.0.0",
                     "projects": [{"id": "1", "slug": "frontend"}],
+                    "userAgent": "sentry-cli/2.58.2",
                 },
                 {
                     "id": "1234560",
@@ -135,6 +136,7 @@ class ReleaseExamples:
                     "url": "https://ci.example.com/deploys/42",
                     "release": "frontend@0.9.0",
                     "projects": [{"id": "1", "slug": "frontend"}],
+                    "userAgent": None,
                 },
             ],
             response_only=True,

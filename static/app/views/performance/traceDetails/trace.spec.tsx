@@ -1610,7 +1610,12 @@ describe('trace view', () => {
       localStorage.clear();
     });
 
-    function mockClockDriftTrace({nestedQuery = false}: {nestedQuery?: boolean} = {}) {
+    function mockClockDriftTrace({
+      drift = true,
+      nestedQuery = false,
+    }: {drift?: boolean; nestedQuery?: boolean} = {}) {
+      // Without drift, the server spans are recorded inside the browser request
+      const serverOffset = drift ? 0 : 2.1;
       mockPerformanceSubscriptionDetailsResponse();
       mockProjectDetailsResponse();
       mockTraceResponse({
@@ -1633,8 +1638,8 @@ describe('trace view', () => {
                 sdk_name: 'sentry.python.django',
                 parent_span_id: 'browser-request',
                 // Recorded 2s before the browser sent the request
-                start_timestamp: 8,
-                end_timestamp: 8.2,
+                start_timestamp: 8 + serverOffset,
+                end_timestamp: 8.2 + serverOffset,
                 children: [
                   makeEAPSpan({
                     event_id: 'server-query',
@@ -1643,8 +1648,8 @@ describe('trace view', () => {
                     project_id: 2,
                     sdk_name: 'sentry.python.django',
                     parent_span_id: 'server-request',
-                    start_timestamp: 8.05,
-                    end_timestamp: 8.1,
+                    start_timestamp: 8.05 + serverOffset,
+                    end_timestamp: 8.1 + serverOffset,
                     // A chain of db spans is grouped into a parent autogroup
                     children: nestedQuery
                       ? [
@@ -1655,8 +1660,8 @@ describe('trace view', () => {
                             project_id: 2,
                             sdk_name: 'sentry.python.django',
                             parent_span_id: 'server-query',
-                            start_timestamp: 8.06,
-                            end_timestamp: 8.09,
+                            start_timestamp: 8.06 + serverOffset,
+                            end_timestamp: 8.09 + serverOffset,
                           }),
                         ]
                       : [],
@@ -1769,7 +1774,29 @@ describe('trace view', () => {
 
       expect(screen.getByTestId('trace-preferences-new-indicator')).toBeInTheDocument();
       expect(
-        screen.getByTestId('trace-preferences-clock-drift-correction-new-indicator')
+        within(
+          screen.getByRole('option', {name: /Clock Drift Correction/})
+        ).getByLabelText('new')
+      ).toBeInTheDocument();
+    });
+
+    it('does not mark the preferences button as new when no span was shifted', async () => {
+      mockClockDriftTrace({drift: false});
+
+      render(<TraceView />, {initialRouterConfig, organization});
+
+      expect(await screen.findByText('server request')).toBeInTheDocument();
+      expect(screen.queryByTestId('trace-clock-drift-icon')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('trace-preferences-new-indicator')
+      ).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Trace Preferences'}));
+
+      expect(
+        within(
+          screen.getByRole('option', {name: /Clock Drift Correction/})
+        ).getByLabelText('new')
       ).toBeInTheDocument();
     });
 
