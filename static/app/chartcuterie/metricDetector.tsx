@@ -8,48 +8,38 @@ import {createAreaSeries} from 'sentry/components/charts/series/areaSeries';
 import type {SessionApiResponse} from 'sentry/types/organization';
 import {getHigherResolutionMetricDetectorChartOption} from 'sentry/views/detectors/components/details/metric/charts/higherResolutionMetricDetectorChartOptions';
 import {
-  getMetricDetectorChartOption,
   transformSessionResponseToSeries,
   type MetricDetectorChartData,
 } from 'sentry/views/detectors/components/details/metric/charts/metricDetectorChartOptions';
 
 import {
-  DEFAULT_FONT_FAMILY,
   higherResolutionSlackChartSize,
   makeSlackChartDefaults,
   RUBIK_FONT_FAMILY,
-  slackChartSize,
 } from './slack';
 import type {RenderDescriptor, RenderOption} from './types';
 import {ChartType} from './types';
 
-interface MetricDetectorChartVariant {
-  createChartOption: (data: MetricDetectorChartData, theme: Theme) => RenderOption;
-  eventsChartType: ChartType;
-  sessionsChartType: ChartType;
-  size: Pick<RenderDescriptor, 'devicePixelRatio' | 'height' | 'width'>;
+export const EVENTS_CHART_TYPES = [
+  ChartType.SLACK_METRIC_DETECTOR_EVENTS,
+  ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS,
+];
+
+export const SESSIONS_CHART_TYPES = [
+  ChartType.SLACK_METRIC_DETECTOR_SESSIONS,
+  ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS,
+];
+
+interface MetricDetectorSessionData extends Omit<
+  MetricDetectorChartData,
+  'timeseriesData'
+> {
+  sessionResponse: SessionApiResponse;
 }
 
-const STANDARD_VARIANT: MetricDetectorChartVariant = {
-  eventsChartType: ChartType.SLACK_METRIC_DETECTOR_EVENTS,
-  sessionsChartType: ChartType.SLACK_METRIC_DETECTOR_SESSIONS,
-  size: slackChartSize,
-  createChartOption: createStandardChartOption,
-};
-
-const HIGHER_RESOLUTION_VARIANT: MetricDetectorChartVariant = {
-  eventsChartType: ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS,
-  sessionsChartType: ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS,
-  size: higherResolutionSlackChartSize,
-  createChartOption: createHigherResolutionChartOption,
-};
-
-function transformAreaSeries(
-  series: AreaChartSeries[],
-  fontFamily: string
-): LineSeriesOption[] {
-  return series.map(({seriesName, data, ...otherSeriesProps}) => {
-    const areaSeries = createAreaSeries({
+function transformAreaSeries(series: AreaChartSeries[]): LineSeriesOption[] {
+  return series.map(({seriesName, data, ...otherSeriesProps}) =>
+    createAreaSeries({
       name: seriesName,
       data: data.map(({name, value}) => [name, value]),
       lineStyle: {opacity: 1, width: 0.4},
@@ -58,74 +48,39 @@ function transformAreaSeries(
       animationThreshold: 1,
       animationDuration: 0,
       ...otherSeriesProps,
-    });
-
-    // The incident label does not pick up the font family of the axis labels
-    if (areaSeries.markLine?.label) {
-      areaSeries.markLine.label.fontFamily = fontFamily;
-    }
-
-    return areaSeries;
-  });
+    })
+  );
 }
 
-function createMetricDetectorXAxis(
-  theme: Theme,
-  fontFamily: string
-): XAXisComponentOption {
+function createMetricDetectorXAxis(theme: Theme): XAXisComponentOption {
   return createXAxisOptions({
     theme,
     splitNumber: 3,
     isGroupedByDate: true,
-    axisLabel: {fontSize: 11, fontFamily},
+    axisLabel: {fontSize: 11, fontFamily: RUBIK_FONT_FAMILY},
   });
 }
 
-function createMetricDetectorYAxis(
-  theme: Theme,
-  fontFamily: string
-): YAXisComponentOption {
+function createMetricDetectorYAxis(theme: Theme): YAXisComponentOption {
   return {
-    axisLabel: {fontSize: 11, fontFamily},
+    axisLabel: {fontSize: 11, fontFamily: RUBIK_FONT_FAMILY},
     splitLine: {lineStyle: {color: theme.colors.gray300, opacity: 0.3}},
   };
 }
 
-function createStandardChartOption(
-  data: MetricDetectorChartData,
-  theme: Theme
-): RenderOption {
-  const {chartOption} = getMetricDetectorChartOption(data, theme);
-
-  const metricDetectorYaxis = createMetricDetectorYAxis(theme, DEFAULT_FONT_FAMILY);
-
-  return {
-    ...chartOption,
-    backgroundColor: theme.tokens.background.primary,
-    series: transformAreaSeries(chartOption.series, DEFAULT_FONT_FAMILY),
-    xAxis: createMetricDetectorXAxis(theme, DEFAULT_FONT_FAMILY),
-    yAxis: {
-      ...chartOption.yAxis,
-      ...metricDetectorYaxis,
-      axisLabel: {...chartOption.yAxis!.axisLabel, ...metricDetectorYaxis.axisLabel},
-    },
-    grid: makeSlackChartDefaults(theme).grid,
-  };
-}
-
-function createHigherResolutionChartOption(
+function createMetricDetectorChartOption(
   data: MetricDetectorChartData,
   theme: Theme
 ): RenderOption {
   const {series, additionalSeries, yAxis, additionalYAxes, xAxis, grid} =
     getHigherResolutionMetricDetectorChartOption(data, theme);
 
-  const metricDetectorYaxis = createMetricDetectorYAxis(theme, RUBIK_FONT_FAMILY);
+  const metricDetectorYaxis = createMetricDetectorYAxis(theme);
 
   return {
     backgroundColor: theme.tokens.background.primary,
-    series: [...transformAreaSeries(series, RUBIK_FONT_FAMILY), ...additionalSeries],
-    xAxis: merge(createMetricDetectorXAxis(theme, RUBIK_FONT_FAMILY), xAxis),
+    series: [...transformAreaSeries(series), ...additionalSeries],
+    xAxis: merge(createMetricDetectorXAxis(theme), xAxis),
     yAxis: [
       {
         ...yAxis,
@@ -138,54 +93,33 @@ function createHigherResolutionChartOption(
   };
 }
 
-function makeMetricDetectorChartVariant(
-  theme: Theme,
-  variant: MetricDetectorChartVariant
-): Array<RenderDescriptor<ChartType>> {
-  const metricDetectorCharts: Array<RenderDescriptor<ChartType>> = [];
-
-  metricDetectorCharts.push({
-    key: variant.eventsChartType,
-    getOption: (data: MetricDetectorChartData) => variant.createChartOption(data, theme),
-    ...variant.size,
-  });
-
-  interface MetricDetectorSessionData extends Omit<
-    MetricDetectorChartData,
-    'timeseriesData'
-  > {
-    sessionResponse: SessionApiResponse;
-  }
-
-  metricDetectorCharts.push({
-    key: variant.sessionsChartType,
-    getOption: (data: MetricDetectorSessionData) => {
-      const {sessionResponse, detector, ...rest} = data;
-
-      return variant.createChartOption(
-        {
-          ...rest,
-          detector,
-          timeseriesData: transformSessionResponseToSeries(sessionResponse, detector),
-        },
-        theme
-      );
-    },
-    ...variant.size,
-  });
-
-  return metricDetectorCharts;
+function transformSessionData({
+  sessionResponse,
+  ...chartData
+}: MetricDetectorSessionData): MetricDetectorChartData {
+  return {
+    ...chartData,
+    timeseriesData: transformSessionResponseToSeries(sessionResponse, chartData.detector),
+  };
 }
 
 export function makeMetricDetectorCharts(
   theme: Theme
 ): Array<RenderDescriptor<ChartType>> {
-  const metricDetectorChartVariants: MetricDetectorChartVariant[] = [
-    STANDARD_VARIANT,
-    HIGHER_RESOLUTION_VARIANT,
-  ];
+  const eventsChart = {
+    getOption: (data: MetricDetectorChartData) =>
+      createMetricDetectorChartOption(data, theme),
+    ...higherResolutionSlackChartSize,
+  };
 
-  return metricDetectorChartVariants.flatMap(variant =>
-    makeMetricDetectorChartVariant(theme, variant)
-  );
+  const sessionsChart = {
+    getOption: (data: MetricDetectorSessionData) =>
+      createMetricDetectorChartOption(transformSessionData(data), theme),
+    ...higherResolutionSlackChartSize,
+  };
+
+  return [
+    ...EVENTS_CHART_TYPES.map(key => ({key, ...eventsChart})),
+    ...SESSIONS_CHART_TYPES.map(key => ({key, ...sessionsChart})),
+  ];
 }
