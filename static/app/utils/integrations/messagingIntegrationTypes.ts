@@ -69,13 +69,13 @@ const providerDetails = {
 
 type MessagingProviderKey = keyof typeof providerDetails;
 
-function isMessagingProvider(provider: string): provider is MessagingProviderKey {
+export function isMessagingProvider(provider: string): provider is MessagingProviderKey {
   return Object.hasOwn(providerDetails, provider);
 }
 
 /** The details of a known messaging provider, or undefined for any other value. */
 export function getProviderDetails(
-  provider: string | null | undefined
+  provider: string | undefined
 ): MessagingProviderDetail | undefined {
   return provider && isMessagingProvider(provider)
     ? providerDetails[provider]

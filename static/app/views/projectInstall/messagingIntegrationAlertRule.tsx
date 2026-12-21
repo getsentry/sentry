@@ -62,10 +62,10 @@ export function useMessagingIntegrationAlertRule(
 
   const providerOptions = useMemo(
     () =>
-      Object.keys(providersToIntegrations).map(p => ({
-        value: p,
-        label: getProviderDetails(p)?.name ?? p,
-      })),
+      Object.keys(providersToIntegrations).flatMap(p => {
+        const details = getProviderDetails(p);
+        return details ? [{value: p, label: details.name}] : [];
+      }),
     [providersToIntegrations]
   );
   const integrationOptions = useMemo(

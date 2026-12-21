@@ -169,7 +169,7 @@ export function useScmProjectDetails({
   // Provides the messaging-integration notification picker (notificationProps,
   // rendered in ScmAlertFrequencySection) and resolves its selected action for
   // the workflow created alongside the project.
-  const {getIntegrationAction, isSelectionSettled, notificationProps} =
+  const {integrationAction, isSelectionSettled, notificationProps} =
     useScmNotificationAction(
       // oxlint-disable-next-line react/refs
       restoredNotificationSelectionRef.current
@@ -435,7 +435,9 @@ export function useScmProjectDetails({
           platform: selectedPlatform,
           team: isOrgMemberWithNoAccess ? undefined : teamSlugResolved,
           alertRuleConfig: alertRequest,
-          integrationAction: getIntegrationAction(alertRequest),
+          integrationAction: alertRequest.shouldCreateRule
+            ? integrationAction
+            : undefined,
         })
         .catch(error => {
           trackAnalytics('project_creation.project_details_create_failed', {
@@ -485,7 +487,7 @@ export function useScmProjectDetails({
     accessTeams,
     alertRuleConfig,
     canSubmit,
-    getIntegrationAction,
+    integrationAction,
     createProjectAndRules,
     existingProject,
     hasNotificationAction,
