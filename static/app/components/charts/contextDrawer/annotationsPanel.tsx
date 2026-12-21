@@ -19,7 +19,6 @@ import {
 import type {
   AnnotationCategory,
   AnnotationCount,
-  AnnotationItem,
   AnnotationKind,
 } from 'sentry/components/charts/annotations/types';
 import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
@@ -37,7 +36,10 @@ import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMillisecon
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {getAnnotationCategoryColors} from './annotationCategoryColors';
+import {
+  getAnnotationCategoryColors,
+  getAnnotationIconColors,
+} from './annotationCategoryColors';
 import {
   ANNOTATION_FOCUS_PARSERS,
   AnnotationsChart,
@@ -64,7 +66,6 @@ interface AnnotationsPanelProps {
   counts: readonly AnnotationCount[];
   dataset: DiscoverDatasets;
   interval: string;
-  pinned: readonly AnnotationItem[];
   source: DroppedDataAnalyticsSource;
   isError?: boolean;
   isLoading?: boolean;
@@ -74,7 +75,6 @@ interface AnnotationsPanelProps {
 export function AnnotationsPanel({
   annotationKinds,
   counts,
-  pinned,
   dataset,
   interval,
   source,
@@ -141,13 +141,9 @@ export function AnnotationsPanel({
       counts.filter(({category}) => !selectedTypes || selectedTypes.includes(category)),
     [counts, selectedTypes]
   );
-  const chartPinned = useMemo(
-    () =>
-      pinned.filter(({category}) => !selectedTypes || selectedTypes.includes(category)),
-    [pinned, selectedTypes]
-  );
 
   const categoryColors = getAnnotationCategoryColors(theme);
+  const iconColors = getAnnotationIconColors(theme);
   const categories = categoryCounts.map(({category}) => category);
   const selectedCategories = selectedTypes
     ? categories.filter(category => selectedTypes.includes(category))
@@ -213,7 +209,7 @@ export function AnnotationsPanel({
               aria-label={t('Select %s', label)}
               tabIndex={-1}
             />
-            <CategoryIcon size="xs" style={{color: categoryColors[category]}} />
+            <CategoryIcon size="xs" style={{color: iconColors[category]}} />
           </Fragment>
         ),
         trailingItems: (
@@ -348,7 +344,6 @@ export function AnnotationsPanel({
         />
         <AnnotationsChart
           counts={chartCounts}
-          pinned={chartPinned}
           colors={categoryColors}
           dataset={dataset}
           interval={interval}
@@ -434,7 +429,7 @@ export function AnnotationsPanel({
         ) : (
           <AnnotationsList
             rows={rows}
-            colors={categoryColors}
+            colors={iconColors}
             empty={listEmptyState}
             isUpdating={isListUpdating}
             hasPrevious={hasPrevious}

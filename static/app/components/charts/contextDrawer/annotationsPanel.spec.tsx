@@ -15,9 +15,7 @@ import type {
   AnnotationItem,
   AnnotationKind,
 } from 'sentry/components/charts/annotations/types';
-import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/bands/useAnnotationBand';
 import {BaseChart} from 'sentry/components/charts/baseChart';
-import {ANNOTATION_MARKERS_SERIES_ID} from 'sentry/components/charts/markers/useAnnotationMarkers';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
@@ -83,7 +81,6 @@ function annotations(items: AnnotationItem[]) {
   return {
     annotationKinds: ALL_KINDS,
     counts: items.map(({category, start}) => ({category, start, count: 1})),
-    pinned: items.filter(item => item.pinned),
   };
 }
 
@@ -582,26 +579,7 @@ describe('AnnotationsPanel', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('draws a marker for pinned annotations in the chart, without a band', () => {
-    render(
-      <AnnotationsPanel
-        dataset={DiscoverDatasets.SPANS}
-        interval="1h"
-        source="explore"
-        {...annotations([
-          change('outage', Date.now() - 60 * 60 * 1000, true),
-          change('deploy'),
-        ])}
-      />
-    );
-
-    const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
-    const seriesIds = [series].flat().map(({id}: any) => id);
-    expect(seriesIds).toContain(ANNOTATION_MARKERS_SERIES_ID);
-    expect(seriesIds).not.toContain(ANNOTATION_BAND_SERIES_ID);
-  });
-
-  it('colors each type the same in the chart and the list', async () => {
+  it('colors each type the same in the chart and the list, with a readable inbound filter icon', async () => {
     render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
@@ -622,9 +600,9 @@ describe('AnnotationsPanel', () => {
     expect(within(table).getByRole('img', {name: 'Feature flags'})).toHaveStyle({
       color: colorBySeries['Feature flags'],
     });
-    expect(within(table).getByRole('img', {name: 'Inbound filter change'})).toHaveStyle({
-      color: colorBySeries['Inbound filter change'],
-    });
+    expect(
+      within(table).getByRole('img', {name: 'Inbound filter change'})
+    ).not.toHaveStyle({color: colorBySeries['Inbound filter change']});
   });
 
   it('sorts annotations by kind and flips the direction', async () => {
