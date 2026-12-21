@@ -7,9 +7,9 @@
  * The label also records that the PR was posted. A review request adds it after
  * posting, so a PR is posted once however many review events it gets.
  *
- * Once posted, the message shows when the PR is approved, merged, or closed.
- * Each message carries Slack message metadata with the PR number, which is how
- * a status update finds it again.
+ * Once posted, the message shows when the PR is ready for review, approved,
+ * merged, or closed. Each message carries Slack message metadata with the PR
+ * number, which is how a status update finds it again.
  *
  * Invoked via actions/github-script from
  * `.github/workflows/design-engineering-review-slack.yml`, which only runs it
@@ -190,6 +190,9 @@ export async function postDesignEngineeringReview({
 }
 
 function statusFor({eventName, payload}: StatusArgs['context']) {
+  if (eventName === 'pull_request_target' && payload.action === 'ready_for_review') {
+    return {line: 'Ready for review', emoji: 'eyes', strike: false};
+  }
   if (eventName === 'pull_request_target' && payload.action === 'closed') {
     return payload.pull_request.merged
       ? {line: 'Merged', emoji: 'large_purple_circle', strike: true}
@@ -247,7 +250,9 @@ export async function updateDesignEngineeringReviewStatus({
 
   // the message starts with the linked title; a finished PR's is struck through
   const title = message.text.match(/^~?<[^>]*>~?/)?.[0] ?? '';
-  const rest = message.text.slice(title.length);
+  const posted = message.text.slice(title.length);
+  // the draft tag is from posting time; drop it once the PR is ready
+  const rest = pr.draft ? posted : posted.replace(/^( by @\S+) \(draft\)/, '$1');
   const struck = title.startsWith('~');
   let text = `${status.strike && title && !struck ? `~${title}~` : title}${rest}`;
   // a rerun shouldn't add the same status twice

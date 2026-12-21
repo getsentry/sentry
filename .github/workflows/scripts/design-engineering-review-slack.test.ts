@@ -169,6 +169,7 @@ function updateStatus({
   eventName = 'pull_request_target',
   action = 'closed',
   merged = false,
+  draft = false,
   review = undefined as StatusArgs['context']['payload']['review'],
   token = TOKEN as string | undefined,
   pages = [[postedMessage(7)]] as Array<Array<ReturnType<typeof postedMessage>>>,
@@ -192,7 +193,7 @@ function updateStatus({
   const args: StatusArgs = {
     context: {
       eventName,
-      payload: {action, pull_request: pullRequest({merged, draft: false}), review},
+      payload: {action, pull_request: pullRequest({merged, draft}), review},
     },
     core: {info: message => info.push(message)},
     token,
@@ -222,6 +223,13 @@ describe('updateDesignEngineeringReviewStatus', () => {
   });
 
   const cases = [
+    {
+      name: 'ready for review',
+      args: {action: 'ready_for_review'},
+      line: 'Ready for review',
+      emoji: 'eyes',
+      title: POSTED_TITLE,
+    },
     {
       name: 'approved',
       args: {
@@ -279,6 +287,30 @@ describe('updateDesignEngineeringReviewStatus', () => {
     assert.equal(history.length, 2);
     assert.equal(history[1]!.query.get('cursor'), '1');
     assert.equal(writes(calls)[0]!.body!.ts, postedMessage(7).ts);
+  });
+
+  it('drops the draft tag once the PR is ready for review', async () => {
+    const {calls, result} = updateStatus({
+      action: 'ready_for_review',
+      pages: [
+        [postedMessage(7, `${POSTED_TITLE} by @author (draft), requested by @labeler`)],
+      ],
+    });
+    await result;
+    assert.equal(writes(calls)[0]!.body!.text, `${POSTED_TEXT} · Ready for review`);
+  });
+
+  it('keeps the draft tag when a draft is approved', async () => {
+    const draftText = `${POSTED_TITLE} by @author (draft), requested by @labeler`;
+    const {calls, result} = updateStatus({
+      eventName: 'pull_request_review',
+      action: 'submitted',
+      draft: true,
+      review: {state: 'approved', user: {login: 'reviewer'}},
+      pages: [[postedMessage(7, draftText)]],
+    });
+    await result;
+    assert.equal(writes(calls)[0]!.body!.text, `${draftText} · Approved by @reviewer`);
   });
 
   it('strikes the title of an approved PR once it closes', async () => {
