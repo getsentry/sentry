@@ -8,6 +8,7 @@ from django.http import HttpResponse
 from django.urls import resolve
 
 from sentry.api.api_owners import ApiOwner
+from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint
 from sentry.testutils.pytest.openapi_responses import (
     BODY_MISMATCH,
@@ -55,6 +56,7 @@ SPEC: dict[str, Any] = {
 
 class IssueEndpoint(Endpoint):
     owner = ApiOwner.ISSUES
+    publish_status = {"GET": ApiPublishStatus.PUBLIC}
 
 
 SCOPE = (str(Path(__file__).relative_to(REPO_ROOT)), "IssueEndpoint.get")
@@ -68,24 +70,57 @@ def response(
     return resp
 
 
-def get(checker: Checker, path: str, resp: HttpResponse) -> None:
-    checker.check(path, "GET", resp)
+def get(checker: Checker, resp: HttpResponse) -> None:
+    checker.check("GET", resp)
 
 
-def test_literal_segments_win_over_parameters() -> None:
-    operation = Checker(SPEC, set()).index.find("get", "/api/0/organizations/acme/issues/autofix/")
-    assert operation is not None
-    assert operation.operation_id == "literal"
+# a literal route next to ISSUE_ROUTE, whose path ISSUE's {issue_id} would also match
+AUTOFIX_ROUTE = "^api/0/organizations/(?P<organization_id_or_slug>[^/]+)/issues/autofix/$"
+STATS_ROUTE = "^api/0/organizations/(?P<organization_id_or_slug>[^/]+)/issues/stats/$"
+
+
+def test_a_literal_route_is_checked_against_its_own_operation() -> None:
+    checker = Checker(SPEC, set())
+    get(checker, response(402, {}, route=AUTOFIX_ROUTE))
+
+    assert [f.operation_id for f in checker.findings.values()] == ["literal"]
+
+
+def test_an_undocumented_literal_route_is_skipped() -> None:
+    checker = Checker(SPEC, set())
+    get(checker, response(402, {}, route=STATS_ROUTE))
+
+    assert (checker.checked, checker.skipped, checker.findings) == (0, 1, {})
+
+
+# api-docs/openapi.json documents this route by hand, with issues in place of (?:issues|groups)
+PROJECT_ISSUES = "/projects/{organization_id_or_slug}/{project_id_or_slug}/issues/"
+PROJECT_ISSUES_ROUTE = "^api/0/projects/(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/(?:issues|groups)/$"
+
+
+def test_a_route_with_a_group_is_checked_against_the_hand_written_path() -> None:
+    operation = {"operationId": "listProjectIssues", "responses": {"200": {"description": "ok"}}}
+    checker = Checker(SPEC | {"paths": {PROJECT_ISSUES: {"get": operation}}}, set())
+    get(checker, response(402, {}, route=PROJECT_ISSUES_ROUTE))
+
+    assert [f.operation_id for f in checker.findings.values()] == ["listProjectIssues"]
+
+
+def test_a_route_outside_the_api_is_skipped() -> None:
+    checker = Checker(SPEC | {"paths": {"/": {"get": {"responses": {}}}}}, set())
+    get(checker, response(402, {}, route="^$"))
+
+    assert (checker.checked, checker.skipped, checker.findings) == (0, 1, {})
 
 
 def test_paths_and_methods_outside_the_schema_are_skipped() -> None:
     checker = Checker(SPEC, set())
-    checker.check("/api/0/internal/rpc/user/get_many/", "POST", response(200, {}))
-    checker.check("/api/0/organizations/acme/issues/1/", "DELETE", response(204, {}))
-    get(checker, "/api/0/organizations/acme/issues/1/", response(500, {}, view_class=None))
+    checker.check("POST", response(200, {}, route="^api/0/internal/rpc/user/get_many/$"))
+    checker.check("DELETE", response(204, {}))
+    get(checker, response(500, {}, view_class=None))
     unresolved = response(402, {})
     unresolved.resolver_match = None  # type: ignore[attr-defined]
-    get(checker, "/api/0/organizations/acme/issues/1/", unresolved)
+    get(checker, unresolved)
     assert (checker.checked, checker.skipped, checker.findings) == (0, 4, {})
 
 
@@ -94,7 +129,7 @@ def test_paths_and_methods_outside_the_schema_are_skipped() -> None:
 )
 def test_alias_paths_are_checked_against_the_documented_operation(path: str) -> None:
     checker = Checker(SPEC, set())
-    get(checker, path, response(402, {}, route=resolve(path).route))
+    get(checker, response(402, {}, route=resolve(path).route))
 
     assert (checker.checked, checker.skipped) == (1, 0)
     finding = checker.findings[("S036", *SCOPE, "status:402")]
@@ -104,18 +139,17 @@ def test_alias_paths_are_checked_against_the_documented_operation(path: str) -> 
 def test_routes_the_schema_doesnt_document_are_still_skipped() -> None:
     path = "/api/0/organizations/acme/issues/1/hashes/"
     checker = Checker(SPEC, set())
-    get(checker, path, response(200, {}, route=resolve(path).route))
+    get(checker, response(200, {}, route=resolve(path).route))
 
     assert (checker.checked, checker.skipped, checker.findings) == (0, 1, {})
 
 
 def test_reports_undocumented_status_and_body_drift_keyed_by_endpoint_method() -> None:
     checker = Checker(SPEC, set())
-    path = "/api/0/organizations/acme/issues/1/"
-    get(checker, path, response(200, {"id": "1"}))
-    get(checker, path, response(404, {"detail": "nope"}))
-    get(checker, path, response(402, {"code": "no_budget"}))
-    get(checker, path, response(200, {"id": 1}))
+    get(checker, response(200, {"id": "1"}))
+    get(checker, response(404, {"detail": "nope"}))
+    get(checker, response(402, {"code": "no_budget"}))
+    get(checker, response(200, {"id": 1}))
 
     assert sorted(checker.findings) == [
         ("S036", *SCOPE, "status:402"),
@@ -123,23 +157,35 @@ def test_reports_undocumented_status_and_body_drift_keyed_by_endpoint_method() -
     ]
     drift = checker.findings[("S037", *SCOPE, "status:200")]
     assert drift.owner == "issues-feed"
+    assert drift.publish_status == "public"
     assert drift.new
     assert drift.message.endswith("at id: 1 is not of type 'string'")
     assert checker.exercised == {SCOPE}
 
 
+class PlainView:
+    """A view that isn't an Endpoint, like HomeView, so it has no publish_status"""
+
+
+def test_a_view_that_doesnt_declare_the_method_is_skipped() -> None:
+    checker = Checker(SPEC, set())
+    get(checker, response(402, {}, view_class=PlainView))
+
+    assert (checker.checked, checker.skipped, checker.findings) == (0, 1, {})
+
+
 def test_unchecked_statuses() -> None:
     checker = Checker(SPEC, set())
     for status in (304, 429, 500, 504):
-        get(checker, "/api/0/organizations/acme/issues/1/", response(status, {}))
+        get(checker, response(status, {}))
     assert checker.findings == {}
     assert checker.exercised == {SCOPE}
 
 
 def test_baselined_findings_are_not_new() -> None:
     checker = Checker(SPEC, {("S036", *SCOPE, "status:402")})
-    get(checker, "/api/0/organizations/acme/issues/1/", response(402, {}))
-    get(checker, "/api/0/organizations/acme/issues/1/", response(409, {}))
+    get(checker, response(402, {}))
+    get(checker, response(409, {}))
 
     assert [f.key for f in checker.new_in_test] == ["status:409"]
 
