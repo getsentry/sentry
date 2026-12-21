@@ -8,8 +8,8 @@ import {
   canManageIntegrations,
   getIntegrationFeatureGate,
 } from 'sentry/utils/integrationUtil';
+import {makeAutomationBasePathname} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeAlertsPathname} from 'sentry/views/alerts/pathnames';
 
 import {useBillingConfig} from 'getsentry/hooks/useBillingConfig';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
@@ -86,7 +86,7 @@ function ConnectChatAction({isPrimary}: ConnectChatTaskProps) {
     return (
       <SetupTaskConnected
         manageLabel={t('Configure alerts')}
-        manageUrl={makeAlertsPathname({organization, path: '/'})}
+        manageUrl={makeAutomationBasePathname(organization.slug)}
       />
     );
   }

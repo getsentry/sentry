@@ -121,7 +121,7 @@ describe('PostPaymentSetup', () => {
 
     expect(await screen.findByRole('button', {name: 'Configure alerts'})).toHaveAttribute(
       'href',
-      `/organizations/${organization.slug}/issues/alerts/`
+      `/organizations/${organization.slug}/monitors/alerts/`
     );
     expect(screen.getByText('Connected')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Connect chat'})).not.toBeInTheDocument();
@@ -150,7 +150,7 @@ describe('PostPaymentSetup', () => {
 
     expect(await screen.findByRole('button', {name: 'Configure alerts'})).toHaveAttribute(
       'href',
-      `/organizations/${organization.slug}/issues/alerts/`
+      `/organizations/${organization.slug}/monitors/alerts/`
     );
   });
 
@@ -209,7 +209,7 @@ describe('PostPaymentSetup', () => {
 
     expect(await screen.findByRole('button', {name: 'Configure alerts'})).toHaveAttribute(
       'href',
-      `/organizations/${organization.slug}/issues/alerts/`
+      `/organizations/${organization.slug}/monitors/alerts/`
     );
     expect(
       await screen.findByRole('button', {name: 'Manage integrations'})
