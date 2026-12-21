@@ -4,11 +4,9 @@ import logging
 import re
 from collections.abc import Callable
 from typing import Any, Literal
-from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.conf import settings
 from django.db import DatabaseError
-from django.utils import timezone
 from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -25,8 +23,9 @@ from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.seer.agent.agent_access_rules import BaseAgentAccessRules
 from sentry.seer.agent.agent_registry import AGENT_ACCESS_RULES
+from sentry.seer.agent.conversation_runs import finish_conversation_run, reserve_conversation_run
 from sentry.seer.endpoints.utils import refuse_service_account_token
-from sentry.seer.models.run import SeerRun, SeerRunMirrorStatus, SeerRunType
+from sentry.seer.models.run import SeerRun
 from sentry.seer.signed_seer_api import (
     SeerViewerContext,
     make_agent_conversations_request,
@@ -34,7 +33,6 @@ from sentry.seer.signed_seer_api import (
 )
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils.safe import get_path
-from sentry.viewer_context import get_viewer_context
 
 logger = logging.getLogger(__name__)
 
@@ -43,10 +41,15 @@ SEER_TIMEOUT = 10
 # The URL pattern matches any path segment, so Seer's id format is enforced here.
 CONVERSATION_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
 
-RUN_TYPE_BY_AGENT = {
-    "chat": SeerRunType.EXPLORER,
-    "assisted_query": SeerRunType.ASSISTED_QUERY,
-}
+
+def _created_conversation_id(response: Response, agent: str) -> str | None:
+    if response.status_code != 201:
+        return None
+    value = get_path(response.data, "conversation", "id")
+    if isinstance(value, str) and len(value) <= 255 and CONVERSATION_ID_RE.fullmatch(value):
+        return value
+    logger.warning("seer.agent_conversations.invalid_conversation_id", extra={"agent": agent})
+    return None
 
 
 class OrganizationSeerAgentConversationPermission(OrganizationPermission):
@@ -97,13 +100,13 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         conversation_id: str | None = None,
         *,
         suffix: Literal["messages", "cancel"] | None = None,
-        sentry_run_id: UUID | None = None,
     ) -> Response:
         access_rules = self.get_access_rules(request, organization, agent)
         access_rules.check_access()
         if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
             raise NotFound
 
+        run: SeerRun | None = None
         body: dict[str, Any] | None = None
         idempotency_key: str | None = None
         if method == "POST":
@@ -119,12 +122,25 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
             body.pop("sentry_run_id", None)
             if conversation_id is None:
                 body = access_rules.validate_create_request(self, body)
-                if sentry_run_id is not None:
-                    body["sentry_run_id"] = str(sentry_run_id)
+                if settings.SEER_AUTOFIX_URL:
+                    try:
+                        run = reserve_conversation_run(
+                            organization=organization,
+                            user_id=acting_user_id(request.user),
+                            agent=agent,
+                            idempotency_key=idempotency_key,
+                        )
+                    except DatabaseError:
+                        logger.exception(
+                            "seer.agent_conversations.reserve_failed", extra={"agent": agent}
+                        )
+                        return Response({"detail": "Failed to create a Sentry run."}, status=503)
+                    if run is not None:
+                        body["sentry_run_id"] = str(run.uuid)
 
         query = request.GET.dict()
 
-        return self.forward(
+        response = self.forward(
             agent,
             lambda: make_agent_conversations_request(
                 method,
@@ -138,6 +154,17 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
                 idempotency_key=idempotency_key,
             ),
         )
+
+        if run is not None:
+            try:
+                finish_conversation_run(run, _created_conversation_id(response, agent))
+            except DatabaseError:
+                # Seer may already have accepted the message. Preserve its response.
+                logger.exception(
+                    "seer.agent_conversations.mirror_failed",
+                    extra={"organization_id": organization.id, "seer_run_id": run.id},
+                )
+        return response
 
     def viewer_context(self, request: Request, organization: Organization) -> SeerViewerContext:
         return SeerViewerContext(
@@ -205,55 +232,7 @@ class OrganizationSeerAgentConversationsEndpoint(OrganizationSeerAgentConversati
         return self.proxy(request, organization, "GET", agent)
 
     def post(self, request: Request, organization: Organization, agent: str) -> Response:
-        run_type = RUN_TYPE_BY_AGENT.get(agent)
-        idempotency_key = request.headers.get("Idempotency-Key")
-        viewer = get_viewer_context()
-        if run_type is None or not idempotency_key or viewer is None:
-            return self.proxy(request, organization, "POST", agent)
-
-        # Match Seer's conversation create retry scope. If a 201 is lost, the retry
-        # must send and save the same UUID even though we have no local row yet.
-        actor = viewer.actor
-        sentry_run_id = uuid5(
-            NAMESPACE_URL,
-            f"urn:sentry:seer:conversation:{organization.id}:{agent}:"
-            f"{actor.type.value}:{actor.actor_id}:{idempotency_key}",
-        )
-        response = self.proxy(request, organization, "POST", agent, sentry_run_id=sentry_run_id)
-        if response.status_code != 201:
-            return response
-
-        conversation_id = get_path(response.data, "conversation", "id")
-        if (
-            not isinstance(conversation_id, str)
-            or len(conversation_id) > 255
-            or not CONVERSATION_ID_RE.fullmatch(conversation_id)
-        ):
-            logger.warning(
-                "seer.agent_conversations.invalid_conversation_id", extra={"agent": agent}
-            )
-            return response
-
-        # Seer returns the same conversation on a retried create. Keep its original UUID.
-        try:
-            SeerRun.objects.get_or_create(
-                organization=organization,
-                conversation_id=conversation_id,
-                defaults={
-                    "uuid": sentry_run_id,
-                    "type": run_type,
-                    "user_id": acting_user_id(request.user),
-                    "mirror_status": SeerRunMirrorStatus.LIVE,
-                    "last_triggered_at": timezone.now,
-                },
-            )
-        except DatabaseError:
-            # Seer has already accepted the message. Don't prompt the user to send it twice.
-            logger.exception(
-                "seer.agent_conversations.mirror_failed",
-                extra={"organization_id": organization.id, "agent": agent},
-            )
-        return response
+        return self.proxy(request, organization, "POST", agent)
 
 
 @cell_silo_endpoint

@@ -182,6 +182,17 @@ class ResolveSeerRunTest(TestCase):
         assert isinstance(result, Response)
         assert result.status_code == status.HTTP_404_NOT_FOUND
 
+    def test_unlinked_harness_run_is_not_resolved_as_explorer(self) -> None:
+        run = self.create_seer_run(
+            organization=self.organization,
+            extras={"harness_create_key": "in-flight"},
+        )
+
+        result = resolve_seer_run(str(run.uuid), self.organization)
+
+        assert isinstance(result, Response)
+        assert result.status_code == status.HTTP_404_NOT_FOUND
+
     def test_uuid_pending_mirror_returns_processing_session(self) -> None:
         run = self.create_seer_run(
             organization=self.organization,

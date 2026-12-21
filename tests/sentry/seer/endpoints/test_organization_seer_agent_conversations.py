@@ -1,16 +1,21 @@
+import threading
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import meteorjson as orjson
-from django.db import DatabaseError
+from django.db import DatabaseError, connections
 from django.test import override_settings
 from urllib3 import HTTPResponse
 from urllib3.exceptions import TimeoutError
 
 from sentry.seer.agent import agent_registry
+from sentry.seer.agent.conversation_runs import finish_conversation_run, reserve_conversation_run
 from sentry.seer.models.run import SeerRun, SeerRunMirrorStatus, SeerRunType
-from sentry.testutils.cases import APITestCase
+from sentry.testutils.cases import APITestCase, TransactionTestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.silo import cell_silo_test
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
+from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
 AGENT = "chat"
 CONVERSATION_ID = "conv_abc123"
@@ -144,8 +149,17 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         self, mock_request: MagicMock
     ) -> None:
         created = {"conversation": {"id": CONVERSATION_ID}, "message": {"status": "queued"}}
-        mock_request.return_value = seer_response(created, status=201)
         message = {"content": [{"type": "text", "text": "hello"}]}
+
+        def accept(*args: object, **kwargs: object) -> HTTPResponse:
+            pending = SeerRun.objects.get(organization=self.organization)
+            assert pending.mirror_status == SeerRunMirrorStatus.PENDING
+            assert pending.conversation_id is None
+            assert pending.uuid.version == 4
+            assert kwargs["body"] == {"message": message, "sentry_run_id": str(pending.uuid)}
+            return seer_response(created, status=201)
+
+        mock_request.side_effect = accept
         client_id = str(uuid4())
 
         response = self.get_success_response(
@@ -163,10 +177,7 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         assert str(run.uuid) != client_id
         assert response.data == created
         assert mock_request.call_args.args == ("POST", AGENT, None)
-        assert mock_request.call_args.kwargs["body"] == {
-            "message": message,
-            "sentry_run_id": str(run.uuid),
-        }
+        assert mock_request.call_args.kwargs["body"]["sentry_run_id"] == str(run.uuid)
         assert mock_request.call_args.kwargs["idempotency_key"] == "key-1"
 
         assert run.conversation_id == CONVERSATION_ID
@@ -237,18 +248,23 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         self.get_error_response(
             self.organization.slug, AGENT, method="post", status_code=502, extra_headers=headers
         )
-        assert not SeerRun.objects.filter(organization=self.organization).exists()
+        failed = SeerRun.objects.get(organization=self.organization)
+        assert failed.mirror_status == SeerRunMirrorStatus.FAILED
+        assert failed.conversation_id is None
         self.get_success_response(
             self.organization.slug, AGENT, method="post", status_code=201, extra_headers=headers
         )
 
-        run = SeerRun.objects.get(organization=self.organization, conversation_id=CONVERSATION_ID)
+        run = SeerRun.objects.get(organization=self.organization)
+        assert run.id == failed.id
+        assert run.mirror_status == SeerRunMirrorStatus.LIVE
+        assert run.conversation_id == CONVERSATION_ID
         first, retry = mock_request.call_args_list
         assert first.kwargs["body"]["sentry_run_id"] == str(run.uuid)
         assert retry.kwargs["body"]["sentry_run_id"] == str(run.uuid)
 
     @patch(REQUEST_PATH)
-    def test_only_mirrors_valid_create_responses(self, mock_request: MagicMock) -> None:
+    def test_only_valid_create_responses_go_live(self, mock_request: MagicMock) -> None:
         for status, data in (
             (409, {"conversation": {"id": CONVERSATION_ID}}),
             (201, {}),
@@ -266,14 +282,31 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
             )
             assert response.status_code == status
             assert response.data == data
-        assert not SeerRun.objects.filter(organization=self.organization).exists()
+        run = SeerRun.objects.get(organization=self.organization)
+        assert run.mirror_status == SeerRunMirrorStatus.FAILED
+        assert run.conversation_id is None
+
+    @patch(REQUEST_PATH)
+    def test_cannot_start_without_a_run(self, mock_request: MagicMock) -> None:
+        with patch.object(SeerRun.objects, "get_or_create", side_effect=DatabaseError):
+            self.get_error_response(
+                self.organization.slug,
+                AGENT,
+                method="post",
+                status_code=503,
+                extra_headers={"HTTP_IDEMPOTENCY_KEY": "key-1"},
+            )
+        mock_request.assert_not_called()
 
     @patch(REQUEST_PATH)
     def test_mirror_failure_preserves_created_conversation(self, mock_request: MagicMock) -> None:
         created = {"conversation": {"id": CONVERSATION_ID}, "message": {"status": "queued"}}
         mock_request.return_value = seer_response(created, 201)
 
-        with patch.object(SeerRun.objects, "get_or_create", side_effect=DatabaseError) as mirror:
+        with patch(
+            "sentry.seer.endpoints.organization_seer_agent_conversations.finish_conversation_run",
+            side_effect=DatabaseError,
+        ) as mirror:
             response = self.get_success_response(
                 self.organization.slug,
                 AGENT,
@@ -306,6 +339,7 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
 
         assert response.data == {"detail": "The Idempotency-Key header is required."}
         assert not mock_request.called
+        assert not SeerRun.objects.filter(organization=self.organization).exists()
 
     @patch(REQUEST_PATH)
     def test_unregistered_agent_is_not_forwarded(self, mock_request: MagicMock) -> None:
@@ -373,6 +407,42 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         mock_request.side_effect = TimeoutError()
 
         self.get_error_response(self.organization.slug, AGENT, status_code=502)
+
+
+@cell_silo_test
+class ConcurrentConversationCreateTest(TransactionTestCase):
+    def test_retries_share_one_run_and_a_late_failure_cannot_overwrite_success(self) -> None:
+        organization = self.organization
+        user_id = self.user.id
+        viewer = ViewerContext(
+            actor=Actor(type=ActorType.USER, actor_id=user_id), organization_id=organization.id
+        )
+        start = threading.Barrier(2, timeout=10)
+
+        def reserve() -> SeerRun:
+            try:
+                start.wait()
+                run = reserve_conversation_run(
+                    organization=organization, user_id=user_id, agent=AGENT, idempotency_key="retry"
+                )
+                assert run is not None
+                return run
+            finally:
+                connections.close_all()
+
+        with (
+            viewer_context_scope(viewer),
+            ContextPropagatingThreadPoolExecutor(max_workers=2) as pool,
+        ):
+            first, retry = [pool.submit(reserve) for _ in range(2)]
+            original, duplicate = first.result(), retry.result()
+
+        assert original.uuid == duplicate.uuid
+        finish_conversation_run(original, CONVERSATION_ID)
+        finish_conversation_run(duplicate, None)
+        run = SeerRun.objects.get(organization=organization)
+        assert run.conversation_id == CONVERSATION_ID
+        assert run.mirror_status == SeerRunMirrorStatus.LIVE
 
 
 class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
@@ -500,6 +570,7 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
         for parameters in invalid_parameters:
             self.create_query(parameters, 400)
         mock_request.assert_not_called()
+        assert not SeerRun.objects.filter(organization=self.organization).exists()
 
     @patch(REQUEST_PATH)
     def test_foreign_project_rejects_entire_request(self, mock_request: MagicMock) -> None:

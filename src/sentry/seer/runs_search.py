@@ -14,6 +14,7 @@ from sentry.api.event_search import (
 )
 from sentry.exceptions import InvalidSearchQuery
 from sentry.models.organization import Organization
+from sentry.seer.agent.conversation_runs import legacy_runs
 from sentry.seer.models.run import SeerRun, SeerRunType
 
 search_config = SearchConfig.create_from(
@@ -89,7 +90,7 @@ def queryset_for_query(
     """
     search_filters = parse_search_query(query, config=search_config)
     # Harness conversations have their own listing and access rules.
-    queryset = SeerRun.objects.filter(organization=organization, conversation_id__isnull=True)
+    queryset = legacy_runs(organization)
     return apply_filters(queryset, search_filters, user_id)
 
 

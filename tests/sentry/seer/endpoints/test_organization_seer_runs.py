@@ -49,6 +49,11 @@ class OrganizationSeerRunsEndpointTest(APITestCase):
         self.create_seer_run(
             organization=self.organization,
             user_id=self.user.id,
+            extras={"harness_create_key": "in-flight"},
+        )
+        self.create_seer_run(
+            organization=self.organization,
+            user_id=self.user.id,
             conversation_id="conv_abc123",
             mirror_status=SeerRunMirrorStatus.LIVE,
         )
