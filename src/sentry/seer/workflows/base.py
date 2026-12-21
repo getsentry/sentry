@@ -59,7 +59,10 @@ ACTION_WORKFLOW_ID = (
 
 
 class WorkflowUpdateError(ValueError):
-    """A workflow create or update rejected for its input or the workflow's state."""
+    """
+    A workflow create or update rejected for its input or the workflow's state. The
+    message is returned to the API caller, so write it for them.
+    """
 
 
 @dataclass(frozen=True)
