@@ -311,7 +311,6 @@ describe('Edit Modal with ourlogs-enabled', () => {
   const editProps = {
     Body: ModalBody,
     closeModal: jest.fn(),
-    CloseButton: makeCloseButton(jest.fn()),
     Header: makeClosableHeader(jest.fn()),
     Footer: ModalFooter,
     projectId,
