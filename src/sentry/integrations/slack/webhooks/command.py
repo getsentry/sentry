@@ -14,6 +14,7 @@ from sentry.identity.services.identity.service import identity_service
 from sentry.identity.slack.provider import PREFERRED_ORGANIZATION_ID_KEY
 from sentry.integrations.models.external_actor import ExternalActor
 from sentry.integrations.slack.message_builder.disconnected import SlackDisconnectedMessageBuilder
+from sentry.integrations.slack.message_builder.help import get_slash_command
 from sentry.integrations.slack.requests.base import SlackDMRequest, SlackRequestError
 from sentry.integrations.slack.requests.command import SlackCommandRequest
 from sentry.integrations.slack.utils.auth import is_valid_role
@@ -44,7 +45,7 @@ LINK_TEAM_MESSAGE = (
     "notifications of issues in Sentry in Slack."
 )
 LINK_USER_FIRST_MESSAGE = (
-    "You must first link your identity to Sentry by typing /sentry link. Be aware that you "
+    "You must first link your identity to Sentry by typing {slash_command} link. Be aware that you "
     "must be an admin or higher in your Sentry organization or a team admin to link your team."
 )
 LINK_FROM_CHANNEL_MESSAGE = "You must type this command in a channel, not a DM."
@@ -56,7 +57,7 @@ INSUFFICIENT_ROLE_MESSAGE = (
 )
 NO_USER_ID_MESSAGE = "Could not identify your Slack user ID. Please try again."
 NO_CHANNEL_ID_MESSAGE = "Could not identify the Slack channel ID. Please try again."
-SET_DEFAULT_ORG_MISSING_SLUG_MESSAGE = "Which org? Try `/sentry set org <slug>`."
+SET_DEFAULT_ORG_MISSING_SLUG_MESSAGE = "Which org? Try `{slash_command} set org <slug>`."
 SET_DEFAULT_ORG_NOT_FOUND_PREFIX = (
     "Hmm, couldn't find an organization that you belong to with the slug"
 )
@@ -125,7 +126,12 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
         identity_user = slack_request.get_identity_user()
         if not identity_user:
             _logger.info("no-identity-user", extra=logger_params)
-            return self.reply(slack_request, LINK_USER_FIRST_MESSAGE)
+            return self.reply(
+                slack_request,
+                LINK_USER_FIRST_MESSAGE.format(
+                    slash_command=get_slash_command(slack_request.is_staging_request())
+                ),
+            )
 
         integration = slack_request.integration
         logger_params["integration_id"] = integration.id
@@ -170,7 +176,12 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
 
         identity_user = slack_request.get_identity_user()
         if not identity_user:
-            return self.reply(slack_request, LINK_USER_FIRST_MESSAGE)
+            return self.reply(
+                slack_request,
+                LINK_USER_FIRST_MESSAGE.format(
+                    slash_command=get_slash_command(slack_request.is_staging_request())
+                ),
+            )
 
         integration = slack_request.integration
         organization_memberships = OrganizationMember.objects.get_for_integration(
@@ -223,11 +234,21 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
         identity = slack_request.get_identity()
         identity_user = slack_request.get_identity_user()
         if not identity or not identity_user:
-            return self.reply(slack_request, LINK_USER_FIRST_MESSAGE)
+            return self.reply(
+                slack_request,
+                LINK_USER_FIRST_MESSAGE.format(
+                    slash_command=get_slash_command(slack_request.is_staging_request())
+                ),
+            )
 
         slug = slug.strip()
         if not slug:
-            return self.reply(slack_request, SET_DEFAULT_ORG_MISSING_SLUG_MESSAGE)
+            return self.reply(
+                slack_request,
+                SET_DEFAULT_ORG_MISSING_SLUG_MESSAGE.format(
+                    slash_command=get_slash_command(slack_request.is_staging_request())
+                ),
+            )
 
         membership = (
             OrganizationMember.objects.get_for_integration(slack_request.integration, identity_user)
@@ -249,7 +270,12 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
     def unset_default_org(self, slack_request: SlackDMRequest) -> Response:
         identity = slack_request.get_identity()
         if not identity:
-            return self.reply(slack_request, LINK_USER_FIRST_MESSAGE)
+            return self.reply(
+                slack_request,
+                LINK_USER_FIRST_MESSAGE.format(
+                    slash_command=get_slash_command(slack_request.is_staging_request())
+                ),
+            )
 
         if PREFERRED_ORGANIZATION_ID_KEY in identity.data:
             new_data = {
@@ -262,7 +288,12 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
     def seer_chat_model(self, slack_request: SlackDMRequest, args: Sequence[str]) -> Response:
         identity_user = slack_request.get_identity_user()
         if not identity_user:
-            return self.reply(slack_request, LINK_USER_FIRST_MESSAGE)
+            return self.reply(
+                slack_request,
+                LINK_USER_FIRST_MESSAGE.format(
+                    slash_command=get_slash_command(slack_request.is_staging_request())
+                ),
+            )
         if not isinstance(slack_request, SlackCommandRequest):
             return self.reply(slack_request, SEER_MODEL_NO_ORG_MESSAGE)
 
@@ -303,8 +334,7 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
         selection = parse_selection(args)
         if selection is None:
             return self.reply(
-                slack_request,
-                describe_invalid_selection(args, slack_request.is_staging_request()),
+                slack_request, describe_invalid_selection(args, slack_request.is_staging_request())
             )
         set_last_chat_model_selection(organization.id, identity_user.id, selection)
         return self.reply(

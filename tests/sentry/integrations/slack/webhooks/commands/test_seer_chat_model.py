@@ -115,6 +115,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         assert "• `opus-5.5` Opus 5.5: low, medium (default), high, xhigh, max" in text
         assert "• `sonnet-5.5` Sonnet 5.5:" in text
         assert "Type `/sentry model <model> [effort]` to choose one" in text
+        assert "sentry-staging" not in text
         assert_slo_metric(mock_record, EventLifecycleOutcome.SUCCESS)
 
     @with_feature(PICK_MODEL_FEATURES)
@@ -191,7 +192,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
     def test_halts_when_identity_not_linked(self, mock_record: MagicMock, _: MagicMock) -> None:
         data = self.send_slack_message("model opus-5.5")
 
-        assert LINK_USER_FIRST_MESSAGE in get_response_text(data)
+        assert LINK_USER_FIRST_MESSAGE.format(slash_command="/sentry") in get_response_text(data)
         assert_halt_metric(mock_record, MessageCommandHaltReason.LINK_USER_FIRST)
 
     @with_feature(PICK_MODEL_FEATURES)

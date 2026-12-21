@@ -33,7 +33,7 @@ LINK_USER_MESSAGE = (
 )
 UNLINK_USER_MESSAGE = (
     "<{associate_url}|Click here to unlink your identity.> "
-    "Once you do this, the Slack Integration will not be able to identify you. If you need to link your identity again, please use the /sentry link command"
+    "Once you do this, the Slack Integration will not be able to identify you. If you need to link your identity again, please use the {slash_command} link command"
 )
 NOT_LINKED_MESSAGE = "You do not have a linked identity to unlink."
 ALREADY_LINKED_MESSAGE = "You are already linked as `{username}`."
@@ -108,7 +108,13 @@ class SlackDMEndpoint(Endpoint, abc.ABC):
             response_url=slack_request.response_url,
         )
 
-        return self.reply(slack_request, UNLINK_USER_MESSAGE.format(associate_url=associate_url))
+        return self.reply(
+            slack_request,
+            UNLINK_USER_MESSAGE.format(
+                associate_url=associate_url,
+                slash_command=get_slash_command(slack_request.is_staging_request()),
+            ),
+        )
 
     def link_team(self, slack_request: SlackDMRequest) -> Response:
         raise NotImplementedError
@@ -143,7 +149,9 @@ class SlackCommandDispatcher(MessagingIntegrationCommandDispatcher[Response]):
 
         return {
             LINK_FROM_CHANNEL_MESSAGE: MessageCommandHaltReason.LINK_FROM_CHANNEL,
-            LINK_USER_FIRST_MESSAGE: MessageCommandHaltReason.LINK_USER_FIRST,
+            LINK_USER_FIRST_MESSAGE.format(
+                slash_command=get_slash_command(self.request.is_staging_request())
+            ): MessageCommandHaltReason.LINK_USER_FIRST,
             INSUFFICIENT_ROLE_MESSAGE: MessageCommandHaltReason.INSUFFICIENT_ROLE,
             TEAM_NOT_LINKED_MESSAGE: MessageCommandHaltReason.TEAM_NOT_LINKED,
         }
@@ -227,8 +235,12 @@ class SlackCommandDispatcher(MessagingIntegrationCommandDispatcher[Response]):
         )
 
         return {
-            LINK_USER_FIRST_MESSAGE: MessageCommandHaltReason.LINK_USER_FIRST,
-            SET_DEFAULT_ORG_MISSING_SLUG_MESSAGE: MessageCommandHaltReason.MISSING_ORG_SLUG,
+            LINK_USER_FIRST_MESSAGE.format(
+                slash_command=get_slash_command(self.request.is_staging_request())
+            ): MessageCommandHaltReason.LINK_USER_FIRST,
+            SET_DEFAULT_ORG_MISSING_SLUG_MESSAGE.format(
+                slash_command=get_slash_command(self.request.is_staging_request())
+            ): MessageCommandHaltReason.MISSING_ORG_SLUG,
             SET_DEFAULT_ORG_NOT_FOUND_PREFIX: MessageCommandHaltReason.ORG_NOT_FOUND,
         }
 
@@ -251,7 +263,10 @@ class SlackCommandDispatcher(MessagingIntegrationCommandDispatcher[Response]):
         from sentry.integrations.slack.webhooks.command import LINK_USER_FIRST_MESSAGE
 
         response = self.endpoint.unset_default_org(self.request)
-        if LINK_USER_FIRST_MESSAGE in str(response.data):
+        link_user_first = LINK_USER_FIRST_MESSAGE.format(
+            slash_command=get_slash_command(self.request.is_staging_request())
+        )
+        if link_user_first in str(response.data):
             return IntegrationResponse(
                 interaction_result=EventLifecycleOutcome.HALTED,
                 response=response,
@@ -275,7 +290,9 @@ class SlackCommandDispatcher(MessagingIntegrationCommandDispatcher[Response]):
         )
 
         return {
-            LINK_USER_FIRST_MESSAGE: MessageCommandHaltReason.LINK_USER_FIRST,
+            LINK_USER_FIRST_MESSAGE.format(
+                slash_command=get_slash_command(self.request.is_staging_request())
+            ): MessageCommandHaltReason.LINK_USER_FIRST,
             SEER_MODEL_NO_ORG_MESSAGE: MessageCommandHaltReason.NO_SEER_ORG,
             SEER_MODEL_UNAVAILABLE_MESSAGE: MessageCommandHaltReason.MODEL_SELECTION_UNAVAILABLE,
             SEER_MODEL_INVALID_MESSAGE.format(
