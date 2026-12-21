@@ -176,6 +176,17 @@ class Spans(rpc_dataset_common.RPCBase):
                     }
                     for attribute in span_item.attributes:
                         resolved_column = columns_by_name[attribute.key.name]
+                        if (
+                            attribute.value.is_null
+                            and resolved_column.public_alias in additional_attributes
+                        ):
+                            # A missing additional attribute must stay absent
+                            # from the response instead of surfacing as the
+                            # protobuf default (0 / False / ""), which is
+                            # indistinguishable from a real zero value. Core
+                            # trace attributes keep their defaults because
+                            # the serializer reads them unconditionally.
+                            continue
                         if resolved_column.proto_definition.type == STRING:
                             span[resolved_column.public_alias] = attribute.value.val_str
                         elif resolved_column.proto_definition.type == DOUBLE:
