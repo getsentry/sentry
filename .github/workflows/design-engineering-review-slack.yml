@@ -3,16 +3,28 @@
 # works on drafts without notifying every CODEOWNERS team, or by requesting
 # @getsentry/design-engineering on a PR that is ready for review.
 #
-# Status updates on the Slack message (updateDesignEngineeringReviewStatus) are
-# off until the Slack app is approved for the `channels:history` scope, which
-# they need to find the message.
+# Once posted (the PR has the label), the Slack card is re-rendered whenever
+# the PR or its reviews change.
 name: design engineering review
 
 on:
   # pull_request_target so this works on any PR, including forks, and the
   # workflow and its secrets always come from master. It never checks out PR code.
   pull_request_target:
-    types: [labeled, review_requested, ready_for_review]
+    types:
+      - labeled
+      - review_requested
+      - ready_for_review
+      - review_request_removed
+      - converted_to_draft
+      - synchronize
+      - edited
+      - closed
+      - reopened
+  # there's no pull_request_review_target, so a fork's reviews don't update
+  # its card: they don't get secrets
+  pull_request_review:
+    types: [submitted, dismissed]
 
 permissions: {}
 
@@ -36,10 +48,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      checks: read # used to read Heimdall's impact rating
       contents: read # used to check out the script from the base branch
-      pull-requests: write # used to label a PR once it's posted
+      pull-requests: write # used to label a PR and record its Slack message once it's posted
     steps:
-      # the base branch's scripts, never the PR's
+      # the base branch's scripts and CODEOWNERS (cone mode keeps .github/'s
+      # own files), never the PR's
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
           sparse-checkout: .github/workflows/scripts
@@ -52,10 +66,58 @@ jobs:
           SLACK_CHANNEL: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_CHANNEL }}
         with:
           script: |
+            const {readFile} = await import('node:fs/promises');
             const {postDesignEngineeringReview} = await import(
               `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/design-engineering-review-slack.ts`
             );
             await postDesignEngineeringReview({
+              codeOwners: await readFile(`${process.env.GITHUB_WORKSPACE}/.github/CODEOWNERS`, 'utf8'),
+              context,
+              core,
+              github,
+              token: process.env.SLACK_BOT_TOKEN,
+              channel: process.env.SLACK_CHANNEL,
+            });
+
+  update:
+    name: Update the design engineering Slack card
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'Trigger: Design Engineering review') &&
+      github.event.action != 'labeled' &&
+      (github.event_name == 'pull_request_target' ||
+        github.event.pull_request.head.repo.full_name == github.repository)
+    # after the post, which records the message this updates
+    concurrency:
+      group: design-engineering-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      checks: read # used to read Heimdall's impact rating
+      contents: read # used to check out the script from the base branch
+      pull-requests: read # used to read the PR, its reviews, and the comment that records the message
+    steps:
+      # the base branch's scripts and CODEOWNERS, even for a review event,
+      # which would check out the PR
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          sparse-checkout: .github/workflows/scripts
+          persist-credentials: false
+
+      - name: Update the Slack card
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_CHANNEL }}
+        with:
+          script: |
+            const {readFile} = await import('node:fs/promises');
+            const {updateDesignEngineeringReviewStatus} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/design-engineering-review-slack.ts`
+            );
+            await updateDesignEngineeringReviewStatus({
+              codeOwners: await readFile(`${process.env.GITHUB_WORKSPACE}/.github/CODEOWNERS`, 'utf8'),
               context,
               core,
               github,
