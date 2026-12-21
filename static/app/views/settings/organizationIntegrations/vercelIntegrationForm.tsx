@@ -323,7 +323,7 @@ export function VercelIntegrationForm({
                 <Table.RowCell justify="end">
                   <Confirm
                     onConfirm={() => handleUnlink(vercelProjectId)}
-                    header={
+                    title={
                       vercelProject
                         ? t('Unlink %s?', vercelProject.label)
                         : t('Unlink this Vercel project?')
@@ -376,7 +376,7 @@ export function VercelIntegrationForm({
               </Text>
             </Stack>
             <Confirm
-              header={t('Rotate auth token?')}
+              title={t('Rotate auth token?')}
               message={
                 <Stack gap="md">
                   <Text>

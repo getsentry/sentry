@@ -1,12 +1,15 @@
-import {IconLock} from '@sentry/icons/lock';
 import {motion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
-import {Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
+import {
+  SCM_CONNECT_DESCRIPTION,
+  ScmAccessInfo,
+  ScmRevokeAccessNote,
+} from 'sentry/components/onboarding/scm/scmAccessInfo';
 import {ScmIntegrationConnect} from 'sentry/components/onboarding/scm/scmIntegrationConnect';
-import {ScmRepositoryAccessInfo} from 'sentry/components/onboarding/scm/scmRepositoryAccessInfo';
 import {ScmStepHeader} from 'sentry/components/onboarding/scm/scmStepHeader';
 import {ScmStepLayout} from 'sentry/components/onboarding/scm/scmStepLayout';
 import {useScmProviders} from 'sentry/components/onboarding/scm/useScmProviders';
@@ -50,9 +53,7 @@ export function ScmConnect({
       <ScmStepLayout>
         <ScmStepHeader
           heading={t('Connect your code')}
-          subtitle={t(
-            'With your repo linked, Sentry detects your platform, shows you the exact line that caused each error, and more.'
-          )}
+          subtitle={SCM_CONNECT_DESCRIPTION}
         />
 
         <MotionStack gap="xl" width="100%" {...ONBOARDING_ENTER}>
@@ -71,25 +72,13 @@ export function ScmConnect({
             align="center"
             justify={effectiveIntegration ? 'start' : 'center'}
           >
-            <IconLock size="sm" variant="secondary" locked aria-hidden />
-            <Text variant="secondary" size="md" density="comfortable">
-              {t('Revoke access any time in settings')}
-            </Text>
+            <ScmRevokeAccessNote />
           </MotionFlex>
         </MotionStack>
 
-        <MotionGrid
-          {...ONBOARDING_ENTER}
-          columns={{zero: '1fr', md: '1fr 1fr'}}
-          gap="2xl"
-          width="100%"
-          background="secondary"
-          borderColor="primary"
-          radius="xl"
-          padding="xl"
-        >
-          <ScmRepositoryAccessInfo />
-        </MotionGrid>
+        <MotionContainer {...ONBOARDING_ENTER} width="100%">
+          <ScmAccessInfo />
+        </MotionContainer>
 
         <MotionFlex
           {...ONBOARDING_ENTER}
@@ -145,4 +134,4 @@ export function ScmConnect({
 
 const MotionFlex = motion.create(Flex);
 const MotionStack = motion.create(Stack);
-const MotionGrid = motion.create(Grid);
+const MotionContainer = motion.create(Container);

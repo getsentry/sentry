@@ -793,7 +793,7 @@ describe('MessagesPanel', () => {
     });
   });
 
-  it('selects assistant messages on click but not user messages', async () => {
+  it('selects user and assistant messages by click and keyboard', async () => {
     const node = createMockNode({
       id: 'span-1',
       attributes: {
@@ -812,18 +812,64 @@ describe('MessagesPanel', () => {
       />
     );
 
-    // User messages are not interactive
     await userEvent.click(screen.getByText('Hello there'));
-    expect(mockOnSelectNode).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', {name: /Hello there/})).not.toBeInTheDocument();
+    expect(mockOnSelectNode).toHaveBeenLastCalledWith(node, 'user');
 
-    // Assistant messages select the corresponding node
     await userEvent.click(screen.getByText('Assistant response'));
-    expect(mockOnSelectNode).toHaveBeenCalledWith(node);
-    expect(
-      screen.getByText('Assistant response').closest('[role="button"]')
-    ).toBeInTheDocument();
+    expect(mockOnSelectNode).toHaveBeenLastCalledWith(node, 'assistant');
+
+    screen.getByRole('button', {name: 'Hello there'}).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(mockOnSelectNode).toHaveBeenLastCalledWith(node, 'user');
+
+    screen.getByRole('button', {name: 'Assistant response'}).focus();
+    await userEvent.keyboard(' ');
+    expect(mockOnSelectNode).toHaveBeenLastCalledWith(node, 'assistant');
+    expect(mockOnSelectNode).toHaveBeenCalledTimes(4);
   });
+
+  it.each([
+    {spanId: 'both', selectedMessage: 'user', highlighted: 'First question'},
+    {spanId: 'both', selectedMessage: 'assistant', highlighted: 'First answer'},
+    {spanId: 'both', selectedMessage: null, highlighted: 'First answer'},
+    {spanId: 'user-only', selectedMessage: 'assistant', highlighted: 'Second question'},
+    {spanId: 'assistant-only', selectedMessage: 'user', highlighted: 'Second answer'},
+  ] as const)(
+    'highlights only "$highlighted" for span $spanId and message $selectedMessage',
+    ({spanId, selectedMessage, highlighted}) => {
+      const input = (content: string) => ({
+        [SpanFields.GEN_AI_REQUEST_MESSAGES]: JSON.stringify([{role: 'user', content}]),
+      });
+      const output = (content: string) => ({[SpanFields.GEN_AI_RESPONSE_TEXT]: content});
+      const nodes = [
+        createMockNode({
+          id: 'both',
+          attributes: {...input('First question'), ...output('First answer')},
+        }),
+        createMockNode({
+          id: 'user-only',
+          startTimestamp: 2000,
+          attributes: input('Second question'),
+        }),
+        createMockNode({
+          id: 'assistant-only',
+          startTimestamp: 3000,
+          attributes: output('Second answer'),
+        }),
+      ];
+
+      render(
+        <MessagesPanel
+          nodes={nodes as any}
+          selectedNodeId={spanId}
+          selectedMessage={selectedMessage}
+          onSelectNode={mockOnSelectNode}
+        />
+      );
+
+      expect(screen.getByRole('button', {pressed: true})).toHaveTextContent(highlighted);
+    }
+  );
 
   it('shows the system prompt collapsed at the top of the transcript', async () => {
     // An embedding that runs before the first LLM call renders above its
@@ -1411,7 +1457,10 @@ describe('MessagesPanel', () => {
       await userEvent.click(screen.getByText('assisted_query'));
       await userEvent.click(screen.getByText('Query agent answer'));
 
-      expect(mockOnSelectNode).toHaveBeenCalledWith(nodes.find(node => node.id === 'q1'));
+      expect(mockOnSelectNode).toHaveBeenCalledWith(
+        nodes.find(node => node.id === 'q1'),
+        'assistant'
+      );
     });
 
     it('opens the sub-agent when the selected span inside it loads later', () => {
@@ -1460,16 +1509,19 @@ describe('MessagesPanel', () => {
       expect(screen.getByText('Query agent answer')).toBeVisible();
     });
 
-    it('opens the sub-agent that contains the selected span', () => {
+    it('opens the sub-agent that contains the selected span and highlights its message', () => {
       render(
         <MessagesPanel
           nodes={createNodes() as any}
           selectedNodeId="q1"
+          selectedMessage="user"
           onSelectNode={mockOnSelectNode}
         />
       );
 
-      expect(screen.getByText('Query agent answer')).toBeVisible();
+      const selected = screen.getByRole('button', {pressed: true});
+      expect(selected).toBeVisible();
+      expect(selected).toHaveTextContent('Find c2pa failures');
     });
   });
 });
