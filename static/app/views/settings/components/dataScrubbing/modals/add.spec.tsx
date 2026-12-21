@@ -852,7 +852,7 @@ describe('Add Modal with ourlogs-enabled', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
     MockApiClient.addMockResponse({
-      url: `/organizations/${organizationSlug}/trace-items/attributes/`,
+      url: `/organizations/${organization.slug}/trace-items/attributes/`,
       method: 'GET',
       body: createMockTraceItemAttributesResponse(),
     });
@@ -1016,6 +1016,42 @@ describe('Add Modal with ourlogs-enabled', () => {
       'href',
       'https://conventions.sentry.dev/attributes/?scrubbing=auto'
     );
+  });
+
+  it('rejects a pasted log selector when pressing Enter without blurring', async () => {
+    const put = MockApiClient.addMockResponse({
+      url: endpoint,
+      method: 'PUT',
+      body: {relayPiiConfig: '{}'},
+    });
+    const closeModal = jest.fn();
+    render(
+      <Add
+        Header={makeClosableHeader(closeModal)}
+        Body={ModalBody}
+        Footer={ModalFooter}
+        closeModal={closeModal}
+        projectId={projectId}
+        savedRules={rules}
+        api={api}
+        endpoint={endpoint}
+        orgSlug={organizationSlug}
+        onSubmitSuccess={jest.fn()}
+      />,
+      {organization}
+    );
+
+    await userEvent.click(screen.getByRole('radio', {name: 'Logs'}));
+    const attribute = await screen.findByRole('textbox', {name: 'Attribute'});
+    await userEvent.click(attribute);
+    await userEvent.paste("$log.attributes.'user.email'.value");
+    expect(attribute).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(
+      await screen.findByText('Enter an attribute name without single quotes.')
+    ).toBeInTheDocument();
+    expect(put).not.toHaveBeenCalled();
   });
 
   it('clears source and validation errors when switching datasets', async () => {
