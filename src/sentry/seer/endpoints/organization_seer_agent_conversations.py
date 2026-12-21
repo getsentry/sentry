@@ -4,6 +4,7 @@ import logging
 import re
 from collections.abc import Callable
 from typing import Any, Literal
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.conf import settings
 from django.db import DatabaseError
@@ -33,6 +34,7 @@ from sentry.seer.signed_seer_api import (
 )
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils.safe import get_path
+from sentry.viewer_context import get_viewer_context
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +97,7 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         conversation_id: str | None = None,
         *,
         suffix: Literal["messages", "cancel"] | None = None,
+        sentry_run_id: UUID | None = None,
     ) -> Response:
         access_rules = self.get_access_rules(request, organization, agent)
         access_rules.check_access()
@@ -110,11 +113,14 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
             idempotency_key = request.headers.get("Idempotency-Key")
             if not idempotency_key:
                 return Response({"detail": "The Idempotency-Key header is required."}, status=400)
-            body = (
-                access_rules.validate_create_request(self, data)
-                if conversation_id is None
-                else data
-            )
+            # Reserve both spellings for Sentry since the harness accepts camelCase aliases.
+            body = dict(data)
+            body.pop("sentryRunId", None)
+            body.pop("sentry_run_id", None)
+            if conversation_id is None:
+                body = access_rules.validate_create_request(self, body)
+                if sentry_run_id is not None:
+                    body["sentry_run_id"] = str(sentry_run_id)
 
         query = request.GET.dict()
 
@@ -199,9 +205,22 @@ class OrganizationSeerAgentConversationsEndpoint(OrganizationSeerAgentConversati
         return self.proxy(request, organization, "GET", agent)
 
     def post(self, request: Request, organization: Organization, agent: str) -> Response:
-        response = self.proxy(request, organization, "POST", agent)
         run_type = RUN_TYPE_BY_AGENT.get(agent)
-        if response.status_code != 201 or run_type is None:
+        idempotency_key = request.headers.get("Idempotency-Key")
+        viewer = get_viewer_context()
+        if run_type is None or not idempotency_key or viewer is None:
+            return self.proxy(request, organization, "POST", agent)
+
+        # Match Seer's conversation create retry scope. If a 201 is lost, the retry
+        # must send and save the same UUID even though we have no local row yet.
+        actor = viewer.actor
+        sentry_run_id = uuid5(
+            NAMESPACE_URL,
+            f"urn:sentry:seer:conversation:{organization.id}:{agent}:"
+            f"{actor.type.value}:{actor.actor_id}:{idempotency_key}",
+        )
+        response = self.proxy(request, organization, "POST", agent, sentry_run_id=sentry_run_id)
+        if response.status_code != 201:
             return response
 
         conversation_id = get_path(response.data, "conversation", "id")
@@ -221,6 +240,7 @@ class OrganizationSeerAgentConversationsEndpoint(OrganizationSeerAgentConversati
                 organization=organization,
                 conversation_id=conversation_id,
                 defaults={
+                    "uuid": sentry_run_id,
                     "type": run_type,
                     "user_id": acting_user_id(request.user),
                     "mirror_status": SeerRunMirrorStatus.LIVE,

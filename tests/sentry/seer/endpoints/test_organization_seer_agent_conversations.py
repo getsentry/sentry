@@ -1,4 +1,5 @@
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 import meteorjson as orjson
 from django.db import DatabaseError
@@ -94,6 +95,7 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         self.get_success_response(
             self.organization.slug, "example", method="post", status_code=201, extra_headers=headers
         )
+        assert mock_request.call_args.kwargs["body"] == {}
         self.organization.update_option("sentry:hide_ai_features", True)
         self.get_error_response(
             self.organization.slug, "example", method="post", status_code=403, extra_headers=headers
@@ -138,10 +140,13 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         self.assert_viewer_context(mock_request)
 
     @patch(REQUEST_PATH)
-    def test_create_forwards_idempotency_key(self, mock_request: MagicMock) -> None:
+    def test_create_passes_run_uuid_separately_from_idempotency_key(
+        self, mock_request: MagicMock
+    ) -> None:
         created = {"conversation": {"id": CONVERSATION_ID}, "message": {"status": "queued"}}
         mock_request.return_value = seer_response(created, status=201)
         message = {"content": [{"type": "text", "text": "hello"}]}
+        client_id = str(uuid4())
 
         response = self.get_success_response(
             self.organization.slug,
@@ -149,17 +154,21 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
             method="post",
             status_code=201,
             message=message,
+            sentryRunId=client_id,
+            sentry_run_id=client_id,
             extra_headers={"HTTP_IDEMPOTENCY_KEY": "key-1"},
         )
 
+        run = SeerRun.objects.get(organization=self.organization)
+        assert str(run.uuid) != client_id
         assert response.data == created
         assert mock_request.call_args.args == ("POST", AGENT, None)
         assert mock_request.call_args.kwargs["body"] == {
             "message": message,
+            "sentry_run_id": str(run.uuid),
         }
         assert mock_request.call_args.kwargs["idempotency_key"] == "key-1"
 
-        run = SeerRun.objects.get(organization=self.organization)
         assert run.conversation_id == CONVERSATION_ID
         assert run.seer_run_state_id is None
         assert run.type == SeerRunType.EXPLORER
@@ -187,6 +196,56 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         replay = create()
         assert replay.uuid == original.uuid
         assert replay.last_triggered_at == original.last_triggered_at
+
+    @patch(REQUEST_PATH)
+    def test_same_key_is_scoped_to_the_creator_and_agent(self, mock_request: MagicMock) -> None:
+        def create(conversation_id: str, agent: str, **data: object) -> str:
+            mock_request.return_value = seer_response(
+                {"conversation": {"id": conversation_id}}, 201
+            )
+            self.get_success_response(
+                self.organization.slug,
+                agent,
+                method="post",
+                status_code=201,
+                extra_headers={"HTTP_IDEMPOTENCY_KEY": "shared"},
+                **data,
+            )
+            run = SeerRun.objects.get(
+                organization=self.organization, conversation_id=conversation_id
+            )
+            assert mock_request.call_args.kwargs["body"]["sentry_run_id"] == str(run.uuid)
+            return str(run.uuid)
+
+        chat_id = create("conv_chat", AGENT)
+        query_id = create(
+            "conv_query", "assisted_query", parameters={"projectIds": [self.project.id]}
+        )
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member)
+        self.login_as(member)
+        other_chat_id = create("conv_other_chat", AGENT)
+        assert len({chat_id, query_id, other_chat_id}) == 3
+
+    @patch(REQUEST_PATH)
+    def test_retry_after_timeout_sends_the_original_run_uuid(self, mock_request: MagicMock) -> None:
+        mock_request.side_effect = [
+            TimeoutError(),
+            seer_response({"conversation": {"id": CONVERSATION_ID}}, 201),
+        ]
+        headers = {"HTTP_IDEMPOTENCY_KEY": "retry"}
+        self.get_error_response(
+            self.organization.slug, AGENT, method="post", status_code=502, extra_headers=headers
+        )
+        assert not SeerRun.objects.filter(organization=self.organization).exists()
+        self.get_success_response(
+            self.organization.slug, AGENT, method="post", status_code=201, extra_headers=headers
+        )
+
+        run = SeerRun.objects.get(organization=self.organization, conversation_id=CONVERSATION_ID)
+        first, retry = mock_request.call_args_list
+        assert first.kwargs["body"]["sentry_run_id"] == str(run.uuid)
+        assert retry.kwargs["body"]["sentry_run_id"] == str(run.uuid)
 
     @patch(REQUEST_PATH)
     def test_only_mirrors_valid_create_responses(self, mock_request: MagicMock) -> None:
@@ -336,6 +395,8 @@ class AssistedQueryCreateTest(OrganizationSeerAgentConversationsTestBase):
         self.create_query({"projectIds": [self.project.id]}, 201)
 
         run = SeerRun.objects.get(organization=self.organization, conversation_id=CONVERSATION_ID)
+        assert mock_request.call_args.kwargs["body"]["sentry_run_id"] == str(run.uuid)
+        assert mock_request.call_args.kwargs["idempotency_key"] == "query-1"
         assert run.type == SeerRunType.ASSISTED_QUERY
         assert run.user_id == self.user.id
         assert run.mirror_status == SeerRunMirrorStatus.LIVE
@@ -560,6 +621,8 @@ class OrganizationSeerAgentConversationMessagesEndpointTest(
             method="post",
             status_code=202,
             content=content,
+            sentryRunId=str(uuid4()),
+            sentry_run_id=str(uuid4()),
             extra_headers={"HTTP_IDEMPOTENCY_KEY": "key-2"},
         )
 
