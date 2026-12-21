@@ -26,7 +26,7 @@ export function ArrayValue(props: Props) {
       <ArrayItem>{nullableValue(value.slice(-1)[0]!)}</ArrayItem>
       {value.length > 1 ? (
         <ButtonContainer>
-          <button onClick={handleToggle}>
+          <button type="button" onClick={handleToggle}>
             {expanded ? t('[collapse]') : t('[+%s more]', value.length - 1)}
           </button>
         </ButtonContainer>

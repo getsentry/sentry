@@ -340,6 +340,45 @@ describe('WidgetBuilderSlideout', () => {
     );
   });
 
+  it('does not save when removing a token from an equation', async () => {
+    const onSave = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={onSave}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {
+        organization: OrganizationFixture({features: ['visibility-explore-view']}),
+        initialRouterConfig: {
+          location: {
+            pathname: '/dashboards/',
+            query: {
+              title: 'My widget',
+              yAxis: ['count(span.duration)', 'equation|count(span.duration) * 2'],
+              dataset: WidgetType.SPANS,
+              displayType: DisplayType.LINE,
+            },
+          },
+        },
+      }
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Remove literal 2'}));
+
+    expect(
+      screen.queryByRole('button', {name: 'Remove literal 2'})
+    ).not.toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it('edits the name and description', async () => {
     const {router} = render(
       <WidgetBuilderProvider>
