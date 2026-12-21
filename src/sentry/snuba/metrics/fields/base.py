@@ -1569,10 +1569,11 @@ DERIVED_METRICS = {
             metrics=[
                 SessionMRI.ERRORED_ALL.value,
                 SessionMRI.CRASHED_AND_ABNORMAL.value,
+                SessionMRI.UNHANDLED.value,
             ],
             unit="sessions",
-            post_query_func=lambda errored_all, crashed_abnormal: max(
-                0, errored_all - crashed_abnormal
+            post_query_func=lambda errored_all, crashed_abnormal, unhandled: max(
+                0, errored_all - crashed_abnormal - unhandled
             ),
         ),
         SingularEntityDerivedMetric(
@@ -1602,15 +1603,19 @@ DERIVED_METRICS = {
             metrics=[
                 SessionMRI.ERRORED_USER_ALL.value,
                 SessionMRI.CRASHED_AND_ABNORMAL_USER.value,
+                SessionMRI.UNHANDLED_USER.value,
             ],
             unit="users",
             snql=lambda errored_user_all_count,
             crashed_and_abnormal_user_count,
+            unhandled_user_count,
             project_ids,
             org_id,
             metric_ids,
             alias=None: subtraction(
-                errored_user_all_count, crashed_and_abnormal_user_count, alias=alias
+                subtraction(errored_user_all_count, crashed_and_abnormal_user_count),
+                unhandled_user_count,
+                alias=alias,
             ),
             post_query_func=lambda *args: max(0, *args),
         ),

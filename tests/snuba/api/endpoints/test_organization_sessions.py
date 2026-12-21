@@ -678,8 +678,8 @@ class OrganizationSessionsEndpointTest(APITestCase, BaseMetricsTestCase):
             },
             {
                 "by": {"session.status": "errored"},
-                "series": {"sum(session)": [0, 4]},
-                "totals": {"sum(session)": 4},
+                "series": {"sum(session)": [0, 2]},
+                "totals": {"sum(session)": 2},
             },
             {
                 "by": {"session.status": "healthy"},
@@ -893,8 +893,8 @@ class OrganizationSessionsEndpointTest(APITestCase, BaseMetricsTestCase):
             },
             {
                 "by": {"session.status": "errored"},
-                "series": {"count_unique(user)": [0, 1]},
-                "totals": {"count_unique(user)": 1},
+                "series": {"count_unique(user)": [0, 0]},
+                "totals": {"count_unique(user)": 0},
             },
             {
                 # user
@@ -1118,8 +1118,8 @@ class OrganizationSessionsEndpointTest(APITestCase, BaseMetricsTestCase):
                         "environment": "production",
                         "session.status": "errored",
                     },
-                    "totals": {"sum(session)": 3, "count_unique(user)": 1},
-                    "series": {"sum(session)": [0, 0, 0, 3], "count_unique(user)": [0, 0, 0, 1]},
+                    "totals": {"sum(session)": 1, "count_unique(user)": 1},
+                    "series": {"sum(session)": [0, 0, 0, 1], "count_unique(user)": [0, 0, 0, 1]},
                 },
                 {
                     "by": {
@@ -1570,14 +1570,14 @@ class OrganizationSessionsEndpointTest(APITestCase, BaseMetricsTestCase):
         response = req(field=["sum(session)"], query="!session.status:healthy")
         assert response.status_code == 200, response.content
         assert result_sorted(response.data)["groups"] == [
-            {"by": {}, "series": {"sum(session)": [0, 7]}, "totals": {"sum(session)": 7}}
+            {"by": {}, "series": {"sum(session)": [0, 5]}, "totals": {"sum(session)": 5}}
         ]
 
         # sum(session) filtered by multiple statuses adds them
         response = req(field=["sum(session)"], query="session.status:[healthy, errored]")
         assert response.status_code == 200, response.content
         assert result_sorted(response.data)["groups"] == [
-            {"by": {}, "series": {"sum(session)": [0, 10]}, "totals": {"sum(session)": 10}}
+            {"by": {}, "series": {"sum(session)": [0, 8]}, "totals": {"sum(session)": 8}}
         ]
 
         response = req(
@@ -1589,8 +1589,8 @@ class OrganizationSessionsEndpointTest(APITestCase, BaseMetricsTestCase):
         assert result_sorted(response.data)["groups"] == [
             {
                 "by": {"session.status": "errored"},
-                "totals": {"sum(session)": 4},
-                "series": {"sum(session)": [0, 4]},
+                "totals": {"sum(session)": 2},
+                "series": {"sum(session)": [0, 2]},
             },
             {
                 "by": {"session.status": "healthy"},
@@ -2002,13 +2002,13 @@ class OrganizationSessionsEndpointTest(APITestCase, BaseMetricsTestCase):
         assert response.status_code == 200, response.content
         group = response.data["groups"][0]
         assert group["totals"]["sum(session)"] == 8
-        assert group["totals"]["errored_rate(session)"] == pytest.approx(3 / 8)
+        assert group["totals"]["errored_rate(session)"] == pytest.approx(1 / 8)
 
         response = req()
         assert response.status_code == 200, response.content
         group = response.data["groups"][0]
         assert group["totals"]["sum(session)"] == 11
-        assert group["totals"]["errored_rate(session)"] == pytest.approx(4 / 11)
+        assert group["totals"]["errored_rate(session)"] == pytest.approx(2 / 11)
 
     @freeze_time(MOCK_DATETIME)
     def test_abnormal_rate(self) -> None:
