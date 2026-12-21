@@ -45,21 +45,38 @@ function DetectorNameBreadcrumbs({
       title={{
         type: 'page-title',
         label: value || t('New Monitor'),
-        trailingActions: {
-          type: 'button',
-          element: (
-            <Button
-              size="zero"
-              variant="transparent"
-              aria-label={t('Rename monitor')}
-              // Name errors come back from the server on submit. The title is
-              // read-only, so the rename button is where they surface.
-              tooltipProps={{title: error ?? t('Rename monitor')}}
-              icon={error ? <IconWarning variant="danger" /> : <IconEdit />}
-              onClick={() => openRenameModal(value)}
-            />
-          ),
-        },
+        trailingActions: [
+          {
+            type: 'button',
+            element: (
+              <Button
+                size="zero"
+                variant="transparent"
+                aria-label={t('Rename monitor')}
+                tooltipProps={{title: t('Rename monitor')}}
+                icon={<IconEdit />}
+                onClick={() => openRenameModal(value)}
+              />
+            ),
+          },
+          // Name errors come back from the server on submit. The title is
+          // read-only, so they show beside it and open the rename modal.
+          error
+            ? {
+                type: 'button',
+                element: (
+                  <Button
+                    size="zero"
+                    variant="transparent"
+                    aria-label={error}
+                    tooltipProps={{title: error}}
+                    icon={<IconWarning variant="danger" />}
+                    onClick={() => openRenameModal(value)}
+                  />
+                ),
+              }
+            : null,
+        ],
       }}
       items={[
         {
