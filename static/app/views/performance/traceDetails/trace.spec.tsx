@@ -1774,7 +1774,9 @@ describe('trace view', () => {
 
       expect(screen.getByTestId('trace-preferences-new-indicator')).toBeInTheDocument();
       expect(
-        screen.getByTestId('trace-preferences-clock-drift-correction-new-indicator')
+        within(
+          screen.getByRole('option', {name: /Clock Drift Correction/})
+        ).getByLabelText('new')
       ).toBeInTheDocument();
     });
 
@@ -1792,10 +1794,9 @@ describe('trace view', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Trace Preferences'}));
 
       expect(
-        screen.getByRole('option', {name: /Clock Drift Correction/})
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByTestId('trace-preferences-clock-drift-correction-new-indicator')
+        within(
+          screen.getByRole('option', {name: /Clock Drift Correction/})
+        ).queryByLabelText('new')
       ).not.toBeInTheDocument();
     });
 

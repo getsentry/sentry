@@ -2,6 +2,7 @@ import {Fragment, useCallback, useMemo} from 'react';
 import type {Placement} from '@floating-ui/react-dom';
 import {IconSettings} from '@sentry/icons/settings';
 
+import {FeatureBadge} from '@sentry/scraps/badge';
 import {
   CompactSelect,
   MenuComponents,
@@ -86,13 +87,7 @@ export function TracePreferencesDropdown(props: TracePreferencesDropdownProps) {
             label: (
               <Flex as="span" align="center" gap="sm">
                 {t('Clock Drift Correction')}
-                {showClockDriftCorrectionIndicator && (
-                  <StatusIndicator
-                    variant="accent"
-                    animationIterationCount={0}
-                    data-test-id="trace-preferences-clock-drift-correction-new-indicator"
-                  />
-                )}
+                {showClockDriftCorrectionIndicator && <FeatureBadge type="new" />}
               </Flex>
             ),
             textValue: t('Clock Drift Correction'),
