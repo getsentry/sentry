@@ -15,7 +15,6 @@ import {downloadFromHref} from 'sentry/utils/downloadFromHref';
 import {useApi} from 'sentry/utils/useApi';
 import {useParams} from 'sentry/utils/useParams';
 
-import {confirmAction} from 'admin/components/adminConfirmationModal';
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
 import {DetailsPage} from 'admin/components/detailsPage';
@@ -242,35 +241,31 @@ export function InvoiceDetails() {
       rootName="Invoices"
       name={invoice.id}
       actions={[
-        confirmAction(
-          {
-            key: 'closeInvoice',
-            name: 'Close Invoice',
-            help: 'Close this invoice and prevent charging it.',
-            disabled: isDeleted || invoice.isClosed || !isBillingAdmin(),
-            disabledReason: isDeleted
-              ? 'Organization is deleted'
-              : invoice.isClosed
-                ? 'Invoice is already closed'
-                : 'Requires billing admin permission',
-          },
-          {onConfirm: handleClose}
-        ),
+        {
+          key: 'closeInvoice',
+          name: 'Close Invoice',
+          help: 'Close this invoice and prevent charging it.',
+          disabled: isDeleted || invoice.isClosed || !isBillingAdmin(),
+          disabledReason: isDeleted
+            ? 'Organization is deleted'
+            : invoice.isClosed
+              ? 'Invoice is already closed'
+              : 'Requires billing admin permission',
+          onConfirm: handleClose,
+        },
 
-        confirmAction(
-          {
-            key: 'retryPayment',
-            name: 'Retry Payment',
-            help: 'Schedule to retry payment on this invoice.',
-            disabled: isDeleted || invoice.isPaid || !isBillingAdmin(),
-            disabledReason: isDeleted
-              ? 'Organization is deleted'
-              : invoice.isPaid
-                ? 'Invoice is paid'
-                : 'Requires billing admin permission',
-          },
-          {onConfirm: handleRetry}
-        ),
+        {
+          key: 'retryPayment',
+          name: 'Retry Payment',
+          help: 'Schedule to retry payment on this invoice.',
+          disabled: isDeleted || invoice.isPaid || !isBillingAdmin(),
+          disabledReason: isDeleted
+            ? 'Organization is deleted'
+            : invoice.isPaid
+              ? 'Invoice is paid'
+              : 'Requires billing admin permission',
+          onConfirm: handleRetry,
+        },
 
         {
           key: 'downloadPdf',

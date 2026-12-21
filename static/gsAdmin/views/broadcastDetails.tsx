@@ -14,7 +14,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useParams} from 'sentry/utils/useParams';
 
-import {confirmAction} from 'admin/components/adminConfirmationModal';
 import {BroadcastEditForm} from 'admin/components/broadcastEditForm';
 import {DetailLabel} from 'admin/components/detailLabel';
 import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
@@ -79,26 +78,22 @@ export function BroadcastDetails() {
       visible: isAdmin && !isEditing,
       onAction: () => setIsEditing(true),
     },
-    confirmAction(
-      {
-        key: 'toggle-activation',
-        name: `${data.isActive ? 'Deactivate' : 'Activate'} Broadcast`,
-        help: data.isActive
-          ? 'Hide this broadcast from users.'
-          : "Show this broadcast to users (if it hasn't expired).",
-        visible: isAdmin,
-      },
-      {onConfirm: () => updateMutation.mutate({isActive: !data.isActive})}
-    ),
-    confirmAction(
-      {
-        key: 'unlock-sync',
-        name: 'Re-enable changelog sync',
-        help: 'Allow the hourly changelog job to refresh this broadcast again. Your manual edits will be overwritten on the next sync.',
-        visible: isAdmin && fromChangelog && data.syncLocked && !isEditing,
-      },
-      {onConfirm: () => updateMutation.mutate({syncLocked: false})}
-    ),
+    {
+      key: 'toggle-activation',
+      name: `${data.isActive ? 'Deactivate' : 'Activate'} Broadcast`,
+      help: data.isActive
+        ? 'Hide this broadcast from users.'
+        : "Show this broadcast to users (if it hasn't expired).",
+      visible: isAdmin,
+      onConfirm: () => updateMutation.mutate({isActive: !data.isActive}),
+    },
+    {
+      key: 'unlock-sync',
+      name: 'Re-enable changelog sync',
+      help: 'Allow the hourly changelog job to refresh this broadcast again. Your manual edits will be overwritten on the next sync.',
+      visible: isAdmin && fromChangelog && data.syncLocked && !isEditing,
+      onConfirm: () => updateMutation.mutate({syncLocked: false}),
+    },
   ];
 
   const badges: BadgeItem[] = [

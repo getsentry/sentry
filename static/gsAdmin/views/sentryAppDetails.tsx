@@ -15,7 +15,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {useApi} from 'sentry/utils/useApi';
 import {useParams} from 'sentry/utils/useParams';
 
-import {confirmAction} from 'admin/components/adminConfirmationModal';
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
 import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
@@ -79,16 +78,20 @@ export function SentryAppDetails() {
   switch (data.status) {
     case 'unpublished':
     case 'publish_request_inprogress':
-      publishingAction = confirmAction(
-        {key: 'publish', name: 'Publish App', help: 'Publishes this Sentry App'},
-        {onConfirm: () => onUpdateMutation.mutate({status: 'published'})}
-      );
+      publishingAction = {
+        key: 'publish',
+        name: 'Publish App',
+        help: 'Publishes this Sentry App',
+        onConfirm: () => onUpdateMutation.mutate({status: 'published'}),
+      };
       break;
     case 'published':
-      publishingAction = confirmAction(
-        {key: 'unpublish', name: 'Unpublish App', help: 'Unpublishes this Sentry App'},
-        {onConfirm: () => onUpdateMutation.mutate({status: 'unpublished'})}
-      );
+      publishingAction = {
+        key: 'unpublish',
+        name: 'Unpublish App',
+        help: 'Unpublishes this Sentry App',
+        onConfirm: () => onUpdateMutation.mutate({status: 'unpublished'}),
+      };
       break;
     case 'internal':
     default:
@@ -96,18 +99,18 @@ export function SentryAppDetails() {
   }
 
   const disableAction: ActionItem = data.isDisabled
-    ? confirmAction(
-        {key: 'enable', name: 'Enable App', help: 'Re-enables this Sentry App'},
-        {onConfirm: () => onUpdateMutation.mutate({isDisabled: false})}
-      )
-    : confirmAction(
-        {
-          key: 'disable',
-          name: 'Disable App',
-          help: 'Disables this Sentry App, blocking all API access and webhook delivery',
-        },
-        {onConfirm: () => onUpdateMutation.mutate({isDisabled: true})}
-      );
+    ? {
+        key: 'enable',
+        name: 'Enable App',
+        help: 'Re-enables this Sentry App',
+        onConfirm: () => onUpdateMutation.mutate({isDisabled: false}),
+      }
+    : {
+        key: 'disable',
+        name: 'Disable App',
+        help: 'Disables this Sentry App, blocking all API access and webhook delivery',
+        onConfirm: () => onUpdateMutation.mutate({isDisabled: true}),
+      };
 
   const updateDetailsAction = {
     key: 'update-details',

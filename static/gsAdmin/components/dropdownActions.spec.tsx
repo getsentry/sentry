@@ -1,9 +1,15 @@
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  renderGlobalModal,
+  screen,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 
 import {DropdownActions} from './dropdownActions';
 
 describe('DropdownActions', () => {
-  it('selecting actions calls onAction', async () => {
+  it('selecting an action calls onAction', async () => {
     const cb = jest.fn();
     render(
       <DropdownActions
@@ -16,6 +22,28 @@ describe('DropdownActions', () => {
     const option = screen.getByRole('option', {name: 'Option'});
     await userEvent.click(option);
     expect(cb).toHaveBeenCalled();
+  });
+
+  it('confirming an action calls onConfirm', async () => {
+    const onConfirm = jest.fn();
+    render(
+      <DropdownActions
+        label="Trigger"
+        actions={[{key: 'first', name: 'Option', help: 'Does the thing', onConfirm}]}
+      />
+    );
+    renderGlobalModal();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Trigger'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Option'}));
+
+    const modal = await screen.findByRole('dialog', {name: 'Option'});
+    expect(modal).toHaveTextContent('Does the thing');
+    expect(onConfirm).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByRole('textbox', {name: 'Notes'}), 'a note');
+    await userEvent.click(screen.getByRole('button', {name: 'Confirm'}));
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith({notes: 'a note'}));
   });
 
   it('disabled actions cannot be selected', async () => {

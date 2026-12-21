@@ -8,20 +8,19 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 
+import type {
+  AdminConfirmOptions,
+  AdminConfirmParams,
+} from 'admin/components/adminConfirmationModal';
 import {DropdownActions} from 'admin/components/dropdownActions';
 import {PageHeader} from 'admin/components/pageHeader';
 
-export type ActionItem = {
+type BaseActionItem = {
   key: string;
   /**
    * Name of the action
    */
   name: string;
-  /**
-   * Triggered as soon as the action is selected. Open a modal from here, such as
-   * `openAdminConfirmModal`, if the action needs confirming.
-   */
-  onAction: () => void;
   /**
    * Is the action disabled?
    */
@@ -39,6 +38,30 @@ export type ActionItem = {
    */
   visible?: boolean;
 };
+
+export type ActionItem = BaseActionItem &
+  (
+    | {
+        /**
+         * Runs as soon as the action is selected
+         */
+        onAction: () => void;
+        confirmModalOpts?: never;
+        onConfirm?: never;
+      }
+    | {
+        /**
+         * Runs after the action is confirmed in the admin confirm modal, which
+         * defaults to the action's name and help
+         */
+        onConfirm: (params: AdminConfirmParams) => void;
+        /**
+         * Overrides for the admin confirm modal
+         */
+        confirmModalOpts?: Omit<AdminConfirmOptions, 'onConfirm'>;
+        onAction?: never;
+      }
+  );
 
 export type BadgeItem = {
   name: string;

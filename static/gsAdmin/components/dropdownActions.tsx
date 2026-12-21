@@ -4,6 +4,7 @@ import {CompactSelect, type SelectOption} from '@sentry/scraps/compactSelect';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
+import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 import type {ActionItem} from 'admin/components/detailsPage';
 
 type Props = {actions: ActionItem[]; label: string};
@@ -53,7 +54,16 @@ export function DropdownActions({actions, label}: Props) {
           return;
         }
 
-        action.onAction();
+        if (action.onConfirm) {
+          openAdminConfirmModal({
+            header: action.name,
+            modalSpecificContent: action.help,
+            ...action.confirmModalOpts,
+            onConfirm: action.onConfirm,
+          });
+        } else {
+          action.onAction();
+        }
       }}
       trigger={triggerProps => (
         <OverlayTrigger.Button {...triggerProps} data-test-id="detail-actions">
