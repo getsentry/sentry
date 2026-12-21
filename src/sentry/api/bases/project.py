@@ -125,10 +125,35 @@ class StrictProjectPermission(ProjectPermission):
 
 class ProjectReleasePermission(ProjectPermission):
     """
+    For release, commit and deploy endpoints. release:read reads them, and release:write
+    creates, updates and deletes them. Build artifacts, such as release files and source
+    maps, use the artifact permissions instead.
+
     Includes org:ci so CI org-auth-tokens (e.g. sentry-cli) can manage releases.
     Use only for release endpoints. Do not reuse an org:ci permission for endpoints
     exposing data a CI token should not read.
     """
+
+    scope_map = {
+        "GET": [
+            "project:read",
+            "project:write",
+            "project:admin",
+            "project:releases",
+            "org:ci",
+            "release:read",
+        ],
+        "POST": ["project:write", "project:admin", "project:releases", "org:ci", "release:write"],
+        "PUT": ["project:write", "project:admin", "project:releases", "org:ci", "release:write"],
+        "DELETE": ["project:admin", "project:releases", "release:write"],
+    }
+
+
+class ProjectArtifactPermission(ProjectPermission):
+    """For build artifact endpoints: release files, source maps, debug files, artifact
+    bundles and preprod builds. They hold source code and builds, so release scopes don't
+    reach them. Downloads and debug file deletes keep their own checks. Includes org:ci so
+    CI org auth tokens (e.g. sentry-cli) can upload artifacts."""
 
     scope_map = {
         "GET": ["project:read", "project:write", "project:admin", "project:releases", "org:ci"],

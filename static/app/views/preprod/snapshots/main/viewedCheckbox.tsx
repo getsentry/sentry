@@ -24,6 +24,7 @@ export function ViewedCheckbox({
       disabled={!showHotkey}
       position="bottom"
       skipWrapper
+      aria-label={t('Review shortcut')}
       title={
         <Flex align="center" gap="sm">
           {checked === true ? t('Mark as not viewed') : t('Mark as viewed')}

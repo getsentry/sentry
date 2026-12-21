@@ -3,6 +3,7 @@ import 'react-grid-layout/css/styles.css';
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import type {Layout} from 'react-grid-layout';
 import {Responsive, WidthProvider} from 'react-grid-layout';
+import {useLocation} from 'react-router';
 import {useTheme, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconResize} from '@sentry/icons/resize';
@@ -22,8 +23,8 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {scheduleMicroTask} from 'sentry/utils/scheduleMicroTask';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useGlobalAlerts} from 'sentry/views/app/globalAlerts';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
@@ -117,7 +118,7 @@ function DashboardInner({
   widgetInterval,
 }: Props) {
   const theme = useTheme();
-  const location = useLocation();
+  const {search} = useLocation();
   const organization = useOrganization();
   const api = useApi();
   const {addAlert} = useGlobalAlerts();
@@ -366,6 +367,7 @@ function DashboardInner({
 
   const columnDepths = calculateColumnDepths(layouts[DESKTOP]);
   const widgetsWithLayout = assignDefaultLayout(dashboard.widgets, columnDepths);
+  const dashboardFilters = getMergedDashboardFilters(dashboard.filters, qs.parse(search));
   const canModifyLayout = !isMobile && isEditingDashboard;
 
   return (
@@ -417,10 +419,7 @@ function DashboardInner({
               isPreview={isPreview}
               isPrebuiltDashboard={defined(dashboard.prebuiltId)}
               isGeneratedDashboard={isGeneratedDashboard}
-              dashboardFilters={getMergedDashboardFilters(
-                dashboard.filters,
-                location.query
-              )}
+              dashboardFilters={dashboardFilters}
               dashboardPermissions={dashboard.permissions}
               dashboardCreator={dashboard.createdBy}
               isMobile={isMobile}

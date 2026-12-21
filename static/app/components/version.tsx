@@ -66,6 +66,7 @@ export function Version({
 
   return (
     <Tooltip
+      aria-label={t('Version details')}
       title={
         <Flex as="span" align="center">
           <TooltipVersionWrapper>{version}</TooltipVersionWrapper>

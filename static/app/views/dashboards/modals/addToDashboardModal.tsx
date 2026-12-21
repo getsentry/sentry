@@ -1,8 +1,7 @@
 import {Fragment, useCallback, useEffect, useState, type ReactNode} from 'react';
-import {useNavigate} from 'react-router';
+import {useNavigate, useParams, type Path} from 'react-router';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import type {Location} from 'history';
 
 import {Button} from '@sentry/scraps/button';
 import {Input} from '@sentry/scraps/input';
@@ -10,7 +9,6 @@ import {Container} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Select} from '@sentry/scraps/select';
 import type {SelectValue} from '@sentry/scraps/select';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {
@@ -26,7 +24,6 @@ import type {Sort} from 'sentry/utils/discover/fields';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
-import {useParams} from 'sentry/utils/useParams';
 import {DashboardCreateLimitWrapper} from 'sentry/views/dashboards/createLimitWrapper';
 import {
   assignDefaultLayout,
@@ -72,7 +69,7 @@ export type AddToDashboardModalActions =
   | 'open-in-widget-builder';
 
 export type AddToDashboardModalProps = {
-  location: Location;
+  location: Path;
   organization: Organization;
   selection: PageFilters;
   // There must always be at least one widget for this component
@@ -123,7 +120,7 @@ export function AddToDashboardModal({
   const [orderBy, setOrderBy] = useState<string>();
   const [tableWidths, setTableWidths] = useState<number[]>();
 
-  const {dashboardId: currentDashboardId} = useParams<{dashboardId: string}>();
+  const {dashboardId: currentDashboardId} = useParams<'dashboardId'>();
 
   // Check if we have multiple widgets to adjust UI accordingly
   const hasMultipleWidgets = widgets.length > 1;
@@ -419,9 +416,7 @@ export function AddToDashboardModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Add to Dashboard')}</Heading>
-      </Header>
+      <Header title={t('Add to Dashboard')} />
       <Body>
         <Container marginBottom="xl">
           <DashboardCreateLimitWrapper>
@@ -475,7 +470,7 @@ export function AddToDashboardModal({
               }
               dashboardFilters={getMergedDashboardFilters(
                 selectedDashboard?.filters,
-                location.query
+                qs.parse(location.search)
               )}
               widget={{
                 ...widget,

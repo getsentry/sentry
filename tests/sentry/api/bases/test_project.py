@@ -8,9 +8,11 @@ from rest_framework.views import APIView
 
 from sentry.api.bases.project import (
     ProjectAndStaffPermission,
+    ProjectArtifactPermission,
     ProjectDoesNotExist,
     ProjectEndpoint,
     ProjectPermission,
+    ProjectReleasePermission,
     ProjectTraceItemPermission,
 )
 from sentry.auth.access import from_request
@@ -135,6 +137,31 @@ class ProjectTraceItemPermissionWithoutGranularScopesTest(TestCase):
         assert not self.has_perm(["attachment:read"], "attachments")
         for item_type in ("spans", "replays", "attachments"):
             assert self.has_perm(["project:read"], item_type), item_type
+
+
+class ProjectReleasePermissionTest(ProjectPermissionBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.permission_cls = ProjectReleasePermission
+
+    def has_token_perm(self, scope_list: list[str], method: str = "GET") -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        return self.has_object_perm(method, self.project, auth=token, user=self.user)
+
+    def test_release_scopes_by_method(self) -> None:
+        for scope, allowed in (
+            ("release:read", {"GET"}),
+            ("release:write", {"POST", "PUT", "DELETE"}),
+        ):
+            for method in ("GET", "POST", "PUT", "DELETE"):
+                assert self.has_token_perm([scope], method) == (method in allowed), (scope, method)
+
+    def test_release_scopes_do_not_reach_artifacts(self) -> None:
+        self.permission_cls = ProjectArtifactPermission
+        for scope in ("release:read", "release:write"):
+            for method in ("GET", "POST", "PUT", "DELETE"):
+                assert not self.has_token_perm([scope], method), (scope, method)
 
 
 class ProjectEndpointViewerContextTest(TestCase):

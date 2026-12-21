@@ -3,7 +3,6 @@ import {z} from 'zod';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
-import {Heading} from '@sentry/scraps/text';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
@@ -54,9 +53,7 @@ export function SuspendAccountAction({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Suspend Account</Heading>
-      </Header>
+      <Header title="Suspend Account" />
       <Body>
         <Stack gap="xl">
           <form.AppField name="suspensionReason">

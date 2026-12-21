@@ -239,10 +239,11 @@ class PreprodArtifact(DefaultFieldsModel):
         choices=InstallableAppErrorCode.as_choices(), null=True
     )
     installable_app_error_message = models.TextField(null=True)
-    # Null only on artifacts created before the column existed that are not backfilled yet.
+    # Null only on artifacts that predate the column on a self-hosted install, which has no
+    # backfill.
     date_expires = models.DateTimeField(null=True)
-    # Always null on snapshot artifacts, which have no size analysis, and null on builds
-    # created before the column existed that are not backfilled yet.
+    # Always null on snapshot artifacts, which have no size analysis, and null on builds that
+    # predate the column on a self-hosted install, which has no backfill.
     date_size_analysis_expires = models.DateTimeField(null=True)
 
     def get_mobile_app_info(self) -> PreprodArtifactMobileAppInfo | None:

@@ -441,7 +441,11 @@ function MetadataInfoButton({
       onDoubleClick={e => e.stopPropagation()}
       onClick={e => e.stopPropagation()}
     >
-      <Tooltip title={<MetadataTooltip json={json} />} maxWidth={480}>
+      <Tooltip
+        aria-label={t('Snapshot metadata')}
+        title={<MetadataTooltip json={json} />}
+        maxWidth={480}
+      >
         <InfoIconButton
           type="button"
           aria-label={t('Copy metadata as JSON')}

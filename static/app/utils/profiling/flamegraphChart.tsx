@@ -74,9 +74,7 @@ export class FlamegraphChart {
     this.status = 'insufficient data';
     const type = options.type ? options.type : measurements.length > 1 ? 'line' : 'area';
 
-    for (let j = 0; j < measurements.length; j++) {
-      const measurement = measurements[j]!;
-
+    for (const [j, measurement] of measurements.entries()) {
       if (!colors[j]) {
         throw new Error(
           `No color provided for measurement, got ${colors.length} colors for ${measurements.length} measurements.`

@@ -13,12 +13,14 @@ from scm import actions as scm_actions
 from scm.errors import ResourceNotFound, SCMCodedError
 from scm.types import (
     GetRepositoryByNameProtocol,
+    GetRepositoryProtocol,
     GitRepository,
     ListAllRepositoriesProtocol,
     ListRepositoryWebhooksProtocol,
     SearchRepositoriesProtocol,
 )
 
+from sentry.integrations.atlassian_forge.client import ForgeTokenAuth
 from sentry.integrations.base import (
     FeatureDescription,
     IntegrationData,
@@ -52,6 +54,11 @@ from sentry.shared_integrations.exceptions import ApiPaginationTruncated
 from sentry.utils.http import absolute_uri
 
 from .client import BitbucketApiClient, BitbucketConnectAuth
+from .forge.pipeline import (
+    FORGE_LINK_STATE_KEY,
+    BitbucketForgeConfirmInstallStep,
+    BitbucketInitialDataSerializer,
+)
 from .repository import BitbucketRepositoryProvider, bitbucket_scm
 from .utils import parse_bitbucket_src_url
 
@@ -119,7 +126,20 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
     def integration_name(self) -> str:
         return IntegrationProviderSlug.BITBUCKET.value
 
+    @property
+    def is_forge(self) -> bool:
+        return self.model.metadata.get("forge") is not None
+
     def get_client(self) -> BitbucketApiClient:
+        forge = self.model.metadata.get("forge")
+        if forge is not None:
+            # A Forge installation. Forge refreshes the token hourly; Bitbucket rejects an
+            # expired one. The base URL was checked to be Bitbucket's API when stored.
+            return BitbucketApiClient(
+                ForgeTokenAuth(forge["system_token"]),
+                base_url=forge["api_base_url"],
+                integration_id=self.model.id,
+            )
         return BitbucketApiClient(
             BitbucketConnectAuth.for_integration(self.model), integration_id=self.model.id
         )
@@ -205,8 +225,13 @@ class BitbucketIntegration(RepositoryIntegration[BitbucketApiClient]):
     def has_repo_access(self, repo: RpcRepository) -> bool:
         try:
             scm = bitbucket_scm(repo, self.model.id, referrer="repository-access")
-            assert isinstance(scm, ListRepositoryWebhooksProtocol)
-            scm_actions.list_repository_webhooks(scm)
+            if self.is_forge:
+                # The Forge token can't read webhooks.
+                assert isinstance(scm, GetRepositoryProtocol)
+                scm_actions.get_repository(scm)
+            else:
+                assert isinstance(scm, ListRepositoryWebhooksProtocol)
+                scm_actions.list_repository_webhooks(scm)
         except SCMCodedError:
             return False
         return True
@@ -304,7 +329,15 @@ class BitbucketIntegrationProvider(IntegrationProvider):
     )
 
     def get_pipeline_api_steps(self) -> ApiPipelineSteps[IntegrationPipeline]:
+        # A link from the Forge app names an integration that already exists, so there's
+        # nothing to authorize; the user only confirms it.
+        pipeline = getattr(self, "pipeline", None)
+        if pipeline is not None and pipeline.fetch_state(FORGE_LINK_STATE_KEY):
+            return [BitbucketForgeConfirmInstallStep()]
         return [BitbucketAuthorizeApiStep()]
+
+    def get_initial_data_serializer_cls(self) -> type[BitbucketInitialDataSerializer]:
+        return BitbucketInitialDataSerializer
 
     def post_install(
         self,

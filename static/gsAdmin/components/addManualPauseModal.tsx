@@ -7,7 +7,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Project} from 'sentry/types/project';
@@ -82,9 +82,7 @@ function AddManualPauseModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Heading as="h4">Add Pause</Heading>
-      </Header>
+      <Header title="Add Pause" />
       <Body>
         <Stack gap="xl">
           <Text>

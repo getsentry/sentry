@@ -82,7 +82,11 @@ from . import ACTIVITIES_COUNT, BULK_MUTATION_LIMIT, SearchFunction
 from .delete import create_audit_entries, project_viewer_context
 from .lookup import get_group_list
 from .validators import GroupValidator, ValidationError
-from .validators.error_codes import NOT_MANUALLY_RESOLVABLE, STATUS_DETAILS_ERROR_CODES
+from .validators.error_codes import (
+    NOT_MANUALLY_RESOLVABLE,
+    RESOLVED_STATUS_LOCKED,
+    STATUS_DETAILS_ERROR_CODES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -220,12 +224,26 @@ def get_current_release_version_of_group(group: Group, follows_semver: bool = Fa
     return current_release_version
 
 
+def _can_update_group(group: Group, result: Mapping[str, Any]) -> bool:
+    issue_type = group.issue_type
+    status = result.get("status")
+    if status and not issue_type.enable_user_resolution:
+        if status in ("resolved", "resolvedInNextRelease") or group.status == GroupStatus.RESOLVED:
+            return False
+    return "priority" not in result or issue_type.enable_user_priority_changes
+
+
 def update_groups(
     request: Request,
     groups: Sequence[Group],
     user: RpcUser | User | AnonymousUser | ServiceAccountPrincipal | None = None,
     data: Mapping[str, Any] | None = None,
+    skip_ineligible: bool = False,
 ) -> Response:
+    """
+    Apply the update in `data` to all of `groups`. If a group's issue type doesn't allow the
+    update, reject the whole request, or leave that group out when `skip_ineligible` is set.
+    """
     # If `user` and `data` are passed as parameters then they should override
     # the values in `request`.
     user = user or request.user
@@ -253,6 +271,13 @@ def update_groups(
 
     result = dict(serializer.validated_data)
 
+    if skip_ineligible:
+        groups = [group for group in groups if _can_update_group(group, result)]
+        if not groups:
+            return Response(status=204)
+        project_lookup = {g.project_id: g.project for g in groups}
+        projects = list(project_lookup.values())
+
     # Single-issue callers may reload the group. Sharing and merging need the full list.
     skip_missing_groups = len(groups) > 1 and result.keys() <= STATUS_ONLY_FIELDS
 
@@ -279,10 +304,32 @@ def update_groups(
         status_details = result.pop("statusDetails", result)
         status = result.get("status")
         res_type = None
+
+        # Run every check before changing anything, so a rejected request changes nothing.
+        if status in ("resolved", "resolvedInNextRelease"):
+            if any(not group.issue_type.enable_user_resolution for group in groups):
+                return Response(
+                    {
+                        "detail": "Cannot manually resolve one or more issues.",
+                        "code": NOT_MANUALLY_RESOLVABLE,
+                    },
+                    status=HTTPStatus.BAD_REQUEST,
+                )
+
+        if status and any(
+            group.status == GroupStatus.RESOLVED and not group.issue_type.enable_user_resolution
+            for group in groups
+        ):
+            return Response(
+                {
+                    "detail": "Cannot manually change the status of one or more resolved issues.",
+                    "code": RESOLVED_STATUS_LOCKED,
+                },
+                status=HTTPStatus.BAD_REQUEST,
+            )
+
         if "priority" in result:
-            if any(
-                not group.issue_type.enable_user_status_and_priority_changes for group in groups
-            ):
+            if any(not group.issue_type.enable_user_priority_changes for group in groups):
                 return Response(
                     {"detail": "Cannot manually set priority of one or more issues."},
                     status=HTTPStatus.BAD_REQUEST,
@@ -295,17 +342,6 @@ def update_groups(
                 project_lookup=project_lookup,
             )
         if status in ("resolved", "resolvedInNextRelease"):
-            if any(
-                not group.issue_type.enable_user_status_and_priority_changes for group in groups
-            ):
-                return Response(
-                    {
-                        "detail": "Cannot manually resolve one or more issues.",
-                        "code": NOT_MANUALLY_RESOLVABLE,
-                    },
-                    status=HTTPStatus.BAD_REQUEST,
-                )
-
             try:
                 result, res_type = handle_resolve_in_release(
                     status,
@@ -379,7 +415,8 @@ def update_groups_with_search_fn(
     if not group_list:
         return Response(status=204)
 
-    return update_groups(request, group_list)
+    # People can't see every issue a search matches, so don't fail on the ones we can't update.
+    return update_groups(request, group_list, skip_ineligible=not group_ids)
 
 
 def validate_request(

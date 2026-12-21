@@ -145,7 +145,6 @@ export function getSeriesRequestData(
 }
 
 type TimeseriesRequestOptions = {
-  organization?: Organization;
   referrer?: string;
   sampling?: SamplingMode;
   skipCache?: boolean;
@@ -156,14 +155,10 @@ type TransformationParams = Record<`transformations[${number}]`, string[]>;
 
 function getAggregateTransformations(
   widget: Widget,
-  queryIndex: number,
-  organization: Organization | undefined
+  queryIndex: number
 ): Record<number, string[]> {
   const widgetQuery = widget.queries[queryIndex]!;
-  if (
-    !organization?.features.includes('explore-interpolation-and-smoothing') ||
-    !supportsWidgetTransformations(widget.widgetType, widget.displayType)
-  ) {
+  if (!supportsWidgetTransformations(widget.widgetType, widget.displayType)) {
     return {};
   }
 
@@ -205,13 +200,7 @@ export function getTimeseriesRequestQuery(
   queryIndex: number,
   pageFilters: PageFilters,
   dataset: DiscoverDatasets,
-  {
-    organization,
-    referrer,
-    sampling,
-    skipCache,
-    widgetInterval,
-  }: TimeseriesRequestOptions = {}
+  {referrer, sampling, skipCache, widgetInterval}: TimeseriesRequestOptions = {}
 ) {
   const widgetQuery = widget.queries[queryIndex]!;
   const {environments, projects} = pageFilters;
@@ -225,7 +214,7 @@ export function getTimeseriesRequestQuery(
   );
   const requestedSeries = getRequestedSeries(
     toArray(yAxis),
-    getAggregateTransformations(widget, queryIndex, organization)
+    getAggregateTransformations(widget, queryIndex)
   );
 
   const params = {
