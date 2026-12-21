@@ -156,7 +156,7 @@ def get_assignee_user_ids(group: Group | None) -> set[int] | None:
     if group is None:
         return None
 
-    assignee = GroupAssignee.objects.filter(group_id=group.id).select_related("team").first()
+    assignee = GroupAssignee.objects.get_or_none(group_id=group.id)
     if assignee is None:
         return None
     if assignee.team is not None:
