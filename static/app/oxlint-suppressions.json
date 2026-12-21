@@ -212,9 +212,6 @@
   "components/core/form/field/rangeField.spec.tsx": {
     "@sentry/prefer-fake-timers": {"count": 1}
   },
-  "components/core/markdown/__stories__/components.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 1}
-  },
   "components/createAlertButton.spec.tsx": {"app-boundaries/no-views": {"count": 1}},
   "components/createAlertButton.tsx": {"app-boundaries/no-views": {"count": 3}},
   "components/customIgnoreDurationModal.tsx": {
@@ -1904,7 +1901,7 @@
     "app-boundaries/no-components": {"count": 1}
   },
   "utils/integrations/useAddIntegration.tsx": {
-    "app-boundaries/no-components": {"count": 3}
+    "app-boundaries/no-components": {"count": 2}
   },
   "utils/integrations/useAutoOpenPermissionsModal.tsx": {
     "app-boundaries/no-components": {"count": 1},
@@ -1937,7 +1934,6 @@
   "utils/issueTypeConfig/replayConfig.tsx": {"app-boundaries/no-views": {"count": 1}},
   "utils/issueTypeConfig/types.tsx": {"app-boundaries/no-views": {"count": 1}},
   "utils/issueTypeConfig/uptimeConfig.tsx": {"app-boundaries/no-views": {"count": 1}},
-  "utils/marked/markedText.tsx": {"app-boundaries/no-components": {"count": 1}},
   "utils/membersAndTeams/useAssignedSearchValues.tsx": {
     "app-boundaries/no-components": {"count": 2}
   },

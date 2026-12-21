@@ -58,14 +58,14 @@ export function AnnotationsList({
         <Table aria-label={t('Annotations')} columns={COLUMNS} aria-busy={isUpdating}>
           {rows.length === 0 ? <Table.Empty>{empty}</Table.Empty> : null}
           {rows.map(item => {
-            const {label, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
+            const {itemLabel, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
             return (
               <AnnotationRow key={item.id} pinned={item.pinned ?? false}>
                 <Table.RowCell>
-                  <Tooltip title={label} skipWrapper>
+                  <Tooltip title={itemLabel} skipWrapper>
                     <CategoryIcon
                       size="xs"
-                      aria-label={label}
+                      aria-label={itemLabel}
                       style={{color: colors[item.category]}}
                     />
                   </Tooltip>

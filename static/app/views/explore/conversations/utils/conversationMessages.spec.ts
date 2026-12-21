@@ -784,7 +784,7 @@ describe('conversationMessages utilities', () => {
         nodeId: 'extract-1',
         duration: 500,
       });
-      expect(message?.extraction?.input?.source).toBe('Invoice INV-2291');
+      expect(message?.extraction?.source).toBe('Invoice INV-2291');
       expect(message?.extraction?.answers?.map(answer => answer.key)).toEqual([
         'invoice_number',
         'po_number',
@@ -1805,6 +1805,21 @@ describe('conversationMessages utilities', () => {
 
       expect(messagesToMarkdown(messages)).toBe(
         '### Extraction\n\n> Invoice INV-2291\n\n- invoice_number: INV-2291'
+      );
+    });
+
+    it('formats extractions from files with the file count', () => {
+      const node = createMockExtractionNode({id: 'extract-1'});
+      node.attributes[SpanFields.GEN_AI_INPUT_MESSAGES] = JSON.stringify([
+        {
+          documents: ['[Blob substitute]'],
+          images: ['[Blob substitute]', '[Blob substitute]'],
+          fields: {invoice_number: {type: 'text'}},
+        },
+      ]);
+
+      expect(messagesToMarkdown(extractionSpansToMessages([node as any]))).toBe(
+        '### Extraction\n\nAttached files: 1 document, 2 images\n\n- invoice_number: INV-2291'
       );
     });
 

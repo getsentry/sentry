@@ -7,7 +7,7 @@
 
 import {z} from 'zod';
 
-import {t} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import type {EventTransaction} from 'sentry/types/event';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {SpanFields} from 'sentry/views/insights/types';
@@ -49,15 +49,17 @@ const answerSchema = z.union([
       confidence: z.number().optional(),
       /** Probability that the source text doesn't contain the field. */
       p_null: z.number().optional(),
-      /** Where the value was found; `spans` for list fields with one per item. */
-      span: offsetsSchema.optional(),
-      spans: z.array(offsetsSchema).optional(),
+      /** Null when the value has no unique location in the text. */
+      span: offsetsSchema.nullish(),
+      spans: z.array(offsetsSchema.nullable()).optional(),
+      source: z.string().optional(),
     })
-    .transform(({p_null, span, spans, ...answer}) => ({
+    .transform(({p_null, span, spans, source, ...answer}) => ({
       ...answer,
       kind: 'answer' as const,
       nullProbability: p_null,
-      offsets: spans ?? (span ? [span] : []),
+      offsets: (spans ?? [span]).filter(offsets => !!offsets),
+      origin: source,
     })),
   invalidEntrySchema,
 ]);
@@ -69,18 +71,30 @@ export type ExtractionAnswer = WithKey<z.output<typeof answerSchema>>;
 export type ExtractedValue = Extract<ExtractionAnswer, {kind: 'answer'}>;
 
 export interface ExtractionInput {
+  documentCount: number;
   fields: ExtractionField[];
-  /** The text the fields are extracted from. */
-  source: string;
+  imageCount: number;
+  source?: string;
 }
 
-const inputItemSchema = z.object({
-  // The source text is the core of the input, so it must be present.
-  state: z.string(),
-  fields: z.record(z.string(), fieldSchema).optional(),
-});
+const inputItemSchema = z
+  .object({
+    state: z.string().nullish(),
+    fields: z.record(z.string(), fieldSchema).optional(),
+    images: z.array(z.unknown()).nullish(),
+    documents: z.array(z.unknown()).nullish(),
+  })
+  .refine(item => typeof item.state === 'string' || item.fields !== undefined);
 
-const outputItemSchema = z.object({answers: z.record(z.string(), answerSchema)});
+export interface ExtractionOutput {
+  answers: ExtractionAnswer[];
+  source?: string;
+}
+
+const outputItemSchema = z.object({
+  answers: z.record(z.string(), answerSchema),
+  state_text: z.string().nullish(),
+});
 
 /**
  * Parses a messages attribute and returns its first item matching `schema`.
@@ -108,17 +122,15 @@ function findExtractionItem<T extends z.ZodType>(
   return null;
 }
 
-/**
- * Parses the source text and fields, or returns null when the message isn't an
- * extraction.
- */
 export function parseExtractionInput(raw: unknown): ExtractionInput | null {
   const item = findExtractionItem(raw, inputItemSchema);
   if (!item) {
     return null;
   }
   return {
-    source: item.state,
+    source: item.state ?? undefined,
+    imageCount: item.images?.length ?? 0,
+    documentCount: item.documents?.length ?? 0,
     fields: Object.entries(item.fields ?? {}).map(([key, field]): ExtractionField => ({
       key,
       ...field,
@@ -126,19 +138,18 @@ export function parseExtractionInput(raw: unknown): ExtractionInput | null {
   };
 }
 
-/**
- * Parses the extracted values, or returns null when the message isn't an
- * extraction.
- */
-export function parseExtractionOutput(raw: unknown): ExtractionAnswer[] | null {
+export function parseExtractionOutput(raw: unknown): ExtractionOutput | null {
   const item = findExtractionItem(raw, outputItemSchema);
   if (!item) {
     return null;
   }
-  return Object.entries(item.answers).map(([key, answer]): ExtractionAnswer => ({
-    key,
-    ...answer,
-  }));
+  return {
+    source: item.state_text ?? undefined,
+    answers: Object.entries(item.answers).map(([key, answer]): ExtractionAnswer => ({
+      key,
+      ...answer,
+    })),
+  };
 }
 
 /** Whether a `gen_ai.operation.name` is the one of an extraction span. */
@@ -169,6 +180,20 @@ export interface Extraction {
   input: ExtractionInput | null;
   rawInput: string | undefined;
   rawOutput: string | undefined;
+  source: string | undefined;
+}
+
+export function parseExtraction(rawInput: unknown, rawOutput: unknown): Extraction {
+  const input = parseExtractionInput(rawInput);
+  const output = parseExtractionOutput(rawOutput);
+  return {
+    input,
+    answers: output?.answers ?? null,
+    // The offsets point into the output's text when it has one.
+    source: output?.source ?? input?.source,
+    rawInput: typeof rawInput === 'string' ? rawInput : undefined,
+    rawOutput: typeof rawOutput === 'string' ? rawOutput : undefined,
+  };
 }
 
 /**
@@ -195,12 +220,16 @@ export function getNodeExtraction(
     event,
     attributes
   );
-  return {
-    input: parseExtractionInput(rawInput),
-    answers: parseExtractionOutput(rawOutput),
-    rawInput: typeof rawInput === 'string' ? rawInput : undefined,
-    rawOutput: typeof rawOutput === 'string' ? rawOutput : undefined,
-  };
+  return parseExtraction(rawInput, rawOutput);
+}
+
+export function getAttachedFilesLabel(input: ExtractionInput | null): string | null {
+  const {documentCount = 0, imageCount = 0} = input ?? {};
+  const labels = [
+    documentCount > 0 ? tn('%s document', '%s documents', documentCount) : null,
+    imageCount > 0 ? tn('%s image', '%s images', imageCount) : null,
+  ].filter(label => label !== null);
+  return labels.length > 0 ? labels.join(', ') : null;
 }
 
 export interface ExtractionRow {
@@ -242,13 +271,27 @@ export function hasValue(answer: ExtractedValue): boolean {
   return answer.value !== null && answer.value !== undefined;
 }
 
-/**
- * Whether a value was found but not located in the source, i.e. the model
- * worked it out rather than copying it, e.g. a due date from "issued
- * 2026-09-02, net 30". Such values have nothing to highlight in the source.
- */
-export function isInferredAnswer(answer: ExtractionAnswer | undefined): boolean {
-  return answer?.kind === 'answer' && hasValue(answer) && answer.offsets.length === 0;
+/** A value that the text repeats has no location either, but isn't inferred. */
+export function isInferredAnswer(
+  answer: ExtractionAnswer | undefined,
+  source: string | undefined
+): boolean {
+  if (!source || answer?.kind !== 'answer' || !hasValue(answer)) {
+    return false;
+  }
+  if (answer.origin !== undefined && answer.origin !== 'input') {
+    return false;
+  }
+  return answer.offsets.length === 0 && !containsValue(source, answer.value);
+}
+
+function containsValue(source: string, value: unknown): boolean {
+  const items: unknown[] = Array.isArray(value) ? value : [value];
+  return items.every(
+    item =>
+      (typeof item === 'string' || typeof item === 'number') &&
+      source.includes(String(item))
+  );
 }
 
 /**
