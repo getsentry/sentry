@@ -5,7 +5,7 @@ from unittest import mock
 
 import meteorjson as orjson
 import pytest
-from django.db import OperationalError, ProgrammingError, connections, transaction
+from django.db import InterfaceError, OperationalError, ProgrammingError, connections, transaction
 from django.db.transaction import TransactionManagementError
 from django.test.utils import override_settings
 from taskbroker_client.metrics import NoOpMetricsBackend
@@ -27,7 +27,7 @@ from sentry.taskworker.adapters import (
     reset_broken_database_connections,
 )
 from sentry.taskworker.runtime import app
-from sentry.testutils.cases import TestCase, TransactionTestCase
+from sentry.testutils.cases import TransactionTestCase
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.users.models.user_option import UserOption
 from sentry.utils.cache import cache
@@ -207,7 +207,7 @@ class TestViewerContextHook:
         assert isinstance(cm, contextlib.nullcontext)
 
 
-class TestLocalCacheClearHook(TestCase):
+class TestLocalCacheClearHook(TransactionTestCase):
     def test_a_later_task_reads_options_saved_after_an_earlier_task(self) -> None:
         hook = LocalCacheClearHook()
         OrganizationOption.objects.set_value(self.organization, "foo", "bar")
@@ -325,6 +325,31 @@ class TestDatabaseConnectionResetHook(TransactionTestCase):
             connection_during_the_task = connection.connection
 
         assert connection.connection is connection_during_the_task
+
+    def test_closes_a_connection_the_server_dropped(self) -> None:
+        connection = connections["default"]
+
+        with self._task_that_raises(TaskFailed):
+            self._drop_the_connection_from_the_server("default")
+
+            with pytest.raises((OperationalError, InterfaceError)):
+                Option.objects.filter(key="taskworker.test").exists()
+
+            dead_connection = connection.connection
+
+            assert dead_connection is not None
+            assert dead_connection.closed
+
+        assert connection.connection is None
+
+        with self._task():
+            Option.objects.filter(key="taskworker.test").exists()
+
+            new_connection = connections["default"].connection
+
+        assert new_connection is not None
+        assert new_connection is not dead_connection
+        assert not new_connection.closed
 
     def test_does_not_reset_after_pgbouncer_refuses_the_connection(self) -> None:
         connection = connections["default"]
@@ -496,6 +521,23 @@ class TestDatabaseConnectionResetHook(TransactionTestCase):
         ):
             with transaction.atomic(using="default"):
                 transaction.on_commit(commit_hook, using="default")
+
+    def _drop_the_connection_from_the_server(self, alias: str) -> None:
+        connection = connections[alias]
+        connection.ensure_connection()
+
+        assert connection.connection is not None
+        backend_pid = connection.connection.info.backend_pid
+
+        # A second raw connection, so the kill doesn't go through the one being killed
+        killer = connection.get_new_connection(connection.get_connection_params())
+        try:
+            killer.autocommit = True
+            with killer.cursor() as cursor:
+                cursor.execute("SELECT pg_terminate_backend(%s)", [backend_pid])
+                assert cursor.fetchone() == (True,)
+        finally:
+            killer.close()
 
     def _leave_an_atomic_block_open(self) -> None:
         transaction.atomic(using="default").__enter__()

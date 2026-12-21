@@ -107,9 +107,7 @@ export function AddAutofixRepoModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <h4>{t('Add Repositories')}</h4>
-      </Header>
+      <Header title={t('Add Repositories')} />
       <Body>
         {showMaxLimitAlert && (
           <Alert variant="info">

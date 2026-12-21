@@ -39,6 +39,28 @@ def create_frame_info(frame: Mapping[str, Any], platform: str | None = None) -> 
     return PathBasedFrameInfo(frame, source_roots_resolver)
 
 
+def create_frame_info_for_setup(frame: Mapping[str, Any], platform: str | None = None) -> FrameInfo:
+    """
+    Create a FrameInfo for a user setting up a code mapping from a stack trace frame.
+
+    The java platform includes frames without a usable Java module (e.g. Flutter, Godot or
+    Clojure). Automatic derivation skips those, but here the user confirms the source file, so
+    fall back to the frame's paths, as convert_stacktrace_frame_path_to_source_path does.
+    """
+    try:
+        return create_frame_info(frame, platform)
+    except (MissingModuleOrAbsPath, DoesNotFollowJavaPackageNamingConvention):
+        path = frame["filename"]
+        abs_path = frame.get("abs_path") or ""
+        # A bare filename gives an empty stack root, which matches every relative path, so
+        # prefer the absolute path. Filenames with directories are already specific, and
+        # unlike absolute paths they don't change between build machines.
+        is_bare_filename = path and "/" not in path and "\\" not in path
+        if is_bare_filename and abs_path.startswith("/") and abs_path.endswith(f"/{path}"):
+            path = abs_path
+        return PathBasedFrameInfo({"filename": path})
+
+
 class FrameInfo(ABC):
     raw_path: str
     normalized_path: str

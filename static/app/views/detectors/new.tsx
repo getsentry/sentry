@@ -87,6 +87,7 @@ export default function DetectorNew() {
           onClick={handleNext}
           disabled={!canCreateDetector}
           tooltipProps={{
+            'aria-label': t('Monitor permissions'),
             title: canCreateDetector
               ? undefined
               : getNoPermissionToCreateMonitorsTooltip(),

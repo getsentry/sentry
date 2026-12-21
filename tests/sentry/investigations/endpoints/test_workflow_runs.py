@@ -65,6 +65,7 @@ class OrganizationWorkflowRunsTest(APITestCase):
     @override_settings(DEBUG=True, SEER_API_SHARED_SECRET=SECRET)
     def test_signed_run_and_status(self) -> None:
         self.login_as(self.user)
+        project = self.create_project(teams=[self.team])
         run_id = str(uuid4())
         accepted = {"id": run_id, "notebook": True}
         draft = {"workflow": "breached_metrics", "input": {}, "requestId": str(uuid4())}
@@ -93,10 +94,18 @@ class OrganizationWorkflowRunsTest(APITestCase):
                 "monitoringProviders": [],
                 "userOrgContext": body["userOrgContext"],
             }
-            # The agents are told the organization and who started the run.
+            # The agents are told the organization, its projects, and who started the run.
             assert body["userOrgContext"]["org_slug"] == self.organization.slug
             assert body["userOrgContext"]["user_id"] == self.user.id
-            assert "all_org_projects" not in body["userOrgContext"]
+            assert body["userOrgContext"]["all_org_projects"] == [
+                {"id": project.id, "slug": project.slug, "repos": []}
+            ]
+            assert body["userOrgContext"]["user_teams"] == [
+                {"id": self.team.id, "slug": self.team.slug}
+            ]
+            assert body["userOrgContext"]["user_projects"] == [
+                {"id": project.id, "slug": project.slug, "repos": []}
+            ]
             url = reverse(
                 "sentry-api-0-organization-investigation-workflow-run",
                 args=[self.organization.slug, run_id],
@@ -201,7 +210,6 @@ class OrganizationWorkflowRunsTest(APITestCase):
         assert response.data == {"detail": "Request ID already used."}
 
     @override_settings(SEER_API_SHARED_SECRET=SECRET)
-    @with_feature("organizations:service-accounts")
     def test_service_account_reads_only_its_own_runs(self) -> None:
         account = self.create_service_account(
             organization=self.organization, scope_list=["org:read"], all_projects=True

@@ -30,6 +30,7 @@ def has_supported_scm_integration(organization: Organization) -> bool:
         IntegrationProviderSlug.GITHUB.value,
         IntegrationProviderSlug.GITHUB_ENTERPRISE.value,
         IntegrationProviderSlug.GITLAB.value,
+        IntegrationProviderSlug.BITBUCKET.value,
     ]
 
     if features.has("organizations:seer-cursor-origin-support", organization):

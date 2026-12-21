@@ -2,7 +2,14 @@ import {CronDetectorFixture} from 'sentry-fixture/detectors';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  renderGlobalModal,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {OrganizationStore} from 'sentry/stores/organizationStore';
@@ -93,11 +100,16 @@ describe('Cron detector forms', () => {
     ).toBeInTheDocument();
 
     // Edit the monitor name
-    const title = screen.getByText('New Monitor');
-    await userEvent.click(title);
-    const nameInput = screen.getByRole('textbox', {name: 'Monitor Name'});
+    expect(
+      screen.getByRole('heading', {name: 'New Monitor', level: 1})
+    ).toBeInTheDocument();
+    renderGlobalModal();
+    await userEvent.click(screen.getByRole('button', {name: 'Rename monitor'}));
+    const dialog = await screen.findByRole('dialog');
+    const nameInput = within(dialog).getByRole('textbox', {name: 'Name'});
     await userEvent.clear(nameInput);
-    await userEvent.type(nameInput, 'My Cron Job{Enter}');
+    await userEvent.type(nameInput, 'My Cron Job');
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
     // Issue preview updates with the new name
     expect(await screen.findByText('Cron failure: My Cron Job')).toBeInTheDocument();

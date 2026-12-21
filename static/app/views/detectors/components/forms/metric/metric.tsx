@@ -37,6 +37,7 @@ import {
 import {useIsMigratedExtrapolation} from 'sentry/views/detectors/components/details/metric/utils/useIsMigratedExtrapolation';
 import {AutomateSection} from 'sentry/views/detectors/components/forms/automateSection';
 import {DetectorRadioCards} from 'sentry/views/detectors/components/forms/common/detectorRadioCards';
+import {useStepCounter} from 'sentry/views/detectors/components/forms/common/useStepCounter';
 import {
   useEditDetectorForm,
   useNewDetectorForm,
@@ -83,29 +84,42 @@ function MetricDetectorForm() {
   const theme = useTheme();
   const form = useMetricDetectorForm();
   const project = useDetectorFormProject();
+  const nextStep = useStepCounter();
+  const dataset = useMetricDetectorFormField('dataset');
 
   return (
     <Stack gap="2xl" maxWidth={theme.breakpoints.xl}>
       <TransactionsDatasetWarningListener />
       <MigratedAlertWarningListener />
-      <ProjectEnvironmentSection
-        form={form}
-        fields={{projectId: 'projectId', environment: 'environment'}}
-        step={1}
-      />
-      <TemplateSection step={2} />
-      <CustomizeMetricSection step={3} />
-      <DetectSection step={4} />
+      {/* The classifier that a monitor was created from defines its query. */}
+      {dataset === DetectorDataset.CLASSIFIERS ? (
+        <Container>
+          <FormSection step={nextStep()} title={t('Customize Metric')}>
+            <IntervalPicker />
+          </FormSection>
+        </Container>
+      ) : (
+        <Fragment>
+          <ProjectEnvironmentSection
+            form={form}
+            fields={{projectId: 'projectId', environment: 'environment'}}
+            step={nextStep()}
+          />
+          <TemplateSection step={nextStep()} />
+          <CustomizeMetricSection step={nextStep()} />
+        </Fragment>
+      )}
+      <DetectSection step={nextStep()} />
       <IssueOwnershipSection
         form={form}
         fields={{projectId: 'projectId', description: 'description', owner: 'owner'}}
-        step={5}
+        step={nextStep()}
       />
-      <MetricIssuePreview step={6} />
+      <MetricIssuePreview step={nextStep()} />
       <AutomateSection
         form={form}
         fields={{workflowIds: 'workflowIds'}}
-        step={7}
+        step={nextStep()}
         project={project}
       />
     </Stack>
@@ -386,10 +400,10 @@ function IntervalPicker() {
   const intervalChoices = useIntervalChoices({dataset, detectionType});
 
   useEffect(() => {
-    const firstInterval = intervalChoices[0]?.[0];
+    const firstInterval = intervalChoices[0]?.value;
     if (
       firstInterval !== undefined &&
-      !intervalChoices.some(([value]) => value === interval)
+      !intervalChoices.some(choice => choice.value === interval)
     ) {
       form.setFieldValue('interval', firstInterval);
     }
@@ -405,7 +419,7 @@ function IntervalPicker() {
         >
           <field.Select
             placeholder={t('Interval')}
-            options={intervalChoices.map(([value, label]) => ({value, label}))}
+            options={intervalChoices}
             value={field.state.value}
             onChange={field.handleChange}
             disabled={dataset === DetectorDataset.TRANSACTIONS}
@@ -470,6 +484,7 @@ function CustomizeMetricSection({step}: {step?: number}) {
               )}
             </form.AppField>
             <Tooltip
+              aria-label={t('Transaction dataset deprecation')}
               title={TRANSACTIONS_DATASET_DEPRECATION_MESSAGE}
               disabled={!isTransactionsDataset}
             >
@@ -480,6 +495,7 @@ function CustomizeMetricSection({step}: {step?: number}) {
           </Grid>
         </Stack>
         <Tooltip
+          aria-label={t('Transaction dataset deprecation')}
           title={TRANSACTIONS_DATASET_DEPRECATION_MESSAGE}
           disabled={!isTransactionsDataset}
         >
@@ -490,6 +506,7 @@ function CustomizeMetricSection({step}: {step?: number}) {
         {canUseMetricsEquationsInAlerts(organization) &&
         dataset === DetectorDataset.METRICS ? null : (
           <Tooltip
+            aria-label={t('Transaction dataset deprecation')}
             title={TRANSACTIONS_DATASET_DEPRECATION_MESSAGE}
             disabled={!isTransactionsDataset}
           >
@@ -525,6 +542,7 @@ function DetectSection({step}: {step?: number}) {
             <WarningIcon
               id="thresholds-warning-icon"
               tooltipProps={{
+                'aria-label': t('Sampling and thresholds'),
                 title: tct(
                   'Your thresholds may need to be adjusted to take into account [samplingLink:sampling].',
                   {
@@ -702,7 +720,7 @@ function MigratedAlertWarningListener() {
 
 function WarningIcon({id, tooltipProps}: {id: string; tooltipProps?: TooltipProps}) {
   return (
-    <Tooltip title={tooltipProps?.title} skipWrapper {...tooltipProps}>
+    <Tooltip skipWrapper {...(tooltipProps ?? {title: undefined})}>
       <StyledIconWarning id={id} size="md" variant="warning" />
     </Tooltip>
   );

@@ -3,6 +3,8 @@ import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconSubtract} from '@sentry/icons/subtract';
 
+import {Container} from '@sentry/scraps/layout';
+
 import {t} from 'sentry/locale';
 
 type NodeProps = {
@@ -23,7 +25,7 @@ export function Node({
   collapsible = false,
 }: NodeProps) {
   return (
-    <NodeContents aria-labelledby={`${id}-title`}>
+    <Container aria-labelledby={`${id}-title`} whiteSpace="nowrap">
       <IconWrapper
         aria-controls={id}
         aria-label={isExpanded ? t('Collapse') : t('Expand')}
@@ -41,7 +43,7 @@ export function Node({
       <NodeTitle id={`${id}-title`} focused={isFocused}>
         {label}
       </NodeTitle>
-    </NodeContents>
+    </Container>
   );
 }
 
@@ -50,12 +52,6 @@ const StyledIconSubtract = styled(IconSubtract)`
 `;
 const StyledIconAdd = styled(IconAdd)`
   color: ${p => p.theme.colors.white};
-`;
-
-const NodeContents = styled('div')`
-  padding-left: 0;
-  display: block;
-  white-space: nowrap;
 `;
 
 const NodeTitle = styled('span')<{focused?: boolean}>`

@@ -14,7 +14,7 @@ import type {TraceQueryResult} from './traceApi/useTrace';
 import {useTraceQueryParams} from './useTraceQueryParams';
 
 const TEN_MINUTES_IN_MS = 10 * 60 * 1000;
-const LARGE_TRACE_SPANS_COUNT = 100_000;
+export const LARGE_TRACE_SPANS_COUNT = 100_000;
 
 interface TraceWaterfallStateProps {
   trace: TraceQueryResult;
@@ -199,8 +199,8 @@ const LoadingContainer = styled('div')<{animate: boolean; error?: boolean}>`
   top: 50%;
   position: absolute;
   gap: 10px;
-  max-width: 450px;
-  max-height: 150px;
+  width: max-content;
+  max-width: min(450px, calc(100% - 32px));
   text-align: center;
   height: auto;
   font-size: ${p => p.theme.font.size.md};

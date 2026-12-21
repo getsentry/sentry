@@ -10,8 +10,6 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
-
 import {TagStore} from 'sentry/stores/tagStore';
 import type {QueryFieldValue} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
@@ -34,7 +32,6 @@ function mountModal(
 ) {
   return render(
     <ColumnEditModal
-      CloseButton={makeCloseButton(() => {})}
       Header={c => <div>{c.children}</div>}
       Footer={stubEl()}
       Body={stubEl()}
@@ -744,7 +741,6 @@ describe('Discover -> ColumnEditModal', () => {
     it('allows selecting custom performance metrics in dropdown', async () => {
       render(
         <ColumnEditModal
-          CloseButton={makeCloseButton(() => {})}
           Header={c => <div>{c.children}</div>}
           Footer={stubEl()}
           Body={stubEl()}

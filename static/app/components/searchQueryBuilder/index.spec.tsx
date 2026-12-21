@@ -427,6 +427,25 @@ describe('SearchQueryBuilder', () => {
   });
 
   describe('rendering search query builder', () => {
+    it('offers suggestions when focusing a gap between filters without sections', async () => {
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          initialQuery="is:unresolved assigned:me"
+          filterKeySections={[]}
+        />
+      );
+
+      const inputs = screen.getAllByRole('combobox', {name: 'Add a search term'});
+      await userEvent.click(inputs[1]!);
+      await userEvent.click(await screen.findByRole('option', {name: 'browser.name'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Chrome'}));
+
+      expect(
+        await screen.findByRole('row', {name: 'browser.name:Chrome'})
+      ).toBeInTheDocument();
+    });
+
     it('does not show the size-limit prompt after the user searches filter keys', async () => {
       const manyMatchingFilterKeys = Object.fromEntries(
         Array.from({length: 20}, (_, index) => [
@@ -1022,6 +1041,9 @@ describe('SearchQueryBuilder', () => {
         fireEvent.click(clearButton);
       });
 
+      expect(
+        await screen.findByRole('combobox', {name: 'Add a search term'})
+      ).toHaveValue('');
       expect(mockOnSearch.mock.calls).toEqual([['']]);
       expect(screen.queryByRole('row', {name: /browser\.name/})).not.toBeInTheDocument();
     });
@@ -1129,6 +1151,48 @@ describe('SearchQueryBuilder', () => {
       });
       expect(screen.getByRole('row', {name: 'browser.name:firefox'})).toBeInTheDocument();
     });
+
+    it.each([
+      [
+        'Backspace',
+        'browser.name:firefox (custom_tag_name:123) browser.name:chrome',
+        3,
+        'browser.name:chrome',
+      ],
+      [
+        'Delete',
+        'browser.name:firefox (custom_tag_name:123) browser.name:chrome',
+        2,
+        'browser.name:firefox',
+      ],
+      [
+        'Backspace',
+        '(browser.name:firefox (custom_tag_name:123) browser.name:chrome)',
+        3,
+        'custom_tag_name:123 browser.name:chrome',
+      ],
+    ])(
+      'removes the matching paren of each deleted paren with Ctrl+%s in %s',
+      async (key, initialQuery, inputIndex, expectedQuery) => {
+        const mockOnChange = jest.fn();
+        render(
+          <SearchQueryBuilder
+            {...defaultProps}
+            onChange={mockOnChange}
+            initialQuery={initialQuery}
+          />
+        );
+
+        await userEvent.click(
+          screen.getAllByRole('combobox', {name: 'Add a search term'})[inputIndex]!
+        );
+        await userEvent.keyboard(`{Control>}{${key}}{/Control}`);
+
+        await waitFor(() => {
+          expect(mockOnChange).toHaveBeenCalledWith(expectedQuery, expect.anything());
+        });
+      }
+    );
 
     it('clears the query with Ctrl+Backspace from an empty trailing input', async () => {
       const mockOnSearch = jest.fn();
@@ -1683,7 +1747,7 @@ describe('SearchQueryBuilder', () => {
       expect(
         await screen.findByText('Error message or transaction name')
       ).toBeInTheDocument();
-      expect(screen.getByText('Added by Sentry')).toBeInTheDocument();
+      expect(screen.getByText('Sentry Attribute')).toBeInTheDocument();
     });
 
     it('shows attribute details when hovering over a filter key for a tag', async () => {
@@ -1698,7 +1762,7 @@ describe('SearchQueryBuilder', () => {
       expect(
         await screen.findByText('A tag sent with one or more events')
       ).toBeInTheDocument();
-      expect(screen.queryByText('Added by Sentry')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sentry Attribute')).not.toBeInTheDocument();
     });
 
     it('shows the tag details when hovering over an explicit tag key that shares a field name', async () => {
@@ -1720,7 +1784,7 @@ describe('SearchQueryBuilder', () => {
       expect(
         await screen.findByText('A tag sent with one or more events')
       ).toBeInTheDocument();
-      expect(screen.queryByText('Added by Sentry')).not.toBeInTheDocument();
+      expect(screen.queryByText('Sentry Attribute')).not.toBeInTheDocument();
     });
 
     it('can remove a token by clicking the delete button', async () => {
@@ -1970,6 +2034,37 @@ describe('SearchQueryBuilder', () => {
   });
 
   describe('filter key suggestions', () => {
+    it('can search for and select a key beyond the visible sections with the keyboard', async () => {
+      const keys = Array.from({length: 101}, (_, index) => 'field.' + index);
+      const filterKeys = Object.fromEntries(
+        keys.map(key => [key, {key, name: key, kind: FieldKind.TAG}])
+      );
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          filterKeys={filterKeys}
+          filterKeySections={[
+            {label: 'First', value: 'first', children: keys.slice(0, 50)},
+            {label: 'Second', value: 'second', children: keys.slice(50)},
+          ]}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      expect(
+        await screen.findByText('Use search to find more options…')
+      ).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'field.99'})).toBeInTheDocument();
+      expect(screen.queryByRole('option', {name: 'field.100'})).not.toBeInTheDocument();
+
+      await userEvent.keyboard('field.');
+      await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(8));
+      await userEvent.keyboard('100');
+      expect(await screen.findByRole('option', {name: 'field.100'})).toBeInTheDocument();
+      await userEvent.keyboard('{ArrowDown}{Enter}');
+      expect(await screen.findByRole('row', {name: /field\.100:/})).toBeInTheDocument();
+    });
+
     it('highlights typed substrings in filter key suggestions', async () => {
       render(<SearchQueryBuilder {...defaultProps} initialQuery="" />);
       await userEvent.click(getLastInput());
@@ -1992,6 +2087,28 @@ describe('SearchQueryBuilder', () => {
       expect(
         within(browserNameOption).getByTestId('sqb-highlighted-match')
       ).toHaveTextContent('bro');
+    });
+
+    it('promotes a key below the search result limit before trimming the menu', async () => {
+      const keys = Array.from({length: 12}, (_, index) => 'custom.field.' + index);
+      const filterKeys = Object.fromEntries(
+        keys.map(key => [key, {key, name: key, kind: FieldKind.TAG}])
+      );
+      render(
+        <SearchQueryBuilder
+          {...defaultProps}
+          filterKeys={filterKeys}
+          filterKeySections={[]}
+          prioritizedFilterKeys={['custom.field.11']}
+        />
+      );
+
+      await userEvent.click(getLastInput());
+      await userEvent.keyboard('custom');
+      const options = await screen.findAllByRole('option');
+      expect(options).toHaveLength(8);
+      expect(options[0]).toHaveAccessibleName('custom.field.11');
+      expect(options[1]).toHaveAccessibleName('custom.field.0');
     });
 
     it('sorts prioritized filter keys above better scoring matches', async () => {

@@ -14,9 +14,7 @@ export function NavigateToExternalLinkModal({Body, closeModal, Header, linkText}
 
   return (
     <Fragment>
-      <Header closeButton>
-        <h2>{t('Heads up')}</h2>
-      </Header>
+      <Header title={t('Heads up')} />
       <Body>
         <p data-test-id="external-link-warning">
           {t(

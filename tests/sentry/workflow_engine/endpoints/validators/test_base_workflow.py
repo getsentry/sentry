@@ -35,6 +35,7 @@ from sentry.workflow_engine.models import (
     WorkflowDataConditionGroup,
 )
 from sentry.workflow_engine.types import NoWorkflowCreationLimit, WorkflowSettings, WorkflowType
+from sentry.workflow_engine.workflow_settings import InboxWorkflowSettings
 from tests.sentry.workflow_engine.endpoints.test_helpers import (
     override_workflow_api_availability,
     override_workflow_creation_limit,
@@ -166,6 +167,20 @@ class TestWorkflowValidator(TestCase):
         self.valid_data["config"] = {"foo": "bar"}
         validator = WorkflowValidator(data=self.valid_data, context=self.context)
         assert validator.is_valid() is False
+        assert "config" in validator.errors
+
+    def test_create_validates_omitted_config_against_requested_type(self) -> None:
+        with (
+            override_workflow_api_availability(
+                WorkflowType.INBOX, WorkflowSettings.DEFAULT_API_AVAILABILITY
+            ),
+            mock.patch.object(InboxWorkflowSettings, "config_schema", {"required": ["frequency"]}),
+        ):
+            validator = WorkflowValidator(
+                data={"name": "Test Workflow", "type": "inbox"}, context=self.context
+            )
+            assert not validator.is_valid()
+            assert "config" in validator.errors
 
     def test_invalid_data__invalid_trigger(self) -> None:
         self.valid_data["triggers"] = {"foo": "bar"}

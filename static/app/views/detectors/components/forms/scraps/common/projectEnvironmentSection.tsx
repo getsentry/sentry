@@ -8,8 +8,6 @@ import {t} from 'sentry/locale';
 import {EnvironmentField, type EnvironmentConfig} from './environmentField';
 import {ProjectField} from './projectField';
 
-export type {EnvironmentConfig};
-
 export const ProjectEnvironmentSection = withFieldGroup({
   defaultValues: {projectId: '', environment: ''},
   props: {} as {environment?: EnvironmentConfig; step?: number},

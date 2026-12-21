@@ -197,6 +197,7 @@ export function MetricDetectorDetailsDetect({detector}: {detector: MetricDetecto
             <Flex>
               {aggregateSummary ? (
                 <Tooltip
+                  aria-label={t('Aggregate summary')}
                   title={<AggregateSummaryTable summary={aggregateSummary} />}
                   maxWidth={400}
                 >
@@ -213,6 +214,7 @@ export function MetricDetectorDetailsDetect({detector}: {detector: MetricDetecto
               <DescriptionList.Details>
                 <Tooltip
                   showOnlyOnOverflow
+                  aria-label={t('Query details')}
                   title={<ProvidedFormattedQuery query={query} />}
                   maxWidth={400}
                 >

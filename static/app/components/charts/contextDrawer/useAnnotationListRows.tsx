@@ -134,6 +134,7 @@ export function useAnnotationListRows({
     isError,
     isUpdating: isPlaceholderData,
     refetch,
+    page: cursorStack.length + 1,
     hasPrevious: cursorStack.length > 0,
     hasNext:
       !isPlaceholderData &&
