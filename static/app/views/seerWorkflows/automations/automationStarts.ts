@@ -66,12 +66,6 @@ export const START_STRATEGIES = {
   trigger: 'triggered_investigation',
 } as const satisfies Record<StartKind, WorkflowStrategy>;
 
-// Triggers can't cover every project until all-project detectors roll out
-export const START_COVERS_ALL_PROJECTS: Record<StartKind, boolean> = {
-  schedule: true,
-  trigger: false,
-};
-
 export const DEFAULT_STARTS: {[Kind in StartKind]: Extract<Starts, {on: Kind}>} = {
   // Every day at midnight
   schedule: {on: 'schedule', crontabs: ['0 0 * * *'], timezone: 'UTC', environment: ''},

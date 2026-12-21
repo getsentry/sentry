@@ -42,7 +42,6 @@ import {
   getScheduleFields,
   getStartFields,
   getTriggerFields,
-  START_COVERS_ALL_PROJECTS,
   START_KINDS,
   START_LABELS,
   START_STRATEGIES,
@@ -76,36 +75,31 @@ import {SlackNotificationsField} from './slackNotificationsField';
 // Matches the backend's limit
 const MAX_PROMPT_LENGTH = 4096;
 
-const schema = z
-  .object({
-    name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
-    enabled: z.boolean(),
-    starts: startsSchema,
-    projects: z
-      .object({allProjects: z.boolean(), projectIds: z.array(z.string())})
-      .refine(projects => projects.allProjects || projects.projectIds.length > 0, {
-        message: t('Choose at least one project.'),
-      }),
-    serviceAccountProjects: z.object({
-      allProjects: z.boolean(),
-      projectIds: z.array(z.string()),
+const schema = z.object({
+  name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
+  enabled: z.boolean(),
+  starts: startsSchema,
+  projects: z
+    .object({allProjects: z.boolean(), projectIds: z.array(z.string())})
+    .refine(projects => projects.allProjects || projects.projectIds.length > 0, {
+      message: t('Choose at least one project.'),
     }),
-    scopes: z
-      .array(z.string())
-      .min(1, t('Give the service account at least one permission.')),
-    prompt: z
-      .string()
-      .trim()
-      .max(
-        MAX_PROMPT_LENGTH,
-        t('A prompt can be at most %s characters.', MAX_PROMPT_LENGTH)
-      ),
-    slackChannel: slackChannelSchema,
-  })
-  .refine(
-    value => START_COVERS_ALL_PROJECTS[value.starts.on] || !value.projects.allProjects,
-    {path: ['projects'], message: t('Choose the projects whose issues start a run.')}
-  );
+  serviceAccountProjects: z.object({
+    allProjects: z.boolean(),
+    projectIds: z.array(z.string()),
+  }),
+  scopes: z
+    .array(z.string())
+    .min(1, t('Give the service account at least one permission.')),
+  prompt: z
+    .string()
+    .trim()
+    .max(
+      MAX_PROMPT_LENGTH,
+      t('A prompt can be at most %s characters.', MAX_PROMPT_LENGTH)
+    ),
+  slackChannel: slackChannelSchema,
+});
 
 const ENVIRONMENTS = ['production', 'staging', 'development'];
 

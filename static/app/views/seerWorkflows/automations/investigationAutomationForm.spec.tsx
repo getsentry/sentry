@@ -181,8 +181,6 @@ describe('InvestigationAutomationForm', () => {
       expect(screen.getByRole('combobox', {name: 'Environments'})).toBeInTheDocument();
       await chooseStart('On a trigger');
 
-      await userEvent.click(getAllProjectsSwitches()[0]!);
-      await addProject('checkout-api');
       await userEvent.type(screen.getByRole('textbox', {name: 'Prompt'}), 'Triage it');
       await userEvent.click(screen.getByRole('button', {name: 'Create automation'}));
 
@@ -193,7 +191,7 @@ describe('InvestigationAutomationForm', () => {
             data: expect.objectContaining({
               strategy: 'triggered_investigation',
               triggers: ['issue.created'],
-              projectIds: [1],
+              projectIds: [-1],
               actionSettings: {prompt: 'Triage it'},
             }),
           })
