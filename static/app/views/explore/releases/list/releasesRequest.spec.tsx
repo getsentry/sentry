@@ -792,7 +792,8 @@ describe('ReleasesRequest', () => {
         `/organizations/org-slug/releases/?project=${projectId}&cursor=0:100:0&query=foo&statsPeriod=7d`
       );
     });
-    await waitFor(() => expect(sessionsRequest).toHaveBeenCalledTimes(6));
+    // The 24h requests override statsPeriod, so only the period request refetches
+    await waitFor(() => expect(sessionsRequest).toHaveBeenCalledTimes(4));
     expect(sessionsRequest).toHaveBeenNthCalledWith(
       4,
       '/organizations/org-slug/sessions/',
