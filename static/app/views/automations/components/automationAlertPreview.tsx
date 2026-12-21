@@ -5,27 +5,26 @@ import {useQuery} from '@tanstack/react-query';
 import {Alert} from '@sentry/scraps/alert';
 import {Text} from '@sentry/scraps/text';
 
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {t} from 'sentry/locale';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {alertPreviewQueryOptions} from 'sentry/views/automations/utils/alertPreviewQueryOptions';
 
+import {useAutomationFormValue} from './forms/context';
 import {AutomationAlertPreviewTable} from './automationAlertPreviewTable';
 import {useAutomationBuilderContext} from './automationBuilderContext';
 import {getAlertPreviewRequest} from './automationFormData';
 
 const PREVIEW_DEBOUNCE_MS = 500;
-const EMPTY_IDS: readonly string[] = [];
 
 export function AutomationAlertPreview() {
   const organization = useOrganization();
   const {state} = useAutomationBuilderContext();
-  const projectIds = useFormField<string[]>('projectIds') ?? EMPTY_IDS;
-  const detectorIds = useFormField<string[]>('detectorIds') ?? EMPTY_IDS;
-  const allProjects = useFormField<boolean>('allProjects') ?? false;
-  const environment = useFormField<string | null>('environment') ?? null;
-  const frequency = useFormField<number | null>('frequency') ?? null;
+  const projectIds = useAutomationFormValue('projectIds');
+  const detectorIds = useAutomationFormValue('detectorIds');
+  const allProjects = useAutomationFormValue('allProjects');
+  const environment = useAutomationFormValue('environment');
+  const frequency = useAutomationFormValue('frequency');
   const isSpecificMonitorScope = detectorIds.length > 0 && projectIds.length === 0;
 
   const request = useMemo(

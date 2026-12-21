@@ -222,9 +222,7 @@ export function useDeleteAutomationsMutation() {
   });
 }
 
-export function useUpdateAutomation({
-  suppressErrorMessage = false,
-}: {suppressErrorMessage?: boolean} = {}) {
+export function useUpdateAutomation() {
   const org = useOrganization();
   const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
@@ -251,9 +249,6 @@ export function useUpdateAutomation({
       queryClient.invalidateQueries({queryKey: automationsApiOptions(org).queryKey});
     },
     onError: error => {
-      if (suppressErrorMessage) {
-        return;
-      }
       toast.error(
         getWorkflowEngineResponseErrorMessage(error.responseJSON) ??
           t('Unable to update alert')

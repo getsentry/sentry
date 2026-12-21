@@ -1,21 +1,17 @@
-import {useCallback, useMemo} from 'react';
+import {useMemo, useState} from 'react';
 import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
-import {Observer} from 'mobx-react-lite';
 
-import {Button, LinkButton} from '@sentry/scraps/button';
+import {LinkButton} from '@sentry/scraps/button';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
-import {FormModel} from 'sentry/components/forms/model';
-import type {OnSubmitCallback} from 'sentry/components/forms/types';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {FullHeightFormDeprecated} from 'sentry/components/workflowEngine/form/fullHeightForm';
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
+import {FullHeightForm} from 'sentry/components/workflowEngine/form/fullHeightForm';
 import {StickyFooter} from 'sentry/components/workflowEngine/ui/footer';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -38,9 +34,12 @@ import {
 } from './components/automationFormData';
 import {EditableAutomationName} from './components/editableAutomationName';
 import {getAutomationAnalyticsPayload} from './components/forms/common/getAutomationAnalyticsPayload';
-import {AutomationFormProvider} from './components/forms/context';
+import {
+  AutomationFormProvider,
+  useAutomationForm,
+  useAutomationFormValue,
+} from './components/forms/context';
 import {useAutomationBuilderErrors} from './hooks/useAutomationBuilderErrors';
-import {mapAutomationFormErrors} from './utils/mapAutomationFormErrors';
 import {
   hasAllProjectsAutomationWriteAccess,
   hasAutomationWriteAccess,
@@ -50,7 +49,7 @@ import type {AutomationDraftParams} from './automationDraftParams';
 import {useCreateAutomation} from './hooks';
 
 function AutomationDocumentTitle() {
-  const title = useFormField('name');
+  const title = useAutomationFormValue('name');
   return (
     <SentryDocumentTitle title={title ? t('%s - New Alert', title) : t('New Alert')} />
   );
@@ -60,7 +59,7 @@ function useInitialFormData({
   draft,
   connectedIds,
   project: projectId,
-}: AutomationDraftParams) {
+}: AutomationDraftParams): AutomationFormData {
   const organization = useOrganization();
   const {selection} = usePageFilters();
   const {projects} = useProjects();
@@ -76,6 +75,7 @@ function useInitialFormData({
     name: draft?.name ?? '',
     environment: draft?.environment ?? null,
     frequency: draft?.frequency ?? 0,
+    specificMonitors: false,
   };
 
   // A saved source supersedes the original link, even after clearing its selection.
@@ -125,11 +125,11 @@ export default function AutomationNewSettings() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const organization = useOrganization();
-  const model = useMemo(() => new FormModel(), []);
   const {initialParams, state, actions} = useAutomationDraft();
   const theme = useTheme();
   const maxWidth = theme.breakpoints.lg;
-  const initialData = useInitialFormData(initialParams);
+  // Seed the form once, like the draft, so later store updates never replace edits.
+  const [initialData] = useState(useInitialFormData(initialParams));
 
   const {
     errors: automationBuilderErrors,
@@ -137,9 +137,7 @@ export default function AutomationNewSettings() {
     removeError,
   } = useAutomationBuilderErrors();
 
-  const {mutateAsync: createAutomation, error} = useCreateAutomation({
-    suppressErrorMessage: true,
-  });
+  const {mutateAsync: createAutomation, error} = useCreateAutomation();
 
   const errorContextValue = useMemo(
     () => ({
@@ -156,9 +154,9 @@ export default function AutomationNewSettings() {
     [state, actions]
   );
 
-  const handleSubmit = useCallback<OnSubmitCallback>(
-    async (data, onSubmitSuccess, onSubmitError, _event, formModel) => {
-      const automationFormData = data as AutomationFormData;
+  const form = useAutomationForm({
+    defaultValues: initialData,
+    submit: async automationFormData => {
       const errors = validateAutomationBuilderState(state, automationFormData);
       setAutomationBuilderErrors(errors);
 
@@ -179,13 +177,10 @@ export default function AutomationNewSettings() {
         return;
       }
 
-      formModel.setFormSaving();
-
       const formData = await resolveDetectorIdsForProjects({
         formData: automationFormData,
-        onSubmitError,
         organization,
-        projectIds: data.projectIds,
+        projectIds: automationFormData.projectIds,
         queryClient,
       });
       if (!formData) {
@@ -196,7 +191,6 @@ export default function AutomationNewSettings() {
 
       try {
         const automation = await createAutomation(newAutomationData);
-        onSubmitSuccess(formModel.getData());
         toast.success(t('Alert created'));
         trackAnalytics('automation.created', {
           organization,
@@ -206,7 +200,6 @@ export default function AutomationNewSettings() {
         });
         navigate(makeAutomationDetailsPathname(organization.slug, automation.id));
       } catch (err) {
-        onSubmitError(err);
         Sentry.logger.warn('Create alert request failure', {
           error: err,
           details: analyticsPayload,
@@ -217,27 +210,15 @@ export default function AutomationNewSettings() {
           source: 'full',
           success: false,
         });
+        throw err;
       }
     },
-    [
-      state,
-      setAutomationBuilderErrors,
-      organization,
-      queryClient,
-      createAutomation,
-      navigate,
-    ]
-  );
+  });
 
   return (
-    <FullHeightFormDeprecated
-      hideFooter
-      initialData={initialData}
-      onSubmit={handleSubmit}
-      model={model}
-      mapFormErrors={mapAutomationFormErrors}
-    >
+    <FullHeightForm>
       <AutomationFormProvider
+        form={form}
         initialHasSetAutomationName={initialParams.draft?.name !== undefined}
       >
         <AutomationDocumentTitle />
@@ -248,8 +229,8 @@ export default function AutomationNewSettings() {
             <Layout.Main width="full">
               <AutomationBuilderErrorContext.Provider value={errorContextValue}>
                 <AutomationBuilderContext.Provider value={builderContextValue}>
-                  <AutomationDraftSync model={model} />
-                  <AutomationForm model={model} />
+                  <AutomationDraftSync />
+                  <AutomationForm />
                 </AutomationBuilderContext.Provider>
               </AutomationBuilderErrorContext.Provider>
             </Layout.Main>
@@ -269,16 +250,10 @@ export default function AutomationNewSettings() {
             >
               {t('Cancel')}
             </LinkButton>
-            <Observer>
-              {() => (
-                <Button variant="primary" type="submit" busy={model.isSaving}>
-                  {t('Create Alert')}
-                </Button>
-              )}
-            </Observer>
+            <form.SubmitButton>{t('Create Alert')}</form.SubmitButton>
           </Flex>
         </StickyFooter>
       </AutomationFormProvider>
-    </FullHeightFormDeprecated>
+    </FullHeightForm>
   );
 }

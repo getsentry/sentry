@@ -8,17 +8,18 @@ import {parseAsInteger, parseAsNativeArrayOf, useQueryState} from 'nuqs';
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {useDrawer, DrawerHeader} from '@sentry/scraps/drawer';
+import {DisabledTip} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Radio} from '@sentry/scraps/radio';
+import {Select, type SelectValue} from '@sentry/scraps/select';
+import {Text} from '@sentry/scraps/text';
 
-import {RadioGroup, type RadioOption} from 'sentry/components/forms/controls/radioGroup';
-import {SentryProjectSelectorField} from 'sentry/components/forms/fields/sentryProjectSelectorField';
-import {FormContext} from 'sentry/components/forms/formContext';
+import {IdBadge} from 'sentry/components/idBadge';
 import {LoadingError} from 'sentry/components/loadingError';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {ProjectPageFilter} from 'sentry/components/pageFilters/project/projectPageFilter';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {Placeholder} from 'sentry/components/placeholder';
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {Container as WorkflowEngineContainer} from 'sentry/components/workflowEngine/ui/container';
 import {FormSection} from 'sentry/components/workflowEngine/ui/formSection';
 import {t} from 'sentry/locale';
@@ -39,24 +40,11 @@ import {detectorListApiOptions} from 'sentry/views/detectors/hooks';
 import {makeMonitorCreatePathname} from 'sentry/views/detectors/pathnames';
 import {useCanEditDetectorWorkflowConnections} from 'sentry/views/detectors/utils/useCanEditDetector';
 
+import {useAutomationFormContext, useAutomationFormValue} from './forms/context';
 import {AutomationBuilderErrorContext} from './automationBuilderErrorContext';
 import {ConnectedMonitorsList} from './connectedMonitorsList';
 
-const PROJECT_GROUPS = [
-  {key: 'member', label: t('My Projects')},
-  {key: 'all', label: t('Other')},
-];
-
 type MonitorMode = 'allProjects' | 'project' | 'specific';
-
-interface Props {
-  connectedIds: Automation['detectorIds'];
-  setConnectedIds: (ids: Automation['detectorIds']) => void;
-}
-
-interface ContentProps extends Props {
-  initialMode: MonitorMode;
-}
 
 function getInitialMonitorMode(
   connectedDetectors: Detector[],
@@ -212,29 +200,62 @@ function AllProjectIssuesSection({
   onProjectChange: (projectIds: string[]) => void;
 }) {
   const organization = useOrganization();
+  const {form} = useAutomationFormContext();
   const {projects} = useProjects();
-  const writableProjects = projects.filter(project =>
-    hasAutomationWriteAccess({organization, project})
-  );
+  const memberProjects: Array<SelectValue<string>> = [];
+  const otherProjects: Array<SelectValue<string>> = [];
+
+  for (const project of projects) {
+    if (!hasAutomationWriteAccess({organization, project})) {
+      continue;
+    }
+    (project.isMember ? memberProjects : otherProjects).push({
+      value: project.id,
+      label: project.slug,
+      leadingItems: (
+        <IdBadge
+          project={project}
+          avatarSize={20}
+          avatarProps={{consistentWidth: true}}
+          disableLink
+          hideName
+        />
+      ),
+    });
+  }
 
   return (
-    <Stack gap="md">
-      <Container maxWidth="400px">
-        <SentryProjectSelectorField
-          name="projectIds"
-          label={t('Projects')}
-          placeholder={t('Select projects')}
-          projects={writableProjects}
-          groupProjects={p => (p.isMember ? 'member' : 'all')}
-          groups={PROJECT_GROUPS}
-          onChange={(values: string[]) => onProjectChange(values)}
-          inline={false}
-          flexibleControlStateSize
-          stacked
-          multiple
-        />
-      </Container>
-    </Stack>
+    <Container maxWidth="400px">
+      <form.AppField name="projectIds">
+        {field => (
+          <field.Layout.Stack label={t('Projects')}>
+            <field.Base<HTMLInputElement>>
+              {({ref, ...fieldProps}, {indicator}) => (
+                <Container flex={1} minWidth={0}>
+                  <Select<string>
+                    {...fieldProps}
+                    multiple
+                    inputRef={ref}
+                    placeholder={t('Select projects')}
+                    value={field.state.value}
+                    options={[
+                      {label: t('My Projects'), options: memberProjects},
+                      {label: t('Other'), options: otherProjects},
+                    ]}
+                    trailingItems={indicator}
+                    onChange={options => {
+                      const projectIds = options.map(option => option.value);
+                      field.handleChange(projectIds);
+                      onProjectChange(projectIds);
+                    }}
+                  />
+                </Container>
+              )}
+            </field.Base>
+          </field.Layout.Stack>
+        )}
+      </form.AppField>
+    </Container>
   );
 }
 
@@ -335,36 +356,34 @@ function SpecificMonitorsSection({
 
 export const CONNECTED_MONITORS_ERROR_ID = 'connectedMonitors';
 
-function EditConnectedMonitorsContent({
-  initialMode,
-  connectedIds,
-  setConnectedIds,
-}: ContentProps) {
+function EditConnectedMonitorsContent({initialMode}: {initialMode: MonitorMode}) {
   const [monitorMode, setMonitorMode] = useState<MonitorMode>(initialMode);
   const specificMonitorIds = useRef<Automation['detectorIds']>([]);
-  const {form} = useContext(FormContext);
+  const {form} = useAutomationFormContext();
+  const connectedIds = useAutomationFormValue('detectorIds');
+  const setConnectedIds = useCallback(
+    (ids: Automation['detectorIds']) => form.setFieldValue('detectorIds', ids),
+    [form]
+  );
   const errorContext = useContext(AutomationBuilderErrorContext);
 
-  const handleModeChange = useCallback(
-    (newMode: MonitorMode) => {
-      // Keep the selection outside the form while another source mode is active.
-      if (monitorMode === 'specific') {
-        specificMonitorIds.current = connectedIds;
-      }
-      setMonitorMode(newMode);
-      setConnectedIds(newMode === 'specific' ? specificMonitorIds.current : []);
-      form?.setValue('projectIds', []);
-      form?.setValue('allProjects', newMode === 'allProjects');
-      form?.setValue('specificMonitors', newMode === 'specific');
-      if (
-        newMode === 'allProjects' ||
-        (newMode === 'specific' && specificMonitorIds.current.length > 0)
-      ) {
-        errorContext?.removeError(CONNECTED_MONITORS_ERROR_ID);
-      }
-    },
-    [connectedIds, errorContext, form, monitorMode, setConnectedIds]
-  );
+  const handleModeChange = (newMode: MonitorMode) => {
+    // Keep the selection outside the form while another source mode is active.
+    if (monitorMode === 'specific') {
+      specificMonitorIds.current = connectedIds;
+    }
+    setMonitorMode(newMode);
+    setConnectedIds(newMode === 'specific' ? specificMonitorIds.current : []);
+    form.setFieldValue('projectIds', []);
+    form.setFieldValue('allProjects', newMode === 'allProjects');
+    form.setFieldValue('specificMonitors', newMode === 'specific');
+    if (
+      newMode === 'allProjects' ||
+      (newMode === 'specific' && specificMonitorIds.current.length > 0)
+    ) {
+      errorContext?.removeError(CONNECTED_MONITORS_ERROR_ID);
+    }
+  };
   const handleProjectChange = useCallback(
     (projectIds: string[]) => {
       if (projectIds.length) {
@@ -388,17 +407,21 @@ function EditConnectedMonitorsContent({
 
   const canEditAllProjects = useCanEditDetectorWorkflowConnections({projectId: null});
 
-  const monitorModeChoices: Array<RadioOption<MonitorMode>> = [
-    ['project', t('Alert on all issues in selected projects')],
-    ['specific', t('Alert on specific monitors')],
+  const monitorModeChoices: Array<{
+    label: string;
+    mode: MonitorMode;
+    disabledReason?: string;
+  }> = [
+    {mode: 'project', label: t('Alert on all issues in selected projects')},
+    {mode: 'specific', label: t('Alert on specific monitors')},
+    {
+      mode: 'allProjects',
+      label: t('Alert on all issues in all projects'),
+      disabledReason: canEditAllProjects
+        ? undefined
+        : getNoAllProjectsWritePermissionTooltip(),
+    },
   ];
-
-  const disabledChoices: Array<[MonitorMode, string?]> = [];
-  monitorModeChoices.push(['allProjects', t('Alert on all issues in all projects')]);
-
-  if (!canEditAllProjects) {
-    disabledChoices.push(['allProjects', getNoAllProjectsWritePermissionTooltip()]);
-  }
 
   return (
     <WorkflowEngineContainer>
@@ -409,14 +432,21 @@ function EditConnectedMonitorsContent({
         )}
       >
         <Stack gap="lg">
-          <RadioGroup
-            label={t('Connected monitors mode')}
-            value={monitorMode}
-            choices={monitorModeChoices}
-            disabledChoices={disabledChoices}
-            onChange={handleModeChange}
-            tooltipPosition="top-start"
-          />
+          <Stack role="radiogroup" aria-label={t('Connected monitors mode')} gap="md">
+            {monitorModeChoices.map(({mode, label, disabledReason}) => (
+              <Flex key={mode} as="label" align="center" gap="sm" margin="0">
+                <Radio
+                  name="monitorMode"
+                  aria-label={label}
+                  checked={monitorMode === mode}
+                  disabled={Boolean(disabledReason)}
+                  onChange={() => handleModeChange(mode)}
+                />
+                <Text variant={disabledReason ? 'muted' : undefined}>{label}</Text>
+                {disabledReason && <DisabledTip title={disabledReason} size="xs" />}
+              </Flex>
+            ))}
+          </Stack>
           {monitorMode === 'project' ? (
             <AllProjectIssuesSection onProjectChange={handleProjectChange} />
           ) : monitorMode === 'specific' ? (
@@ -436,14 +466,15 @@ function EditConnectedMonitorsContent({
   );
 }
 
-export function EditConnectedMonitors({connectedIds, setConnectedIds}: Props) {
-  const {form} = useContext(FormContext);
+export function EditConnectedMonitors() {
+  const {form} = useAutomationFormContext();
+  const connectedIds = useAutomationFormValue('detectorIds');
   const [firstLoad, setFirstLoad] = useState(true);
   const {connectedDetectors, isError, isLoading, refetch} =
     useConnectedDetectors(connectedIds);
   const hasUnresolvedDetectors = connectedDetectors.length !== connectedIds.length;
-  const allProjects = useFormField<boolean>('allProjects');
-  const specificMonitors = useFormField<boolean>('specificMonitors');
+  const allProjects = useAutomationFormValue('allProjects');
+  const specificMonitors = useAutomationFormValue('specificMonitors');
   const initialMode = specificMonitors
     ? 'specific'
     : getInitialMonitorMode(connectedDetectors, allProjects);
@@ -456,7 +487,7 @@ export function EditConnectedMonitors({connectedIds, setConnectedIds}: Props) {
     setFirstLoad(false);
 
     if (initialMode === 'allProjects') {
-      form?.setValue('allProjects', true);
+      form.setFieldValue('allProjects', true);
       return;
     }
 
@@ -470,8 +501,8 @@ export function EditConnectedMonitors({connectedIds, setConnectedIds}: Props) {
         ?.filter(detector => connectedIds.includes(detector.id))
         .map(d => d.projectId)
         .filter(defined) ?? [];
-    if (form && selectedProjectIds.length > 0) {
-      form.setValue('projectIds', selectedProjectIds);
+    if (selectedProjectIds.length > 0) {
+      form.setFieldValue('projectIds', selectedProjectIds);
     }
   }, [
     connectedIds,
@@ -516,13 +547,7 @@ export function EditConnectedMonitors({connectedIds, setConnectedIds}: Props) {
     );
   }
 
-  return (
-    <EditConnectedMonitorsContent
-      initialMode={initialMode}
-      connectedIds={connectedIds}
-      setConnectedIds={setConnectedIds}
-    />
-  );
+  return <EditConnectedMonitorsContent initialMode={initialMode} />;
 }
 
 const DrawerContent = styled('div')`

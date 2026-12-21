@@ -1,10 +1,10 @@
 import {useEffect, useRef, useState} from 'react';
 import {useLocation} from 'react-router';
 import {uuid4} from '@sentry/core';
-import {observer} from 'mobx-react-lite';
 import {useQueryState} from 'nuqs';
 
-import type {FormModel} from 'sentry/components/forms/model';
+import {useStore} from '@sentry/scraps/form';
+
 import type {NewAutomationDataConditionGroup} from 'sentry/types/workflowEngine/automations';
 import type {DataConditionGroup} from 'sentry/types/workflowEngine/dataConditions';
 import {
@@ -69,17 +69,13 @@ export function useAutomationDraft() {
   return {initialParams, state, actions};
 }
 
-/** The model and builder reducer update independently. Save their committed state together. */
-export const AutomationDraftSync = observer(function AutomationDraftSync({
-  model,
-}: {
-  model: FormModel;
-}) {
+/** The form and builder reducer update independently. Save their committed state together. */
+export function AutomationDraftSync() {
   const [, setDraft] = useQueryState('draft', parseAsAutomationDraft);
   const {pathname, search, hash} = useLocation();
   const {state} = useAutomationBuilderContext();
-  const {hasSetAutomationName} = useAutomationFormContext();
-  const {name, ...fields} = model.getData();
+  const {form, hasSetAutomationName} = useAutomationFormContext();
+  const {name, ...fields} = useStore(form.store, formState => formState.values);
   const draft = automationDraftSchema.parse({
     ...fields,
     name: hasSetAutomationName ? name : undefined,
@@ -102,4 +98,4 @@ export const AutomationDraftSync = observer(function AutomationDraftSync({
   }, [draft, setDraft, pathname, search, hash]);
 
   return null;
-});
+}

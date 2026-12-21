@@ -1,6 +1,5 @@
 import {uuid4} from '@sentry/core';
 
-import type {FieldValue} from 'sentry/components/forms/model';
 import {t} from 'sentry/locale';
 import {ActionType, type Action} from 'sentry/types/workflowEngine/actions';
 import type {
@@ -34,6 +33,10 @@ export interface AutomationFormData {
    * Maps to issue stream detector IDs for the selected projects.
    */
   projectIds: string[];
+  /**
+   * Keeps "specific monitors" selected while its monitor list is empty.
+   */
+  specificMonitors: boolean;
 }
 
 const stripDataConditionId = (condition: DataCondition): NewAutomationDataCondition => {
@@ -136,9 +139,7 @@ export function getAlertPreviewRequest({
   };
 }
 
-export function getAutomationFormData(
-  automation: Automation
-): Record<string, FieldValue> {
+export function getAutomationFormData(automation: Automation): AutomationFormData {
   return {
     allProjects: false,
     detectorIds: automation.detectorIds,
@@ -147,6 +148,7 @@ export function getAutomationFormData(
     name: automation.name,
     enabled: automation.enabled,
     projectIds: [],
+    specificMonitors: false,
   };
 }
 

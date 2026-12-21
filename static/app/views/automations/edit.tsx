@@ -1,21 +1,18 @@
-import {useCallback, useMemo} from 'react';
+import {useMemo, useState} from 'react';
 import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
 
+import {useStore} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
-import type {FieldValue} from 'sentry/components/forms/model';
-import {FormModel} from 'sentry/components/forms/model';
-import type {OnSubmitCallback} from 'sentry/components/forms/types';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {FullHeightFormDeprecated} from 'sentry/components/workflowEngine/form/fullHeightForm';
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
+import {FullHeightForm} from 'sentry/components/workflowEngine/form/fullHeightForm';
 import {StickyFooter} from 'sentry/components/workflowEngine/ui/footer';
 import {t} from 'sentry/locale';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
@@ -40,7 +37,6 @@ import {
 import {AutomationBuilderErrorContext} from './components/automationBuilderErrorContext';
 import {AutomationFeedbackButton} from './components/automationFeedbackButton';
 import {AutomationForm} from './components/automationForm';
-import type {AutomationFormData} from './components/automationFormData';
 import {
   assignSubfilterIds,
   getAutomationFormData,
@@ -50,16 +46,20 @@ import {
 import {EditableAutomationName} from './components/editableAutomationName';
 import {EditAutomationActions} from './components/editAutomationActions';
 import {getAutomationAnalyticsPayload} from './components/forms/common/getAutomationAnalyticsPayload';
-import {AutomationFormProvider} from './components/forms/context';
+import {
+  AutomationFormProvider,
+  useAutomationForm,
+  useAutomationFormContext,
+  useAutomationFormValue,
+} from './components/forms/context';
 import {useAutomationBuilderErrors} from './hooks/useAutomationBuilderErrors';
 import {dataConditionGroupToLLMContext} from './utils/automationLLMContext';
-import {mapAutomationFormErrors} from './utils/mapAutomationFormErrors';
 import {resolveDetectorIdsForProjects} from './utils/resolveDetectorIdsForProjects';
 import {useAutomationQuery, useUpdateAutomation} from './hooks';
 
 function AutomationDocumentTitle() {
-  const title = useFormField('name');
-  return <SentryDocumentTitle title={title ?? t('Edit Alert')} />;
+  const title = useAutomationFormValue('name');
+  return <SentryDocumentTitle title={title || t('Edit Alert')} />;
 }
 
 const CONTEXT_HINT =
@@ -79,16 +79,11 @@ function AlertBuilderNodeInner({
   state: AutomationBuilderState;
   validationErrors: Record<string, any>;
 }) {
-  // Every field here is set by `getAutomationFormData`, so unlike the monitor
-  // builder — where each detector type declares a different set — none of them
-  // can be missing from the form.
-  const unsavedValues = {
-    name: useFormField<string>('name'),
-    environment: useFormField<string>('environment'),
-    frequency: useFormField<number>('frequency'),
-    detectorIds: useFormField<string[]>('detectorIds'),
-    projectIds: useFormField<string[]>('projectIds'),
-  };
+  const {form} = useAutomationFormContext();
+  const unsavedValues = useStore(form.store, formState => {
+    const {name, environment, frequency, detectorIds, projectIds} = formState.values;
+    return {name, environment, frequency, detectorIds, projectIds};
+  });
 
   useLLMContext({
     // Outranks the page nodes beneath it, so an alert being edited wins.
@@ -110,8 +105,7 @@ function AlertBuilderNodeInner({
 /**
  * Reports the alert being edited. Renders nothing.
  *
- * Must render beneath the form, since that is what `useFormField` resolves
- * against — a hook in the component that *renders* the form sees none of it.
+ * Must render beneath `AutomationFormProvider`, which supplies the form.
  */
 const AlertBuilderNode = registerLLMContext('alert-builder', AlertBuilderNodeInner);
 
@@ -142,16 +136,9 @@ function AutomationEditForm({automation}: {automation: Automation}) {
   const queryClient = useQueryClient();
   const theme = useTheme();
   const maxWidth = theme.breakpoints.lg;
-  const initialData = useMemo((): Record<string, FieldValue> | undefined => {
-    if (!automation) {
-      return undefined;
-    }
-    return getAutomationFormData(automation);
-  }, [automation]);
-
+  const [initialData] = useState(() => getAutomationFormData(automation));
   const initialState = useMemo(() => getInitialState(automation), [automation]);
 
-  const model = useMemo(() => new FormModel(), []);
   const {state, actions} = useAutomationBuilderReducer(initialState);
 
   const {
@@ -160,9 +147,7 @@ function AutomationEditForm({automation}: {automation: Automation}) {
     removeError,
   } = useAutomationBuilderErrors();
 
-  const {mutateAsync: updateAutomation, error} = useUpdateAutomation({
-    suppressErrorMessage: true,
-  });
+  const {mutateAsync: updateAutomation, error} = useUpdateAutomation();
 
   const errorContextValue = useMemo(
     () => ({
@@ -184,9 +169,9 @@ function AutomationEditForm({automation}: {automation: Automation}) {
     [state, actions]
   );
 
-  const handleFormSubmit = useCallback<OnSubmitCallback>(
-    async (data, onSubmitSuccess, onSubmitError, _event, formModel) => {
-      const automationFormData = data as AutomationFormData;
+  const form = useAutomationForm({
+    defaultValues: initialData,
+    submit: async automationFormData => {
       const errors = validateAutomationBuilderState(state, automationFormData);
       setAutomationBuilderErrors(errors);
 
@@ -206,13 +191,10 @@ function AutomationEditForm({automation}: {automation: Automation}) {
         return;
       }
 
-      formModel.setFormSaving();
-
       const formData = await resolveDetectorIdsForProjects({
         formData: automationFormData,
-        onSubmitError,
         organization,
-        projectIds: data.projectIds,
+        projectIds: automationFormData.projectIds,
         queryClient,
       });
       if (!formData) {
@@ -226,7 +208,6 @@ function AutomationEditForm({automation}: {automation: Automation}) {
           id: automation.id,
           ...newAutomationData,
         });
-        onSubmitSuccess(formModel?.getData() ?? data);
         toast.success(t('Alert updated'));
         trackAnalytics('automation.updated', {
           organization,
@@ -244,29 +225,14 @@ function AutomationEditForm({automation}: {automation: Automation}) {
           ...analyticsPayload,
           success: false,
         });
-        onSubmitError?.(e);
+        throw e;
       }
     },
-    [
-      state,
-      setAutomationBuilderErrors,
-      automation.id,
-      updateAutomation,
-      organization,
-      navigate,
-      queryClient,
-    ]
-  );
+  });
 
   return (
-    <FullHeightFormDeprecated
-      hideFooter
-      model={model}
-      initialData={initialData}
-      mapFormErrors={mapAutomationFormErrors}
-      onSubmit={handleFormSubmit}
-    >
-      <AutomationFormProvider automation={automation}>
+    <FullHeightForm>
+      <AutomationFormProvider form={form} automation={automation}>
         <AlertBuilderNode
           automationId={automation.id}
           state={state}
@@ -280,7 +246,7 @@ function AutomationEditForm({automation}: {automation: Automation}) {
             <Layout.Main width="full">
               <AutomationBuilderErrorContext.Provider value={errorContextValue}>
                 <AutomationBuilderContext.Provider value={builderContextValue}>
-                  <AutomationForm model={model} />
+                  <AutomationForm />
                 </AutomationBuilderContext.Provider>
               </AutomationBuilderErrorContext.Provider>
             </Layout.Main>
@@ -294,19 +260,15 @@ function AutomationEditForm({automation}: {automation: Automation}) {
             gap="md"
             justify="end"
           >
-            <EditAutomationActions automation={automation} form={model} />
+            <EditAutomationActions automation={automation} />
           </Flex>
         </StickyFooter>
       </AutomationFormProvider>
-    </FullHeightFormDeprecated>
+    </FullHeightForm>
   );
 }
 
-function getInitialState(automation: Automation): AutomationBuilderState | undefined {
-  if (!automation) {
-    return undefined;
-  }
-
+function getInitialState(automation: Automation): AutomationBuilderState {
   return {
     triggers: getInitialTriggers(automation.triggers),
     actionFilters: assignSubfilterIds(automation.actionFilters),

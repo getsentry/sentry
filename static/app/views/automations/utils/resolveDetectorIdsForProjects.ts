@@ -16,7 +16,6 @@ type ResolveDetectorIdsForProjectsParams = {
   formData: AutomationFormData;
   organization: Organization;
   queryClient: QueryClient;
-  onSubmitError?: (error: unknown) => void;
   projectIds?: string[];
 };
 
@@ -27,7 +26,6 @@ type ResolveDetectorIdsForProjectsParams = {
  */
 export async function resolveDetectorIdsForProjects({
   formData,
-  onSubmitError,
   organization,
   projectIds,
   queryClient,
@@ -41,7 +39,6 @@ export async function resolveDetectorIdsForProjects({
       return {...formData, detectorIds: [detectorId]};
     } catch (error) {
       Sentry.captureException(error);
-      onSubmitError?.(error);
       toast.error(t('Something went wrong while saving to all projects'));
       return null;
     }
@@ -60,7 +57,6 @@ export async function resolveDetectorIdsForProjects({
     return {...formData, detectorIds};
   } catch (error) {
     Sentry.captureException(error);
-    onSubmitError?.(error);
     toast.error(t('Something went wrong while saving selected projects'));
     return null;
   }

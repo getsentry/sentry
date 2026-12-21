@@ -1,17 +1,14 @@
-import {memo, useCallback} from 'react';
+import {memo} from 'react';
 
 import {Stack} from '@sentry/scraps/layout';
 
-import type {FormModel} from 'sentry/components/forms/model';
-import {EnvironmentSelector} from 'sentry/components/workflowEngine/form/environmentSelector';
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {Card} from 'sentry/components/workflowEngine/ui/card';
 import {FormSection} from 'sentry/components/workflowEngine/ui/formSection';
 import {t} from 'sentry/locale';
-import type {Automation} from 'sentry/types/workflowEngine/automations';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {ActionThrottleSelectField} from './forms/actionThrottleSelectField';
+import {EnvironmentSelector} from './forms/environmentSelector';
 import {useSetAutomaticAutomationName} from './forms/useSetAutomaticAutomationName';
 import {AutomationAlertPreview} from './automationAlertPreview';
 import {AutomationBuilder} from './automationBuilder';
@@ -26,23 +23,13 @@ function AutomaticAutomationName() {
 
 // Memoized so builder edits (which re-render the page root) only re-render the
 // builder subtree via context, not the monitors, environment and throttle fields
-export const AutomationForm = memo(function AutomationForm({model}: {model: FormModel}) {
+export const AutomationForm = memo(function AutomationForm() {
   const organization = useOrganization();
-  const initialConnectedIds = useFormField<Automation['detectorIds']>('detectorIds');
-  const setConnectedIds = useCallback(
-    (ids: Automation['detectorIds']) => {
-      model.setValue('detectorIds', ids);
-    },
-    [model]
-  );
 
   return (
     <Stack gap="lg">
       <AutomaticAutomationName />
-      <EditConnectedMonitors
-        connectedIds={initialConnectedIds || []}
-        setConnectedIds={setConnectedIds}
-      />
+      <EditConnectedMonitors />
       <Card>
         <FormSection
           title={t('Filter Issues')}

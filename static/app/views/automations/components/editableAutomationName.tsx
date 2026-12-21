@@ -1,19 +1,14 @@
-import {useContext} from 'react';
-
-import {FormContext} from 'sentry/components/forms/formContext';
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {t} from 'sentry/locale';
 import {makeAutomationBasePathname} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
-import {useAutomationFormContext} from './forms/context';
+import {useAutomationFormContext, useAutomationFormValue} from './forms/context';
 
 export function EditableAutomationName() {
   const organization = useOrganization();
-  const {form} = useContext(FormContext);
-  const value = useFormField<string>('name');
-  const {setHasSetAutomationName} = useAutomationFormContext();
+  const {form, setHasSetAutomationName} = useAutomationFormContext();
+  const value = useAutomationFormValue('name');
 
   return (
     <TopBar.Slot
@@ -21,11 +16,11 @@ export function EditableAutomationName() {
       title={{
         type: 'editable-title',
         allowEmpty: true,
-        value: value || '',
+        value,
         onChange: newValue => {
           // Mark that the user has manually set the automation name
           setHasSetAutomationName(true);
-          form?.setValue('name', newValue);
+          form.setFieldValue('name', newValue);
         },
         placeholder: t('New Alert'),
         'aria-label': t('Alert Name'),
