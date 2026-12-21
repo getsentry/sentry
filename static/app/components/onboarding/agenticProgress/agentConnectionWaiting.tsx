@@ -1,8 +1,8 @@
 import {useEffect, useState} from 'react';
-import {css, useTheme} from '@emotion/react';
+import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
@@ -36,7 +36,6 @@ function useWaitPhase(): WaitPhase {
  * restarts the wait.
  */
 export function AgentConnectionWaiting() {
-  const theme = useTheme();
   const phase = useWaitPhase();
 
   return (
@@ -45,15 +44,7 @@ export function AgentConnectionWaiting() {
         {phase === 'expired' ? (
           <IconWarning size="sm" variant="warning" />
         ) : (
-          <Container
-            css={[
-              pulsingIndicatorStyles({theme}),
-              css`
-                --pulsingIndicatorBg: ${theme.tokens.graphics.accent.vibrant};
-                --pulsingIndicatorRing: ${theme.tokens.background.transparent.accent.muted};
-              `,
-            ]}
-          />
+          <PulsingDot />
         )}
       </Flex>
       <Stack gap="xs">
@@ -79,3 +70,9 @@ export function AgentConnectionWaiting() {
     </Flex>
   );
 }
+
+const PulsingDot = styled('div')`
+  ${pulsingIndicatorStyles};
+  --pulsingIndicatorBg: ${p => p.theme.tokens.graphics.accent.vibrant};
+  --pulsingIndicatorRing: ${p => p.theme.tokens.background.transparent.accent.muted};
+`;
