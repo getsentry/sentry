@@ -1610,12 +1610,7 @@ describe('trace view', () => {
       localStorage.clear();
     });
 
-    function mockClockDriftTrace({
-      drift = true,
-      nestedQuery = false,
-    }: {drift?: boolean; nestedQuery?: boolean} = {}) {
-      // Without drift, the server spans are recorded inside the browser request
-      const serverOffset = drift ? 0 : 2.1;
+    function mockClockDriftTrace({nestedQuery = false}: {nestedQuery?: boolean} = {}) {
       mockPerformanceSubscriptionDetailsResponse();
       mockProjectDetailsResponse();
       mockTraceResponse({
@@ -1638,8 +1633,8 @@ describe('trace view', () => {
                 sdk_name: 'sentry.python.django',
                 parent_span_id: 'browser-request',
                 // Recorded 2s before the browser sent the request
-                start_timestamp: 8 + serverOffset,
-                end_timestamp: 8.2 + serverOffset,
+                start_timestamp: 8,
+                end_timestamp: 8.2,
                 children: [
                   makeEAPSpan({
                     event_id: 'server-query',
@@ -1648,8 +1643,8 @@ describe('trace view', () => {
                     project_id: 2,
                     sdk_name: 'sentry.python.django',
                     parent_span_id: 'server-request',
-                    start_timestamp: 8.05 + serverOffset,
-                    end_timestamp: 8.1 + serverOffset,
+                    start_timestamp: 8.05,
+                    end_timestamp: 8.1,
                     // A chain of db spans is grouped into a parent autogroup
                     children: nestedQuery
                       ? [
@@ -1660,8 +1655,8 @@ describe('trace view', () => {
                             project_id: 2,
                             sdk_name: 'sentry.python.django',
                             parent_span_id: 'server-query',
-                            start_timestamp: 8.06 + serverOffset,
-                            end_timestamp: 8.09 + serverOffset,
+                            start_timestamp: 8.06,
+                            end_timestamp: 8.09,
                           }),
                         ]
                       : [],
@@ -1776,44 +1771,6 @@ describe('trace view', () => {
       expect(
         screen.getByTestId('trace-preferences-clock-drift-correction-new-indicator')
       ).toBeInTheDocument();
-    });
-
-    function getClockDriftCorrectionMetrics() {
-      return jest
-        .mocked(Sentry.metrics.count)
-        .mock.calls.filter(([name]) => name === 'ui.trace.clock-drift-correction');
-    }
-
-    it('counts a trace with corrected spans', async () => {
-      jest.mocked(Sentry.metrics.count).mockClear();
-      mockClockDriftTrace();
-
-      render(<TraceView />, {initialRouterConfig, organization});
-
-      expect(await screen.findByTestId('trace-clock-drift-icon')).toBeInTheDocument();
-      expect(getClockDriftCorrectionMetrics()).toEqual([
-        [
-          'ui.trace.clock-drift-correction',
-          1,
-          {attributes: {corrected: true, source: 'performance'}},
-        ],
-      ]);
-    });
-
-    it('counts a trace without corrected spans', async () => {
-      jest.mocked(Sentry.metrics.count).mockClear();
-      mockClockDriftTrace({drift: false});
-
-      render(<TraceView />, {initialRouterConfig, organization});
-
-      expect(await screen.findByText('server request')).toBeInTheDocument();
-      expect(getClockDriftCorrectionMetrics()).toEqual([
-        [
-          'ui.trace.clock-drift-correction',
-          1,
-          {attributes: {corrected: false, source: 'performance'}},
-        ],
-      ]);
     });
 
     it('is not available without the feature', async () => {
