@@ -361,7 +361,8 @@ function getQuestionOptions(question: EvaluationQuestion): AnswerOption[] {
   return Object.entries(criteria ?? {}).map(([value, description]) => ({
     value,
     label: value,
-    description,
+    // A `null` description means the option is interpreted by its name alone.
+    description: description ?? undefined,
   }));
 }
 

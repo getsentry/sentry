@@ -86,6 +86,34 @@ describe('parseEvaluationInput', () => {
     ]);
   });
 
+  it('parses choice options without descriptions', () => {
+    const raw = JSON.stringify([
+      {
+        type: 'evaluation',
+        state: 'I want my money back.',
+        questions: {
+          queue: {
+            type: 'choice',
+            instructions: 'Which team should handle this ticket?',
+            // A `null` description means the option needs no description and
+            // is interpreted by its name alone.
+            criteria: {billing: null, tech: 'Bugs and outages'},
+          },
+        },
+      },
+    ]);
+
+    expect(parseEvaluationInput(raw)?.questions).toEqual([
+      {
+        key: 'queue',
+        kind: 'question',
+        type: 'choice',
+        instructions: 'Which team should handle this ticket?',
+        criteria: {billing: null, tech: 'Bugs and outages'},
+      },
+    ]);
+  });
+
   it('parses score level descriptions', () => {
     const raw = JSON.stringify([
       {
