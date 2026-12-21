@@ -1,5 +1,4 @@
 import type * as React from 'react';
-import {useEffect} from 'react';
 import {useParams} from 'react-router';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
@@ -25,6 +24,9 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {type Widget, WidgetType} from 'sentry/views/dashboards/types';
 import {flattenErrors} from 'sentry/views/dashboards/utils';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
+import {useCacheBuilderState} from 'sentry/views/dashboards/widgetBuilder/hooks/useCacheBuilderState';
+import {useSegmentSpanWidgetState} from 'sentry/views/dashboards/widgetBuilder/hooks/useSegmentSpanWidgetState';
+import {BuilderStateAction} from 'sentry/views/dashboards/widgetBuilder/hooks/useWidgetBuilderState';
 import {convertBuilderStateToWidget} from 'sentry/views/dashboards/widgetBuilder/utils/convertBuilderStateToWidget';
 
 const widgetBuilderFormSchema = z.object({
@@ -52,15 +54,12 @@ function useWidgetBuilderForm({
   isEditing: boolean;
   onSave: OnSaveWidget;
 }) {
-  const {state} = useWidgetBuilderContext();
+  const {state, dispatch} = useWidgetBuilderContext();
+  const {cacheBuilderState, restoreOrSetBuilderState} = useCacheBuilderState();
+  const {setSegmentSpanBuilderState} = useSegmentSpanWidgetState();
   const {widgetIndex} = useParams();
   const api = useApi();
   const organization = useOrganization();
-
-  const values: WidgetBuilderFormValues = {
-    title: state.title ?? '',
-    dataset: state.dataset ?? WidgetType.ERRORS,
-  };
 
   const mutation = useMutation({
     mutationFn: (widget: Widget) => validateWidget(api, organization.slug, widget),
@@ -84,8 +83,45 @@ function useWidgetBuilderForm({
 
   const form = useScrapsForm({
     ...defaultFormOptions,
-    defaultValues: values,
+    defaultValues: {
+      title: state.title ?? '',
+      dataset: state.dataset ?? WidgetType.ERRORS,
+    } satisfies WidgetBuilderFormValues,
     validators: {onDynamic: widgetBuilderFormSchema},
+    // The form owns title and dataset. Every change to them goes through the
+    // form, and the builder state (URL, preview, saved widget) follows here.
+    listeners: {
+      onChange: ({fieldApi, formApi}) => {
+        if (fieldApi.name === 'title') {
+          dispatch(
+            {type: BuilderStateAction.SET_TITLE, payload: formApi.getFieldValue('title')},
+            {debounceUrl: true}
+          );
+        }
+        if (fieldApi.name === 'dataset') {
+          const previousDataset = state.dataset ?? WidgetType.ERRORS;
+          const nextDataset = formApi.getFieldValue('dataset');
+          cacheBuilderState(previousDataset);
+          if (
+            previousDataset === WidgetType.TRANSACTIONS &&
+            nextDataset === WidgetType.SPANS
+          ) {
+            // Transaction widgets migrate to spans, keeping their query.
+            setSegmentSpanBuilderState();
+          } else {
+            restoreOrSetBuilderState(nextDataset);
+          }
+        }
+      },
+      onBlur: ({fieldApi, formApi}) => {
+        if (fieldApi.name === 'title') {
+          dispatch({
+            type: BuilderStateAction.SET_TITLE,
+            payload: formApi.getFieldValue('title'),
+          });
+        }
+      },
+    },
     onSubmit: () => {
       const widget = convertBuilderStateToWidget(state);
       const aggregates = widget.queries.flatMap(query => query.aggregates);
@@ -103,14 +139,6 @@ function useWidgetBuilderForm({
       return mutation.mutateAsync(widget).catch(() => {});
     },
   });
-
-  // The builder state is the only writer of these values: fields dispatch to
-  // it, and other controls (templates, dataset cache, the spans link) replace
-  // it wholesale. Mirror it into the form so zod validates what will be saved.
-  useEffect(() => {
-    form.setFieldValue('title', values.title);
-    form.setFieldValue('dataset', values.dataset);
-  }, [form, values.title, values.dataset]);
 
   return form;
 }

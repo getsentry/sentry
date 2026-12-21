@@ -44,11 +44,9 @@ import {
   usesTimeSeriesData,
 } from 'sentry/views/dashboards/utils';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
-import {useCacheBuilderState} from 'sentry/views/dashboards/widgetBuilder/hooks/useCacheBuilderState';
 import {useDashboardWidgetSource} from 'sentry/views/dashboards/widgetBuilder/hooks/useDashboardWidgetSource';
 import {useDisableTransactionWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/useDisableTransactionWidget';
 import {useIsEditingWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/useIsEditingWidget';
-import {useSegmentSpanWidgetState} from 'sentry/views/dashboards/widgetBuilder/hooks/useSegmentSpanWidgetState';
 import {useTraceMetricsVisualizeModeState} from 'sentry/views/dashboards/widgetBuilder/hooks/useTraceMetricsVisualizeModeState';
 import {convertWidgetToBuilderState} from 'sentry/views/dashboards/widgetBuilder/utils/convertWidgetToBuilderStateParams';
 import {hasUnifiedTraceMetricsVisualize} from 'sentry/views/dashboards/widgetBuilder/utils/hasUnifiedTraceMetricsVisualize';
@@ -108,8 +106,6 @@ function WidgetBuilderSlideoutInner({
   widgetInterval,
 }: WidgetBuilderSlideoutProps) {
   const organization = useOrganization();
-  const location = useLocation();
-  const [pageFilterQuery] = useQueryStates(pageFilterParsers);
   const {visible: isModalVisible} = useModal();
   const {state, dispatch} = useWidgetBuilderContext();
   const [initialState] = useState(state);
@@ -138,14 +134,13 @@ function WidgetBuilderSlideoutInner({
     legendAlias: state.legendAlias,
   });
   const source = useDashboardWidgetSource();
-  const {cacheBuilderState} = useCacheBuilderState();
-  const {setSegmentSpanBuilderState} = useSegmentSpanWidgetState();
-  const disableTransactionWidget = useDisableTransactionWidget();
-  const isTransactionsWidget = state.dataset === WidgetType.TRANSACTIONS;
   const [showTransactionsDeprecationAlert, setShowTransactionsDeprecationAlert] =
     useState(
       organization.features.includes('performance-transaction-deprecation-banner')
     );
+  const showTransactionsAlert =
+    state.dataset === WidgetType.TRANSACTIONS && showTransactionsDeprecationAlert;
+  const dismissTransactionsAlert = () => setShowTransactionsDeprecationAlert(false);
   const traceMetricsVisualizeMode = useTraceMetricsVisualizeModeState({
     disabled: hasUnifiedTraceMetricsVisualize(organization),
   });
@@ -346,61 +341,15 @@ function WidgetBuilderSlideoutInner({
           <Fragment>
             {header}
             <Container padding="2xl">
-              {isTransactionsWidget && showTransactionsDeprecationAlert && (
-                <Section>
-                  <Alert
-                    variant="warning"
-                    trailingItems={
-                      <Button
-                        icon={<IconClose size="sm" />}
-                        aria-label={t('Close')}
-                        onClick={() => {
-                          setShowTransactionsDeprecationAlert(false);
-                        }}
-                        size="zero"
-                        variant="transparent"
-                      />
-                    }
-                  >
-                    {disableTransactionWidget && isEditing
-                      ? tct(
-                          'Editing of transaction-based widgets is disabled, as we migrate to the span dataset. To expedite and re-enable edit functionality, switch to the [spans] dataset below with the [code:is_transaction:true] filter. Please read these [FAQLink:FAQs] for more information.',
-                          {
-                            code: <code />,
-                            spans: (
-                              <Link
-                                // We need to do this otherwise the dashboard filters will change
-                                to={serializePageFilters(
-                                  location.pathname,
-                                  pageFilterQuery
-                                )}
-                                onClick={() => {
-                                  cacheBuilderState(state.dataset ?? WidgetType.ERRORS);
-                                  setSegmentSpanBuilderState();
-                                }}
-                              >
-                                {t('spans')}
-                              </Link>
-                            ),
-                            FAQLink: (
-                              <ExternalLink href="https://www.sentry.help/en/articles/13964151-faq-transactions-spans-migration" />
-                            ),
-                          }
-                        )
-                      : tct(
-                          'The transactions dataset is being deprecated. Please use the Spans dataset with the [code:is_transaction:true] filter instead. Please read these [FAQLink:FAQs] for more information.',
-                          {
-                            code: <code />,
-                            FAQLink: (
-                              <ExternalLink href="https://www.sentry.help/en/articles/13964151-faq-transactions-spans-migration" />
-                            ),
-                          }
-                        )}
-                  </Alert>
-                </Section>
-              )}
               {openWidgetTemplates ? (
                 <Fragment>
+                  {showTransactionsAlert && (
+                    <Section>
+                      <TransactionsDeprecationAlert
+                        onDismiss={dismissTransactionsAlert}
+                      />
+                    </Section>
+                  )}
                   <div ref={observeForDraggablePreview}>
                     {isSmallScreen && (
                       <Section>
@@ -433,6 +382,16 @@ function WidgetBuilderSlideoutInner({
                 <WidgetBuilderForm isEditing={isEditing} onSave={onSave}>
                   {form => (
                     <Fragment>
+                      {showTransactionsAlert && (
+                        <Section>
+                          <TransactionsDeprecationAlert
+                            onDismiss={dismissTransactionsAlert}
+                            onSwitchToSpans={() =>
+                              form.setFieldValue('dataset', WidgetType.SPANS)
+                            }
+                          />
+                        </Section>
+                      )}
                       <DisableTransactionWidget>
                         <Section>
                           <WidgetBuilderNameAndDescription form={form} />
@@ -568,5 +527,65 @@ function DisableTransactionWidget({children}: DisableModeProps) {
     >
       <div style={{pointerEvents: 'none'}}>{children}</div>
     </div>
+  );
+}
+
+function TransactionsDeprecationAlert({
+  onDismiss,
+  onSwitchToSpans,
+}: {
+  onDismiss: () => void;
+  /**
+   * Only the builder form can switch the dataset, so the library view leaves
+   * this out and never shows the spans link.
+   */
+  onSwitchToSpans?: () => void;
+}) {
+  const location = useLocation();
+  const [pageFilterQuery] = useQueryStates(pageFilterParsers);
+  const isEditing = useIsEditingWidget();
+
+  return (
+    <Alert
+      variant="warning"
+      trailingItems={
+        <Button
+          icon={<IconClose size="sm" />}
+          aria-label={t('Close')}
+          onClick={onDismiss}
+          size="zero"
+          variant="transparent"
+        />
+      }
+    >
+      {isEditing && onSwitchToSpans
+        ? tct(
+            'Editing of transaction-based widgets is disabled, as we migrate to the span dataset. To expedite and re-enable edit functionality, switch to the [spans] dataset below with the [code:is_transaction:true] filter. Please read these [FAQLink:FAQs] for more information.',
+            {
+              code: <code />,
+              spans: (
+                <Link
+                  // We need to do this otherwise the dashboard filters will change
+                  to={serializePageFilters(location.pathname, pageFilterQuery)}
+                  onClick={onSwitchToSpans}
+                >
+                  {t('spans')}
+                </Link>
+              ),
+              FAQLink: (
+                <ExternalLink href="https://www.sentry.help/en/articles/13964151-faq-transactions-spans-migration" />
+              ),
+            }
+          )
+        : tct(
+            'The transactions dataset is being deprecated. Please use the Spans dataset with the [code:is_transaction:true] filter instead. Please read these [FAQLink:FAQs] for more information.',
+            {
+              code: <code />,
+              FAQLink: (
+                <ExternalLink href="https://www.sentry.help/en/articles/13964151-faq-transactions-spans-migration" />
+              ),
+            }
+          )}
+    </Alert>
   );
 }

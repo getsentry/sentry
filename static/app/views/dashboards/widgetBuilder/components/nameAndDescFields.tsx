@@ -13,7 +13,6 @@ import {DisplayType} from 'sentry/views/dashboards/types';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
 import {useDashboardWidgetSource} from 'sentry/views/dashboards/widgetBuilder/hooks/useDashboardWidgetSource';
 import {useIsEditingWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/useIsEditingWidget';
-import {BuilderStateAction} from 'sentry/views/dashboards/widgetBuilder/hooks/useWidgetBuilderState';
 
 import {SectionHeader} from './common/sectionHeader';
 import {WidgetBuilderDescriptionField} from './descriptionField';
@@ -23,7 +22,7 @@ export const WidgetBuilderNameAndDescription = withForm({
   ...widgetBuilderFormOptions,
   render: function WidgetBuilderNameAndDescriptionRender({form}) {
     const organization = useOrganization();
-    const {state, dispatch} = useWidgetBuilderContext();
+    const {state} = useWidgetBuilderContext();
     const [isDescSelected, setIsDescSelected] = useState(
       state.description ? true : false
     );
@@ -48,19 +47,10 @@ export const WidgetBuilderNameAndDescription = withForm({
                       autoComplete="off"
                       placeholder={t('Name')}
                       aria-label={t('Name')}
-                      value={state.title ?? ''}
-                      onChange={e => {
-                        dispatch(
-                          {type: BuilderStateAction.SET_TITLE, payload: e.target.value},
-                          {debounceUrl: true}
-                        );
-                      }}
-                      onBlur={e => {
+                      value={field.state.value}
+                      onChange={e => field.handleChange(e.target.value)}
+                      onBlur={() => {
                         baseProps.onBlur();
-                        dispatch({
-                          type: BuilderStateAction.SET_TITLE,
-                          payload: e.target.value,
-                        });
                         trackAnalytics('dashboards_views.widget_builder.change', {
                           from: source,
                           widget_type: state.dataset ?? '',
