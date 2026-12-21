@@ -61,7 +61,7 @@ function DetectorNameBreadcrumbs({
           },
           // Name errors come back from the server on submit. The title is
           // read-only, so they show beside it, as the inline field did.
-          error ? {type: 'button', element: <ControlState error={error} />} : null,
+          error ? {type: 'badge', element: <ControlState error={error} />} : null,
         ],
       }}
       items={[
