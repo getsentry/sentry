@@ -305,8 +305,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 200
         return response.data
 
-    # Token billing alone: a chat on a retired model moves to its successor even without the
-    # rollout flag.
     @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_get_shows_chat_on_retired_model_on_its_successor(
@@ -440,7 +438,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 200
         assert mock_client_class.call_args.kwargs["enable_code_mode_tools"] == "only"
 
-    @with_feature("organizations:ask-seer-create-pr")
+    @with_feature("organizations:scm-git-endpoint")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_create_pr_flag_enables_pr_tools(self, mock_client_class: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", True)
@@ -545,7 +543,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 403
         mock_client_class.assert_not_called()
 
-    @with_feature("organizations:ask-seer-create-pr")
+    @with_feature("organizations:scm-git-endpoint")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_create_pr_flag_respects_seer_coding_option(self, mock_client_class: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", False)
@@ -558,7 +556,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.status_code == 200
         assert mock_client_class.call_args.kwargs["enable_coding"] is False
 
-    @with_feature("organizations:ask-seer-create-pr")
+    @with_feature("organizations:scm-git-endpoint")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_create_pr_flag_enables_coding_when_option_unset(
         self, mock_client_class: MagicMock
@@ -1198,7 +1196,6 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
         assert response.data == {"detail": "A user account is required to continue a conversation."}
         mock_client_class.assert_not_called()
 
-    @with_feature("organizations:service-accounts")
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
     def test_post_with_service_account_token_is_user_required(
         self, mock_client_class: MagicMock
@@ -1813,24 +1810,6 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
             == last_pick
         )
 
-    @with_feature("organizations:token-billed-seer-enabled")
-    def test_start_without_rollout_flag_ignores_picks(self, mock_client_class: MagicMock) -> None:
-        set_last_chat_model_selection(
-            self.organization.id, self.user.id, {"model": "haiku-5.5", "reasoning_effort": "low"}
-        )
-        self.organization.update_option(
-            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
-            {"model": "opus-5.5", "reasoning_effort": "high"},
-        )
-
-        response = self._start(
-            mock_client_class,
-            {"query": "q", "model_selection": {"model": "opus-5.5", "reasoning_effort": "max"}},
-        )
-
-        assert response.status_code == 200, response.data
-        assert mock_client_class.return_value.start_run.call_args.kwargs["model_selection"] is None
-
     @with_feature(PICK_MODEL_FEATURES)
     def test_start_without_any_pick_uses_default(self, mock_client_class: MagicMock) -> None:
         response = self._start(mock_client_class, {"query": "q"})
@@ -1891,8 +1870,6 @@ class OrganizationSeerAgentChatModelSelectionTest(APITestCase):
         continue_kwargs = mock_client_class.return_value.continue_run.call_args.kwargs
         assert continue_kwargs["model_selection"] is None
 
-    # Token billing alone: a started chat takes a pick even without the rollout flag, so it can
-    # move off a retired model.
     @with_feature("organizations:token-billed-seer-enabled")
     def test_continue_switches_model_mid_chat(self, mock_client_class: MagicMock) -> None:
         last_pick: ModelSelection = {"model": "sonnet-5.5", "reasoning_effort": "low"}

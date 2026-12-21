@@ -108,11 +108,16 @@ export default function IssueOpenPeriodsList() {
         start: <DateTime date={startDate} />,
         end: endDate ? <DateTime date={endDate} /> : undefined,
         investigation:
-          activity.type === 'opened' && candidate?.status === 'view' ? (
-            <Link to={getInvestigationPath(organization.slug, candidate.investigationId)}>
+          activity.type === 'opened' && candidate?.workflowInvestigationId ? (
+            <Link
+              to={getInvestigationPath(
+                organization.slug,
+                candidate.workflowInvestigationId
+              )}
+            >
               <Flex as="span" align="center" gap="xs">
                 <IconSeer size="xs" />
-                {candidate.investigationId}
+                {candidate.workflowInvestigationId}
               </Flex>
             </Link>
           ) : undefined,

@@ -1,6 +1,6 @@
 import {parseAsString} from 'nuqs';
 
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useLocation} from 'sentry/utils/useLocation';
 import {
   useQueryParamsQuery,
@@ -22,7 +22,7 @@ export function AttributeBreakdownsContent() {
   const dataset = useSpansDataset();
 
   const query = useQueryParamsQuery();
-  const {extrapolate} = loadQueryParamsFromLocation(COHORT_QUERY_PARSERS, location);
+  const {extrapolate} = loadQueryParams(COHORT_QUERY_PARSERS, location.query);
 
   if (chartSelection) {
     const visualize = visualizes[chartSelection.chartIndex];

@@ -1,3 +1,147 @@
+## 4.4.1
+
+### Bug Fixes 🐛
+
+- (api) Throw a clear error when a page is not a list by @MathurAditya724 with @sentry-junior in [#135637](https://github.com/getsentry/sentry/pull/135637)
+
+## 4.4.0
+
+### New Features ✨
+
+- (workflow_engine) Provision organization activity detectors by @shashjar in [#132443](https://github.com/getsentry/sentry/pull/132443)
+
+## 4.3.1
+
+### New Features ✨
+
+- (slack) Add organization and project default Slack channel options by @leeandher in [#135353](https://github.com/getsentry/sentry/pull/135353)
+
+## 4.3.0
+
+### New Features ✨
+
+- (api) Treat metrics labels as legacy datasets by @mjq with @sentry-junior in [#135499](https://github.com/getsentry/sentry/pull/135499)
+
+## 4.2.0
+
+- No documented changes.
+
+## 4.1.0
+
+### New Features ✨
+
+#### Auth
+
+- Add member_directory:read scope by @DominikB2014 with @sentry-junior in [#135350](https://github.com/getsentry/sentry/pull/135350)
+- Add organization_meta:read scope by @DominikB2014 with @sentry-junior in [#135339](https://github.com/getsentry/sentry/pull/135339)
+- Add project_meta:read scope by @DominikB2014 with @sentry-junior in [#135323](https://github.com/getsentry/sentry/pull/135323)
+- Add release:read and release:write scopes by @DominikB2014 with @sentry-junior in [#135187](https://github.com/getsentry/sentry/pull/135187)
+
+#### Preprod
+
+- Add a public experimental endpoint to list snapshots by @BYK with @sentry-junior in [#135401](https://github.com/getsentry/sentry/pull/135401)
+- Decide artifact expiry from the dates on the row by @lcian in [#132003](https://github.com/getsentry/sentry/pull/132003)
+
+#### Other
+
+- (investigations) Add trigger attribution to the investigation list by @trevor-e, @billyvg and @Chelseahua with @sentry-junior in [#133880](https://github.com/getsentry/sentry/pull/133880)
+- (onboarding) Add an endpoint for plan-aware SDK setup defaults by @BYK with @sentry-junior and @getsantry in [#135237](https://github.com/getsentry/sentry/pull/135237)
+- (settings) Add a user preference for default homepage by @malwilley in [#135343](https://github.com/getsentry/sentry/pull/135343)
+
+### Bug Fixes 🐛
+
+#### Attribute Context
+
+- Report datasets that a delete missed by @nikkikapadia with @sentry-junior in [#135206](https://github.com/getsentry/sentry/pull/135206)
+- Return 404 when delete matches no context by @nikkikapadia with @sentry-junior in [#135204](https://github.com/getsentry/sentry/pull/135204)
+
+#### Other
+
+- (workflow-engine) Preserve legacy issue alert frequency triggers by @saponifi3d in [#135411](https://github.com/getsentry/sentry/pull/135411)
+
+### Internal Changes 🔧
+
+#### API
+
+- Release a major when a breaking change is pending by @BYK with @sentry-junior in [#135202](https://github.com/getsentry/sentry/pull/135202)
+- Check removed exports against the base commit, not npm by @wedamija in [#135200](https://github.com/getsentry/sentry/pull/135200)
+
+#### Investigations
+
+- Call the notebook details endpoint Retrieve an Investigation by @Dhrumil-Sentry with @sentry-junior in [#135501](https://github.com/getsentry/sentry/pull/135501)
+- Stop reading old investigation engine data by @NicoHinderling with @getsantry in [#135409](https://github.com/getsentry/sentry/pull/135409)
+
+#### Other
+
+- (hybridcloud) Remove the project key replica RPC and model by @valencitas with @claude in [#135304](https://github.com/getsentry/sentry/pull/135304)
+- (metrics) Remove obsolete on-demand metric spec generation by @jjbayer with @codex in [#135290](https://github.com/getsentry/sentry/pull/135290)
+- Bump oxlint to 1.98.0 by @BYK with @sentry-junior in [#135130](https://github.com/getsentry/sentry/pull/135130)
+
+## 4.0.0
+
+### Breaking Changes 🛠
+
+- (inbox) Remove item deletion from the inbox API by @malwilley in [#134764](https://github.com/getsentry/sentry/pull/134764)
+
+### New Features ✨
+
+#### Auth
+
+- Map each trace item type to the scope that reads it by @DominikB2014 with @sentry-junior in [#134778](https://github.com/getsentry/sentry/pull/134778)
+- Accept attachment:read on the event attachments list by @DominikB2014 with @sentry-junior in [#134935](https://github.com/getsentry/sentry/pull/134935)
+- Add sentry_app:read, write, admin and publish scopes by @DominikB2014 with @sentry-junior in [#134958](https://github.com/getsentry/sentry/pull/134958)
+- Add integration:read, integration:write and integration:admin scopes by @DominikB2014 with @sentry-junior in [#134957](https://github.com/getsentry/sentry/pull/134957)
+- Add telemetry:read scope by @DominikB2014 with @sentry-junior in [#132021](https://github.com/getsentry/sentry/pull/132021)
+
+#### Inbox
+
+- Rename the completion status setting to investigations by @hobzcalvin with @claude in [#134604](https://github.com/getsentry/sentry/pull/134604)
+- Add Team Assignments notification setting, off by default by @hobzcalvin with @claude in [#134592](https://github.com/getsentry/sentry/pull/134592)
+
+#### Service Accounts
+
+- Copy a service account's creation date and public user id to its cell replica by @gricha in [#134930](https://github.com/getsentry/sentry/pull/134930)
+- Answer /users/me/ and /users/{id}/ for a service account by @gricha in [#134798](https://github.com/getsentry/sentry/pull/134798)
+- Answer whoami for a service account as a user by @gricha in [#134797](https://github.com/getsentry/sentry/pull/134797)
+
+#### Other
+
+- (api) Expose isTest on the organization details response by @Abdkhan14 with @claude in [#134560](https://github.com/getsentry/sentry/pull/134560)
+- (attachments) Require attachment scopes on attachment endpoints by @DominikB2014 with @sentry-junior in [#133635](https://github.com/getsentry/sentry/pull/133635)
+- (inbound-filters) Add a replay data type to custom filters by @shellmayr in [#134298](https://github.com/getsentry/sentry/pull/134298)
+- (logs) Add eps() and epm() rate functions for logs by @JoshuaKGoldberg in [#133595](https://github.com/getsentry/sentry/pull/133595)
+- (notebooks) Accept harness conversations as workflow notebook writers by @NicoHinderling in [#135024](https://github.com/getsentry/sentry/pull/135024)
+- (repos) Add a cli source for project-repository links by @BYK with @sentry-junior in [#134725](https://github.com/getsentry/sentry/pull/134725)
+- (security) Add public self-serve token revocation endpoint by @markatsentry with @getsantry in [#135061](https://github.com/getsentry/sentry/pull/135061)
+- (users) Say whether a user object is a person or a service account by @gricha in [#134794](https://github.com/getsentry/sentry/pull/134794)
+
+### Internal Changes 🔧
+
+- (bitbucket) Stop advertising issue linking for Bitbucket Cloud by @giovanni-guidini in [#134472](https://github.com/getsentry/sentry/pull/134472)
+- (inbox) Remove the old inboxCompletionStatus setting name by @hobzcalvin with @claude in [#134839](https://github.com/getsentry/sentry/pull/134839)
+
+### Other
+
+- deps(frontend): Bump tsrs to 7.1.0-rc.5 by @scttcper with @codex in [#135137](https://github.com/getsentry/sentry/pull/135137)
+
+## 3.38.0
+
+### Bug Fixes 🐛
+
+- (inbox) Split up 'PR ready' inbox event type into user and team event types by @malwilley in [#134585](https://github.com/getsentry/sentry/pull/134585)
+
+## 3.37.0
+
+### New Features ✨
+
+- (inbox) Add archiving for inbox items by @malwilley in [#134549](https://github.com/getsentry/sentry/pull/134549)
+
+## 3.36.0
+
+### New Features ✨
+
+- (dashboards) Default widget limits instead of requiring them by @DominikB2014 with @sentry-junior in [#134568](https://github.com/getsentry/sentry/pull/134568)
+
 ## 3.35.0
 
 ### New Features ✨

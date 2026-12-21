@@ -16,7 +16,7 @@ import meteorjson as orjson
 import pytest
 import requests
 
-from sentry.lang.native.gpu import GPU_CRASH_DUMP_ATTACHMENT_TYPE, apply_gpu_crash_symbolication
+from sentry.lang.native.gpu import apply_gpu_crash_symbolication
 from sentry.lang.native.teapot import (
     TeapotClient,
     TeapotRequestError,
@@ -36,7 +36,7 @@ class _FakeAttachment:
     def __init__(
         self,
         data: bytes = b"",
-        attachment_type: str = GPU_CRASH_DUMP_ATTACHMENT_TYPE,
+        attachment_type: str = "event.nv_gpudmp",
         name: str = "dump.nv-gpudmp",
         stored_id: str | None = "obj-id",
     ) -> None:

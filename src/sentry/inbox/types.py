@@ -26,6 +26,8 @@ from sentry.utils.safe import safe_execute
 
 if TYPE_CHECKING:
     from sentry.inbox.response_types import InboxSubjectResponse
+    from sentry.models.project import Project
+    from sentry.notifications.platform.threading import ThreadKey
     from sentry.notifications.platform.types import NotificationData, NotificationTarget
 
 
@@ -102,6 +104,15 @@ class InboxItemType[SubjectT](ABC):
     @abstractmethod
     def filter_recipients(self, *, subject: SubjectT, user_ids: Sequence[int]) -> list[int]:
         """The given users who are allowed to see the subject."""
+
+    def get_project(self, subject: SubjectT) -> Project | None:
+        """The subject's project, used to pick each recipient's project-specific email address."""
+        return None
+
+    @classmethod
+    def get_thread_key(cls, *, subject: SubjectT) -> ThreadKey | None:
+        """Threads each recipient's email and Slack notifications about the subject, unless None."""
+        return None
 
 
 class InboxNotifier[SubjectT, DataT: InboxEventData](ABC):
@@ -199,22 +210,44 @@ class InboxEventType[SubjectT, DataT: InboxEventData](ABC):
                 ],
                 update_conflicts=True,
                 unique_fields=["user_id", "organization", "subject_type", "subject_id"],
-                update_fields=["status", "last_activity_at", "date_updated"],
+                update_fields=["status", "date_updated"],
             )
-            events = []
-            for item in items:
-                event, created = InboxItemEvent.objects.get_or_create(
-                    inbox_item=item,
+
+            # We need to check which events already exist because we update is_archived
+            # and last_activity_at if the events are actually new.
+            existing_item_ids = set(
+                InboxItemEvent.objects.using(using)
+                .filter(
+                    inbox_item_id__in=[item.id for item in items],
                     type=self.event_type,
                     idempotency_key=idempotency_key,
-                    defaults={
-                        "actor_type": actor.type,
-                        "actor_id": actor.id,
-                        "data": payload,
-                    },
                 )
-                if created:
-                    events.append(event)
+                .values_list("inbox_item_id", flat=True)
+            )
+            events = InboxItemEvent.objects.bulk_create(
+                [
+                    InboxItemEvent(
+                        inbox_item=item,
+                        type=self.event_type,
+                        idempotency_key=idempotency_key,
+                        actor_type=actor.type,
+                        actor_id=actor.id,
+                        data=payload,
+                    )
+                    for item in items
+                    if item.id not in existing_item_ids
+                ]
+            )
+            for event in events:
+                event.inbox_item.is_archived = False
+
+            if events:
+                # Newly inserted items already have this activity timestamp and archive state.
+                InboxItem.objects.filter(
+                    organization=organization, id__in=[event.inbox_item_id for event in events]
+                ).exclude(last_activity_at=activity_at, is_archived=False).update(
+                    last_activity_at=activity_at, is_archived=False
+                )
 
             transaction.on_commit(partial(_schedule_item_retention, items), using=using)
             transaction.on_commit(partial(_schedule_event_retention, items), using=using)

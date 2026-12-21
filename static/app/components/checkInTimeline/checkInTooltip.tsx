@@ -108,7 +108,13 @@ export function CheckInTooltip<Status extends string>({
   );
 
   return (
-    <Tooltip title={tooltipTitle} skipWrapper maxWidth="none" {...props}>
+    <Tooltip
+      aria-label={t('Check-in details')}
+      title={tooltipTitle}
+      skipWrapper
+      maxWidth="none"
+      {...props}
+    >
       {children}
     </Tooltip>
   );

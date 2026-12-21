@@ -32,6 +32,11 @@ from sentry.apidocs.hooks import CustomEndpointEnumerator
 from sentry.attachments.base import CachedAttachment
 from sentry.auth import access
 from sentry.auth.superuser import SESSION_KEY, Superuser, get_superuser_access_expiry
+from sentry.explore.models import (
+    TraceItemAttributeContext,
+    TraceItemAttributeTypes,
+    TraceItemTypes,
+)
 from sentry.flags.models import PROVIDER_MAP, ActionEnum, CreatedByTypeEnum, FlagAuditLogModel
 from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
@@ -645,6 +650,9 @@ _INSERT_TABLE = re.compile(r'^\s*INSERT INTO "?([\w.]+)"?', re.IGNORECASE)
 
 # Public rows that are also user-global: agent tokens and service accounts must never read
 # a person's account, so those credentials are denied rather than matching the oracle.
+# `/users/me/` answers a service account with the account itself, in the user shape.
+SERVICE_ACCOUNT_SELF_ENDPOINT_NAMES = frozenset({"UserDetailsEndpoint"})
+
 USER_GLOBAL_ENDPOINT_NAMES = frozenset(
     endpoint.endpoint_name for endpoint in USER_GLOBAL_GET_ENDPOINTS
 )
@@ -691,11 +699,15 @@ SERVICE_ACCOUNT_KNOWN_GAPS: dict[str, ServiceAccountGap] = {
 
 # Rows that act on the caller as a person (saved views, stars, personal inbox or team, a
 # Sentry App request that names the acting user, editing or deleting a Sentry App), manage members
-# (including SCIM), create a project or change org-wide settings, which service accounts
-# can't do for now. A service account is denied with user-required instead of matching the
-# oracle.
+# (including SCIM), create a project, change org-wide settings or touch data forwarding,
+# which service accounts can't do for now. A service account is denied with user-required
+# instead of matching the oracle.
 SERVICE_ACCOUNT_USER_REQUIRED = frozenset(
     {
+        "DataForwardingDetails_delete",
+        "DataForwardingDetails_put",
+        "DataForwardingIndex",
+        "DataForwardingIndex_post",
         "OrganizationDashboardsStarred",
         "OrganizationDetails_put",
         "OrganizationGroupSearchViews_post",
@@ -1603,6 +1615,16 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             resource = self.create_notebook_block(
                 notebook=self._resource("notebook"), position=0, kind="text"
             )
+        elif name == "trace_item_attribute_context":
+            resource = TraceItemAttributeContext.objects.create(
+                organization=self.org,
+                project=self.project,
+                attribute_key="permission_matrix_attribute",
+                item_type=TraceItemTypes.SPANS,
+                attribute_type=TraceItemAttributeTypes.STRING,
+                brief="A custom attribute set by the permission matrix test.",
+                created_by_id=self.owner.id,
+            )
         else:
             raise AssertionError(f"unknown matrix resource {name!r}")
 
@@ -1720,6 +1742,9 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             return str(self._resource("notebook_block").id)
         if placeholder == "key":
             if endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint":
+                # DELETE returns 404 when there is no context to delete.
+                if isinstance(endpoint, PublicMutationEndpoint) and endpoint.method == "DELETE":
+                    return self._resource("trace_item_attribute_context").attribute_key
                 return "permission_matrix_attribute"
             return "environment"
         if placeholder == "filter_id":
@@ -2471,7 +2496,6 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         return payloads.get(key, {})
 
     def _create_matrix_service_account(self) -> None:
-        self.enterContext(self.feature("organizations:service-accounts"))
         # Before any control-silo override, so the cell replica is written.
         service_account = self.create_service_account(
             organization=self.org,
@@ -2526,7 +2550,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             response.content,
         )
 
-    def _assert_service_account_user_global_get_denied(
+    def _assert_service_account_user_global_get(
         self, endpoint: PublicGetEndpoint, authentication: MatrixAuthentication
     ) -> None:
         self._create_matrix_service_account()
@@ -2536,7 +2560,11 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             response = self._request(endpoint.path_template, authentication)
 
         assert session_response.status_code == 200, session_response.content
-        assert response.status_code in {401, 403}, response.content
+        if endpoint.endpoint_name in SERVICE_ACCOUNT_SELF_ENDPOINT_NAMES:
+            assert response.status_code == 200, response.content
+            assert response.data["kind"] == "service_account"
+        else:
+            assert response.status_code in {401, 403}, response.content
 
     def _user_token(self, scopes: frozenset[str] | None = None) -> str:
         with assume_test_silo_mode(SiloMode.CONTROL):
@@ -2826,6 +2854,13 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         assert baseline.status_code < 500, baseline.content
         expected_baseline_status = OUTER_BOUNDARY_GET_STATUSES.get(endpoint.endpoint_name, 200)
         assert baseline.status_code == expected_baseline_status, baseline.content
+        if (
+            endpoint.endpoint_name in SERVICE_ACCOUNT_SELF_ENDPOINT_NAMES
+            and authentication in SERVICE_ACCOUNT_AUTHENTICATIONS
+        ):
+            assert response.status_code == 200, (endpoint.path_template, response.content)
+            assert response.data["kind"] == "service_account"
+            return
         if (
             endpoint.endpoint_name in USER_GLOBAL_ENDPOINT_NAMES
             and authentication in NON_PERSON_AUTHENTICATIONS
@@ -3313,7 +3348,7 @@ def _install_service_account_user_global_matrix_tests() -> None:
                 endpoint: PublicGetEndpoint = endpoint,
                 authentication: MatrixAuthentication = authentication,
             ) -> None:
-                self._assert_service_account_user_global_get_denied(endpoint, authentication)
+                self._assert_service_account_user_global_get(endpoint, authentication)
 
             test_matrix_cell.__name__ = (
                 f"test_user_global_get_{index:03d}_{endpoint.test_id}_{authentication.value}"

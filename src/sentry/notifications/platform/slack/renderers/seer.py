@@ -36,6 +36,7 @@ from sentry.notifications.platform.templates.seer import (
     SeerAutofixStopped,
     SeerAutofixTrigger,
     SeerAutofixUpdate,
+    SeerAutomationRunStarted,
     SeerInvestigationConclusion,
     SeerInvestigationError,
     SeerInvestigationNextSteps,
@@ -122,6 +123,7 @@ AUTOFIX_CONFIG: dict[AutofixStoppingPoint, AutofixStageConfig] = {
         NotificationSource.SEER_INVESTIGATION_STATUS,
         NotificationSource.SEER_INVESTIGATION_CONCLUSION,
         NotificationSource.SEER_INVESTIGATION_NEXT_STEPS,
+        NotificationSource.SEER_AUTOMATION_RUN_STARTED,
     ],
 )
 class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
@@ -161,6 +163,8 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             return cls._render_investigation_conclusion(data, link_decorator)
         elif isinstance(data, SeerInvestigationNextSteps):
             return cls._render_investigation_next_steps(data)
+        elif isinstance(data, SeerAutomationRunStarted):
+            return cls._render_automation_run_started(data, rendered_template, link_decorator)
         else:
             raise ValueError(f"SeerSlackRenderer does not support {data.__class__.__name__}")
 
@@ -408,6 +412,28 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
             url=link_decorator.decorate_url(investigation_url),
             value="link_clicked",
         )
+
+    @classmethod
+    def _render_automation_run_started(
+        cls,
+        data: SeerAutomationRunStarted,
+        rendered_template: NotificationRenderedTemplate,
+        link_decorator: NotificationLinkDecorator,
+    ) -> SlackRenderable:
+        from sentry.integrations.slack.utils.escape import escape_slack_text
+
+        (action,) = rendered_template.actions
+        section = SectionBlock(
+            text=MarkdownTextObject(
+                text=f"*{escape_slack_text(data.automation_name)}* started a run"
+            ),
+            accessory=ButtonElement(
+                text=action.label,
+                url=link_decorator.decorate_url(action.link),
+                value="link_clicked",
+            ),
+        )
+        return SlackRenderable(blocks=[section], text=rendered_template.subject_text)
 
     @classmethod
     def _render_investigation_error(cls, data: SeerInvestigationError) -> SlackRenderable:

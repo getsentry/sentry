@@ -6,7 +6,7 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
-import {closeModal} from '@sentry/scraps/modal';
+import {closeModal, makeClosableHeader} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
 import AttributeBreakdownViewerModal from './attributeBreakdownViewerModal';
@@ -22,10 +22,9 @@ const stubEl = (props: {children?: React.ReactNode}) => <div>{props.children}</d
 const mockCloseModal = jest.mocked(closeModal);
 
 const stubProps = {
-  Header: stubEl,
+  Header: makeClosableHeader(jest.fn()),
   Footer: stubEl as ModalRenderProps['Footer'],
   Body: stubEl as ModalRenderProps['Body'],
-  CloseButton: stubEl,
   closeModal: mockCloseModal,
 };
 

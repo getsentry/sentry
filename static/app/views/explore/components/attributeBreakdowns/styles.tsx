@@ -12,6 +12,7 @@ import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {BaseChart, type TooltipOption} from 'sentry/components/charts/baseChart';
+import {FeedbackButton as BaseFeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {SearchBar as BaseSearchBar} from 'sentry/components/searchBar';
 import {t, tct} from 'sentry/locale';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
@@ -22,25 +23,18 @@ import {CHART_AXIS_LABEL_FONT_SIZE, CHARTS_COLUMN_COUNT} from './constants';
 import {formatChartXAxisLabel, percentageFormatter} from './utils';
 
 function FeedbackButton() {
-  const openForm = useFeedbackForm();
-
-  if (!openForm) {
-    return null;
-  }
-
   return (
     <StyledFeedbackButton
+      variant="secondary"
       size="xs"
       aria-label="attribute-breakdowns-feedback"
       icon={<IconMegaphone size="xs" />}
-      onClick={() =>
-        openForm?.({
-          messagePlaceholder: t(
-            'How can we make attribute breakdowns work better for you?'
-          ),
-          tags: {'feedback.source': 'attribute-breakdowns', 'feedback.owner': 'ml-ai'},
-        })
-      }
+      feedbackOptions={{
+        messagePlaceholder: t(
+          'How can we make attribute breakdowns work better for you?'
+        ),
+        tags: {'feedback.source': 'attribute-breakdowns', 'feedback.owner': 'ml-ai'},
+      }}
     >
       {t('Feedback')}
     </StyledFeedbackButton>
@@ -183,7 +177,7 @@ const StyledBaseSearchBar = styled(BaseSearchBar)`
   flex: 1;
 `;
 
-const StyledFeedbackButton = styled(Button)`
+const StyledFeedbackButton = styled(BaseFeedbackButton)`
   height: 31px !important;
 `;
 

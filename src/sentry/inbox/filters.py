@@ -21,6 +21,7 @@ class InboxFilters(TypedDict, total=False):
     exclude_recipient: list[Literal["team", "user"]]
     id: list[int]
     is_read: Literal["true", "false"]
+    is_archived: Literal["true", "false"]
 
 
 class InboxFilterSerializer(serializers.Serializer[InboxFilters]):
@@ -73,6 +74,14 @@ class InboxFilterSerializer(serializers.Serializer[InboxFilters]):
         required=False,
         help_text="Filter by whether inbox items have been read.",
     )
+    is_archived = serializers.ChoiceField(
+        choices=("true", "false"),
+        required=False,
+        help_text=(
+            "Select archived items (`true`) or active items (`false`). "
+            "Defaults to active items, or archived items when unarchiving."
+        ),
+    )
 
     def validate(self, attrs: InboxFilters) -> InboxFilters:
         if "subject_id" in attrs and len(attrs.get("subject_type", [])) != 1:
@@ -85,6 +94,7 @@ def _has_event(event_types: Collection[str]) -> Exists:
 
 
 def filter_inbox_items(items: QuerySet[InboxItem], filters: InboxFilters) -> QuerySet[InboxItem]:
+    items = items.filter(is_archived=filters.get("is_archived") == "true")
     subject_types = filters.get("subject_type")
     event_types = filters.get("event_type")
     recipients = filters.get("recipient")

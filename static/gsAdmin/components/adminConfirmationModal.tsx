@@ -4,7 +4,7 @@ import {z} from 'zod';
 import type {ButtonProps} from '@sentry/scraps/button';
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
@@ -64,13 +64,13 @@ export type AdminConfirmRenderProps = {
 
 type AdminConfirmOptions = {
   confirmText?: React.ReactNode;
-  header?: React.ReactNode;
+  header?: string;
   modalSpecificContent?: React.ReactNode;
   onConfirm?: (params: AdminConfirmParams) => void;
-  priority?: ButtonProps['variant'];
   renderModalSpecificContent?: (props: AdminConfirmRenderProps) => React.ReactNode;
   showAuditFields?: boolean;
   showTicketURL?: boolean;
+  variant?: ButtonProps['variant'];
 };
 
 function AdminConfirmModal({
@@ -82,10 +82,10 @@ function AdminConfirmModal({
   header,
   modalSpecificContent,
   onConfirm,
-  priority = 'primary',
   renderModalSpecificContent,
   showAuditFields = true,
   showTicketURL = true,
+  variant = 'primary',
 }: ModalRenderProps & AdminConfirmOptions) {
   // Registered by content that decides whether to call onConfirm.
   const [actionConfirm, setActionConfirm] = useState<AdminConfirmCallback | null>(null);
@@ -111,7 +111,7 @@ function AdminConfirmModal({
 
   return (
     <form.AppForm form={form}>
-      {header && <Header closeButton>{header}</Header>}
+      {header && <Header title={header} />}
       <Body>
         <Stack gap="xl">
           <Container>
@@ -159,10 +159,8 @@ function AdminConfirmModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex align="center" gap="xl">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton variant={priority}>{confirmText}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton variant={variant}>{confirmText}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

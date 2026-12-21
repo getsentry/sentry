@@ -6,13 +6,17 @@
 #   openapi-diff.sh baseline DIR
 #       Write the merge-base's openapi-derefed.json and rpc_method_schema.json
 #       to DIR, a one-line description of where they came from to
-#       DIR/source.txt, and which source it was (artifact or release) to
-#       DIR/kind. Tries, in order:
-#         1. the `api-schemas` artifact of the openapi workflow run for the
+#       DIR/source.txt, and which source it was (build, artifact or release)
+#       to DIR/kind. Tries, in order:
+#         1. with BUILD_BASELINE=1 (CI), building them from the merge-base's
+#            code, which is exact even when the PR is stacked on another
+#            branch;
+#         2. the `api-schemas` artifact of the openapi workflow run for the
 #            merge-base, or for the closest earlier master commit that has one;
-#         2. the newest `api@` GitHub release.
+#         3. the newest `api@` GitHub release.
 #       With BASE_SHA and HEAD_SHA set (CI), the merge-base comes from the
 #       GitHub API. Otherwise it is `git merge-base origin/master HEAD`.
+#       BASELINE_SHA names the commit to use in its place.
 #   openapi-diff.sh changelog BASE_SPEC PR_SPEC
 #       Write an oasdiff changelog as Markdown to $GITHUB_STEP_SUMMARY, or to
 #       stdout when that is unset. Never fails the build: a missing baseline
@@ -21,12 +25,19 @@
 #       Fail on RPC method schema changes that break callers.
 #
 # Environment: GH_TOKEN (or a logged-in gh), GITHUB_REPOSITORY (defaults to
-# getsentry/sentry), BASE_SHA and HEAD_SHA (optional).
+# getsentry/sentry), BASE_SHA and HEAD_SHA (optional), BASELINE_SHA (optional),
+# BUILD_BASELINE (optional).
 set -eu
 
 repo=${GITHUB_REPOSITORY:-getsentry/sentry}
 artifact=api-schemas
 oasdiff_image=ghcr.io/getsentry/image-mirror-tufin-oasdiff:v1.33.0
+# Where `make build-api-docs` and `make build-rpc-schema` write the schemas, and
+# the names a baseline keeps them under.
+api_spec=tests/apidocs/openapi-derefed.json
+rpc_schema=.artifacts/rpc_method_schema.json
+api_spec_name=${api_spec##*/}
+rpc_schema_name=${rpc_schema##*/}
 # How many master commits before the merge-base to search for an artifact.
 # Every commit that can change the schemas uploads one.
 max_commits=30
@@ -34,11 +45,45 @@ max_commits=30
 max_summary_bytes=900000
 
 merge_base() {
-  if [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
+  if [ -n "${BASELINE_SHA:-}" ]; then
+    printf '%s\n' "$BASELINE_SHA"
+  elif [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
     timeout 60 gh api "repos/$repo/compare/$BASE_SHA...$HEAD_SHA" --jq .merge_base_commit.sha
   else
     git merge-base origin/master HEAD
   fi
+}
+
+# Build the merge-base's schemas from its own code. CI only, since it checks the merge-base
+# out over the working tree, then checks the PR head and its schemas back out
+from_build() {
+  dest=$1
+  if [ "${BUILD_BASELINE:-}" != 1 ]; then
+    return 1
+  fi
+  mb=$(merge_base) || return 1
+  head=$(git rev-parse HEAD) || return 1
+  # the PR's own schemas, which the merge-base's build writes over
+  saved=$(mktemp -d) || return 1
+  cp "$api_spec" "$rpc_schema" "$saved/" || return 1
+  timeout 300 git fetch --quiet --no-tags --depth=1 origin "$mb" || return 1
+  git checkout --quiet --force --detach "$mb" || return 1
+  built=0
+  if timeout 900 make build-api-docs >&2 && timeout 300 make build-rpc-schema >&2; then
+    cp "$api_spec" "$rpc_schema" "$dest/" && built=1
+  fi
+  # the jobs after this one upload the PR's schemas, so this can't fall through to the next
+  # source with the merge-base still checked out
+  git checkout --quiet --force --detach "$head" || exit 1
+  cp "$saved/$api_spec_name" "$api_spec" || exit 1
+  cp "$saved/$rpc_schema_name" "$rpc_schema" || exit 1
+  rm -rf "$saved"
+  if [ "$built" != 1 ]; then
+    echo "The merge-base $mb didn't build." >&2
+    return 1
+  fi
+  printf 'the merge-base %s, built from its code\n' "$mb" > "$dest/source.txt"
+  printf 'build\n' > "$dest/kind"
 }
 
 # Print the id of the `api-schemas` artifact uploaded for a master commit, or
@@ -69,7 +114,7 @@ from_artifact() {
       unzip -o -q "$zip" -d "$dest/artifact" || return 1
       # The files keep their repository paths, which differ between versions
       # of the openapi workflow, so look them up by name.
-      for name in openapi-derefed.json rpc_method_schema.json; do
+      for name in "$api_spec_name" "$rpc_schema_name"; do
         file=$(find "$dest/artifact" -type f -name "$name") || return 1
         if [ -z "$file" ]; then
           echo "The $artifact artifact for $sha has no $name." >&2
@@ -96,7 +141,7 @@ from_release() {
     return 1
   fi
   timeout 300 gh release download "$tag" --repo "$repo" --dir "$dest" --clobber \
-    --pattern openapi-derefed.json --pattern rpc_method_schema.json || return 1
+    --pattern "$api_spec_name" --pattern "$rpc_schema_name" || return 1
   printf 'the %s release, which can be newer than the merge-base\n' "$tag" > "$dest/source.txt"
   printf 'release\n' > "$dest/kind"
 }
@@ -106,7 +151,7 @@ baseline() {
   # Each source starts from an empty directory, so a source that fails
   # halfway leaves nothing behind for the next one.
   work="$out.partial"
-  for source in from_artifact from_release; do
+  for source in from_build from_artifact from_release; do
     rm -rf "$work"
     mkdir -p "$work"
     if "$source" "$work"; then

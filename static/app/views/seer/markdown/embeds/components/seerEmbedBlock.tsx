@@ -59,14 +59,8 @@ interface SeerEmbedBlockOwnProps {
    * load can ship collapsed.
    */
   defaultExpanded?: boolean;
-  /**
-   * Controls whether the panel is open. Use with `onExpandedChange`. When
-   * omitted, the card manages its own state, starting from `defaultExpanded`.
-   */
-  expanded?: boolean;
   /** Spacing between the panel's own children. */
   gap?: StackProps['gap'];
-  onExpandedChange?: (expanded: boolean) => void;
   /**
    * Inset around the panel's children. A preview that draws its own row
    * dividers, like an issue row, passes `"0"` so it sits flush in the card.
@@ -101,6 +95,15 @@ export const SeerEmbedBlockHostActionsContext =
   createContext<SeerEmbedBlockHostActions | null>(null);
 
 /**
+ * The fill of each card's header band. Hosts that place cards straight on a
+ * secondary page, like investigations, set primary so the whole card reads as
+ * one surface against the page.
+ */
+export const SeerEmbedBlockHeaderBackgroundContext = createContext<
+  'primary' | 'secondary'
+>('secondary');
+
+/**
  * The chrome every Seer block embed shares: a bordered card whose header band
  * carries the resource's name and a collapse toggle on the left, and a link out
  * to the resource on the right. A block with no page of its own -- a chart the
@@ -124,26 +127,21 @@ export function SeerEmbedBlock({
   badge,
   children,
   defaultExpanded = true,
-  expanded,
   gap = 'md',
   href,
   icon,
   linkLabel,
-  onExpandedChange,
   padding = 'lg',
   status,
   testId,
   title,
 }: SeerEmbedBlockProps) {
   const panelRef = useRef<HTMLDivElement>(null);
-  const state = useDisclosureState({
-    defaultExpanded,
-    isExpanded: expanded,
-    onExpandedChange,
-  });
+  const state = useDisclosureState({defaultExpanded});
   const {buttonProps, panelProps} = useDisclosure({}, state, panelRef);
   const hostActions = useContext(SeerEmbedBlockHostActionsContext);
   const onClaim = hostActions?.onClaim;
+  const headerBackground = useContext(SeerEmbedBlockHeaderBackgroundContext);
   // A layout effect, so the host drops its own copy before the first paint.
   useLayoutEffect(() => onClaim?.(), [onClaim]);
   // `buttonProps` speaks react-aria's `onPress`; `usePress` turns that into the
@@ -164,7 +162,7 @@ export function SeerEmbedBlock({
     >
       <HeaderRow
         align="center"
-        background="secondary"
+        background={headerBackground}
         gap="md"
         justify="between"
         padding="sm md"

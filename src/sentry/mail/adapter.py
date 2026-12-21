@@ -6,10 +6,8 @@ from sentry import digests
 from sentry.digests import get_option_key as get_digest_option_key
 from sentry.digests.notifications import DigestInfo, event_to_record, unsplit_key
 from sentry.integrations.types import ExternalProviders
-from sentry.models.activity import Activity
 from sentry.models.options.project_option import ProjectOption
 from sentry.models.project import Project
-from sentry.notifications.notifications.activity import EMAIL_CLASSES_BY_TYPE
 from sentry.notifications.notifications.digest import DigestNotification
 from sentry.notifications.notifications.rules import AlertRuleNotification
 from sentry.notifications.notifications.user_report import UserReportNotification
@@ -175,16 +173,6 @@ class MailAdapter:
             fallthrough_choice,
             notification_uuid=notification_uuid,
         ).send()
-
-    @staticmethod
-    def notify_about_activity(activity: Activity) -> None:
-        metrics.incr("mail_adapter.notify_about_activity")
-        email_cls = EMAIL_CLASSES_BY_TYPE.get(activity.type)
-        if not email_cls:
-            logger.debug("No email associated with activity type `%s`", activity.get_type_display())
-            return
-
-        email_cls(activity).send()
 
     @staticmethod
     def handle_user_report(report: Mapping[str, Any], project: Project) -> None:

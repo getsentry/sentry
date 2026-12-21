@@ -6,7 +6,6 @@ import type {ToggleCardProps} from '@sentry/scraps/toggleCard';
 interface RadioCardOption<T extends string> {
   label: string;
   value: T;
-  description?: string;
 }
 
 /**
@@ -21,7 +20,6 @@ export function DetectorRadioCards<T extends string>({
   Card: (props: {
     children: React.ReactNode;
     value: T;
-    description?: React.ReactNode;
     padding?: ToggleCardProps['padding'];
   }) => React.JSX.Element;
   options: ReadonlyArray<RadioCardOption<T>>;
@@ -38,12 +36,7 @@ export function DetectorRadioCards<T extends string>({
       maxWidth={maxWidth}
     >
       {options.map(option => (
-        <Card
-          key={option.value}
-          value={option.value}
-          description={option.description}
-          padding="md lg"
-        >
+        <Card key={option.value} value={option.value} padding="md lg">
           <Text bold>{option.label}</Text>
         </Card>
       ))}

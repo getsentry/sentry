@@ -5,6 +5,9 @@ from uuid import uuid4
 
 import pytest
 from django.utils import timezone
+from rediscluster.exceptions import RedisClusterException
+from sentry_protos.taskbroker.v1.taskbroker_pb2 import RetryState, TaskActivation
+from taskbroker_client.state import clear_current_task, set_current_task
 
 from sentry import features
 from sentry.eventstream.base import GroupState
@@ -21,9 +24,13 @@ from sentry.types.activity import ActivityType
 from sentry.types.group import PriorityLevel
 from sentry.utils import json
 from sentry.utils.cache import cache
-from sentry.workflow_engine.buffer.batch_client import DelayedWorkflowClient, DelayedWorkflowItem
+from sentry.workflow_engine.buffer.batch_client import (
+    DelayedWorkflowClient,
+    DelayedWorkflowItem,
+    ProjectDelayedWorkflowClient,
+)
 from sentry.workflow_engine.defaults.detectors import ensure_default_all_projects_detector
-from sentry.workflow_engine.models import Action, DataConditionGroup, Workflow
+from sentry.workflow_engine.models import DataConditionGroup, Workflow
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.models.workflow_fire_history import WorkflowFireHistory
 from sentry.workflow_engine.processors.contexts.workflow_event_context import WorkflowEventContext
@@ -215,6 +222,72 @@ class TestProcessWorkflows(BaseWorkflowTest):
             self.error_workflow.id: str(history.notification_uuid)
         }
 
+    def _process_workflows_event_on_attempt(self, retry_state: RetryState) -> None:
+        assert self.event_data.group_state is not None
+        set_current_task(TaskActivation(retry_state=retry_state))
+        try:
+            process_workflows_event(
+                event_id=self.event.event_id,
+                group_id=self.group.id,
+                occurrence_id=self.group_event.occurrence_id,
+                group_state=self.event_data.group_state,
+                has_escalated=False,
+            )
+        finally:
+            clear_current_task()
+
+    def test_retries_redis_disconnect_enqueuing_delayed_workflow(self) -> None:
+        self.create_workflow_action(self.error_workflow)
+        delayed_group, _ = self.create_workflow_action(self.error_workflow)
+        self.create_data_condition(
+            condition_group=delayed_group,
+            type=Condition.EVENT_FREQUENCY_COUNT,
+            comparison={"interval": "1h", "value": 100},
+            condition_result=True,
+        )
+
+        with (
+            patch.object(
+                ProjectDelayedWorkflowClient, "push_to_hash", side_effect=RedisClusterException
+            ),
+            patch("sentry.utils.exceptions.sentry_sdk.capture_exception") as capture_exception,
+            patch("sentry.workflow_engine.processors.action.fire_actions") as fire_actions,
+            pytest.raises(RedisClusterException),
+        ):
+            self._process_workflows_event_on_attempt(RetryState(attempts=0, max_attempts=3))
+
+        capture_exception.assert_not_called()
+        fire_actions.assert_not_called()
+
+    @patch("sentry.workflow_engine.processors.action.fire_actions")
+    def test_retries_redis_disconnect_reading_issue_occurrences(self, fire_actions: Mock) -> None:
+        self.group.update(times_seen=1)
+        action_group, action = self.create_workflow_action(self.error_workflow)
+        self.create_data_condition(
+            condition_group=action_group,
+            type=Condition.ISSUE_OCCURRENCES,
+            comparison={"value": 1},
+            condition_result=True,
+        )
+
+        with (
+            patch(
+                "sentry.workflow_engine.handlers.condition.issue_occurrences_handler."
+                "fetch_buffered_group_stats",
+                side_effect=RedisClusterException,
+            ),
+            patch("sentry.utils.exceptions.sentry_sdk.capture_exception") as capture_exception,
+            pytest.raises(RedisClusterException),
+        ):
+            self._process_workflows_event_on_attempt(RetryState(attempts=1, max_attempts=4))
+
+        capture_exception.assert_not_called()
+        fire_actions.assert_not_called()
+
+        self._process_workflows_event_on_attempt(RetryState(attempts=2, max_attempts=4))
+        fire_actions.assert_called_once()
+        assert list(fire_actions.call_args.args[0]) == [action]
+
     @with_feature("projects:servicehooks")
     @patch("sentry.sentry_apps.tasks.service_hooks.process_service_hook")
     def test_process_workflows_event__service_hooks_event_alert(
@@ -296,12 +369,16 @@ class TestProcessWorkflows(BaseWorkflowTest):
         )
 
     @patch("sentry.workflow_engine.processors.action.fire_actions")
-    @patch("sentry.workflow_engine.processors.action.filter_recently_fired_workflow_actions")
+    @patch("sentry.workflow_engine.processors.action.get_eligible_actions")
     def test_populate_workflow_env_for_filters(
         self, mock_filter: MagicMock, mock_fire_actions: MagicMock
     ) -> None:
         action = self.create_action()
-        mock_filter.return_value = (Action.objects.filter(id=action.id), {action.id: 1})
+        mock_filter.return_value = (
+            [action],
+            {action.id: self.error_workflow.id},
+            {self.error_workflow.id},
+        )
 
         # this should not pass because the environment is not None
         self.error_workflow.update(environment=self.group_event.get_environment())
@@ -438,8 +515,8 @@ class TestProcessWorkflows(BaseWorkflowTest):
         with (
             patch("sentry.workflow_engine.processors.workflow.enqueue_workflows") as enqueue,
             patch(
-                "sentry.workflow_engine.processors.action.filter_recently_fired_workflow_actions",
-                return_value=([], {}),
+                "sentry.workflow_engine.processors.action.get_eligible_actions",
+                return_value=([], {}, set()),
             ) as suppress_actions,
         ):
             result = process_workflows(

@@ -2,7 +2,13 @@ import {ErrorDetectorFixture} from 'sentry-fixture/detectors';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  renderGlobalModal,
+  screen,
+  userEvent,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {useStore} from '@sentry/scraps/form';
 
@@ -87,13 +93,16 @@ describe('useSetAutomaticName', () => {
     const testField = screen.getByRole('textbox', {name: 'Test Field'});
     await userEvent.type(testField, 'my-service');
 
-    const nameField = await screen.findByText('Monitor for my-service');
+    await screen.findByText('Monitor for my-service');
 
     // Manually edit the name
-    await userEvent.click(nameField);
-    const nameInput = screen.getByRole('textbox', {name: 'Monitor Name'});
+    renderGlobalModal();
+    await userEvent.click(screen.getByRole('button', {name: 'Rename monitor'}));
+    const dialog = await screen.findByRole('dialog');
+    const nameInput = within(dialog).getByRole('textbox', {name: 'Name'});
     await userEvent.clear(nameInput);
-    await userEvent.type(nameInput, 'Custom Monitor Name{Enter}');
+    await userEvent.type(nameInput, 'Custom Monitor Name');
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
     await screen.findByText('Custom Monitor Name');
 

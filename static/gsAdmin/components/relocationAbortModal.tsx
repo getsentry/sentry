@@ -55,7 +55,7 @@ export function RelocationAbortModal({
 
   return (
     <Fragment>
-      <Header closeButton>Abort Relocation</Header>
+      <Header title="Abort Relocation" />
       <Body>
         <Text as="p">
           This is a potentially dangerous, irreversible operation! Please be sure that you

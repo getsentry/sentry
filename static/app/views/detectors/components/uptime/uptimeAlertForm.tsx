@@ -1,4 +1,5 @@
 import {Fragment, useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
@@ -27,12 +28,12 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useOwnerOptions} from 'sentry/utils/useOwnerOptions';
 import {useOwners} from 'sentry/utils/useOwners';
 import {useProjects} from 'sentry/utils/useProjects';
 import {makeAlertsPathname} from 'sentry/views/alerts/pathnames';
+import {GroupedSelect} from 'sentry/views/detectors/components/forms/scraps/common/groupedSelect';
 import {UptimeHeadersControl} from 'sentry/views/detectors/components/forms/uptime/detect/uptimeHeadersField';
 import {
   readUptimeAssertion,
@@ -557,18 +558,24 @@ function UptimeAlertFormContent({handleDelete, rule}: Props) {
             <form.AppField name="owner">
               {field => (
                 <field.Layout.Stack label={t('Owner')}>
-                  <field.Select
-                    placeholder={t('Select a member or team')}
-                    clearable
-                    isLoading={fetching}
-                    options={ownerOptions}
-                    value={field.state.value || null}
-                    onChange={value => field.handleChange(value ?? '')}
-                    onInputChange={value => {
-                      onMemberSearch(value);
-                      onTeamSearch(value);
-                    }}
-                  />
+                  <field.Base<HTMLInputElement>>
+                    {(fieldProps, {indicator}) => (
+                      <GroupedSelect
+                        {...fieldProps}
+                        indicator={indicator}
+                        placeholder={t('Select a member or team')}
+                        clearable
+                        isLoading={fetching}
+                        options={ownerOptions}
+                        value={field.state.value || null}
+                        onChange={value => field.handleChange(value ?? '')}
+                        onInputChange={value => {
+                          onMemberSearch(value);
+                          onTeamSearch(value);
+                        }}
+                      />
+                    )}
+                  </field.Base>
                 </field.Layout.Stack>
               )}
             </form.AppField>
@@ -583,7 +590,7 @@ function UptimeAlertFormContent({handleDelete, rule}: Props) {
               'Are you sure you want to delete "%s"? Once deleted, this alert cannot be recreated automatically.',
               rule.name
             )}
-            header={<h5>{t('Delete Uptime Rule?')}</h5>}
+            title={t('Delete Uptime Rule?')}
             priority="danger"
             confirmText={t('Delete Rule')}
             onConfirm={handleDelete}
