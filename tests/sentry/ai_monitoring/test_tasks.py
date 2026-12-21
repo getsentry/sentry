@@ -533,11 +533,15 @@ class FetchDeprecatedAIModelsTest(TestCase):
         _cache_deprecations(self.today)
 
     @responses.activate
-    def test_raises_to_retry_when_the_list_is_empty(self) -> None:
+    @patch("sentry.ai_monitoring.tasks.sentry_sdk.capture_message")
+    def test_reports_an_empty_list(self, mock_capture: MagicMock) -> None:
         responses.add(responses.GET, LiteLLMSource.URL, json=[])
 
-        with pytest.raises(ValueError):
-            fetch_deprecated_ai_models()
+        fetch_deprecated_ai_models()
+
+        mock_capture.assert_called_once_with(
+            "LiteLLM's deprecated models list is empty", level="error"
+        )
 
         # Detection keeps the last good copy meanwhile.
         assert _cached() == UPCOMING

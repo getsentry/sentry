@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+import sentry_sdk
 from django.conf import settings
 from django.db.models import Q
 from taskbroker_client.retry import Retry
@@ -171,5 +172,7 @@ def fetch_deprecated_ai_models() -> None:
 
     count = refresh_deprecations(datetime.now(UTC).date())
     if not count:
-        raise ValueError("LiteLLM's deprecated models list is empty")
+        # Retrying soon rarely helps, and the cached list lasts until tomorrow's fetch.
+        sentry_sdk.capture_message("LiteLLM's deprecated models list is empty", level="error")
+        return
     logger.info("ai_model_deprecations.fetch", extra={"result": "success", "count": count})
