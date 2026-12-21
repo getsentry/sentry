@@ -4,7 +4,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
-from typing import Any, Literal, NotRequired, TypedDict, assert_never
+from typing import Any, Literal, NotRequired, TypedDict
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import OuterRef, Subquery, prefetch_related_objects
@@ -74,7 +74,7 @@ from sentry.seer.workflows.breached_metrics import (
     get_config_monitors_bulk,
     get_monitor_project_ids,
 )
-from sentry.seer.workflows.definitions import get_definition, is_scheduled
+from sentry.seer.workflows.definitions import is_scheduled
 from sentry.seer.workflows.scheduled import ScheduleDefinition, ScheduleSettings
 from sentry.seer.workflows.triggered import TriggeredDefinition
 from sentry.seer.workflows.workflow import SeerWorkflow
@@ -837,47 +837,6 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
     }
     permission_classes = (SeerWorkflowConfigEditPermission,)
 
-    def _with_unreadable_selections(
-        self,
-        request: Request,
-        organization: Organization,
-        config: SeerWorkflowConfig,
-        scope: ScopeSelection,
-    ) -> ScopeSelection:
-        """
-        A caller only sees, and so only sends, the projects and monitors they can read.
-        Add the ones already selected that they can't read, so saving doesn't remove them.
-        """
-        match scope:
-            case AllProjects():
-                return scope
-            case SelectedProjects(project_ids=project_ids):
-                return SelectedProjects(
-                    tuple(
-                        _with_no_access_project_ids(
-                            project_ids,
-                            get_definition(config.strategy).project_ids(config),
-                            request=request,
-                            organization=organization,
-                            endpoint=self,
-                        )
-                    )
-                )
-            case SelectedMonitors(monitor_ids=monitor_ids):
-                return SelectedMonitors(
-                    tuple(
-                        _with_no_access_monitor_ids(
-                            monitor_ids,
-                            get_config_monitors_bulk([config]).get(config.id, []),
-                            request=request,
-                            organization=organization,
-                            endpoint=self,
-                        )
-                    )
-                )
-            case _:
-                assert_never(scope)
-
     def serialize(
         self,
         request: Request,
@@ -1096,11 +1055,33 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                         raise PermissionDenied(
                             detail="You do not have permission to narrow this config's project scope"
                         )
-                    update.set_scope(
-                        self._with_unreadable_selections(
-                            request, organization, update.config, scope
+                    if isinstance(scope, SelectedProjects):
+                        # Replace only what the caller can see; keep current projects they can't.
+                        scope = SelectedProjects(
+                            project_ids=tuple(
+                                _with_no_access_project_ids(
+                                    scope.project_ids,
+                                    workflow.get_project_ids(),
+                                    request=request,
+                                    organization=organization,
+                                    endpoint=self,
+                                )
+                            )
                         )
-                    )
+                    elif isinstance(scope, SelectedMonitors):
+                        # Replace only what the caller can see; keep monitors in projects they can't.
+                        scope = SelectedMonitors(
+                            tuple(
+                                _with_no_access_monitor_ids(
+                                    scope.monitor_ids,
+                                    get_config_monitors_bulk([update.config]).get(config.id, []),
+                                    request=request,
+                                    organization=organization,
+                                    endpoint=self,
+                                )
+                            )
+                        )
+                    update.set_scope(scope)
 
                 if grant is not None:
                     current_grant = update.current_service_account_grant()
