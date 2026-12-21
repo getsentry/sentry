@@ -2,12 +2,6 @@ import {Container} from '@sentry/scraps/layout';
 import {Heading} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {EventEvidence} from 'sentry/components/events/eventEvidence';
-import {Csp} from 'sentry/components/events/interfaces/csp';
-import {Message} from 'sentry/components/events/interfaces/message';
-import {Request} from 'sentry/components/events/interfaces/request';
-import {Template} from 'sentry/components/events/interfaces/template';
-import {EventPackageData} from 'sentry/components/events/packageData';
 import {EventUserFeedback} from 'sentry/components/events/userFeedback';
 import {IssueStackTrace} from 'sentry/components/stackTrace/issueStackTrace';
 import {IssueThreadStackTrace} from 'sentry/components/stackTrace/issueThreadStackTrace';
@@ -19,6 +13,12 @@ import type {SharedViewOrganization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {SectionKey} from 'sentry/views/issueDetails/context';
 import {FoldSection} from 'sentry/views/issueDetails/foldSection';
+import {Csp} from 'sentry/views/issueDetails/groupEventDetails/csp';
+import {EventEvidence} from 'sentry/views/issueDetails/groupEventDetails/eventEvidence';
+import {Message} from 'sentry/views/issueDetails/groupEventDetails/message';
+import {EventPackageData} from 'sentry/views/issueDetails/groupEventDetails/packageData';
+import {Request} from 'sentry/views/issueDetails/groupEventDetails/request';
+import {Template} from 'sentry/views/issueDetails/groupEventDetails/template';
 
 interface Props {
   event: Event | undefined;

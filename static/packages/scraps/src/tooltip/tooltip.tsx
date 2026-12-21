@@ -3,7 +3,7 @@ import {createContext, Fragment, useContext, useLayoutEffect} from 'react';
 import {createPortal} from 'react-dom';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {AnimatePresence} from 'framer-motion';
+import {AnimatePresence} from 'motion/react';
 
 import {Container, Flex, Grid, type GridProps} from '@sentry/scraps/layout';
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
@@ -12,6 +12,8 @@ import type {UseHoverOverlayProps} from '@sentry/scraps/useHoverOverlay';
 import {useHoverOverlay} from '@sentry/scraps/useHoverOverlay';
 
 import {ThemeScopePortalContents} from '../theme/themeScope';
+
+import {getTooltipKind, type TooltipTitleProps} from './tooltipTitle';
 
 interface TooltipContextProps {
   /**
@@ -26,26 +28,24 @@ interface TooltipContextProps {
 
 export const TooltipContext = createContext<TooltipContextProps>({container: null});
 
-export interface TooltipProps extends UseHoverOverlayProps {
-  /**
-   * The content to show in the tooltip popover.
-   */
-  title: React.ReactNode;
-  children?: React.ReactNode;
-  /**
-   * Disable the tooltip display entirely.
-   */
-  disabled?: boolean;
-  /**
-   * The max width the tooltip is allowed to grow, or `'none'` to let it size
-   * to its content.
-   */
-  maxWidth?: number | 'none';
-}
+export type TooltipProps = TooltipTitleProps &
+  UseHoverOverlayProps & {
+    children?: React.ReactNode;
+    /**
+     * Disable the tooltip display entirely.
+     */
+    disabled?: boolean;
+    /**
+     * The max width the tooltip is allowed to grow, or `'none'` to let it size
+     * to its content.
+     */
+    maxWidth?: number | 'none';
+  };
 
 function TooltipComponent({
   children,
   title,
+  'aria-label': ariaLabel,
   disabled = false,
   maxWidth,
   ...hoverOverlayProps
@@ -70,9 +70,12 @@ function TooltipComponent({
     }
   }, [reset, disabled, isOpen]);
 
-  if (disabled || !title) {
+  const kind = getTooltipKind(title);
+  if (disabled || kind === 'none') {
     return children;
   }
+
+  const isDialog = kind === 'rich';
 
   // document.body can briefly be null (e.g. while the document is being torn
   // down or replaced), and createPortal throws when given a non-DOM target.
@@ -95,6 +98,9 @@ function TooltipComponent({
                   <PositionWrapper
                     zIndex={theme.zIndex.tooltip}
                     {...overlayProps}
+                    role={isDialog ? 'dialog' : 'tooltip'}
+                    aria-label={isDialog ? ariaLabel : undefined}
+                    id={isDialog ? undefined : overlayProps.id}
                     // The tooltip content is portaled to the document body, but
                     // React events still bubble through the React tree — so a click
                     // inside the tooltip would reach the trigger's interactive
@@ -107,6 +113,8 @@ function TooltipComponent({
                     onPointerDown={stopPropagation}
                   >
                     <TooltipContent
+                      // Describe the trigger with the content even when the dialog has its own name.
+                      id={isDialog ? overlayProps.id : undefined}
                       animated
                       maxWidth={maxWidth}
                       arrowProps={arrowProps}
@@ -334,6 +342,7 @@ function TooltipFooter({children, leadingItems, trailingItems}: TooltipFooterPro
  *
  * ```tsx
  * <Tooltip
+ *   aria-label="Last seen"
  *   title={
  *     <Fragment>
  *       <Tooltip.Header trailingItems="8mo ago">Last Seen</Tooltip.Header>

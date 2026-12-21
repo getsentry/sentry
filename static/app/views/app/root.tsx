@@ -1,10 +1,10 @@
 import {useEffect} from 'react';
+import {useNavigate} from 'react-router';
 import {useStore} from 'zustand';
 
 import {DEFAULT_APP_ROUTE} from 'sentry/constants';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {replaceRouterParams} from 'sentry/utils/replaceRouterParams';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 /**
  * This view is used when a user lands on the route `/` which historically

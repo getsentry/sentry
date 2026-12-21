@@ -3,14 +3,14 @@ import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useDebouncedCallback} from '@tanstack/react-pacer';
 import partition from 'lodash/partition';
-import sortBy from 'lodash/sortBy';
 import {PlatformIcon} from 'platformicons';
 import {z} from 'zod';
 
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Container} from '@sentry/scraps/layout';
+import {Container, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Radio} from '@sentry/scraps/radio';
+import {Text} from '@sentry/scraps/text';
 
 import {COLLAPSE_COUNT, CollapsePanel} from 'sentry/components/collapsePanel';
 import {RadioLineItem} from 'sentry/components/forms/controls/radioGroup';
@@ -26,7 +26,6 @@ import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {PlatformIntegration} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
 import {
   type ScmAnalyticsFlow,
@@ -150,13 +149,12 @@ interface FrameworkSuggestionModalProps extends ModalRenderProps {
 }
 
 export function FrameworkSuggestionModal({
+  Header,
   Body,
   Footer,
   selectedPlatform,
   onSkip,
   onConfigure,
-  closeModal,
-  CloseButton,
   organization,
   newOrg,
   isScmFlow,
@@ -191,8 +189,7 @@ export function FrameworkSuggestionModal({
     return topJavascriptFrameworks.includes(framework.id);
   });
 
-  const otherFrameworksSortedAlphabetically = sortBy(otherFrameworks);
-  const topFrameworksOrdered = sortBy(topFrameworks, framework => {
+  const getTopFrameworkIndex = (framework: PlatformIntegration) => {
     if (selectedPlatform.key === SupportedLanguages.NODE) {
       return topNodeFrameworks.indexOf(framework.id);
     }
@@ -209,7 +206,10 @@ export function FrameworkSuggestionModal({
       return topGoFrameworks.indexOf(framework.id);
     }
     return topJavascriptFrameworks.indexOf(framework.id);
-  });
+  };
+  const topFrameworksOrdered = topFrameworks.toSorted(
+    (a, b) => getTopFrameworkIndex(a) - getTopFrameworkIndex(b)
+  );
 
   useEffect(() => {
     if (isScmFlow) {
@@ -310,7 +310,7 @@ export function FrameworkSuggestionModal({
 
   const listEntries: PlatformIntegration[] = [
     ...topFrameworksOrdered,
-    ...otherFrameworksSortedAlphabetically,
+    ...otherFrameworks,
   ];
 
   const listEntriesWithVanilla: PlatformIntegration[] = [
@@ -366,24 +366,14 @@ export function FrameworkSuggestionModal({
 
   return (
     <form.AppForm form={form}>
-      <Container
-        as="header"
-        position="relative"
-        height="30px"
-        css={theme => css`
-          margin: -${theme.space['3xl']} -${theme.space.xl} 0 -${theme.space['2xl']};
-
-          @container (min-width: ${theme.container['3xl']}) {
-            margin-inline: -${theme.space['3xl']};
-          }
-        `}
-      >
-        <CloseButton onClick={closeModal} />
-      </Container>
+      <Header title={t('Do you use a framework?')} />
       <Body>
-        <TopFrameworksImage frameworks={listEntries} />
-        <Heading>{t('Do you use a framework?')}</Heading>
-        <Description>{languageDescriptions[selectedPlatform.key]}</Description>
+        <Stack align="center" gap="xl" marginBottom="xl">
+          <TopFrameworksImage frameworks={listEntries} />
+          <Text as="p" align="center">
+            {languageDescriptions[selectedPlatform.key]}
+          </Text>
+        </Stack>
         <ProjectCreationErrorAlert error={createProjectAndRulesError} />
         <StyledPanel>
           <StyledPanelBody role="radiogroup" aria-label={t('Framework')}>
@@ -439,7 +429,9 @@ export function FrameworkSuggestionModal({
                           ))}
                         </PlatformList>
                         {showMoreButton && (
-                          <ShowMoreButtonWrapper>{showMoreButton}</ShowMoreButtonWrapper>
+                          <Stack justify="center" minHeight="40px">
+                            {showMoreButton}
+                          </Stack>
                         )}
                       </Fragment>
                     );
@@ -469,7 +461,7 @@ function TopFrameworksImage({frameworks}: {frameworks: PlatformIntegration[]}) {
   }
 
   return (
-    <TopFrameworksImageWrapper>
+    <Container position="relative" width="256px" height="108px" flexShrink={0}>
       <TopFrameworkIcon
         size={84}
         platform={top3[1]!.id}
@@ -497,7 +489,7 @@ function TopFrameworksImage({frameworks}: {frameworks: PlatformIntegration[]}) {
         format="lg"
         alt=""
       />
-    </TopFrameworksImageWrapper>
+    </Container>
   );
 }
 
@@ -509,24 +501,6 @@ const TopFrameworkIcon = styled(PlatformIcon, {
   top: 50%;
   left: 50%;
   border: 1px solid ${p => p.theme.tokens.border.primary};
-`;
-
-const TopFrameworksImageWrapper = styled('div')`
-  position: relative;
-  width: 256px;
-  height: 108px;
-  min-height: 108px;
-  margin: 0px auto ${p => p.theme.space.xl};
-`;
-
-const Heading = styled('h6')`
-  margin-bottom: ${p => p.theme.space.md};
-  text-align: center;
-`;
-
-const Description = styled(TextBlock)`
-  margin-bottom: ${p => p.theme.space.xl};
-  text-align: center;
 `;
 
 const PlatformList = styled(List)`
@@ -547,16 +521,6 @@ const StyledPanelBody = styled(PanelBody)`
   display: flex;
   flex-direction: column;
   min-height: 0;
-`;
-
-const ShowMoreButtonWrapper = styled('div')`
-  min-height: 40px;
-  display: flex;
-  align-items: center;
-  width: 100%;
-  > :first-child {
-    flex: 1;
-  }
 `;
 
 const PlatformListItem = styled(ListItem)`

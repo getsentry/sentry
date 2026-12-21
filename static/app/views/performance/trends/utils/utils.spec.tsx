@@ -58,7 +58,7 @@ describe('Trend parameter utils', () => {
       // project with performance type 'any'
       const projects = [ProjectFixture({id: '1', platform: undefined})];
 
-      const output = getCurrentTrendParameter(location, projects, [1]);
+      const output = getCurrentTrendParameter(location.query, projects, [1]);
       expect(output).toEqual(expectedTrendParameter);
     });
 
@@ -71,7 +71,7 @@ describe('Trend parameter utils', () => {
       // project with performance type 'any'
       const projects = [ProjectFixture({id: '1', platform: undefined})];
 
-      const output = getCurrentTrendParameter(location, projects, [1]);
+      const output = getCurrentTrendParameter(location.query, projects, [1]);
       expect(output).toEqual(expectedTrendParameter);
     });
   });

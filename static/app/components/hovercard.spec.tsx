@@ -1,4 +1,6 @@
-import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {Fragment} from 'react';
+
+import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -33,6 +35,23 @@ describe('Hovercard', () => {
     expect(await screen.findByText(/Hovercard Header/)).toBeInTheDocument();
   });
 
+  it('closes on Escape', async () => {
+    render(
+      <Hovercard position="top" body="Hovercard Body" header="Hovercard Header">
+        Hovercard Trigger
+      </Hovercard>
+    );
+
+    await userEvent.hover(screen.getByText('Hovercard Trigger'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Hovercard Body');
+
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+  });
+
   it('always displays card when forceVisible is true', async () => {
     render(
       <Hovercard
@@ -47,6 +66,26 @@ describe('Hovercard', () => {
 
     expect(await screen.findByText(/Hovercard Body/)).toBeInTheDocument();
     expect(screen.getByText(/Hovercard Header/)).toBeInTheDocument();
+  });
+
+  it('lets Tab leave a forced-open hovercard without looping back to the page controls', async () => {
+    render(
+      <Fragment>
+        <Hovercard forceVisible body={<button>Cancel</button>}>
+          <button>Upload</button>
+        </Hovercard>
+        <button>Save avatar</button>
+      </Fragment>
+    );
+
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Upload'})).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Save avatar'})).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Cancel'})).toHaveFocus();
+    await userEvent.tab();
+    expect(document.body).toHaveFocus();
   });
 
   it('respects displayTimeout to delay hiding card when hover is removed', async () => {

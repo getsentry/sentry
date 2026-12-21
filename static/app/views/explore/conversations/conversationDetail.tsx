@@ -58,7 +58,7 @@ export default function ConversationDetailPage() {
     () => ({conversationId, startTimestamp, endTimestamp}),
     [conversationId, startTimestamp, endTimestamp]
   );
-  const {stats, nodes, nodeTraceMap, isLoading, hasNextPage, title, user} =
+  const {classifiers, stats, nodes, nodeTraceMap, isLoading, hasNextPage, title, user} =
     useConversation({...conversation, autoFetchAll: false});
   const [expandAll, setExpandAll] = useState<CollapsibleExpandAll | null>(null);
   // The page stays mounted when moving to another conversation.
@@ -142,6 +142,7 @@ export default function ConversationDetailPage() {
     <ViewportConstrainedPage background="secondary">
       <ConversationsBreadcrumbs conversationId={conversationId} />
       <ConversationSummary
+        classifiers={classifiers}
         stats={stats}
         nodes={nodes}
         nodeTraceMap={nodeTraceMap}

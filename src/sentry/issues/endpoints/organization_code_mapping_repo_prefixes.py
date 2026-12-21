@@ -12,7 +12,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
 from sentry.api.bases.organization import (
     OrganizationEndpoint,
-    OrganizationIntegrationsPermission,
+    OrganizationRepositoryPermission,
 )
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND
 from sentry.apidocs.descriptions import ApiDescription
@@ -114,7 +114,7 @@ class OrganizationCodeMappingRepoPrefixesEndpoint(OrganizationEndpoint):
     owner = ApiOwner.ISSUES
     max_acceptable_duration = DEFAULT_DURATION_BUDGET
     publish_status = {"GET": ApiPublishStatus.EXPERIMENTAL}
-    permission_classes = (OrganizationIntegrationsPermission,)
+    permission_classes = (OrganizationRepositoryPermission,)
 
     @extend_schema(
         operation_id="listRepoCodeMappingPrefixes",

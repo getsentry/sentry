@@ -1,9 +1,8 @@
-import pick from 'lodash/pick';
-
 import {DataCategory} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {getDaysSinceDate} from 'sentry/utils/getDaysSinceDate';
 import {getOrganizationAge} from 'sentry/utils/getOrganizationAge';
+import {pick} from 'sentry/utils/object/pick';
 
 import type {Subscription} from 'getsentry/types';
 

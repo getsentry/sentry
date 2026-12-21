@@ -181,7 +181,7 @@ class Novelty:
 
     def observed_duration(self, episode: Episode, now: Minute) -> int:
         end = min(episode.ended_at, now) if episode.ended_at is not None else now
-        return self._covered_minutes(episode.key, episode.start, end)
+        return self._covered_minutes(episode.series_key, episode.start, end)
 
     def judge(self, episode: Episode, size: float, t: Minute) -> Verdict:
         cfg = self.cfg
@@ -218,7 +218,7 @@ class Novelty:
         )
 
     def record(self, episode: Episode) -> None:
-        self.state.history.setdefault(episode.key, []).append(episode)
+        self.state.history.setdefault(episode.series_key, []).append(episode)
 
     def prune(self, t: Minute) -> None:
         """Drop episodes and observations outside the rolling history horizon."""
@@ -280,7 +280,7 @@ class Novelty:
         size: float,
         lasting_minutes: float | None = None,
     ) -> Verdict:
-        cfg, key = self.cfg, episode.key
+        cfg, key = self.cfg, episode.series_key
         kind = kind_of(key)
         horizon = t - timedelta(days=cfg.lookback_days)
         similar_count = sum(

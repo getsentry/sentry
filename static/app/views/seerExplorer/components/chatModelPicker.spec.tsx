@@ -39,7 +39,7 @@ describe('ChatModelPicker', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: /Model: Opus 5.5/}));
-    await userEvent.click(screen.getByRole('option', {name: 'Haiku 5.5'}));
+    await userEvent.click(screen.getByRole('menuitemradio', {name: 'Haiku 5.5'}));
 
     expect(onChange).toHaveBeenCalledWith({
       model: 'haiku-5.5',
@@ -61,7 +61,10 @@ describe('ChatModelPicker', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: /Model: Sonnet 5.5/}));
-    await userEvent.click(screen.getByRole('option', {name: 'Extra high'}));
+    await userEvent.hover(screen.getByRole('menuitem', {name: 'Medium effort'}));
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', {name: 'Extra high effort'})
+    );
 
     expect(onChange).toHaveBeenCalledWith({
       model: 'sonnet-5.5',
@@ -83,7 +86,7 @@ describe('ChatModelPicker', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: /Model: Opus 5.5/}));
-    const defaultOption = screen.getByRole('option', {name: /Org default/});
+    const defaultOption = screen.getByRole('menuitemradio', {name: /Org default/});
     expect(defaultOption).toHaveTextContent('Sonnet 5.5 · Medium');
     await userEvent.click(defaultOption);
 
@@ -105,7 +108,7 @@ describe('ChatModelPicker', () => {
     const button = screen.getByRole('button', {name: 'Model: Opus 5.5, effort: High'});
     expect(button).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(button);
-    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('marks the default as chosen while the user follows it', async () => {
@@ -122,15 +125,8 @@ describe('ChatModelPicker', () => {
 
     await userEvent.click(screen.getByRole('button', {name: /Model: Sonnet 5.5/}));
 
-    const models = within(screen.getByRole('listbox', {name: 'Model'}));
-    expect(models.getByRole('option', {name: /Org default/})).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
-    expect(models.getByRole('option', {name: 'Sonnet 5.5'})).toHaveAttribute(
-      'aria-selected',
-      'false'
-    );
+    expect(screen.getByRole('menuitemradio', {name: /Org default/})).toBeChecked();
+    expect(screen.getByRole('menuitemradio', {name: 'Sonnet 5.5'})).not.toBeChecked();
   });
 
   it('ignores a click on the chosen model', async () => {
@@ -147,7 +143,7 @@ describe('ChatModelPicker', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: /Model: Opus 5.5/}));
-    await userEvent.click(screen.getByRole('option', {name: 'Opus 5.5'}));
+    await userEvent.click(screen.getByRole('menuitemradio', {name: 'Opus 5.5'}));
 
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -166,7 +162,10 @@ describe('ChatModelPicker', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: /Model: Sonnet 5.5/}));
-    await userEvent.click(screen.getByRole('option', {name: 'Medium'}));
+    await userEvent.hover(screen.getByRole('menuitem', {name: 'Medium effort'}));
+    await userEvent.click(
+      await screen.findByRole('menuitemradio', {name: 'Medium effort'})
+    );
 
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -185,7 +184,7 @@ describe('ChatModelPicker', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: /Model: Sonnet 5.5/}));
-    await userEvent.click(screen.getByRole('option', {name: /Org default/}));
+    await userEvent.click(screen.getByRole('menuitemradio', {name: /Org default/}));
 
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -203,19 +202,23 @@ describe('ChatModelPicker', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: /Model: Haiku 5.5/}));
+    // Effort sits in a submenu, under the chosen effort.
+    expect(
+      screen.queryByRole('menuitemradio', {name: 'High effort'})
+    ).not.toBeInTheDocument();
+    await userEvent.hover(screen.getByRole('menuitem', {name: 'Low effort'}));
 
-    const efforts = within(screen.getByRole('listbox', {name: 'Effort'}));
-    expect(efforts.getAllByRole('option').map(option => option.textContent)).toEqual([
-      'Low',
-      'Medium',
-      'High',
-      'Extra high',
-      'Max',
+    const efforts = within(await screen.findByRole('menu', {name: 'Low effort'}));
+    expect(
+      efforts.getAllByRole('menuitemradio').map(option => option.textContent)
+    ).toEqual([
+      'Low effort',
+      'Medium effort',
+      'High effort',
+      'Extra high effort',
+      'Max effort',
     ]);
-    expect(efforts.getByRole('option', {name: 'Low'})).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    expect(efforts.getByRole('menuitemradio', {name: 'Low effort'})).toBeChecked();
   });
 
   it('offers only the models and efforts it gets', async () => {
@@ -241,18 +244,16 @@ describe('ChatModelPicker', () => {
 
     await userEvent.click(screen.getByRole('button', {name: /Model: Opus 6/}));
 
-    const models = within(screen.getByRole('listbox', {name: 'Model'}));
-    expect(models.getAllByRole('option').map(option => option.textContent)).toEqual([
-      expect.stringContaining('Org default'),
-      'Opus 6',
-      'Tiny 1',
-    ]);
-    const efforts = within(screen.getByRole('listbox', {name: 'Effort'}));
-    expect(efforts.getAllByRole('option').map(option => option.textContent)).toEqual([
-      'Medium',
-      'High',
-    ]);
-    await userEvent.click(models.getByRole('option', {name: 'Tiny 1'}));
+    const models = within(screen.getByRole('group', {name: 'Model'}));
+    expect(
+      models.getAllByRole('menuitemradio').map(option => option.textContent)
+    ).toEqual([expect.stringContaining('Org default'), 'Opus 6', 'Tiny 1']);
+    await userEvent.hover(screen.getByRole('menuitem', {name: 'High effort'}));
+    const efforts = within(await screen.findByRole('menu', {name: 'High effort'}));
+    expect(
+      efforts.getAllByRole('menuitemradio').map(option => option.textContent)
+    ).toEqual(['Medium effort', 'High effort']);
+    await userEvent.click(models.getByRole('menuitemradio', {name: 'Tiny 1'}));
     expect(onChange).toHaveBeenCalledWith({model: 'tiny-1', reasoning_effort: 'low'});
   });
 });

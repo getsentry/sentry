@@ -519,7 +519,7 @@ A stat is one measurement: a `label` naming it and a `value`, shown side by side
 
 ### Types
 
-Each half, `label` and `value`, is `text` or `link`. A string (or, for `value`, a number or `null`) is shorthand for `text`. The object form is `{type, content, tooltip?}`, and a `link` adds `to` or `externalHref`, plus an optional `onClick` for analytics.
+Each half, `label` and `value`, is `text` or `link`. A string (or, for `value`, a number or `null`) is shorthand for `text`. The object form is `{type, content, tooltip?}`, and a `link` adds `to` or `externalHref`, plus an optional `onClick` for analytics. `onClick` receives the click event, so an in-page link, such as one to a `#hash`, can call `event.preventDefault()` and handle the click itself.
 
 ```jsx
 items: [
@@ -692,8 +692,6 @@ People related to the entity, such as who viewed a replay or who is involved in 
 
 When some people matter more right now, such as who is viewing beside who viewed earlier, return a status for each person from `getUserStatus`. Its `description` is read after their name by screen readers and shown under their name in the avatar's tooltip, and `variant: 'muted'` fades their avatar. A muted person needs a description, which the type enforces, so the difference is never shown by fading alone. Most callers need nothing else: by default each avatar's tooltip shows the `label`, then the person's name and description. To compose the tooltip yourself, such as a header with a live relative time, `renderTooltip` returns its whole content, the same as `AvatarList`'s: `Tooltip.Header`, `Tooltip.Grid` with any columns and rows, and so on. Wrap each row's content in an element such as `<Text size="sm">`, because a row is `display: contents` and bare text in two rows merges into one cell. `tooltipOptions` is passed to every avatar's tooltip, for a position or a wider `maxWidth`, say. When `users` is only the first page, pass `total`: the overflow chip counts everyone, and screen readers hear "and N others". `total` with no loaded users still renders nothing.
 
-export const VIEWER_STATUS = {1: 'viewing now', 2: 'viewed 2 hours ago'};
-
 <Storybook.Demo resizable direction="column" align="stretch">
   <EntityHeader
     title={{type: 'text', label: 'Replay user', value: 'anonymous@example.com'}}
@@ -702,8 +700,8 @@ export const VIEWER_STATUS = {1: 'viewing now', 2: 'viewed 2 hours ago'};
       total: 5,
       getUserStatus: user =>
         user.id === '1'
-          ? {description: VIEWER_STATUS[user.id]}
-          : {variant: 'muted', description: VIEWER_STATUS[user.id]},
+          ? {description: 'viewing now'}
+          : {variant: 'muted', description: 'viewed 2 hours ago'},
       users: [
         {
           id: '1',

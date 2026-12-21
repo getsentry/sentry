@@ -25,7 +25,7 @@ const CONFIG_TO_PHYSICAL_SPACE = mat3.create();
 const VERTICES_PER_FRAME = 6;
 const UNIFORMS = ['u_border_width', 'u_model', 'u_projection'] as const;
 
-class UIFramesRendererWebGL extends UIFramesRenderer {
+export class UIFramesRendererWebGL extends UIFramesRenderer {
   ctx: WebGLRenderingContext | null = null;
   program: WebGLProgram | null = null;
 
@@ -33,8 +33,6 @@ class UIFramesRendererWebGL extends UIFramesRenderer {
   positions: Float32Array = new Float32Array();
   frame_types: Float32Array = new Float32Array();
   bounds: Float32Array = new Float32Array();
-
-  colorMap = new Map<string | number, number[]>();
 
   attributes: {
     a_bounds: number | null;
@@ -48,13 +46,8 @@ class UIFramesRendererWebGL extends UIFramesRenderer {
     u_projection: null,
   };
 
-  constructor(
-    canvas: HTMLCanvasElement,
-    uiFrames: UIFrames,
-    theme: FlamegraphTheme,
-    options: {draw_border: boolean} = {draw_border: false}
-  ) {
-    super(canvas, uiFrames, theme, options);
+  constructor(canvas: HTMLCanvasElement, uiFrames: UIFrames, theme: FlamegraphTheme) {
+    super(canvas, uiFrames, theme);
 
     const initialized = this.initCanvasContext();
     if (!initialized) {
@@ -213,16 +206,6 @@ class UIFramesRendererWebGL extends UIFramesRenderer {
     this.ctx.useProgram(this.program);
   }
 
-  getColorForFrame(type: 'frozen' | 'slow') {
-    if (type === 'frozen') {
-      return this.theme.COLORS.UI_FRAME_COLOR_FROZEN;
-    }
-    if (type === 'slow') {
-      return this.theme.COLORS.UI_FRAME_COLOR_SLOW;
-    }
-    throw new Error(`Invalid frame type - ${type}`);
-  }
-
   draw(configViewToPhysicalSpace: mat3): void {
     if (!this.ctx) {
       throw new Error('Uninitialized WebGL context');
@@ -272,5 +255,3 @@ class UIFramesRendererWebGL extends UIFramesRenderer {
     );
   }
 }
-
-export {UIFramesRendererWebGL};

@@ -465,7 +465,7 @@ describe('POST Create spend allocation', () => {
     await userEvent.click(screen.getByRole('button', {name: 'New Allocation'}));
     renderGlobalModal();
 
-    const modal = await screen.findByRole('dialog');
+    const modal = await screen.findByRole('dialog', {name: /^Allocate Errors by/});
     expect(within(modal).getByText('Allocate Errors by Volume')).toBeInTheDocument();
     expect(within(modal).getByText('Allocation Amount:')).toBeInTheDocument();
 
@@ -482,7 +482,7 @@ describe('POST Create spend allocation', () => {
     await userEvent.click(screen.getByRole('button', {name: 'New Allocation'}));
     renderGlobalModal();
 
-    const modal = await screen.findByRole('dialog');
+    const modal = await screen.findByRole('dialog', {name: /^Allocate Errors by/});
     await selectEvent.select(
       within(modal).getByRole('combobox', {name: 'Category'}),
       'Transactions'

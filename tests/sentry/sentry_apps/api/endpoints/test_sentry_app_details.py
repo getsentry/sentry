@@ -244,7 +244,6 @@ class UpdateSentryAppDetailsTest(SentryAppDetailsTest):
             ).exists()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_update_app(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization,
@@ -1231,3 +1230,31 @@ class DeleteSentryAppDetailsTest(SentryAppDetailsTest):
 
         webhook_action.refresh_from_db()
         assert webhook_action.status == ObjectStatus.DISABLED
+
+
+@control_silo_test
+class SentryAppDetailsGranularScopesTest(SentryAppDetailsTest):
+    def request_with_token(self, method: str, scope: str) -> Response:
+        self.client.logout()
+        token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+        url = reverse(self.endpoint, args=[self.unpublished_app.slug])
+        return getattr(self.client, method)(url, HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+    def test_sentry_app_read_token_reads_unpublished_app(self) -> None:
+        response = self.request_with_token("get", "sentry_app:read")
+        assert response.status_code == 200, response.content
+        assert response.data["uuid"] == self.unpublished_app.uuid
+
+    def test_sentry_app_admin_token_deletes_unpublished_app(self) -> None:
+        response = self.request_with_token("delete", "sentry_app:admin")
+        assert response.status_code == 204, response.content
+        assert AuditLogEntry.objects.filter(
+            event=audit_log.get_event_id("SENTRY_APP_REMOVE")
+        ).exists()
+
+    def test_sentry_app_write_token_cannot_delete(self) -> None:
+        response = self.request_with_token("delete", "sentry_app:write")
+        assert response.status_code == 403
+        assert not AuditLogEntry.objects.filter(
+            event=audit_log.get_event_id("SENTRY_APP_REMOVE")
+        ).exists()
