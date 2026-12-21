@@ -1349,6 +1349,7 @@ class MetricIssueDetectorConfig(TypedDict):
 
     comparison_delta: NotRequired[Literal[300, 900, 3600, 86400, 604800, 2592000]]
     detection_type: Literal["static", "percent", "dynamic"]
+    classifier_id: NotRequired[int]
 
 
 # config_schema of the metric_issue detector
@@ -1357,6 +1358,17 @@ class MetricIssueDetectorConfigResponse(TypedDict):
 
     comparisonDelta: NotRequired[Literal[300, 900, 3600, 86400, 604800, 2592000]]
     detectionType: Literal["static", "percent", "dynamic"]
+    classifierId: NotRequired[int]
+
+
+# config_schema of the organization_activity detector
+class OrganizationActivityDetectorConfig(TypedDict):
+    organization_id: int
+
+
+# config_schema of the organization_activity detector
+class OrganizationActivityDetectorConfigResponse(TypedDict):
+    organizationId: int
 
 
 # config_schema of the preprod_size_analysis detector
@@ -1418,6 +1430,7 @@ DetectorConfig: TypeAlias = (
     | ErrorDetectorConfig
     | IssueStreamDetectorConfig
     | MetricIssueDetectorConfig
+    | OrganizationActivityDetectorConfig
     | PreprodSizeAnalysisDetectorConfig
     | UptimeDomainFailureDetectorConfig
 )
@@ -1430,11 +1443,12 @@ DetectorConfigResponse: TypeAlias = (
     | AnomalyDetectionDetectorConfigResponse
     | IssueStreamDetectorConfigResponse
     | MetricIssueDetectorConfigResponse
+    | OrganizationActivityDetectorConfigResponse
     | PreprodSizeAnalysisDetectorConfigResponse
     | UptimeDomainFailureDetectorConfigResponse
 )
 
 
-# Workflow.config_schema
+# AlertWorkflowSettings.config_schema
 class WorkflowConfig(TypedDict):
     frequency: NotRequired[int]

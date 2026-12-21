@@ -1,4 +1,5 @@
 import {Fragment, useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {IconMail} from '@sentry/icons/mail';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {parseAsString, useQueryStates} from 'nuqs';
@@ -15,6 +16,7 @@ import {openInviteMembersModal} from 'sentry/actionCreators/modal';
 import {redirectToRemainingOrganization} from 'sentry/actionCreators/organizations';
 import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
 import {Hovercard} from 'sentry/components/hovercard';
+import {InviteCtaViewTracker} from 'sentry/components/modals/inviteMembersModal/inviteCtaViewTracker';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {SearchBar} from 'sentry/components/searchBar';
 import {ORG_ROLES} from 'sentry/constants';
@@ -28,7 +30,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
@@ -318,11 +319,14 @@ export default function OrganizationMembersList() {
       }}
     >
       {({disabled, isSsoRequired, onTriggerModal}) => (
-        <InviteMembersButton
-          disabled={disabled}
-          isSsoRequired={isSsoRequired}
-          onTriggerModal={onTriggerModal}
-        />
+        <Fragment>
+          <InviteMembersButton
+            disabled={disabled}
+            isSsoRequired={isSsoRequired}
+            onTriggerModal={onTriggerModal}
+          />
+          <InviteCtaViewTracker source="members_settings" />
+        </Fragment>
       )}
     </InviteMembersButtonHook>
   );

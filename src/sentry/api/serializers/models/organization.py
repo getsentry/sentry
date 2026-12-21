@@ -693,6 +693,12 @@ class OrganizationSerializerResponse(_OrganizationSerializerResponseOptional):
         bool,
         ApiDescription("Whether this is the default organization of a single-organization install"),
     ]
+    isTest: Annotated[
+        bool,
+        ApiDescription(
+            "Whether Sentry staff marked this as a test organization. It can't be changed through the API"
+        ),
+    ]
     # TODO: replace with enum/literal
     defaultRole: Annotated[str, ApiDescription("Role that new members get by default")]
     availableRoles: list[Any]  # TODO: deprecated, use orgRoleList
@@ -948,6 +954,7 @@ class OrganizationSerializer(OrganizationSummarySerializer):
                 **base,
                 "experiments": features.get_experiment_assignments(obj, actor=user),
                 "isDefault": obj.is_default,
+                "isTest": obj.is_test,
                 "defaultRole": obj.default_role,
                 "availableRoles": [
                     {"id": r.id, "name": r.name} for r in roles.get_all()

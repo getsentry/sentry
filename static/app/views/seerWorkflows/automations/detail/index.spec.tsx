@@ -208,16 +208,21 @@ describe('AutomationDetail', () => {
     expect(screen.getByText('Created by')).toBeInTheDocument();
   });
 
-  it('shows who last updated the automation instead of who created it', async () => {
+  it('shows who created and who last updated the automation', async () => {
     mockConfig(SeerWorkflowConfigFixture({id: '42', createdBy: '7', updatedBy: '8'}));
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/users/7/`,
+      body: UserFixture({id: '7', name: 'Jane Doe'}),
+    });
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/users/8/`,
       body: UserFixture({id: '8', name: 'John Smith'}),
     });
     renderDetail();
+    expect(await screen.findByText('Jane Doe')).toBeInTheDocument();
     expect(await screen.findByText('John Smith')).toBeInTheDocument();
+    expect(screen.getByText('Created by')).toBeInTheDocument();
     expect(screen.getByText('Last updated by')).toBeInTheDocument();
-    expect(screen.queryByText('Created by')).not.toBeInTheDocument();
   });
 
   it('pauses and resumes the automation', async () => {

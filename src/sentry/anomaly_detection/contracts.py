@@ -279,6 +279,11 @@ class Episode:
         self.sustained_at = sustained_at
         self.issue_ids = issue_ids
 
+    @property
+    def key(self) -> EpisodeKey:
+        """This episode's identity; its series_key is shared by every episode on the series."""
+        return EpisodeKey(self.series_key, self.change_type, self.start)
+
     def replace(self, **changes: Any) -> "Episode":
         """A new, independent episode with the given fields changed.
 

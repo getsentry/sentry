@@ -13,7 +13,7 @@ import {
   totalAnnotationCount,
 } from 'sentry/components/charts/annotations/kinds';
 import type {
-  AnnotationCategory,
+  AnnotationClickDetails,
   AnnotationKind,
 } from 'sentry/components/charts/annotations/types';
 import {useAnnotationStats} from 'sentry/components/charts/annotations/useAnnotationStats';
@@ -48,6 +48,7 @@ type ChartContextTab = (typeof CHART_CONTEXT_TABS)[number];
 const NO_ANNOTATION_KINDS: readonly AnnotationKind[] = [];
 
 export interface ChartContextDrawerTarget {
+  clicked?: AnnotationClickDetails;
   focus?: TimeRange;
   tab?: ChartContextTab;
 }
@@ -95,14 +96,13 @@ export function ChartContextDrawer({
     isError: isAnnotationStatsError,
     refetch: refetchAnnotationStats,
   } = useAnnotationStats({dataset, interval, enabled: showAnnotationTabs});
-  const {annotationCounts, pinnedAnnotations} = useMemo(() => {
-    const isShown = ({category}: {category: AnnotationCategory}) =>
-      annotationKinds.includes(annotationKindOf(category));
-    return {
-      annotationCounts: stats?.counts.filter(isShown) ?? [],
-      pinnedAnnotations: stats?.pinned.filter(isShown) ?? [],
-    };
-  }, [stats, annotationKinds]);
+  const annotationCounts = useMemo(
+    () =>
+      stats?.counts.filter(({category}) =>
+        annotationKinds.includes(annotationKindOf(category))
+      ) ?? [],
+    [stats, annotationKinds]
+  );
 
   const scopeControl =
     tab === 'dropped-data' ? (
@@ -161,7 +161,6 @@ export function ChartContextDrawer({
         <AnnotationsPanel
           annotationKinds={annotationKinds}
           counts={annotationCounts}
-          pinned={pinnedAnnotations}
           isLoading={isAnnotationStatsLoading}
           isError={isAnnotationStatsError}
           onRetry={() => void refetchAnnotationStats()}

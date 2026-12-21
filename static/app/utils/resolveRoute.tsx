@@ -10,7 +10,7 @@ import {extractSlug} from './extractSlug';
  * However, browser URLs are in the form of acme.dev.getsentry.net.
  * In order to not redirect to production we swap domains.
  */
-function localizeDomain(domain?: string) {
+export function localizeDomain(domain?: string) {
   if (!window.__SENTRY_DEV_UI || !domain) {
     return domain;
   }
@@ -42,7 +42,7 @@ function shouldUseSlugPath(organization: OrganizationSummary): boolean {
  * Otherwise, if the organization is not given, then if the current organization has customer domain enabled, then we
  * use the sentry URL as the prefix.
  */
-function resolveRoute(
+export function resolveRoute(
   route: string,
   _currentOrganization: OrganizationSummary | null,
   organization?: OrganizationSummary
@@ -69,5 +69,3 @@ function resolveRoute(
   }
   return `${organizationUrl}${normalizeUrl(route)}`;
 }
-
-export {localizeDomain, resolveRoute};

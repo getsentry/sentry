@@ -73,7 +73,7 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   featureId: null,
   billingFeature: null,
   ownerOnly: true,
-  isPolling: false,
+  isBusy: false,
   isError: false,
   hasSessionLoadError: false,
   errorStatusCode: undefined,
@@ -175,7 +175,7 @@ describe('SeerExplorerContent re-renders', () => {
     const poll = (blocks: Block[], updatedAt: string) =>
       hook.mockReturnValue({
         ...defaultHookReturn,
-        isPolling: true,
+        isBusy: true,
         sessionData: {blocks: [...blocks], status: 'processing', updated_at: updatedAt},
       });
     const content = (

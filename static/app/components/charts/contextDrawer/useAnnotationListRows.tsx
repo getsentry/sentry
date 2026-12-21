@@ -28,20 +28,12 @@ import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 const CATEGORY_ORDER = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
-const SORTS = ['time', 'kind'] as const;
 const SORT_DIRECTIONS = ['asc', 'desc'] as const;
 
-export type AnnotationListSort = (typeof SORTS)[number];
 export type AnnotationListSortDirection = (typeof SORT_DIRECTIONS)[number];
-
-const SORT_FIELDS: Record<AnnotationListSort, string> = {
-  time: 'timestamp',
-  kind: 'annotationType',
-};
 
 export const ANNOTATION_LIST_PARSERS = {
   contextTypes: parseAsArrayOf(parseAsStringLiteral(CATEGORY_ORDER)),
-  contextSort: parseAsStringLiteral(SORTS).withDefault('time'),
   contextSortDir: parseAsStringLiteral(SORT_DIRECTIONS).withDefault('desc'),
 };
 
@@ -64,7 +56,7 @@ interface UseAnnotationListRowsParams {
 }
 
 /**
- * One page of the annotations list, read from the server in its sort order
+ * One page of the annotations list, read from the server in time order
  * with pinned annotations first
  */
 export function useAnnotationListRows({
@@ -75,8 +67,10 @@ export function useAnnotationListRows({
 }: UseAnnotationListRowsParams) {
   const organization = useOrganization();
   const {selection} = usePageFilters();
-  const [{contextTypes, contextSort: sort, contextSortDir: direction}, setQuery] =
-    useQueryStates(ANNOTATION_LIST_PARSERS, {history: 'replace'});
+  const [{contextTypes, contextSortDir: direction}, setQuery] = useQueryStates(
+    ANNOTATION_LIST_PARSERS,
+    {history: 'replace'}
+  );
 
   const datasetScope = DATASET_SCOPES[dataset];
   const annotationTypes = enabledAnnotationCategories(organization)
@@ -96,7 +90,7 @@ export function useAnnotationListRows({
     environment: selection.environments,
     scope: [datasetScope, 'global'],
     annotationType: annotationTypes,
-    sort: `${direction === 'desc' ? '-' : ''}${SORT_FIELDS[sort]}`,
+    sort: `${direction === 'desc' ? '-' : ''}timestamp`,
     pin: 'pinned',
     pageSize: PAGE_SIZE,
   };
@@ -132,8 +126,9 @@ export function useAnnotationListRows({
     rows: rows.map(timeseriesAnnotationToItem),
     isLoading,
     isError,
-    isUpdating: isPlaceholderData,
+    isUpdating: isEnabled && isPlaceholderData,
     refetch,
+    page: cursorStack.length + 1,
     hasPrevious: cursorStack.length > 0,
     hasNext:
       !isPlaceholderData &&
@@ -144,11 +139,10 @@ export function useAnnotationListRows({
         cursors: delta === 1 ? [...cursorStack, nextCursors] : cursorStack.slice(0, -1),
       }),
     selectedTypes: contextTypes,
-    sort,
     direction,
     setTypes: (types: AnnotationCategory[] | null) =>
       void setQuery({contextTypes: types}),
-    setSort: (nextSort: AnnotationListSort, nextDirection: AnnotationListSortDirection) =>
-      void setQuery({contextSort: nextSort, contextSortDir: nextDirection}),
+    setDirection: (nextDirection: AnnotationListSortDirection) =>
+      void setQuery({contextSortDir: nextDirection}),
   };
 }

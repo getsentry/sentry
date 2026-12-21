@@ -9,7 +9,7 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {canPickSeerChatModel} from 'sentry/utils/seer/canPickSeerChatModel';
+import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useCanWriteSettings} from 'sentry/utils/seer/useCanWriteSettings';
 import {
   chatModelSelectionQueryFilter,
@@ -43,7 +43,7 @@ export function DefaultChatModelField({organization}: Props) {
   const seerModels = useSeerModels(organization);
 
   // Without models chat has no default either, so there is nothing to choose.
-  if (!canPickSeerChatModel(organization) || !seerModels?.default_selection) {
+  if (!isTokenBilledSeerEnabled(organization) || !seerModels?.default_selection) {
     return null;
   }
 

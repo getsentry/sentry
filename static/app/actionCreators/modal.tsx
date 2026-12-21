@@ -27,8 +27,10 @@ import type {IssueOwnership} from 'sentry/types/group';
 import type {MissingMember, Organization, OrgRole} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import type {InviteModalSource} from 'sentry/utils/analytics/growthAnalyticsEvents';
 import type {AddToDashboardModalProps} from 'sentry/views/dashboards/modals/addToDashboardModal';
 import type {DataWidgetViewerModalOptions} from 'sentry/views/dashboards/modals/dataWidgetViewerModal';
+import {widgetViewerModalCss} from 'sentry/views/dashboards/modals/widgetViewerModal/styles';
 import {DisplayType} from 'sentry/views/dashboards/types';
 import type {AttributeBreakdownViewerModalOptions} from 'sentry/views/explore/components/attributeBreakdowns/attributeBreakdownViewerModal';
 
@@ -39,7 +41,8 @@ type EmailVerificationModalOptions = {actionMessage?: string; onClose?: () => vo
 type InviteMembersModalOptions = {
   initialData?: Array<Partial<InviteRow>>;
   onClose?: () => void;
-  source?: string;
+  onInvitesSent?: () => void;
+  source?: InviteModalSource;
 };
 
 export async function openEmailVerification({
@@ -249,7 +252,12 @@ export async function demoSignupModal() {
   const {DemoSignUpModal: Modal, modalCss} =
     await import('sentry/components/modals/demoSignUp');
 
-  openModal(deps => <Modal {...deps} />, {modalCss});
+  openModal(deps => <Modal {...deps} />, {
+    modalCss,
+    onClose: () => {
+      trackAnalytics('growth.demo_modal_clicked_close', {organization: null});
+    },
+  });
 }
 
 type DemoEndModalOptions = {tour: string};
@@ -258,32 +266,29 @@ export async function demoEndModal(options: DemoEndModalOptions) {
   const {default: Modal, modalCss} =
     await import('sentry/components/modals/demoEndModal');
 
-  openModal(deps => <Modal {...deps} {...options} />, {modalCss});
+  openModal(deps => <Modal {...deps} {...options} />, {
+    modalCss,
+    onClose: () => {
+      trackAnalytics('growth.end_modal_close', {organization: null});
+    },
+  });
 }
 
 export async function openWidgetViewerModal({
   onClose,
   ...options
 }: DataWidgetViewerModalOptions & {onClose?: () => void}) {
-  if (options.widget.displayType === DisplayType.TEXT) {
-    const {TextWidgetViewerModal: Modal, modalCss} =
-      await import('sentry/views/dashboards/modals/textWidgetViewerModal');
-    openModal(deps => <Modal {...deps} {...options} />, {
-      closeEvents: 'none',
-      modalCss,
-      backdrop: {zIndex: 'widgetBuilderDrawer'},
-      onClose,
-    });
-  } else {
-    const {DataWidgetViewerModal: Modal, modalCss} =
-      await import('sentry/views/dashboards/modals/dataWidgetViewerModal');
-    openModal(deps => <Modal {...deps} {...options} />, {
-      closeEvents: 'none',
-      modalCss,
-      backdrop: {zIndex: 'widgetBuilderDrawer'},
-      onClose,
-    });
-  }
+  const Modal =
+    options.widget.displayType === DisplayType.TEXT
+      ? (await import('sentry/views/dashboards/modals/textWidgetViewerModal'))
+          .TextWidgetViewerModal
+      : (await import('sentry/views/dashboards/modals/dataWidgetViewerModal'))
+          .DataWidgetViewerModal;
+
+  openModal(deps => <Modal {...deps} {...options} />, {
+    modalCss: widgetViewerModalCss,
+    onClose,
+  });
 }
 
 export async function openCreateNewIntegrationModal() {

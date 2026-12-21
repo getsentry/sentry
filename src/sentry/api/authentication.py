@@ -35,7 +35,7 @@ from sentry.hybridcloud.models import ApiKeyReplica, ApiTokenReplica, OrgAuthTok
 from sentry.hybridcloud.rpc.service import RpcAuthenticationSetupException, compare_signature
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apikey import ApiKey
-from sentry.models.apitoken import ApiToken
+from sentry.models.apitoken import ApiToken, get_api_token_id_from_auth, is_api_token_auth
 from sentry.models.orgauthtoken import (
     OrgAuthToken,
     is_org_auth_token_auth,
@@ -189,6 +189,35 @@ def update_token_access_record(auth: object) -> None:
     """
     if is_org_auth_token_auth(auth):
         update_org_auth_token_last_used(auth, [])
+    elif is_api_token_auth(auth):
+        measure_api_token_last_used(auth)
+
+
+def measure_api_token_last_used(auth: object) -> None:
+    """
+    Measurement-only probe (SEC-2369): estimate how many DB writes a debounced
+    ``date_last_used`` on ``ApiToken`` would add, without adding the column or
+    writing anything. Mirrors ``update_org_auth_token_last_used``'s cache
+    debounce; on a cache miss it only emits a metric where the DB ``UPDATE``
+    would otherwise happen. Gated by an option so it can run on one region.
+    """
+    if not options.get("apitoken.measure-last-used"):
+        return
+
+    api_token_id = get_api_token_id_from_auth(auth)
+    if api_token_id is None:
+        return
+
+    # Every authenticated request pays this: one metric plus one cache read.
+    metrics.incr("apitoken.last_used.request", skip_internal=False)
+
+    # Debounce like the org-token path: at most one "write" per minute per token.
+    recent_key = f"apitoken:{api_token_id}:last_used_measure"
+    if cache.get(recent_key):
+        return
+    # This is where the real implementation would issue the DB UPDATE.
+    metrics.incr("apitoken.last_used.would_write", skip_internal=False)
+    cache.set(recent_key, 1, timeout=60)
 
 
 class QuietBasicAuthentication(BasicAuthentication):

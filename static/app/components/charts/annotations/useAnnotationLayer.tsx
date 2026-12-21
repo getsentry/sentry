@@ -1,13 +1,12 @@
 import {useCallback, useMemo} from 'react';
 
-import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import type {ChartContextDrawerTarget} from 'sentry/components/charts/contextDrawer/chartContextDrawer';
 import {defined} from 'sentry/utils/defined';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {DATASET_SCOPES} from './timeseriesAnnotation';
-import type {AnnotationKind} from './types';
+import type {AnnotationClickHandler, AnnotationKind} from './types';
 import {useAnnotationStats} from './useAnnotationStats';
 
 interface UseAnnotationLayerParams {
@@ -33,7 +32,7 @@ export function useAnnotationLayer({
     enabled &&
     defined(DATASET_SCOPES[dataset]) &&
     organization.features.includes('timeseries-annotations');
-  const {stats} = useAnnotationStats({dataset, interval, enabled: isEnabled});
+  const {stats, isLoading} = useAnnotationStats({dataset, interval, enabled: isEnabled});
 
   const countedCategories = new Set(stats?.counts.map(({category}) => category));
   const hasReleases = countedCategories.has('release');
@@ -55,6 +54,7 @@ export function useAnnotationLayer({
 
   return {
     isEnabled,
+    isLoading: isShown && isLoading,
     annotationKinds,
     annotationCounts: isShown ? stats?.counts : undefined,
     pinnedAnnotations: isShown && stats?.pinned.length ? stats.pinned : undefined,
@@ -67,10 +67,10 @@ export function useAnnotationLayer({
  */
 export function useAnnotationClick(
   openContextDrawer: (target?: ChartContextDrawerTarget) => void
-) {
+): AnnotationClickHandler {
   return useCallback(
-    ({start, end}: BandBucket) =>
-      openContextDrawer({tab: 'annotations', focus: {start, end}}),
+    ({start, end}, clicked) =>
+      openContextDrawer({tab: 'annotations', focus: {start, end}, clicked}),
     [openContextDrawer]
   );
 }

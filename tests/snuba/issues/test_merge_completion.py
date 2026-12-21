@@ -95,7 +95,15 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
                 str(late_event.group_id): None,
             },
         )
-        assert not advance_if_events_moved(operation)
+        with self.assertLogs("sentry.issues.merge_completion", level="INFO") as logs:
+            assert not advance_if_events_moved(operation)
+            assert not advance_if_events_moved(operation)
+        assert len(logs.records) == 2
+        for record in logs.records:
+            assert record.msg == "issue_merge.samples_missing"
+            assert vars(record)["kind"] == "merge"
+            assert vars(record)["operation_id"] == operation.id
+            assert vars(record)["missing_event_ids"] == [second_event_id]
         second = self.store_event(
             data={
                 "event_id": second_event_id,
@@ -108,6 +116,7 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         # Model the next poll so Snuba can return a fresh query result.
         with (
             freeze_time(before_now() + timedelta(minutes=5)),
+            self.assertNoLogs("sentry.issues.merge_completion", level="INFO"),
             patch("sentry.issues.merge_completion.raw_snql_query", wraps=raw_snql_query) as poll,
         ):
             assert advance_if_events_moved(operation)
@@ -225,7 +234,64 @@ class MergeCompletionTest(TestCase, SnubaTestCase):
         with self.options({"system.event-retention-days": 0}):
             assert advance_if_events_moved(operation)
 
-    def test_waits_for_hash_ownership_and_last_matching_source_event(self) -> None:
+    def test_unmerge_confirms_destination_samples_while_source_still_has_events(self) -> None:
+        source = self.store_event(data={"message": "source"}, project_id=self.project.id)
+        first = self.store_event(data={"message": "first"}, project_id=self.project.id)
+        second = self.store_event(data={"message": "second"}, project_id=self.project.id)
+        assert source.group_id and first.group_id and second.group_id
+        second_hash = GroupHash.objects.get(project=self.project, group_id=second.group_id)
+        second_hash.update(group_id=source.group_id)
+        stale = self.store_event(data={"message": "second"}, project_id=self.project.id)
+        assert stale.group_id == source.group_id
+        sample_id = uuid4().hex
+        operation = self.create_issue_unmerge_operation(
+            source.group_id,
+            [first.get_primary_hash(), second_hash.hash],
+            destination_group_id=first.group_id,
+            status=OperationStatus.WAITING_FOR_SNUBA,
+            historical_cutoff=before_now(),
+            batch_cursor={
+                "samples_by_hash": {
+                    first.get_primary_hash(): {
+                        "event_id": first.event_id,
+                        "event_day": first.datetime.date().isoformat(),
+                    },
+                    second_hash.hash: {
+                        "event_id": sample_id,
+                        "event_day": stale.datetime.date().isoformat(),
+                    },
+                }
+            },
+        )
+        with patch("sentry.issues.merge_completion.raw_snql_query") as query:
+            assert not advance_if_events_moved(operation)
+        query.assert_not_called()
+        second_hash.update(group_id=first.group_id)
+        with self.assertLogs("sentry.issues.merge_completion", level="INFO") as logs:
+            assert not advance_if_events_moved(operation)
+        [record] = logs.records
+        assert record.msg == "issue_unmerge.samples_missing"
+        assert vars(record)["kind"] == "unmerge"
+        assert vars(record)["operation_id"] == operation.id
+        assert vars(record)["missing_event_ids"] == [sample_id]
+        arrived = self.store_event(
+            data={
+                "message": "second",
+                "event_id": sample_id,
+                "timestamp": stale.datetime.isoformat(),
+            },
+            project_id=self.project.id,
+        )
+        assert arrived.group_id == first.group_id
+        with freeze_time(before_now() + timedelta(minutes=5)):
+            assert advance_if_events_moved(operation)
+        operation.refresh_from_db()
+        assert operation.status == OperationStatus.REFRESHING_SOURCE
+        assert operation.batch_cursor == {}
+
+    def test_unsampled_unmerge_waits_for_hash_ownership_and_last_matching_source_event(
+        self,
+    ) -> None:
         remaining = self.store_event(
             data={"message": "still on source"}, project_id=self.project.id
         )

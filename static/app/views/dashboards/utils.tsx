@@ -1,4 +1,3 @@
-import type {Location} from 'history';
 import cloneDeep from 'lodash/cloneDeep';
 import isEqual from 'lodash/isEqual';
 import {parseAsJson} from 'nuqs';
@@ -33,9 +32,8 @@ import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {FieldKind} from 'sentry/utils/fields';
 import {getMeasurements} from 'sentry/utils/measurements/measurements';
 import {omit} from 'sentry/utils/object/omit';
-import {decodeList} from 'sentry/utils/queryString';
+import {decodeList, type QueryValue} from 'sentry/utils/queryString';
 import * as qs from 'sentry/utils/url/qs';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
 
 import {DEFAULT_STATS_PERIOD} from './data';
 import type {
@@ -367,7 +365,7 @@ export function hasSavedPageFilters(
 
 export function hasUnsavedFilterChanges(
   initialDashboard: DashboardDetails,
-  location: Location
+  query: Readonly<Record<string, QueryValue>>
 ) {
   // Use Sets to compare the filter fields that are arrays
   type Filters = {
@@ -389,25 +387,25 @@ export function hasUnsavedFilterChanges(
     end: normalizeDateTimeString(initialDashboard.end),
     utc: initialDashboard.utc,
   };
-  let currentFilters = {...getCurrentPageFilters(location)} as unknown as Filters;
+  let currentFilters = {...getCurrentPageFilters(query)} as unknown as Filters;
   currentFilters = {
     ...currentFilters,
     projects: new Set(currentFilters.projects),
     environment: new Set(currentFilters.environment),
   };
 
-  if (defined(location.query?.release)) {
+  if (defined(query?.release)) {
     // Release is only included in the comparison if it exists in the query
     // params, otherwise the dashboard should be using its saved state
     savedFilters.release = new Set(initialDashboard.filters?.release);
-    currentFilters.release = new Set(location.query?.release);
+    currentFilters.release = new Set(query?.release);
   }
 
-  if (defined(location.query?.globalFilter)) {
+  if (defined(query?.globalFilter)) {
     savedFilters.globalFilter = new Set(
       initialDashboard.filters?.globalFilter?.map(filter => JSON.stringify(filter))
     );
-    currentFilters.globalFilter = new Set(decodeList(location.query?.globalFilter));
+    currentFilters.globalFilter = new Set(decodeList(query?.globalFilter));
   }
 
   return !isEqual(savedFilters, currentFilters);
@@ -441,22 +439,20 @@ export function getSavedPageFilters(dashboard: DashboardDetails) {
 
 export function resetPageFilters(
   dashboard: DashboardDetails,
-  location: Location,
-  navigate: ReactRouter3Navigate
+  replaceSearch: (search: string) => void
 ) {
-  navigate({...location, query: getSavedPageFilters(dashboard)}, {replace: true});
+  replaceSearch(qs.stringifySearch(getSavedPageFilters(dashboard)));
 }
 
 export function getCurrentPageFilters(
-  location: Location
+  query: Readonly<Record<string, QueryValue>>
 ): Pick<
   DashboardDetails,
   'projects' | 'environment' | 'period' | 'start' | 'end' | 'utc'
 > {
-  const {project, environment, statsPeriod, start, end, utc} = location.query ?? {};
+  const {project, environment, statsPeriod, start, end, utc} = query ?? {};
   return {
     // Ensure projects and environment are sent as arrays, or undefined in the request
-    // location.query will return a string if there's only one value
     projects:
       project === undefined || project === null
         ? []
@@ -479,9 +475,9 @@ export function getCurrentPageFilters(
  */
 export function getMergedDashboardFilters(
   savedFilters: DashboardFilters | undefined,
-  location: Location
+  query: Readonly<Record<string, QueryValue>>
 ): DashboardFilters {
-  return {...savedFilters, ...getDashboardFiltersFromURL(location)};
+  return {...savedFilters, ...getDashboardFiltersFromURL(query)};
 }
 
 const globalFilterSchema = z.looseObject({
@@ -501,11 +497,13 @@ function isGlobalFilter(value: unknown): value is GlobalFilter {
   return globalFilterSchema.safeParse(value).success;
 }
 
-export function getDashboardFiltersFromURL(location: Location): DashboardFilters | null {
+export function getDashboardFiltersFromURL(
+  query: Readonly<Record<string, QueryValue>>
+): DashboardFilters | null {
   const dashboardFilters: DashboardFilters = {};
   Object.values(DashboardFilterKeys).forEach(key => {
-    if (defined(location.query?.[key])) {
-      const queryFilters = decodeList(location.query?.[key]);
+    if (defined(query?.[key])) {
+      const queryFilters = decodeList(query?.[key]);
 
       if (key === DashboardFilterKeys.GLOBAL_FILTER) {
         dashboardFilters[key] = queryFilters

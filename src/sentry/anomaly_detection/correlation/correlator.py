@@ -144,10 +144,6 @@ class AnomalyAction:
     independent_count: int = 1
 
 
-def episode_key(episode: Episode) -> EpisodeKey:
-    return EpisodeKey(episode.series_key, episode.change_type, episode.start)
-
-
 class Correlator:
     def __init__(
         self,
@@ -190,7 +186,7 @@ class Correlator:
         # Register routine episodes and collect new opens. Apply updates to existing members
         # first, so this minute's escalations count when the new opens are matched.
         for action, episode in actions:
-            key = episode_key(episode)
+            key = episode.key
             owner = self.by_episode.get(key)
             if action == "routine" and owner is None:
                 self.state.routine[key] = episode
@@ -226,7 +222,7 @@ class Correlator:
         for action, episode in actions:
             if action not in ("close", "expire"):
                 continue
-            key = episode_key(episode)
+            key = episode.key
             self.state.routine.pop(key, None)
             owner = self.by_episode.get(key)
             if owner is not None and owner.members[key].closed_at is None:
@@ -243,14 +239,14 @@ class Correlator:
             key=lambda m: (
                 -self._call_graph.call_path_sort_key(m.episode.series_key),
                 m.episode.start,
-                episode_key(m.episode),
+                m.episode.key,
             )
         )
         for member in opened:
-            if episode_key(member.episode) not in self.by_episode:
+            if member.episode.key not in self.by_episode:
                 self._on_open(t, member)
         for episode in new_routine:
-            if episode_key(episode) in self.state.routine:
+            if episode.key in self.state.routine:
                 self._attach_new_routine(t, episode)
 
         for anomaly in list(self.state.open_anomalies.values()):
@@ -319,7 +315,7 @@ class Correlator:
         """
         routine_by_series = self._routine_by_series()
         for anomaly in self.anomalies:
-            root_key = episode_key(anomaly.root)
+            root_key = anomaly.root.key
             # Keep members a pending routine episode would restart: `prune` and
             # `_continued_anomaly` need them to continue the anomaly when that episode opens.
             expired = {
@@ -496,7 +492,7 @@ class Correlator:
         return anomaly
 
     def _add_member(self, anomaly: Anomaly, member: MemberState) -> None:
-        key = episode_key(member.episode)
+        key = member.episode.key
         anomaly.members[key] = member
         self.by_episode[key] = anomaly
 
@@ -625,7 +621,7 @@ class Correlator:
         self._add_member(anomaly, member)
         if alias_of is not None:
             self._union(anomaly, member, alias_of)
-        self.state.routine.pop(episode_key(episode), None)
+        self.state.routine.pop(episode.key, None)
         self._emit(t, anomaly, "join", episode, detail)
         return member
 
@@ -664,7 +660,7 @@ class Correlator:
     @staticmethod
     def representative(anomaly: Anomaly, member: MemberState) -> EpisodeKey:
         """The member's alias-class representative (union-find with path compression)."""
-        key = episode_key(member.episode)
+        key = member.episode.key
         path = []
         while (parent := anomaly.members[key].alias_parent) is not None:
             path.append(key)
