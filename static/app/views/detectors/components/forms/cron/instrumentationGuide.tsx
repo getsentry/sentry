@@ -28,8 +28,6 @@ import {
   useCronsUpsertGuideState,
 } from 'sentry/views/insights/crons/components/useCronsUpsertGuideState';
 
-import {useCronDetectorFormField} from './fields';
-
 const [genericPlatforms, regularPlatforms] = partition(platformGuides, p =>
   ['cli', 'http'].includes(p.platform)
 );
@@ -40,12 +38,13 @@ const genericIcons: Record<string, React.ReactNode> = {
 };
 
 export function InstrumentationGuide({
+  projectId = '',
   skipDetectionForInitialProject = false,
 }: {
+  projectId?: string;
   skipDetectionForInitialProject?: boolean;
 }) {
   const {projects} = useProjects();
-  const projectId = useCronDetectorFormField('projectId');
   const [initialProjectId] = useState(projectId);
   const isInitialProject = projectId === initialProjectId;
   const [skipGuideDetection] = useQueryState('skipGuideDetection', parseAsBoolean);

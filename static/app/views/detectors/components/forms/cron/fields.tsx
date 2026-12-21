@@ -1,10 +1,11 @@
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
+import {useStore} from '@sentry/scraps/form';
+
 import type {
   CronDetector,
   CronDetectorUpdatePayload,
 } from 'sentry/types/workflowEngine/detectors';
-import {defined} from 'sentry/utils/defined';
 import {DEFAULT_CHECKIN_MARGIN, DEFAULT_MAX_RUNTIME} from 'sentry/utils/monitor/cron';
+import {createDetectorFormContext} from 'sentry/views/detectors/components/forms/detectorForm';
 import {
   ScheduleType,
   type MonitorConfig,
@@ -12,64 +13,51 @@ import {
 } from 'sentry/views/insights/crons/types';
 
 const CRON_DEFAULT_TIMEZONE = 'UTC';
-export const CRON_DEFAULT_SCHEDULE_TYPE = ScheduleType.CRONTAB;
-export const DEFAULT_CRONTAB = '0 0 * * *';
-export const CRON_DEFAULT_SCHEDULE_INTERVAL_VALUE = 1;
-export const CRON_DEFAULT_SCHEDULE_INTERVAL_UNIT = 'day';
-
-export const CRON_DEFAULT_FAILURE_ISSUE_THRESHOLD = 1;
-export const CRON_DEFAULT_RECOVERY_THRESHOLD = 1;
+const DEFAULT_CRONTAB = '0 0 * * *';
+const CRON_DEFAULT_SCHEDULE_INTERVAL_VALUE = 1;
+const CRON_DEFAULT_SCHEDULE_INTERVAL_UNIT = 'day';
 
 export interface CronDetectorFormData {
   checkinMargin: number | null;
   description: string | null;
-  failureIssueThreshold: number;
+  failureIssueThreshold: number | null;
   maxRuntime: number | null;
   name: string;
   owner: string;
   projectId: string;
-  recoveryThreshold: number;
+  recoveryThreshold: number | null;
   scheduleCrontab: string;
   scheduleIntervalUnit: MonitorIntervalUnit;
-  scheduleIntervalValue: number;
+  scheduleIntervalValue: number | null;
   scheduleType: ScheduleType;
   timezone: string;
   workflowIds: string[];
 }
 
-type CronDetectorFormFieldName = keyof CronDetectorFormData;
-
-const DEFAULT_CRON_DETECTOR_FORM_DATA_MAP: {
-  [K in CronDetectorFormFieldName]: CronDetectorFormData[K];
-} = {
+export const DEFAULT_CRON_DETECTOR_FORM_DATA = {
   checkinMargin: DEFAULT_CHECKIN_MARGIN,
   description: null,
-  failureIssueThreshold: CRON_DEFAULT_FAILURE_ISSUE_THRESHOLD,
+  failureIssueThreshold: 1,
   maxRuntime: DEFAULT_MAX_RUNTIME,
   name: '',
   owner: '',
   projectId: '',
-  recoveryThreshold: CRON_DEFAULT_RECOVERY_THRESHOLD,
+  recoveryThreshold: 1,
   scheduleCrontab: DEFAULT_CRONTAB,
   scheduleIntervalUnit: CRON_DEFAULT_SCHEDULE_INTERVAL_UNIT,
   scheduleIntervalValue: CRON_DEFAULT_SCHEDULE_INTERVAL_VALUE,
-  scheduleType: CRON_DEFAULT_SCHEDULE_TYPE,
+  scheduleType: ScheduleType.CRONTAB,
   timezone: CRON_DEFAULT_TIMEZONE,
   workflowIds: [],
-};
-/**
- * Small helper to automatically get the type of the form field.
- */
-export function useCronDetectorFormField<T extends CronDetectorFormFieldName>(
+} satisfies CronDetectorFormData;
+export const {FormContext: CronDetectorFormContext, useForm: useCronDetectorForm} =
+  createDetectorFormContext<CronDetectorFormData>();
+
+export function useCronDetectorFormField<T extends keyof CronDetectorFormData>(
   name: T
 ): CronDetectorFormData[T] {
-  const value = useFormField(name);
-
-  if (value === '' || !defined(value)) {
-    return DEFAULT_CRON_DETECTOR_FORM_DATA_MAP[name];
-  }
-
-  return value;
+  const form = useCronDetectorForm();
+  return useStore(form.store, state => state.values[name]);
 }
 
 export function cronFormDataToEndpointPayload(
@@ -84,7 +72,7 @@ export function cronFormDataToEndpointPayload(
   };
 
   const config: MonitorConfig =
-    data.scheduleType === 'crontab'
+    data.scheduleType === ScheduleType.CRONTAB
       ? {
           ...commonConfig,
           schedule: data.scheduleCrontab,
@@ -92,9 +80,8 @@ export function cronFormDataToEndpointPayload(
         }
       : {
           ...commonConfig,
-          // Number inputs store typed values as strings, but the API requires an integer
           schedule: [
-            Number(data.scheduleIntervalValue),
+            data.scheduleIntervalValue ?? CRON_DEFAULT_SCHEDULE_INTERVAL_VALUE,
             data.scheduleIntervalUnit,
           ] as const,
           schedule_type: ScheduleType.INTERVAL,
@@ -128,8 +115,11 @@ export function cronSavedDetectorToFormData(
   return {
     ...common,
     checkinMargin: config.checkin_margin,
-    failureIssueThreshold: config.failure_issue_threshold ?? 1,
-    recoveryThreshold: config.recovery_threshold ?? 1,
+    failureIssueThreshold:
+      config.failure_issue_threshold ??
+      DEFAULT_CRON_DETECTOR_FORM_DATA.failureIssueThreshold,
+    recoveryThreshold:
+      config.recovery_threshold ?? DEFAULT_CRON_DETECTOR_FORM_DATA.recoveryThreshold,
     maxRuntime: config.max_runtime,
     scheduleCrontab: Array.isArray(config.schedule) ? DEFAULT_CRONTAB : config.schedule,
     scheduleIntervalValue: Array.isArray(config.schedule)
@@ -138,7 +128,7 @@ export function cronSavedDetectorToFormData(
     scheduleIntervalUnit: Array.isArray(config.schedule)
       ? config.schedule[1]
       : CRON_DEFAULT_SCHEDULE_INTERVAL_UNIT,
-    scheduleType: config.schedule_type ?? CRON_DEFAULT_SCHEDULE_TYPE,
+    scheduleType: config.schedule_type ?? ScheduleType.CRONTAB,
     timezone: config.timezone ?? CRON_DEFAULT_TIMEZONE,
     workflowIds: detector.workflowIds,
     description: detector.description || null,

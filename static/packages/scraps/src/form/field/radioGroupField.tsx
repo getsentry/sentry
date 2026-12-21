@@ -10,7 +10,7 @@ import {
 } from '@sentry/scraps/form/field/groupContext';
 import {FieldMeta} from '@sentry/scraps/form/field/meta';
 import {useFieldContext} from '@sentry/scraps/form/formContext';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Radio} from '@sentry/scraps/radio';
 import {Text} from '@sentry/scraps/text';
 import {ToggleCard, type ToggleCardProps} from '@sentry/scraps/toggleCard';
@@ -97,22 +97,37 @@ function RadioItem({children, value, description}: RadioItemProps<string>) {
 interface RadioCardProps<T extends string> {
   children: React.ReactNode;
   value: T;
+  description?: React.ReactNode;
   padding?: ToggleCardProps['padding'];
 }
 
-function RadioCard({children, value, padding}: RadioCardProps<string>) {
+function RadioCard({children, value, description, padding}: RadioCardProps<string>) {
   const {checked, onChange, ...fieldProps} = useGroupItemContext(value);
+  const labelId = useId();
+  const descriptionId = useId();
 
   return (
     <ToggleCard
       {...fieldProps}
+      // Name the radio by its label alone, so the description is not read twice.
+      aria-labelledby={description ? labelId : undefined}
+      aria-describedby={description ? descriptionId : undefined}
       variant="radio"
       padding={padding}
       value={value}
       checked={checked}
       onChange={() => onChange(value, true)}
     >
-      {children}
+      {description ? (
+        <Stack gap="2xs">
+          <Container id={labelId}>{children}</Container>
+          <Text size="sm" variant="muted" id={descriptionId}>
+            {description}
+          </Text>
+        </Stack>
+      ) : (
+        children
+      )}
     </ToggleCard>
   );
 }
