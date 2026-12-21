@@ -1,4 +1,5 @@
 import {useCallback, useMemo, useState} from 'react';
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import {createSerializer, parseAsString, useQueryState} from 'nuqs';
 
@@ -10,7 +11,6 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   ConversationDetailPanel,
@@ -60,7 +60,11 @@ function useAiSpanSelection(nodes: AITraceSpanNode[]) {
     [organization, setNode]
   );
 
-  return {selectedNode, handleSelectNode};
+  return {
+    selectedNode,
+    handleSelectNode,
+    isExplicitSelection: selectedNode?.id === selectedNodeKey,
+  };
 }
 
 interface TraceAiSpansProps {
@@ -88,7 +92,7 @@ export function TraceAiSpans({
   const isLoading = externalIsLoading ?? aiTrace.isLoading;
   const error = externalError ?? aiTrace.error;
 
-  const {selectedNode, handleSelectNode} = useAiSpanSelection(nodes);
+  const {selectedNode, handleSelectNode, isExplicitSelection} = useAiSpanSelection(nodes);
 
   const handleViewFullTraceClick = () => {
     trackAnalytics('agent-monitoring.trace.view-full-trace-click', {organization});
@@ -126,6 +130,7 @@ export function TraceAiSpans({
           nodes={nodes}
           onSelectNode={handleSelectNode}
           selectedNodeKey={selectedNode?.id ?? null}
+          scrollToSelected={isExplicitSelection}
         />
       </LeftPanel>
       <Container
@@ -153,7 +158,7 @@ export function AiSpansSplitView({
   nodes: AITraceSpanNode[];
   traceSlug: string;
 }) {
-  const {selectedNode, handleSelectNode} = useAiSpanSelection(nodes);
+  const {selectedNode, handleSelectNode, isExplicitSelection} = useAiSpanSelection(nodes);
 
   if (nodes.length === 0) {
     return <EmptyMessage>{t('No AI spans found')}</EmptyMessage>;
@@ -169,6 +174,7 @@ export function AiSpansSplitView({
                 nodes={nodes}
                 onSelectNode={handleSelectNode}
                 selectedNodeKey={selectedNode?.id ?? null}
+                scrollToSelected={isExplicitSelection}
               />
             </Container>
           </Flex>

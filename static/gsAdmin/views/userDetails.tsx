@@ -302,7 +302,7 @@ export function UserDetails() {
               header: 'Suspend Account',
               modalSpecificContent:
                 'Prevent this user from logging in. Account and data are preserved.',
-              priority: 'danger',
+              variant: 'danger',
               confirmText: 'Suspend Account',
               onConfirm: params => suspendMutation.mutate({...params, action: 'suspend'}),
             }),

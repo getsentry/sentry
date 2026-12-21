@@ -85,6 +85,30 @@ describe('mergeHeatMapChunks', () => {
     expect(merged.values.find(v => v.xAxis === 2 * HOUR && v.yAxis === 0)?.zAxis).toBe(3);
   });
 
+  it('preserves zero counts, fractional coordinates and empty buckets on overlaps', () => {
+    const chunk = makeChunk([{x: 0, z: [0, 2]}]);
+    chunk.values = [
+      {xAxis: 0, yAxis: 0.25, zAxis: 0},
+      {xAxis: 0, yAxis: 0.5, zAxis: null},
+      {xAxis: 0, yAxis: 0.75, zAxis: 2},
+    ];
+    const overlap = {
+      ...chunk,
+      values: [
+        {xAxis: 0, yAxis: 0.25, zAxis: null},
+        {xAxis: 0, yAxis: 0.75, zAxis: 3},
+      ],
+    };
+
+    const merged = mergeHeatMapChunks([chunk, overlap], {start: 0, end: HOUR}, HOUR);
+    expect(merged.values.map(v => [v.yAxis, v.zAxis])).toEqual([
+      [0.25, 0],
+      [0.5, null],
+      [0.75, 3],
+    ]);
+    expect(merged.meta.zAxis).toMatchObject({start: 0, end: 3});
+  });
+
   it('Slides the grid to end at the newest loaded bucket (live edge)', () => {
     // Planned range is [0, 2h), but a chunk loaded a bucket at 2h — the grid
     // extends to include it and slides its start to keep the width.

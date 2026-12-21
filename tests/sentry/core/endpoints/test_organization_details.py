@@ -449,7 +449,6 @@ class OrganizationDetailsTest(OrganizationDetailsTestBase):
         )
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_has_access_only_to_linked_projects(self) -> None:
         self.organization.flags.allow_joinleave = True
         self.organization.save()
@@ -1995,7 +1994,6 @@ class OrganizationUpdateTest(OrganizationDetailsTestBase):
         assert response.data["replayAccessMembers"] == []
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_update(self) -> None:
         project = self.create_project(organization=self.organization)
         service_account = self.create_service_account(
@@ -2055,12 +2053,21 @@ class OrganizationUpdateAsyncReplicationTest(OrganizationDetailsTestBase):
         assert self._put(name="hello again")
         assert not self._put(require2FA=False)
 
+    @override_options({"hybridcloud.outbox.organization_async_replication.enabled": True})
+    def test_only_renames_enqueue_a_drain(self) -> None:
+        with self.tasks():
+            assert self._put(isEarlyAdopter=True)
+            assert not self._put(name="hello world")
+
+        with assume_test_silo_mode_of(OrganizationMapping):
+            mapping = OrganizationMapping.objects.get(organization_id=self.organization.id)
+        assert mapping.name == "hello world"
+
 
 class OrganizationDeleteTest(OrganizationDetailsTestBase):
     method = "delete"
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_remove(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["org:admin"]

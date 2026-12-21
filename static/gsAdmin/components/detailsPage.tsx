@@ -45,7 +45,7 @@ export type BadgeItem = {
   /**
    * A tooltip rendered on the badge
    */
-  help?: React.ReactNode;
+  help?: string | null;
   /**
    * Tag type
    */

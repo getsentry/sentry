@@ -16,10 +16,10 @@ import {t, tct} from 'sentry/locale';
 import {LayoutKey} from 'sentry/utils/replays/hooks/useReplayLayout';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useIsFullscreen} from 'sentry/utils/window/useIsFullscreen';
-import {Breadcrumbs} from 'sentry/views/explore/replays/detail/breadcrumbs';
-import {FluidHeight} from 'sentry/views/explore/replays/detail/layout/fluidHeight';
 import {ReplayViewScale} from 'sentry/views/explore/replays/detail/replayViewScale';
 
+import {FluidHeight} from './layout/fluidHeight';
+import {Breadcrumbs} from './breadcrumbs';
 import {CanvasSupportNotice} from './canvasSupportNotice';
 import {
   JetpackComposePiiNotice,
@@ -71,6 +71,7 @@ export function ReplayView({isLoading, layout, toggleFullscreen, toggleLayout}: 
               <Flex align="center" flex="1" gap="md" width="100%">
                 {replay?.getReplay()?.sdk.name?.includes('flutter') ? (
                   <InfoTip
+                    aria-label={t('Screen names')}
                     title={tct(
                       'In order to see the correct screen name, you need to configure the [link:Sentry Routing Instrumentation].',
                       {

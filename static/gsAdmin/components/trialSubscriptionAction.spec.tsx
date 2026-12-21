@@ -40,6 +40,30 @@ describe('TrialSubscriptionAction', () => {
     expect(onConfirm).toHaveBeenCalledWith({trialDays: 30});
   });
 
+  it('passes the ticket URL and notes onConfirm', async () => {
+    openModal(deps => (
+      <TrialSubscriptionAction
+        subscription={SubscriptionFixture({organization})}
+        {...deps}
+        onConfirm={onConfirm}
+      />
+    ));
+
+    renderGlobalModal();
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'TicketURL'}),
+      'https://example.com/ticket/1'
+    );
+    await userEvent.type(screen.getByRole('textbox', {name: 'Notes'}), 'Needs more time');
+    await confirmTrialDays('30');
+
+    expect(onConfirm).toHaveBeenCalledWith({
+      trialDays: 30,
+      ticketURL: 'https://example.com/ticket/1',
+      notes: 'Needs more time',
+    });
+  });
+
   it('can pass trialDays and enterprise plan onConfirm', async () => {
     jest.mock('@sentry/scraps/alert');
 

@@ -1,6 +1,9 @@
 import {ExternalLink} from '@sentry/scraps/link';
 
-import type {OnboardingConfig} from 'sentry/components/onboarding/gettingStartedDoc/types';
+import type {
+  ContentBlock,
+  OnboardingConfig,
+} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {
   getDataCollectionStep,
@@ -10,18 +13,26 @@ import {getInstallCodeBlock} from 'sentry/gettingStartedDocs/node/utils';
 import {t, tct} from 'sentry/locale';
 
 import type {Params, PlatformOptions} from './utils';
-import {getCompatibilityDate, isPagesSetup, isViteSetup} from './utils';
+import {getCompatibilityDate, isCfSetup, isPagesSetup, isViteSetup} from './utils';
+
+const getSdkConfigureSnippetCloudflareConfig = () => `
+import { defineConfig } from "cf/config";
+import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
+
+export default defineConfig({
+  worker: {
+    name: "my-worker",
+    entrypoint,
+    compatibilityDate: "${getCompatibilityDate()}",
+  },
+});`;
 
 const getSdkConfigureSnippetToml = () => `
-compatibility_flags = ["nodejs_compat"]
 compatibility_date = "${getCompatibilityDate()}"
 `;
 
 const getSdkConfigureSnippetJson = () => `
 {
-  "compatibility_flags": [
-    "nodejs_compat"
-  ],
   "compatibility_date": "${getCompatibilityDate()}"
 }`;
 
@@ -45,6 +56,14 @@ export default defineConfig({
   plugins: [cloudflare(), sentryCloudflareVitePlugin()],
 });`;
 
+const getCfCommandsSnippet = () => `
+cf dev     # local development
+cf deploy  # build and deploy`;
+
+const getViteWranglerCommandsSnippet = () => `
+vite dev                       # local development
+vite build && wrangler deploy  # build and deploy`;
+
 const getInstrumentFileSnippet = (params: Params) => `
 import { defineCloudflareOptions } from "@sentry/cloudflare";
 
@@ -52,16 +71,19 @@ export default defineCloudflareOptions((env) => ({
 ${getSdkOptionsSnippet(params, '  ')}
 }));`;
 
-const getSdkSetupSnippet = (params: Params) => `
+const getSdkSetupSnippet = (
+  options: string,
+  fetchBody = `      return new Response('Hello World!');`
+) => `
 import * as Sentry from "@sentry/cloudflare";
 
 export default Sentry.withSentry(
   (env: Env) => ({
-${getSdkOptionsSnippet(params, '    ')}
+${options}
   }),
   {
     async fetch(request, env, ctx) {
-      return new Response('Hello World!');
+${fetchBody}
     },
   } satisfies ExportedHandler<Env>,
 );`;
@@ -77,27 +99,53 @@ ${getSdkOptionsSnippet(params, '    ')}
   // Add more middlewares here
 ];`;
 
-const getVerifySnippet = (params: Params) => `${
-  params.isLogsSelected
-    ? `
-// Send a log before throwing the error
-Sentry.logger.info('User triggered test error', {
-  action: 'test_error_worker',
-});`
-    : ''
-}${
-  params.isMetricsSelected
-    ? `
-// Send a test metric before throwing the error
-Sentry.metrics.count('test_counter', 1);
-`
-    : ''
-}
-setTimeout(() => {
-  throw new Error();
-});`;
+const getDebugRouteSnippet = (params: Params, indent: string) =>
+  `const url = new URL(request.url);
 
-const getPagesVerifySnippet = (params: Params) => `
+if (url.pathname === "/debug-sentry") {${
+    params.isLogsSelected
+      ? `
+  // Send a log before throwing the error
+  Sentry.logger.info('User triggered test error', {
+    action: 'test_error_worker',
+  });`
+      : ''
+  }${
+    params.isMetricsSelected
+      ? `
+  // Send a test metric before throwing the error
+  Sentry.metrics.count('test_counter', 1);`
+      : ''
+  }
+  throw new Error("Sentry Test Error");
+}
+
+return new Response("...");`
+    .split('\n')
+    .map(line => (line ? `${indent}${line}` : line))
+    .join('\n');
+
+const getSentryImportForVerify = (params: Params) =>
+  params.isLogsSelected || params.isMetricsSelected
+    ? `
+import * as Sentry from "@sentry/cloudflare";
+`
+    : '';
+
+const getVerifySnippet = (params: Params) => {
+  if (!isViteSetup(params)) {
+    return getSdkSetupSnippet('    // ...', getDebugRouteSnippet(params, '      '));
+  }
+
+  return `${getSentryImportForVerify(params)}
+export default {
+  async fetch(request) {
+${getDebugRouteSnippet(params, '    ')}
+  },
+};`;
+};
+
+const getPagesVerifySnippet = (params: Params) => `${getSentryImportForVerify(params)}
 export function onRequest(context) {${
   params.isLogsSelected
     ? `
@@ -113,10 +161,58 @@ export function onRequest(context) {${
   Sentry.metrics.count('test_counter', 1);`
     : ''
 }
-  setTimeout(() => {
-    throw new Error();
-  });
+  throw new Error("Sentry Test Error");
 }`;
+
+const getWranglerConfigTabs = () => [
+  {
+    label: 'wrangler.jsonc',
+    language: 'json',
+    filename: 'wrangler.jsonc',
+    code: getSdkConfigureSnippetJson(),
+  },
+  {
+    label: 'wrangler.toml',
+    language: 'toml',
+    filename: 'wrangler.toml',
+    code: getSdkConfigureSnippetToml(),
+  },
+];
+
+const getNodeCompatLink = () => (
+  <ExternalLink href="https://developers.cloudflare.com/workers/runtime-apis/nodejs/" />
+);
+
+const getCompatibilityContent = (params: Params): ContentBlock[] => {
+  if (isCfSetup(params)) {
+    return [
+      {
+        type: 'text',
+        text: tct(
+          "Set the compatibility date in your [code:cloudflare.config.ts] to today's date. With a compatibility date of [code:2026-08-04] or later, Cloudflare turns on [nodeLink:Node.js compatibility] ([code:nodejs_compat]) by default, which the SDK needs. If your project uses an older date, also add the [code:nodejs_compat] compatibility flag.",
+          {code: <code />, nodeLink: getNodeCompatLink()}
+        ),
+      },
+      {
+        type: 'code',
+        language: 'typescript',
+        filename: 'cloudflare.config.ts',
+        code: getSdkConfigureSnippetCloudflareConfig(),
+      },
+    ];
+  }
+
+  return [
+    {
+      type: 'text',
+      text: tct(
+        "Set the [code:compatibility_date] in your [code:wrangler.jsonc]/[code:wrangler.toml] to today's date. With a compatibility date of [code:2026-08-04] or later, Cloudflare turns on [nodeLink:Node.js compatibility] ([code:nodejs_compat]) by default, which the SDK needs. If your project uses an older date, also add the [code:nodejs_compat] compatibility flag.",
+        {code: <code />, nodeLink: getNodeCompatLink()}
+      ),
+    },
+    {type: 'code', tabs: getWranglerConfigTabs()},
+  ];
+};
 
 const getSetupContent = (params: Params) => {
   if (isPagesSetup(params)) {
@@ -150,18 +246,22 @@ const getSetupContent = (params: Params) => {
   }
 
   if (isViteSetup(params)) {
+    const pluginLink = (
+      <ExternalLink href="https://developers.cloudflare.com/workers/vite-plugin/" />
+    );
+
     return [
       {
         type: 'text',
-        text: tct(
-          'Add the Sentry plugin to your [code:vite.config.ts], after the [pluginLink:Cloudflare Vite plugin]. It wraps your worker entry, and every Durable Object, Workflow and WorkerEntrypoint class in your wrangler config, at build time.',
-          {
-            code: <code />,
-            pluginLink: (
-              <ExternalLink href="https://developers.cloudflare.com/workers/vite-plugin/" />
+        text: isCfSetup(params)
+          ? tct(
+              'Add the Sentry plugin to your [code:vite.config.ts], after the [pluginLink:Cloudflare Vite plugin]. It wraps your worker entry, and every Durable Object, Workflow and WorkerEntrypoint class in your [code:cloudflare.config.ts], at build time.',
+              {code: <code />, pluginLink}
+            )
+          : tct(
+              'Add the Sentry plugin to your [code:vite.config.ts], after version 1 of the [pluginLink:Cloudflare Vite plugin] ([code:@cloudflare/vite-plugin@1]), which reads your wrangler config. Version 2 reads only [code:cloudflare.config.ts]. The Sentry plugin wraps your worker entry, and every Durable Object, Workflow and WorkerEntrypoint class in your wrangler config, at build time.',
+              {code: <code />, pluginLink}
             ),
-          }
-        ),
       },
       {
         type: 'code',
@@ -182,6 +282,33 @@ const getSetupContent = (params: Params) => {
         filename: 'src/instrument.server.ts',
         code: getInstrumentFileSnippet(params),
       },
+      ...(isCfSetup(params)
+        ? ([
+            {
+              type: 'text',
+              text: tct(
+                'Run your worker locally with [code:cf dev] and deploy it with [code:cf deploy] from the [cliLink:Cloudflare CLI]. Both run the Vite build, so the plugin is applied.',
+                {
+                  code: <code />,
+                  cliLink: <ExternalLink href="https://developers.cloudflare.com/cf/" />,
+                }
+              ),
+            },
+            {type: 'code', language: 'bash', code: getCfCommandsSnippet()},
+          ] as const)
+        : ([
+            {
+              type: 'text',
+              text: tct(
+                'Use [code:vite dev] in place of [code:wrangler dev] for local development, and run [code:vite build] before [code:wrangler deploy], so the plugin is applied. To move to the [cliLink:Cloudflare CLI] later, run [code:cf migrate].',
+                {
+                  code: <code />,
+                  cliLink: <ExternalLink href="https://developers.cloudflare.com/cf/" />,
+                }
+              ),
+            },
+            {type: 'code', language: 'bash', code: getViteWranglerCommandsSnippet()},
+          ] as const)),
     ] as const;
   }
 
@@ -197,7 +324,7 @@ const getSetupContent = (params: Params) => {
       type: 'code',
       language: 'typescript',
       filename: 'src/index.ts',
-      code: getSdkSetupSnippet(params),
+      code: getSdkSetupSnippet(getSdkOptionsSnippet(params, '    ')),
     },
   ] as const;
 };
@@ -226,30 +353,7 @@ export const onboarding: OnboardingConfig<PlatformOptions> = {
             "Configuration should happen as early as possible in your application's lifecycle."
           ),
         },
-        {
-          type: 'text',
-          text: tct(
-            "To use the SDK, you'll need to set the [code:nodejs_compat] compatibility flag in your [code:wrangler.jsonc]/[code:wrangler.toml]. This is because the SDK needs access to the Node.js compatibility APIs to work correctly.",
-            {code: <code />}
-          ),
-        },
-        {
-          type: 'code',
-          tabs: [
-            {
-              label: 'JSON',
-              language: 'json',
-              filename: 'wrangler.jsonc',
-              code: getSdkConfigureSnippetJson(),
-            },
-            {
-              label: 'Toml',
-              language: 'toml',
-              filename: 'wrangler.toml',
-              code: getSdkConfigureSnippetToml(),
-            },
-          ],
-        },
+        ...getCompatibilityContent(params),
         ...getSetupContent(params),
       ],
     },
@@ -285,11 +389,17 @@ export const onboarding: OnboardingConfig<PlatformOptions> = {
         : [
             {
               type: 'text',
-              text: t(
-                "This snippet contains an intentional error and can be used as a test to make sure that everything's working as expected."
+              text: tct(
+                "This snippet contains an intentional error and can be used as a test to make sure that everything's working as expected. Add the [code:/debug-sentry] route to your worker entry, then access the [code:/debug-sentry] path to trigger it.",
+                {code: <code />}
               ),
             },
-            {type: 'code', language: 'javascript', code: getVerifySnippet(params)},
+            {
+              type: 'code',
+              language: 'typescript',
+              filename: 'src/index.ts',
+              code: getVerifySnippet(params),
+            },
           ],
     },
   ],

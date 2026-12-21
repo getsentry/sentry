@@ -1,4 +1,4 @@
-import {useLocation} from 'sentry/utils/useLocation';
+import {useLocation} from 'react-router';
 
 import type {StoryCategory} from './storyTree';
 

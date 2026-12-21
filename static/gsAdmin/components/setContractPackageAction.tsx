@@ -2,8 +2,8 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Stack} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
 import {
@@ -32,19 +32,15 @@ export function SetContractPackageAction({
     ...defaultFormOptions,
     defaultValues,
     validators: {onDynamic: schema},
-    onSubmit: ({value}) => {
-      const {packageUid, ...audit} = schema.parse(value);
-      return onConfirm({packageUid, ...adminAuditParams(audit)})
+    onSubmit: ({value}) =>
+      onConfirm({packageUid: value.packageUid.trim(), ...adminAuditParams(value)})
         .then(closeModal)
-        .catch(() => {});
-    },
+        .catch(() => {}),
   });
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">Set Contract Package</Heading>
-      </Header>
+      <Header title="Set Contract Package" />
       <Body>
         <Stack gap="xl">
           <Text>
@@ -77,10 +73,8 @@ export function SetContractPackageAction({
         </Stack>
       </Body>
       <Footer>
-        <Flex align="center" gap="xl">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Confirm</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Confirm</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

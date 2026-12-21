@@ -409,3 +409,40 @@ class LargeHTTPPayloadDetectorTest(TestCase):
         detector = LargeHTTPPayloadDetector(settings[LargeHTTPPayloadDetector.settings_key], event)
         run_detector_on_data(detector, event)
         assert len(detector.stored_problems) == 0
+
+    def test_works_with_old_and_new_attribute_names(self) -> None:
+        old_names_event = create_event(
+            [
+                create_span(
+                    "http.client",
+                    1000,
+                    "GET /api/0/dogs/are/great",
+                    "hash1",
+                    data={
+                        "http.response_transfer_size": 50_000_000,
+                        "http.response_content_length": 50_000_000,
+                        "http.decoded_response_content_length": 50_000_000,
+                    },
+                ),
+            ]
+        )
+        new_names_event = create_event(
+            [
+                create_span(
+                    "http.client",
+                    1000,
+                    "GET /api/0/dogs/are/great",
+                    "hash1",
+                    data={
+                        "http.response.size": 50_000_000,
+                        "http.response.body.size": 50_000_000,
+                        "http.response.body.decoded_size": 50_000_000,
+                    },
+                ),
+            ]
+        )
+
+        old_names_problems = self.find_problems(old_names_event)
+        new_names_problems = self.find_problems(new_names_event)
+        assert len(old_names_problems) == len(new_names_problems) == 1
+        assert old_names_problems == new_names_problems

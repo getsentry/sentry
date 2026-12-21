@@ -14,7 +14,7 @@ export interface TeamBadgeProps extends BaseBadgeProps {
   hideOverflow?: boolean | string;
 }
 
-function TeamBadge({hideOverflow = true, team, ...props}: TeamBadgeProps) {
+export function TeamBadge({hideOverflow = true, team, ...props}: TeamBadgeProps) {
   // Get the most up-to-date team from the store
   const resolvedTeam =
     useStore(TeamStore, state => state.teams.find(t => t.id === team.id)) ?? team;
@@ -30,5 +30,3 @@ function TeamBadge({hideOverflow = true, team, ...props}: TeamBadgeProps) {
     />
   );
 }
-
-export {TeamBadge};

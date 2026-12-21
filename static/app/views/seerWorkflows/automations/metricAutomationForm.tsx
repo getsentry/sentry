@@ -1,4 +1,5 @@
 import {useEffect, useImperativeHandle} from 'react';
+import {useNavigate} from 'react-router';
 import {IconAdd} from '@sentry/icons/add';
 import {IconClose} from '@sentry/icons/close';
 import {IconFire} from '@sentry/icons/fire';
@@ -28,7 +29,6 @@ import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   allDetectorListsQueryKey,
@@ -507,6 +507,7 @@ function ConnectedMonitors({
       </Flex>
       <MonitorTable
         monitors={selected}
+        groupByProject
         isError={isError}
         pendingRows={isPending ? monitorIds.length : 0}
         emptyMessage={t(

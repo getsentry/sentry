@@ -1,3 +1,5 @@
+import type {ReactNode} from 'react';
+
 import type {Field} from 'sentry/components/forms/types';
 
 import type {ControlSiloOrganization} from './controlSiloOrganization';
@@ -168,9 +170,16 @@ export type AuthConfig = {
 
 export type AuthConfigResponse = AuthConfig | {nextUri: string};
 
+export type SignupSecondaryAction = (state: {isSubmitting: boolean}) => ReactNode;
+
 export type SignupResult =
   | {nextUrl: string}
   | {pendingVerification: true; verifyUrl: string};
+
+/**
+ * Where a signup started, recorded with the new account for attribution.
+ */
+export type SignupAttribution = {referrer: string; href?: string; referrerUrl?: string};
 
 // Users can have SSO providers of their own (social login with github)
 // and organizations can have SSO configuration for SAML/google domain/okta.
@@ -200,7 +209,7 @@ export enum UserIdentityStatus {
   NEEDED_FOR_ORG_AUTH = 'needed_for_org_auth',
 }
 
-type UserIdentityProvider = {key: string; name: string};
+type UserIdentityProvider = {key: string; name: string; iconUrl?: string | null};
 
 /**
  * UserIdentityConfig is used in Account Identities

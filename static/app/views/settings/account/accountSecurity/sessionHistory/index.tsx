@@ -1,3 +1,4 @@
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 
@@ -9,7 +10,6 @@ import {t} from 'sentry/locale';
 import type {InternetProtocol} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
-import {useLocation} from 'sentry/utils/useLocation';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
 import {SessionRow} from './sessionRow';

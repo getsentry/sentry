@@ -12,7 +12,6 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {DataCategory} from 'sentry/types/core';
-import {DataCategoryExact} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -23,8 +22,6 @@ import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 
 import {addGiftBudgetAction} from 'admin/components/addGiftBudgetAction';
@@ -51,10 +48,10 @@ import {CustomerPolicies} from 'admin/components/customers/customerPolicies';
 import {CustomerProjects} from 'admin/components/customers/customerProjects';
 import {CustomerStats} from 'admin/components/customers/customerStats';
 import {CustomerStatsFilters} from 'admin/components/customers/customerStatsFilters';
+import {useCustomerStatsDataType} from 'admin/components/customers/customerStatsQuery';
 import {OrganizationStatus} from 'admin/components/customers/organizationStatus';
 import {PendingChanges} from 'admin/components/customers/pendingChanges';
 import {openUpdateRetentionSettingsModal} from 'admin/components/customers/updateRetentionSettingsModal';
-import {deleteBillingMetricHistory} from 'admin/components/deleteBillingMetricHistory';
 import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
 import {ForkCustomerAction} from 'admin/components/forkCustomer';
@@ -98,8 +95,7 @@ function organizationApiOptions(orgId: string) {
 
 export function CustomerDetails() {
   const {orgId} = useParams<{orgId: string}>();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [activeDataType, setActiveDataType] = useCustomerStatsDataType();
 
   const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
@@ -317,9 +313,6 @@ export function CustomerDetails() {
     return null;
   }
 
-  const activeDataType =
-    (location.query.dataType as DataCategoryExact) ?? DataCategoryExact.ERROR;
-
   const userPermissions = ConfigStore.get('user')?.permissions;
 
   const isBillingAdmin = !!userPermissions?.has?.('billing.admin');
@@ -378,19 +371,6 @@ export function CustomerDetails() {
           ];
         })
     );
-  };
-
-  const handleStatsTypeChange = (dataType: DataCategoryExact) => {
-    navigate({pathname: location.pathname, query: {...location.query, dataType}});
-  };
-
-  const onForkCustomer = (params: Record<string, any>) => {
-    if (params.error) {
-      const detail: unknown = params.error.responseJSON?.detail;
-      toast.error(typeof detail === 'string' ? detail : DEFAULT_ERROR_MESSAGE);
-    } else {
-      toast.success('The relocation job has started!');
-    }
   };
 
   const onChangeGoogleDomain = (params: Record<string, any>) => {
@@ -506,9 +486,6 @@ export function CustomerDetails() {
 
   const orgFeatures = organization?.features ?? [];
   const hasAdminTestFeatures = orgFeatures.includes('add-billing-metric-usage-admin');
-  const hasAdminDeleteBillingMetricHistory = orgFeatures.includes(
-    'delete-billing-metric-history-admin'
-  );
 
   // Billing platform trials run in whole UTC days: ending one early stops it at the next
   // 00:00 UTC, and no other subscription trial can start while it runs.
@@ -719,7 +696,7 @@ export function CustomerDetails() {
                 header: 'Recreate Billing Platform Models',
                 modalSpecificContent:
                   'Delete this org’s billing platform models and recreate them from the legacy subscription state.',
-                priority: 'danger',
+                variant: 'danger',
                 confirmText: 'Recreate Billing Platform Models',
                 onConfirm: params =>
                   onUpdateMutation.mutate({
@@ -932,7 +909,7 @@ export function CustomerDetails() {
             onAction: () =>
               openAdminConfirmModal({
                 header: 'Close Account',
-                priority: 'danger',
+                variant: 'danger',
                 confirmText: 'Close Account',
                 modalSpecificContent: <CloseAccountInfo />,
                 onConfirm: params => onUpdateMutation.mutate({...params, orgClose: true}),
@@ -943,15 +920,9 @@ export function CustomerDetails() {
             name: 'Fork Customer',
             help: "Duplicate of this customer's metadata in a different region.",
             onAction: () =>
-              openAdminConfirmModal({
-                header: 'Fork Customer',
-                priority: 'danger',
-                confirmText: 'Fork Customer into Another Region',
-                renderModalSpecificContent: deps => (
-                  <ForkCustomerAction organization={organization} {...deps} />
-                ),
-                onConfirm: params => onForkCustomer({...params, cancel: true}),
-              }),
+              openModal(deps => (
+                <ForkCustomerAction {...deps} organization={organization} />
+              )),
           },
           {
             key: 'cancelSubscription',
@@ -960,7 +931,7 @@ export function CustomerDetails() {
             onAction: () =>
               openAdminConfirmModal({
                 header: 'Cancel Subscription',
-                priority: 'danger',
+                variant: 'danger',
                 confirmText: 'Cancel Subscription',
                 renderModalSpecificContent: deps => (
                   <CancelSubscriptionAction subscription={subscription} {...deps} />
@@ -1081,14 +1052,6 @@ export function CustomerDetails() {
             onAction: () => triggerSimulateLlmUsageModal({orgId, onSuccess: reloadData}),
           },
           {
-            key: 'deleteBillingMetricHistory',
-            name: 'Delete Billing Metric History',
-            help: 'Delete billing metric history for a specific data category.',
-            visible: hasAdminDeleteBillingMetricHistory,
-            onAction: () =>
-              deleteBillingMetricHistory({onSuccess: reloadData, organization}),
-          },
-          {
             key: 'refundVercel',
             name: 'Vercel Refund',
             help: 'Send request to Vercel to initiate a refund for a given invoice.',
@@ -1162,7 +1125,7 @@ export function CustomerDetails() {
             content: (
               <CustomerStatsFilters
                 dataType={activeDataType}
-                onChange={handleStatsTypeChange}
+                onChange={setActiveDataType}
                 onDemandPeriodStart={subscription.onDemandPeriodStart}
                 onDemandPeriodEnd={subscription.onDemandPeriodEnd}
                 organization={organization}

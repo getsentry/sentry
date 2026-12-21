@@ -2,7 +2,6 @@ import {openModal, type ModalOptions} from '@sentry/scraps/modal';
 
 type OpenSudoModalOptions = ModalOptions & {
   accessMode?: 'sudo' | 'superuser' | 'staff';
-  closeButton?: boolean;
   onClose?: () => void;
   orgSlug?: string;
   retryRequest?: () => Promise<any>;
