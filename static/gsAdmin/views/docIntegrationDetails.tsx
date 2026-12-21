@@ -16,7 +16,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {useApi} from 'sentry/utils/useApi';
 import {useParams} from 'sentry/utils/useParams';
 
-import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
+import {confirmAction} from 'admin/components/adminConfirmationModal';
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
 import type {ActionItem} from 'admin/components/detailsPage';
@@ -135,20 +135,19 @@ export function DocIntegrationDetails() {
     },
   };
 
-  const deleteAction: ActionItem = {
-    key: 'delete-doc-integration',
-    name: 'Delete Doc Integration',
-    help: '🚨 Delete this Doc Integration FOREVER (irreversible) 🚨',
-    onAction: () =>
-      openAdminConfirmModal({
-        header: 'Delete Doc Integration',
-        modalSpecificContent: '🚨 Delete this Doc Integration FOREVER (irreversible) 🚨',
-        showAuditFields: false,
-        variant: 'danger',
-        confirmText: 'Delete Doc Integration 😨',
-        onConfirm: () => onDeleteMutation.mutate(),
-      }),
-  };
+  const deleteAction: ActionItem = confirmAction(
+    {
+      key: 'delete-doc-integration',
+      name: 'Delete Doc Integration',
+      help: '🚨 Delete this Doc Integration FOREVER (irreversible) 🚨',
+    },
+    {
+      showAuditFields: false,
+      variant: 'danger',
+      confirmText: 'Delete Doc Integration 😨',
+      onConfirm: () => onDeleteMutation.mutate(),
+    }
+  );
 
   const actions = [updateDetailsAction, publishingAction, deleteAction];
 

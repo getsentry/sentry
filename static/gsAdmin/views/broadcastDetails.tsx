@@ -14,7 +14,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useParams} from 'sentry/utils/useParams';
 
-import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
+import {confirmAction} from 'admin/components/adminConfirmationModal';
 import {BroadcastEditForm} from 'admin/components/broadcastEditForm';
 import {DetailLabel} from 'admin/components/detailLabel';
 import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
@@ -69,11 +69,6 @@ export function BroadcastDetails() {
   const isAdmin = ConfigStore.get('user').permissions.has('broadcasts.admin');
   const fromChangelog = Boolean(data.upstreamId);
 
-  const toggleName = `${data.isActive ? 'Deactivate' : 'Activate'} Broadcast`;
-  const toggleHelp = data.isActive
-    ? 'Hide this broadcast from users.'
-    : "Show this broadcast to users (if it hasn't expired).";
-
   const actions: ActionItem[] = [
     {
       key: 'edit-broadcast',
@@ -84,31 +79,26 @@ export function BroadcastDetails() {
       visible: isAdmin && !isEditing,
       onAction: () => setIsEditing(true),
     },
-    {
-      key: 'toggle-activation',
-      name: toggleName,
-      help: toggleHelp,
-      visible: isAdmin,
-      onAction: () =>
-        openAdminConfirmModal({
-          header: toggleName,
-          modalSpecificContent: toggleHelp,
-          onConfirm: () => updateMutation.mutate({isActive: !data.isActive}),
-        }),
-    },
-    {
-      key: 'unlock-sync',
-      name: 'Re-enable changelog sync',
-      help: 'Allow the hourly changelog job to refresh this broadcast again. Your manual edits will be overwritten on the next sync.',
-      visible: isAdmin && fromChangelog && data.syncLocked && !isEditing,
-      onAction: () =>
-        openAdminConfirmModal({
-          header: 'Re-enable changelog sync',
-          modalSpecificContent:
-            'Allow the hourly changelog job to refresh this broadcast again. Your manual edits will be overwritten on the next sync.',
-          onConfirm: () => updateMutation.mutate({syncLocked: false}),
-        }),
-    },
+    confirmAction(
+      {
+        key: 'toggle-activation',
+        name: `${data.isActive ? 'Deactivate' : 'Activate'} Broadcast`,
+        help: data.isActive
+          ? 'Hide this broadcast from users.'
+          : "Show this broadcast to users (if it hasn't expired).",
+        visible: isAdmin,
+      },
+      {onConfirm: () => updateMutation.mutate({isActive: !data.isActive})}
+    ),
+    confirmAction(
+      {
+        key: 'unlock-sync',
+        name: 'Re-enable changelog sync',
+        help: 'Allow the hourly changelog job to refresh this broadcast again. Your manual edits will be overwritten on the next sync.',
+        visible: isAdmin && fromChangelog && data.syncLocked && !isEditing,
+      },
+      {onConfirm: () => updateMutation.mutate({syncLocked: false})}
+    ),
   ];
 
   const badges: BadgeItem[] = [

@@ -27,7 +27,7 @@ import {useParams} from 'sentry/utils/useParams';
 import {addGiftBudgetAction} from 'admin/components/addGiftBudgetAction';
 import {AddGiftEventsAction} from 'admin/components/addGiftEventsAction';
 import {triggerAddToStartupProgramModal} from 'admin/components/addToStartupProgramAction';
-import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
+import {confirmAction} from 'admin/components/adminConfirmationModal';
 import {CancelSubscriptionAction} from 'admin/components/cancelSubscriptionAction';
 import {openChangeAgenticTriageCohortModal} from 'admin/components/changeAgenticTriageCohortModal';
 import {triggerChangeBalanceModal} from 'admin/components/changeBalanceAction';
@@ -529,25 +529,6 @@ export function CustomerDetails() {
     }
   }
 
-  const endTrialEarlyHelp = subscription.hasMigratedToBillingPlatform
-    ? 'End the current trial at the next 00:00 UTC. Billing platform trials cannot end sooner.'
-    : 'End the current trial immediately.';
-  const testFlagName = subscription.isTest
-    ? 'Remove test organization flag'
-    : 'Mark as test organization';
-  const billingMigrationName = subscription.hasMigratedToBillingPlatform
-    ? '[Do Not Use] Unmigrate from Billing Platform'
-    : '[Do Not Use] Migrate to Billing Platform';
-  const billingMigrationHelp = subscription.hasMigratedToBillingPlatform
-    ? 'Mark this org as not migrated to the billing platform.'
-    : 'Mark this org as migrated to the billing platform.';
-  const onDemandBillingName = subscription.onDemandInvoiced
-    ? 'Disable On Demand Billing'
-    : 'Enable On Demand Billing';
-  const onDemandBillingHelp = subscription.onDemandInvoiced
-    ? "Current on demand usage will be invoiced and the next billing period's on demand maximum will be $0."
-    : "Enables separate invoices for on demand events (charged to the customer's default card).";
-
   return (
     <ErrorBoundary>
       <DetailsPage
@@ -555,32 +536,30 @@ export function CustomerDetails() {
         name={subscription.name}
         badges={badges}
         actions={[
-          {
-            key: 'allowTrial',
-            name: 'Allow Trial',
-            help: 'Allow this account to opt-in to a trial period.',
-            visible: !subscription.canTrial && !isTrial(subscription),
-            onAction: () =>
-              openAdminConfirmModal({
-                header: 'Allow Trial',
-                modalSpecificContent: 'Allow this account to opt-in to a trial period.',
-                onConfirm: params => onUpdateMutation.mutate({...params, canTrial: true}),
-              }),
-          },
-          {
-            key: 'endTrialEarly',
-            name: 'End Trial Tomorrow',
-            help: endTrialEarlyHelp,
-            disabled: !isTrial(subscription) || platformTrialEndsTonight,
-            disabledReason: endTrialEarlyDisabledReason,
-            onAction: () =>
-              openAdminConfirmModal({
-                header: 'End Trial Tomorrow',
-                modalSpecificContent: endTrialEarlyHelp,
-                onConfirm: params =>
-                  onUpdateMutation.mutate({...params, endTrialEarly: true}),
-              }),
-          },
+          confirmAction(
+            {
+              key: 'allowTrial',
+              name: 'Allow Trial',
+              help: 'Allow this account to opt-in to a trial period.',
+              visible: !subscription.canTrial && !isTrial(subscription),
+            },
+            {onConfirm: params => onUpdateMutation.mutate({...params, canTrial: true})}
+          ),
+          confirmAction(
+            {
+              key: 'endTrialEarly',
+              name: 'End Trial Tomorrow',
+              help: subscription.hasMigratedToBillingPlatform
+                ? 'End the current trial at the next 00:00 UTC. Billing platform trials cannot end sooner.'
+                : 'End the current trial immediately.',
+              disabled: !isTrial(subscription) || platformTrialEndsTonight,
+              disabledReason: endTrialEarlyDisabledReason,
+            },
+            {
+              onConfirm: params =>
+                onUpdateMutation.mutate({...params, endTrialEarly: true}),
+            }
+          ),
           {
             key: 'convertToSponsored',
             name: subscription.isSponsored
@@ -600,34 +579,31 @@ export function CustomerDetails() {
                 />
               )),
           },
-          {
-            key: 'clearPendingChanges',
-            name: 'Clear Pending Changes',
-            help: 'Remove pending subscription changes.',
-            visible: !!subscription.pendingChanges,
-            onAction: () =>
-              openAdminConfirmModal({
-                header: 'Clear Pending Changes',
-                modalSpecificContent: 'Remove pending subscription changes.',
-                onConfirm: params =>
-                  onUpdateMutation.mutate({...params, clearPendingChanges: true}),
-              }),
-          },
-          {
-            key: 'clearPendingPayg',
-            name: 'Clear Pending Pay-as-you-go',
-            help: 'Remove pending pay-as-you-go budget changes, keeping other pending changes.',
-            visible: !!subscription.pendingChanges,
-            onAction: () =>
-              openAdminConfirmModal({
-                header: 'Clear Pending Pay-as-you-go',
-                modalSpecificContent:
-                  'Remove pending pay-as-you-go budget changes, keeping other pending changes.',
-                onConfirm: params =>
-                  onUpdateMutation.mutate({...params, clearPendingPayg: true}),
-              }),
-            ...actionRequiresBillingAdmin,
-          },
+          confirmAction(
+            {
+              key: 'clearPendingChanges',
+              name: 'Clear Pending Changes',
+              help: 'Remove pending subscription changes.',
+              visible: !!subscription.pendingChanges,
+            },
+            {
+              onConfirm: params =>
+                onUpdateMutation.mutate({...params, clearPendingChanges: true}),
+            }
+          ),
+          confirmAction(
+            {
+              key: 'clearPendingPayg',
+              name: 'Clear Pending Pay-as-you-go',
+              help: 'Remove pending pay-as-you-go budget changes, keeping other pending changes.',
+              visible: !!subscription.pendingChanges,
+              ...actionRequiresBillingAdmin,
+            },
+            {
+              onConfirm: params =>
+                onUpdateMutation.mutate({...params, clearPendingPayg: true}),
+            }
+          ),
           {
             key: 'changeBalance',
             name: 'Add or Remove Credit',
@@ -655,56 +631,55 @@ export function CustomerDetails() {
             onAction: () => triggerGrantLedgerCreditModal({orgId, onSuccess: reloadData}),
             ...actionRequiresBillingAdmin,
           },
-          {
-            key: 'setTestFlag',
-            name: testFlagName,
-            help: 'Change the internal test marker',
-            disabled:
-              subscription.isTest === undefined || onSetTestFlagMutation.isPending,
-            disabledReason: 'The test flag is unavailable or an update is in progress.',
-            onAction: () =>
-              openAdminConfirmModal({
-                header: testFlagName,
-                modalSpecificContent: 'Change the internal test marker',
-                confirmText: subscription.isTest ? 'Remove test flag' : 'Mark as test',
-                showTicketURL: false,
-                onConfirm: ({notes}) =>
-                  onSetTestFlagMutation.mutate({notes, isTest: !subscription.isTest}),
-              }),
-          },
-          {
-            key: 'toggleBillingPlatformMigration',
-            name: billingMigrationName,
-            help: billingMigrationHelp,
-            onAction: () =>
-              openAdminConfirmModal({
-                header: billingMigrationName,
-                modalSpecificContent: billingMigrationHelp,
-                onConfirm: params =>
-                  onToggleBillingPlatformMigrationMutation.mutate({
-                    ...params,
-                    migrated: !subscription.hasMigratedToBillingPlatform,
-                  }),
-              }),
-          },
-          {
-            key: 'recreateBillingPlatformModels',
-            name: 'Recreate Billing Platform Models',
-            help: 'Delete this org’s billing platform models and recreate them from the legacy subscription state.',
-            onAction: () =>
-              openAdminConfirmModal({
-                header: 'Recreate Billing Platform Models',
-                modalSpecificContent:
-                  'Delete this org’s billing platform models and recreate them from the legacy subscription state.',
-                variant: 'danger',
-                confirmText: 'Recreate Billing Platform Models',
-                onConfirm: params =>
-                  onUpdateMutation.mutate({
-                    ...params,
-                    recreateBillingPlatformModels: true,
-                  }),
-              }),
-          },
+          confirmAction(
+            {
+              key: 'setTestFlag',
+              name: subscription.isTest
+                ? 'Remove test organization flag'
+                : 'Mark as test organization',
+              help: 'Change the internal test marker',
+              disabled:
+                subscription.isTest === undefined || onSetTestFlagMutation.isPending,
+              disabledReason: 'The test flag is unavailable or an update is in progress.',
+            },
+            {
+              confirmText: subscription.isTest ? 'Remove test flag' : 'Mark as test',
+              showTicketURL: false,
+              onConfirm: ({notes}) =>
+                onSetTestFlagMutation.mutate({notes, isTest: !subscription.isTest}),
+            }
+          ),
+          confirmAction(
+            {
+              key: 'toggleBillingPlatformMigration',
+              name: subscription.hasMigratedToBillingPlatform
+                ? '[Do Not Use] Unmigrate from Billing Platform'
+                : '[Do Not Use] Migrate to Billing Platform',
+              help: subscription.hasMigratedToBillingPlatform
+                ? 'Mark this org as not migrated to the billing platform.'
+                : 'Mark this org as migrated to the billing platform.',
+            },
+            {
+              onConfirm: params =>
+                onToggleBillingPlatformMigrationMutation.mutate({
+                  ...params,
+                  migrated: !subscription.hasMigratedToBillingPlatform,
+                }),
+            }
+          ),
+          confirmAction(
+            {
+              key: 'recreateBillingPlatformModels',
+              name: 'Recreate Billing Platform Models',
+              help: 'Delete this org’s billing platform models and recreate them from the legacy subscription state.',
+            },
+            {
+              variant: 'danger',
+              confirmText: 'Recreate Billing Platform Models',
+              onConfirm: params =>
+                onUpdateMutation.mutate({...params, recreateBillingPlatformModels: true}),
+            }
+          ),
           {
             key: 'setContractPackage',
             name: 'Set Contract Package',
@@ -735,66 +710,63 @@ export function CustomerDetails() {
               )),
             ...actionRequiresBillingAdmin,
           },
-          {
-            key: 'convertToSelfServe',
-            name: 'Convert to self-serve',
-            help: 'Cancel subscription and convert to self-serve.',
-            visible:
-              !subscription.isPartner &&
-              subscription.isFree &&
-              !subscription.canSelfServe,
-            onAction: () =>
-              openAdminConfirmModal({
-                header: 'Convert to self-serve',
-                modalSpecificContent: 'Cancel subscription and convert to self-serve.',
-                onConfirm: params => onUpdateMutation.mutate({...params, cancel: true}),
-              }),
-            ...actionRequiresBillingAdmin,
-          },
-          {
-            key: 'terminateContract',
-            name: 'Terminate Contract',
-            help: 'Terminate the contract (charges an early termination fee for contracts with 3 or more months remaining).',
-            visible:
-              subscription.billingInterval === 'annual' &&
-              subscription.canCancel &&
-              !subscription.cancelAtPeriodEnd,
-            onAction: () =>
-              openAdminConfirmModal({
-                header: 'Terminate Contract',
-                modalSpecificContent:
-                  'Terminate the contract (charges an early termination fee for contracts with 3 or more months remaining).',
-                onConfirm: params =>
-                  onUpdateMutation.mutate({...params, terminateContract: true}),
-              }),
-            ...actionRequiresBillingAdmin,
-          },
-          {
-            key: 'changeOnDemandBilling',
-            name: onDemandBillingName,
-            help: onDemandBillingHelp,
-            visible:
-              subscription.type === 'invoiced' &&
-              !!subscription.paymentSource &&
-              !subscription.onDemandInvoicedManual,
-            onAction: () =>
-              openAdminConfirmModal({
-                header: onDemandBillingName,
-                modalSpecificContent: onDemandBillingHelp,
-                onConfirm: params =>
-                  onUpdateMutation.mutate({
-                    ...params,
-                    onDemandInvoiced: !subscription.onDemandInvoiced,
-                  }),
-              }),
-            ...actionRequiresBillingAdmin,
-          },
+          confirmAction(
+            {
+              key: 'convertToSelfServe',
+              name: 'Convert to self-serve',
+              help: 'Cancel subscription and convert to self-serve.',
+              visible:
+                !subscription.isPartner &&
+                subscription.isFree &&
+                !subscription.canSelfServe,
+              ...actionRequiresBillingAdmin,
+            },
+            {onConfirm: params => onUpdateMutation.mutate({...params, cancel: true})}
+          ),
+          confirmAction(
+            {
+              key: 'terminateContract',
+              name: 'Terminate Contract',
+              help: 'Terminate the contract (charges an early termination fee for contracts with 3 or more months remaining).',
+              visible:
+                subscription.billingInterval === 'annual' &&
+                subscription.canCancel &&
+                !subscription.cancelAtPeriodEnd,
+              ...actionRequiresBillingAdmin,
+            },
+            {
+              onConfirm: params =>
+                onUpdateMutation.mutate({...params, terminateContract: true}),
+            }
+          ),
+          confirmAction(
+            {
+              key: 'changeOnDemandBilling',
+              name: subscription.onDemandInvoiced
+                ? 'Disable On Demand Billing'
+                : 'Enable On Demand Billing',
+              help: subscription.onDemandInvoiced
+                ? "Current on demand usage will be invoiced and the next billing period's on demand maximum will be $0."
+                : "Enables separate invoices for on demand events (charged to the customer's default card).",
+              visible:
+                subscription.type === 'invoiced' &&
+                !!subscription.paymentSource &&
+                !subscription.onDemandInvoicedManual,
+              ...actionRequiresBillingAdmin,
+            },
+            {
+              onConfirm: params =>
+                onUpdateMutation.mutate({
+                  ...params,
+                  onDemandInvoiced: !subscription.onDemandInvoiced,
+                }),
+            }
+          ),
           {
             key: 'suspendAccount',
             name: 'Suspend Account',
             help: 'Suspend this account for abuse.',
             visible: !subscription.isSuspended,
-            // SuspendAccountAction provides its own confirmation dialog.
             onAction: () =>
               openModal(deps => (
                 <SuspendAccountAction
@@ -805,19 +777,15 @@ export function CustomerDetails() {
                 />
               )),
           },
-          {
-            key: 'unsuspendAccount',
-            name: 'Unsuspend Account',
-            help: 'Remove the suspension on this account.',
-            visible: subscription.isSuspended,
-            onAction: () =>
-              openAdminConfirmModal({
-                header: 'Unsuspend Account',
-                modalSpecificContent: 'Remove the suspension on this account.',
-                onConfirm: params =>
-                  onUpdateMutation.mutate({...params, suspended: false}),
-              }),
-          },
+          confirmAction(
+            {
+              key: 'unsuspendAccount',
+              name: 'Unsuspend Account',
+              help: 'Remove the suspension on this account.',
+              visible: subscription.isSuspended,
+            },
+            {onConfirm: params => onUpdateMutation.mutate({...params, suspended: false})}
+          ),
           {
             key: 'startEnterpriseTrial',
             name: 'Start Enterprise Trial',
@@ -850,20 +818,18 @@ export function CustomerDetails() {
                 />
               )),
           },
-          {
-            key: 'enableRestrictedMembers',
-            name: 'Enable Restricted Members',
-            help: 'Remove the member-limit restriction from every member of this organization.',
-            onAction: () =>
-              openAdminConfirmModal({
-                header: 'Enable Restricted Members',
-                modalSpecificContent:
-                  'Remove the member-limit restriction from every member of this organization.',
-                confirmText: 'Enable Members',
-                onConfirm: params => onEnableRestrictedMembersMutation.mutate(params),
-              }),
-            ...actionRequiresBillingAdmin,
-          },
+          confirmAction(
+            {
+              key: 'enableRestrictedMembers',
+              name: 'Enable Restricted Members',
+              help: 'Remove the member-limit restriction from every member of this organization.',
+              ...actionRequiresBillingAdmin,
+            },
+            {
+              confirmText: 'Enable Members',
+              onConfirm: params => onEnableRestrictedMembersMutation.mutate(params),
+            }
+          ),
           {
             key: 'changeDates',
             name: 'Change Dates',
@@ -902,19 +868,19 @@ export function CustomerDetails() {
                 onSuccess: reloadData,
               }),
           },
-          {
-            key: 'closeAccount',
-            name: 'Close Account',
-            help: 'Close the account, and remove all data.',
-            onAction: () =>
-              openAdminConfirmModal({
-                header: 'Close Account',
-                variant: 'danger',
-                confirmText: 'Close Account',
-                modalSpecificContent: <CloseAccountInfo />,
-                onConfirm: params => onUpdateMutation.mutate({...params, orgClose: true}),
-              }),
-          },
+          confirmAction(
+            {
+              key: 'closeAccount',
+              name: 'Close Account',
+              help: 'Close the account, and remove all data.',
+            },
+            {
+              variant: 'danger',
+              confirmText: 'Close Account',
+              modalSpecificContent: <CloseAccountInfo />,
+              onConfirm: params => onUpdateMutation.mutate({...params, orgClose: true}),
+            }
+          ),
           {
             key: 'forkCustomer',
             name: 'Fork Customer',
@@ -924,21 +890,21 @@ export function CustomerDetails() {
                 <ForkCustomerAction {...deps} organization={organization} />
               )),
           },
-          {
-            key: 'cancelSubscription',
-            name: 'Cancel Subscription',
-            help: 'Downgrade the subscription to free.',
-            onAction: () =>
-              openAdminConfirmModal({
-                header: 'Cancel Subscription',
-                variant: 'danger',
-                confirmText: 'Cancel Subscription',
-                renderModalSpecificContent: deps => (
-                  <CancelSubscriptionAction subscription={subscription} {...deps} />
-                ),
-                onConfirm: params => onUpdateMutation.mutate({...params, cancel: true}),
-              }),
-          },
+          confirmAction(
+            {
+              key: 'cancelSubscription',
+              name: 'Cancel Subscription',
+              help: 'Downgrade the subscription to free.',
+            },
+            {
+              variant: 'danger',
+              confirmText: 'Cancel Subscription',
+              renderModalSpecificContent: deps => (
+                <CancelSubscriptionAction subscription={subscription} {...deps} />
+              ),
+              onConfirm: params => onUpdateMutation.mutate({...params, cancel: true}),
+            }
+          ),
           {
             key: 'provisionSubscription',
             name: 'Provision Subscription',
@@ -971,19 +937,15 @@ export function CustomerDetails() {
                 onUpdated: onToggleSpendAllocation,
               }),
           },
-          {
-            key: 'generateSpikeProjections',
-            name: 'Generate Spike Projections',
-            help: 'Generate spike projections for all eligible SKUs for all projects for the next 7 days.',
-            disabled: !isBillingAdmin,
-            onAction: () =>
-              openAdminConfirmModal({
-                header: 'Generate Spike Projections',
-                modalSpecificContent:
-                  'Generate spike projections for all eligible SKUs for all projects for the next 7 days.',
-                onConfirm: () => onGenerateSpikeProjectionsMutation.mutate(),
-              }),
-          },
+          confirmAction(
+            {
+              key: 'generateSpikeProjections',
+              name: 'Generate Spike Projections',
+              help: 'Generate spike projections for all eligible SKUs for all projects for the next 7 days.',
+              disabled: !isBillingAdmin,
+            },
+            {onConfirm: () => onGenerateSpikeProjectionsMutation.mutate()}
+          ),
           {
             key: 'changeGoogleDomain',
             name: 'Change Google Domain',

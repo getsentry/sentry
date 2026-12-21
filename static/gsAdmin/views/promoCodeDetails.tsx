@@ -12,7 +12,7 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {useApi} from 'sentry/utils/useApi';
 import {useParams} from 'sentry/utils/useParams';
 
-import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
+import {confirmAction} from 'admin/components/adminConfirmationModal';
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
 import {DetailsPage} from 'admin/components/detailsPage';
@@ -95,11 +95,6 @@ export function PromoCodeDetails() {
     </DetailsContainer>
   );
 
-  const toggleName = `${isActive ? 'Disable' : 'Reactivate'} Promo Code`;
-  const toggleHelp = isActive
-    ? 'Disable this promo, preventing future claims'
-    : 'Restore this promo, allowing it to be claimed';
-
   return (
     <DetailsPage
       rootName="Promo Codes"
@@ -108,18 +103,19 @@ export function PromoCodeDetails() {
         {name: isActive ? 'Active' : 'Inactive', level: isActive ? 'success' : 'danger'},
       ]}
       actions={[
-        {
-          key: 'toggle-activation',
-          name: toggleName,
-          help: toggleHelp,
-          onAction: () =>
-            openAdminConfirmModal({
-              header: toggleName,
-              modalSpecificContent: toggleHelp,
-              onConfirm: () =>
-                onUpdateMutation.mutate({status: isActive ? 'inactive' : 'active'}),
-            }),
-        },
+        confirmAction(
+          {
+            key: 'toggle-activation',
+            name: `${isActive ? 'Disable' : 'Reactivate'} Promo Code`,
+            help: isActive
+              ? 'Disable this promo, preventing future claims'
+              : 'Restore this promo, allowing it to be claimed',
+          },
+          {
+            onConfirm: () =>
+              onUpdateMutation.mutate({status: isActive ? 'inactive' : 'active'}),
+          }
+        ),
         {
           key: 'edit-code',
           name: 'Edit',

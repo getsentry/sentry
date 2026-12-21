@@ -9,6 +9,8 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 
+import type {ActionItem} from 'admin/components/detailsPage';
+
 export type AdminConfirmParams = {
   /**
    * Additional properties may be set via the renderModalSpecificContent
@@ -172,4 +174,23 @@ function AdminConfirmModal({
  */
 export function openAdminConfirmModal(options: AdminConfirmOptions) {
   openModal(deps => <AdminConfirmModal {...deps} {...options} />);
+}
+
+/**
+ * Builds a menu action that asks for confirmation before running `onConfirm`.
+ * The modal's header and content default to the action's `name` and `help`.
+ */
+export function confirmAction(
+  action: Omit<ActionItem, 'onAction'>,
+  options: AdminConfirmOptions
+): ActionItem {
+  return {
+    ...action,
+    onAction: () =>
+      openAdminConfirmModal({
+        header: action.name,
+        modalSpecificContent: action.help,
+        ...options,
+      }),
+  };
 }

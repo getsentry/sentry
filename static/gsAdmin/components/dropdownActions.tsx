@@ -4,18 +4,9 @@ import {CompactSelect, type SelectOption} from '@sentry/scraps/compactSelect';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
-type Props = {
-  actions: Array<{
-    key: string;
-    name: string;
-    onAction: () => void;
-    disabled?: boolean;
-    disabledReason?: string;
-    help?: string;
-    visible?: boolean;
-  }>;
-  label: string;
-};
+import type {ActionItem} from 'admin/components/detailsPage';
+
+type Props = {actions: ActionItem[]; label: string};
 
 /**
  * Map actions to a format that can be used by the CompactSelect component. This exists
