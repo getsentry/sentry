@@ -2011,7 +2011,6 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert created.data["projects"] == sorted([self.project.id, other_project.id])
 
         url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/{created.data['id']}/"
-        # Sending back what was read changes nothing.
         unchanged = self.client.put(
             url,
             {
@@ -2021,7 +2020,6 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             format="json",
         )
         assert unchanged.data["version"] == created.data["version"]
-        # A disabled monitor stays connected, so it works again once it is enabled.
         error_monitor.update(status=ObjectStatus.DISABLED)
         swapped = self.client.put(url, {"projectIds": [other_project.id]}, format="json")
         assert swapped.data["projectIds"] == [other_project.id]

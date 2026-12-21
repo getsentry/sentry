@@ -4,7 +4,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import OuterRef, Subquery, prefetch_related_objects
@@ -27,6 +27,7 @@ from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers.rest_framework.base import convert_dict_key_case, snake_to_camel_case
 from sentry.api.utils import to_valid_int_id, to_valid_int_id_list
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
@@ -125,20 +126,17 @@ class CronScheduleResponse(TypedDict):
 
 
 class SeerWorkflowConfigResponse(TypedDict):
-    """
-    ``projectIds`` and ``monitorIds`` are the selected scope, as sent on create or update.
-    ``projects`` is read-only: every project the automation covers, including the projects of
-    its monitors.
-    """
-
     slackChannel: SlackChannelResponse | None
     id: str
     strategy: str
     enabled: bool
     version: int
-    projects: list[int]
-    projectIds: list[int]
-    monitorIds: list[int]
+    projects: Annotated[
+        list[int],
+        ApiDescription("Every project the automation covers, including its monitors' projects"),
+    ]
+    projectIds: Annotated[list[int], ApiDescription("The selected projects")]
+    monitorIds: Annotated[list[int], ApiDescription("The selected monitors")]
     serviceAccount: SeerServiceAccountResponse | None
     environments: list[str]
     filters: dict[str, Any]
@@ -999,9 +997,8 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
           access.
         - ``monitorIds`` replaces the monitors of a metric or triggered automation and is
           rejected for other strategies.
-        - A triggered automation covers every issue in ``projectIds`` plus the issues of
-          ``monitorIds``. Updating one leaves the other, except that ``[-1]`` disconnects
-          the monitors, since it covers them.
+        - For a triggered automation, ``projectIds`` and ``monitorIds`` each leave the other
+          unchanged, except that ``[-1]`` also disconnects its monitors.
         - ``triggers`` replaces the triggers that start a triggered automation and
           is rejected for other strategies.
         - Enabling or pausing requires access to every project the config covers.

@@ -54,9 +54,6 @@ from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
 logger = logging.getLogger(__name__)
 
-# A disabled monitor, such as one over the plan's limit, can come back, so it stays connected.
-CONNECTED_MONITOR_STATUSES = (ObjectStatus.ACTIVE, ObjectStatus.DISABLED)
-
 
 class MetricBreachInputs(BaseModel):
     event_id: str
@@ -265,9 +262,9 @@ def get_config_monitors_bulk(
     configs: Sequence[SeerWorkflowConfig], *, project_filter: Sequence[int] | None = None
 ) -> dict[int, list[ConnectedMonitor]]:
     """
-    Return the monitors connected to each automation, sorted by monitor ID: active metric
-    monitors for a metric automation, any active or disabled monitor for a triggered one. With
-    ``project_filter``, only monitors in those projects are included.
+    Return the monitors connected to each metric or triggered automation, sorted by
+    monitor ID. With ``project_filter``, only monitors in
+    those projects are included.
     """
     config_ids_by_workflow_id = {
         config.backing_workflow_id: config.id
@@ -283,7 +280,7 @@ def get_config_monitors_bulk(
         Q(detector__type=MetricIssue.slug, detector__status=ObjectStatus.ACTIVE)
         | Q(
             workflow__seer_workflow_config__strategy=SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
-            detector__status__in=CONNECTED_MONITOR_STATUSES,
+            detector__status__in=(ObjectStatus.ACTIVE, ObjectStatus.DISABLED),
         ),
         workflow_id__in=config_ids_by_workflow_id,
         workflow__status=ObjectStatus.ACTIVE,
