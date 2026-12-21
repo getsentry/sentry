@@ -59,10 +59,7 @@ interface SlackMessage {
  * because @actions/github isn't a repo dependency.
  */
 export interface PostArgs extends SlackConfig {
-  context: {
-    payload: {action: string; pull_request: PullRequest; sender: {login: string}};
-    repo: Repo;
-  };
+  context: {payload: {action: string; pull_request: PullRequest}; repo: Repo};
   core: Core;
   github: {
     rest: {
@@ -173,7 +170,7 @@ export async function postDesignEngineeringReview({
   }
 
   // reads like GitHub's own Slack notification
-  const text = `_${context.payload.sender.login} requested our team review on [${
+  const text = `_${pr.user.login} requested our team review on [${
     context.repo.repo
   }#${pr.number}] <${pr.html_url}|${escapeSlackText(pr.title)}>${pr.draft ? ' (draft)' : ''}_`;
 
