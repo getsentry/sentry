@@ -9,6 +9,7 @@ from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import integrations_tasks
 from sentry.utils import metrics
+from sentry.utils.safe import safe_execute
 
 _default_logger = logging.getLogger(__name__)
 _SUCCESS_METRIC = "sentry.integrations.slack.tasks.send_notifications_on_activity.send_activity_notifications.success"
@@ -56,21 +57,21 @@ def send_activity_notifications_to_slack_threads(activity_id: int) -> None:
 
 
 def activity_created_receiver(instance: Activity, created: bool, **kwargs: object) -> None:
-    """
-    If an activity is created for an issue, this will trigger, and we can kick off an async process
-    """
+    """Queue Slack thread notifications after the activity commits."""
     log_params = {"activity_id": instance.id, "activity_object_created": created}
 
     if not created:
         _default_logger.info("instance is not created, skipping post processing", extra=log_params)
         return
 
-    transaction.on_commit(
-        lambda: send_activity_notifications_to_slack_threads.apply_async(
-            kwargs={"activity_id": instance.id}
-        ),
-        using=router.db_for_read(Activity),
-    )
+    def enqueue_slack_notification() -> None:
+        # An uncaught enqueue error would prevent later commit callbacks from running.
+        safe_execute(
+            send_activity_notifications_to_slack_threads.apply_async,
+            kwargs={"activity_id": instance.id},
+        )
+
+    transaction.on_commit(enqueue_slack_notification, using=router.db_for_read(Activity))
 
     metrics.incr(
         _TASK_QUEUED_METRIC,

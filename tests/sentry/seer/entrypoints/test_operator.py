@@ -1854,8 +1854,6 @@ class TestSeerAgentOperatorModelSelection(TestCase):
         # Without a retired model there's nothing to replace, so we don't read the thread.
         mock_client.get_run.assert_not_called()
 
-    # Token billing alone: a thread on a retired model moves to its successor even without the
-    # rollout flag.
     @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_continued_conversation_on_retired_model_moves_to_its_successor(
@@ -1929,7 +1927,7 @@ class TestSeerAgentOperatorModelSelection(TestCase):
         assert mock_client.start_run.call_args.kwargs["model_selection"] is None
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
-    def test_sends_no_model_or_effort_unless_both_flags_are_on(
+    def test_sends_no_model_or_effort_without_token_billing(
         self, mock_client_cls: MagicMock
     ) -> None:
         self.organization.update_option(
@@ -1937,12 +1935,10 @@ class TestSeerAgentOperatorModelSelection(TestCase):
             {"model": "opus-5.5", "reasoning_effort": "high"},
         )
 
-        for features in ([], ["organizations:token-billed-seer-enabled"]):
-            with self.subTest(features=features), self.feature(features):
-                mock_client = self._trigger(mock_client_cls)
+        mock_client = self._trigger(mock_client_cls)
 
-                assert mock_client.start_run.call_args.kwargs["model_selection"] is None
-                assert "reasoning_effort" not in mock_client_cls.call_args.kwargs
+        assert mock_client.start_run.call_args.kwargs["model_selection"] is None
+        assert "reasoning_effort" not in mock_client_cls.call_args.kwargs
 
 
 class TestSeerInvestigationOperatorAccess(TestCase):
@@ -1983,9 +1979,12 @@ class TestSeerInvestigationOperatorAccess(TestCase):
 class TestProcessInvestigationUpdates(TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.investigation = self.create_notebook(organization=self.organization)
-        self.orchestration_run = self.create_investigation_orchestration_run(
-            investigation=self.investigation
+        self.investigation = self.create_notebook(
+            organization=self.organization,
+            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
+            source={"type": "metric_open_period", "ref": {"groupId": "1", "openPeriodId": "2"}},
+            source_key="v2:metric_open_period:1:2",
+            source_revision=1,
         )
         self.cache_payload = {"organization_id": self.organization.id}
 
@@ -2022,43 +2021,14 @@ class TestProcessInvestigationUpdates(TestCase):
             cache_payload=self.cache_payload, investigation=self.investigation
         )
 
-    def test_skips_on_cache_miss(self) -> None:
+    def test_calls_entrypoint_without_cache(self) -> None:
         entrypoint_cls = self._make_entrypoint()
-
-        self._process({"slack": entrypoint_cls})
-
-        entrypoint_cls.on_investigation_update.assert_not_called()
-
-    def test_calls_entrypoint_for_metric_open_period_without_cache(self) -> None:
-        entrypoint_cls = self._make_entrypoint()
-        self.investigation.update(
-            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
-            source={"type": "metric_open_period", "ref": {"groupId": "1", "openPeriodId": "2"}},
-            source_key="open-period",
-            source_revision=1,
-        )
 
         self._process({"slack": entrypoint_cls})
 
         entrypoint_cls.on_investigation_update.assert_called_once_with(
             cache_payload=None, investigation=self.investigation
         )
-
-    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
-    def test_metric_open_period_records_failure_on_org_mismatch(self, mock_record: Mock) -> None:
-        entrypoint_cls = self._make_entrypoint()
-        self.investigation.update(
-            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
-            source={"type": "metric_open_period", "ref": {"groupId": "1", "openPeriodId": "2"}},
-            source_key="open-period",
-            source_revision=1,
-        )
-        self._set_cache("slack", {"organization_id": self.create_organization().id})
-
-        self._process({"slack": entrypoint_cls})
-
-        entrypoint_cls.on_investigation_update.assert_not_called()
-        assert_failure_metric(mock_record, "org_mismatch")
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     def test_halts_without_operator_access(self, mock_record: Mock) -> None:
@@ -2095,14 +2065,16 @@ class TestProcessInvestigationUpdates(TestCase):
 
         entrypoint_cls.on_investigation_update.assert_not_called()
 
-    def test_cache_miss_does_not_stop_others(self) -> None:
+    def test_each_entrypoint_gets_its_own_cache_payload(self) -> None:
         missing_cls = self._make_entrypoint()
         cached_cls = self._make_entrypoint()
         self._set_cache("cached", self.cache_payload)
 
         self._process({"missing": missing_cls, "cached": cached_cls})
 
-        missing_cls.on_investigation_update.assert_not_called()
+        missing_cls.on_investigation_update.assert_called_once_with(
+            cache_payload=None, investigation=self.investigation
+        )
         cached_cls.on_investigation_update.assert_called_once_with(
             cache_payload=self.cache_payload, investigation=self.investigation
         )
@@ -2119,7 +2091,9 @@ class TestProcessInvestigationUpdates(TestCase):
         assert_failure_metric(mock_record, "org_mismatch")
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
-    def test_records_failure_when_run_is_missing(self, mock_record: Mock) -> None:
+    def test_records_failure_for_a_notebook_without_a_metric_workflow(
+        self, mock_record: Mock
+    ) -> None:
         entrypoint_cls = self._make_entrypoint()
         investigation = self.create_notebook(organization=self.organization)
 

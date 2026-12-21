@@ -11,6 +11,7 @@ import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
+import {stringifySearch} from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {OtherPlatformsInfo} from 'sentry/views/projectInstall/otherPlatformsInfo';
 
@@ -79,10 +80,13 @@ export function SetupDocs({
           });
 
           leaveOnboarding({
-            to: normalizeUrl({
-              pathname: `/organizations/${organization.slug}/issues/`,
-              query: {project: project.id, referrer: 'onboarding-setup-docs'},
-            }),
+            to: {
+              pathname: normalizeUrl(`/organizations/${organization.slug}/issues/`),
+              search: stringifySearch({
+                project: project.id,
+                referrer: 'onboarding-setup-docs',
+              }),
+            },
             sidebarSource: 'targeted_onboarding_setup_docs_setup_later',
           });
         }}

@@ -39,6 +39,7 @@ export const INBOX_EVENT_GROUP = {
 
 export function hasInboxFilters(filters: InboxFilters) {
   return (
+    filters.archived ||
     filters.subjectType.length !== INBOX_SUBJECT_TYPES.length ||
     filters.eventType.length !== INBOX_EVENT_TYPES.length ||
     filters.recipient !== DEFAULT_INBOX_RECIPIENT ||

@@ -1,5 +1,4 @@
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {PreprodSearchBar} from 'sentry/components/preprod/preprodSearchBar';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import {TraceItemDataset} from 'sentry/types/traceItem';
@@ -20,6 +19,7 @@ import {generateFieldOptions} from 'sentry/views/discover/utils';
 import {useTraceItemSearchQueryBuilderProps} from 'sentry/views/explore/components/traceItemSearchQueryBuilder';
 import {HIDDEN_PREPROD_ATTRIBUTES} from 'sentry/views/explore/constants';
 import {usePreprodItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
+import {PreprodSearchBar} from 'sentry/views/preprod/components/preprodSearchBar';
 
 import {handleOrderByReset} from './utils/handleOrderByReset';
 import {mobileAppSizeResponseTransforms} from './utils/mobileAppSizeResponseTransforms';

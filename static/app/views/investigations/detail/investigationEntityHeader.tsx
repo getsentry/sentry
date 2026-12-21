@@ -14,6 +14,7 @@ import {userDisplayName} from 'sentry/utils/formatters';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getInvestigationSource} from 'sentry/views/investigations/source';
+import {getWorkflowStatusBlock} from 'sentry/views/investigations/statusBlock/getSeerStatusBlock';
 import type {SeerStatusBlockVariant} from 'sentry/views/investigations/statusBlock/seerStatusBlock';
 import type {InvestigationDetail} from 'sentry/views/investigations/types';
 import {
@@ -23,7 +24,7 @@ import {
 
 import {ACTIVITY_ELEMENT_ID} from './outline';
 import {useInvestigationViewers} from './presence';
-import {useRunSeconds, type InvestigationRun} from './useInvestigationRun';
+import {getWorkflowTiming, useRunSeconds} from './useRunSeconds';
 
 const STATUS_TAG_VARIANT = {
   running: 'info',
@@ -42,7 +43,6 @@ interface InvestigationEntityHeaderProps {
     onClick: () => void;
   } | null;
   investigation: InvestigationDetail;
-  run: InvestigationRun | null;
   /** Where the title links to; without it, the title is text. */
   titleTo?: LinkProps['to'];
 }
@@ -50,12 +50,12 @@ interface InvestigationEntityHeaderProps {
 export function InvestigationEntityHeader({
   comments,
   investigation,
-  run,
   titleTo,
 }: InvestigationEntityHeaderProps) {
   const organization = useOrganization();
-  const runSeconds = useRunSeconds(run?.timing);
   const workflow = investigation.workflowReport;
+  const status = workflow && getWorkflowStatusBlock(workflow);
+  const runSeconds = useRunSeconds(workflow && getWorkflowTiming(workflow));
   const viewers = useInvestigationViewers(investigation.id);
   const source = getInvestigationSource(investigation);
   const participants = workflow?.participants ?? [];
@@ -64,9 +64,9 @@ export function InvestigationEntityHeader({
     label: t('Investigation'),
     value: getInvestigationDisplayTitle(investigation),
     tags: [
-      run?.status ? (
-        <Tag key="status" variant={STATUS_TAG_VARIANT[run.status.variant]}>
-          {run.status.statusLabel}
+      status ? (
+        <Tag key="status" variant={STATUS_TAG_VARIANT[status.variant]}>
+          {status.statusLabel}
         </Tag>
       ) : null,
     ],
@@ -100,12 +100,11 @@ export function InvestigationEntityHeader({
       stats={{
         label: t('Investigation stats'),
         items: [
-          run
+          workflow
             ? {
                 label: t('Run time'),
                 value:
                   runSeconds === null ? null : formatElapsedDuration(runSeconds * 1000),
-                isLoading: run.isLoading,
               }
             : null,
           comments

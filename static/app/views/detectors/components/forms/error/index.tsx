@@ -189,6 +189,7 @@ export function EditExistingErrorDetectorForm({
             size="sm"
             disabled={!canEditWorkflowConnections}
             tooltipProps={{
+              'aria-label': t('Monitor permissions'),
               title: canEditWorkflowConnections
                 ? undefined
                 : getNoPermissionToEditMonitorTooltip(),

@@ -1,7 +1,6 @@
 import logging
 from typing import Any, NotRequired, TypedDict
 
-from django.db.models import Q
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
     SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
@@ -23,7 +22,6 @@ from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.notebooks.access import has_notebooks_access
 from sentry.notebooks.models import Notebook
-from sentry.notebooks.models.notebook import NotebookSourceType
 from sentry.notebooks.telemetry import record_notebook_started
 from sentry.notifications.platform.inbox import create_pr_ready_inbox_items
 from sentry.organizations.services.organization import RpcOrganization
@@ -33,9 +31,9 @@ from sentry.seer.agent.client_utils import SlackThread, fetch_run_status
 from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
     ModelSelection,
-    can_pick_chat_model,
     get_org_default_chat_model_selection,
     get_seer_models,
+    offers_chat_models,
 )
 from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
 from sentry.seer.autofix.commit_author import commit_author_for_user
@@ -658,10 +656,9 @@ class SeerAgentOperator[CachePayloadT]:
             enable_coding = has_create_pr and organization.get_option(
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
             )
-            # Token-billed organizations pay for the model, so with the rollout flag their new
-            # conversations run on the model they set as default. A conversation on a retired model
-            # moves to its successor even without the flag. Other organizations, and runs that
-            # aren't chats, keep the model Seer or their feature chooses.
+            # Token-billed organizations pay for the model, so their new conversations run on the
+            # model they set as default. Other organizations, and runs that aren't chats, keep the
+            # model Seer or their feature chooses.
             is_token_billed_chat = category_key in CHAT_RUN_SOURCES and features.has(
                 "organizations:token-billed-seer-enabled", organization, actor=user
             )
@@ -729,7 +726,7 @@ class SeerAgentOperator[CachePayloadT]:
                         ),
                         model_selection=(
                             get_org_default_chat_model_selection(organization)
-                            if is_token_billed_chat and can_pick_chat_model(organization, user)
+                            if is_token_billed_chat and offers_chat_models(organization, user)
                             else None
                         ),
                     ).seer_run_state_id
@@ -1132,15 +1129,13 @@ def process_autofix_updates(
 )
 def process_investigation_updates(*, investigation_id: int) -> None:
     """
-    Sends investigation updates to each entrypoint with a cache for the notebook.
-    Metric open period runs go to each entrypoint, also without a cache.
+    Sends metric open period investigation updates to each entrypoint, also without a cache.
     """
     with SeerOperatorEventLifecycleMetric(
         interaction_type=SeerOperatorInteractionType.OPERATOR_PROCESS_INVESTIGATION_UPDATE
     ).capture() as lifecycle:
         investigation = Notebook.objects.filter(
-            Q(orchestration_run__isnull=False) | Q(source_key__startswith="v2:metric_open_period:"),
-            pk=investigation_id,
+            pk=investigation_id, source_key__startswith="v2:metric_open_period:"
         ).get_or_none()
         if investigation is None:
             lifecycle.add_extra("investigation_id", investigation_id)
@@ -1176,12 +1171,9 @@ def process_investigation_updates(*, investigation_id: int) -> None:
                 entrypoint_key=str(entrypoint_key),
                 investigation_id=investigation_id,
             )
-            if cache_payload is None:
-                # Metric investigations started outside Slack have no entrypoint cache, but their
-                # conclusions still need to reach the Slack alert threads found via NotificationThread.
-                if investigation.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
-                    continue
-            elif cache_payload["organization_id"] != organization.id:
+            # Metric investigations started outside Slack have no entrypoint cache, but their
+            # conclusions still need to reach the Slack alert threads found via NotificationThread.
+            if cache_payload is not None and cache_payload["organization_id"] != organization.id:
                 lifecycle.record_failure(failure_reason="org_mismatch")
                 return
 

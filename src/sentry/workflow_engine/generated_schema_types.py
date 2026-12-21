@@ -1361,6 +1361,16 @@ class MetricIssueDetectorConfigResponse(TypedDict):
     classifierId: NotRequired[int]
 
 
+# config_schema of the organization_activity detector
+class OrganizationActivityDetectorConfig(TypedDict):
+    organization_id: int
+
+
+# config_schema of the organization_activity detector
+class OrganizationActivityDetectorConfigResponse(TypedDict):
+    organizationId: int
+
+
 # config_schema of the preprod_size_analysis detector
 class PreprodSizeAnalysisDetectorConfig(TypedDict):
     """Configuration for preprod static analysis detector"""
@@ -1420,6 +1430,7 @@ DetectorConfig: TypeAlias = (
     | ErrorDetectorConfig
     | IssueStreamDetectorConfig
     | MetricIssueDetectorConfig
+    | OrganizationActivityDetectorConfig
     | PreprodSizeAnalysisDetectorConfig
     | UptimeDomainFailureDetectorConfig
 )
@@ -1432,11 +1443,12 @@ DetectorConfigResponse: TypeAlias = (
     | AnomalyDetectionDetectorConfigResponse
     | IssueStreamDetectorConfigResponse
     | MetricIssueDetectorConfigResponse
+    | OrganizationActivityDetectorConfigResponse
     | PreprodSizeAnalysisDetectorConfigResponse
     | UptimeDomainFailureDetectorConfigResponse
 )
 
 
-# Workflow.config_schema
+# AlertWorkflowSettings.config_schema
 class WorkflowConfig(TypedDict):
     frequency: NotRequired[int]

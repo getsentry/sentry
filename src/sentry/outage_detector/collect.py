@@ -9,13 +9,20 @@ import time
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import sentry_sdk
 from django.conf import settings
 
 from sentry import options
-from sentry.outage_detector.classify import SkipReason, SpanCall, classify_span
+from sentry.outage_detector.classify import (
+    SkipReason,
+    SpanCall,
+    classify_span,
+    host_from_url,
+)
+from sentry.outage_detector.domains import add_domains, registered_domain
 from sentry.outage_detector.keys import (
     BUCKET_TTL_SECONDS,
     bucket_key,
@@ -39,6 +46,7 @@ FLUSH_BACKOFF_SECONDS = 10.0
 # A failed flush drops its counts, so pending keys only pile up if the flush thread is stuck.
 # Past this many, drop whole batches so memory can't keep growing.
 MAX_PENDING_KEYS = 50_000
+MAX_PENDING_DOMAIN_ORGS = 10_000
 # Wake the flush thread at least this often so a lowered interval kicks in quickly.
 MAX_FLUSH_WAIT_SECONDS = 10.0
 ERROR_LOG_EVERY_SECONDS = 60.0
@@ -51,6 +59,9 @@ HTTP_CLIENT_OP = "http.client"
 # The Python SDK's boto3 span wraps an httplib span per attempt, and only the httplib span always
 # has the status code. Count the call from that one.
 BOTO3_ORIGIN = "auto.http.boto3"
+# Python SDKs before 2.7.0 set no origin on that span, but always name it `aws.{service}.{operation}`.
+PYTHON_SDK_PREFIX = "sentry.python"
+OLD_BOTO3_DESCRIPTION_PREFIX = "aws."
 # Metrics can't carry an SDK name, so log a few of the spans we can't explain.
 UNLISTED_SDK_LOG_RATE = 0.001
 NO_RESP_LOG_RATE = 0.01
@@ -67,6 +78,7 @@ class CollectConfig:
     window_seconds: int
     rollout: float
     flush_interval_seconds: float
+    domain_sample_rate: float
     age_sample_rate: float = AGE_SAMPLE_RATE
 
     def includes(self, org_id: int) -> bool:
@@ -85,6 +97,7 @@ def collect_config() -> CollectConfig | None:
         window_seconds=window_seconds,
         rollout=options.get("outage_detector.collect.rollout"),
         flush_interval_seconds=options.get("outage_detector.collect.flush_interval_seconds"),
+        domain_sample_rate=options.get("outage_detector.domain_ranking.sample_rate"),
     )
 
 
@@ -123,6 +136,28 @@ def is_http_client(span: OutageDetectorSpanEvent) -> bool:
     )
 
 
+def is_boto3_parent(attributes: OutageDetectorSpanAttributes) -> bool:
+    origin = attributes.origin.value if attributes.origin else None
+    if origin:
+        return origin == BOTO3_ORIGIN
+    sdk_name = attributes.sdk_name.value if attributes.sdk_name else None
+    description = attributes.description.as_str if attributes.description else None
+    return (
+        sdk_name is not None
+        and sdk_name.startswith(PYTHON_SDK_PREFIX)
+        and description is not None
+        and description.startswith(OLD_BOTO3_DESCRIPTION_PREFIX)
+    )
+
+
+def no_response_skip_reason(attributes: OutageDetectorSpanAttributes) -> SkipReason | None:
+    """Why a call with no status code we can read shouldn't count as no_resp, if it shouldn't."""
+    for status_code in (attributes.http_status_code, attributes.sentry_status_code):
+        if status_code is not None and status_code.is_scrubbed:
+            return SkipReason.SCRUBBED_STATUS
+    return None
+
+
 @dataclass
 class BatchCounts:
     fields: Counter[tuple[str, str]] = field(default_factory=Counter)
@@ -134,8 +169,11 @@ class BatchCounts:
     calls: Counter[tuple[str, Outcome, str]] = field(default_factory=Counter)
     # A sample of (class, outcome, seconds from the call's end to when we counted it).
     ages: list[tuple[str, Outcome, float]] = field(default_factory=list)
+    # (domain, org) pairs from sampled calls to unlisted domains. They feed the domain ranking.
+    domain_orgs: set[tuple[str, int]] = field(default_factory=set)
     late: int = 0
     dropped: int = 0
+    domain_dropped: int = 0
 
     def merge(self, other: BatchCounts) -> None:
         if len(self.fields) + len(self.volume) < MAX_PENDING_KEYS:
@@ -144,11 +182,17 @@ class BatchCounts:
         else:
             # Each call adds 1 to exactly one field.
             self.dropped += other.fields.total()
+        for pair in other.domain_orgs:
+            if pair in self.domain_orgs or len(self.domain_orgs) < MAX_PENDING_DOMAIN_ORGS:
+                self.domain_orgs.add(pair)
+            else:
+                self.domain_dropped += 1
         self.skipped.update(other.skipped)
         self.calls.update(other.calls)
         self.ages.extend(other.ages[: MAX_PENDING_AGES - len(self.ages)])
         self.late += other.late
         self.dropped += other.dropped
+        self.domain_dropped += other.domain_dropped
 
 
 class CountFlusher:
@@ -243,35 +287,65 @@ class CountFlusher:
                     logger.error(
                         "outage_detector.collect.dropped", extra={"dropped": counts.dropped}
                     )
-            if not counts.fields and not counts.volume:
-                return True
+            if counts.domain_dropped:
+                metrics.incr(
+                    "outage_detector.collect.domain_dropped",
+                    amount=counts.domain_dropped,
+                    tags={"reason": "pending_cap"},
+                )
 
-            try:
-                with metrics.timer("outage_detector.collect.flush"):
-                    write_counts(
+            if counts.fields or counts.volume:
+                try:
+                    with metrics.timer("outage_detector.collect.flush"):
+                        write_counts(
+                            settings.SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER,
+                            counts.fields,
+                            counts.volume,
+                        )
+                except Exception as error:
+                    metrics.incr("outage_detector.collect.flush_error")
+                    if counts.domain_orgs:
+                        metrics.incr(
+                            "outage_detector.collect.domain_dropped",
+                            amount=len(counts.domain_orgs),
+                            tags={"reason": "flush_error"},
+                        )
+                    self._log_flush_error("outage_detector.collect.flush_error", error)
+                    return False
+                metrics.incr("outage_detector.collect.flushed_fields", amount=len(counts.fields))
+            # Do this after the counts, in its own try, so a ranking error doesn't lose this
+            # flush's counts.
+            if counts.domain_orgs:
+                try:
+                    add_domains(
                         settings.SENTRY_OUTAGE_DETECTOR_REDIS_CLUSTER,
-                        counts.fields,
-                        counts.volume,
+                        counts.domain_orgs,
+                        datetime.now(UTC),
                     )
-            except Exception:
-                metrics.incr("outage_detector.collect.flush_error")
-                if time.monotonic() >= self._next_error_log_at:
-                    self._next_error_log_at = time.monotonic() + ERROR_LOG_EVERY_SECONDS
-                    logger.exception("outage_detector.collect.flush_error")
-                return False
-            metrics.incr("outage_detector.collect.flushed_fields", amount=len(counts.fields))
+                except Exception as error:
+                    metrics.incr("outage_detector.collect.domain_flush_error")
+                    self._log_flush_error("outage_detector.collect.domain_flush_error", error)
             return True
+
+    def _log_flush_error(self, message: str, error: Exception) -> None:
+        # Log only the error type: a traceback's frame locals hold the pending (domain, org) pairs.
+        if time.monotonic() >= self._next_error_log_at:
+            self._next_error_log_at = time.monotonic() + ERROR_LOG_EVERY_SECONDS
+            logger.error(message, extra={"error": type(error).__name__})
 
 
 def span_url(attributes: OutageDetectorSpanAttributes) -> str | None:
     # Relay only sets url.full on spans sent one at a time. In transactions, many SDKs put the
     # URL in another attribute or only in a description like `GET https://...`.
-    for attribute in (attributes.url_full, attributes.http_url, attributes.url):
-        if attribute is not None and attribute.value:
-            return attribute.value
-    if attributes.description is None or not attributes.description.value:
+    if attributes.url_full is not None and attributes.url_full.value:
+        return attributes.url_full.value
+    for attribute in (attributes.http_url, attributes.url):
+        if attribute is not None and attribute.as_str:
+            return attribute.as_str
+    description = None if attributes.description is None else attributes.description.as_str
+    if description is None:
         return None
-    method, _, url = attributes.description.value.partition(" ")
+    method, _, url = description.partition(" ")
     if method in HTTP_METHODS and url.startswith(("http://", "https://")):
         return url
     return None
@@ -328,7 +402,7 @@ def count_span(
     if age_skip is not None:
         counts.skipped[age_skip] += 1
         return
-    if attributes.origin is not None and attributes.origin.value == BOTO3_ORIGIN:
+    if is_boto3_parent(attributes):
         counts.skipped[SkipReason.BOTO3_PARENT] += 1
         return
 
@@ -338,12 +412,14 @@ def count_span(
     if status_code is None and attributes.sentry_status_code is not None:
         status_code = attributes.sentry_status_code.as_int
 
+    url = span_url(attributes)
     sdk_name = attributes.sdk_name.value if attributes.sdk_name else None
     platform = attributes.platform.value if attributes.platform else None
     origin = attributes.origin.value if attributes.origin else None
+    sentry_status = attributes.sentry_status.as_str if attributes.sentry_status else None
     call = classify_span(
         SpanCall(
-            url=span_url(attributes),
+            url=url,
             status_code=status_code,
             sdk_name=sdk_name,
             platform=platform,
@@ -376,11 +452,28 @@ def count_span(
                     "sdk_name": _short(sdk_name),
                     "platform": _short(platform),
                     "origin": _short(origin),
+                    "sentry_status": _short(sentry_status),
                     "organization_id": span.organization_id,
                     "project_id": span.project_id,
                 },
             )
+        elif (
+            call is SkipReason.NOT_LISTED
+            and url is not None
+            and config.domain_sample_rate
+            and random.random() < config.domain_sample_rate
+        ):
+            host = host_from_url(url)
+            domain = registered_domain(host) if host is not None else None
+            if domain is not None:
+                counts.domain_orgs.add((domain, span.organization_id))
         return
+
+    if call.outcome is Outcome.NO_RESPONSE:
+        no_response_skip = no_response_skip_reason(attributes)
+        if no_response_skip is not None:
+            counts.skipped[no_response_skip] += 1
+            return
 
     class_name = call.client_class.name
     bucket = add_call(
@@ -409,6 +502,7 @@ def count_span(
                 "http_response_status_code": _raw_status(attributes.http_status_code),
                 "sentry_status_code": _raw_status(attributes.sentry_status_code),
                 "span_status": _short(span.status),
+                "sentry_status": _short(sentry_status),
                 "duration_ms": round((span.end_timestamp - span.start_timestamp) * 1000),
                 "organization_id": span.organization_id,
                 "project_id": span.project_id,

@@ -27,7 +27,7 @@ export interface SliderProps
   allowedValues?: number[];
   className?: string;
   disabled?: boolean;
-  disabledReason?: React.ReactNode;
+  disabledReason?: string;
   error?: boolean;
   /**
    * Apply custom formatting to output/tick labels. If only units are needed, use the

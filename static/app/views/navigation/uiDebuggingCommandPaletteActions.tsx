@@ -1,3 +1,4 @@
+import {useLocation} from 'react-router';
 import {IconFlag} from '@sentry/icons/flag';
 import {IconGraph} from '@sentry/icons/graph';
 import {IconOpen} from '@sentry/icons/open';
@@ -19,7 +20,6 @@ import {
 } from 'sentry/utils/analytics/analyticsXRay';
 import {copyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
 import {

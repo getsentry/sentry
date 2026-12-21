@@ -14,7 +14,7 @@ import {LogsQueryParamsProvider} from './logsQueryParamsProvider';
 import type {EventsLogsResult, OurLogsResponseItem} from './types';
 import {OurLogKnownFieldKey} from './types';
 import {
-  isRowVisibleInVirtualStream,
+  prepareLogRows,
   updateVirtualStreamingTimestamp,
   useVirtualStreaming,
 } from './useVirtualStreaming';
@@ -191,23 +191,44 @@ describe('useVirtualStreaming', () => {
   });
 });
 
-describe('isRowVisibleInVirtualStream', () => {
-  const {organization: testOrg, project: testProject} = initializeLogsTest();
+describe('prepareLogRows', () => {
+  const ids = {'organization.id': 1, 'project.id': '1'};
 
-  it('should filter based on the milliseconds of the passed timestamp', () => {
-    const row = LogFixture({
-      [OurLogKnownFieldKey.ID]: '1',
-      [OurLogKnownFieldKey.PROJECT_ID]: testProject.id,
-      [OurLogKnownFieldKey.ORGANIZATION_ID]: Number(testOrg.id),
-      [OurLogKnownFieldKey.TIMESTAMP_PRECISE]: '2000000000',
+  it('uses millisecond precision and falls back to the timestamp field', () => {
+    const row = LogFixture({...ids, id: '1', timestamp_precise: '2000999999'});
+    const fallback = LogFixture({
+      ...ids,
+      id: '2',
+      timestamp_precise: '',
+      timestamp: '1970-01-01T00:00:03.000Z',
     });
+    const {pages} = createMockData([row, fallback]);
+    expect(prepareLogRows(pages, false).rowsAt(undefined)).toEqual([row, fallback]);
 
-    const undefinedResult = isRowVisibleInVirtualStream(row, undefined);
-    expect(undefinedResult).toBe(true);
-    const lessThan2Seconds = isRowVisibleInVirtualStream(row, 2001);
-    expect(lessThan2Seconds).toBe(true);
-    const moreThan2Seconds = isRowVisibleInVirtualStream(row, 1999);
-    expect(moreThan2Seconds).toBe(false);
+    const {rowsAt} = prepareLogRows(pages, true);
+    expect(rowsAt(1999)).toEqual([]);
+    expect(rowsAt(2000)).toEqual([row]);
+    expect(rowsAt(3000)).toEqual([row, fallback]);
+  });
+
+  it('keeps the first visible copy and its page hint as the stream advances', () => {
+    const newer = LogFixture({...ids, id: '1', timestamp_precise: '3000000000'});
+    const older = LogFixture({...ids, id: '1', timestamp_precise: '1000000000'});
+    const other = LogFixture({...ids, id: '2', timestamp_precise: '2000000000'});
+    const first = createMockData([newer, other]).pages[0]!;
+    const second = createMockData([older, {...other}]).pages[0]!;
+    first.json.meta!.routingHint = 'first';
+    second.json.meta!.routingHint = 'second';
+    const {rowsAt, routingHintsByRow} = prepareLogRows([first, second], true);
+
+    expect(rowsAt(2000)).toEqual([other, older]);
+    expect(routingHintsByRow.get(older)).toBe('second');
+    expect(rowsAt(3000)).toEqual([newer, other]);
+    expect(routingHintsByRow.get(newer)).toBe('first');
+
+    // Removing the time cutoff must not reveal the superseded copy.
+    expect(rowsAt(undefined)).toEqual([newer, other]);
+    expect(rowsAt(0)).toEqual([newer, other]);
   });
 });
 

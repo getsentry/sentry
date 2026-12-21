@@ -31,6 +31,7 @@ import {TopBar} from 'sentry/views/navigation/topBar';
 import {ClassifiedConversationsTable} from './components/classifiedConversationsTable';
 import {ClassifierFilters} from './components/classifierFilters';
 import {ClassifierInstancesChart} from './components/classifierInstancesChart';
+import {ClassifierMonitors} from './components/classifierMonitors';
 import {ClassifierResultFilterSelect} from './components/classifierResultFilterSelect';
 import {
   ClassifierDisabledAlert,
@@ -195,6 +196,7 @@ function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
 
   return (
     <Stack gap="2xl">
+      <ClassifierMonitors classifier={classifier} />
       <ClassifierDetails
         classifier={classifier}
         typeLabel={prebuilt?.name ?? prebuiltKey ?? t('Custom')}

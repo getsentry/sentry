@@ -85,7 +85,7 @@ export function TracePreferencesDropdown(props: TracePreferencesDropdownProps) {
                 {t('Clock Drift Correction')}
                 <StatusIndicator
                   variant="accent"
-                  animationIterationCount={14}
+                  animationIterationCount={0}
                   data-test-id="trace-preferences-clock-drift-correction-new-indicator"
                 />
               </Flex>
@@ -213,7 +213,7 @@ export function TracePreferencesDropdown(props: TracePreferencesDropdownProps) {
                     <StatusIndicator
                       {...p}
                       variant="accent"
-                      animationIterationCount={14}
+                      animationIterationCount={0}
                       data-test-id="trace-preferences-new-indicator"
                     />
                   )}

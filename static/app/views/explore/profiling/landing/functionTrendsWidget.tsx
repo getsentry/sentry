@@ -344,6 +344,7 @@ function FunctionTrendsEntry({
           <Tooltip title={func.package}>{func.function}</Tooltip>
         </FunctionName>
         <Tooltip
+          aria-label={t('Function activity')}
           title={tct('Appeared [count] times.', {
             count: <Count value={func['count()']} />,
           })}
