@@ -6,7 +6,11 @@ import {SchedulePreviewStatus} from 'sentry/views/detectors/hooks/useMonitorsSch
 import type {Schedule} from 'sentry/views/detectors/hooks/useMonitorsScheduleSamples';
 import {ScheduleType} from 'sentry/views/insights/crons/types';
 
-import {useUptimeDetectorFormField} from './fields';
+import {
+  UPTIME_DEFAULT_DOWNTIME_THRESHOLD,
+  UPTIME_DEFAULT_RECOVERY_THRESHOLD,
+  useUptimeDetectorFormField,
+} from './fields';
 
 const statusToText: Record<SchedulePreviewStatus, string> = {
   [SchedulePreviewStatus.OK]: t('Uptime'),
@@ -43,8 +47,10 @@ export function PreviewSection() {
       statusToText={statusToText}
       schedule={schedule}
       timezone="UTC"
-      failureIssueThreshold={debouncedDowntimeThreshold}
-      recoveryThreshold={debouncedRecoveryThreshold}
+      failureIssueThreshold={
+        debouncedDowntimeThreshold ?? UPTIME_DEFAULT_DOWNTIME_THRESHOLD
+      }
+      recoveryThreshold={debouncedRecoveryThreshold ?? UPTIME_DEFAULT_RECOVERY_THRESHOLD}
     />
   );
 }

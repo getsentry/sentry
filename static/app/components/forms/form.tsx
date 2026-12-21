@@ -79,7 +79,7 @@ export interface FormProps extends Pick<
   submitVariant?: ButtonProps['variant'];
 }
 
-export function getSubmitButtonTitle(form: FormModel) {
+function getSubmitButtonTitle(form: FormModel) {
   if (form.isFormIncomplete) {
     return t('Required fields must be filled out');
   }

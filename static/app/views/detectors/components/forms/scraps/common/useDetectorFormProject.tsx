@@ -3,7 +3,7 @@ import {createContext, useContext} from 'react';
 import {useStore} from '@sentry/scraps/form';
 
 import type {Project} from 'sentry/types/project';
-import {useProjectById} from 'sentry/views/detectors/components/forms/common/useDetectorFormProject';
+import {useProjects} from 'sentry/utils/useProjects';
 import type {
   DetectorBaseValues,
   DetectorForm,
@@ -27,5 +27,15 @@ export function DetectorFormProjectProvider<T extends DetectorBaseValues>({
 }
 
 export function useDetectorFormProject(): Project {
-  return useProjectById(useContext(DetectorProjectIdContext));
+  const projectId = useContext(DetectorProjectIdContext);
+  const {projects} = useProjects();
+  const project = projects.find(candidate => candidate.id === projectId);
+  // There's a top-level spinner when projects are loading, and you can't select a
+  // project that's not in the ProjectStore, so this should never happen.
+  if (!project) {
+    throw new Error(
+      `useDetectorFormProject: no project found for projectId "${projectId}"`
+    );
+  }
+  return project;
 }

@@ -2544,9 +2544,6 @@
     "@sentry/scraps/no-legacy-colors": {"count": 7},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "views/detectors/components/forms/common/issueOwnershipSection.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 2}
-  },
   "views/detectors/components/forms/common/schedulePreview.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 13},
     "@sentry/scraps/prefer-primitives": {"count": 2}
@@ -2574,13 +2571,6 @@
   "views/detectors/components/forms/sectionLabel.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 1},
     "@sentry/scraps/no-raw-values": {"count": 1}
-  },
-  "views/detectors/components/forms/uptime/resolve.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1}
-  },
-  "views/detectors/components/forms/uptime/styles.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 3},
-    "@sentry/scraps/prefer-container-responsive-props": {"count": 1}
   },
   "views/detectors/components/priorityDot.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 1}

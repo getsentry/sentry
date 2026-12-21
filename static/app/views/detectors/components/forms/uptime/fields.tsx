@@ -1,16 +1,30 @@
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
+import {z} from 'zod';
+
+import {useStore} from '@sentry/scraps/form';
+
+import {t} from 'sentry/locale';
 import type {
   UptimeDetector,
   UptimeDetectorUpdatePayload,
 } from 'sentry/types/workflowEngine/detectors';
-import {defined} from 'sentry/utils/defined';
-import {createEmptyAssertionRoot} from 'sentry/views/detectors/components/uptime/assertions/field';
-import type {UptimeAssertion} from 'sentry/views/detectors/components/uptime/types';
+import {createDetectorFormContext} from 'sentry/views/detectors/components/forms/detectorForm';
+import {
+  createEmptyAssertionRoot,
+  getNormalizedUptimeAssertion,
+} from 'sentry/views/detectors/components/uptime/assertions/field';
+import type {
+  UptimeAndOp,
+  UptimeAssertion,
+} from 'sentry/views/detectors/components/uptime/types';
 import {UptimeMonitorMode} from 'sentry/views/detectors/components/uptime/types';
 import {getDetectorEnvironment} from 'sentry/views/detectors/utils/getDetectorEnvironment';
 
 export const UPTIME_DEFAULT_RECOVERY_THRESHOLD = 1;
 export const UPTIME_DEFAULT_DOWNTIME_THRESHOLD = 3;
+export const uptimeThresholdSchema = z
+  .int()
+  .min(1, t('Enter a threshold of at least 1'))
+  .nullable();
 
 export const UPTIME_HTTP_METHOD_OPTIONS = [
   'GET',
@@ -32,11 +46,16 @@ export const UPTIME_VALID_INTERVALS_SEC = [
   MINUTE * 60,
 ];
 
+// TanStack Form cannot infer field paths through the recursive assertion tree.
+type UptimeAssertionFieldValue = {
+  root: Omit<UptimeAndOp, 'children'> & {children: unknown[]};
+};
+
 export interface UptimeDetectorFormData {
-  assertion: UptimeAssertion | null;
+  assertion: UptimeAssertionFieldValue | null;
   body: string;
   description: string | null;
-  downtimeThreshold: number;
+  downtimeThreshold: number | null;
   environment: string;
   headers: Array<[string, string]>;
   intervalSeconds: number;
@@ -44,18 +63,14 @@ export interface UptimeDetectorFormData {
   name: string;
   owner: string;
   projectId: string;
-  recoveryThreshold: number;
+  recoveryThreshold: number | null;
   timeoutMs: number;
   traceSampling: boolean;
   url: string;
   workflowIds: string[];
 }
 
-type UptimeDetectorFormFieldName = keyof UptimeDetectorFormData;
-
-export const DEFAULT_UPTIME_DETECTOR_FORM_DATA_MAP: {
-  [K in UptimeDetectorFormFieldName]: UptimeDetectorFormData[K];
-} = {
+export const DEFAULT_UPTIME_DETECTOR_FORM_DATA_MAP: UptimeDetectorFormData = {
   assertion: null,
   body: '',
   description: null,
@@ -74,30 +89,40 @@ export const DEFAULT_UPTIME_DETECTOR_FORM_DATA_MAP: {
   workflowIds: [],
 };
 
-/**
- * Small helper to automatically get the type of the form field.
- */
-export function useUptimeDetectorFormField<T extends UptimeDetectorFormFieldName>(
+export const {FormContext: UptimeDetectorFormContext, useForm: useUptimeDetectorForm} =
+  createDetectorFormContext<UptimeDetectorFormData>();
+
+export function useUptimeDetectorFormField<T extends keyof UptimeDetectorFormData>(
   name: T
-): UptimeDetectorFormData[T] {
-  const value = useFormField(name);
+) {
+  const form = useUptimeDetectorForm();
+  return useStore(form.store, state => state.values[name]);
+}
 
-  if (value === '' || !defined(value)) {
-    return DEFAULT_UPTIME_DETECTOR_FORM_DATA_MAP[name];
-  }
+export function uptimeMethodHasBody(method: string) {
+  return !['GET', 'HEAD', 'OPTIONS'].includes(method);
+}
 
-  return value;
+export function readUptimeAssertion(value: UptimeDetectorFormData['assertion']) {
+  return value as UptimeAssertion | null;
+}
+
+export function getUptimeRequestData(data: UptimeDetectorFormData) {
+  return {
+    intervalSeconds: data.intervalSeconds,
+    method: data.method,
+    timeoutMs: data.timeoutMs,
+    traceSampling: data.traceSampling,
+    url: data.url,
+    headers: data.headers,
+    body: data.body || null,
+    assertion: getNormalizedUptimeAssertion(readUptimeAssertion(data.assertion)),
+  };
 }
 
 export function uptimeFormDataToEndpointPayload(
   data: UptimeDetectorFormData
 ): UptimeDetectorUpdatePayload {
-  // Convert empty assertion structure to null. This handles the case when:
-  // 1. The assertions field isn't rendered (feature flag off) - the field's getValue
-  //    transform doesn't run, so the empty structure from savedDetectorToFormData persists
-  // 2. The user deleted all assertions (getValue in the field also does this conversion)
-  const assertion = data.assertion?.root?.children?.length === 0 ? null : data.assertion;
-
   return {
     type: 'uptime_domain_failure',
     name: data.name || 'New Monitor',
@@ -105,18 +130,7 @@ export function uptimeFormDataToEndpointPayload(
     projectId: data.projectId,
     workflowIds: data.workflowIds,
     description: data.description || null,
-    dataSources: [
-      {
-        intervalSeconds: data.intervalSeconds,
-        method: data.method,
-        timeoutMs: data.timeoutMs,
-        traceSampling: data.traceSampling,
-        url: data.url,
-        headers: data.headers,
-        body: data.body || null,
-        assertion,
-      },
-    ],
+    dataSources: [getUptimeRequestData(data)],
     config: {
       mode: UptimeMonitorMode.MANUAL,
       recoveryThreshold: data.recoveryThreshold ?? UPTIME_DEFAULT_RECOVERY_THRESHOLD,
@@ -156,8 +170,6 @@ export function uptimeSavedDetectorToFormData(
       url: dataSource.queryObj.url,
       headers: dataSource.queryObj.headers,
       body: dataSource.queryObj.body ?? '',
-      // Use empty assertion structure for null - FormField converts null to '' which
-      // we can't distinguish from "new form". Empty children signals "edit with no assertions".
       assertion: dataSource.queryObj.assertion ?? {root: createEmptyAssertionRoot()},
       workflowIds: detector.workflowIds,
     };
@@ -172,8 +184,6 @@ export function uptimeSavedDetectorToFormData(
     url: 'https://example.com',
     headers: DEFAULT_UPTIME_DETECTOR_FORM_DATA_MAP.headers,
     body: DEFAULT_UPTIME_DETECTOR_FORM_DATA_MAP.body,
-    // Use empty assertion structure for consistency with the main case above.
-    // null would cause a crash in getValue when accessing value.root.children.length
     assertion: {root: createEmptyAssertionRoot()},
     workflowIds: detector.workflowIds,
   };

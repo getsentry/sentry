@@ -1,4 +1,4 @@
-import {useCallback, useContext, useRef} from 'react';
+import {useRef} from 'react';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconEdit} from '@sentry/icons/edit';
@@ -10,8 +10,6 @@ import {withFieldGroup} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {FormContext} from 'sentry/components/forms/formContext';
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {Container} from 'sentry/components/workflowEngine/ui/container';
 import {FormSection} from 'sentry/components/workflowEngine/ui/formSection';
 import {t, tct} from 'sentry/locale';
@@ -23,8 +21,6 @@ import {canCreateDetachedAutomation} from 'sentry/views/automations/utils/permis
 import {ConnectAutomationsDrawer} from 'sentry/views/detectors/components/connectAutomationsDrawer';
 import {ConnectedAutomationsList} from 'sentry/views/detectors/components/connectedAutomationList';
 import {useCanEditDetectorWorkflowConnections} from 'sentry/views/detectors/utils/useCanEditDetector';
-
-import {useDetectorFormProject} from './common/useDetectorFormProject';
 
 /**
  * Section that lets the user connect, disconnect, and create automations
@@ -48,32 +44,6 @@ export const AutomateSection = withFieldGroup({
     </group.Subscribe>
   ),
 });
-
-/**
- * Legacy variant of {@link AutomateSection} for detector forms still using
- * the legacy `FormModel` / `FormContext`. Reads and writes `workflowIds`
- * via the surrounding form context.
- *
- * Remove once all detector forms have migrated to the new form system.
- */
-export function AutomateSectionDeprecated({step}: {step?: number}) {
-  const formContext = useContext(FormContext);
-  const project = useDetectorFormProject();
-  const workflowIds = useFormField<string[]>('workflowIds') ?? [];
-  const setWorkflowIds = useCallback(
-    (next: string[]) => formContext.form?.setValue('workflowIds', next),
-    [formContext.form]
-  );
-
-  return (
-    <AutomateSectionInner
-      step={step}
-      workflowIds={workflowIds}
-      setWorkflowIds={setWorkflowIds}
-      project={project}
-    />
-  );
-}
 
 interface AutomateSectionInnerProps {
   project: Project;

@@ -26,9 +26,8 @@ import {useCreateDetector, useUpdateDetector} from 'sentry/views/detectors/hooks
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {hasDetectorWriteAccess} from 'sentry/views/detectors/utils/permissions';
 
-import type {DetectorDraftSchema} from './common/detectorDraft';
+import {useDetectorDraft, type DetectorDraftSchema} from './common/detectorDraft';
 import {getDetectorAnalyticsPayload} from './common/getDetectorAnalyticsPayload';
-import {useDetectorDraft} from './scraps/common/detectorDraft';
 
 export interface DetectorBaseValues {
   description: string | null;
