@@ -57,18 +57,10 @@ type Props = {
   fieldProps: FieldProps;
   onChange: (value: string) => void;
   value: string;
-  onBlur?: (value: string, event: React.FocusEvent<HTMLInputElement>) => void;
   projectId?: Project['id'];
 };
 
-export function AttributeField({
-  dataset,
-  fieldProps,
-  onChange,
-  value,
-  onBlur,
-  projectId,
-}: Props) {
+export function AttributeField({dataset, fieldProps, onChange, value, projectId}: Props) {
   const {projects} = useProjects();
   const {selection} = usePageFilters();
   const organization = useOrganization();
@@ -94,9 +86,6 @@ export function AttributeField({
     `advanced-data-scrubbing.suggested-attribute-values:v3:${projectId ? projectId : 'all'}`,
     {}
   );
-
-  const traceItemFieldSelector = TraceItemFieldSelector.fromSourceString(value);
-  const _field = traceItemFieldSelector?.toField() ?? value;
 
   useEffect(() => {
     if (
@@ -141,7 +130,7 @@ export function AttributeField({
       ...traceItemFields
         .filter(field => !hidden?.has(field.key))
         .map(field => ({
-          value: field.label,
+          value: field.key,
           label:
             TraceItemFieldSelector.fromField(dataset, field.key)?.toLabel() ??
             field.label,
@@ -150,13 +139,13 @@ export function AttributeField({
   }, [dataset, suggestedAttributeValues]);
 
   const filteredSuggestions = useMemo(() => {
-    if (!_field) {
+    if (!value) {
       return suggestions;
     }
     return suggestions.filter(suggestion =>
-      suggestion.value.toLowerCase().includes(_field.toLowerCase())
+      suggestion.value.toLowerCase().includes(value.toLowerCase())
     );
-  }, [suggestions, _field]);
+  }, [suggestions, value]);
 
   const handleChange = useCallback(
     (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -167,20 +156,14 @@ export function AttributeField({
     [onChange, setShowSuggestions, setActiveSuggestion]
   );
 
-  const handleFocus = useCallback(() => {
+  const openSuggestions = useCallback(() => {
     setShowSuggestions(true);
   }, [setShowSuggestions]);
 
-  const handleBlur = useCallback(
-    (event: React.FocusEvent<HTMLInputElement>) => {
-      setTimeout(() => {
-        setShowSuggestions(false);
-      }, 150);
-      onBlur?.(event.target.value, event);
-      fieldProps.onBlur();
-    },
-    [onBlur, fieldProps, setShowSuggestions]
-  );
+  const handleBlur = useCallback(() => {
+    setShowSuggestions(false);
+    fieldProps.onBlur();
+  }, [fieldProps, setShowSuggestions]);
 
   const handleClickSuggestion = useCallback(
     (suggestion: AttributeSuggestion) => {
@@ -215,6 +198,7 @@ export function AttributeField({
           }
           break;
         case 'Escape':
+          event.preventDefault();
           setShowSuggestions(false);
           break;
       }
@@ -241,14 +225,16 @@ export function AttributeField({
             type="text"
             aria-label={t('Attribute')}
             placeholder={t('Select or type attribute')}
-            value={_field}
+            value={value}
             onChange={handleChange}
-            onFocus={handleFocus}
+            onFocus={openSuggestions}
+            onClick={openSuggestions}
             onBlur={handleBlur}
             onKeyDown={handleKeyDown}
           />
           {showSuggestions && filteredSuggestions.length > 0 && (
-            <Suggestions>
+            // Keep focus on the input until the suggestion click is handled.
+            <Suggestions onMouseDown={event => event.preventDefault()}>
               {filteredSuggestions.slice(0, 50).map((suggestion, index) => (
                 <Suggestion
                   key={suggestion.value}

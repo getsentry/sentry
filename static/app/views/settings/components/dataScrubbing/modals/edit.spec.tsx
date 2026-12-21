@@ -308,6 +308,78 @@ describe('Edit Modal with ourlogs-enabled', () => {
     });
   });
 
+  const editProps = {
+    Body: ModalBody,
+    closeModal: jest.fn(),
+    Header: makeClosableHeader(jest.fn()),
+    Footer: ModalFooter,
+    projectId,
+    api,
+    endpoint,
+    orgSlug: organizationSlug,
+    onSubmitSuccess: jest.fn(),
+  };
+
+  it.each([
+    [
+      "$trace_metric.attributes.'old.key'.value",
+      'old.key',
+      'url.full',
+      "$trace_metric.attributes.'url.full'.value",
+    ],
+    [
+      "$log.attributes.'message'.value",
+      'message',
+      'message',
+      "$log.attributes.'message'.value",
+    ],
+    ['$log.body', 'message', 'url.full', "$log.attributes.'url.full'.value"],
+  ])(
+    'keeps invalid input editable and saves a single selector for %s',
+    async (source, field, corrected, expected) => {
+      const existingRule = {...rule, source};
+      const put = MockApiClient.addMockResponse({
+        url: endpoint,
+        method: 'PUT',
+        body: {relayPiiConfig: '{}'},
+      });
+      render(<Edit {...editProps} savedRules={[existingRule]} rule={existingRule} />, {
+        organization: OrganizationFixture({
+          features: [
+            'ourlogs-enabled',
+            'tracemetrics-enabled',
+            'tracemetrics-pii-scrubbing-ui',
+          ],
+        }),
+      });
+
+      const input = await screen.findByRole('textbox', {name: 'Attribute'});
+      expect(input).toHaveValue(field);
+      await userEvent.clear(input);
+      await userEvent.click(input);
+      const selector = "$span.attributes.'url.full'.value";
+      await userEvent.paste(selector);
+      expect(input).toHaveValue(selector);
+      await userEvent.keyboard('{Backspace}');
+      expect(input).toHaveValue(selector.slice(0, -1));
+      await userEvent.tab();
+      expect(
+        await screen.findByText('Enter an attribute name without single quotes.')
+      ).toBeInTheDocument();
+      const save = screen.getByRole('button', {name: 'Save Rule'});
+      await userEvent.click(save);
+      expect(put).not.toHaveBeenCalled();
+
+      await userEvent.clear(input);
+      await userEvent.type(input, corrected);
+      await userEvent.click(save);
+      await waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(put.mock.calls[0][1].data.relayPiiConfig).applications).toEqual({
+        [expected]: ['0'],
+      });
+    }
+  );
+
   it('shows dataset selector when ourlogs-enabled', () => {
     render(
       <OrganizationContext.Provider value={organization}>
