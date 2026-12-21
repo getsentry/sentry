@@ -1,6 +1,6 @@
+from datetime import date
 from uuid import uuid4
 
-import pytest
 from django.db.migrations.loader import MigrationLoader
 
 from django.db.migrations.state import StateApps
@@ -9,9 +9,9 @@ from sentry.silo.safety import unguarded_write
 from sentry.testutils.cases import TestMigrations
 
 
-@pytest.mark.skip(reason="Migration already applied; test is slow and only useful before merge")
 class SyncCronDetectorEnabledTest(TestMigrations):
     app = "workflow_engine"
+    run_until = date(2026, 11, 3)
     migrate_from = "0121_add_activation_id_to_detector_state"
     migrate_to = "0122_sync_cron_detector_enabled"
 

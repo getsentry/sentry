@@ -1,6 +1,9 @@
 import logging
 
+from sentry.constants import ObjectStatus
 from sentry.deletions.base import BaseRelation, ModelDeletionTask, ModelRelation
+from sentry.models.project import Project
+from sentry.uptime.subscriptions.subscriptions import resolve_uptime_issue
 from sentry.workflow_engine.models.detector import Detector
 
 logger = logging.getLogger(__name__)
@@ -65,5 +68,14 @@ class DetectorDeletionTask(ModelDeletionTask[Detector]):
                     extra={"detector_id": instance.id},
                     exc_info=True,
                 )
+
+            # When the whole project is being deleted, its issues go with it.
+            if (
+                instance.detectorstate_set.filter(is_triggered=True).exists()
+                and Project.objects.filter(
+                    id=instance.project_id, status=ObjectStatus.ACTIVE
+                ).exists()
+            ):
+                resolve_uptime_issue(instance)
 
         super().delete_instance(instance)

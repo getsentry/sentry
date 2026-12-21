@@ -37,8 +37,7 @@ describe('ReplayPreview', () => {
   it('should hide replay preview when user does not have granular replay permissions', () => {
     const orgWithGranularPermissions = OrganizationFixture({
       features: ['session-replay'],
-      hasGranularReplayPermissions: true,
-      replayAccessMembers: [999],
+      access: OrganizationFixture().access.filter(scope => scope !== 'replay:read'),
     });
 
     const {container} = render(

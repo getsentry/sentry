@@ -1,4 +1,4 @@
-import type {RawFlag} from 'sentry/components/featureFlags/utils';
+import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 
 import type {
   TimeseriesAnnotation,
@@ -23,9 +23,26 @@ export interface AnnotationItem {
   kind: AnnotationKind;
   start: number;
   title: string;
-  action?: RawFlag['action'];
+  description?: string;
   end?: number | 'ongoing';
   environmentId?: TimeseriesAnnotation['environmentId'];
   pinned?: TimeseriesAnnotation['pinned'];
   severity?: TimeseriesAnnotation['severity'];
 }
+
+export interface AnnotationCount {
+  category: AnnotationCategory;
+  count: number;
+  start: number;
+}
+
+export interface AnnotationClickDetails {
+  categories: AnnotationCategory[];
+  count: number;
+  element: 'band' | 'marker';
+}
+
+export type AnnotationClickHandler = (
+  range: BandBucket,
+  details: AnnotationClickDetails
+) => void;

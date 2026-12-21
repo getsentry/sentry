@@ -12,9 +12,11 @@ from sentry.models.profilechunkattachment import ProfileChunkAttachment
 from sentry.models.project import Project
 from sentry.profiles.flamegraph import FlamegraphExecutor
 from sentry.profiles.utils import proxy_profiling_service
+from sentry.silo.base import SiloMode
 from sentry.snuba.dataset import Dataset
 from sentry.testutils.cases import APITestCase, ProfilesSnubaTestCase, SpanTestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
+from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils.samples import load_data
 from sentry.utils.snuba import bulk_snuba_queries, raw_snql_query
 
@@ -738,6 +740,12 @@ class OrganizationProfilingChunksTest(APITestCase):
         self.login_as(user=self.user)
         self.url = reverse(self.endpoint, args=(self.organization.slug,))
 
+    def test_no_project(self) -> None:
+        with self.feature(self.features):
+            response = self.client.get(self.url, {"profiler_id": uuid4().hex})
+
+        assert response.status_code == 404
+
     def test_forbids_multiple_projects(self) -> None:
         projects = [self.create_project() for _ in range(3)]
 
@@ -757,6 +765,29 @@ class OrganizationProfilingChunksTest(APITestCase):
         assert response.data == {
             "profiler_id": [ErrorDetail(string="This field is required.", code="required")]
         }
+
+    def _use_token(self, scope_list: list[str]) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.client.logout()
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+    def test_telemetry_read_token_passes_permission(self) -> None:
+        self._use_token(["telemetry:read"])
+
+        with self.feature(self.features):
+            response = self.client.get(self.url, {"project": [self.project.id]})
+
+        # Past the permission check, so the request fails validation instead.
+        assert response.status_code == 400
+
+    def test_token_without_telemetry_scope_is_forbidden(self) -> None:
+        self._use_token(["project:read"])
+
+        with self.feature(self.features):
+            response = self.client.get(self.url, {"project": [self.project.id]})
+
+        assert response.status_code == 403
 
     @patch("sentry.api.endpoints.organization_profiling_profiles.get_chunk_ids")
     def test_rejects_invalid_profiler_id(self, mock_get_chunk_ids: MagicMock) -> None:
@@ -839,6 +870,11 @@ class OrganizationProfilingChunkAttachmentsTest(APITestCase):
 
     def test_no_feature(self) -> None:
         response = self.client.get(self.url, {"project": [self.project.id]})
+        assert response.status_code == 404
+
+    def test_no_project(self) -> None:
+        with self.feature(self.features):
+            response = self.client.get(self.url, {"profiler_id": self.profiler_id})
         assert response.status_code == 404
 
     def test_forbids_multiple_projects(self) -> None:
@@ -944,3 +980,16 @@ class OrganizationProfilingChunkAttachmentsTest(APITestCase):
         assert response.status_code == 200
         assert mock_raw_snql_query.call_count == 0
         assert [row["id"] for row in response.data] == [str(attachment.id)]
+
+
+class OrganizationProfilingHasChunksTest(APITestCase):
+    endpoint = "sentry-api-0-organization-profiling-has-chunks"
+
+    def setUp(self) -> None:
+        self.login_as(user=self.user)
+        self.url = reverse(self.endpoint, args=(self.organization.slug,))
+
+    def test_no_project(self) -> None:
+        with self.feature("organizations:profiling"):
+            response = self.client.get(self.url)
+        assert response.status_code == 404

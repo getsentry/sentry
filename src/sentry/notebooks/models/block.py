@@ -41,7 +41,7 @@ class NotebookBlock(DefaultFieldsModel):
     # The unedited output of the latest generation. Human edits change content only.
     generated_content = models.TextField(default="", blank=True, db_default="")
 
-    # How the block runs, such as auto-run or a dataset hint.
+    # How the block runs, such as a dataset hint.
     config: models.Field[dict[str, Any], dict[str, Any]] = models.JSONField(
         default=dict, db_default={}
     )

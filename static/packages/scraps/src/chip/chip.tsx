@@ -355,7 +355,7 @@ interface ReadonlyFlatChipProps extends BaseFlatChipProps {
   onDismiss?: never;
 }
 
-type FlatChipProps = DismissableFlatChipProps | ReadonlyFlatChipProps;
+export type ChipProps = DismissableFlatChipProps | ReadonlyFlatChipProps;
 
 /**
  * A compact, chonky-embossed token for search filters and standalone values.
@@ -381,7 +381,7 @@ export function Chip({
   value,
   onDismiss,
   ...rest
-}: FlatChipProps) {
+}: ChipProps) {
   const {t} = useTranslation();
   const valueVariant = readonly
     ? 'secondary'

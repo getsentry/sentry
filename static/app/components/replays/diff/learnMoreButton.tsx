@@ -71,6 +71,7 @@ export function LearnMoreButton(
           <Hovercard
             {...hoverCardProps}
             body={<Buttons />}
+            // oxlint-disable-next-line react/todo
             bodyClassName={css`
               padding: ${theme.space.md};
             `}

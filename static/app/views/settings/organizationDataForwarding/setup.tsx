@@ -1,4 +1,5 @@
 import {Fragment, useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
 
 import {AlertLink} from '@sentry/scraps/alert';
@@ -16,7 +17,6 @@ import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
@@ -130,6 +130,7 @@ export default function OrganizationDataForwardingSetup() {
                   />
                 )}
                 <Tabs
+                  aria-label={t('Data forwarding provider')}
                   value={provider ?? PROVIDER_TAB_ORDER[0]}
                   onChange={setSelectedProvider}
                 >

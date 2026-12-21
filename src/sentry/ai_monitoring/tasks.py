@@ -3,20 +3,16 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from django.db import IntegrityError, router, transaction
 from django.db.models import Q
-from taskbroker_client.constants import CompressionType
 from taskbroker_client.retry import Retry
 
 from sentry.ai_monitoring.conversation_titles import (
-    ConversationTitleSpanData,
     clamp_conversation_id_for_storage,
     clamp_user_message,
     conversation_id_from_span,
     conversation_id_hash,
     first_user_message_from_span,
     generate_conversation_title,
-    span_source_timestamp,
 )
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.models.project import Project
@@ -46,7 +42,6 @@ def _is_earliest(source_ts: datetime) -> Q:
     namespace=ai_agent_monitoring_tasks,
     silo_mode=SiloMode.CELL,
     processing_deadline_duration=40,
-    compression_type=CompressionType.ZSTD,  # first_user_message can be up to ~8KB of text
     retry=Retry(times=3, delay=5, on=(Exception,)),
 )
 def generate_ai_conversation_title(
@@ -91,43 +86,22 @@ def generate_ai_conversation_title(
         return
 
     title = generate_conversation_title(first_user_message, organization)
-    stored_conversation_id = clamp_conversation_id_for_storage(conversation_id)
 
-    # Update an existing row only if this span is still the earliest.
-    if qs.filter(_is_earliest(source_ts)).update(
-        title=title,
-        conversation_id=stored_conversation_id,
-        title_source_timestamp=source_ts,
-    ):
+    _, created = AIConversationMetadata.objects.get_or_create(
+        project_id=project_id,
+        conversation_id_hash=conv_hash,
+        defaults={
+            "conversation_id": clamp_conversation_id_for_storage(conversation_id),
+            "title": title,
+            "title_source_timestamp": source_ts,
+        },
+    )
+    if created:
+        metrics.incr("ai_monitoring.conversation_title.written", tags={"result": "created"})
+    elif qs.filter(_is_earliest(source_ts)).update(title=title, title_source_timestamp=source_ts):
         metrics.incr("ai_monitoring.conversation_title.written", tags={"result": "updated"})
-        return
-
-    try:
-        # Savepoint so a failed insert doesn't break an enclosing transaction.
-        with transaction.atomic(router.db_for_write(AIConversationMetadata)):
-            AIConversationMetadata.objects.create(
-                project_id=project_id,
-                conversation_id=stored_conversation_id,
-                conversation_id_hash=conv_hash,
-                title=title,
-                title_source_timestamp=source_ts,
-            )
-    except IntegrityError:
-        # Another task created the row first; keep our title only if it's earlier.
-        if qs.filter(_is_earliest(source_ts)).update(
-            title=title,
-            title_source_timestamp=source_ts,
-        ):
-            metrics.incr(
-                "ai_monitoring.conversation_title.written", tags={"result": "updated_after_race"}
-            )
-        else:
-            metrics.incr(
-                "ai_monitoring.conversation_title.skip", tags={"reason": "lost_create_race"}
-            )
-        return
-
-    metrics.incr("ai_monitoring.conversation_title.written", tags={"result": "created"})
+    else:
+        metrics.incr("ai_monitoring.conversation_title.skip", tags={"reason": "lost_create_race"})
 
 
 def spawn_conversation_title_generation(
@@ -138,31 +112,25 @@ def spawn_conversation_title_generation(
     if organization.get_option("sentry:hide_ai_features"):
         return
 
-    earliest_by_conversation: dict[str, ConversationTitleSpanData] = {}
+    earliest_by_conversation: dict[str, tuple[float, str]] = {}
 
     for span in spans:
         conversation_id = conversation_id_from_span(span)
         if conversation_id is None:
             continue
 
-        source_timestamp = span_source_timestamp(span)
-        if source_timestamp is None:
-            continue
+        source_timestamp = span["start_timestamp"]
 
         # Later/equal spans cannot win; skip costly message extraction.
         current = earliest_by_conversation.get(conversation_id)
-        if current is not None and source_timestamp >= current.source_timestamp:
+        if current is not None and source_timestamp >= current[0]:
             continue
 
         first_user_message = first_user_message_from_span(span)
         if first_user_message is None:
             continue
 
-        earliest_by_conversation[conversation_id] = ConversationTitleSpanData(
-            conversation_id=conversation_id,
-            source_timestamp=source_timestamp,
-            first_user_message=first_user_message,
-        )
+        earliest_by_conversation[conversation_id] = (source_timestamp, first_user_message)
 
     scope: contextlib.AbstractContextManager[None] = contextlib.nullcontext()
     if get_viewer_context() is None:
@@ -175,11 +143,11 @@ def spawn_conversation_title_generation(
         )
 
     with scope:
-        for data in earliest_by_conversation.values():
+        for conversation_id, (source_timestamp, message) in earliest_by_conversation.items():
             generate_ai_conversation_title.delay(
                 project_id=project.id,
-                conversation_id=data.conversation_id,
-                first_user_message=clamp_user_message(data.first_user_message),
-                source_timestamp=data.source_timestamp.timestamp(),
+                conversation_id=conversation_id,
+                first_user_message=clamp_user_message(message),
+                source_timestamp=source_timestamp,
             )
             metrics.incr("ai_monitoring.conversation_title.enqueued")

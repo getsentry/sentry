@@ -1,7 +1,9 @@
 import {useCallback, useEffect, useMemo, useRef} from 'react';
+import {useNavigate} from 'react-router';
 import type {DataZoomComponentOption, ECharts, ToolboxComponentOption} from 'echarts';
 
 import {updateDateTime} from 'sentry/components/pageFilters/actions';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import type {DateString} from 'sentry/types/core';
 import type {
   EChartChartReadyHandler,
@@ -10,8 +12,7 @@ import type {
 } from 'sentry/types/echarts';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {navigateIfQueryChanged} from 'sentry/utils/navigateIfQueryChanged';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 
 import {dataZoomInside} from './components/dataZoomInside';
 import {getToolBox} from './components/toolBox';
@@ -97,6 +98,7 @@ interface UseChartZoomOptions {
    * inside dataZoom model for synced charts.
    */
   disabled?: boolean;
+  onZoom?: (range: {end: number; start: number}) => void;
   /**
    * Use either `saveOnZoom` or `usePageDate` not both
    * Will persist zoom state to page filters
@@ -108,6 +110,7 @@ interface UseChartZoomOptions {
    * Sets the start, end, and statsPeriod query params.
    */
   usePageDate?: boolean;
+  xAxisIndex?: number | number[];
 }
 
 /**
@@ -199,18 +202,25 @@ function useChartZoomCancel(disabled?: boolean) {
  */
 export function useChartZoom({
   disabled,
+  onZoom,
   usePageDate,
   saveOnZoom,
+  xAxisIndex,
 }: UseChartZoomOptions): ZoomRenderProps {
   const {handleChartReady} = useChartZoomCancel(disabled);
-  const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const navigate = useNavigate();
 
   const commitZoomPeriod = useCallback(
     (formattedPeriod: FormattedPeriod) => {
       if (usePageDate) {
+        const location = getLocation();
+        if (!location) {
+          return;
+        }
+
         const newQuery = {
-          ...location.query,
+          ...qs.parse(location.search),
           start: formattedPeriod.start,
           end: formattedPeriod.end,
           statsPeriod: formattedPeriod.period ?? undefined,
@@ -218,10 +228,10 @@ export function useChartZoom({
 
         navigateIfQueryChanged(navigate, location, {query: newQuery});
       } else {
-        updateDateTime(formattedPeriod, location, navigate, {save: saveOnZoom});
+        updateDateTime(formattedPeriod, getLocation, navigate, {save: saveOnZoom});
       }
     },
-    [location, navigate, saveOnZoom, usePageDate]
+    [getLocation, navigate, saveOnZoom, usePageDate]
   );
 
   const setPeriod = useCallback(
@@ -253,13 +263,18 @@ export function useChartZoom({
 
       const {startValue, endValue} = roundedRange;
 
+      if (onZoom) {
+        onZoom({start: startValue, end: endValue});
+        return;
+      }
+
       setPeriod({
         period: null,
         start: getUtcDateString(startValue),
         end: getUtcDateString(endValue),
       });
     },
-    [disabled, setPeriod]
+    [disabled, onZoom, setPeriod]
   );
 
   /**
@@ -281,9 +296,9 @@ export function useChartZoom({
   const dataZoomProp = useMemo<DataZoomComponentOption[]>(() => {
     // Keep the inside dataZoom model even when disabled so synced charts can
     // still receive x-range changes without this hook writing URL state.
-    const zoomInside = dataZoomInside({id: 'useChartZoom-inside'});
+    const zoomInside = dataZoomInside({id: 'useChartZoom-inside', xAxisIndex});
     return zoomInside;
-  }, []);
+  }, [xAxisIndex]);
 
   const toolBox = useMemo<ToolboxComponentOption>(() => {
     if (disabled) {

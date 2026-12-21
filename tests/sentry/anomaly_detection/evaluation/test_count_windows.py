@@ -1,18 +1,30 @@
-from datetime import UTC, datetime, timedelta
+from collections import deque
+from datetime import timedelta
+
+import pytest
 
 from sentry.anomaly_detection.contracts import (
     EpisodeAction,
+    ExpectedValue,
     Metric,
+    Minute,
     SeriesKey,
     SeriesRow,
     SeriesSlice,
     Signal,
+    utc_minute,
 )
+from sentry.anomaly_detection.evaluation import count_windows
 from sentry.anomaly_detection.evaluation.baseline import Baseline
-from sentry.anomaly_detection.evaluation.deviations import DeviationTracker
+from sentry.anomaly_detection.evaluation.count_windows import MinuteObservation, WindowPrefixSum
+from sentry.anomaly_detection.evaluation.deviations import (
+    DeviationTracker,
+    DeviationTrackerConfig,
+    SeriesState,
+)
 from sentry.anomaly_detection.evaluation.series import build
 
-START = datetime(2024, 1, 8, 12, tzinfo=UTC)
+START = utc_minute(2024, 1, 8, 12)
 ERRORS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT)
 FAILED_RATE = SeriesKey(1, "prod", Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST)
 # 10 of every 10,000 requests are sampled, so each sampled failure extrapolates to 1,000. Too
@@ -20,7 +32,7 @@ FAILED_RATE = SeriesKey(1, "prod", Signal.FAILED_RATE, Metric.FAILED_PER_REQUEST
 REQUESTS_PER_MINUTE, SAMPLED_PER_MINUTE = 10_000.0, 10.0
 
 
-def minute(i: int) -> datetime:
+def minute(i: int) -> Minute:
     return START + timedelta(minutes=i)
 
 
@@ -41,7 +53,7 @@ def run_failed_rate(
     sampled_failures: dict[int, float], end: int, *, quiet_minutes: frozenset[int] = frozenset()
 ) -> tuple[DeviationTracker, list[EpisodeAction]]:
     requests = SeriesSlice(1, "prod", Signal.REQUESTS)
-    rows: list[SeriesRow] = []
+    rows: list[SeriesRow[Minute]] = []
     for i, failures in sampled_failures.items():
         if i in quiet_minutes:
             # As collected: a minute without requests counts zero requests, and its failed
@@ -170,3 +182,44 @@ def test_steady_failed_rate_with_minutes_without_requests_stays_quiet() -> None:
     quiet_minutes = frozenset(i for i in values if i % 3 == 0)
     _, actions = run_failed_rate(values, 600, quiet_minutes=quiet_minutes)
     assert actions == []
+
+
+def test_rate_window_hit_reports_rates_on_requests_recorded_under_an_older_shape() -> None:
+    # Minutes recorded under one day's shapes, judged after midnight reloaded different ones:
+    # the reported rates must divide by the requests actually seen, not re-derived ones.
+    error_rate = SeriesKey(1, "prod", Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST)
+    config = DeviationTrackerConfig()
+    state = SeriesState(
+        count_prefix_sums=deque([WindowPrefixSum(None, 0, 0, 0, 0, 0, 0, 0, None)], maxlen=200)
+    )
+    assert state.count_prefix_sums is not None
+    recorded_shape, requests, samples = 2.0, 10_000.0, 100.0
+    expected_rate = 0.001
+
+    def expectation_at(i: int) -> ExpectedValue:
+        return ExpectedValue(error_rate, minute(i), expected_rate, 60, 0.1, 0.0, 1.0, 1e-4)
+
+    for i in range(120):
+        errors = 10.0 if i < 60 else 30.0
+        count_windows.record_observation(
+            state.count_prefix_sums,
+            minute(i),
+            expectation_at(i),
+            MinuteObservation(errors / requests, None, errors, requests, samples),
+            config=config,
+            shape=recorded_shape,
+            episode_open=False,
+            last_closed_at=None,
+        )
+
+    window_hit = count_windows.detect_window_excess(
+        state,
+        expectation_at(119),
+        config,
+        config.window_open_max_p,
+        fixed_window_minutes=60,
+    )
+
+    assert window_hit is not None
+    assert window_hit.deviation.actual == pytest.approx(30.0 / requests)
+    assert window_hit.deviation.expected == pytest.approx(expected_rate)

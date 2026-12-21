@@ -22,6 +22,8 @@ from sentry.notifications.notifications.organization_request.integration_request
     IntegrationRequestNotification,
 )
 from sentry.notifications.utils.tasks import async_send_notification
+from sentry.seer.agent.tools import get_repo_account_installation_url
+from sentry.seer.seer_setup import get_supported_scm_providers
 from sentry.sentry_apps.services.app import app_service
 
 if TYPE_CHECKING:
@@ -53,6 +55,20 @@ def get_provider_name(provider_type: str, provider_slug: str) -> str | _StrPromi
         if sentry_app:
             return sentry_app.name
     return None
+
+
+REPO_NOT_IN_SENTRY = "repo_not_in_sentry"
+
+
+def get_repo_access_url(organization: Organization, repo_name: str) -> str:
+    installation_url = get_repo_account_installation_url(
+        organization.id, repo_name, get_supported_scm_providers(organization)
+    )
+    return installation_url or str(
+        organization.absolute_url(
+            f"/settings/{organization.slug}/repos/", query="referrer=request_email"
+        )
+    )
 
 
 class OrganizationIntegrationRequestSerializer(serializers.Serializer[dict[str, str | None]]):
@@ -87,6 +103,16 @@ class OrganizationIntegrationRequestSerializer(serializers.Serializer[dict[str, 
         help_text=(
             "Repo to connect source control for. Only used with the source code management "
             "category."
+        ),
+    )
+    failureReason = serializers.ChoiceField(
+        choices=[REPO_NOT_IN_SENTRY],
+        required=False,
+        allow_null=True,
+        help_text=(
+            "When a Seer chat's source control popup sends the request, why Seer couldn't open "
+            "repoName. With repo_not_in_sentry, source control is connected, so the email asks "
+            "for access to the repo instead of an integration."
         ),
     )
     seerInputId = serializers.CharField(
@@ -129,6 +155,7 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
         message_option = serializer.validated_data.get("message") or ""
         repo_name = serializer.validated_data.get("repoName")
         seer_input_id = serializer.validated_data.get("seerInputId")
+        failure_reason = serializer.validated_data.get("failureReason")
 
         provider_name = None
         if provider_slug is not None or provider_type is not None:
@@ -149,6 +176,10 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
         elif not isinstance(repo_name, str):
             repo_name = ""
 
+        repo_access_url = None
+        if repo_name and failure_reason == REPO_NOT_IN_SENTRY:
+            repo_access_url = get_repo_access_url(organization, repo_name)
+
         async_send_notification(
             IntegrationRequestNotification,
             organization,
@@ -158,6 +189,7 @@ class OrganizationIntegrationRequestEndpoint(OrganizationRequestChangeEndpoint):
             provider_name,
             message_option,
             **({"repo_name": repo_name} if repo_name is not None else {}),
+            **({"repo_access_url": repo_access_url} if repo_access_url is not None else {}),
         )
 
         if seer_input_id:

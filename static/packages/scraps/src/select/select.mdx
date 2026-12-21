@@ -1,6 +1,6 @@
 ---
 title: Select
-description: A dropdown select component for choosing one or multiple options from a list, with support for searching, clearing, and custom option rendering.
+description: Choose one or more options from a searchable list in a popover, a bottom sheet, or an inline menu.
 category: forms
 source: '@sentry/scraps/select'
 resources:
@@ -15,6 +15,7 @@ resources:
 ---
 
 import {useState} from 'react';
+import {queryOptions, useQuery} from '@tanstack/react-query';
 import {IconSearch} from '@sentry/icons/search';
 
 import {Select} from '@sentry/scraps/select';
@@ -23,32 +24,38 @@ import {Text} from '@sentry/scraps/text';
 import {IconGraphBar} from '@sentry/icons/graphBar';
 import * as Storybook from 'sentry/stories';
 
-export function SingleSelectDemo({initialValue = null, ...props}) {
+export function SingleSelectDemo(
+  /** @type {Record<string, any>} */ {initialValue = null, options, ...props}
+) {
   const [value, setValue] = useState(initialValue);
   return (
     <Select
       {...props}
+      options={options}
       value={value}
       onChange={option => setValue(option?.value ?? null)}
     />
   );
 }
 
-export function MultipleSelectDemo({initialValue = [], ...props}) {
+export function MultipleSelectDemo(
+  /** @type {Record<string, any>} */ {initialValue = [], options, ...props}
+) {
   const [value, setValue] = useState(initialValue);
   return (
     <Select
       {...props}
+      options={options}
       multiple
       value={value}
-      onChange={options => setValue(options.map(option => option.value))}
+      onChange={selected => setValue(selected.map(option => option.value))}
     />
   );
 }
 
 export const documentation = import('!!type-loader!@sentry/scraps/select');
 
-`<Select>` is a dropdown component for choosing one or multiple items from a list of options. It supports searching, clearing selections, custom option rendering with icons, and both single and multi-select modes.
+`<Select>` lets users choose one or more options from a searchable list.
 
 Use `<Select>` for form fields where users need to choose from a predefined set of options. For more complex selection scenarios with sections or custom triggers, consider `<CompactSelect>` instead.
 
@@ -66,6 +73,61 @@ const [value, setValue] = useState(null);
   ]}
 />;
 ```
+
+## Menu modes
+
+By default, Select opens a [bottom sheet](/scraps/core/bottomsheet/) when the
+browser reports a coarse primary pointer (`(pointer: coarse)`), as on most phones
+and tablets. Otherwise it opens a popover. To try the sheet, open the
+[async loading demo](#async-loading) on a touch device or enable touch emulation
+in your browser. Resizing the window alone keeps the same pointer type.
+
+The sheet opens with the keyboard hidden. Tap the search field to type. In a
+single select, choosing an option closes the sheet. With `multiple`, each choice
+takes effect immediately and the sheet stays open. Swipe down or tap the backdrop
+to close it. Closing the sheet clears the search and returns focus to the control.
+
+| Mode            | When to use it                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Omit `mode`     | Let users open and close a popover or sheet. Pass `isOpen` and `onOpenChange` to control it yourself.                 |
+| `mode="inline"` | Keep the list visible below the enabled control, for example in a project picker inside a dialog.                     |
+| `mode="closed"` | Keep the text input without an option list, for example when your own Enter handler turns email addresses into chips. |
+
+Both explicit modes keep the input in the control on touch devices. They set the
+open state internally, so omit `isOpen`. Neither mode calls `onOpenChange`.
+
+<Storybook.Demo>
+  <Storybook.Grid>
+    <SingleSelectDemo
+      mode="inline"
+      aria-label="Environment"
+      placeholder="Filter environments"
+      options={[
+        {value: 'prod', label: 'Production'},
+        {value: 'staging', label: 'Staging'},
+        {value: 'dev', label: 'Development'},
+      ]}
+    />
+  </Storybook.Grid>
+</Storybook.Demo>
+
+```jsx
+<Select
+  mode="inline"
+  aria-label="Environment"
+  placeholder="Filter environments"
+  options={environments}
+  value={value}
+  onChange={option => setValue(option.value)}
+/>
+```
+
+### Props the bottom sheet ignores
+
+- The sheet ignores `openMenuOnClick`. A tap opens the sheet so users can reach the search field inside it.
+- The sheet sizes and positions itself. It ignores `minMenuHeight`, `maxMenuHeight`, `maxMenuWidth`, and `menuAlign`.
+- The sheet renders its own dialog. It ignores `menuPortalTarget`, `isInsideModal`, `styles.menu`, and `styles.menuPortal`.
+- The sheet manages focus and ignores `blurInputOnSelect`. Use `onOpenChange` to detect dismissal. `onBlur` runs when focus leaves the trigger outside the sheet.
 
 ## Sizes
 
@@ -255,7 +317,9 @@ Set `clearable` to allow users to clear their selection by clicking an "×" butt
 
 ## Searchable
 
-Enable `searchable` to allow users to filter options by typing. This is essential for selects with many options.
+Search is enabled by default. Users type in the control for a popover or inline
+list, and in a separate search field inside the bottom sheet. Pass
+`searchable={false}` to turn off filtering and hide the sheet's search field.
 
 <Storybook.Demo>
   <Storybook.Grid>
@@ -300,8 +364,72 @@ Enable `searchable` to allow users to filter options by typing. This is essentia
 />
 ```
 
-> [!TIP]
-> Enable search for any select with more than 7-10 options to improve usability and accessibility.
+## Async loading
+
+Open the list and type `web` to see matching projects, or `xyz` to see an empty
+result. The demo uses TanStack Query to cache results. Its `projectSearchOptions`
+function simulates a short delay for each new search.
+
+export function projectSearchOptions(/** @type {string} */ query) {
+  return queryOptions({
+    queryKey: ['scraps-select-demo', query],
+    staleTime: Infinity,
+    queryFn: async () => {
+      await new Promise(resolve => setTimeout(resolve, 600));
+      return ['API', 'Mobile', 'Web app', 'Web store']
+        .filter(label => label.toLowerCase().includes(query.toLowerCase()))
+        .map(label => ({label, value: label}));
+    },
+  });
+}
+
+export function AsyncSelectDemo() {
+  const [query, setQuery] = useState('');
+  const {data: options = [], isPending} = useQuery(projectSearchOptions(query));
+  return (
+    <SingleSelectDemo
+      aria-label="Project"
+      placeholder="Search projects"
+      options={options}
+      loading={isPending}
+      filterOption={null}
+      onInputChange={setQuery}
+    />
+  );
+}
+
+<Storybook.Demo>
+  <Storybook.Grid>
+    <AsyncSelectDemo />
+  </Storybook.Grid>
+</Storybook.Demo>
+
+```jsx
+const [query, setQuery] = useState('');
+const [value, setValue] = useState(null);
+const {data: options = [], isPending} = useQuery(projectSearchOptions(query));
+
+<Select
+  aria-label="Project"
+  placeholder="Search projects"
+  value={value}
+  onChange={option => setValue(option.value)}
+  options={options}
+  loading={isPending}
+  filterOption={null}
+  onInputChange={setQuery}
+/>;
+```
+
+Fetch options outside Select. Pass `loading` and an empty `options` array to show
+the loading message. Set `filterOption={null}` when the server filters the results.
+Keep the selected option in the data you supply when the search resets so that
+Select can display its label.
+
+`onInputChange(input, reason)` reports edits with `reason="input"` and clears the
+search with `reason="reset"` after selection, blur, or dismissal. This example
+handles both. Check for `reason === 'input'` if the remote query should keep its
+search term.
 
 ## Leading Items
 
@@ -587,7 +715,7 @@ option, and chip behavior; callers do not need implementation components or thei
 | `trailingItems`              | Add content beside the clear button and dropdown icon.       |
 | `dropdownIndicator`          | Replace the dropdown icon, or pass `null` to hide it.        |
 | `menuAlign`                  | Align the menu with the control’s start or end edge.         |
-| `maxMenuWidth`               | Cap width in pixels. Use `"100%"` for the control width.     |
+| `maxMenuWidth`               | Cap width in pixels or CSS. `"trigger"` matches the control. |
 | `menuFooter`                 | Add content after the options, outside the scroll container. |
 | `virtualizeThreshold`        | Option count above which to virtualize. Defaults to 150.     |
 
@@ -601,22 +729,17 @@ Option components receive the full option as their `option` prop.
 `MultiValueLabel` receives the default label as `children`. Define these components
 outside the parent component so they keep the same identity between renders.
 
-Set `isOpen` and `onOpenChange` to control the menu. The component `ref` exposes
-`focus()` and `blur()`. Use `inputRef` to access the native search input.
+The component `ref` exposes `focus()` and `blur()`. The `inputRef` points to the
+input in the control. For a bottom sheet, this is the button that opens the dialog.
 
-Single selects blur after selection by default; multiple selects keep focus.
-Set `blurInputOnSelect={false}` when focus must remain in the field, such as
-while saving a form. `openMenuOnClick` and `openMenuOnFocus` control whether
-those interactions open the menu; keyboard opening remains available.
+In a popover, single selects blur after selection by default and multiple selects
+keep focus. Set `blurInputOnSelect={false}` to keep focus in the field. Use
+`openMenuOnClick` to control whether a click opens the popover. Set
+`openMenuOnFocus` to open a searchable popover or sheet on focus.
+Keyboard opening remains available.
 
-Fetch remote options outside the select, then pass `options`, `isLoading`, and
-`onInputChange`. Set `filterOption={null}` when the server performs all filtering.
-`options` is required. Pass `options={[]}` when no options are available, including
-for creatable selects without predefined choices.
-`onInputChange(input, reason)` reports user edits with `reason="input"` and text
-cleared by selection, blur, or menu close with `reason="reset"`. Ignore resets
-when a remote query must keep its search term. Custom `filterOption` callbacks
-receive the option and search text directly. The select does not fetch or cache options.
+`options` is required. Pass `options={[]}` for a creatable select without predefined
+choices. Custom `filterOption` callbacks receive the option and search text directly.
 
 ## Accessibility
 
@@ -625,13 +748,12 @@ receive the option and search text directly. The select does not fetch or cache 
 - [2.1.1 Keyboard](https://www.w3.org/TR/WCAG22/#keyboard): Full keyboard navigation with arrow keys, Enter, Escape
 - [2.4.7 Focus Visible](https://www.w3.org/TR/WCAG22/#focus-visible): Clear focus indicators
 
-The component follows the [WAI-ARIA Combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) and [Listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/) patterns, including:
-
-- `role="combobox"` on the input
-- `aria-expanded` state management
-- `aria-controls` linking to the options list
-- `aria-activedescendant` for keyboard navigation
-- Screen reader announcements for selection changes
+The popover and inline list use the [combobox](https://www.w3.org/WAI/ARIA/apg/patterns/combobox/) pattern.
+Focus stays in the input and `aria-activedescendant` identifies the highlighted option.
+The bottom sheet opens from a button with `aria-haspopup="dialog"`. Focus moves
+into the dialog. From the search field, press Arrow Down to move focus to the
+highlighted option or Enter to choose it. Both presentations use a
+[listbox](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/) for the options.
 
 ### Developer Responsibilities
 

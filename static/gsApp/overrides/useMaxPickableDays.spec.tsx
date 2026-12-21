@@ -182,7 +182,10 @@ describe('useMaxPickableDays', () => {
 
     const subscription = SubscriptionFixture({
       organization,
-      effectiveRetentions: {span: {standard: 90, downsampled: 396}},
+      effectiveRetentions: {
+        span: {standard: 90, downsampled: 396},
+        traceMetric: {standard: 90, downsampled: 396},
+      },
     });
 
     beforeEach(() => {
@@ -249,7 +252,7 @@ describe('useMaxPickableDays', () => {
       });
     });
 
-    it('returns 30/30 days for tracemetrics', () => {
+    it('returns 396/396 for tracemetrics', () => {
       const {result} = renderHookWithProviders(
         () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
         {organization}
@@ -258,8 +261,8 @@ describe('useMaxPickableDays', () => {
       expect(result.current).toEqual({
         isLoading: false,
         defaultPeriod: '24h',
-        maxPickableDays: 30,
-        maxUpgradableDays: 30,
+        maxPickableDays: 396,
+        maxUpgradableDays: 396,
       });
     });
 
@@ -280,7 +283,7 @@ describe('useMaxPickableDays', () => {
       });
     });
 
-    it('returns 396/396 for many without flag', () => {
+    it('returns 396/396 for many', () => {
       jest.useFakeTimers().setSystemTime(new Date(2027, 0, 1));
       const {result} = renderHookWithProviders(
         () =>
@@ -301,6 +304,50 @@ describe('useMaxPickableDays', () => {
         maxPickableDays: 396,
         maxUpgradableDays: 396,
         upsellFooter: expect.any(Object),
+      });
+    });
+
+    it('returns 30/30 for tracemetrics with the default retention', () => {
+      SubscriptionStore.set(
+        organization.slug,
+        SubscriptionFixture({
+          organization,
+          effectiveRetentions: {traceMetric: {standard: 30, downsampled: 30}},
+        })
+      );
+
+      const {result} = renderHookWithProviders(
+        () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
+        {organization}
+      );
+
+      expect(result.current).toEqual({
+        isLoading: false,
+        defaultPeriod: '24h',
+        maxPickableDays: 30,
+        maxUpgradableDays: 30,
+      });
+    });
+
+    it('returns 90/90 for tracemetrics with a 90-day downsampled retention', () => {
+      SubscriptionStore.set(
+        organization.slug,
+        SubscriptionFixture({
+          organization,
+          effectiveRetentions: {traceMetric: {standard: 30, downsampled: 90}},
+        })
+      );
+
+      const {result} = renderHookWithProviders(
+        () => useMaxPickableDays({dataCategories: [DataCategory.TRACE_METRICS]}),
+        {organization}
+      );
+
+      expect(result.current).toEqual({
+        isLoading: false,
+        defaultPeriod: '24h',
+        maxPickableDays: 90,
+        maxUpgradableDays: 90,
       });
     });
 

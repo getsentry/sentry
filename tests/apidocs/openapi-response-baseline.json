@@ -71,17 +71,6 @@
     {
       "rule": "S036",
       "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.get",
-      "key": "status:400",
-      "count": 1,
-      "owner": "app-backend",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S036",
-      "first_seen": "2026-11-25"
-    },
-    {
-      "rule": "S036",
-      "path": "src/sentry/api/endpoints/organization_releases.py",
       "scope": "OrganizationReleasesEndpoint.post",
       "key": "status:409",
       "count": 1,

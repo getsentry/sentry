@@ -43,7 +43,7 @@ function useConversationDetailQueryState() {
   );
 }
 
-function ConversationDetailPage() {
+export default function ConversationDetailPage() {
   const organization = useOrganization();
   const {conversationId} = useParams<{conversationId: string}>();
   const [queryState, setQueryState] = useConversationDetailQueryState();
@@ -58,7 +58,7 @@ function ConversationDetailPage() {
     () => ({conversationId, startTimestamp, endTimestamp}),
     [conversationId, startTimestamp, endTimestamp]
   );
-  const {stats, nodes, nodeTraceMap, isLoading, hasNextPage, title, user} =
+  const {classifiers, stats, nodes, nodeTraceMap, isLoading, hasNextPage, title, user} =
     useConversation({...conversation, autoFetchAll: false});
   const [expandAll, setExpandAll] = useState<CollapsibleExpandAll | null>(null);
   // The page stays mounted when moving to another conversation.
@@ -142,6 +142,7 @@ function ConversationDetailPage() {
     <ViewportConstrainedPage background="secondary">
       <ConversationsBreadcrumbs conversationId={conversationId} />
       <ConversationSummary
+        classifiers={classifiers}
         stats={stats}
         nodes={nodes}
         nodeTraceMap={nodeTraceMap}
@@ -157,7 +158,11 @@ function ConversationDetailPage() {
           {isDefaultTabPending ? (
             <Placeholder width="180px" height="32px" />
           ) : (
-            <Tabs value={activeTab} onChange={handleTabChange}>
+            <Tabs
+              aria-label={t('Conversation details')}
+              value={activeTab}
+              onChange={handleTabChange}
+            >
               {({TabList}) => (
                 <TabList variant="floating">
                   <TabList.Item key="transcript">{t('Transcript')}</TabList.Item>
@@ -202,13 +207,7 @@ function ConversationDetailPage() {
 
 function ConversationViewContainer({children}: {children: ReactNode}) {
   return (
-    <Container
-      flex={1}
-      minHeight="0"
-      overflow="hidden"
-      background="primary"
-      display="flex"
-    >
+    <Container flex={1} minHeight="0" overflow="hidden" display="flex">
       {/*
        * No explicit `height: 100%` here: the parent Container is a flex row
        * with the default `align-items: stretch`, so this pane already fills the
@@ -223,5 +222,3 @@ function ConversationViewContainer({children}: {children: ReactNode}) {
     </Container>
   );
 }
-
-export default ConversationDetailPage;

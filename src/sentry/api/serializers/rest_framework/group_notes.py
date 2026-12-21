@@ -24,8 +24,12 @@ def separate_actors(actors: list[Actor]) -> _SeparatedActors:
 
 
 class NoteSerializer(serializers.Serializer[None]):
-    text = serializers.CharField()
-    mentions = ListField(child=ActorField(), required=False)
+    text = serializers.CharField(help_text="The comment, in Markdown.")
+    mentions = ListField(
+        child=ActorField(),
+        required=False,
+        help_text="Users and teams the comment mentions, as `user:<id>` or `team:<id>`. Each must be on the issue's project.",
+    )
 
     def validate_mentions(self, mentions: list[Actor]) -> list[Actor]:
         if mentions and "projects" in self.context:

@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {Observer} from 'mobx-react-lite';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -9,17 +10,16 @@ import {toast} from '@sentry/scraps/toast';
 import type {FormModel} from 'sentry/components/forms/model';
 import {t} from 'sentry/locale';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {
+  makeAutomationBasePathname,
+  makeAutomationDetailsPathname,
+} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   useDeleteAutomationMutation,
   useUpdateAutomation,
 } from 'sentry/views/automations/hooks';
 import {useAutomationEditPermission} from 'sentry/views/automations/hooks/useCanEditAutomation';
-import {
-  makeAutomationBasePathname,
-  makeAutomationDetailsPathname,
-} from 'sentry/views/automations/pathnames';
 
 interface EditAutomationActionsProps {
   automation: Automation;
@@ -34,6 +34,7 @@ export function EditAutomationActions({automation, form}: EditAutomationActionsP
     disabledReason,
     isPending: isPermissionPending,
   } = useAutomationEditPermission(automation.id);
+  const permissionTooltip = {'aria-label': t('Alert permissions'), title: disabledReason};
   const {mutateAsync: deleteAutomation, isPending: isDeleting} =
     useDeleteAutomationMutation();
   const {mutate: updateAutomation, isPending: isUpdating} = useUpdateAutomation();
@@ -71,7 +72,7 @@ export function EditAutomationActions({automation, form}: EditAutomationActionsP
           onClick={toggleDisabled}
           busy={isPermissionPending}
           disabled={!canEdit || isUpdating}
-          tooltipProps={{title: disabledReason}}
+          tooltipProps={permissionTooltip}
         >
           {automation.enabled ? t('Disable') : t('Enable')}
         </Button>
@@ -80,7 +81,7 @@ export function EditAutomationActions({automation, form}: EditAutomationActionsP
           onClick={handleDelete}
           busy={isPermissionPending}
           disabled={!canEdit || isDeleting}
-          tooltipProps={{title: disabledReason}}
+          tooltipProps={permissionTooltip}
           size="sm"
         >
           {t('Delete')}
@@ -101,7 +102,7 @@ export function EditAutomationActions({automation, form}: EditAutomationActionsP
               size="sm"
               busy={form.isSaving || isPermissionPending}
               disabled={!canEdit}
-              tooltipProps={{title: disabledReason}}
+              tooltipProps={permissionTooltip}
             >
               {t('Save')}
             </Button>

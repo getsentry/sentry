@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import urlencode
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from requests.models import Response
 from rest_framework import status
@@ -81,7 +81,8 @@ class DiscordClient(ApiClient):
         )
         return response["name"]
 
-    def get_access_token(self, code: str, url: str) -> str:
+    def exchange_code(self, code: str, url: str) -> tuple[str, str]:
+        """Return the access token and the guild Discord authorized for this install."""
         data = {
             "client_id": self.application_id,
             "client_secret": self.client_secret,
@@ -94,7 +95,11 @@ class DiscordClient(ApiClient):
             "Content-Type": "application/x-www-form-urlencoded",
         }
         response = self.post_mapping(TOKEN_URL, json=False, data=urlencode(data), headers=headers)
-        return response["access_token"]
+        match response:
+            case {"access_token": str(token), "guild": {"id": str(guild_id)}} if token and guild_id:
+                return token, guild_id
+            case _:
+                raise ApiError("Invalid Discord authorization response.")
 
     def get_user_id(self, access_token: str) -> str:
         headers = {"Authorization": f"Bearer {access_token}"}
@@ -104,19 +109,14 @@ class DiscordClient(ApiClient):
         )
         return response["id"]
 
-    def check_user_bot_installation_permission(self, access_token: str, guild_id: str) -> bool:
+    def is_guild_member(self, access_token: str, guild_id: str) -> bool:
         headers = {"Authorization": f"Bearer {access_token}"}
-
-        # We only want information about guild_id and check the user's permission in the guild, but we can't currently do that
-        # https://github.com/discord/discord-api-docs/discussions/6846
-        # TODO(ecosystem): Eventually, we should use `/users/@me/guilds/{guild.id}/member`
-        # Instead, we check if the user in a member of the guild
-
         try:
             self.get(f"/users/@me/guilds/{guild_id}/member", headers=headers)
         except ApiError as e:
             if e.code == 404:
                 return False
+            raise
 
         return True
 

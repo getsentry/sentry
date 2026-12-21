@@ -4,8 +4,8 @@ import {
 } from 'sentry/components/exports/useDataExport';
 import type {StatsPeriodRange} from 'sentry/components/pageFilters/types';
 import type {Organization} from 'sentry/types/organization';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 
 interface ExportedQueryInfo {
   end?: string;
