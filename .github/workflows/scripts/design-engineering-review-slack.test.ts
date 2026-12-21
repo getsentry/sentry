@@ -158,7 +158,9 @@ describe('postDesignEngineeringReview', () => {
   });
 });
 
-const POSTED_TEXT = `<${PR_URL}|feat(ui): Add a thing>\nAuthor: author\nDraft: no\nRequested by: labeler`;
+const POSTED_TITLE = `<${PR_URL}|feat(ui): Add a thing>`;
+const POSTED_DETAILS = 'Author: author\nDraft: no\nRequested by: labeler';
+const POSTED_TEXT = `${POSTED_TITLE}\n${POSTED_DETAILS}`;
 
 function postedMessage(pr: number, text = POSTED_TEXT) {
   return {
@@ -234,13 +236,26 @@ describe('updateDesignEngineeringReviewStatus', () => {
       },
       line: 'Approved by @reviewer',
       emoji: 'white_check_mark',
+      title: POSTED_TITLE,
     },
-    {name: 'merged', args: {merged: true}, line: 'Merged', emoji: 'large_purple_circle'},
-    {name: 'closed', args: {merged: false}, line: 'Closed', emoji: 'x'},
+    {
+      name: 'merged',
+      args: {merged: true},
+      line: 'Merged',
+      emoji: 'large_purple_circle',
+      title: `~${POSTED_TITLE}~`,
+    },
+    {
+      name: 'closed',
+      args: {merged: false},
+      line: 'Closed',
+      emoji: 'x',
+      title: `~${POSTED_TITLE}~`,
+    },
   ];
 
-  for (const {name, args, line, emoji} of cases) {
-    it(`appends "${line}" and reacts when ${name}`, async () => {
+  for (const {name, args, line, emoji, title} of cases) {
+    it(`appends "${line}", ${title === POSTED_TITLE ? 'keeps' : 'strikes'} the title, and reacts when ${name}`, async () => {
       const {calls, result} = updateStatus(args);
       await result;
       const ts = postedMessage(7).ts;
@@ -250,7 +265,7 @@ describe('updateDesignEngineeringReviewStatus', () => {
           body: {
             channel: CHANNEL,
             ts,
-            text: `${POSTED_TEXT}\n${line}`,
+            text: `${title}\n${POSTED_DETAILS}\n${line}`,
             metadata: {event_type: METADATA_EVENT_TYPE, event_payload: {pr: 7}},
           },
         },
@@ -271,9 +286,20 @@ describe('updateDesignEngineeringReviewStatus', () => {
     assert.equal(writes(calls)[0]!.body!.ts, postedMessage(7).ts);
   });
 
-  it('does not repeat a status line that is already there', async () => {
+  it('strikes the title of an approved PR once it closes', async () => {
     const {calls, result} = updateStatus({
-      pages: [[postedMessage(7, `${POSTED_TEXT}\nClosed`)]],
+      pages: [[postedMessage(7, `${POSTED_TEXT}\nApproved by @reviewer`)]],
+    });
+    await result;
+    assert.equal(
+      writes(calls)[0]!.body!.text,
+      `~${POSTED_TITLE}~\n${POSTED_DETAILS}\nApproved by @reviewer\nClosed`
+    );
+  });
+
+  it('does not change a message that already shows the status', async () => {
+    const {calls, result} = updateStatus({
+      pages: [[postedMessage(7, `~${POSTED_TITLE}~\n${POSTED_DETAILS}\nClosed`)]],
     });
     await result;
     assert.deepEqual(

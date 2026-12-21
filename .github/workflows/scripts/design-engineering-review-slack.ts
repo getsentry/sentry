@@ -194,11 +194,15 @@ export async function postDesignEngineeringReview({
 function statusFor({eventName, payload}: StatusArgs['context']) {
   if (eventName === 'pull_request_target' && payload.action === 'closed') {
     return payload.pull_request.merged
-      ? {line: 'Merged', emoji: 'large_purple_circle'}
-      : {line: 'Closed', emoji: 'x'};
+      ? {line: 'Merged', emoji: 'large_purple_circle', strike: true}
+      : {line: 'Closed', emoji: 'x', strike: true};
   }
   if (eventName === 'pull_request_review' && payload.review?.state === 'approved') {
-    return {line: `Approved by @${payload.review.user.login}`, emoji: 'white_check_mark'};
+    return {
+      line: `Approved by @${payload.review.user.login}`,
+      emoji: 'white_check_mark',
+      strike: false,
+    };
   }
   return null;
 }
@@ -243,13 +247,17 @@ export async function updateDesignEngineeringReviewStatus({
     return;
   }
 
+  // the first line is the linked title; a finished PR's is struck through
+  const [title = '', ...details] = message.text.split('\n');
+  const struck = title.startsWith('~') && title.endsWith('~');
+  const lines = [status.strike && !struck ? `~${title}~` : title, ...details];
   // a rerun shouldn't add the same line twice
-  if (!message.text.split('\n').includes(status.line)) {
-    await slack.post('chat.update', {
-      ts: message.ts,
-      text: `${message.text}\n${status.line}`,
-      metadata: metadataFor(pr),
-    });
+  if (!details.includes(status.line)) {
+    lines.push(status.line);
+  }
+  const text = lines.join('\n');
+  if (text !== message.text) {
+    await slack.post('chat.update', {ts: message.ts, text, metadata: metadataFor(pr)});
   }
 
   try {
