@@ -381,14 +381,12 @@ def get_seer_similar_issues(
     hybrid_fingerprint_checks = 0
 
     if parent_grouphashes:
-        # Search for a Seer match we can use. If there are no hybrid fingerprints involved, this
-        # will be the first match returned. If hybrid fingerprints *are* involved, this will be the
-        # first match returned whose fingerprint values match the incoming event.
-        #
-        # Similar issues are returned sorted in descending order of similarity, so we want to use
-        # the first match we find.
+        # Seer returns matches in descending order of similarity, so use the first compatible one.
         for seer_result in seer_results:
-            parent_grouphash = parent_grouphashes_by_hash[seer_result.parent_hash]
+            # A parent hash can disappear between Seer result validation and the bulk lookup above.
+            parent_grouphash = parent_grouphashes_by_hash.get(seer_result.parent_hash)
+            if parent_grouphash is None:
+                continue
 
             match_result = _should_use_seer_match_for_grouping(
                 event,
