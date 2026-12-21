@@ -1045,9 +1045,21 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         # so the transaction can rollback.
         try:
             with workflow.update_config() as update:
-                all_projects = [ALL_ACCESS_PROJECT_ID] in (project_ids, all_issues_project_ids)
                 config_filters = SeerWorkflowFilters.parse_obj(update.config.filters)
                 config_all_projects = config_filters.all_projects
+                # monitorIds alone doesn't replace an all-projects scope.
+                keeps_all_projects = (
+                    config_all_projects
+                    and monitor_ids is not None
+                    and project_ids is None
+                    and all_issues_project_ids is None
+                )
+                if keeps_all_projects and monitor_ids:
+                    raise WorkflowUpdateError("All projects cannot be combined with monitors.")
+                all_projects = keeps_all_projects or [ALL_ACCESS_PROJECT_ID] in (
+                    project_ids,
+                    all_issues_project_ids,
+                )
                 # Clients may resend the stored environments on every save; that is not a change.
                 environments_changed = (
                     environments is not None and environments != config_filters.environments
