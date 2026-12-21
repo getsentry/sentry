@@ -20,6 +20,7 @@ export const REVIEW_LABEL = 'Trigger: Design Engineering review';
 export const METADATA_EVENT_TYPE = 'design_engineering_review';
 
 const SLACK_API = 'https://slack.com/api';
+const STATUS_SEPARATOR = ' · ';
 
 interface Repo {
   owner: string;
@@ -170,12 +171,9 @@ export async function postDesignEngineeringReview({
     }
   }
 
-  const text = [
-    `<${pr.html_url}|${escapeSlackText(pr.title)}>`,
-    `Author: ${pr.user.login}`,
-    `Draft: ${pr.draft ? 'yes' : 'no'}`,
-    `Requested by: ${context.payload.sender.login}`,
-  ].join('\n');
+  const text = `<${pr.html_url}|${escapeSlackText(pr.title)}> by @${pr.user.login}${
+    pr.draft ? ' (draft)' : ''
+  }, requested by @${context.payload.sender.login}`;
 
   await slack.post('chat.postMessage', {
     text,
@@ -247,15 +245,15 @@ export async function updateDesignEngineeringReviewStatus({
     return;
   }
 
-  // the first line is the linked title; a finished PR's is struck through
-  const [title = '', ...details] = message.text.split('\n');
-  const struck = title.startsWith('~') && title.endsWith('~');
-  const lines = [status.strike && !struck ? `~${title}~` : title, ...details];
-  // a rerun shouldn't add the same line twice
-  if (!details.includes(status.line)) {
-    lines.push(status.line);
+  // the message starts with the linked title; a finished PR's is struck through
+  const title = message.text.match(/^~?<[^>]*>~?/)?.[0] ?? '';
+  const rest = message.text.slice(title.length);
+  const struck = title.startsWith('~');
+  let text = `${status.strike && title && !struck ? `~${title}~` : title}${rest}`;
+  // a rerun shouldn't add the same status twice
+  if (!rest.split(STATUS_SEPARATOR).includes(status.line)) {
+    text += `${STATUS_SEPARATOR}${status.line}`;
   }
-  const text = lines.join('\n');
   if (text !== message.text) {
     await slack.post('chat.update', {ts: message.ts, text, metadata: metadataFor(pr)});
   }
