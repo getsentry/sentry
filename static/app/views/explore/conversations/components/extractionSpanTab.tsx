@@ -21,7 +21,7 @@ import {EmptySpanTab} from './spanTabContent';
 export function ExtractionTab({extraction}: {extraction: Extraction}) {
   const [showRaw, setShowRaw] = useState(false);
   const [hoveredKeys, setHoveredKeys] = useState<string[] | null>(null);
-  const {input, answers, rawInput, rawOutput} = extraction;
+  const {input, answers, source, rawInput, rawOutput} = extraction;
 
   if (!rawInput && !rawOutput) {
     return <EmptySpanTab message={t('No extraction for this span')} />;
@@ -41,12 +41,12 @@ export function ExtractionTab({extraction}: {extraction: Extraction}) {
   }
 
   const sections: SectionProps[] = [];
-  if (input?.source) {
+  if (source) {
     sections.push({
       title: t('Source'),
       children: (
         <ExtractionSource
-          source={input.source}
+          source={source}
           answers={answers}
           activeKeys={hoveredKeys}
           onHoverKeys={setHoveredKeys}
@@ -61,7 +61,7 @@ export function ExtractionTab({extraction}: {extraction: Extraction}) {
       children: (
         <ExtractionResults
           rows={rows}
-          source={input?.source}
+          source={source}
           activeKeys={hoveredKeys}
           onHoverKeys={setHoveredKeys}
         />
