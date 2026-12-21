@@ -312,6 +312,34 @@ describe('WidgetBuilderSlideout', () => {
     expect(screen.getByText('Custom Widget Builder')).toBeInTheDocument();
   });
 
+  it('saves the widget when pressing Enter in the name field', async () => {
+    const onSave = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={onSave}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {organization}
+    );
+
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Name'}),
+      'My widget{Enter}'
+    );
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({index: undefined, widget: expect.any(Object)})
+    );
+  });
+
   it('edits the name and description', async () => {
     const {router} = render(
       <WidgetBuilderProvider>
