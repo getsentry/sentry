@@ -2705,7 +2705,10 @@ describe('SeerExplorerContent', () => {
           }
         );
 
-        await user.type(await getSeerExplorerInput(), '/investigate why?{Enter}');
+        await user.type(await getSeerExplorerInput(), '/investigate why?');
+        // The editor commits typing in a microtask, which fake timers hold back.
+        await act(() => jest.advanceTimersByTimeAsync(0));
+        await user.keyboard('{Enter}');
         expect(await screen.findByText('Seer is gathering context')).toBeInTheDocument();
 
         MockApiClient.addMockResponse({
