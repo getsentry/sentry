@@ -85,10 +85,16 @@ export const INVALID_FREEFORM_METRIC_NAME_MESSAGE = t(
   'Invalid metric name: use only letters, numbers, _ and .'
 );
 
-export function FreeformOptionLabel({children}: {children: ReactNode}) {
+export function FreeformOptionLabel({
+  children,
+  icon,
+}: {
+  children: ReactNode;
+  icon?: ReactNode;
+}) {
   return (
     <Flex gap="sm" align="center" minWidth="0">
-      <IconAdd size="xs" />
+      {icon ?? <IconAdd size="xs" />}
       <Text ellipsis>{children}</Text>
     </Flex>
   );

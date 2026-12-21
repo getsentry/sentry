@@ -61,10 +61,6 @@ export function BreadcrumbTrailingActions({actions}: BreadcrumbTrailingActionsPr
     return null;
   }
 
-  // Key on the slot each action was declared in, not its position after the
-  // nulls are dropped. Consumers inline conditionals here, so a slot appearing
-  // would otherwise shift every later action onto a new key — remounting it and
-  // discarding its state (an open dropdown snaps shut).
   const slots = (Array.isArray(actions) ? actions : [actions]).flatMap((action, slot) =>
     action === null ? [] : [{action, slot}]
   );

@@ -24,8 +24,8 @@ from sentry.models.organization import Organization, OrganizationStatus
 from sentry.models.organizationmember import InviteStatus, OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.seer.agent.model_selection import (
-    can_pick_chat_model,
     get_org_default_chat_model_selection,
+    offers_chat_models,
     set_last_chat_model_selection,
 )
 from sentry.seer.agent.slack_model_picker import (
@@ -278,7 +278,7 @@ class SlackCommandsEndpoint(SlackDMEndpoint):
                 extra={"organization_id": organization_id},
             )
             return self.reply(slack_request, SEER_MODEL_NO_ORG_MESSAGE)
-        if not can_pick_chat_model(organization, identity_user):
+        if not offers_chat_models(organization, identity_user):
             return self.reply(slack_request, SEER_MODEL_UNAVAILABLE_MESSAGE)
 
         if not args:

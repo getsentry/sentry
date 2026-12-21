@@ -1,12 +1,11 @@
 import type {ReactNode} from 'react';
-import {useMatches} from 'react-router';
+import {useMatches, useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconCursorArrow} from '@sentry/icons/cursorArrow';
 import {IconOpen} from '@sentry/icons/open';
 import {IconPlay} from '@sentry/icons/play';
 import type {LocationDescriptor} from 'history';
-import invariant from 'invariant';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
@@ -33,7 +32,6 @@ import {ListItemSelectCheckbox} from 'sentry/utils/list/listItemSelectCheckbox';
 import type {ListItemCheckboxState} from 'sentry/utils/list/useListItemCheckboxState';
 import {MIN_DEAD_RAGE_CLICK_SDK} from 'sentry/utils/replays/sdkVersions';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import type {ReplayListRecordWithTx} from 'sentry/views/performance/transactionSummary/transactionReplays/useReplaysWithTxData';
@@ -144,6 +142,7 @@ export const ReplayCountDeadClicksColumn: ReplayTableColumn = {
   Header: () => (
     <InfoText
       variant="inherit"
+      aria-label={t('Dead clicks')}
       title={tct(
         'A dead click is a user click that does not result in any page activity after 7 seconds. Requires SDK version >= [minSDK]. [link:Learn more.]',
         {
@@ -188,6 +187,7 @@ export const ReplayCountErrorsColumn: ReplayTableColumn = {
   Header: () => (
     <InfoText
       variant="inherit"
+      aria-label={t('Replay errors')}
       title={tct(
         'The error count only reflects errors generated within the Replay SDK. [inboundFilters:Inbound Filters] may have prevented those errors from being saved. [perfIssue:Performance] and other [replayIssue:error] types may have been added afterwards.',
         {
@@ -230,6 +230,7 @@ export const ReplayCountRageClicksColumn: ReplayTableColumn = {
   Header: () => (
     <InfoText
       variant="inherit"
+      aria-label={t('Rage clicks')}
       title={tct(
         'A rage click is 5 or more clicks on a dead element, which exhibits no page activity after 7 seconds. Requires SDK version >= [minSDK]. [link:Learn more.]',
         {
@@ -293,10 +294,11 @@ export const ReplayDurationColumn: ReplayTableColumn = {
     if (replay.is_archived) {
       return null;
     }
-    invariant(
-      replay.duration,
-      'For TypeScript: replay.duration is implied because replay.is_archived is false'
-    );
+    if (!replay.duration) {
+      throw new Error(
+        'For TypeScript: replay.duration is implied because replay.is_archived is false'
+      );
+    }
     return (
       <DropdownContainer key="duration">
         <Duration duration={[replay.duration.asMilliseconds(), 'ms']} precision="sec" />
@@ -449,10 +451,11 @@ export const ReplaySessionColumn: ReplayTableColumn = {
       return <ReplayBadge replay={replay} />;
     }
 
-    invariant(
-      replay.started_at,
-      'For TypeScript: replay.started_at is implied because replay.is_archived is false'
-    );
+    if (!replay.started_at) {
+      throw new Error(
+        'For TypeScript: replay.started_at is implied because replay.is_archived is false'
+      );
+    }
 
     const trackNavigationEvent = () =>
       trackAnalytics('replay.list-navigate-to-details', {

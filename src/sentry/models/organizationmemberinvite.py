@@ -7,7 +7,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, TypedDict
 
 from django.conf import settings
-from django.db import models, router, transaction
+from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
@@ -19,19 +19,14 @@ from sentry.db.models import FlexibleForeignKey, cell_silo_model, sane_repr
 from sentry.db.models.base import DefaultFieldsModel
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 from sentry.exceptions import UnableToAcceptMemberInvitationException
-from sentry.models.team import Team
 from sentry.roles import organization_roles
-from sentry.signals import member_invited
 
 INVITE_DAYS_VALID = 30
 
 if TYPE_CHECKING:
     from django.utils.functional import _StrPromise  # fake type added by django-stubs
 
-    from sentry.models.apikey import ApiKey
     from sentry.roles.manager import OrganizationRole
-    from sentry.users.models.user import User
-    from sentry.users.services.user import RpcUser
 
 __all__ = ("OrganizationMemberInvite",)
 
@@ -159,13 +154,6 @@ class OrganizationMemberInvite(DefaultFieldsModel):
         self.role = orgRole
         self.save()
 
-    def set_teams(self, teams: list[Team]) -> None:
-        team_data = []
-        for team in teams:
-            team_data.append({"id": team.id, "slug": team.slug, "role": None})
-        self.organization_member_team_data = team_data
-        self.save()
-
     def validate_invitation(self, allowed_roles: Iterable[OrganizationRole]) -> bool:
         """
         Validates whether an org has the options to invite members, handle join requests,
@@ -187,62 +175,6 @@ class OrganizationMemberInvite(DefaultFieldsModel):
                 f"You do not have permission to approve a member invitation with the role {self.role}."
             )
         return True
-
-    def approve_invite_request(
-        self,
-        approving_user: User | RpcUser | None,
-        api_key: ApiKey | None = None,
-        ip_address: str | None = None,
-        referrer: str | None = None,
-    ) -> None:
-        """
-        Approve a member invite/join request and send an audit log entry
-        """
-        from sentry import audit_log
-        from sentry.utils.audit import create_audit_entry_from_user
-
-        with transaction.atomic(using=router.db_for_write(OrganizationMemberInvite)):
-            self.approve_invite()
-            self.save()
-
-        self.send_invite_email(referrer)
-        member_invited.send_robust(member=self, user=approving_user, sender=self, referrer=referrer)
-        create_audit_entry_from_user(
-            approving_user,
-            api_key,
-            ip_address,
-            organization_id=self.organization_id,
-            target_object=self.id,
-            data=self.get_audit_log_data(),
-            event=(audit_log.get_event_id("MEMBER_INVITE")),
-        )
-
-    def remove_invite_from_db(
-        self,
-        acting_user: User | RpcUser | None,
-        event_name: str,
-        api_key: ApiKey | None = None,
-        ip_address: str | None = None,
-    ) -> None:
-        """
-        Remove a member invite obejct from the DB and send an audit log entry
-        """
-        from sentry import audit_log
-        from sentry.utils.audit import create_audit_entry_from_user
-
-        with transaction.atomic(router.db_for_write(OrganizationMemberInvite)):
-            # also deletes the invite object via cascades
-            self.organization_member.delete()
-
-            create_audit_entry_from_user(
-                acting_user,
-                api_key,
-                ip_address,
-                organization_id=self.organization_id,
-                target_object=self.id,
-                data=self.get_audit_log_data(),
-                event=audit_log.get_event_id(event_name),
-            )
 
     @property
     def invite_approved(self) -> bool:

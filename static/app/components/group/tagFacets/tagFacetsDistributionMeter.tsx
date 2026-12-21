@@ -1,10 +1,11 @@
 import {useState} from 'react';
+import {useLocation} from 'react-router';
 import isPropValid from '@emotion/is-prop-valid';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
-import {AnimatePresence, motion} from 'framer-motion';
 import type {LocationDescriptor} from 'history';
+import {AnimatePresence, motion} from 'motion/react';
 import {createSerializer, parseAsString, useQueryState} from 'nuqs';
 
 import {Button} from '@sentry/scraps/button';
@@ -18,7 +19,6 @@ import {t} from 'sentry/locale';
 import {percent} from 'sentry/utils';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {appendExcludeTagValuesCondition} from 'sentry/utils/queryString';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 const serializeQuery = createSerializer({cursor: parseAsString, query: parseAsString});

@@ -22,6 +22,10 @@ import {useInviteModal} from './useInviteModal';
 
 interface InviteMembersModalProps extends ModalRenderProps {
   initialData?: Array<Partial<InviteRow>>;
+  /**
+   * Called after a send in which at least one invite or invite request went through.
+   */
+  onInvitesSent?: () => void;
   source?: string;
 }
 
@@ -29,6 +33,7 @@ export function InviteMembersModal({
   Header,
   Body,
   initialData,
+  onInvitesSent,
   source,
   Footer,
 }: InviteMembersModalProps) {
@@ -49,7 +54,7 @@ export function InviteMembersModal({
     pendingInvites,
     sendingInvites,
     error,
-  } = useInviteModal({initialData, organization, source});
+  } = useInviteModal({initialData, onInvitesSent, organization, source});
 
   if (memberResult.isPending) {
     return <LoadingIndicator />;
@@ -99,11 +104,9 @@ export function InviteMembersModal({
                 isOverMemberLimit,
               }}
             >
-              <Header closeButton>
-                <ErrorAlert />
-                <Heading>{t('Invite New Members')}</Heading>
-              </Header>
+              <Header title={t('Invite New Members')} />
               <Body>
+                <ErrorAlert />
                 <InviteMessage />
                 {headerInfo}
                 <StyledInviteRow
@@ -126,13 +129,6 @@ export const modalCss = css`
   width: 100%;
   max-width: 900px;
   margin: 50px auto;
-`;
-
-const Heading = styled('h1')`
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  font-size: ${p => p.theme.font.size.xl};
-  margin-top: 0;
-  margin-bottom: ${p => p.theme.space.sm};
 `;
 
 const StyledInviteRow = styled(InviteRowControl)`

@@ -1,5 +1,3 @@
-import pickBy from 'lodash/pickBy';
-
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
@@ -327,7 +325,11 @@ function getGroupByFieldOptions(organization: Organization, tags?: TagCollection
   const yAxisFilter = filterYAxisOptions();
   const filterGroupByOptions = (option: FieldValueOption) => !yAxisFilter(option);
 
-  return pickBy(primaryFieldOptions, filterGroupByOptions);
+  return Object.fromEntries(
+    Object.entries(primaryFieldOptions).filter(([, option]) =>
+      filterGroupByOptions(option)
+    )
+  );
 }
 
 // Filters the primary options in the sort by selector

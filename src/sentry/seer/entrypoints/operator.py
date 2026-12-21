@@ -1,7 +1,6 @@
 import logging
 from typing import Any, NotRequired, TypedDict
 
-from django.db.models import Q
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
     SEER_BILLING_FEATURE_AUTOFIX_INTEGRATIONS,
     SEER_BILLING_FEATURE_SEER_AGENT_SLACK,
@@ -10,7 +9,7 @@ from taskbroker_client.retry import Retry
 
 from sentry import features, options
 from sentry.constants import ENABLE_SEER_CODING_DEFAULT
-from sentry.inbox.issue import ISSUE_PR_READY_FOR_REVIEW, IssuePRReadyForReviewData
+from sentry.inbox.issue import IssuePRReadyForReviewData
 from sentry.inbox.types import SYSTEM_ACTOR as INBOX_SYSTEM_ACTOR
 from sentry.inbox.types import InboxActor
 from sentry.investigations.services import create_agentic_breached_metric_investigation
@@ -23,20 +22,18 @@ from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.notebooks.access import has_notebooks_access
 from sentry.notebooks.models import Notebook
-from sentry.notebooks.models.notebook import NotebookSourceType
 from sentry.notebooks.telemetry import record_notebook_started
-from sentry.notifications.platform.inbox import create_inbox_items
-from sentry.notifications.platform.strategies.issue_owners import IssueOwnersActivityAlertStrategy
+from sentry.notifications.platform.inbox import create_pr_ready_inbox_items
 from sentry.organizations.services.organization import RpcOrganization
 from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_models import CodingAgentState, SeerRunState
-from sentry.seer.agent.client_utils import fetch_run_status
+from sentry.seer.agent.client_utils import SlackThread, fetch_run_status
 from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
     ModelSelection,
-    can_pick_chat_model,
     get_seer_models,
     get_starting_chat_model_selection,
+    offers_chat_models,
 )
 from sentry.seer.agent.on_completion_hook import AgentOnCompletionHook
 from sentry.seer.autofix.commit_author import commit_author_for_user
@@ -620,6 +617,7 @@ class SeerAgentOperator[CachePayloadT]:
         user: User | RpcUser | None,
         prompt: str,
         on_page_context: str | None = None,
+        slack_thread: SlackThread | None = None,
         category_key: str,
         category_value: str,
         enable_turn_queue: bool = False,
@@ -644,23 +642,23 @@ class SeerAgentOperator[CachePayloadT]:
 
             enable_code_mode_tools = "off"
             enable_investigation_tools = False
+            enable_automation_tools = False
             has_create_pr = False
             if category_key == "slack_thread":
                 enable_code_mode_tools = "only"
                 # Same as Ask Seer; the client still checks the investigations feature and open membership.
                 enable_investigation_tools = True
+                enable_automation_tools = True
                 # Same gate as Ask Seer. Seer only exposes write_pull_request when coding is also on.
                 has_create_pr = features.has(
-                    "organizations:ask-seer-create-pr", organization, actor=user
+                    "organizations:scm-git-endpoint", organization, actor=user
                 )
             enable_coding = has_create_pr and organization.get_option(
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
             )
-            # Token-billed organizations pay for the model, so with the rollout flag a new
-            # conversation runs on its starter's pick, else the organization's default. A
-            # conversation on a retired model moves to its successor even without the flag. Other
-            # organizations, and runs that aren't chats, keep the model Seer or their feature
-            # chooses.
+            # Token-billed organizations pay for the model, so a new conversation runs on its
+            # starter's pick, else the organization's default. Other organizations, and runs that
+            # aren't chats, keep the model Seer or their feature chooses.
             is_token_billed_chat = category_key in CHAT_RUN_SOURCES and features.has(
                 "organizations:token-billed-seer-enabled", organization, actor=user
             )
@@ -680,6 +678,7 @@ class SeerAgentOperator[CachePayloadT]:
                     enable_write_pull_request=enable_coding,
                     enable_code_mode_tools=enable_code_mode_tools,
                     enable_investigation_tools=enable_investigation_tools,
+                    enable_automation_tools=enable_automation_tools,
                     # Entrypoints (e.g. Slack) render responses as plain markdown and
                     # can't display embed widgets, so the raw Markdoc tags would leak as
                     # text. Don't ask the agent to emit them in the first place.
@@ -706,6 +705,7 @@ class SeerAgentOperator[CachePayloadT]:
                         run_id=thread_run_id,
                         prompt=prompt,
                         on_page_context=on_page_context,
+                        slack_thread=slack_thread,
                         model_selection=(
                             _get_replaced_thread_model(client, thread_run_id)
                             if is_token_billed_chat
@@ -717,6 +717,7 @@ class SeerAgentOperator[CachePayloadT]:
                     run_id = client.start_run(
                         prompt=prompt,
                         on_page_context=on_page_context,
+                        slack_thread=slack_thread,
                         enable_turn_queue=enable_turn_queue,
                         billing_feature=(
                             SEER_BILLING_FEATURE_SEER_AGENT_SLACK
@@ -727,7 +728,7 @@ class SeerAgentOperator[CachePayloadT]:
                             get_starting_chat_model_selection(
                                 organization, user.id if user is not None else None
                             )
-                            if is_token_billed_chat and can_pick_chat_model(organization, user)
+                            if is_token_billed_chat and offers_chat_models(organization, user)
                             else None
                         ),
                     ).seer_run_state_id
@@ -920,20 +921,14 @@ def _create_seer_activity(
             if (pr_url := get_path(pr, "pull_request", "pr_url"))
         ]
         if pr_urls:
-            owner_user_ids, owner_team_ids = IssueOwnersActivityAlertStrategy(
-                group=group
-            ).get_issue_owner_ids()
             safe_execute(
-                create_inbox_items,
-                event_type=ISSUE_PR_READY_FOR_REVIEW,
-                subject=group,
+                create_pr_ready_inbox_items,
+                group=group,
                 data=IssuePRReadyForReviewData(
                     activity_id=activity.id,
                     pr_urls=pr_urls,
                     seer_run_id=event_payload["run_id"],
                 ),
-                user_ids=owner_user_ids,
-                team_ids=owner_team_ids,
                 actor=InboxActor.user(actor_user_id)
                 if actor_user_id is not None
                 else INBOX_SYSTEM_ACTOR,
@@ -1136,15 +1131,13 @@ def process_autofix_updates(
 )
 def process_investigation_updates(*, investigation_id: int) -> None:
     """
-    Sends investigation updates to each entrypoint with a cache for the notebook.
-    Metric open period runs go to each entrypoint, also without a cache.
+    Sends metric open period investigation updates to each entrypoint, also without a cache.
     """
     with SeerOperatorEventLifecycleMetric(
         interaction_type=SeerOperatorInteractionType.OPERATOR_PROCESS_INVESTIGATION_UPDATE
     ).capture() as lifecycle:
         investigation = Notebook.objects.filter(
-            Q(orchestration_run__isnull=False) | Q(source_key__startswith="v2:metric_open_period:"),
-            pk=investigation_id,
+            pk=investigation_id, source_key__startswith="v2:metric_open_period:"
         ).get_or_none()
         if investigation is None:
             lifecycle.add_extra("investigation_id", investigation_id)
@@ -1180,12 +1173,9 @@ def process_investigation_updates(*, investigation_id: int) -> None:
                 entrypoint_key=str(entrypoint_key),
                 investigation_id=investigation_id,
             )
-            if cache_payload is None:
-                # Metric investigations started outside Slack have no entrypoint cache, but their
-                # conclusions still need to reach the Slack alert threads found via NotificationThread.
-                if investigation.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
-                    continue
-            elif cache_payload["organization_id"] != organization.id:
+            # Metric investigations started outside Slack have no entrypoint cache, but their
+            # conclusions still need to reach the Slack alert threads found via NotificationThread.
+            if cache_payload is not None and cache_payload["organization_id"] != organization.id:
                 lifecycle.record_failure(failure_reason="org_mismatch")
                 return
 

@@ -153,7 +153,7 @@ function SeerCta({action, footerText}: {action: React.ReactNode; footerText?: st
   );
 }
 
-function ProductTrialCta({
+export function ProductTrialCta({
   organization,
   subscription,
   selectedProduct,
@@ -260,7 +260,7 @@ function ProductTrialCta({
   );
 }
 
-function UpgradeCta({
+export function UpgradeCta({
   organization,
   subscription,
   selectedProduct,
@@ -346,7 +346,7 @@ function UpgradeCta({
   );
 }
 
-function SetupCta({
+export function SetupCta({
   selectedProduct,
   organization,
 }: {
@@ -382,5 +382,3 @@ function SetupCta({
     />
   );
 }
-
-export {ProductTrialCta, UpgradeCta, SetupCta};

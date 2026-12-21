@@ -1,7 +1,7 @@
 import type {HTMLAttributes} from 'react';
 import styled from '@emotion/styled';
-import type {MotionNodeAnimationOptions, Transition} from 'framer-motion';
-import {motion} from 'framer-motion';
+import type {MotionNodeAnimationOptions, Transition} from 'motion/react';
+import {motion} from 'motion/react';
 
 type Props = {
   animateVariant: MotionNodeAnimationOptions['animate'];

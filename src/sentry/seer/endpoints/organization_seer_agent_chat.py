@@ -38,7 +38,6 @@ from sentry.seer.agent.model_selection import (
     CHAT_RUN_SOURCES,
     ModelSelection,
     ModelSelectionSerializer,
-    can_pick_chat_model,
     get_seer_models,
     get_starting_chat_model_selection,
     offers_chat_models,
@@ -78,8 +77,6 @@ logger = logging.getLogger(__name__)
 _RETRY_NOT_ALLOWED_DETAIL = "This message can't be retried."
 
 
-_CODE_MODE_VALUES = frozenset({"off", "only"})
-
 _DASHBOARD_GENERATE_RUN_SOURCE = "dashboard_generate"
 
 # The UI entry point that started a chat (e.g. "command_palette.tab"), recorded as
@@ -100,36 +97,6 @@ class SeerAgentChatStateResponse(BaseModel):
     # Whether session.model_selection shows the model that took over the chat's retired one.
     # Seer runs the chat on the retired model until a message carries the new selection.
     model_selection_replaced: bool = False
-
-
-class CodeModeField(serializers.Field[str | None, str | None, str | None, object]):
-    """Accepts 'off'|'only', plus the retired 'on' and booleans from stored frontend settings.
-
-    True and 'on' read as 'only'. DRF's CharField rejects raw booleans before the field-level
-    validator runs, so coercion happens in to_internal_value instead.
-    """
-
-    def to_internal_value(self, data: object) -> str | None:
-        if data is None:
-            return None
-        if data is True:
-            return "only"
-        if data is False:
-            return "off"
-        if isinstance(data, str):
-            lowered = data.lower()
-            if lowered in ("true", "on"):
-                return "only"
-            if lowered in ("false",):
-                return "off"
-            if lowered in _CODE_MODE_VALUES:
-                return lowered
-        raise serializers.ValidationError(f"Invalid value '{data}'. Must be 'off' or 'only'.")
-
-    def to_representation(self, value: object) -> str | None:
-        if value is None:
-            return None
-        return str(value)
 
 
 class PageLocationSerializer(serializers.Serializer):
@@ -202,12 +169,6 @@ class SeerAgentChatSerializer(serializers.Serializer):
         default=True,
         help_text="Override context engine rollout flag (applies to reasoning platform only).",
     )
-    override_code_mode_enable = CodeModeField(
-        required=False,
-        default=None,
-        allow_null=True,
-        help_text="Override code mode tools: 'off' or 'only'.",
-    )
     ui_tools = serializers.CharField(
         required=False,
         allow_null=True,
@@ -243,8 +204,7 @@ class SeerAgentChatSerializer(serializers.Serializer):
         default=None,
         help_text=(
             "The model and reasoning effort for this message and the ones after it. Only "
-            "organizations with token-billed Seer can pick them, and a new chat takes one only "
-            "with the seer-chat-model-selection flag."
+            "organizations with token-billed Seer can pick them."
         ),
     )
 
@@ -484,8 +444,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         - retry_input_revision: Optional input_revision last seen. Not checked if omitted.
         - on_page_context: Optional context from the user's screen.
         - model_selection: Optional {model, reasoning_effort}, from this message on. Honored
-          only for token-billed organizations, and on a new chat only with the
-          seer-chat-model-selection flag.
+          only for token-billed organizations.
 
         Returns:
         - run_id: The numeric Seer run id.
@@ -497,13 +456,7 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         if not has_access and (run_id is None or not has_seer_access):
             raise PermissionDenied(error)
 
-        # Without the rollout flag, new chats keep Seer's default. We still take a pick on a
-        # started chat, so a chat on a picked model can move off a retired one.
-        can_pick_model = (
-            offers_chat_models(organization, request.user)
-            if run_id is not None
-            else can_pick_chat_model(organization, request.user)
-        )
+        can_pick_model = offers_chat_models(organization, request.user)
         data = request.data
         if not can_pick_model and "model_selection" in data:
             # We ignore a pick from an organization that can't pick, so we don't check it against
@@ -523,7 +476,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         page_location = validated_data.get("page_location")
         sent_at = validated_data.get("sent_at")
         override_ce_enable = validated_data["override_ce_enable"]
-        override_code_mode_enable = validated_data.get("override_code_mode_enable")
         ui_tools = validated_data.get("ui_tools")
         chat_prompt = validated_data.get("chat_prompt")
         chat_prompt_context = validated_data.get("chat_prompt_context")
@@ -609,14 +561,11 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
         try:
             # Seer only exposes write_pull_request when coding is also on.
             has_create_pr = features.has(
-                "organizations:ask-seer-create-pr", organization, actor=request.user
+                "organizations:scm-git-endpoint", organization, actor=request.user
             )
             enable_coding = has_create_pr and organization.get_option(
                 "sentry:enable_seer_coding", ENABLE_SEER_CODING_DEFAULT
             )
-
-            # The frontend override can still turn Code Mode off to compare with the classic tools.
-            enable_code_mode_tools = override_code_mode_enable or "only"
 
             client = SeerAgentClient(
                 organization,
@@ -624,7 +573,10 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 is_interactive=True,
                 enable_coding=enable_coding,
                 enable_write_pull_request=has_create_pr,
-                enable_code_mode_tools=enable_code_mode_tools,
+                enable_code_mode_tools="only",
+                # Dashboard generation runs start read-only; follow-ups keep that, since Seer applies
+                # the latest request's options.
+                code_mode_read_only=is_dashboard_generate_run,
                 enable_investigation_tools=True,
                 enable_inbox_tools=True,
                 # Members are asked too: they can't install integrations, but the popup lets them

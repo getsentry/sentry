@@ -1,6 +1,7 @@
 import {useState, type ReactNode} from 'react';
 import {QueryClientProvider} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {UserFixture} from 'sentry-fixture/user';
 
 import {dragHandle} from 'sentry-test/dragMove';
 import {makeTestQueryClient} from 'sentry-test/queryClient';
@@ -25,18 +26,16 @@ import {Dataset, EventTypes} from 'sentry/views/alerts/rules/metric/types';
 import {
   getInvestigationDetailQueryOptions,
   investigationExecutionDetailQueryOptions,
-  investigationOrchestrationQueryOptions,
 } from 'sentry/views/investigations/api';
 import InvestigationDetailView from 'sentry/views/investigations/detail';
 import {
   InvestigationActionRequestFixture,
-  InvestigationAgenticDetailFixture,
   InvestigationBlockFixture,
   InvestigationCommentFixture,
   InvestigationDetailFixture,
   InvestigationHypothesisFixture,
   InvestigationMetricSourceFixture,
-  InvestigationOrchestrationFixture,
+  InvestigationWorkflowReportFixture,
   InvestigationQueryOutputFixture,
 } from 'sentry/views/investigations/fixtures';
 import type {InvestigationActionRequest} from 'sentry/views/investigations/types';
@@ -60,8 +59,6 @@ const askSeerOrganization = OrganizationFixture({
   openMembership: true,
 });
 const detailUrl = '/organizations/org-slug/notebooks/investigation-1/';
-const orchestrationUrl =
-  '/organizations/org-slug/investigations/investigation-1/orchestration/';
 
 /** Stands in for Seer Agent, which is what takes an "Ask Seer" question. */
 function ChatPromptProvider({
@@ -279,7 +276,9 @@ describe('Investigation detail', () => {
       expect(detail).toHaveBeenCalledTimes(1);
       await act(() => jest.advanceTimersByTimeAsync(28_000));
       expect(detail).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole('timer')).toHaveTextContent('23.0s');
+      expect(
+        within(screen.getByRole('list', {name: 'Investigation stats'})).getByText('23.0s')
+      ).toBeInTheDocument();
       await user.type(answer, 'release-42');
       await user.click(screen.getByRole('button', {name: 'Send answer'}));
       await waitFor(() => expect(detail).toHaveBeenCalledTimes(3));
@@ -320,12 +319,12 @@ describe('Investigation detail', () => {
       expect(await screen.findByText('Waiting for a worker')).toBeInTheDocument();
       expect(screen.getByLabelText('Loading possible causes')).toBeInTheDocument();
       expect(
-        screen.getByRole('timer', {name: 'Investigation elapsed time'})
-      ).toHaveTextContent('15.0s');
+        within(screen.getByRole('list', {name: 'Investigation stats'})).getByText('15.0s')
+      ).toBeInTheDocument();
       await act(() => jest.advanceTimersByTimeAsync(500));
       expect(
-        screen.getByRole('timer', {name: 'Investigation elapsed time'})
-      ).toHaveTextContent('15.5s');
+        within(screen.getByRole('list', {name: 'Investigation stats'})).getByText('15.5s')
+      ).toBeInTheDocument();
       expect(screen.queryByRole('heading', {name: 'Activity'})).not.toBeInTheDocument();
       MockApiClient.addMockResponse({
         url: detailUrl,
@@ -368,12 +367,15 @@ describe('Investigation detail', () => {
       });
       await act(() => jest.advanceTimersByTimeAsync(2000));
       expect(
-        await screen.findByDisplayValue('Cache misses delayed checkout')
+        await screen.findByRole('heading', {
+          level: 2,
+          name: 'Investigation, Cache misses delayed checkout',
+        })
       ).toBeInTheDocument();
       await act(() => jest.advanceTimersByTimeAsync(500));
       expect(
-        screen.getByRole('timer', {name: 'Investigation elapsed time'})
-      ).toHaveTextContent('17.0s');
+        within(screen.getByRole('list', {name: 'Investigation stats'})).getByText('17.0s')
+      ).toBeInTheDocument();
       expect(
         screen.getByRole('heading', {name: 'Recommended action'})
       ).toBeInTheDocument();
@@ -398,7 +400,9 @@ describe('Investigation detail', () => {
     renderView();
 
     expect(screen.getByTestId('loading-indicator')).toBeInTheDocument();
-    expect(await screen.findByText('Investigate database latency')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {level: 1, name: 'Investigate database latency'})
+    ).toBeInTheDocument();
     expect(screen.getByLabelText('Block actions for Summary')).toBeInTheDocument();
     expect(screen.getByLabelText('Block actions for Latency query')).toBeInTheDocument();
     expect(
@@ -444,7 +448,7 @@ describe('Investigation detail', () => {
     renderView();
 
     expect(
-      await screen.findByRole('link', {name: 'Checkout error rate'})
+      await screen.findByRole('link', {name: 'Source Checkout error rate'})
     ).toHaveAttribute('href', '/organizations/org-slug/issues/123/');
   });
 
@@ -463,7 +467,7 @@ describe('Investigation detail', () => {
 
     renderView();
 
-    expect(await screen.findByRole('link', {name: 'View issue'})).toHaveAttribute(
+    expect(await screen.findByRole('link', {name: 'Source View issue'})).toHaveAttribute(
       'href',
       '/organizations/org-slug/issues/123/'
     );
@@ -545,6 +549,25 @@ describe('Investigation detail', () => {
     );
   });
 
+  it('labels an investigation a detector started', async () => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({
+        sourceType: 'detector',
+        source: {
+          type: 'detector',
+          ref: {detectorId: '7', occurrenceId: 'b8a0a3a4-6a5e-4c35-9d7e-0c6f1b5d2e11'},
+          revision: 1,
+        },
+      }),
+    });
+
+    renderView();
+
+    expect(await screen.findByText('Detector')).toBeInTheDocument();
+    expect(screen.queryByText('Manual investigation')).not.toBeInTheDocument();
+  });
+
   it('renders the summary as one paragraph above the investigation details', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
@@ -581,15 +604,12 @@ describe('Investigation detail', () => {
   it('renders the suggested next step between the summary and the details', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
+      body: InvestigationDetailFixture({
+        workflowReport: InvestigationWorkflowReportFixture(),
         summary: 'Errors rose across releases',
         summaryDescription: 'All active releases increased together.',
         actionRequests: [InvestigationActionRequestFixture()],
       }),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({phase: 'completed', status: 'completed'}),
     });
 
     renderView();
@@ -603,37 +623,6 @@ describe('Investigation detail', () => {
         screen.getByRole('heading', {level: 2, name: 'Investigation details'})
       )
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-  });
-
-  it('re-reads the investigation once its run is past waiting on a question', async () => {
-    // The summary says the run is parked, which stops the page polling. Only
-    // the projection sees Seer take the question.
-    const parkedDetail = MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
-        sourceType: 'manual',
-        blocks: [],
-        orchestration: {
-          phase: 'intake',
-          status: 'awaiting_input',
-          heartbeatAt: null,
-          notebookRevision: 0,
-        },
-      }),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({
-        phase: 'broad_scan',
-        status: 'processing',
-        sourceType: 'manual',
-        hypotheses: [],
-      }),
-    });
-
-    renderView();
-
-    await waitFor(() => expect(parkedDetail).toHaveBeenCalledTimes(2));
   });
 
   describe('while Seer re-checks a stale suggestion', () => {
@@ -652,18 +641,10 @@ describe('Investigation detail', () => {
       }
     });
 
-    function investigationWith(
-      status: 'accepted' | 'acknowledged',
-      runStatus: 'completed' | 'processing' = 'completed'
-    ) {
-      return InvestigationAgenticDetailFixture({
+    function investigationWith(status: 'accepted' | 'acknowledged') {
+      return InvestigationDetailFixture({
         blocks: [],
-        orchestration: {
-          phase: runStatus === 'completed' ? 'completed' : 'metadata',
-          status: runStatus,
-          heartbeatAt: null,
-          notebookRevision: 5,
-        },
+        workflowReport: InvestigationWorkflowReportFixture(),
         actionRequests: [
           InvestigationActionRequestFixture({
             state: 'superseded',
@@ -680,13 +661,6 @@ describe('Investigation detail', () => {
       MockApiClient.addMockResponse({
         url: detailUrl,
         body: investigationWith('accepted'),
-      });
-      MockApiClient.addMockResponse({
-        url: orchestrationUrl,
-        body: InvestigationOrchestrationFixture({
-          phase: 'completed',
-          status: 'completed',
-        }),
       });
       renderView();
 
@@ -714,47 +688,6 @@ describe('Investigation detail', () => {
       expect(later).not.toHaveBeenCalled();
     });
 
-    it('reads the run again while Seer works on the re-check', async () => {
-      MockApiClient.addMockResponse({
-        url: detailUrl,
-        body: investigationWith('acknowledged', 'processing'),
-      });
-      MockApiClient.addMockResponse({
-        url: orchestrationUrl,
-        body: InvestigationOrchestrationFixture({
-          phase: 'completed',
-          status: 'completed',
-        }),
-      });
-      renderView();
-      expect(
-        await screen.findByText(/Ask Seer about this investigation/)
-      ).toBeInTheDocument();
-
-      const processing = MockApiClient.addMockResponse({
-        url: orchestrationUrl,
-        body: InvestigationOrchestrationFixture({
-          phase: 'metadata',
-          status: 'processing',
-        }),
-      });
-      await act(() => jest.advanceTimersByTimeAsync(2000));
-
-      expect(processing).toHaveBeenCalled();
-      expect(
-        await screen.findByText(/Seer is updating its suggestion…/)
-      ).toBeInTheDocument();
-    });
-
-    const completedRun = InvestigationOrchestrationFixture({
-      phase: 'completed',
-      status: 'completed',
-    });
-    const processingRun = InvestigationOrchestrationFixture({
-      phase: 'metadata',
-      status: 'processing',
-    });
-
     async function acknowledgeRecheck(
       body: ReturnType<typeof investigationWith> = investigationWith('acknowledged')
     ) {
@@ -767,12 +700,11 @@ describe('Investigation detail', () => {
       );
     }
 
-    it('reads the run until it shows up after Seer picks up the re-check', async () => {
+    it('says Seer is updating the suggestion for a minute after it picks up the re-check', async () => {
       MockApiClient.addMockResponse({
         url: detailUrl,
         body: investigationWith('accepted'),
       });
-      MockApiClient.addMockResponse({url: orchestrationUrl, body: completedRun});
       renderView();
       expect(
         await screen.findByText(/Seer is checking the suggestion again…/)
@@ -783,43 +715,10 @@ describe('Investigation detail', () => {
         screen.queryByText(/Ask Seer about this investigation/)
       ).not.toBeInTheDocument();
 
-      const notLive = MockApiClient.addMockResponse({
-        url: orchestrationUrl,
-        body: completedRun,
-      });
-      await act(() => jest.advanceTimersByTimeAsync(4000));
-      expect(notLive).toHaveBeenCalled();
-
-      MockApiClient.addMockResponse({url: orchestrationUrl, body: processingRun});
-      await act(() => jest.advanceTimersByTimeAsync(2000));
-
-      expect(
-        await screen.findByText(/Seer is updating its suggestion…/)
-      ).toBeInTheDocument();
-    });
-
-    it('stops reading the run if the re-check never shows up', async () => {
-      MockApiClient.addMockResponse({
-        url: detailUrl,
-        body: investigationWith('accepted'),
-      });
-      MockApiClient.addMockResponse({url: orchestrationUrl, body: completedRun});
-      renderView();
-      expect(
-        await screen.findByText(/Seer is checking the suggestion again…/)
-      ).toBeInTheDocument();
-      await acknowledgeRecheck();
-
       await act(() => jest.advanceTimersByTimeAsync(60_000));
       expect(
         await screen.findByText(/Ask Seer about this investigation/)
       ).toBeInTheDocument();
-      const later = MockApiClient.addMockResponse({
-        url: orchestrationUrl,
-        body: completedRun,
-      });
-      await act(() => jest.advanceTimersByTimeAsync(10_000));
-      expect(later).not.toHaveBeenCalled();
     });
 
     it('does not wait on a re-check that was over before the page opened', async () => {
@@ -827,18 +726,10 @@ describe('Investigation detail', () => {
         url: detailUrl,
         body: investigationWith('acknowledged'),
       });
-      MockApiClient.addMockResponse({url: orchestrationUrl, body: completedRun});
       renderView();
       expect(
         await screen.findByText(/Ask Seer about this investigation/)
       ).toBeInTheDocument();
-
-      const later = MockApiClient.addMockResponse({
-        url: orchestrationUrl,
-        body: completedRun,
-      });
-      await act(() => jest.advanceTimersByTimeAsync(10_000));
-      expect(later).not.toHaveBeenCalled();
     });
 
     it('waits on the newest re-check next to an old one', async () => {
@@ -863,16 +754,12 @@ describe('Investigation detail', () => {
         };
       }
       MockApiClient.addMockResponse({url: detailUrl, body: withOldRecheck('accepted')});
-      MockApiClient.addMockResponse({url: orchestrationUrl, body: completedRun});
       renderView();
       expect(
         await screen.findByText(/Seer is checking the suggestion again…/)
       ).toBeInTheDocument();
       await act(() => jest.advanceTimersByTimeAsync(60_000));
       await acknowledgeRecheck(withOldRecheck('acknowledged'));
-
-      MockApiClient.addMockResponse({url: orchestrationUrl, body: processingRun});
-      await act(() => jest.advanceTimersByTimeAsync(2000));
 
       expect(
         await screen.findByText(/Seer is updating its suggestion…/)
@@ -888,13 +775,10 @@ describe('Investigation detail', () => {
     };
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
+      body: InvestigationDetailFixture({
+        workflowReport: InvestigationWorkflowReportFixture(),
         actionRequests: [InvestigationActionRequestFixture()],
       }),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({phase: 'completed', status: 'completed'}),
     });
     MockApiClient.addMockResponse({
       url: `${detailUrl}action-requests/312/apply/`,
@@ -921,7 +805,10 @@ describe('Investigation detail', () => {
     await waitFor(() => expect(recheck).toBeEnabled());
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationAgenticDetailFixture({actionRequests: [rechecked]}),
+      body: InvestigationDetailFixture({
+        workflowReport: InvestigationWorkflowReportFixture(),
+        actionRequests: [rechecked],
+      }),
     });
     await userEvent.click(recheck);
 
@@ -938,13 +825,10 @@ describe('Investigation detail', () => {
   it('shows a stale apply once the investigation is read again', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
+      body: InvestigationDetailFixture({
+        workflowReport: InvestigationWorkflowReportFixture(),
         actionRequests: [InvestigationActionRequestFixture()],
       }),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({phase: 'completed', status: 'completed'}),
     });
     MockApiClient.addMockResponse({
       url: `${detailUrl}action-requests/312/apply/`,
@@ -964,7 +848,8 @@ describe('Investigation detail', () => {
     let finishDetail!: () => void;
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
+      body: InvestigationDetailFixture({
+        workflowReport: InvestigationWorkflowReportFixture(),
         actionRequests: [
           InvestigationActionRequestFixture({
             state: 'superseded',
@@ -1004,13 +889,10 @@ describe('Investigation detail', () => {
   it('says a stale apply failed when the investigation leaves the request out', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
+      body: InvestigationDetailFixture({
+        workflowReport: InvestigationWorkflowReportFixture(),
         actionRequests: [InvestigationActionRequestFixture()],
       }),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({phase: 'completed', status: 'completed'}),
     });
     MockApiClient.addMockResponse({
       url: `${detailUrl}action-requests/312/apply/`,
@@ -1029,7 +911,10 @@ describe('Investigation detail', () => {
     await waitFor(() => expect(button).toBeEnabled());
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationAgenticDetailFixture({actionRequests: []}),
+      body: InvestigationDetailFixture({
+        workflowReport: InvestigationWorkflowReportFixture(),
+        actionRequests: [],
+      }),
     });
     await userEvent.click(button);
 
@@ -1043,30 +928,18 @@ describe('Investigation detail', () => {
     );
   });
 
-  it('holds the next step placeholder until the investigation has its request', async () => {
+  it('holds a placeholder for the next step until Seer suggests one', async () => {
+    const investigationWith = (
+      nextStepStatus: string,
+      actionRequests: InvestigationActionRequest[]
+    ) =>
+      InvestigationDetailFixture({
+        actionRequests,
+        workflowReport: InvestigationWorkflowReportFixture({nextStepStatus}),
+      });
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
-        orchestration: {
-          phase: 'metadata',
-          status: 'processing',
-          heartbeatAt: '2026-08-27T11:06:30Z',
-          notebookRevision: 5,
-        },
-        actionRequests: [],
-      }),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({
-        phase: 'metadata',
-        status: 'processing',
-        report: {
-          ...InvestigationOrchestrationFixture().report,
-          status: 'completed',
-          nextStep: {status: 'generating', error: null},
-        },
-      }),
+      body: investigationWith('running', []),
     });
 
     const {queryClient} = renderView();
@@ -1075,275 +948,21 @@ describe('Investigation detail', () => {
       await screen.findByRole('region', {name: 'Recommended action'})
     ).toHaveAttribute('aria-busy', 'true');
 
-    let finishDetails!: () => void;
-    const detailsResponse = new Promise<void>(resolve => {
-      finishDetails = resolve;
-    });
-    const detailsRequest = MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
-        orchestration: {
-          phase: 'completed',
-          status: 'completed',
-          heartbeatAt: '2026-08-27T11:07:30Z',
-          notebookRevision: 6,
-        },
-        actionRequests: [InvestigationActionRequestFixture()],
-      }),
-      asyncDelay: detailsResponse,
-    });
     MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({
-        phase: 'completed',
-        status: 'completed',
-        report: {
-          ...InvestigationOrchestrationFixture().report,
-          status: 'completed',
-          nextStep: {status: 'completed', error: null},
-        },
-      }),
+      url: detailUrl,
+      body: investigationWith('succeeded', [InvestigationActionRequestFixture()]),
     });
     await act(() =>
       queryClient.invalidateQueries({
-        queryKey: investigationOrchestrationQueryOptions(
-          organization.slug,
-          'investigation-1'
-        ).queryKey,
+        queryKey: getInvestigationDetailQueryOptions(organization.slug, 'investigation-1')
+          .queryKey,
       })
     );
-
-    await waitFor(() => expect(detailsRequest).toHaveBeenCalled());
-    expect(screen.getByRole('region', {name: 'Recommended action'})).toHaveAttribute(
-      'aria-busy',
-      'true'
-    );
-
-    await act(async () => {
-      finishDetails();
-      await detailsResponse;
-    });
 
     expect(await screen.findByText(/Widen the interval/)).toBeInTheDocument();
     expect(screen.getByRole('region', {name: 'Recommended action'})).not.toHaveAttribute(
       'aria-busy'
     );
-  });
-
-  it('refetches the investigation when the first next step is ahead of it', async () => {
-    const finishedRun = {
-      phase: 'completed',
-      status: 'completed',
-      heartbeatAt: '2026-08-27T11:06:30Z',
-      notebookRevision: 5,
-    } as const;
-    MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
-        orchestration: finishedRun,
-        actionRequests: [],
-      }),
-    });
-    let finishOrchestration!: () => void;
-    const orchestrationResponse = new Promise<void>(resolve => {
-      finishOrchestration = resolve;
-    });
-    const orchestrationRequest = MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({
-        phase: 'completed',
-        status: 'completed',
-        report: {
-          ...InvestigationOrchestrationFixture().report,
-          status: 'completed',
-          nextStep: {status: 'completed', error: null},
-        },
-      }),
-      asyncDelay: orchestrationResponse,
-    });
-
-    renderView();
-
-    await waitFor(() => expect(orchestrationRequest).toHaveBeenCalled());
-    let finishDetails!: () => void;
-    const detailsResponse = new Promise<void>(resolve => {
-      finishDetails = resolve;
-    });
-    const detailsRequest = MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
-        orchestration: finishedRun,
-        actionRequests: [InvestigationActionRequestFixture()],
-      }),
-      asyncDelay: detailsResponse,
-    });
-    await act(async () => {
-      finishOrchestration();
-      await orchestrationResponse;
-    });
-
-    await waitFor(() => expect(detailsRequest).toHaveBeenCalled());
-    expect(screen.getByRole('region', {name: 'Recommended action'})).toHaveAttribute(
-      'aria-busy',
-      'true'
-    );
-
-    await act(async () => {
-      finishDetails();
-      await detailsResponse;
-    });
-
-    expect(await screen.findByText(/Widen the interval/)).toBeInTheDocument();
-  });
-
-  it('drops the next step placeholder when Seer suggests nothing', async () => {
-    MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
-        orchestration: {
-          phase: 'completed',
-          status: 'completed',
-          heartbeatAt: '2026-08-27T11:06:30Z',
-          notebookRevision: 5,
-        },
-        actionRequests: [],
-      }),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({
-        phase: 'metadata',
-        status: 'processing',
-        report: {
-          ...InvestigationOrchestrationFixture().report,
-          status: 'completed',
-          nextStep: {status: 'generating', error: null},
-        },
-      }),
-    });
-
-    const {queryClient} = renderView();
-
-    expect(
-      await screen.findByRole('region', {name: 'Recommended action'})
-    ).toHaveAttribute('aria-busy', 'true');
-
-    const detailsRequest = MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
-        orchestration: {
-          phase: 'completed',
-          status: 'completed',
-          heartbeatAt: '2026-08-27T11:07:30Z',
-          notebookRevision: 6,
-        },
-        actionRequests: [],
-      }),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({
-        phase: 'completed',
-        status: 'completed',
-        report: {
-          ...InvestigationOrchestrationFixture().report,
-          status: 'completed',
-          nextStep: {status: 'completed', error: null},
-        },
-      }),
-    });
-    await act(() =>
-      queryClient.invalidateQueries({
-        queryKey: investigationOrchestrationQueryOptions(
-          organization.slug,
-          'investigation-1'
-        ).queryKey,
-      })
-    );
-
-    await waitFor(() => expect(detailsRequest).toHaveBeenCalled());
-    await waitFor(() =>
-      expect(
-        screen.queryByRole('region', {name: 'Recommended action'})
-      ).not.toBeInTheDocument()
-    );
-  });
-
-  it('shows the new recommended action after a finished run writes a new report', async () => {
-    const finishedRun = {
-      phase: 'completed',
-      status: 'completed',
-      heartbeatAt: '2026-08-27T11:06:30Z',
-      notebookRevision: 5,
-    } as const;
-    MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
-        orchestration: finishedRun,
-        actionRequests: [InvestigationActionRequestFixture()],
-      }),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({
-        phase: 'completed',
-        status: 'completed',
-        report: {
-          ...InvestigationOrchestrationFixture().report,
-          status: 'completed',
-          nextStep: {status: 'completed', error: null},
-        },
-      }),
-    });
-
-    const {queryClient} = renderView();
-
-    expect(
-      await screen.findByRole('region', {name: 'Recommended action'})
-    ).toHaveTextContent('Widen the interval.');
-
-    // Accepting a hypothesis made Seer write report 3, then suggest a new next step.
-    MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
-        orchestration: finishedRun,
-        actionRequests: [
-          InvestigationActionRequestFixture({state: 'superseded'}),
-          InvestigationActionRequestFixture({
-            id: '320',
-            key: 'raise-threshold',
-            reportRevision: 3,
-            title: 'Raise the threshold',
-          }),
-        ],
-      }),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({
-        phase: 'completed',
-        status: 'completed',
-        report: {
-          ...InvestigationOrchestrationFixture().report,
-          status: 'completed',
-          revision: 3,
-          nextStep: {status: 'completed', error: null},
-        },
-      }),
-    });
-    await act(() =>
-      queryClient.invalidateQueries({
-        queryKey: investigationOrchestrationQueryOptions(
-          organization.slug,
-          'investigation-1'
-        ).queryKey,
-      })
-    );
-
-    expect(await screen.findByText(/Raise the threshold/)).toBeInTheDocument();
-    expect(
-      screen.getByRole('region', {name: 'Recommended action'})
-    ).not.toHaveTextContent('Widen the interval');
   });
 
   describe('a connect suggestion when the window gets focus', () => {
@@ -1356,16 +975,7 @@ describe('Investigation detail', () => {
     function mockDetail(actionRequests: InvestigationActionRequest[]) {
       return MockApiClient.addMockResponse({
         url: detailUrl,
-        body: InvestigationAgenticDetailFixture({
-          blocks: [],
-          orchestration: {
-            phase: 'completed',
-            status: 'completed',
-            heartbeatAt: null,
-            notebookRevision: 5,
-          },
-          actionRequests,
-        }),
+        body: InvestigationDetailFixture({blocks: [], actionRequests}),
       });
     }
 
@@ -1395,13 +1005,6 @@ describe('Investigation detail', () => {
     }
 
     beforeEach(() => {
-      MockApiClient.addMockResponse({
-        url: orchestrationUrl,
-        body: InvestigationOrchestrationFixture({
-          phase: 'completed',
-          status: 'completed',
-        }),
-      });
       mockConnectionCheck(false);
     });
 
@@ -1476,17 +1079,14 @@ describe('Investigation detail', () => {
   });
 
   describe('action requests about part of the report', () => {
-    const completedRun = InvestigationOrchestrationFixture({
-      phase: 'completed',
-      status: 'completed',
-    });
-
     function mockAnchoredPage(actionRequests: InvestigationActionRequest[]) {
       MockApiClient.addMockResponse({
         url: detailUrl,
-        body: InvestigationAgenticDetailFixture({actionRequests}),
+        body: InvestigationDetailFixture({
+          workflowReport: InvestigationWorkflowReportFixture(),
+          actionRequests,
+        }),
       });
-      MockApiClient.addMockResponse({url: orchestrationUrl, body: completedRun});
     }
 
     it('places a request under the possible cause it is about', async () => {
@@ -1562,27 +1162,6 @@ describe('Investigation detail', () => {
       expect(card).not.toHaveTextContent('About the possible cause');
     });
 
-    it('shows requests about a possible cause above the report when the run cannot load', async () => {
-      MockApiClient.addMockResponse({
-        url: detailUrl,
-        body: InvestigationAgenticDetailFixture({
-          actionRequests: [
-            InvestigationActionRequestFixture({
-              primary: false,
-              anchor: {type: 'hypothesis', id: 'hypothesis-1', blockId: null},
-              title: 'Check the cache hit rate',
-              action: null,
-            }),
-          ],
-        }),
-      });
-      MockApiClient.addMockResponse({url: orchestrationUrl, statusCode: 500, body: {}});
-      renderView();
-
-      const card = await screen.findByRole('region', {name: 'Check the cache hit rate'});
-      expect(card).not.toHaveTextContent('About the possible cause');
-    });
-
     it('hides a superseded request under its block', async () => {
       const anchored = {
         primary: false,
@@ -1600,7 +1179,7 @@ describe('Investigation detail', () => {
           ...anchored,
           id: '323',
           key: 'old-advice',
-          reportRevision: completedRun.report.revision - 1,
+          reportRevision: 1,
           state: 'superseded',
           canApply: false,
           cannotApplyReason: 'not_suggested',
@@ -1621,7 +1200,12 @@ describe('Investigation detail', () => {
     ])('says Seer is updating a re-checked request %s', async (_case, blockId) => {
       MockApiClient.addMockResponse({
         url: detailUrl,
-        body: InvestigationAgenticDetailFixture({
+        body: InvestigationDetailFixture({
+          workflowReport: InvestigationWorkflowReportFixture({
+            active: true,
+            status: 'running',
+            phase: 'metadata',
+          }),
           actionRequests: [
             InvestigationActionRequestFixture({
               id: '322',
@@ -1640,13 +1224,6 @@ describe('Investigation detail', () => {
               },
             }),
           ],
-        }),
-      });
-      MockApiClient.addMockResponse({
-        url: orchestrationUrl,
-        body: InvestigationOrchestrationFixture({
-          phase: 'metadata',
-          status: 'processing',
         }),
       });
       renderView();
@@ -1677,7 +1254,8 @@ describe('Investigation detail', () => {
 
       it('says Seer is updating a request under its block before the run shows up', async () => {
         const rechecked = (status: 'accepted' | 'acknowledged') =>
-          InvestigationAgenticDetailFixture({
+          InvestigationDetailFixture({
+            workflowReport: InvestigationWorkflowReportFixture(),
             actionRequests: [
               InvestigationActionRequestFixture({
                 id: '322',
@@ -1693,7 +1271,6 @@ describe('Investigation detail', () => {
             ],
           });
         MockApiClient.addMockResponse({url: detailUrl, body: rechecked('accepted')});
-        MockApiClient.addMockResponse({url: orchestrationUrl, body: completedRun});
         renderView();
         const card = await screen.findByRole('region', {name: 'Widen the interval'});
         expect(within(card).getByRole('status')).toHaveTextContent(
@@ -2101,19 +1678,14 @@ describe('Investigation detail', () => {
   it('renders a placeholder title and body while the report is still being written', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
+      body: InvestigationDetailFixture({
         blocks: [],
-        orchestration: {
+        workflowReport: InvestigationWorkflowReportFixture({
+          active: true,
+          status: 'running',
           phase: 'reporting',
-          status: 'processing',
-          heartbeatAt: '2026-08-27T11:06:30Z',
-          notebookRevision: 5,
-        },
+        }),
       }),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture(),
     });
 
     renderView();
@@ -2130,17 +1702,12 @@ describe('Investigation detail', () => {
       ...block,
       outputStatus: 'available' as const,
     }));
-    investigation.orchestration = {
+    investigation.workflowReport = InvestigationWorkflowReportFixture({
+      active: true,
+      status: 'running',
       phase: 'reporting',
-      status: 'processing',
-      heartbeatAt: '2026-08-27T11:06:30Z',
-      notebookRevision: 5,
-    };
-    MockApiClient.addMockResponse({url: detailUrl, body: investigation});
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture(),
     });
+    MockApiClient.addMockResponse({url: detailUrl, body: investigation});
 
     renderView();
 
@@ -2151,45 +1718,40 @@ describe('Investigation detail', () => {
 
   it('holds back the activity feed until the run has stopped', async () => {
     const investigation = investigationWithQueryResult();
-    investigation.orchestration = {
+    investigation.workflowReport = InvestigationWorkflowReportFixture({
+      active: true,
+      status: 'running',
       phase: 'investigating',
-      status: 'processing',
-      heartbeatAt: '2026-08-27T11:06:30Z',
-      notebookRevision: 5,
-    };
-    MockApiClient.addMockResponse({url: detailUrl, body: investigation});
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture(),
     });
+    MockApiClient.addMockResponse({url: detailUrl, body: investigation});
 
     renderView();
 
-    expect(await screen.findByText('Investigate database latency')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {level: 1, name: 'Investigate database latency'})
+    ).toBeInTheDocument();
     expect(screen.queryByRole('heading', {name: 'Activity'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Comment'})).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('banner')).queryByText('Comments')
+    ).not.toBeInTheDocument();
   });
 
-  it.each(['completed', 'failed', 'cancelled'] as const)(
+  it.each(['succeeded', 'failed', 'cancelled'] as const)(
     'shows the activity feed once the run has %s',
     async status => {
       const investigation = investigationWithQueryResult();
-      investigation.orchestration = {
-        phase: status,
-        status,
-        heartbeatAt: '2026-08-27T11:06:30Z',
-        notebookRevision: 5,
-      };
+      investigation.workflowReport = InvestigationWorkflowReportFixture({status});
       MockApiClient.addMockResponse({url: detailUrl, body: investigation});
-      MockApiClient.addMockResponse({
-        url: orchestrationUrl,
-        body: InvestigationOrchestrationFixture({status}),
-      });
 
       renderView();
 
       expect(await screen.findByRole('heading', {name: 'Activity'})).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Comment'})).toBeInTheDocument();
+      expect(
+        await within(screen.getByRole('list', {name: 'Investigation stats'})).findByRole(
+          'link',
+          {name: '0'}
+        )
+      ).toBeInTheDocument();
     }
   );
 
@@ -2210,17 +1772,12 @@ describe('Investigation detail', () => {
           },
         },
       ];
-      investigation.orchestration = {
+      investigation.workflowReport = InvestigationWorkflowReportFixture({
+        active: true,
+        status: 'running',
         phase: 'reporting',
-        status: 'processing',
-        heartbeatAt: '2026-08-27T11:06:30Z',
-        notebookRevision: 5,
-      };
-      MockApiClient.addMockResponse({url: detailUrl, body: investigation});
-      MockApiClient.addMockResponse({
-        url: orchestrationUrl,
-        body: InvestigationOrchestrationFixture(),
       });
+      MockApiClient.addMockResponse({url: detailUrl, body: investigation});
 
       renderView();
 
@@ -2246,12 +1803,11 @@ describe('Investigation detail', () => {
         },
       },
     ];
-    investigation.orchestration = {
+    investigation.workflowReport = InvestigationWorkflowReportFixture({
+      active: true,
+      status: 'running',
       phase: 'reporting',
-      status: 'processing',
-      heartbeatAt: '2026-08-27T11:06:30Z',
-      notebookRevision: 5,
-    };
+    });
     MockApiClient.addMockResponse({url: detailUrl, body: investigation});
     MockApiClient.addMockResponse({
       url: `${detailUrl}blocks/block-1/executions/execution-1/`,
@@ -2264,10 +1820,6 @@ describe('Investigation detail', () => {
         partialMarkdown: null,
         error: null,
       },
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture(),
     });
 
     renderView();
@@ -2286,21 +1838,18 @@ describe('Investigation detail', () => {
       ...block,
       outputStatus: 'available' as const,
     }));
-    investigation.orchestration = {
+    investigation.workflowReport = InvestigationWorkflowReportFixture({
+      active: true,
+      status: 'running',
       phase: 'investigating',
-      status: 'processing',
-      heartbeatAt: '2026-08-27T11:06:30Z',
-      notebookRevision: 5,
-    };
-    MockApiClient.addMockResponse({url: detailUrl, body: investigation});
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({phase: 'investigating'}),
     });
+    MockApiClient.addMockResponse({url: detailUrl, body: investigation});
 
     renderView();
 
-    expect(await screen.findByText('Investigate database latency')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {level: 1, name: 'Investigate database latency'})
+    ).toBeInTheDocument();
     expect(
       screen.queryByTestId('investigation-block-placeholder-title')
     ).not.toBeInTheDocument();
@@ -2336,7 +1885,7 @@ describe('Investigation detail', () => {
     });
     const {queryClient} = renderView();
 
-    await screen.findByText('Investigate database latency');
+    await screen.findByRole('heading', {level: 1, name: 'Investigate database latency'});
     // The block that hasn't started is not shown at all.
     expect(screen.getByLabelText('Block actions for Summary')).toBeInTheDocument();
     expect(screen.getByTestId('investigation-block-placeholder')).toBeInTheDocument();
@@ -2403,20 +1952,8 @@ describe('Investigation detail', () => {
     it('refetches a settled investigation while Seer Agent works and once it stops', async () => {
       const detailRequest = MockApiClient.addMockResponse({
         url: detailUrl,
-        body: InvestigationAgenticDetailFixture({
-          orchestration: {
-            phase: 'completed',
-            status: 'completed',
-            heartbeatAt: '2026-08-27T11:06:30Z',
-            notebookRevision: 5,
-          },
-        }),
-      });
-      const orchestrationRequest = MockApiClient.addMockResponse({
-        url: orchestrationUrl,
-        body: InvestigationOrchestrationFixture({
-          phase: 'completed',
-          status: 'completed',
+        body: InvestigationDetailFixture({
+          workflowReport: InvestigationWorkflowReportFixture(),
         }),
       });
 
@@ -2433,7 +1970,6 @@ describe('Investigation detail', () => {
 
       expect(await screen.findAllByTestId('investigation-hypothesis')).toHaveLength(3);
       expect(detailRequest).toHaveBeenCalledTimes(1);
-      expect(orchestrationRequest).toHaveBeenCalledTimes(1);
 
       // Seer Agent's writes go to the block routes, so the page keeps reading.
       await act(() => jest.advanceTimersByTimeAsync(2000));
@@ -2443,7 +1979,6 @@ describe('Investigation detail', () => {
       fireEvent.click(screen.getByRole('button', {name: 'Seer finished'}));
       await act(() => jest.advanceTimersByTimeAsync(0));
       expect(detailRequest).toHaveBeenCalledTimes(3);
-      expect(orchestrationRequest).toHaveBeenCalledTimes(2);
       await act(() => jest.advanceTimersByTimeAsync(4000));
       expect(detailRequest).toHaveBeenCalledTimes(3);
     });
@@ -2464,7 +1999,10 @@ describe('Investigation detail', () => {
       MockApiClient.addMockResponse({url: detailUrl, body: investigation});
       renderView();
 
-      await screen.findByText('Investigate database latency');
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Investigate database latency',
+      });
       expect(
         screen.queryByLabelText('Block actions for Latency query')
       ).not.toBeInTheDocument();
@@ -2508,7 +2046,7 @@ describe('Investigation detail', () => {
 
     renderView();
 
-    await screen.findByText('Investigate database latency');
+    await screen.findByRole('heading', {level: 1, name: 'Investigate database latency'});
     expect(
       screen.queryByLabelText('Block actions for Latency query')
     ).not.toBeInTheDocument();
@@ -3606,54 +3144,10 @@ describe('Investigation detail', () => {
     );
     renderView(organization, queryClient);
 
-    expect(screen.getByText('Investigate database latency')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {level: 1, name: 'Investigate database latency'})
+    ).toBeInTheDocument();
     expect(request).toHaveBeenCalledTimes(1);
-  });
-
-  describe('optimistically renames and debounces persistence with fake timers', () => {
-    beforeEach(() => {
-      jest.useFakeTimers();
-    });
-
-    afterEach(async () => {
-      try {
-        cleanup();
-        await act(() => jest.runOnlyPendingTimersAsync());
-      } finally {
-        jest.useRealTimers();
-      }
-    });
-
-    it('optimistically renames and debounces persistence', async () => {
-      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
-      MockApiClient.addMockResponse({
-        url: detailUrl,
-        body: investigationWithQueryResult(),
-      });
-      const renameRequest = MockApiClient.addMockResponse({
-        url: detailUrl,
-        method: 'PUT',
-        body: InvestigationDetailFixture({title: 'Renamed', version: 2}),
-      });
-
-      renderView();
-      const titleInput = await screen.findByLabelText('Investigation title');
-      await user.clear(titleInput);
-      await user.type(titleInput, 'Renamed');
-
-      expect(titleInput).toHaveValue('Renamed');
-      expect(renameRequest).not.toHaveBeenCalled();
-
-      await act(() => jest.advanceTimersByTimeAsync(499));
-      expect(renameRequest).not.toHaveBeenCalled();
-      await act(() => jest.advanceTimersByTimeAsync(1));
-      await waitFor(() =>
-        expect(renameRequest).toHaveBeenCalledWith(
-          detailUrl,
-          expect.objectContaining({data: {title: 'Renamed', notebookVersion: 1}})
-        )
-      );
-    });
   });
 
   it('preserves newer block state when a rename completes', async () => {
@@ -3708,10 +3202,14 @@ describe('Investigation detail', () => {
     });
 
     renderView(organization, queryClient);
-    const titleInput = await screen.findByLabelText('Investigation title');
+    renderGlobalModal();
+    await userEvent.click(await screen.findByLabelText('Investigation actions'));
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Rename'}));
+    const dialog = await screen.findByRole('dialog');
+    const titleInput = within(dialog).getByRole('textbox', {name: 'Title'});
     await userEvent.clear(titleInput);
     await userEvent.type(titleInput, 'Renamed investigation');
-    fireEvent.blur(titleInput);
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
     await waitFor(() =>
       expect(
@@ -3719,32 +3217,6 @@ describe('Investigation detail', () => {
       ).toBe('execution-running')
     );
     expect(queryClient.getQueryData(options.queryKey)?.json.version).toBe(3);
-  });
-
-  it('flushes a pending title change when the page unmounts', async () => {
-    MockApiClient.addMockResponse({url: detailUrl, body: investigationWithQueryResult()});
-    const renameRequest = MockApiClient.addMockResponse({
-      url: detailUrl,
-      method: 'PUT',
-      body: InvestigationDetailFixture({title: 'Saved before leaving', version: 2}),
-    });
-
-    const {unmount} = renderView();
-    const titleInput = await screen.findByLabelText('Investigation title');
-    await userEvent.clear(titleInput);
-    await userEvent.type(titleInput, 'Saved before leaving');
-    expect(renameRequest).not.toHaveBeenCalled();
-
-    unmount();
-
-    await waitFor(() =>
-      expect(renameRequest).toHaveBeenCalledWith(
-        detailUrl,
-        expect.objectContaining({
-          data: {title: 'Saved before leaving', notebookVersion: 1},
-        })
-      )
-    );
   });
 
   it('duplicates and opens the duplicate from the title menu', async () => {
@@ -3807,6 +3279,255 @@ describe('Investigation detail', () => {
     );
   });
 
+  it('renames from the title menu and shows the new title', async () => {
+    MockApiClient.addMockResponse({url: detailUrl, body: investigationWithQueryResult()});
+    const renameRequest = MockApiClient.addMockResponse({
+      url: detailUrl,
+      method: 'PUT',
+      body: InvestigationDetailFixture({title: 'Slow queries', version: 2}),
+    });
+
+    renderView();
+    renderGlobalModal();
+    await userEvent.click(await screen.findByLabelText('Investigation actions'));
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Rename'}));
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByRole('textbox', {name: 'Title'});
+    expect(input).toHaveValue('Investigate database latency');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Slow queries');
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+    expect(
+      await screen.findByRole('heading', {level: 1, name: 'Slow queries'})
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('banner')).getByRole('heading', {
+        level: 2,
+        name: 'Investigation, Slow queries',
+      })
+    ).toBeInTheDocument();
+    expect(renameRequest).toHaveBeenCalledWith(
+      detailUrl,
+      expect.objectContaining({data: {title: 'Slow queries', notebookVersion: 1}})
+    );
+  });
+
+  it('disables rename for an archived investigation', async () => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({status: 'archived'}),
+    });
+
+    renderView();
+    await userEvent.click(await screen.findByLabelText('Investigation actions'));
+    const rename = await screen.findByRole('menuitemradio', {name: 'Rename'});
+    expect(rename).toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.hover(within(rename).getByText('Rename'));
+    expect(
+      await screen.findByText("Archived investigations can't be renamed")
+    ).toBeInTheDocument();
+  });
+
+  describe('the agent trace link', () => {
+    const traceId = '4928b1d2133a46ce886b8fa5f3f8ea9f';
+    const report = {
+      runId: 'workflow-1',
+      status: 'succeeded' as const,
+      active: false,
+      activity: [],
+      hypotheses: [],
+      hypothesisBlockKeys: [],
+      summary: null,
+    };
+
+    const originalUser = ConfigStore.get('user');
+
+    afterEach(() => {
+      // Unmount first, so restoring the user doesn't re-render the page outside act().
+      cleanup();
+      ConfigStore.set('user', originalUser);
+    });
+
+    it('opens the trace the run started in for Sentry employees', async () => {
+      ConfigStore.set(
+        'user',
+        UserFixture({emails: [{email: 'employee@sentry.io', is_verified: true, id: '1'}]})
+      );
+      MockApiClient.addMockResponse({
+        url: detailUrl,
+        body: InvestigationDetailFixture({workflowReport: {...report, traceId}}),
+      });
+
+      renderView();
+      await userEvent.click(await screen.findByLabelText('Investigation actions'));
+
+      expect(
+        await screen.findByRole('menuitemradio', {name: 'Open agent trace'})
+      ).toHaveAttribute(
+        'href',
+        `https://sentry.io/organizations/sentry/explore/traces/trace/${traceId}/`
+      );
+    });
+
+    it('is left out for other users', async () => {
+      MockApiClient.addMockResponse({
+        url: detailUrl,
+        body: InvestigationDetailFixture({workflowReport: {...report, traceId}}),
+      });
+
+      renderView();
+      await userEvent.click(await screen.findByLabelText('Investigation actions'));
+
+      expect(
+        await screen.findByRole('menuitemradio', {name: 'Duplicate'})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemradio', {name: 'Open agent trace'})
+      ).not.toBeInTheDocument();
+    });
+
+    it('is left out when Seer recorded no trace for the run', async () => {
+      ConfigStore.set(
+        'user',
+        UserFixture({emails: [{email: 'employee@sentry.io', is_verified: true, id: '1'}]})
+      );
+      MockApiClient.addMockResponse({
+        url: detailUrl,
+        body: InvestigationDetailFixture({workflowReport: {...report, traceId: null}}),
+      });
+
+      renderView();
+      await userEvent.click(await screen.findByLabelText('Investigation actions'));
+
+      expect(
+        await screen.findByRole('menuitemradio', {name: 'Duplicate'})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('menuitemradio', {name: 'Open agent trace'})
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it('enables rename while a workflow runs, before Seer drafts a title', async () => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({
+        workflowReport: {
+          runId: 'workflow-1',
+          status: 'running',
+          active: true,
+          canCommand: true,
+          canSteer: true,
+          activity: [],
+          hypotheses: [],
+          hypothesisBlockKeys: [],
+          summary: null,
+          titlePreview: null,
+        },
+      }),
+    });
+
+    renderView();
+    await userEvent.click(await screen.findByLabelText('Investigation actions'));
+
+    expect(
+      await screen.findByRole('menuitemradio', {name: 'Rename'})
+    ).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('saves the title Seer is writing when it is kept unchanged', async () => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({
+        workflowReport: {
+          runId: 'workflow-1',
+          status: 'running',
+          active: true,
+          canCommand: true,
+          canSteer: true,
+          activity: [],
+          hypotheses: [],
+          hypothesisBlockKeys: [],
+          summary: null,
+          titlePreview: 'Checkout latency after deploy',
+        },
+      }),
+    });
+    const renameRequest = MockApiClient.addMockResponse({
+      url: detailUrl,
+      method: 'PUT',
+      body: InvestigationDetailFixture({
+        title: 'Checkout latency after deploy',
+        version: 2,
+      }),
+    });
+
+    renderView();
+    renderGlobalModal();
+    await userEvent.click(await screen.findByLabelText('Investigation actions'));
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Rename'}));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+    await waitFor(() =>
+      expect(renameRequest).toHaveBeenCalledWith(
+        detailUrl,
+        expect.objectContaining({
+          data: {title: 'Checkout latency after deploy', notebookVersion: 1},
+        })
+      )
+    );
+  });
+
+  it('renames from the title Seer is still writing', async () => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: InvestigationDetailFixture({
+        workflowReport: {
+          runId: 'workflow-1',
+          status: 'running',
+          active: true,
+          canCommand: true,
+          canSteer: true,
+          activity: [],
+          hypotheses: [],
+          hypothesisBlockKeys: [],
+          summary: null,
+          titlePreview: 'Checkout latency after deploy',
+        },
+      }),
+    });
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      method: 'PUT',
+      body: InvestigationDetailFixture({title: 'Slow queries', version: 2}),
+    });
+
+    renderView();
+    renderGlobalModal();
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Checkout latency after deploy',
+      })
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText('Investigation actions'));
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Rename'}));
+
+    const dialog = await screen.findByRole('dialog');
+    const input = within(dialog).getByRole('textbox', {name: 'Title'});
+    expect(input).toHaveValue('Checkout latency after deploy');
+    await userEvent.clear(input);
+    await userEvent.type(input, 'Slow queries');
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+    expect(
+      await screen.findByRole('heading', {level: 1, name: 'Slow queries'})
+    ).toBeInTheDocument();
+  });
+
   it('shows a capped comment count when more comments exist', async () => {
     MockApiClient.addMockResponse({url: detailUrl, body: investigationWithQueryResult()});
     MockApiClient.addMockResponse({
@@ -3819,76 +3540,53 @@ describe('Investigation detail', () => {
 
     renderView();
 
-    expect(await screen.findByRole('button', {name: '1+ comments'})).toBeInTheDocument();
+    expect(
+      await within(
+        await screen.findByRole('list', {name: 'Investigation stats'})
+      ).findByRole('link', {name: '1+'})
+    ).toBeInTheDocument();
   });
 
-  describe('deletes after confirmation and returns to the list with fake timers', () => {
-    beforeEach(() => {
-      jest.useFakeTimers();
+  it('deletes after confirmation and returns to the list', async () => {
+    MockApiClient.addMockResponse({url: detailUrl, body: investigationWithQueryResult()});
+    let finishDelete!: () => void;
+    const deleteResponse = new Promise<void>(resolve => {
+      finishDelete = resolve;
+    });
+    const deleteRequest = MockApiClient.addMockResponse({
+      url: detailUrl,
+      method: 'DELETE',
+      asyncDelay: deleteResponse,
     });
 
-    afterEach(async () => {
-      try {
-        cleanup();
-        await act(() => jest.runOnlyPendingTimersAsync());
-      } finally {
-        jest.useRealTimers();
-      }
+    const {router} = renderView();
+    await userEvent.click(await screen.findByLabelText('Investigation actions'));
+    await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Delete'}));
+    expect(deleteRequest).not.toHaveBeenCalled();
+    renderGlobalModal();
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {name: 'Delete'})
+    );
+
+    await waitFor(() =>
+      expect(deleteRequest).toHaveBeenCalledWith(
+        detailUrl,
+        expect.objectContaining({data: {notebookVersion: 1}})
+      )
+    );
+    expect(router.location.pathname).toBe(
+      '/organizations/org-slug/seer/investigations/investigation-1/'
+    );
+
+    await act(async () => {
+      finishDelete();
+      await deleteResponse;
     });
-
-    it('deletes after confirmation and returns to the list', async () => {
-      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
-      MockApiClient.addMockResponse({
-        url: detailUrl,
-        body: investigationWithQueryResult(),
-      });
-      let finishDelete!: () => void;
-      const deleteResponse = new Promise<void>(resolve => {
-        finishDelete = resolve;
-      });
-      const deleteRequest = MockApiClient.addMockResponse({
-        url: detailUrl,
-        method: 'DELETE',
-        asyncDelay: deleteResponse,
-      });
-      const renameRequest = MockApiClient.addMockResponse({
-        url: detailUrl,
-        method: 'PUT',
-        body: InvestigationDetailFixture({title: 'Pending rename', version: 2}),
-      });
-
-      const {router} = renderView();
-      fireEvent.change(await screen.findByLabelText('Investigation title'), {
-        target: {value: 'Pending rename'},
-      });
-      expect(renameRequest).not.toHaveBeenCalled();
-      await user.click(await screen.findByLabelText('Investigation actions'));
-      await user.click(await screen.findByRole('menuitemradio', {name: 'Delete'}));
-      expect(deleteRequest).not.toHaveBeenCalled();
-      renderGlobalModal();
-      await user.click(await screen.findByTestId('confirm-button'));
-
-      await waitFor(() =>
-        expect(deleteRequest).toHaveBeenCalledWith(
-          detailUrl,
-          expect.objectContaining({data: {notebookVersion: 1}})
-        )
-      );
-      await act(() => jest.advanceTimersByTimeAsync(600));
-      expect(renameRequest).not.toHaveBeenCalled();
-
-      await act(async () => {
-        finishDelete();
-        await deleteResponse;
-      });
-      await waitFor(() =>
-        expect(router.location.pathname).toBe(
-          '/organizations/org-slug/seer/investigations/'
-        )
-      );
-      await act(() => jest.advanceTimersByTimeAsync(600));
-      expect(renameRequest).not.toHaveBeenCalled();
-    });
+    await waitFor(() =>
+      expect(router.location.pathname).toBe(
+        '/organizations/org-slug/seer/investigations/'
+      )
+    );
   });
 
   it('renders the initial load error', async () => {
@@ -3909,11 +3607,15 @@ describe('Investigation detail', () => {
     const request = MockApiClient.addMockResponse({url: detailUrl, statusCode: 500});
 
     renderView(organization, queryClient);
-    expect(screen.getByText('Investigate database latency')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {level: 1, name: 'Investigate database latency'})
+    ).toBeInTheDocument();
 
     await act(() => queryClient.invalidateQueries({queryKey: options.queryKey}));
     await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
-    expect(screen.getByText('Investigate database latency')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {level: 1, name: 'Investigate database latency'})
+    ).toBeInTheDocument();
     expect(screen.queryByText('Oops! Something went wrong')).not.toBeInTheDocument();
   });
 
@@ -3949,79 +3651,94 @@ describe('Investigation detail', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  // `orchestration` being present is the only thing that marks an investigation
-  // as agentic, and the orchestration endpoint 404s without a run, so the gate
-  // has to hold in both directions.
   it('renders the live run status beside the investigation title and hypotheses below', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationAgenticDetailFixture(),
-    });
-    const orchestrationRequest = MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({
-        startedAt: '2025-01-01T00:00:00Z',
-        finishedAt: null,
-        activeTimeElapsedSeconds: 20,
-        activeSince: '2025-01-01T00:05:00Z',
-        serverTime: '2025-01-01T00:05:14.500Z',
+      body: InvestigationDetailFixture({
+        workflowReport: InvestigationWorkflowReportFixture({
+          active: true,
+          status: 'running',
+          phase: 'reporting',
+          activeSeconds: 34.5,
+          clockRunning: true,
+        }),
       }),
     });
 
     const {queryClient} = renderView();
 
     expect(await screen.findAllByTestId('investigation-hypothesis')).toHaveLength(3);
-    expect(orchestrationRequest).toHaveBeenCalledTimes(1);
     const header = screen.getByRole('banner');
     expect(
-      within(header).getByRole('textbox', {name: 'Investigation title'})
+      within(header).getByRole('heading', {
+        level: 2,
+        name: 'Investigation, Investigate database latency',
+      })
     ).toBeInTheDocument();
     expect(within(header).getByText('Synthesizing…')).toBeInTheDocument();
-    expect(within(header).getByRole('timer')).toBeVisible();
+    expect(within(header).getByText('Run time')).toBeVisible();
     expect(
       within(screen.getByTestId('seer-status-block')).queryByText('Synthesizing…')
     ).not.toBeInTheDocument();
 
     MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({
-        status: 'completed',
-        phase: 'completed',
-        startedAt: '2025-01-01T00:00:00Z',
-        finishedAt: '2025-01-01T00:05:15Z',
-        activeTimeElapsedSeconds: 35,
-        activeSince: null,
-        serverTime: '2025-01-01T00:05:15Z',
+      url: detailUrl,
+      body: InvestigationDetailFixture({
+        workflowReport: InvestigationWorkflowReportFixture({
+          activeSeconds: 35,
+          clockRunning: false,
+        }),
       }),
     });
     await act(() =>
       queryClient.invalidateQueries({
-        queryKey: investigationOrchestrationQueryOptions(
-          organization.slug,
-          'investigation-1'
-        ).queryKey,
+        queryKey: getInvestigationDetailQueryOptions(organization.slug, 'investigation-1')
+          .queryKey,
       })
     );
 
     expect(await within(header).findByText('Completed')).toBeInTheDocument();
-    expect(within(header).getByRole('timer')).toHaveTextContent('35.0s');
+    expect(within(header).getByText('35.0s')).toBeInTheDocument();
     expect(within(header).queryByText('Synthesizing…')).not.toBeInTheDocument();
     // The header badge carries a finished run; the block above the hypotheses
     // only shows while there is something still in flight or needing attention.
     expect(screen.queryByTestId('seer-status-block')).not.toBeInTheDocument();
   });
 
+  it('keeps the blocks of an old-engine investigation', async () => {
+    MockApiClient.addMockResponse({
+      url: detailUrl,
+      body: {
+        ...InvestigationDetailFixture(),
+        orchestration: {
+          phase: 'investigating',
+          status: 'processing',
+          heartbeatAt: '2026-08-27T11:06:30Z',
+          notebookRevision: 5,
+        },
+      },
+    });
+
+    renderView();
+
+    expect(await screen.findByText('Initial notes')).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Activity'})).toBeInTheDocument();
+    expect(screen.queryByTestId('investigation-run-panel')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('seer-status-block')).not.toBeInTheDocument();
+  });
+
   it('asks Seer about the whole investigation from the title menu', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationAgenticDetailFixture({
+      body: InvestigationDetailFixture({
+        workflowReport: InvestigationWorkflowReportFixture({
+          active: true,
+          status: 'running',
+          phase: 'reporting',
+        }),
         summary: 'A cache regression',
         projectIds: [42],
       }),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture(),
     });
     const openChatPrompt = jest.fn();
 
@@ -4044,7 +3761,7 @@ describe('Investigation detail', () => {
         sourceType: 'manual',
         sourceRef: {},
         summary: 'A cache regression',
-        runStatus: 'processing',
+        runStatus: 'running',
         runPhase: 'reporting',
       })
     );
@@ -4075,41 +3792,16 @@ describe('Investigation detail', () => {
     ]);
   });
 
-  it("sends the investigation's run state before the full run arrives", async () => {
-    MockApiClient.addMockResponse({
-      url: detailUrl,
-      body: InvestigationAgenticDetailFixture(),
-    });
-    let finishOrchestration!: () => void;
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture(),
-      asyncDelay: new Promise<void>(resolve => {
-        finishOrchestration = resolve;
-      }),
-    });
-    const openChatPrompt = jest.fn();
-
-    renderView(askSeerOrganization, makeTestQueryClient(), openChatPrompt);
-    await userEvent.click(await screen.findByLabelText('Investigation actions'));
-    await userEvent.click(screen.getByRole('menuitemradio', {name: 'Ask Seer'}));
-
-    const {context} = openChatPrompt.mock.calls[0][0];
-    expect(context.data).toEqual(
-      expect.objectContaining({runStatus: 'processing', runPhase: 'investigating'})
-    );
-    finishOrchestration();
-    expect(await screen.findAllByTestId('investigation-hypothesis')).toHaveLength(3);
-  });
-
   it('asks Seer about a hypothesis from its menu', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationAgenticDetailFixture(),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture(),
+      body: InvestigationDetailFixture({
+        workflowReport: InvestigationWorkflowReportFixture({
+          active: true,
+          status: 'running',
+          phase: 'reporting',
+        }),
+      }),
     });
     const openChatPrompt = jest.fn();
 
@@ -4158,11 +3850,13 @@ describe('Investigation detail', () => {
   it('asks Seer about every hypothesis from the panel menu', async () => {
     MockApiClient.addMockResponse({
       url: detailUrl,
-      body: InvestigationAgenticDetailFixture(),
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture(),
+      body: InvestigationDetailFixture({
+        workflowReport: InvestigationWorkflowReportFixture({
+          active: true,
+          status: 'running',
+          phase: 'reporting',
+        }),
+      }),
     });
     const openChatPrompt = jest.fn();
 
@@ -4189,21 +3883,5 @@ describe('Investigation detail', () => {
       expect.objectContaining({id: 'hypothesis-2', number: 2, isConclusion: undefined}),
       expect.objectContaining({id: 'hypothesis-3', number: 3, isConclusion: undefined}),
     ]);
-  });
-
-  it('does not reach for orchestration on a manual investigation', async () => {
-    MockApiClient.addMockResponse({url: detailUrl, body: investigationWithQueryResult()});
-    const orchestrationRequest = MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture(),
-    });
-
-    renderView();
-
-    expect(
-      await screen.findByRole('textbox', {name: 'Investigation title'})
-    ).toBeInTheDocument();
-    expect(screen.queryByTestId('investigation-hypotheses')).not.toBeInTheDocument();
-    expect(orchestrationRequest).not.toHaveBeenCalled();
   });
 });

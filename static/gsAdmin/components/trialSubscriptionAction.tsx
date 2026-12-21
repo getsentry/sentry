@@ -1,91 +1,129 @@
-import {Fragment, useCallback, useEffect, useState} from 'react';
 import moment from 'moment-timezone';
+import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
+import {Button} from '@sentry/scraps/button';
+import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
+import {Stack} from '@sentry/scraps/layout';
 
-import {NumberField} from 'sentry/components/forms/fields/numberField';
-
-import type {
-  AdminConfirmParams,
-  AdminConfirmRenderProps,
+import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
+import {
+  adminAuditDefaults,
+  adminAuditParams,
+  adminAuditSchema,
 } from 'admin/components/adminConfirmationModal';
 import type {Subscription} from 'getsentry/types';
+import {isTrial} from 'getsentry/utils/billing';
 
-type Props = AdminConfirmRenderProps & {
+type Props = AdminActionModalProps & {
   subscription: Subscription;
   startEnterpriseTrial?: boolean;
 };
 
+const schema = adminAuditSchema.extend({
+  trialDays: z
+    .number({error: 'Enter a number of days greater than zero'})
+    .int()
+    .positive('Enter a number of days greater than zero'),
+});
+
 /**
- * Rendered as part of a openAdminConfirmModal call
+ * Modal for starting or extending a subscription trial
  */
 export function TrialSubscriptionAction({
+  Header,
+  Body,
+  Footer,
+  closeModal,
+  onConfirm,
   subscription,
   startEnterpriseTrial,
-  onConfirm,
-  setConfirmCallback,
-  disableConfirmButton,
 }: Props) {
-  const [trialDays, setTrialDays] = useState(
-    subscription.isEnterpriseTrial || startEnterpriseTrial ? 28 : 14
-  );
-
-  const handleConfirm = useCallback(
-    (_params: AdminConfirmParams) => {
-      // XXX(epurkhiser): In the original implementation none of the audit params
-      // were passed, is that an oversight?
-      //
-      // The trial plan is resolved server-side: new enterprise trials always
-      // start on the latest tier.
-      const data = {trialDays, ...(startEnterpriseTrial && {startEnterpriseTrial})};
-
-      onConfirm?.(data);
-    },
-    [trialDays, startEnterpriseTrial, onConfirm]
-  );
-
-  useEffect(() => {
-    setConfirmCallback(handleConfirm);
-  }, [setConfirmCallback, handleConfirm]);
-
-  const handleDaysChange = (value: string) => {
-    const days = parseInt(value, 10) || 0;
-    setTrialDays(days);
-    disableConfirmButton(days <= 0);
+  const defaultValues: typeof adminAuditDefaults & {trialDays: number | null} = {
+    trialDays: subscription.isEnterpriseTrial || startEnterpriseTrial ? 28 : 14,
+    ...adminAuditDefaults,
   };
 
-  if (!subscription) {
-    return null;
-  }
+  const title = startEnterpriseTrial
+    ? 'Start Enterprise Trial'
+    : isTrial(subscription)
+      ? 'Extend Trial'
+      : 'Start Trial';
 
-  const currentTrialEnd = moment(
-    (!startEnterpriseTrial && subscription.trialEnd) || undefined
-  );
-  const trialEndDate = currentTrialEnd.add(trialDays, 'days').format('MMMM Do YYYY');
+  const form = useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues,
+    validators: {onDynamic: schema},
+    // The trial plan is resolved server-side: new enterprise trials always
+    // start on the latest tier.
+    onSubmit: ({value}) =>
+      onConfirm({
+        trialDays: value.trialDays,
+        ...(startEnterpriseTrial && {startEnterpriseTrial}),
+        ...adminAuditParams(value),
+      })
+        .then(closeModal)
+        .catch(() => {}),
+  });
 
   return (
-    <Fragment>
-      {startEnterpriseTrial && (
-        <Alert.Container>
-          <Alert variant="info">
-            Spike protection will need to be manually disabled.
-          </Alert>
-        </Alert.Container>
-      )}
-      <NumberField
-        inline={false}
-        stacked
-        flexibleControlStateSize
-        label="Number of Days"
-        help={
-          <Fragment>
-            Their trial will end on <strong>{trialEndDate}</strong>
-          </Fragment>
-        }
-        name="days"
-        value={trialDays}
-        onChange={handleDaysChange}
-      />
-    </Fragment>
+    <form.AppForm form={form}>
+      <Header title={title} />
+      <Body>
+        <Stack gap="xl">
+          {startEnterpriseTrial && (
+            <Alert variant="info">
+              Spike protection will need to be manually disabled.
+            </Alert>
+          )}
+          <form.AppField name="trialDays">
+            {field => {
+              const trialEndDate = moment(
+                (!startEnterpriseTrial && subscription.trialEnd) || undefined
+              )
+                .add(field.state.value ?? 0, 'days')
+                .format('MMMM Do YYYY');
+
+              return (
+                <field.Layout.Stack
+                  label="Number of Days"
+                  hintText={`Their trial will end on ${trialEndDate}`}
+                >
+                  <field.Number value={field.state.value} onChange={field.handleChange} />
+                </field.Layout.Stack>
+              );
+            }}
+          </form.AppField>
+          <Stack gap="lg">
+            <form.AppField name="ticketURL">
+              {field => (
+                <field.Layout.Stack label="TicketURL">
+                  <field.Input
+                    type="url"
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+            <form.AppField name="notes">
+              {field => (
+                <field.Layout.Stack label="Notes">
+                  <field.TextArea
+                    autosize
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </field.Layout.Stack>
+              )}
+            </form.AppField>
+          </Stack>
+        </Stack>
+      </Body>
+      <Footer>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Confirm</form.SubmitButton>
+      </Footer>
+    </form.AppForm>
   );
 }

@@ -5,6 +5,7 @@ import {Button} from '@sentry/scraps/button';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {QuickStartEventParameters} from 'sentry/utils/analytics/quickStartAnalyticsEvents';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {OnboardingStepId} from 'sentry/views/onboarding/types';
 import {useLeaveOnboarding} from 'sentry/views/onboarding/useLeaveOnboarding';
@@ -30,11 +31,6 @@ const SKIP_CONFIG_BY_STEP: Record<OnboardingStepId, SkipAnalyticsConfig> = {
   [OnboardingStepId.SCM_PLATFORM_FEATURES]: {
     sidebarSource: 'targeted_onboarding_scm_platform_features_skip',
     referrer: 'onboarding-scm-platform-features-skip',
-  },
-  [OnboardingStepId.SCM_MESSAGING]: {
-    // VDY-146 will add treatment-specific interaction analytics.
-    sidebarSource: 'onboarding_sidebar',
-    referrer: 'onboarding-scm-messaging-skip',
   },
   [OnboardingStepId.SETUP_DOCS]: {
     sidebarSource: 'targeted_onboarding_first_event_footer_skip',
@@ -63,7 +59,10 @@ export function OnboardingSkipButton({stepId}: OnboardingSkipButtonProps) {
       step: stepId,
       onSkip: () =>
         leaveOnboarding({
-          to: `/organizations/${organization.slug}/issues/?referrer=${config.referrer}`,
+          to: {
+            pathname: `/organizations/${organization.slug}/issues/`,
+            search: qs.stringifySearch({referrer: config.referrer}),
+          },
           sidebarSource: config.sidebarSource,
         }),
     });

@@ -174,16 +174,6 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         assert SEER_MODEL_INVALID_MESSAGE in get_response_text(data)
         assert_halt_metric(mock_record, MessageCommandHaltReason.INVALID_MODEL_SELECTION)
 
-    @with_feature("organizations:token-billed-seer-enabled")
-    def test_halts_without_rollout_flag(self, mock_record: MagicMock, _: MagicMock) -> None:
-        self.link_user()
-
-        data = self.send_slack_message("model opus-5.5")
-
-        assert SEER_MODEL_UNAVAILABLE_MESSAGE in get_response_text(data)
-        assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
-        assert_halt_metric(mock_record, MessageCommandHaltReason.MODEL_SELECTION_UNAVAILABLE)
-
     @with_feature(PICK_MODEL_FEATURES)
     def test_halts_without_models(self, mock_record: MagicMock, _: MagicMock) -> None:
         self.link_user()

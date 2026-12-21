@@ -7,8 +7,6 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 import {selectEvent} from 'sentry-test/selectEvent';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
-
 import {InviteMembersModal} from 'sentry/components/modals/inviteMembersModal';
 import {ORG_ROLES} from 'sentry/constants';
 import {TeamStore} from 'sentry/stores/teamStore';
@@ -43,7 +41,6 @@ describe('InviteMembersModal', () => {
     Header: (p: {children?: React.ReactNode}) => <span>{p.children}</span>,
     Footer: styledWrapper(),
     closeModal: () => {},
-    CloseButton: makeCloseButton(() => {}),
   };
 
   const setupView = ({
@@ -202,6 +199,22 @@ describe('InviteMembersModal', () => {
     );
   });
 
+  it('tells the caller once invites are sent', async () => {
+    const onInvitesSent = jest.fn();
+    setupView({
+      modalProps: {...defaultMockModalProps, onInvitesSent},
+      mockApiResponses: [defaultMockOrganizationRoles, defaultMockPostOrganizationMember],
+    });
+
+    expect(await screen.findByRole('button', {name: 'Send invite'})).toBeInTheDocument();
+    await setupMemberInviteState();
+    expect(onInvitesSent).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Send invite'}));
+
+    await waitFor(() => expect(onInvitesSent).toHaveBeenCalledTimes(1));
+  });
+
   it('does not use defaults when there are multiple teams', async () => {
     const another_team = TeamFixture({id: '2', slug: 'team2'});
     setupView({orgTeams: [TeamFixture(), another_team]});
@@ -227,7 +240,9 @@ describe('InviteMembersModal', () => {
       });
     };
 
+    const onInvitesSent = jest.fn();
     const {mocks} = setupView({
+      modalProps: {...defaultMockModalProps, onInvitesSent},
       mockApiResponses: [defaultMockOrganizationRoles, failedCreateMemberMock],
     });
     expect(
@@ -246,6 +261,7 @@ describe('InviteMembersModal', () => {
     expect(
       await screen.findByText(textWithMarkupMatcher('1 invite failed to send.'))
     ).toBeInTheDocument();
+    expect(onInvitesSent).not.toHaveBeenCalled();
   });
 
   it('can send initial email', async () => {

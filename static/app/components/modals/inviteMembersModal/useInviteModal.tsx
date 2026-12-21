@@ -22,6 +22,7 @@ interface InviteModalState {
 interface Props {
   organization: Organization;
   initialData?: Array<Partial<InviteRow>>;
+  onInvitesSent?: () => void;
   source?: string;
 }
 
@@ -29,7 +30,7 @@ function defaultInvite(): InviteRow {
   return {emails: new Set<string>(), teams: new Set<string>(), role: 'member'};
 }
 
-function canInvite(organization: Organization) {
+export function canInvite(organization: Organization) {
   return (
     organization.access?.includes('member:write') ||
     (organization.allowMemberInvite && organization.access?.includes('member:invite'))
@@ -55,7 +56,12 @@ function useLogInviteModalOpened({
   }, [organization, sessionId, source]);
 }
 
-export function useInviteModal({organization, initialData, source}: Props) {
+export function useInviteModal({
+  organization,
+  initialData,
+  onInvitesSent,
+  source,
+}: Props) {
   const willInvite = canInvite(organization);
 
   /**
@@ -158,13 +164,14 @@ export function useInviteModal({organization, initialData, source}: Props) {
           inviteStatus: {...prev.inviteStatus, [invite.email]: {sent: false, error}},
           error: orgLevelError,
         }));
-        return;
+        return false;
       }
 
       setState(prev => ({
         ...prev,
         inviteStatus: {...prev.inviteStatus, [invite.email]: {sent: true}},
       }));
+      return true;
     },
     [createInvite]
   );
@@ -198,10 +205,13 @@ export function useInviteModal({organization, initialData, source}: Props) {
 
   const sendInvites = useCallback(async () => {
     setState(prev => ({...prev, sendingInvites: true}));
-    await Promise.all(invites.map(sendInvite));
+    const sentResults = await Promise.all(invites.map(sendInvite));
     removeSentInvites();
     setState(prev => ({...prev, sendingInvites: false, complete: true}));
-  }, [invites, sendInvite, removeSentInvites]);
+    if (sentResults.some(Boolean)) {
+      onInvitesSent?.();
+    }
+  }, [invites, sendInvite, removeSentInvites, onInvitesSent]);
 
   const setEmails = useCallback((emails: string[], index: number) => {
     setState(prev => {

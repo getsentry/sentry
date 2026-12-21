@@ -231,14 +231,6 @@ def offers_chat_models(organization: Organization, actor: RequestPrincipal | Non
     ) and bool(get_seer_models().models)
 
 
-def can_pick_chat_model(organization: Organization, actor: RequestPrincipal | None) -> bool:
-    """Whether the organization's new chats start on a model it picks, which the rollout flag
-    also turns off."""
-    return offers_chat_models(organization, actor) and features.has(
-        "organizations:seer-chat-model-selection", organization, actor=actor
-    )
-
-
 class ModelSelectionSerializer(serializers.Serializer):
     model = serializers.CharField(max_length=64, help_text="A model alias, e.g. 'sonnet-5.5'.")
     reasoning_effort = serializers.ChoiceField(choices=REASONING_EFFORTS)

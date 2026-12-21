@@ -1,5 +1,3 @@
-import sortBy from 'lodash/sortBy';
-
 import type {DateTimeObject} from 'sentry/components/charts/utils';
 import {parseFunction} from 'sentry/utils/discover/fields';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
@@ -19,8 +17,8 @@ export function getIntervalForTimeSeriesQuery(
     return DEFAULT_INTERVAL;
   }
 
-  return sortBy(
-    (Array.isArray(yAxis) ? yAxis : [yAxis]).map(yAxisFunctionName => {
+  return (Array.isArray(yAxis) ? yAxis : [yAxis])
+    .map(yAxisFunctionName => {
       const parseResult = parseFunction(yAxisFunctionName);
 
       if (!parseResult) {
@@ -28,7 +26,7 @@ export function getIntervalForTimeSeriesQuery(
       }
 
       return getIntervalForMetricFunction(parseResult.name, datetime);
-    }),
-    intervalToMilliseconds
-  ).at(-1)!; // NOTE: Non-null assertion because we check the length at the start of the function!
+    })
+    .toSorted((a, b) => intervalToMilliseconds(a) - intervalToMilliseconds(b))
+    .at(-1)!; // NOTE: Non-null assertion because we check the length at the start of the function!
 }

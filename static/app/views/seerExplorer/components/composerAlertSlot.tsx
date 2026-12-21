@@ -1,4 +1,5 @@
 import {IconRefresh} from '@sentry/icons/refresh';
+import {IconWarning} from '@sentry/icons/warning';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -23,6 +24,7 @@ export type ComposerAlert =
   | {type: 'out of credits'}
   | {type: 'autofix out of credits'}
   | {type: 'restart'}
+  | {type: 'link prompt'}
   | {type: 'request error'}
   | {type: 'timed out'}
   | {type: 'slack upgrade'}
@@ -35,6 +37,8 @@ export interface ComposerAlertState {
   isAutofixOutOfCredits: boolean;
   /** The composer is up to take a message. */
   isComposerShown: boolean;
+  /** The composer holds a prompt that a link filled in. */
+  isLinkPrompt: boolean;
   isOutOfCredits: boolean;
   isRestartPending: boolean;
   isTimedOut: boolean;
@@ -62,6 +66,9 @@ export function getComposerAlert(state: ComposerAlertState): ComposerAlert | nul
     }
     if (state.isRestartPending) {
       return {type: 'restart'};
+    }
+    if (state.isLinkPrompt) {
+      return {type: 'link prompt'};
     }
   }
   if (state.hasRequestError) {
@@ -148,6 +155,20 @@ function ComposerAlertContent({
       );
     case 'restart':
       return <RestartNotice onCancel={onCancelRestart} />;
+    case 'link prompt':
+      return (
+        <Alert
+          variant="muted"
+          icon={<IconWarning />}
+          data-test-id="seer-explorer-link-prompt-notice"
+        >
+          <Text>
+            {t(
+              'This prompt came from the internet. Like all things, make sure it says what you want it to do.'
+            )}
+          </Text>
+        </Alert>
+      );
     case 'request error':
       return (
         <Alert variant="danger">

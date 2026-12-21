@@ -55,7 +55,7 @@ export function GroupActionBar({event, group, project}: GroupActionBarProps) {
             background={isComplete ? undefined : 'primary'}
             role="banner"
           >
-            <GroupActions group={group} project={project} event={event} />
+            <GroupActions group={group} project={project} event={event} showMerge />
             <Flex justify={{zero: 'start', '4xl': 'end'}} gap="0 xl" wrap="wrap">
               <Flex align="center" gap="xs">
                 <Text variant="muted">{t('Priority')}</Text>

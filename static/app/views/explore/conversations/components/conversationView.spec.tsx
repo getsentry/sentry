@@ -308,10 +308,16 @@ describe('ConversationViewContent', () => {
     );
 
     expect(await screen.findByText('1/1')).toBeInTheDocument();
-    expect(onSelectSpan).toHaveBeenCalledWith('span-b');
+    expect(onSelectSpan).toHaveBeenCalledWith('span-b', 'assistant');
 
     await userEvent.clear(screen.getByRole('textbox', {name: 'Search in transcript'}));
     expect(screen.queryByText('1/1')).not.toBeInTheDocument();
+
+    await userEvent.type(
+      screen.getByRole('textbox', {name: 'Search in transcript'}),
+      'second?{Enter}'
+    );
+    await waitFor(() => expect(onSelectSpan).toHaveBeenLastCalledWith('span-b', 'user'));
   });
 
   it('searches the system prompt and selects the span it came from', async () => {
@@ -341,7 +347,7 @@ describe('ConversationViewContent', () => {
     );
 
     expect(await screen.findByText('1/1')).toBeInTheDocument();
-    expect(onSelectSpan).toHaveBeenCalledWith('span-a');
+    expect(onSelectSpan).toHaveBeenCalledWith('span-a', undefined);
   });
 
   it('loads later pages until the search finds a match', async () => {
@@ -365,7 +371,7 @@ describe('ConversationViewContent', () => {
 
     expect(await screen.findByText('1/1')).toBeInTheDocument();
     expect(nextRequest).toHaveBeenCalledTimes(1);
-    expect(onSelectSpan).toHaveBeenCalledWith('span-b');
+    expect(onSelectSpan).toHaveBeenCalledWith('span-b', 'assistant');
   });
 
   it('shows no results once every page is searched', async () => {
@@ -528,21 +534,6 @@ describe('ConversationViewContent', () => {
 
     expect(screen.getByText('ID: span-a')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Copy to clipboard'})).toBeInTheDocument();
-  });
-
-  it('writes a sticky selection when the user picks a span', async () => {
-    const onSelectSpan = jest.fn();
-    render(
-      <ConversationViewContent
-        conversation={{conversationId: CONVERSATION_ID}}
-        activeTab="transcript"
-        onSelectSpan={onSelectSpan}
-      />
-    );
-
-    await userEvent.click(await screen.findByText('First answer'));
-
-    expect(onSelectSpan).toHaveBeenCalledWith('span-a');
   });
 
   it('scrolls the selected span into view when switching tabs', async () => {
