@@ -3,6 +3,7 @@ import {describe, it} from 'node:test';
 
 import {
   currentReviews,
+  findPostRun,
   individualCodeOwners,
   postDesignEngineeringReview,
   renderMessage,
@@ -92,14 +93,13 @@ function args({
   pulls = [] as Array<[base: string, head: string]>,
   // Heimdall's check run title, if it has run
   heimdall = undefined as string | undefined,
-  // the PR's comments, as [author, body]
-  comments = [] as Array<[login: string, body: string]>,
+  // artifacts named for the PR, newest first, by the run that uploaded them
+  artifacts = [] as Array<{event: string; path: string; expired?: boolean}>,
   token = TOKEN as string | undefined,
   handler = (() => ({ok: true, ts: TS})) as SlackHandler,
 } = {}) {
   const slack = fakeSlack(handler);
   const addedLabels: string[][] = [];
-  const addedComments: string[] = [];
   const info: string[] = [];
   const value: Args = {
     context: {
@@ -109,16 +109,24 @@ function args({
     core: {info: message => info.push(message)},
     github: {
       rest: {
+        actions: {
+          getWorkflowRun: async ({run_id}) => ({data: artifacts[run_id - 1]!}),
+          listArtifactsForRepo: async ({name}) => ({
+            data: {
+              artifacts:
+                name === 'design-engineering-review-slack-7'
+                  ? artifacts.map(({expired = false}, i) => ({
+                      expired,
+                      workflow_run: {id: i + 1},
+                    }))
+                  : [],
+            },
+          }),
+        },
         issues: {
           addLabels: async params => {
             addedLabels.push(params.labels);
           },
-          createComment: async ({body}) => {
-            addedComments.push(body);
-          },
-          listComments: async () => ({
-            data: comments.map(([login, body]) => ({body, user: {login}})),
-          }),
           listLabelsOnIssue: async () => ({data: labels.map(name => ({name}))}),
         },
         checks: {
@@ -154,7 +162,7 @@ function args({
     codeOwners: '',
     fetch: slack.fetch,
   };
-  return {args: value, calls: slack.calls, addedLabels, addedComments, info};
+  return {args: value, calls: slack.calls, addedLabels, info};
 }
 
 interface Element {
@@ -495,18 +503,11 @@ describe('stacks', () => {
   });
 });
 
-const POSTED_COMMENT = `Posted to Slack for design engineering review.\n\n<!-- design-engineering-review-slack ts=${TS} -->`;
-
 describe('postDesignEngineeringReview', () => {
-  it('posts the rendered card and records the message on the PR', async () => {
+  it("posts the rendered card and returns the message's timestamp", async () => {
     const reviews = [review('a', 'APPROVED')];
-    const {
-      args: a,
-      calls,
-      addedLabels,
-      addedComments,
-    } = args({labels: [REVIEW_LABEL], reviews});
-    await postDesignEngineeringReview(a);
+    const {args: a, calls, addedLabels} = args({labels: [REVIEW_LABEL], reviews});
+    assert.equal(await postDesignEngineeringReview(a), TS);
     assert.equal(calls.length, 1);
     assert.equal(calls[0]!.method, 'chat.postMessage');
     assert.equal(calls[0]!.httpMethod, 'POST');
@@ -517,7 +518,6 @@ describe('postDesignEngineeringReview', () => {
       unfurl_links: false,
       unfurl_media: false,
     });
-    assert.deepEqual(addedComments, [POSTED_COMMENT]);
     assert.deepEqual(addedLabels, []);
   });
 
@@ -569,11 +569,7 @@ describe('postDesignEngineeringReview', () => {
   });
 
   it('fails on ok:false and leaves the PR unlabeled', async () => {
-    const {
-      args: a,
-      addedLabels,
-      addedComments,
-    } = args({
+    const {args: a, addedLabels} = args({
       action: 'review_requested',
       handler: () => ({ok: false, error: 'not_in_channel'}),
     });
@@ -582,26 +578,41 @@ describe('postDesignEngineeringReview', () => {
       /chat\.postMessage failed: not_in_channel/
     );
     assert.deepEqual(addedLabels, []);
-    assert.deepEqual(addedComments, []);
+  });
+});
+
+describe('findPostRun', () => {
+  const WORKFLOW = '.github/workflows/design-engineering-review-slack.yml';
+
+  it("finds the newest run of this workflow's post", async () => {
+    const {args: a} = args({
+      artifacts: [
+        {event: 'pull_request_target', path: WORKFLOW, expired: true},
+        {event: 'pull_request_target', path: WORKFLOW},
+      ],
+    });
+    assert.equal(await findPostRun(a), 2);
+  });
+
+  it("ignores another workflow's artifact, or a PR's own run of this one", async () => {
+    const {args: a} = args({
+      artifacts: [
+        {event: 'pull_request', path: WORKFLOW},
+        {event: 'pull_request_target', path: '.github/workflows/other.yml'},
+      ],
+    });
+    assert.equal(await findPostRun(a), null);
   });
 });
 
 describe('updateDesignEngineeringReviewStatus', () => {
   const merged = pullRequest({state: 'closed', merged: true});
 
-  it('re-renders the message its comment records from the PR as it is now', async () => {
+  it('re-renders the message from the PR as it is now', async () => {
     const reviews = [review('a', 'APPROVED')];
-    const {args: a, calls} = args({
-      action: 'submitted',
-      // a review event's PR, which is missing fields and out of date
-      pr: merged,
-      reviews,
-      comments: [
-        ['someone', 'nice'],
-        ['github-actions[bot]', POSTED_COMMENT],
-      ],
-    });
-    await updateDesignEngineeringReviewStatus(a);
+    // a review event's PR, which is missing fields and out of date
+    const {args: a, calls} = args({action: 'submitted', pr: merged, reviews});
+    await updateDesignEngineeringReviewStatus(a, TS);
     assert.deepEqual(
       calls.map(({method, body}) => ({method, body})),
       [
@@ -617,20 +628,19 @@ describe('updateDesignEngineeringReviewStatus', () => {
     );
   });
 
-  it("ignores the marker in anyone else's comment", async () => {
-    const {args: a, calls, info} = args({comments: [['someone', POSTED_COMMENT]]});
-    await updateDesignEngineeringReviewStatus(a);
+  it("refuses what isn't a message timestamp", async () => {
+    const {args: a, calls} = args();
+    await assert.rejects(
+      updateDesignEngineeringReviewStatus(a, 'C123'),
+      /isn't a Slack message timestamp/
+    );
     assert.deepEqual(calls, []);
-    assert.match(info.join('\n'), /No design engineering Slack message found/);
   });
 
   it('fails without a token and calls nothing', async () => {
-    const {args: a, calls} = args({
-      token: '',
-      comments: [['github-actions[bot]', POSTED_COMMENT]],
-    });
+    const {args: a, calls} = args({token: ''});
     await assert.rejects(
-      updateDesignEngineeringReviewStatus(a),
+      updateDesignEngineeringReviewStatus(a, TS),
       /DESIGN_ENG_REVIEW_SLACK_BOT_TOKEN is not set/
     );
     assert.deepEqual(calls, []);

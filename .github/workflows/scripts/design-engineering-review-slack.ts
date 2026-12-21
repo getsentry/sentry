@@ -10,8 +10,8 @@
  * Each post is a live, two-line card for the PR: its title and status, then
  * who opened it and who reviewed it. Every update re-renders the whole card
  * from the PR and its reviews, so it always shows the PR's current state. The
- * post leaves a comment on the PR with the Slack message's timestamp, which is
- * how an update finds the message again.
+ * post uploads the Slack message's timestamp as an artifact of its run, which
+ * is how an update finds the message again.
  *
  * Invoked via actions/github-script from
  * `.github/workflows/design-engineering-review-slack.yml`, which only runs it
@@ -19,10 +19,12 @@
  */
 
 export const REVIEW_LABEL = 'Trigger: Design Engineering review';
-// the hidden part of the comment that records the Slack message
-const MESSAGE_MARKER = /<!-- design-engineering-review-slack ts=([\d.]+) -->/;
-// who leaves that comment; anyone can write the marker in their own comment
-const COMMENTER = 'github-actions[bot]';
+// the artifact the post uploads, named by the workflow too
+export const messageArtifact = (pr: number) => `design-engineering-review-slack-${pr}`;
+// the only run trusted to upload it: a fork's pull_request run uploads to this
+// repository too, under any name, but only this workflow's
+// pull_request_target runs use the default branch's copy
+const WORKFLOW_PATH = '.github/workflows/design-engineering-review-slack.yml';
 const DESIGN_ENGINEERING = 'design-engineering';
 
 const SLACK_API = 'https://slack.com/api';
@@ -96,16 +98,22 @@ export interface Args extends SlackConfig {
   core: Core;
   github: {
     rest: {
+      actions: {
+        getWorkflowRun: (
+          params: Repo & {run_id: number}
+        ) => Promise<{data: {event: string; path: string}}>;
+        listArtifactsForRepo: (
+          params: Repo & {name: string; per_page: number}
+        ) => Promise<{
+          data: {
+            artifacts: Array<{expired: boolean; workflow_run?: {id?: number} | null}>;
+          };
+        }>;
+      };
       issues: {
         addLabels: (
           params: Repo & {issue_number: number; labels: string[]}
         ) => Promise<unknown>;
-        createComment: (
-          params: Repo & {issue_number: number; body: string}
-        ) => Promise<unknown>;
-        listComments: (
-          params: Repo & {issue_number: number; per_page: number}
-        ) => Promise<{data: Array<{body?: string; user: {login: string} | null}>}>;
         listLabelsOnIssue: (
           params: Repo & {issue_number: number}
         ) => Promise<{data: Array<{name: string}>}>;
@@ -578,7 +586,11 @@ async function render(args: Args) {
   };
 }
 
-export async function postDesignEngineeringReview(args: Args): Promise<void> {
+/**
+ * Posts the PR, and returns the Slack message's timestamp, for the workflow to
+ * upload, or null when it doesn't post.
+ */
+export async function postDesignEngineeringReview(args: Args): Promise<string | null> {
   const {context, core, github} = args;
   const slack = slackClient(args);
   const pr = context.payload.pull_request;
@@ -590,7 +602,7 @@ export async function postDesignEngineeringReview(args: Args): Promise<void> {
     const {data: labels} = await github.rest.issues.listLabelsOnIssue(params);
     if (labels.some(({name}) => name === REVIEW_LABEL)) {
       core.info(`${pr.html_url} was already posted to design engineering.`);
-      return;
+      return null;
     }
   }
 
@@ -599,17 +611,13 @@ export async function postDesignEngineeringReview(args: Args): Promise<void> {
   // them, on PRs that were already approved as drafts
   if (fromReviewRequest && status === 'approved') {
     core.info(`${pr.html_url} is already approved, so it wasn't posted.`);
-    return;
+    return null;
   }
 
   const {ts} = await slack.post<{ts: string}>('chat.postMessage', {
     ...message,
     unfurl_links: false,
     unfurl_media: false,
-  });
-  await github.rest.issues.createComment({
-    ...params,
-    body: `Posted to Slack for design engineering review.\n\n<!-- design-engineering-review-slack ts=${ts} -->`,
   });
 
   if (fromReviewRequest) {
@@ -618,34 +626,50 @@ export async function postDesignEngineeringReview(args: Args): Promise<void> {
   }
 
   core.info(`Asked design engineering to review ${pr.html_url}.`);
+  return ts;
 }
 
-/** Re-renders a PR's Slack card from its current state. */
-export async function updateDesignEngineeringReviewStatus(args: Args): Promise<void> {
+/**
+ * The run that posted the PR, whose artifact has the Slack message's
+ * timestamp, or null for a PR posted before posts uploaded one.
+ */
+export async function findPostRun({context, github}: Args): Promise<number | null> {
+  const {data} = await github.rest.actions.listArtifactsForRepo({
+    ...context.repo,
+    name: messageArtifact(context.payload.pull_request.number),
+    per_page: 20,
+  });
+  // newest first
+  for (const {expired, workflow_run} of data.artifacts) {
+    const runId = workflow_run?.id;
+    if (expired || !runId) {
+      continue;
+    }
+    const {data: run} = await github.rest.actions.getWorkflowRun({
+      ...context.repo,
+      run_id: runId,
+    });
+    if (run.event === 'pull_request_target' && run.path === WORKFLOW_PATH) {
+      return runId;
+    }
+  }
+  return null;
+}
+
+/** Re-renders the PR's Slack card, the message at `ts`, from its current state. */
+export async function updateDesignEngineeringReviewStatus(
+  args: Args,
+  ts: string
+): Promise<void> {
   const {context, core, github} = args;
   const slack = slackClient(args);
-  const params = {...context.repo, issue_number: context.payload.pull_request.number};
-
-  // the post's comment is among the first, so the first page has it
-  const {data: comments} = await github.rest.issues.listComments({
-    ...params,
-    per_page: 100,
-  });
-  const ts = comments
-    .filter(({user}) => user?.login === COMMENTER)
-    .map(({body}) => body?.match(MESSAGE_MARKER)?.[1])
-    .find(Boolean);
-  if (!ts) {
-    // posted before posts left a comment
-    core.info(
-      `No design engineering Slack message found for ${context.payload.pull_request.html_url}.`
-    );
-    return;
+  if (!/^\d+\.\d+$/.test(ts)) {
+    throw new Error(`${JSON.stringify(ts)} isn't a Slack message timestamp.`);
   }
 
   const {data: pr} = await github.rest.pulls.get({
     ...context.repo,
-    pull_number: params.issue_number,
+    pull_number: context.payload.pull_request.number,
   });
 
   // a review event's PR leaves out fields the card needs, so the card uses

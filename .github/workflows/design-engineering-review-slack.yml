@@ -50,7 +50,7 @@ jobs:
     permissions:
       checks: read # used to read Heimdall's impact rating
       contents: read # used to check out the script from the base branch
-      pull-requests: write # used to label a PR and record its Slack message once it's posted
+      pull-requests: write # used to label a PR once it's posted
     steps:
       # the base branch's scripts and CODEOWNERS (cone mode keeps .github/'s
       # own files), never the PR's
@@ -66,11 +66,11 @@ jobs:
           SLACK_CHANNEL: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_CHANNEL }}
         with:
           script: |
-            const {readFile} = await import('node:fs/promises');
+            const {mkdir, readFile, writeFile} = await import('node:fs/promises');
             const {postDesignEngineeringReview} = await import(
               `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/design-engineering-review-slack.ts`
             );
-            await postDesignEngineeringReview({
+            const ts = await postDesignEngineeringReview({
               codeOwners: await readFile(`${process.env.GITHUB_WORKSPACE}/.github/CODEOWNERS`, 'utf8'),
               context,
               core,
@@ -78,6 +78,21 @@ jobs:
               token: process.env.SLACK_BOT_TOKEN,
               channel: process.env.SLACK_CHANNEL,
             });
+            if (ts) {
+              const dir = `${process.env.RUNNER_TEMP}/design-engineering-review-slack`;
+              await mkdir(dir, {recursive: true});
+              await writeFile(`${dir}/ts`, ts);
+            }
+
+      # how an update finds the Slack message: the bot token can't read the
+      # channel's history
+      - name: Record the Slack message
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: design-engineering-review-slack-${{ github.event.pull_request.number }}
+          path: ${{ runner.temp }}/design-engineering-review-slack
+          if-no-files-found: ignore
+          retention-days: 90
 
   update:
     name: Update the design engineering Slack card
@@ -93,9 +108,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      actions: read # used to find and download the artifact that records the message
       checks: read # used to read Heimdall's impact rating
       contents: read # used to check out the script from the base branch
-      pull-requests: read # used to read the PR, its reviews, and the comment that records the message
+      pull-requests: read # used to read the PR and its reviews
     steps:
       # the base branch's scripts and CODEOWNERS, even for a review event,
       # which would check out the PR
@@ -105,7 +121,31 @@ jobs:
           sparse-checkout: .github/workflows/scripts
           persist-credentials: false
 
+      - name: Find the post's run
+        id: find
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const {findPostRun} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/design-engineering-review-slack.ts`
+            );
+            const runId = await findPostRun({context, github});
+            if (!runId) {
+              core.info('No design engineering Slack message found for this PR.');
+            }
+            core.setOutput('run-id', runId ?? '');
+
+      - name: Download the Slack message
+        if: steps.find.outputs.run-id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: design-engineering-review-slack-${{ github.event.pull_request.number }}
+          run-id: ${{ steps.find.outputs.run-id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/design-engineering-review-slack
+
       - name: Update the Slack card
+        if: steps.find.outputs.run-id != ''
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           SLACK_BOT_TOKEN: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_BOT_TOKEN }}
@@ -116,6 +156,7 @@ jobs:
             const {updateDesignEngineeringReviewStatus} = await import(
               `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/design-engineering-review-slack.ts`
             );
+            const ts = await readFile(`${process.env.RUNNER_TEMP}/design-engineering-review-slack/ts`, 'utf8');
             await updateDesignEngineeringReviewStatus({
               codeOwners: await readFile(`${process.env.GITHUB_WORKSPACE}/.github/CODEOWNERS`, 'utf8'),
               context,
@@ -123,4 +164,4 @@ jobs:
               github,
               token: process.env.SLACK_BOT_TOKEN,
               channel: process.env.SLACK_CHANNEL,
-            });
+            }, ts);
