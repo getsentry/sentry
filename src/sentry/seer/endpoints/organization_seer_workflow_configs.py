@@ -128,6 +128,7 @@ class SeerWorkflowConfigResponse(TypedDict):
     strategy: str
     enabled: bool
     version: int
+    # TODO: Rename to coveredProjectIds, since this is easy to confuse with projectIds.
     projects: Annotated[
         list[int],
         ApiDescription("Every project the automation covers, including its monitors' projects"),
