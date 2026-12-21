@@ -40,17 +40,14 @@ import {
   getAnnotationCategoryColors,
   getAnnotationIconColors,
 } from './annotationCategoryColors';
-import {
-  ANNOTATION_FOCUS_PARSERS,
-  AnnotationsChart,
-  getAnnotationBucket,
-} from './annotationsChart';
+import {AnnotationsChart, getAnnotationBucket} from './annotationsChart';
 import {AnnotationsList} from './annotationsList';
 import {
-  useAnnotationListRows,
+  ANNOTATION_FOCUS_PARSERS,
   type AnnotationListSort,
   type AnnotationListSortDirection,
-} from './useAnnotationListRows';
+} from './chartContextParsers';
+import {useAnnotationListRows} from './useAnnotationListRows';
 
 const CATEGORY_ORDER = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
 

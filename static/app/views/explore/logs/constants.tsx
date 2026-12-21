@@ -1,11 +1,14 @@
+import type {SelectOption} from '@sentry/scraps/compactSelect';
+
 import type {FilterKeySection} from 'sentry/components/searchQueryBuilder/types';
 import {t} from 'sentry/locale';
+import {AggregationKey} from 'sentry/utils/fields';
 import {
   SENTRY_LOG_NUMBER_TAGS,
   SENTRY_LOG_STRING_TAGS,
 } from 'sentry/views/explore/constants';
 
-import {OurLogKnownFieldKey, type OurLogFieldKey} from './types';
+import {OurLogKnownFieldKey, type OurLogFieldKey, type OurLogsAggregate} from './types';
 
 export const LogAttributesHumanLabel: Partial<Record<OurLogFieldKey, string>> = {
   [OurLogKnownFieldKey.TIMESTAMP]: t('Timestamp'),
@@ -110,3 +113,19 @@ export const LOGS_GRID_SCROLL_MIN_ITEM_THRESHOLD = 50; // Items from bottom of t
 export const QUANTIZE_MINUTES = 120;
 
 export const LOGS_LARGE_SEARCH_TOTAL_THRESHOLD_BYTES = 1_099_511_627_776; // 1 TiB
+
+export const LOG_AGGREGATES: Array<SelectOption<OurLogsAggregate>> = [
+  {label: t('count'), value: AggregationKey.COUNT},
+  {label: t('count unique'), value: AggregationKey.COUNT_UNIQUE},
+  {label: t('sum'), value: AggregationKey.SUM},
+  {label: t('avg'), value: AggregationKey.AVG},
+  {label: t('p50'), value: AggregationKey.P50},
+  {label: t('p75'), value: AggregationKey.P75},
+  {label: t('p90'), value: AggregationKey.P90},
+  {label: t('p95'), value: AggregationKey.P95},
+  {label: t('p99'), value: AggregationKey.P99},
+  {label: t('max'), value: AggregationKey.MAX},
+  {label: t('min'), value: AggregationKey.MIN},
+  {label: t('per second'), value: AggregationKey.EPS},
+  {label: t('per minute'), value: AggregationKey.EPM},
+];

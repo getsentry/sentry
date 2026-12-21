@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef} from 'react';
+import {lazy, useCallback, useEffect, useRef} from 'react';
 import {useLocation} from 'react-router';
 import isEqual from 'lodash/isEqual';
 import {createLoader, parseAsString, useQueryStates} from 'nuqs';
@@ -10,6 +10,7 @@ import {buildAskSeerPrompt} from 'sentry/components/droppedData/drawer/askSeer';
 import {droppedAndFilteredLabel} from 'sentry/components/droppedData/outcomes';
 import type {ReasonRow} from 'sentry/components/droppedData/outcomeSections';
 import type {UseDroppedDataParams} from 'sentry/components/droppedData/useDroppedData';
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
@@ -19,13 +20,18 @@ import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
-import {ANNOTATION_FOCUS_PARSERS} from './annotationsChart';
+import type {ChartContextDrawerTarget} from './chartContextDrawer';
 import {
+  ANNOTATION_FOCUS_PARSERS,
+  ANNOTATION_LIST_PARSERS,
   CHART_CONTEXT_TAB_PARSERS,
-  ChartContextDrawer,
-  type ChartContextDrawerTarget,
-} from './chartContextDrawer';
-import {ANNOTATION_LIST_PARSERS} from './useAnnotationListRows';
+} from './chartContextParsers';
+
+// Every chart with a dropped data or annotations band uses this hook, so load the drawer's
+// UI only when it opens.
+const LazyChartContextDrawer = lazy(() =>
+  import('./chartContextDrawer').then(module => ({default: module.ChartContextDrawer}))
+);
 
 const CHART_CONTEXT_DRAWER_PARSERS = {
   droppedData: parseAsString,
@@ -102,7 +108,8 @@ export function useChartContextDrawer(
     renderedQueryRef.current = query;
     openDrawer(
       () => (
-        <ChartContextDrawer
+        <LazyLoad
+          LazyComponent={LazyChartContextDrawer}
           dataset={dataset}
           interval={interval}
           projects={projects}

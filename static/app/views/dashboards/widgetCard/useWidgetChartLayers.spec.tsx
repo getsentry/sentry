@@ -3,7 +3,12 @@ import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {WidgetFixture} from 'sentry-fixture/widget';
 
-import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  renderHookWithProviders,
+  screen,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -57,6 +62,7 @@ describe('useWidgetChartLayers', () => {
       dataset: 'spans',
       source: 'dashboards',
     });
+    expect(await screen.findByText('10 dropped and filtered spans')).toBeInTheDocument();
   });
 
   it.each([

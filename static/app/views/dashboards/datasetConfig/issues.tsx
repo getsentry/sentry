@@ -5,7 +5,6 @@ import {getIssueFieldRenderer} from 'sentry/utils/dashboards/issueFieldRenderers
 import type {QueryFieldValue} from 'sentry/utils/discover/fields';
 import type {WidgetQuery} from 'sentry/views/dashboards/types';
 import {DisplayType} from 'sentry/views/dashboards/types';
-import {IssuesSearchBar} from 'sentry/views/dashboards/widgetBuilder/buildSteps/filterResultsStep/issuesSearchBar';
 import {ISSUE_FIELD_TO_HEADER_MAP} from 'sentry/views/dashboards/widgetBuilder/issueWidget/fields';
 import {generateIssueWidgetFieldOptions} from 'sentry/views/dashboards/widgetBuilder/issueWidget/utils';
 import {
@@ -15,7 +14,6 @@ import {
 } from 'sentry/views/dashboards/widgetCard/hooks/useIssuesWidgetQuery';
 import type {FieldValueOption} from 'sentry/views/discover/table/queryField';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
-import {useIssueListSearchBarDataProvider} from 'sentry/views/issueList/searchBar';
 import {getSortLabel, IssueSortOptions} from 'sentry/views/issueList/utils';
 
 import {transformIssuesResponseToTable} from './utils/transformIssuesResponseToTable';
@@ -56,8 +54,6 @@ export const IssuesConfig: DatasetConfig<IssuesSeriesResponse, Group[]> = {
   enableEquations: false,
   disableSortOptions,
   getCustomFieldRenderer: getIssueFieldRenderer,
-  SearchBar: IssuesSearchBar,
-  useSearchBarDataProvider: useIssueListSearchBarDataProvider,
   filterYAxisOptions,
   getTableSortOptions,
   getTimeseriesSortOptions: () => ({}),

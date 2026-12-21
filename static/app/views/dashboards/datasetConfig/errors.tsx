@@ -8,34 +8,25 @@ import {
   type Aggregation,
   ERROR_FIELDS,
   ERRORS_AGGREGATION_FUNCTIONS,
-  generateAggregateFields,
   getAggregations,
   type QueryFieldValue,
 } from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import type {AggregationKey} from 'sentry/utils/fields';
 import type {EventsTimeSeriesResponse} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import type {DashboardFilters, Widget, WidgetQuery} from 'sentry/views/dashboards/types';
 import {DisplayType} from 'sentry/views/dashboards/types';
-import {eventViewFromWidget} from 'sentry/views/dashboards/utils';
-import {EventsSearchBar} from 'sentry/views/dashboards/widgetBuilder/buildSteps/filterResultsStep/eventsSearchBar';
 import {
   useErrorsSeriesQuery,
   useErrorsTableQuery,
 } from 'sentry/views/dashboards/widgetCard/hooks/useErrorsWidgetQuery';
-import {useResultsSearchBarDataProvider} from 'sentry/views/discover/results/resultsSearchQueryBuilder';
 import type {FieldValueOption} from 'sentry/views/discover/table/queryField';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {generateFieldOptions} from 'sentry/views/discover/utils';
 
 import {eventsResponseTransforms} from './utils/eventsResponseTransforms';
 import {handleOrderByReset} from './utils/handleOrderByReset';
-import {
-  type DatasetConfig,
-  type SearchBarData,
-  type SearchBarDataProviderProps,
-} from './base';
+import type {DatasetConfig} from './base';
 import {
   filterAggregateParams,
   filterSeriesSortOptions,
@@ -61,27 +52,6 @@ const DEFAULT_FIELD: QueryFieldValue = {
   kind: FieldValueKind.FUNCTION,
 };
 
-function useEventsSearchBarDataProvider(
-  props: SearchBarDataProviderProps
-): SearchBarData {
-  const {pageFilters, widgetQuery} = props;
-  const organization = useOrganization();
-  const eventView = eventViewFromWidget(
-    '',
-    widgetQuery ?? DEFAULT_WIDGET_QUERY,
-    pageFilters
-  );
-  const fields = eventView.hasAggregateField()
-    ? generateAggregateFields(organization, eventView.fields)
-    : eventView.fields;
-
-  return useResultsSearchBarDataProvider({
-    projectIds: eventView.project,
-    dataset: DiscoverDatasets.ERRORS,
-    fields,
-  });
-}
-
 export const ErrorsConfig: DatasetConfig<
   EventsTimeSeriesResponse,
   TableData | EventsTableData
@@ -91,8 +61,6 @@ export const ErrorsConfig: DatasetConfig<
   defaultWidgetQuery: DEFAULT_WIDGET_QUERY,
   enableEquations: true,
   getCustomFieldRenderer: getCustomEventsFieldRenderer,
-  SearchBar: EventsSearchBar,
-  useSearchBarDataProvider: useEventsSearchBarDataProvider,
   filterSeriesSortOptions,
   filterYAxisAggregateParams,
   filterYAxisOptions,

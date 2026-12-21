@@ -1,4 +1,4 @@
-import type {ComponentProps} from 'react';
+import {lazy, type ComponentProps} from 'react';
 import styled from '@emotion/styled';
 import type {Location} from 'history';
 
@@ -6,6 +6,7 @@ import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {Flex} from '@sentry/scraps/layout';
 
 import {Body, Hovercard} from 'sentry/components/hovercard';
+import {LazyLoad} from 'sentry/components/lazyLoad';
 import {Version} from 'sentry/components/version';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
@@ -15,11 +16,16 @@ import type {EventData, EventView} from 'sentry/utils/discover/eventView';
 import {getShortEventId} from 'sentry/utils/events';
 import {useLocation} from 'sentry/utils/useLocation';
 
-import {EventContext} from './eventContext';
 import {IssueContext} from './issueContext';
 import {ReleaseContext} from './releaseContext';
 import {NoContextWrapper} from './styles';
 import {ContextType} from './utils';
+
+// Every table cell renderer imports this file, and the event preview brings in the whole
+// issue stack trace UI. Load it when the hovercard opens.
+const LazyEventContext = lazy(() =>
+  import('./eventContext').then(module => ({default: module.EventContext}))
+);
 
 function getHoverBody(
   dataRow: EventData,
@@ -36,7 +42,8 @@ function getHoverBody(
       return <ReleaseContext dataRow={dataRow} organization={organization} />;
     case ContextType.EVENT:
       return (
-        <EventContext
+        <LazyLoad
+          LazyComponent={LazyEventContext}
           dataRow={dataRow}
           organization={organization}
           location={location}
