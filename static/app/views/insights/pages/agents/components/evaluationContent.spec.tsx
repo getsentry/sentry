@@ -86,6 +86,36 @@ describe('EvaluationResults', () => {
     expect(screen.getByText('technical')).toBeInTheDocument();
   });
 
+  it('shows choice options that have no description', () => {
+    render(
+      <EvaluationResults
+        questions={[
+          {
+            key: 'queue',
+            kind: 'question',
+            type: 'choice',
+            instructions: 'Which team should handle this ticket?',
+            criteria: {billing: null, tech: null},
+          },
+        ]}
+        answers={[
+          {
+            kind: 'choice',
+            key: 'queue',
+            choice: 'billing',
+            probabilities: {billing: 0.8, tech: 0.2},
+          },
+        ]}
+      />
+    );
+
+    expect(screen.queryByText('Unrecognized')).not.toBeInTheDocument();
+    expect(screen.getByText('Which team should handle this ticket?')).toBeInTheDocument();
+    // 'billing' appears twice: as the chosen answer and as an option.
+    expect(screen.getAllByText('billing')).toHaveLength(2);
+    expect(screen.getByText('tech')).toBeInTheDocument();
+  });
+
   it('shows option descriptions in a tooltip', async () => {
     render(
       <EvaluationResults

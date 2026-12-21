@@ -87,10 +87,12 @@ const questionSchema = z.union([
       /**
        * The allowed answers. Score questions list their scale, where the index
        * is the score value (`["low", "medium", "high"]`); choice questions
-       * describe each option (`{"billing": "Charges and refunds"}`).
+       * describe each option (`{"billing": "Charges and refunds"}`). A choice
+       * option may have no description, recorded as `null` and interpreted by
+       * its name alone.
        */
       criteria: z
-        .union([z.array(optionSchema), z.record(z.string(), z.string())])
+        .union([z.array(optionSchema), z.record(z.string(), z.string().nullable())])
         .optional(),
       /** Descriptions of score values, e.g. `{"2": "Blocks the customer"}`. */
       descriptions: z.record(z.string(), z.string()).optional(),
