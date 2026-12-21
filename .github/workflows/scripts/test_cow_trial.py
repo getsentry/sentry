@@ -23,7 +23,13 @@ def test_matched_arms() -> None:
 
 @pytest.mark.parametrize(
     "request_data",
-    [[], [[8, False, "stock"]], [[4, 1, "stock"]], [[6, False, "unknown"]], [[7, True, "stock"]] * 2],
+    [
+        [],
+        [[8, False, "stock"]],
+        [[4, 1, "stock"]],
+        [[6, False, "unknown"]],
+        [[7, True, "stock"]] * 2,
+    ],
 )
 def test_invalid_trial(request_data: object) -> None:
     with pytest.raises(ValueError):
@@ -38,7 +44,8 @@ def test_verify_requires_all_workers_and_executed_ids(tmp_path: Path) -> None:
     worker = directory / "gw0-15.jsonl"
     worker.write_text("".join(json.dumps(row) + "\n" for row in rows))
     report = tmp_path / "pytest.json"
-    report.write_text(json.dumps({"exitcode": 0, "tests": [{"nodeid": "case", "outcome": "passed"}]}))
+    passed = {"nodeid": "case", "outcome": "passed"}
+    report.write_text(json.dumps({"exitcode": 0, "tests": [passed]}))
     verify(directory, 1, expected)
     assert json.loads((directory / "outcomes.json").read_text()) == [["case", "passed"]]
     with pytest.raises(ValueError, match="worker"):
