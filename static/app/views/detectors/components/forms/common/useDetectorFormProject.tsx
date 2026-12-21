@@ -5,7 +5,7 @@ import {useProjects} from 'sentry/utils/useProjects';
 /**
  * Looks up the form's selected project, shared by both form systems.
  */
-function useProjectById(projectId: string | null | undefined): Project {
+export function useProjectById(projectId: string | null | undefined): Project {
   const {projects} = useProjects();
   const project = projects.find(candidate => candidate.id === projectId);
   // There's a top-level spinner when projects are loading, and you can't select a

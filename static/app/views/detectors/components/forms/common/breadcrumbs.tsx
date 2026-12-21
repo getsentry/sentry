@@ -23,7 +23,7 @@ import {useOpenRenameDetectorModal} from './renameDetectorModal';
  * Breadcrumbs with the monitor's name, renamed from a modal. Shared by both
  * form systems.
  */
-function DetectorNameBreadcrumbs({
+export function DetectorNameBreadcrumbs({
   value,
   error,
   onChange,
