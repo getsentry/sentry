@@ -744,7 +744,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
 
         The number of automations per organization is capped, and creation is rate
         limited. A create the caller isn't allowed to make returns a 403. One that is
-        rejected, such as reaching the cap, returns a 400 with a generic detail. Returns
+        rejected, such as reaching the cap, returns a 400 whose detail says why. Returns
         the new config in the same shape as an item in ``configs``.
         """
         if not features.has("organizations:seer-automations", organization, actor=request.user):
@@ -1010,7 +1010,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
           to every project the config covers; sending the current value is a no-op.
 
         An update the caller isn't allowed to make returns a 403. One the automation
-        rejects returns a 400 with a generic detail. Returns the updated config in the
+        rejects returns a 400 whose detail says why. Returns the updated config in the
         same shape as an item in the list endpoint's ``configs``.
         """
         if not features.has("organizations:seer-automations", organization, actor=request.user):
