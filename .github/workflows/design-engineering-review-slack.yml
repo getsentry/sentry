@@ -2,7 +2,8 @@
 # asked to review it: with the `Trigger: Design Engineering review` label, which
 # works on drafts without notifying every CODEOWNERS team, or by requesting
 # @getsentry/design-engineering on a PR that is ready for review. Once posted,
-# the Slack message shows when the PR is approved, merged, or closed.
+# the Slack message shows when the PR is ready for review, approved, merged, or
+# closed.
 name: design engineering review
 
 on:
@@ -69,7 +70,7 @@ jobs:
     if: >-
       contains(github.event.pull_request.labels.*.name, 'Trigger: Design Engineering review') && (
         (github.event_name == 'pull_request_target' &&
-          github.event.action == 'closed') ||
+          (github.event.action == 'ready_for_review' || github.event.action == 'closed')) ||
         (github.event_name == 'pull_request_review' &&
           github.event.review.state == 'approved' &&
           github.event.pull_request.head.repo.full_name == github.repository))

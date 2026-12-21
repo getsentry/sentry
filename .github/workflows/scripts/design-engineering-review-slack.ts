@@ -7,9 +7,9 @@
  * The label also records that the PR was posted. A review request adds it after
  * posting, so a PR is posted once however many review events it gets.
  *
- * Once posted, the message shows when the PR is approved, merged, or closed.
- * Each message carries Slack message metadata with the PR number, which is how
- * a status update finds it again.
+ * Once posted, the message shows when the PR is ready for review, approved,
+ * merged, or closed. Each message carries Slack message metadata with the PR
+ * number, which is how a status update finds it again.
  *
  * Invoked via actions/github-script from
  * `.github/workflows/design-engineering-review-slack.yml`, which only runs it
@@ -189,7 +189,17 @@ export async function postDesignEngineeringReview({
   core.info(`Asked design engineering to review ${pr.html_url}.`);
 }
 
-function statusFor({eventName, payload}: StatusArgs['context']) {
+interface Status {
+  strike: boolean;
+  emoji?: string;
+  line?: string;
+}
+
+function statusFor({eventName, payload}: StatusArgs['context']): Status | null {
+  // only flips the draft tag, which every update does
+  if (eventName === 'pull_request_target' && payload.action === 'ready_for_review') {
+    return {strike: false};
+  }
   if (eventName === 'pull_request_target' && payload.action === 'closed') {
     return payload.pull_request.merged
       ? {line: 'Merged', emoji: 'large_purple_circle', strike: true}
@@ -247,24 +257,28 @@ export async function updateDesignEngineeringReviewStatus({
 
   // the message starts with the linked title; a finished PR's is struck through
   const title = message.text.match(/^~?<[^>]*>~?/)?.[0] ?? '';
-  const rest = message.text.slice(title.length);
+  const posted = message.text.slice(title.length);
+  // the draft tag is from posting time
+  const rest = pr.draft ? posted : posted.replace(/^( by @\S+) \(draft\)/, '$1 (ready)');
   const struck = title.startsWith('~');
   let text = `${status.strike && title && !struck ? `~${title}~` : title}${rest}`;
   // a rerun shouldn't add the same status twice
-  if (!rest.split(STATUS_SEPARATOR).includes(status.line)) {
+  if (status.line && !rest.split(STATUS_SEPARATOR).includes(status.line)) {
     text += `${STATUS_SEPARATOR}${status.line}`;
   }
   if (text !== message.text) {
     await slack.post('chat.update', {ts: message.ts, text, metadata: metadataFor(pr)});
   }
 
-  try {
-    await slack.post('reactions.add', {timestamp: message.ts, name: status.emoji});
-  } catch (error) {
-    if (!(error instanceof SlackError && error.code === 'already_reacted')) {
-      throw error;
+  if (status.emoji) {
+    try {
+      await slack.post('reactions.add', {timestamp: message.ts, name: status.emoji});
+    } catch (error) {
+      if (!(error instanceof SlackError && error.code === 'already_reacted')) {
+        throw error;
+      }
     }
   }
 
-  core.info(`Marked ${pr.html_url} as "${status.line}" in Slack.`);
+  core.info(`Updated the design engineering Slack message for ${pr.html_url}.`);
 }
