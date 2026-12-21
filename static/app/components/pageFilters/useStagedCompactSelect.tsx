@@ -102,7 +102,7 @@ function getToggledValues<Value extends SelectKey>(
     targetState ? newValueSet.add(val) : newValueSet.delete(val);
   });
 
-  // Sort by original option order
+  // Keep hidden selections first, then follow the visible search order.
   return Array.from(newValueSet).sort((a, b) => {
     const aIdx = flatOptions.findIndex(opt => opt.value === a);
     const bIdx = flatOptions.findIndex(opt => opt.value === b);
@@ -278,17 +278,12 @@ export function useStagedCompactSelect<Value extends SelectKey>({
     (selectedOptions: Array<SelectOption<Value>>) => {
       const newValue = selectedOptions.map(op => op.value);
 
-      const oldValueSet = new Set(stagedValue);
-      const newValueSet = new Set(newValue);
+      const previous = new Set(stagedValue);
+      const next = new Set(newValue);
 
-      newValueSet.forEach(val => {
-        if (oldValueSet.has(val)) {
-          newValueSet.delete(val);
-          oldValueSet.delete(val);
-        }
-      });
-      const diff =
-        newValueSet.size > 0 ? Array.from(newValueSet) : Array.from(oldValueSet);
+      // When a selection replaces other values, the added option is the target.
+      const added = next.difference(previous);
+      const diff = Array.from(added.size > 0 ? added : previous.difference(next));
 
       if (diff.length > 1) {
         commit(newValue);
