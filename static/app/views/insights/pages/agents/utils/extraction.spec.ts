@@ -73,10 +73,23 @@ describe('parseExtractionInput', () => {
     ]);
   });
 
-  it('returns null without a source text', () => {
-    expect(parseExtractionInput(JSON.stringify([{fields: {}}]))).toBeNull();
-    expect(parseExtractionInput('not json')).toBeNull();
-    expect(parseExtractionInput(undefined)).toBeNull();
+  it('parses the fields when there is no source text', () => {
+    const raw = JSON.stringify([
+      {images: ['[Blob substitute]'], fields: {total: {type: 'number'}}},
+    ]);
+    expect(parseExtractionInput(raw)).toEqual({
+      source: undefined,
+      fields: [{key: 'total', kind: 'field', type: 'number'}],
+    });
+  });
+
+  it.each([
+    {name: 'a chat message', raw: JSON.stringify([{role: 'user', content: 'Hello'}])},
+    {name: 'an empty item', raw: JSON.stringify([{}])},
+    {name: 'invalid JSON', raw: 'not json'},
+    {name: 'a missing attribute', raw: undefined},
+  ])('returns null for $name', ({raw}) => {
+    expect(parseExtractionInput(raw)).toBeNull();
   });
 });
 
@@ -112,6 +125,31 @@ describe('parseExtractionOutput', () => {
         value: null,
         nullProbability: 0.97,
         offsets: [],
+      },
+    ]);
+  });
+
+  it('accepts null locations', () => {
+    const answers = parseExtractionOutput(
+      JSON.stringify({
+        answers: {
+          currency: {type: 'text', span: null, value: 'USD'},
+          contacts: {
+            type: 'list',
+            spans: [null, [46, 56]],
+            value: ['Dana Ruiz', 'Priya Shah'],
+          },
+        },
+      })
+    );
+    expect(answers).toEqual([
+      {key: 'currency', kind: 'answer', type: 'text', value: 'USD', offsets: []},
+      {
+        key: 'contacts',
+        kind: 'answer',
+        type: 'list',
+        value: ['Dana Ruiz', 'Priya Shah'],
+        offsets: [[46, 56]],
       },
     ]);
   });
@@ -196,19 +234,41 @@ describe('getExtractionRows', () => {
 });
 
 describe('isInferredAnswer', () => {
-  it('flags found values without a source location', () => {
-    const [located, inferred, missing] = parseExtractionOutput(
-      JSON.stringify({
-        answers: {
-          invoice_number: {type: 'text', span: [8, 16], value: 'INV-2291'},
-          due_date: {type: 'date', guess: '2026-10-02', value: '2026-10-02'},
-          po_number: {type: 'text', value: null},
-        },
-      })
-    )!;
-    expect(isInferredAnswer(located)).toBe(false);
-    expect(isInferredAnswer(inferred)).toBe(true);
-    expect(isInferredAnswer(missing)).toBe(false);
+  function parseAnswer(answer: Record<string, unknown>) {
+    return parseExtractionOutput(JSON.stringify({answers: {field: answer}}))![0];
+  }
+
+  it('flags values that the source text does not contain', () => {
+    const answer = parseAnswer({type: 'date', guess: '2026-10-02', value: '2026-10-02'});
+    expect(isInferredAnswer(answer, SOURCE)).toBe(true);
+  });
+
+  it.each([
+    {name: 'a located value', answer: {type: 'text', span: [8, 16], value: 'INV-2291'}},
+    {name: 'a value that was not found', answer: {type: 'text', value: null}},
+    {
+      name: 'a value that the source text repeats',
+      answer: {type: 'text', span: null, value: '2'},
+    },
+    {
+      name: 'list items that the source text repeats',
+      answer: {type: 'list', spans: [null, null], value: ['2', 'a']},
+    },
+    {
+      name: 'a value read from an image',
+      answer: {type: 'text', source: 'image', value: 'Paid'},
+    },
+    {
+      name: 'a value from a readout',
+      answer: {type: 'text', source: 'readout', value: 'Paid'},
+    },
+  ])('does not flag $name', ({answer}) => {
+    expect(isInferredAnswer(parseAnswer(answer), SOURCE)).toBe(false);
+  });
+
+  it('does not flag values without a source text', () => {
+    const answer = parseAnswer({type: 'date', value: '2026-10-02'});
+    expect(isInferredAnswer(answer, undefined)).toBe(false);
   });
 });
 

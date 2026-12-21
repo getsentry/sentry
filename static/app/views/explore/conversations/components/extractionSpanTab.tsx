@@ -18,12 +18,6 @@ import {
 } from './evaluationSpanTab';
 import {EmptySpanTab} from './spanTabContent';
 
-/**
- * The source text with each found value highlighted, followed by each field
- * with its extracted value. Hovering a value or a field emphasizes its
- * counterpart. When a recorded message isn't in the extraction format, both
- * messages are shown as recorded instead.
- */
 export function ExtractionTab({extraction}: {extraction: Extraction}) {
   const [showRaw, setShowRaw] = useState(false);
   const [hoveredKeys, setHoveredKeys] = useState<string[] | null>(null);
@@ -47,7 +41,7 @@ export function ExtractionTab({extraction}: {extraction: Extraction}) {
   }
 
   const sections: SectionProps[] = [];
-  if (input) {
+  if (input?.source) {
     sections.push({
       title: t('Source'),
       children: (
@@ -67,11 +61,16 @@ export function ExtractionTab({extraction}: {extraction: Extraction}) {
       children: (
         <ExtractionResults
           rows={rows}
+          source={input?.source}
           activeKeys={hoveredKeys}
           onHoverKeys={setHoveredKeys}
         />
       ),
     });
+  }
+
+  if (sections.length === 0) {
+    return <Sections sections={getRawSections(rawInput, rawOutput, false)} />;
   }
 
   return <Sections sections={sections} toggle={toggle} />;

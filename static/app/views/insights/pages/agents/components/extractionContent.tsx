@@ -101,15 +101,17 @@ const Highlight = styled('mark')`
  */
 export function ExtractionResults({
   rows,
+  source,
   activeKeys,
   onHoverKeys,
-}: HoverLinkProps & {rows: ExtractionRow[]}) {
+}: HoverLinkProps & {rows: ExtractionRow[]; source?: string}) {
   return (
     <Stack gap="md">
       {rows.map(row => (
         <ResultCard
           key={row.key}
           row={row}
+          source={source}
           isActive={activeKeys?.includes(row.key) ?? false}
           onHoverKeys={onHoverKeys}
         />
@@ -120,12 +122,14 @@ export function ExtractionResults({
 
 function ResultCard({
   row,
+  source,
   isActive,
   onHoverKeys,
 }: {
   isActive: boolean;
   row: ExtractionRow;
   onHoverKeys?: (keys: string[] | null) => void;
+  source?: string;
 }) {
   const {key, field, answer} = row;
   const validField = field?.kind === 'field' ? field : undefined;
@@ -162,7 +166,7 @@ function ResultCard({
                 </InfoText>
               </Container>
             ) : null}
-            {isInferredAnswer(answer) ? <InferredTag /> : null}
+            {isInferredAnswer(answer, source) ? <InferredTag /> : null}
           </Flex>
           <Flex flex="0 1 auto" minWidth="0" justify="end" align="center" gap="sm">
             <AnswerValue answer={answer} />
