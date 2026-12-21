@@ -177,9 +177,10 @@ export type SeerWorkflowConfigResponse = {
    */
   nextFireAt: string | null;
   outputPolicy: Record<string, unknown>;
-  // The selected projects. [-1] for all projects, [] for none
   projectIds: number[];
-  // Every project it covers, including those of its monitors. [-1] for all projects
+  /**
+   * [-1] for all projects, [] for none, otherwise selected project IDs
+   */
   projects: number[];
   seededDefault: string | null;
   serviceAccount: SeerServiceAccountResponse | null;
