@@ -112,7 +112,7 @@ export function MonitorProcessingErrors({
                     variant="transparent"
                     onClick={() =>
                       openConfirmModal({
-                        header: t('Dismiss'),
+                        title: t('Dismiss'),
                         message: tn(
                           'Are you sure you want to dismiss this error?',
                           'Are you sure you want to dismiss these %s errors?',

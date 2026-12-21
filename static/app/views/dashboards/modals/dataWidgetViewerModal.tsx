@@ -1,11 +1,11 @@
 import {Fragment, memo, useCallback, useEffect, useMemo, useState} from 'react';
-import {useNavigate, useNavigationType, type NavigateFunction} from 'react-router';
+import {useLocation, useNavigate, useNavigationType} from 'react-router';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {truncate} from '@sentry/core';
 import * as Sentry from '@sentry/react';
-import type {Location} from 'history';
 import moment from 'moment-timezone';
+import {createLoader, parseAsString} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -21,7 +21,6 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import {t, tct} from 'sentry/locale';
-import {legacyLocationDescriptorToTo} from 'sentry/router/legacy/location';
 import type {PageFilterDatetime, PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -44,14 +43,9 @@ import {
 } from 'sentry/utils/discover/fields';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
-import {
-  decodeInteger,
-  decodeList,
-  decodeScalar,
-  decodeSorts,
-} from 'sentry/utils/queryString';
+import {decodeSorts} from 'sentry/utils/queryString';
 import * as qs from 'sentry/utils/url/qs';
-import {useLocation} from 'sentry/utils/useLocation';
+import {useLocation as useDiscoverLocation} from 'sentry/utils/useLocation';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
@@ -75,6 +69,7 @@ import {
   dashboardFiltersToString,
   eventViewFromWidget,
   getFieldsFromEquations,
+  getMergedDashboardFilters,
   getWidgetDiscoverUrl,
   getWidgetIssueUrl,
   getWidgetReleasesUrl,
@@ -111,7 +106,7 @@ import {Actions} from 'sentry/views/discover/table/cellAction';
 import {TransactionLink} from 'sentry/views/discover/table/tableView';
 import {getTargetForTransactionSummaryLink} from 'sentry/views/discover/utils';
 
-import {WidgetViewerQueryField} from './widgetViewerModal/utils';
+import {serializeWidgetViewer, widgetViewerParsers} from './widgetViewerModal/utils';
 
 export interface DataWidgetViewerModalOptions {
   organization: Organization;
@@ -126,6 +121,11 @@ export interface DataWidgetViewerModalOptions {
 }
 
 type Props = ModalRenderProps & DataWidgetViewerModalOptions;
+
+const loadWidgetViewer = createLoader({
+  ...widgetViewerParsers,
+  droppedData: parseAsString,
+});
 
 const FULL_TABLE_ITEM_LIMIT = 20;
 const HALF_TABLE_ITEM_LIMIT = 10;
@@ -246,7 +246,7 @@ export function DataWidgetViewerModal(props: Props) {
     Header,
     closeModal,
     onEdit,
-    dashboardFilters,
+    dashboardFilters: savedFilters,
     dashboardPermissions,
     dashboardCreator,
     isPrebuiltDashboard,
@@ -257,6 +257,20 @@ export function DataWidgetViewerModal(props: Props) {
   const theme = useTheme();
   const location = useLocation();
   const navigationType = useNavigationType();
+  const dashboardFilters = useMemo(
+    () => getMergedDashboardFilters(savedFilters, qs.parse(location.search)),
+    [savedFilters, location.search]
+  );
+  const {
+    viewerStart: start,
+    viewerEnd: end,
+    cursor,
+    width: widths,
+    sort,
+    query: queryIndex,
+    page,
+    droppedData,
+  } = loadWidgetViewer(location.search);
   const {projects} = useProjects();
   const navigate = useNavigate();
 
@@ -285,13 +299,11 @@ export function DataWidgetViewerModal(props: Props) {
   // flyout can't layer over it. The route-based fullscreen is closed in
   // dashboards/detail; this covers the modal path (new/unsaved dashboards).
   useEffect(() => {
-    if (defined(location.query.droppedData)) {
+    if (defined(droppedData)) {
       closeModal();
     }
-  }, [location.query.droppedData, closeModal]);
+  }, [droppedData, closeModal]);
 
-  const start = decodeScalar(location.query[WidgetViewerQueryField.START]);
-  const end = decodeScalar(location.query[WidgetViewerQueryField.END]);
   const urlZoom = start && end ? {start, end, period: null, utc: null} : null;
   const [zoom, setZoom] = useState<PageFilterDatetime | null>(urlZoom);
   const [previousLocationKey, setPreviousLocationKey] = useState(location.key);
@@ -313,24 +325,12 @@ export function DataWidgetViewerModal(props: Props) {
   );
   const [totalResults, setTotalResults] = useState<string | undefined>();
 
-  // Get pagination settings from location
-  const cursor = decodeScalar(location.query[WidgetViewerQueryField.CURSOR]);
-
-  // Get table column widths from location
-  const widths = decodeList(location.query[WidgetViewerQueryField.WIDTH]);
-
-  // Get table sort settings from location
-  const sort = decodeScalar(location.query[WidgetViewerQueryField.SORT]);
-
   const sortedQueries = structuredClone(
     sort ? widget.queries.map(query => ({...query, orderby: sort})) : widget.queries
   );
 
-  const requestedQueryIndex =
-    decodeInteger(location.query[WidgetViewerQueryField.QUERY]) ?? 0;
-  const selectedQueryIndex = widget.queries[requestedQueryIndex]
-    ? requestedQueryIndex
-    : 0;
+  const selectedQueryIndex =
+    queryIndex !== null && sortedQueries[queryIndex] ? queryIndex : 0;
   const selectedQuery = widget.queries[selectedQueryIndex];
   if (!selectedQuery) {
     throw new Error('Cannot display a data widget without a query');
@@ -484,13 +484,16 @@ export function DataWidgetViewerModal(props: Props) {
     return {label: truncate(name || conditions, 120), value: index, getHighlightedQuery};
   });
 
-  const onIssuesDataFetched = useCallback(({totalCount}: OnDataFetchedProps) => {
-    // onDataFetched also fires without a count while the next page loads, so keep
-    // showing the last known total until a new one arrives
-    if (totalCount !== undefined) {
-      setTotalResults(totalCount);
-    }
-  }, []);
+  const onIssuesDataFetched = useCallback(
+    ({totalCount}: OnDataFetchedProps) => {
+      // onDataFetched also fires without a count while the next page loads, so keep
+      // showing the last known total until a new one arrives
+      if (totalCount !== undefined) {
+        setTotalResults(totalCount);
+      }
+    },
+    [setTotalResults]
+  );
 
   const onZoom = (_evt: any, chart: any) => {
     const model = chart.getModel();
@@ -499,11 +502,9 @@ export function DataWidgetViewerModal(props: Props) {
     const newEnd = getUtcDateString(moment.utc(endValue));
     setZoom({...modalSelection.datetime, start: newStart, end: newEnd, period: null});
     navigate({
-      pathname: location.pathname,
-      search: qs.stringifySearch({
-        ...location.query,
-        [WidgetViewerQueryField.START]: newStart,
-        [WidgetViewerQueryField.END]: newEnd,
+      search: serializeWidgetViewer(location.search, {
+        viewerStart: newStart,
+        viewerEnd: newEnd,
       }),
     });
     trackAnalytics('dashboards_views.widget_viewer.zoom', {
@@ -603,12 +604,10 @@ export function DataWidgetViewerModal(props: Props) {
             onChange={option => {
               navigate(
                 {
-                  pathname: location.pathname,
-                  search: qs.stringifySearch({
-                    ...location.query,
-                    [WidgetViewerQueryField.QUERY]: option.value,
-                    [WidgetViewerQueryField.PAGE]: undefined,
-                    [WidgetViewerQueryField.CURSOR]: undefined,
+                  search: serializeWidgetViewer(location.search, {
+                    query: option.value,
+                    page: null,
+                    cursor: null,
                   }),
                 },
                 {replace: true}
@@ -655,9 +654,8 @@ export function DataWidgetViewerModal(props: Props) {
         dashboardFilters={dashboardFilters}
         modalSelection={modalSelection}
         widths={widths}
-        location={location}
+        page={page ?? 0}
         organization={organization}
-        navigate={navigate}
         eventView={eventView}
         theme={theme}
         projects={projects}
@@ -686,7 +684,7 @@ export function DataWidgetViewerModal(props: Props) {
           </Stack>
         ) : shouldRenderTable ? (
           <WidgetViewerQueries
-            cursor={cursor}
+            cursor={cursor ?? undefined}
             dashboardFilters={dashboardFilters}
             modalSelection={modalSelection}
             onIssuesDataFetched={onIssuesDataFetched}
@@ -722,9 +720,7 @@ export function DataWidgetViewerModal(props: Props) {
                   title: hasEditAccess
                     ? undefined
                     : isPrebuiltDashboard
-                      ? tct('[label] dashboards cannot be edited', {
-                          label: PREBUILT_DASHBOARD_LABEL,
-                        })
+                      ? t('%s dashboards cannot be edited', PREBUILT_DASHBOARD_LABEL)
                       : t('You do not have permission to edit this widget'),
                 }}
               >
@@ -877,10 +873,9 @@ interface ViewerTableV2Props {
   eventView: EventView;
   fields: string[];
   loading: boolean;
-  location: Location;
   modalSelection: PageFilters;
-  navigate: NavigateFunction;
   organization: Organization;
+  page: number;
   projects: Project[];
   selectedQueryIndex: number;
   tableWidget: Widget;
@@ -899,10 +894,9 @@ function ViewerTableV2({
   pageLinks,
   fields,
   widths,
+  page,
   tableWidget,
-  location,
   organization,
-  navigate,
   eventView,
   theme,
   projects,
@@ -911,7 +905,8 @@ function ViewerTableV2({
   selectedQueryIndex,
 }: ViewerTableV2Props) {
   const {priority: queryPriority} = useDashboardQueryPriority();
-  const page = decodeInteger(location.query[WidgetViewerQueryField.PAGE]) ?? 0;
+  const location = useDiscoverLocation();
+  const navigate = useNavigate();
   const links = parseLinkHeader(pageLinks ?? null);
 
   function sortable(key: string) {
@@ -965,10 +960,8 @@ function ViewerTableV2({
 
     navigate(
       {
-        pathname: location.pathname,
         hash: location.hash,
-        search: qs.stringifySearch({
-          ...location.query,
+        search: serializeWidgetViewer(location.search, {
           sort: `${newSort.kind === 'desc' ? '-' : ''}${newSort.field}`,
         }),
       },
@@ -1056,7 +1049,7 @@ function ViewerTableV2({
           );
           const exploreUrl = getExploreUrl(dataRow);
           if (exploreUrl) {
-            navigate(legacyLocationDescriptorToTo(exploreUrl));
+            navigate(exploreUrl);
           }
         }
       }}
@@ -1083,22 +1076,12 @@ function ViewerTableV2({
             `}
             {...getPaginationProps(pageLinks)}
             onCursor={(nextCursor, delta) => {
-              let nextPage = isNaN(page) ? delta : page + delta;
-              let newCursor = nextCursor;
-              // unset cursor and page when we navigate back to the first page
-              // also reset cursor if somehow the previous button is enabled on
-              // first page and user attempts to go backwards
-              if (nextPage <= 0) {
-                newCursor = undefined;
-                nextPage = 0;
-              }
+              const nextPage = Math.max(0, page + delta);
               navigate(
                 {
-                  pathname: location.pathname,
-                  search: qs.stringifySearch({
-                    ...location.query,
-                    [WidgetViewerQueryField.CURSOR]: newCursor,
-                    [WidgetViewerQueryField.PAGE]: nextPage,
+                  search: serializeWidgetViewer(location.search, {
+                    cursor: nextPage === 0 ? null : (nextCursor ?? null),
+                    page: nextPage,
                   }),
                 },
                 {replace: true, preventScrollReset: true}

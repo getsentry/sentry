@@ -61,6 +61,8 @@ function InsightsSecondaryNavigationImpl() {
     hasInsightsToDashboards,
   });
 
+  const cronsMessage = t('Crons now live under Monitors.');
+  const uptimeMessage = t('Uptime now lives under Monitors.');
   const header = (
     <SecondaryNavigation.Header>
       <SecondaryNavigation.HeaderTitle>{t('Insights')}</SecondaryNavigation.HeaderTitle>
@@ -139,9 +141,10 @@ function InsightsSecondaryNavigationImpl() {
                 analyticsItemName="insights_crons"
                 trailingItems={
                   <Tooltip
+                    aria-label={cronsMessage}
                     title={
                       <Fragment>
-                        <Text as="p">{t('Crons now live under Monitors.')}</Text>
+                        <Text as="p">{cronsMessage}</Text>
                         <Text as="p">
                           {tct('See the [link:new Crons page here.]', {
                             link: (
@@ -168,9 +171,10 @@ function InsightsSecondaryNavigationImpl() {
                   analyticsItemName="insights_uptime"
                   trailingItems={
                     <Tooltip
+                      aria-label={uptimeMessage}
                       title={
                         <Fragment>
-                          <Text as="p">{t('Uptime now lives under Monitors.')}</Text>
+                          <Text as="p">{uptimeMessage}</Text>
                           <Text as="p">
                             {tct('See the [link:new Uptime page here.]', {
                               link: (

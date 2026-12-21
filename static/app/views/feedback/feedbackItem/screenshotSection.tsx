@@ -59,7 +59,7 @@ export function ScreenshotSection({event, organization, projectSlug}: Props) {
               size="xs"
               onClick={() => {
                 openConfirmModal({
-                  header: t('Delete screenshot?'),
+                  title: t('Delete screenshot?'),
                   message: t('This action cannot be undone.'),
                   confirmText: t('Delete screenshot'),
                   onConfirm: () =>
