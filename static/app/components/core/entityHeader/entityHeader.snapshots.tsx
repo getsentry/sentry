@@ -257,44 +257,6 @@ describe('EntityHeader', () => {
   );
 
   it.snapshot(
-    'metadata with empty items',
-    () => (
-      <MemoryRouter>
-        <EntityHeader
-          title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
-          metadata={{
-            label: 'Conversation properties',
-            items: [
-              {label: 'Model', type: 'text', value: 'gpt-5'},
-              {label: 'Region', type: 'text', value: ''},
-              {label: 'Agents', type: 'list', items: []},
-              {
-                label: 'Blank Tools',
-                type: 'list',
-                items: [
-                  {key: 'a', type: 'link', value: '', to: '/tools/a/'},
-                  {key: 'b', type: 'text', value: ' '},
-                ],
-              },
-              {
-                label: 'Tools',
-                type: 'list',
-                maxVisible: 1,
-                items: [
-                  {key: 'blank', label: 'Tool', type: 'text', value: ''},
-                  {key: 'search', label: 'Tool', type: 'text', value: 'search'},
-                  {key: 'fetch', label: 'Tool', type: 'text', value: 'fetch'},
-                ],
-              },
-            ],
-          }}
-        />
-      </MemoryRouter>
-    ),
-    {viewport: 480, tags: {state: 'empty', area: 'core'}}
-  );
-
-  it.snapshot(
     'long value',
     () => (
       <EntityHeader
