@@ -3,6 +3,7 @@ import socket
 import ssl
 from typing import Any
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 import pytest
 import responses
@@ -2378,7 +2379,7 @@ class IsCustomerFixableTestCase(TestCase):
         integration = self.create_integration(
             organization=self.organization,
             provider=provider,
-            external_id=f"{provider}:1",
+            external_id=f"{provider}:{uuid4().hex}",
             metadata=metadata,
         )
         installation = integration.get_installation(organization_id=self.organization.id)
@@ -2405,6 +2406,18 @@ class IsCustomerFixableTestCase(TestCase):
             assert installation.is_customer_hosted()
             assert installation.is_customer_fixable("host_unreachable")
             assert installation.is_customer_fixable("host_timeout")
+
+    def test_github_enterprise_is_customer_hosted_only_on_its_own_server(self) -> None:
+        server = self._installation("github_enterprise", domain_name="github.example.com/acme")
+        cloud = self._installation("github_enterprise", domain_name="github.com/acme")
+        data_residency = self._installation("github_enterprise", domain_name="acme.ghe.com/acme")
+
+        assert server.is_customer_hosted()
+        assert server.is_customer_fixable("host_unreachable")
+        for installation in (cloud, data_residency):
+            assert not installation.is_customer_hosted()
+            assert not installation.is_customer_fixable("host_unreachable")
+            assert installation.is_customer_fixable("ip_allow_list")
 
     def test_transient_reasons_are_not_customer_fixable(self) -> None:
         installation = self._installation("perforce", p4port="perforce.example.com:1666")

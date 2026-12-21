@@ -72,8 +72,13 @@ from .repository import GitHubEnterpriseRepositoryProvider
 logger = logging.getLogger("sentry.integrations.github_enterprise")
 
 
+def _is_github_hosted(host: str) -> bool:
+    """Whether GitHub runs the instance: Enterprise Cloud on github.com, or with data residency."""
+    return host == "github.com" or host.endswith(".ghe.com")
+
+
 def _api_base_url(url: str) -> str:
-    if url == "github.com" or url.endswith(".ghe.com"):
+    if _is_github_hosted(url):
         return f"https://api.{url}"
     return f"https://{url}/api/v3"
 
@@ -239,7 +244,9 @@ class GitHubEnterpriseIntegration(
         return False
 
     def is_customer_hosted(self) -> bool:
-        return True
+        # GitHub Enterprise Server runs on the customer's hosts, but Enterprise Cloud runs on
+        # GitHub's, where a host Sentry can't reach is GitHub's outage.
+        return not _is_github_hosted(self.model.metadata["domain_name"].split("/")[0])
 
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
         mint_status = token_mint_status(exc)
