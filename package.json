@@ -115,7 +115,7 @@
     "getsentry-test": "workspace:@sentry-internal/getsentry-test@*",
     "knip": "6.48.0",
     "odiff-bin": "4.3.8",
-    "oxfmt": "^0.81.0",
+    "oxfmt": "^0.83.0",
     "oxlint": "catalog:",
     "oxlint-plugin-eslint": "catalog:",
     "postcss-styled-syntax": "0.7.0",
