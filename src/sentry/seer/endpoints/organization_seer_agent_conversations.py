@@ -1,16 +1,15 @@
 from __future__ import annotations
 
 import logging
-import re
 from collections.abc import Callable
 from typing import Any, Literal
 
 from django.conf import settings
+from django.db import DatabaseError
 from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 from rest_framework.response import Response
 from urllib3 import BaseHTTPResponse
-from urllib3.exceptions import HTTPError
 
 from sentry import features
 from sentry.api.api_owners import ApiOwner
@@ -20,22 +19,24 @@ from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPerm
 from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
+from sentry.seer import signed_seer_api
 from sentry.seer.agent.agent_access_rules import BaseAgentAccessRules
 from sentry.seer.agent.agent_registry import AGENT_ACCESS_RULES
+from sentry.seer.agent.conversation_runs import (
+    CONVERSATION_ID_RE,
+    RUN_TYPE_BY_AGENT,
+    SEER_TIMEOUT,
+    create_conversation,
+    forward_to_seer,
+)
 from sentry.seer.endpoints.utils import refuse_service_account_token
 from sentry.seer.signed_seer_api import (
     SeerViewerContext,
-    make_agent_conversations_request,
     make_agent_details_request,
 )
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 
 logger = logging.getLogger(__name__)
-
-SEER_TIMEOUT = 10
-
-# The URL pattern matches any path segment, so Seer's id format is enforced here.
-CONVERSATION_ID_RE = re.compile(r"[A-Za-z0-9_-]+")
 
 
 class OrganizationSeerAgentConversationPermission(OrganizationPermission):
@@ -101,17 +102,32 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
             idempotency_key = request.headers.get("Idempotency-Key")
             if not idempotency_key:
                 return Response({"detail": "The Idempotency-Key header is required."}, status=400)
-            body = (
-                access_rules.validate_create_request(self, data)
-                if conversation_id is None
-                else data
-            )
+            # Reserve both spellings for Sentry since the harness accepts camelCase aliases.
+            body = dict(data)
+            body.pop("sentryRunId", None)
+            body.pop("sentry_run_id", None)
+            if conversation_id is None:
+                body = access_rules.validate_create_request(self, body)
+                if settings.SEER_AUTOFIX_URL and agent in RUN_TYPE_BY_AGENT:
+                    try:
+                        result = create_conversation(
+                            organization=organization,
+                            user_id=acting_user_id(request.user),
+                            agent=agent,
+                            body=body,
+                            idempotency_key=idempotency_key,
+                        )
+                    except DatabaseError:
+                        logger.exception(
+                            "seer.agent_conversations.reserve_failed", extra={"agent": agent}
+                        )
+                        return Response({"detail": "Failed to create a Sentry run."}, status=503)
+                    return Response(result.data, status=result.status)
 
         query = request.GET.dict()
-
         return self.forward(
             agent,
-            lambda: make_agent_conversations_request(
+            lambda: signed_seer_api.make_agent_conversations_request(
                 method,
                 agent,
                 conversation_id,
@@ -130,35 +146,8 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         )
 
     def forward(self, agent: str, send: Callable[[], BaseHTTPResponse]) -> Response:
-        if not settings.SEER_AUTOFIX_URL:
-            return Response({"detail": "Seer is not configured."}, status=503)
-
-        try:
-            response = send()
-        except HTTPError:
-            logger.warning("seer.agent_conversations.request_failed", exc_info=True)
-            return Response({"detail": "Seer is unavailable."}, status=502)
-
-        if response.status < 300:
-            try:
-                return Response(response.json(), status=response.status)
-            except ValueError:
-                logger.warning(
-                    "seer.agent_conversations.invalid_response",
-                    extra={"status": response.status, "agent": agent},
-                )
-                return Response({"detail": "Seer is unavailable."}, status=502)
-
-        if response.status >= 500:
-            logger.warning(
-                "seer.agent_conversations.error_response",
-                extra={"status": response.status, "agent": agent},
-            )
-        try:
-            data = response.json()
-        except ValueError:
-            data = {"detail": "Seer returned an error."}
-        return Response(data, status=response.status)
+        result = forward_to_seer(agent, send)
+        return Response(result.data, status=result.status)
 
 
 @cell_silo_endpoint

@@ -103,6 +103,7 @@ class OutboxCategory(IntEnum):
     SERVICE_ACCOUNT_TOKEN_UPDATE = 53
     SERVICE_ACCOUNT_GRANT_UPDATE = 54
     SERVICE_ACCOUNT_TOKEN_UPDATE_USED = 55
+    SEER_CONVERSATION_CREATE = 56
 
     @classmethod
     def as_choices(cls) -> Sequence[tuple[int, int]]:
@@ -388,7 +389,9 @@ class OutboxScope(IntEnum):
     RELOCATION_SCOPE = scope_categories(10, {OutboxCategory.UNUSED_FIVE, OutboxCategory.UNUSED_SIX})
     API_TOKEN_SCOPE = scope_categories(11, {OutboxCategory.API_TOKEN_UPDATE})
     ACTION_SCOPE = scope_categories(12, {OutboxCategory.SENTRY_APP_NORMALIZE_ACTIONS})
-    SEER_SCOPE = scope_categories(13, {OutboxCategory.SEER_RUN_CREATE})
+    SEER_SCOPE = scope_categories(
+        13, {OutboxCategory.SEER_RUN_CREATE, OutboxCategory.SEER_CONVERSATION_CREATE}
+    )
     GROUP_SCOPE = scope_categories(14, {OutboxCategory.GROUP_ACTION_LOG_EVENT})
     SERVICE_ACCOUNT_SCOPE = scope_categories(
         15,
