@@ -2023,6 +2023,8 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             format="json",
         )
         assert unchanged.data["version"] == created.data["version"]
+        # A disabled monitor stays connected, so it works again once it is enabled.
+        error_monitor.update(status=ObjectStatus.DISABLED)
         swapped = self.client.put(
             url, {"allIssuesMonitorProjectIds": [other_project.id]}, format="json"
         )

@@ -38,7 +38,10 @@ from sentry.seer.workflows.base import (
     WorkflowUpdateError,
     validate_project_ids,
 )
-from sentry.seer.workflows.breached_metrics import get_config_monitors_bulk
+from sentry.seer.workflows.breached_metrics import (
+    CONNECTED_MONITOR_STATUSES,
+    get_config_monitors_bulk,
+)
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import start_prompt_workflow
 from sentry.services.eventstore.models import GroupEvent
@@ -115,7 +118,8 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             return projects
         return projects.filter(
             id__in=DetectorWorkflow.objects.filter(
-                workflow_id=config.backing_workflow_id, detector__status=ObjectStatus.ACTIVE
+                workflow_id=config.backing_workflow_id,
+                detector__status__in=CONNECTED_MONITOR_STATUSES,
             ).values("detector__project_id")
         )
 
@@ -134,7 +138,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         """
         # Its id would otherwise select every project without the all-projects access check.
         if monitor_ids and Detector.objects.filter(id__in=monitor_ids, project=None).exists():
-            raise WorkflowUpdateError("The all-projects monitor is selected as all projects.")
+            raise WorkflowUpdateError("Use allIssuesMonitorProjectIds: [-1] to cover all projects.")
         if all_issues_monitor_project_ids is None:
             covers_all_projects = (
                 current is not None and SeerWorkflowFilters.parse_obj(current.filters).all_projects
@@ -167,11 +171,10 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             Detector.objects.filter(
                 project_id__in=project_ids,
                 type=IssueStreamGroupType.slug,
-                status=ObjectStatus.ACTIVE,
             ).values_list("project_id", "id")
         )
         if {project_id for project_id, _ in monitors} != set(project_ids):
-            raise WorkflowUpdateError("Selected projects must have an active all-issues monitor.")
+            raise WorkflowUpdateError("Selected projects must have an all-issues monitor.")
         return [monitor_id for _, monitor_id in monitors]
 
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
@@ -181,7 +184,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
             case SelectedMonitors(monitor_ids=selected):
                 # The monitor that covers every project, including later ones, has no project.
                 monitors = list(
-                    Detector.objects.filter(id__in=selected, status=ObjectStatus.ACTIVE)
+                    Detector.objects.filter(id__in=selected)
                     .filter(
                         Q(
                             project__organization_id=config.organization_id,
@@ -198,7 +201,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
                 wanted = {monitor_id for monitor_id, _ in monitors}
                 if wanted != set(selected):
                     raise WorkflowUpdateError(
-                        "Selected monitors must be active monitors in this organization."
+                        "Selected monitors must be in this organization's active projects."
                     )
                 all_projects = any(project_id is None for _, project_id in monitors)
                 if all_projects and len(wanted) > 1:
