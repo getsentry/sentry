@@ -4,10 +4,10 @@
 rules:
   dangerous-triggers:
     ignore:
-      # Posts a PR to Slack and labels it, which needs the webhook secret and a
+      # Posts a PR to Slack and labels it, which needs the Slack bot token and a
       # write token that fork PRs' pull_request runs don't get. It checks out
-      # only the base branch's scripts and reads the PR from the event payload
-      # and the API.
+      # only the base or default branch's scripts and reads the PR from the
+      # event payload and the API.
       - design-engineering-review-slack.yml
       # Runs on pull_request_target so the label can trigger a revert with the
       # fast-revert app's token. It checks out the base branch, never PR code.
