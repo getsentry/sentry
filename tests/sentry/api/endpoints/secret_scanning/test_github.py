@@ -1,20 +1,34 @@
 from unittest.mock import MagicMock, patch
 
+import pytest
+import sentry_sdk
 from django.core import mail
+from django.db import DatabaseError
+from django.http import HttpResponse
 from django.urls import reverse
 from django.utils import timezone
+from sentry_sdk.types import Event
 
 from sentry.models.apitoken import ApiToken
 from sentry.models.orgauthtoken import OrgAuthToken
+from sentry.security.models.exposedtokenpartnerfinding import (
+    ExposedTokenPartnerFinding,
+    PartnerFindingStatus,
+)
+from sentry.security.models.exposedtokenrevocation import ExposedTokenRevocation
+from sentry.security.secret_scanning.findings import GITHUB_PARTNER
 from sentry.service_accounts.models import ServiceAccount, ServiceAccountToken
 from sentry.service_accounts.tokens import generate_token as generate_service_account_token
 from sentry.service_accounts.tokens import stored_token_fields
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import override_options
+from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import control_silo_test
 from sentry.types.token import AuthTokenType
 from sentry.utils import json
 from sentry.utils.security.orgauthtoken_token import generate_token, hash_token
+
+LIVE = {"secret-scanning.github.pipeline-enabled": True, "secret-scanning.github.dry-run": False}
 
 
 @control_silo_test
@@ -151,7 +165,6 @@ class SecretScanningGitHubTest(TestCase):
         extra = {
             "exposed_source": "commit",
             "exposed_url": "https://example.com/base-repo-url/",
-            "hashed_token": token.hashed_token,
             "token_type": AuthTokenType.USER,
         }
         mock_logger.info.assert_called_with("found an exposed auth token", extra=extra)
@@ -209,7 +222,6 @@ class SecretScanningGitHubTest(TestCase):
         extra = {
             "exposed_source": "commit",
             "exposed_url": "https://example.com/base-repo-url/",
-            "hashed_token": token.token_hashed,
             "token_type": AuthTokenType.ORG,
         }
         mock_logger.info.assert_called_with("found an exposed auth token", extra=extra)
@@ -227,12 +239,14 @@ class SecretScanningGitHubTest(TestCase):
 
 
 @control_silo_test
-@override_options({"secret-scanning.github.enable-signature-verification": False})
 class SecretScanningGitHubServiceAccountTokenTest(TestCase):
     path = reverse("sentry-api-0-secret-scanning-github")
 
     def setUp(self) -> None:
         super().setUp()
+        self.enterContext(
+            override_options({"secret-scanning.github.enable-signature-verification": False})
+        )
         self.user.email = "org-owner@example.com"
         self.user.save()
         self.token_str = generate_service_account_token(
@@ -279,7 +293,6 @@ class SecretScanningGitHubServiceAccountTokenTest(TestCase):
             extra={
                 "exposed_source": "commit",
                 "exposed_url": "https://example.com/base-repo-url/",
-                "hashed_token": self.stored.token_hashed,
                 "token_type": AuthTokenType.SERVICE_ACCOUNT,
             },
         )
@@ -289,6 +302,10 @@ class SecretScanningGitHubServiceAccountTokenTest(TestCase):
         assert mail.outbox[0].subject == "[Sentry]Action Required: Service Account Token Exposed"
         assert "deploys" in mail.outbox[0].body
         assert f"sntrym_...{self.stored.token_last_characters}" in mail.outbox[0].body
+        assert (
+            f"http://{self.organization.slug}.testserver/settings/service-accounts/"
+            in mail.outbox[0].body
+        )
         assert self.token_str not in mail.outbox[0].body
 
         self.token.refresh_from_db()
@@ -311,6 +328,29 @@ class SecretScanningGitHubServiceAccountTokenTest(TestCase):
             }
         ]
         assert len(mail.outbox) == 1
+
+    @override_options(LIVE)
+    def test_live_pipeline_revokes_from_an_oauth_refresh_token(self) -> None:
+        refresh_token = generate_service_account_token(
+            self.organization.slug, "https://test-region.sentry.io"
+        )
+        self.token.update(
+            application=self.create_api_application(),
+            refresh_token_hashed=hash_token(refresh_token),
+        )
+
+        with self.tasks(), outbox_runner():
+            response = self.post_alert(refresh_token)
+
+        assert response == [
+            {
+                "token_hash": hash_token(refresh_token),
+                "token_type": "sentry_service_account_token",
+                "label": "true_positive",
+            }
+        ]
+        self.token.refresh_from_db()
+        assert self.token.date_deactivated is not None
 
     def test_false_positive_revoked_token(self) -> None:
         self.token.update(date_deactivated=timezone.now())
@@ -337,3 +377,234 @@ class SecretScanningGitHubServiceAccountTokenTest(TestCase):
             }
         ]
         assert len(mail.outbox) == 0
+
+
+@control_silo_test
+class SecretScanningGitHubPipelineTest(TestCase):
+    """Convergence onto the shared revocation pipeline, behind options."""
+
+    path = reverse("sentry-api-0-secret-scanning-github")
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(
+            override_options({"secret-scanning.github.enable-signature-verification": False})
+        )
+        self.user.email = "org-owner@example.com"
+        self.user.save()
+        self.token_str = generate_token("test-org", "https://test-region.sentry.io")
+        self.token = OrgAuthToken.objects.create(
+            organization_id=self.organization.id,
+            name="test org token",
+            scope_list=["org:ci"],
+            token_hashed=hash_token(self.token_str),
+            token_last_characters=self.token_str[-4:],
+        )
+
+    def alert(
+        self, token_str: str, token_type: str = "sentry_organization_token"
+    ) -> dict[str, str]:
+        return {
+            "source": "commit",
+            "token": token_str,
+            "type": token_type,
+            "url": "https://example.com/base-repo-url/",
+        }
+
+    def post(self, *alerts: dict[str, str]) -> HttpResponse:
+        with self.tasks(), outbox_runner():
+            return self.client.post(self.path, content_type="application/json", data=list(alerts))
+
+    def labels(self, response: HttpResponse) -> list[str]:
+        assert response.status_code == 200
+        return [entry["label"] for entry in json.loads(response.content.decode())]
+
+    def test_pipeline_off_records_nothing(self) -> None:
+        response = self.post(self.alert(self.token_str))
+
+        assert self.labels(response) == ["true_positive"]
+        assert len(mail.outbox) == 1
+        assert not ExposedTokenPartnerFinding.objects.exists()
+
+    @override_options({"secret-scanning.github.pipeline-enabled": True})
+    def test_dry_run_records_a_finding_and_still_emails(self) -> None:
+        response = self.post(self.alert(self.token_str))
+
+        assert self.labels(response) == ["true_positive"]
+        assert len(mail.outbox) == 1
+        assert "Action Required" in mail.outbox[0].subject
+
+        finding = ExposedTokenPartnerFinding.objects.get(partner=GITHUB_PARTNER)
+        assert finding.status == PartnerFindingStatus.PENDING
+        self.token.refresh_from_db()
+        assert self.token.date_deactivated is None
+        assert not ExposedTokenRevocation.objects.exists()
+
+    @override_options(LIVE)
+    def test_live_pipeline_revokes_and_skips_the_email(self) -> None:
+        response = self.post(self.alert(self.token_str))
+
+        assert self.labels(response) == ["true_positive"]
+        # The pipeline sends its own notice later, from the sweeper.
+        assert len(mail.outbox) == 0
+        self.token.refresh_from_db()
+        assert self.token.date_deactivated is not None
+        assert ExposedTokenRevocation.objects.get().reference.startswith("partner:github:")
+
+    @override_options(LIVE)
+    def test_live_pipeline_revokes_a_personal_token(self) -> None:
+        token = ApiToken.objects.create(user=self.user, name="test user token", scope_list=[])
+
+        response = self.post(self.alert(str(token.token), "sentry_personal_token"))
+
+        assert self.labels(response) == ["true_positive"]
+        assert len(mail.outbox) == 0
+        assert ExposedTokenRevocation.objects.get().reference.startswith("partner:github:")
+
+    @override_options(LIVE)
+    @patch("sentry.api.endpoints.secret_scanning.github.metrics.incr")
+    def test_live_pipeline_still_emails_for_a_token_it_does_not_recognize(
+        self, mock_incr: MagicMock
+    ) -> None:
+        # A live personal token whose shape the pipeline would drop.
+        token_str = "an-oddly-shaped-legacy-token"
+        token = ApiToken.objects.create(user=self.user, name="old token", scope_list=[])
+        token.update(hashed_token=hash_token(token_str))
+
+        response = self.post(self.alert(token_str, "sentry_user_auth_token"))
+
+        assert self.labels(response) == ["true_positive"]
+        assert len(mail.outbox) == 1
+        assert not ExposedTokenPartnerFinding.objects.exists()
+        mock_incr.assert_any_call(
+            "secret-scanning.github.unrecognized-token",
+            tags={"token_type": "sntryu_"},
+            sample_rate=1.0,
+        )
+
+    @override_options(LIVE)
+    def test_live_pipeline_emails_only_for_the_token_it_does_not_recognize(self) -> None:
+        odd_token_str = "an-oddly-shaped-legacy-token"
+        odd_token = ApiToken.objects.create(user=self.user, name="old token", scope_list=[])
+        odd_token.update(hashed_token=hash_token(odd_token_str))
+
+        response = self.post(
+            self.alert(self.token_str), self.alert(odd_token_str, "sentry_user_auth_token")
+        )
+
+        assert self.labels(response) == ["true_positive", "true_positive"]
+        assert len(mail.outbox) == 1
+        assert "Personal Token" in mail.outbox[0].subject
+        self.token.refresh_from_db()
+        assert self.token.date_deactivated is not None
+
+    @override_options(LIVE)
+    def test_live_pipeline_revokes_nothing_for_a_deactivated_token(self) -> None:
+        self.token.update(date_deactivated=timezone.now())
+
+        response = self.post(self.alert(self.token_str))
+
+        assert self.labels(response) == ["false_positive"]
+        assert len(mail.outbox) == 0
+        assert not ExposedTokenRevocation.objects.exists()
+        assert ExposedTokenPartnerFinding.objects.get().status == PartnerFindingStatus.PROCESSED
+
+    @override_options(LIVE)
+    def test_live_pipeline_emails_for_a_finding_it_already_processed(self) -> None:
+        # The pipeline is done with the first finding and its token is still
+        # live, so a repeat report falls back to the endpoint's email, even next
+        # to a new finding the pipeline does take.
+        new_token = ApiToken.objects.create(user=self.user, name="new token", scope_list=[])
+        with patch("sentry.api.endpoints.secret_scanning.github.queue_findings"):
+            self.post(self.alert(self.token_str))
+            assert len(mail.outbox) == 0
+            ExposedTokenPartnerFinding.objects.update(status=PartnerFindingStatus.PROCESSED)
+            response = self.post(
+                self.alert(self.token_str),
+                self.alert(str(new_token.token), "sentry_personal_token"),
+            )
+
+        assert self.labels(response) == ["true_positive", "true_positive"]
+        assert len(mail.outbox) == 1
+        assert "Organization Token" in mail.outbox[0].subject
+
+    @override_options(LIVE)
+    def test_unsupported_token_type_is_still_a_501_and_not_recorded(self) -> None:
+        response = self.post(self.alert(f"{AuthTokenType.INTEGRATION}abc123", "sentry_integration"))
+
+        assert response.status_code == 501
+        assert not ExposedTokenPartnerFinding.objects.exists()
+
+    @override_options(LIVE)
+    def test_a_501_batch_still_hands_its_other_tokens_to_the_pipeline(self) -> None:
+        response = self.post(
+            self.alert(self.token_str),
+            self.alert(f"{AuthTokenType.INTEGRATION}abc123", "sentry_integration"),
+        )
+
+        assert response.status_code == 501
+        assert ExposedTokenPartnerFinding.objects.count() == 1
+        self.token.refresh_from_db()
+        assert self.token.date_deactivated is not None
+
+    @override_options(LIVE)
+    def test_live_pipeline_emails_when_the_finding_cannot_be_saved(self) -> None:
+        with patch(
+            "sentry.api.endpoints.secret_scanning.github.save_findings", side_effect=DatabaseError
+        ):
+            response = self.post(self.alert(self.token_str))
+
+        assert self.labels(response) == ["true_positive"]
+        assert len(mail.outbox) == 1
+        self.token.refresh_from_db()
+        assert self.token.date_deactivated is None
+
+    @override_options(LIVE)
+    def test_findings_are_still_queued_when_labelling_fails(self) -> None:
+        malformed = self.alert(self.token_str)
+        del malformed["type"]
+
+        with pytest.raises(KeyError):
+            self.post(malformed)
+
+        self.token.refresh_from_db()
+        assert self.token.date_deactivated is not None
+
+    @override_options(LIVE)
+    def test_a_queue_failure_leaves_the_response_intact(self) -> None:
+        with patch(
+            "sentry.api.endpoints.secret_scanning.github.queue_findings", side_effect=RuntimeError
+        ):
+            response = self.post(self.alert(self.token_str))
+
+        assert self.labels(response) == ["true_positive"]
+        assert ExposedTokenPartnerFinding.objects.count() == 1
+
+    @override_options(LIVE)
+    def test_a_padded_token_is_labelled_as_before_and_not_recorded(self) -> None:
+        response = self.post(self.alert(f"{self.token_str}\n"))
+
+        assert self.labels(response) == ["false_positive"]
+        assert not ExposedTokenPartnerFinding.objects.exists()
+        self.token.refresh_from_db()
+        assert self.token.date_deactivated is None
+
+    @override_options(LIVE)
+    def test_events_drop_request_body_and_frame_variables(self) -> None:
+        processed: list[Event | None] = []
+
+        def capture(*args: object) -> list[int]:
+            frame = {"function": "post", "vars": {"token": self.token_str}}
+            event: Event = {
+                "request": {"data": [{"token": self.token_str}]},
+                "exception": {"values": [{"type": "Error", "stacktrace": {"frames": [frame]}}]},
+            }
+            processed.append(sentry_sdk.get_current_scope().run_event_processors(event, {}))
+            raise DatabaseError
+
+        with patch("sentry.api.endpoints.secret_scanning.github.save_findings", capture):
+            assert self.post(self.alert(self.token_str)).status_code == 200
+
+        (event,) = processed
+        assert event is not None
+        assert self.token_str not in repr(event)
