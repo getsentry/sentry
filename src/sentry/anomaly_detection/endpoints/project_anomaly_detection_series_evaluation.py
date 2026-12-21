@@ -14,7 +14,7 @@ from rest_framework.response import Response
 from sentry import features
 from sentry.anomaly_detection.contracts import as_minute
 from sentry.anomaly_detection.endpoints import SeriesQuerySerializer
-from sentry.anomaly_detection.endpoints.series_replay import EvaluationResponse, replay
+from sentry.anomaly_detection.endpoints.series_replay import WARMUP, EvaluationResponse, replay
 from sentry.anomaly_detection.schedule import FEATURE
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
@@ -79,10 +79,13 @@ class ProjectAnomalyDetectionSeriesEvaluationEndpoint(ProjectEndpoint):
         last_closed = as_minute(now.replace(second=0, microsecond=0)) - SETTLE
         if detected_at > now:
             raise ValidationError({"detectedAt": "Must not be in the future."})
-        if detected_at < now - MAX_AGE:
-            raise ValidationError({"detectedAt": "Must be within the last 90 days."})
         anchor = as_minute(detected_at.replace(second=0, microsecond=0))
         display_start = min(anchor, last_closed) - BEFORE_DETECTION
+        # The replay collects from before the display, so that is what must be retained.
+        if display_start - WARMUP < now - MAX_AGE:
+            raise ValidationError(
+                {"detectedAt": "Must be within the last 90 days, less the replay warmup."}
+            )
         end = min(last_closed, display_start + MAX_DISPLAY)
 
         digest = hashlib.sha1(repr((key, display_start, end)).encode()).hexdigest()

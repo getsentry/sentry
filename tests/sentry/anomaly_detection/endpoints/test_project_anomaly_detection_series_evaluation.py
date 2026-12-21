@@ -170,6 +170,24 @@ class ProjectAnomalyDetectionSeriesEvaluationTest(APITestCase):
             status_code=400,
         )
 
+    def test_detection_whose_warmup_predates_retention(self) -> None:
+        now = before_now()
+        lookback = evaluation.BEFORE_DETECTION + series_replay.WARMUP
+        retained = now - evaluation.MAX_AGE + lookback + timedelta(minutes=5)
+        self.detected_at = as_minute(retained.replace(second=0, microsecond=0))
+        with patch.object(series_replay, "collect", side_effect=self.errors):
+            self.get_success_response(
+                self.organization.slug, self.project.slug, qs_params=self.params()
+            )
+
+        warmup_expired = now - evaluation.MAX_AGE + lookback - timedelta(minutes=5)
+        self.get_error_response(
+            self.organization.slug,
+            self.project.slug,
+            qs_params=self.params(detectedAt=warmup_expired.isoformat()),
+            status_code=400,
+        )
+
     def test_project_access_required(self) -> None:
         self.organization.update(flags=0)  # Members can't see projects outside their teams.
         project = self.create_project(organization=self.organization, teams=[])
