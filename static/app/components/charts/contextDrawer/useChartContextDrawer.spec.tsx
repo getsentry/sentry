@@ -836,7 +836,7 @@ describe('useChartContextDrawer', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Open dropped data'}));
 
       expect(
-        await screen.findByRole('complementary', {name: 'Chart Context'})
+        await screen.findByRole('complementary', {name: 'Chart context'})
       ).toBeInTheDocument();
       const droppedDataTab = screen.getByRole('tab', {name: /Dropped Spans/});
       expect(droppedDataTab).toHaveAttribute('aria-selected', 'true');
@@ -986,7 +986,7 @@ describe('useChartContextDrawer', () => {
 
       await screen.findByRole('tab', {name: /Annotations/});
       await userEvent.click(screen.getByRole('button', {name: 'Close Drawer'}));
-      await waitForDrawerToHide('Chart Context');
+      await waitForDrawerToHide('Chart context');
 
       await waitFor(() => expect(router.location.query.droppedData).toBeUndefined());
       expect(router.location.query.contextTab).toBeUndefined();

@@ -253,15 +253,16 @@ export function AnnotationsPanel({
       focused: defined(focus),
     });
 
+  const hasNoTypesSelected = selectedTypes?.length === 0;
+  const noTypesMatchTitle = hasNoTypesSelected
+    ? t('No annotation types selected.')
+    : t('No annotations match these types.');
+
   const listEmptyState = hasPrevious ? (
     <EmptyState title={t('No more annotations.')} />
   ) : selectedTypes ? (
     <EmptyState
-      title={
-        selectedTypes.length === 0
-          ? t('No annotation types selected.')
-          : t('No annotations match these types.')
-      }
+      title={noTypesMatchTitle}
       action={
         <Button size="sm" onClick={showAllTypes}>
           {t('Show all types')}
@@ -338,6 +339,16 @@ export function AnnotationsPanel({
           counts={chartCounts}
           colors={categoryColors}
           dataset={dataset}
+          empty={
+            <EmptyState
+              title={noTypesMatchTitle}
+              description={
+                hasNoTypesSelected
+                  ? t('Select a type in the legend to see its annotations.')
+                  : undefined
+              }
+            />
+          }
           interval={interval}
           source={source}
           timeRange={timeRange}
@@ -381,7 +392,7 @@ export function AnnotationsPanel({
               <OverlayTrigger.Button {...triggerProps} aria-label={t('Annotation types')}>
                 {typeSelect.value.length > 0
                   ? triggerProps.children
-                  : selectedTypes?.length === 0
+                  : hasNoTypesSelected
                     ? t('None')
                     : t('All')}
               </OverlayTrigger.Button>

@@ -388,6 +388,9 @@ describe('AnnotationsPanel', () => {
     );
     // Once above the empty chart, once above the empty list
     expect(screen.getAllByText('No annotation types selected.')).toHaveLength(2);
+    expect(
+      screen.getByText('Select a type in the legend to see its annotations.')
+    ).toBeInTheDocument();
     expect(screen.getByRole('table', {name: 'Annotations'})).toHaveAttribute(
       'aria-busy',
       'false'
@@ -430,9 +433,13 @@ describe('AnnotationsPanel', () => {
       {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}}}
     );
 
+    // Once in the empty chart, once in the empty list
+    await waitFor(() =>
+      expect(screen.getAllByText('No annotations match these types.')).toHaveLength(2)
+    );
     expect(
-      await screen.findByText('No annotations match these types.')
-    ).toBeInTheDocument();
+      screen.queryByText('Select a type in the legend to see its annotations.')
+    ).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'Show all types'}));
 
     expect(router.location.query.contextTypes).toBeUndefined();
@@ -452,9 +459,9 @@ describe('AnnotationsPanel', () => {
       {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}}}
     );
 
-    expect(
-      await screen.findByText('No annotations match these types.')
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getAllByText('No annotations match these types.')).toHaveLength(2)
+    );
     expect(listRequest).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', {name: 'Show all types'}));
 
