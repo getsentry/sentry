@@ -44,6 +44,10 @@ def build_forge_configure_link(external_id: str, organization_id: int, org_slug:
     """The link that connects a workspace's Forge integration to one Sentry org. The
     pipeline loads everything else from the integration, so it only names the workspace
     and the organization, and it only works in that organization.
+
+    The link page reads the organization's slug from `organization`, so it opens the
+    confirm step in that organization without asking for one. The slug isn't signed:
+    the pipeline only links the organization in `signed_params`.
     """
     signed_params = sign(
         salt=FORGE_CONFIGURE_LINK_SALT,
@@ -54,7 +58,7 @@ def build_forge_configure_link(external_id: str, organization_id: int, org_slug:
         has_customer_domain=has_customer_domain(),
         slug=org_slug,
         path="/extensions/bitbucket/link/",
-        query=urlencode({"signed_params": signed_params}),
+        query=urlencode({"signed_params": signed_params, "organization": org_slug}),
     )
 
 
