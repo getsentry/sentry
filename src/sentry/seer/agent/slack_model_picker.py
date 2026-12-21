@@ -5,7 +5,6 @@ from collections.abc import Sequence
 from sentry.models.organization import Organization
 from sentry.seer.agent.model_selection import (
     ModelSelection,
-    ModelSelectionSerializer,
     get_last_chat_model_selection,
     get_org_default_chat_model_selection,
     get_seer_models,
@@ -35,8 +34,7 @@ def parse_selection(args: Sequence[str]) -> ModelSelection | None:
     if seer_model is None:
         return None
     effort = args[1] if len(args) == 2 else seer_model.default_effort
-    serializer = ModelSelectionSerializer(data={"model": args[0], "reasoning_effort": effort})
-    if not serializer.is_valid():
+    if effort not in seer_model.efforts:
         return None
     return {"model": seer_model.alias, "reasoning_effort": effort}
 
