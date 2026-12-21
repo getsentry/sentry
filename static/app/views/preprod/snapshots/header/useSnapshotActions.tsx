@@ -121,7 +121,7 @@ export function useSnapshotActions({
 
   const handleForceApprove = () => {
     openConfirmModal({
-      header: t('Force approve snapshots'),
+      title: t('Force approve snapshots'),
       message: t(
         'This build has no successful comparison. Approving marks the snapshot status check as passing without reviewing any changes.'
       ),
@@ -247,7 +247,7 @@ export function useSnapshotActions({
         return;
       }
       openConfirmModal({
-        header: t('Export all snapshots to a zip file'),
+        title: t('Export all snapshots to a zip file'),
         message: t(
           "Exporting can take a bit, so we'll email you when the .zip is ready and available for download here."
         ),
