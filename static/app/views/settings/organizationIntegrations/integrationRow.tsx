@@ -171,39 +171,56 @@ export function IntegrationRow(props: Props) {
 
   return (
     <PanelRow noPadding data-test-id={slug}>
-      <Flex align="center" padding="xl">
-        {customIcon ?? <PluginIcon size={36} pluginId={slug} />}
-        <TitleContainer>
-          <Flex gap="xs" align="center">
-            <IntegrationName to={baseUrl}>{displayName}</IntegrationName>
-            {outdatedConfigurations > 0 && (
-              <Tooltip
-                containerDisplayMode="flex"
-                aria-label={t('Integration update')}
-                title={getUpgradeTooltipTitle()}
-              >
-                <IconWarning variant="warning" aria-label={t('Integration alert')} />
-              </Tooltip>
-            )}
-          </Flex>
-          <IntegrationDetails>
-            <IntegrationStatusContent baseUrl={baseUrl} status={status} />
-            <IntegrationDetailsContent
-              baseUrl={baseUrl}
-              configurations={configurations}
-              disabledConfigurations={disabledConfigurations}
-              publishStatus={publishStatus}
-              type={type}
-            />
-          </IntegrationDetails>
-        </TitleContainer>
-        <Flex justify="end" wrap="wrap" flex={3} padding="0 xl" gap="md">
-          {categories?.map(category => (
-            <Tag key={category} variant={category === publishStatus ? 'info' : 'muted'}>
-              {category === 'api' ? 'API' : startCase(category)}
-            </Tag>
-          ))}
+      <Flex
+        direction={{zero: 'column', md: 'row'}}
+        align={{zero: 'start', md: 'center'}}
+        gap={{zero: 'lg', md: '0'}}
+        padding="xl"
+      >
+        <Flex align="center" flex={1}>
+          {customIcon ?? <PluginIcon size={36} pluginId={slug} />}
+          <TitleContainer>
+            <Flex gap="xs" align="center">
+              <IntegrationName to={baseUrl}>{displayName}</IntegrationName>
+              {outdatedConfigurations > 0 && (
+                <Tooltip
+                  containerDisplayMode="flex"
+                  aria-label={t('Integration update')}
+                  title={getUpgradeTooltipTitle()}
+                >
+                  <IconWarning variant="warning" aria-label={t('Integration alert')} />
+                </Tooltip>
+              )}
+            </Flex>
+            <IntegrationDetails>
+              <IntegrationStatusContent baseUrl={baseUrl} status={status} />
+              <IntegrationDetailsContent
+                baseUrl={baseUrl}
+                configurations={configurations}
+                disabledConfigurations={disabledConfigurations}
+                publishStatus={publishStatus}
+                type={type}
+              />
+            </IntegrationDetails>
+          </TitleContainer>
         </Flex>
+        {categories?.length ? (
+          <Flex
+            justify={{zero: 'start', md: 'end'}}
+            wrap="wrap"
+            flex={{zero: '0 0 auto', md: '3'}}
+            minWidth="0"
+            maxWidth="100%"
+            padding={{zero: '0', md: '0 xl'}}
+            gap="md"
+          >
+            {categories.map(category => (
+              <Tag key={category} variant={category === publishStatus ? 'info' : 'muted'}>
+                {category === 'api' ? 'API' : startCase(category)}
+              </Tag>
+            ))}
+          </Flex>
+        ) : null}
       </Flex>
       {customAlert}
     </PanelRow>

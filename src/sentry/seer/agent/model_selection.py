@@ -231,14 +231,6 @@ def offers_chat_models(organization: Organization, actor: RequestPrincipal | Non
     ) and bool(get_seer_models().models)
 
 
-def can_pick_chat_model(organization: Organization, actor: RequestPrincipal | None) -> bool:
-    """Whether the organization's new chats start on a model it picks, which the rollout flag
-    also turns off."""
-    return offers_chat_models(organization, actor) and features.has(
-        "organizations:seer-chat-model-selection", organization, actor=actor
-    )
-
-
 class ModelSelectionSerializer(serializers.Serializer):
     model = serializers.CharField(max_length=64, help_text="A model alias, e.g. 'sonnet-5.5'.")
     reasoning_effort = serializers.ChoiceField(choices=REASONING_EFFORTS)
@@ -330,3 +322,21 @@ def get_chat_model_selection(organization: Organization, user_id: int) -> ModelS
     pick there, else the organization's default. None when chat offers no models."""
     last_pick = get_last_chat_model_selection(organization.id, user_id)
     return last_pick or get_org_default_chat_model_selection(organization)
+
+
+def get_starting_chat_model_selection(
+    organization: Organization, user_id: int | None
+) -> ModelSelection | None:
+    """What a new chat or Slack thread starts on: the user's last pick, else the organization's
+    default. A failed read of the last pick falls back to the default."""
+    if user_id is not None:
+        try:
+            return get_chat_model_selection(organization, user_id)
+        except Exception:
+            # The pick only chooses the model, so a control silo outage shouldn't fail the
+            # message.
+            logger.exception(
+                "seer.chat_models.read_last_pick_failed",
+                extra={"organization_id": organization.id, "user_id": user_id},
+            )
+    return get_org_default_chat_model_selection(organization)
