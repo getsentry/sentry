@@ -87,7 +87,7 @@ export function TracePreferencesDropdown(props: TracePreferencesDropdownProps) {
             label: (
               <Flex as="span" align="center" gap="sm">
                 {t('Clock Drift Correction')}
-                {showClockDriftCorrectionIndicator && <FeatureBadge type="new" />}
+                <FeatureBadge type="new" />
               </Flex>
             ),
             textValue: t('Clock Drift Correction'),

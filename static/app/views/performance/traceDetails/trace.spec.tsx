@@ -1780,7 +1780,7 @@ describe('trace view', () => {
       ).toBeInTheDocument();
     });
 
-    it('does not mark the preferences as new when no span was shifted', async () => {
+    it('does not mark the preferences button as new when no span was shifted', async () => {
       mockClockDriftTrace({drift: false});
 
       render(<TraceView />, {initialRouterConfig, organization});
@@ -1796,8 +1796,8 @@ describe('trace view', () => {
       expect(
         within(
           screen.getByRole('option', {name: /Clock Drift Correction/})
-        ).queryByLabelText('new')
-      ).not.toBeInTheDocument();
+        ).getByLabelText('new')
+      ).toBeInTheDocument();
     });
 
     it('is not available without the feature', async () => {
