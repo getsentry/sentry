@@ -923,10 +923,16 @@ describe('SeerExplorerSidebarLayout', () => {
 
       act(() => router.navigate('/issues/?explorerPrompt=Link%20prompt'));
 
+      // The editor draws the blank line between them as line breaks, not text.
       await waitFor(() =>
-        expect(screen.getByTestId('seer-explorer-input')).toHaveTextContent(
-          'Link prompt My own question'
-        )
+        expect(
+          Array.from(
+            screen
+              .getByTestId('seer-explorer-input')
+              .querySelectorAll('[data-lexical-text]'),
+            line => line.textContent
+          )
+        ).toEqual(['Link prompt', 'My own question'])
       );
     });
 
