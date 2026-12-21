@@ -386,6 +386,15 @@ def get_seer_similar_issues(
             # A parent hash can disappear between Seer result validation and the bulk lookup above.
             parent_grouphash = parent_grouphashes_by_hash.get(seer_result.parent_hash)
             if parent_grouphash is None:
+                logger.info(
+                    "get_seer_similar_issues.parent_hash_not_found",
+                    extra={
+                        "hash": event_hash,
+                        "parent_hash": seer_result.parent_hash,
+                        "project_id": event.project.id,
+                        "event_id": event.event_id,
+                    },
+                )
                 continue
 
             match_result = _should_use_seer_match_for_grouping(

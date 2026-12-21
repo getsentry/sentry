@@ -730,7 +730,8 @@ class ExceptionTypeMismatchTest(TestCase):
 
 
 class MultipleParentGroupsFoundTest(TestCase):
-    def test_skips_missing_parent_hash(self) -> None:
+    @patch("sentry.grouping.ingest.seer.logger")
+    def test_skips_missing_parent_hash(self, mock_logger: MagicMock) -> None:
         (parent_group,) = self.create_n_groups_with_hashes(1, self.project)
         parent_grouphash = GroupHash.objects.get(project=self.project, group=parent_group)
         new_event, new_variants, new_grouphash, _ = create_new_event(self.project)
@@ -759,6 +760,16 @@ class MultipleParentGroupsFoundTest(TestCase):
                 parent_grouphash,
                 "v2.1",
             )
+
+        mock_logger.info.assert_any_call(
+            "get_seer_similar_issues.parent_hash_not_found",
+            extra={
+                "hash": new_event.get_primary_hash(),
+                "parent_hash": "missing",
+                "project_id": self.project.id,
+                "event_id": new_event.event_id,
+            },
+        )
 
     @patch("sentry.grouping.ingest.seer.metrics.distribution")
     @patch("sentry.grouping.ingest.seer.metrics.incr")
