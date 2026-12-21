@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from collections import defaultdict
-from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -11,14 +9,9 @@ from taskbroker_client.retry import Retry
 
 from sentry import features, options
 from sentry.anomaly_detection.checkpoint import codec
-from sentry.anomaly_detection.checkpoint.replay import advance_org
-from sentry.anomaly_detection.contracts import AnomalyKey, Minute, as_minute
-from sentry.anomaly_detection.detector import MinuteDecisions
-from sentry.anomaly_detection.evaluation.organization import (
-    AnomalyDecision,
-    Checkpoint,
-    EvaluatorConfig,
-)
+from sentry.anomaly_detection.contracts import Minute, as_minute
+from sentry.anomaly_detection.detector import AnomalyDetectionDetectorHandler
+from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorConfig
 from sentry.anomaly_detection.inputs.runs import collect_run_inputs
 from sentry.anomaly_detection.inputs.shapes import BUILD_DEADLINE, build_shapes, day_of
 from sentry.anomaly_detection.inputs.shapes import load as load_shapes
@@ -37,7 +30,7 @@ from sentry.utils import metrics
 from sentry.utils.cache import cache
 from sentry.utils.locking import UnableToAcquireLock
 from sentry.utils.query import bulk_delete_objects
-from sentry.workflow_engine.models import DataPacket, Detector, DetectorState
+from sentry.workflow_engine.models import Detector, DetectorState
 from sentry.workflow_engine.processors.detector import process_detectors
 from sentry.workflow_engine.types import DetectorType
 
@@ -144,44 +137,6 @@ def _evaluator_config() -> EvaluatorConfig:
     )
 
 
-def _publish(
-    decisions: Sequence[AnomalyDecision],
-    detectors: Mapping[int, Detector],
-    open_anomalies: Mapping[int, frozenset[AnomalyKey]],
-    last_minute: Minute,
-) -> None:
-    """Send decisions through Workflow Engine in minute order, then the open anomalies.
-
-    Every project's packet for `last_minute` carries the anomalies the evaluator holds open,
-    so its detector resolves any it no longer tracks. The handler skips minutes an anomaly
-    already processed, so republishing after a failed checkpoint commit doesn't
-    duplicate investigations.
-    """
-    decisions_by_minute: dict[tuple[Minute, int], dict[AnomalyKey, AnomalyDecision]] = defaultdict(
-        dict
-    )
-    for decision in decisions:
-        if decision.project_id in detectors:
-            minute_decisions = decisions_by_minute[decision.timestamp, decision.project_id]
-            minute_decisions[decision.group_key] = decision
-    reconciled = {(last_minute, project_id) for project_id in detectors}
-    for minute, project_id in sorted(decisions_by_minute.keys() | reconciled):
-        detector = detectors[project_id]
-        packet = DataPacket(
-            source_id=str(detector.id),
-            packet=MinuteDecisions(
-                minute=minute,
-                decisions=decisions_by_minute.get((minute, project_id), {}),
-                open_anomalies=(
-                    open_anomalies.get(project_id, frozenset())
-                    if (minute, project_id) in reconciled
-                    else None
-                ),
-            ),
-        )
-        process_detectors(packet, [detector])
-
-
 def _run_organization(organization_id: int, target: Minute) -> bool:
     """Make one bounded unit of progress; return whether to enqueue a continuation."""
     organization = Organization.objects.get_or_none(
@@ -243,7 +198,8 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
         return False
 
     rows, new_issues = collect_run_inputs(organization, projects, fetch_start, end, shapes)
-    decisions, next_checkpoint = advance_org(
+    packets, next_checkpoint = AnomalyDetectionDetectorHandler.prepare_window(
+        detectors=detectors,
         rows=rows,
         shapes=shapes.series,
         start=publish_from,
@@ -251,7 +207,6 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
         footprints=TraceLookup(organization, projects),
         new_issues=new_issues,
         checkpoint=checkpoint,
-        projects=detectors.keys(),
         config=_evaluator_config(),
     )
     blob = codec.encode(next_checkpoint)
@@ -259,7 +214,8 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
     # Publish before committing: a crash in between replays the same minutes, which
     # the detectors' per-group dedupe ignores. Committing first could lose transitions.
     # The caller holds the organization's lease, so no other worker writes this state.
-    _publish(decisions, detectors, next_checkpoint.open_anomalies(), end - _MINUTE)
+    for detector, packet in packets:
+        process_detectors(packet, [detector])
     set_state(organization_id, next_minute=end, checkpoint=blob)
     return end < target
 

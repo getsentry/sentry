@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "generated": "2026-12-14",
-  "commit": "ecb2ae75cce22f00b552ca614a1df0b8d4210007",
+  "generated": "2026-12-21",
+  "commit": "f6d690ea5200030e8a8c05b8915d6e9286251c9c",
   "entries": [
     {
       "rule": "S026",
@@ -4298,6 +4298,18 @@
       "status": "debt-breaking",
       "reason": "legacy: predates S026",
       "first_seen": "2026-11-26"
+    },
+    {
+      "rule": "S028",
+      "path": "src/sentry/integrations/bitbucket/forge/push_endpoint.py",
+      "scope": "BitbucketForgePushEndpoint.post",
+      "key": "body:parse_obj",
+      "count": 1,
+      "owner": "agent-interfaces-sentry-backend",
+      "publish_status": "private",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-21"
     },
     {
       "rule": "S026",

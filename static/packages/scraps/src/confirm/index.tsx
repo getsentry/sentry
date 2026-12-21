@@ -78,11 +78,6 @@ export type OpenConfirmOptions = {
   /** Returns the element to focus after closing the confirmation dialog. */
   getReturnFocus?: ModalOptions['getReturnFocus'];
   /**
-   * Header of the modal. Renders as the modal `Title`, which names the dialog
-   * for screen readers.
-   */
-  header?: string;
-  /**
    * By default, the Confirm button has autofocus.
    * However, if `isDangerous` is true, the Cancel button receives autofocus instead,
    * preventing users from accidental modification of dangerous settings.
@@ -132,6 +127,11 @@ export type OpenConfirmOptions = {
    * Used to render a message instead of using the static `message` prop.
    */
   renderMessage?: (renderProps: ConfirmMessageRenderProps) => React.ReactNode;
+  /**
+   * Title of the modal. Renders as the modal `Title`, which names the dialog
+   * for screen readers.
+   */
+  title?: string;
 };
 
 interface Props extends OpenConfirmOptions {
@@ -225,7 +225,7 @@ type ModalProps = ModalRenderProps &
     | 'message'
     | 'confirmText'
     | 'cancelText'
-    | 'header'
+    | 'title'
     | 'isDangerous'
     | 'onConfirm'
     | 'onCancel'
@@ -241,7 +241,7 @@ function ConfirmModal({
   priority,
   confirmText,
   cancelText,
-  header,
+  title,
   isDangerous,
   renderConfirmButton,
   renderCancelButton,
@@ -312,7 +312,7 @@ function ConfirmModal({
 
   return (
     <Fragment>
-      {header && <Header title={header} />}
+      {title && <Header title={title} />}
       <Body>
         {isError && (
           <Alert.Container>

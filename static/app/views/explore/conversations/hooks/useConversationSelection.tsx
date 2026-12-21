@@ -2,6 +2,7 @@ import {useCallback, useMemo} from 'react';
 
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import type {MessageBubble} from 'sentry/views/explore/conversations/utils/conversationMessages';
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
 
 import {useFocusedToolSpan} from './useFocusedToolSpan';
@@ -10,7 +11,7 @@ interface UseConversationSelectionOptions {
   isLoading: boolean;
   nodes: AITraceSpanNode[];
   focusedTool?: string | null;
-  onSelectSpan?: (spanId: string) => void;
+  onSelectSpan?: (spanId: string, message?: MessageBubble) => void;
   selectedSpanId?: string | null;
 }
 
@@ -43,9 +44,9 @@ export function useConversationSelection({
   // Fired here (the user-click funnel for both the transcript and timeline tabs)
   // rather than in onSelectSpan, which is also invoked by programmatic selection.
   const handleSelectNode = useCallback(
-    (node: AITraceSpanNode) => {
+    (node: AITraceSpanNode, message?: MessageBubble) => {
       trackAnalytics('conversations.detail.select-span', {organization});
-      onSelectSpan?.(node.id);
+      onSelectSpan?.(node.id, message);
     },
     [onSelectSpan, organization]
   );

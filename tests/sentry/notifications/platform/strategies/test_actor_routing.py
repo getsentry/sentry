@@ -102,6 +102,14 @@ class InboxUserRoutingStrategyTest(TestCase):
         ).get_targets()
         return {(target.provider_key, target.resource_id) for target in targets}
 
+    def _set_project_email(self) -> str:
+        project_email = "project-specific@example.com"
+        self.create_useremail(user=self.user, email=project_email)
+        self.create_user_option(
+            user=self.user, project_id=self.project.id, key="mail:email", value=project_email
+        )
+        return project_email
+
     def _set_option(self, user: User, setting: NotificationSettingEnum, value: str) -> None:
         self.create_notification_setting_option(
             user_id=user.id,
@@ -121,12 +129,34 @@ class InboxUserRoutingStrategyTest(TestCase):
             value=value,
         )
 
-    def test_ignores_project_email(self) -> None:
-        project_email = "project-specific@example.com"
-        self.create_useremail(user=self.user, email=project_email)
-        self.create_user_option(
-            user=self.user, project_id=self.project.id, key="mail:email", value=project_email
-        )
+    def test_uses_project_email(self) -> None:
+        project_email = self._set_project_email()
+        other_project = self.create_project(organization=self.organization)
+
+        targets = InboxUserRoutingStrategy(
+            organization_id=self.organization.id,
+            user_ids=[self.user.id],
+            settings_key=NotificationSettingEnum.INBOX_MENTIONS,
+            project=self.project,
+        ).get_targets()
+        assert {(target.provider_key, target.resource_id) for target in targets} == {
+            (NotificationProviderKey.EMAIL, project_email),
+            (NotificationProviderKey.SLACK, "U123"),
+        }
+
+        targets = InboxUserRoutingStrategy(
+            organization_id=self.organization.id,
+            user_ids=[self.user.id],
+            settings_key=NotificationSettingEnum.INBOX_MENTIONS,
+            project=other_project,
+        ).get_targets()
+        assert {(target.provider_key, target.resource_id) for target in targets} == {
+            (NotificationProviderKey.EMAIL, self.user.email),
+            (NotificationProviderKey.SLACK, "U123"),
+        }
+
+    def test_uses_primary_email_without_project(self) -> None:
+        self._set_project_email()
 
         assert self._get_targets() == {
             (NotificationProviderKey.EMAIL, self.user.email),

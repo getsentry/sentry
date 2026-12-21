@@ -975,7 +975,6 @@ describe('useChartContextDrawer', () => {
                 droppedData: 'spans',
                 contextTab: 'annotations',
                 contextTypes: 'release',
-                contextSort: 'kind',
                 contextSortDir: 'asc',
                 contextStart: '1000',
                 contextEnd: '2000',
@@ -992,7 +991,6 @@ describe('useChartContextDrawer', () => {
       await waitFor(() => expect(router.location.query.droppedData).toBeUndefined());
       expect(router.location.query.contextTab).toBeUndefined();
       expect(router.location.query.contextTypes).toBeUndefined();
-      expect(router.location.query.contextSort).toBeUndefined();
       expect(router.location.query.contextSortDir).toBeUndefined();
       expect(router.location.query.contextStart).toBeUndefined();
       expect(router.location.query.contextEnd).toBeUndefined();

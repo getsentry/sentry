@@ -1,5 +1,6 @@
 import {GitHubIntegrationFixture} from 'sentry-fixture/githubIntegration';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {SeerModelsFixture} from 'sentry-fixture/seerModels';
 
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -154,6 +155,10 @@ describe('SeerAutomationSCMRequired', () => {
 
   describe('Advanced settings', () => {
     function mockSeerRequests(slug: string, integrations: unknown[]) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${slug}/seer/chat-models/`,
+        body: SeerModelsFixture(),
+      });
       SubscriptionStore.set(
         slug,
         SubscriptionFixture({organization: OrganizationFixture({slug})})

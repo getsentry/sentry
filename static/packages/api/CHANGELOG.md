@@ -1,3 +1,43 @@
+## 4.5.0
+
+### New Features ✨
+
+- (releases) Add userAgent and an excludeUserAgentPrefix filter to the org deploys list by @jaydgoss in [#135140](https://github.com/getsentry/sentry/pull/135140)
+
+## 4.4.2
+
+### Internal Changes 🔧
+
+- (integrations) Remove skip_oldest from start_grace_period_for_provider by @giovanni-guidini and @bruno-garcia with @sentry-junior in [#135575](https://github.com/getsentry/sentry/pull/135575)
+
+## 4.4.1
+
+### Bug Fixes 🐛
+
+- (api) Throw a clear error when a page is not a list by @MathurAditya724 with @sentry-junior in [#135637](https://github.com/getsentry/sentry/pull/135637)
+
+## 4.4.0
+
+### New Features ✨
+
+- (workflow_engine) Provision organization activity detectors by @shashjar in [#132443](https://github.com/getsentry/sentry/pull/132443)
+
+## 4.3.1
+
+### New Features ✨
+
+- (slack) Add organization and project default Slack channel options by @leeandher in [#135353](https://github.com/getsentry/sentry/pull/135353)
+
+## 4.3.0
+
+### New Features ✨
+
+- (api) Treat metrics labels as legacy datasets by @mjq with @sentry-junior in [#135499](https://github.com/getsentry/sentry/pull/135499)
+
+## 4.2.0
+
+- No documented changes.
+
 ## 4.1.0
 
 ### New Features ✨
