@@ -179,8 +179,8 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
             "enabled": False,
             "version": 4,
             "projects": [project.id],
+            "projectIds": [project.id],
             "monitorIds": [],
-            "allIssuesMonitorProjectIds": None,
             "serviceAccount": None,
             "environments": ["production"],
             "filters": {"minEventCount": 10},
@@ -1013,7 +1013,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
                 organization_id=self.organization.id,
                 strategy=SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
                 scope=TriggeredDefinition().scope(
-                    self.organization.id, monitor_ids=(), all_issues_monitor_project_ids=[-1]
+                    self.organization.id, project_ids=[-1], monitor_ids=()
                 ),
                 action_settings=PROMPT,
                 triggers=[IssueTrigger.ISSUE_CREATED],
@@ -1028,7 +1028,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             self.organization.slug,
             config.id,
             method="put",
-            allIssuesMonitorProjectIds=[accessible.id],
+            projectIds=[accessible.id],
             status_code=403,
         )
 
@@ -2002,33 +2002,29 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             strategy="triggered_investigation",
             actionSettings=PROMPT,
             triggers=["issue.created"],
-            allIssuesMonitorProjectIds=[self.project.id],
+            projectIds=[self.project.id],
             monitorIds=[error_monitor.id],
             status_code=201,
         )
         assert created.data["monitorIds"] == [error_monitor.id]
-        assert created.data["allIssuesMonitorProjectIds"] == [self.project.id]
+        assert created.data["projectIds"] == [self.project.id]
         assert created.data["projects"] == sorted([self.project.id, other_project.id])
 
         url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/{created.data['id']}/"
-        rejected = self.client.put(url, {"projectIds": [other_project.id]}, format="json")
-        assert rejected.status_code == 400
         # Sending back what was read changes nothing.
         unchanged = self.client.put(
             url,
             {
                 "monitorIds": created.data["monitorIds"],
-                "allIssuesMonitorProjectIds": created.data["allIssuesMonitorProjectIds"],
+                "projectIds": created.data["projectIds"],
             },
             format="json",
         )
         assert unchanged.data["version"] == created.data["version"]
         # A disabled monitor stays connected, so it works again once it is enabled.
         error_monitor.update(status=ObjectStatus.DISABLED)
-        swapped = self.client.put(
-            url, {"allIssuesMonitorProjectIds": [other_project.id]}, format="json"
-        )
-        assert swapped.data["allIssuesMonitorProjectIds"] == [other_project.id]
+        swapped = self.client.put(url, {"projectIds": [other_project.id]}, format="json")
+        assert swapped.data["projectIds"] == [other_project.id]
         assert swapped.data["monitorIds"] == [error_monitor.id]
         assert swapped.data["projects"] == [other_project.id]
 
@@ -2047,8 +2043,8 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "enabled": False,
             "version": 1,
             "projects": [],
+            "projectIds": [],
             "monitorIds": [],
-            "allIssuesMonitorProjectIds": None,
             "serviceAccount": {
                 "serviceAccountId": str(config.service_account_id),
                 "scopes": ["event:read", "seer:write"],

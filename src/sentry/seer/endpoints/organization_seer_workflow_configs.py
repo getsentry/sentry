@@ -125,15 +125,20 @@ class CronScheduleResponse(TypedDict):
 
 
 class SeerWorkflowConfigResponse(TypedDict):
+    """
+    ``projectIds`` and ``monitorIds`` are the selected scope, as sent on create or update.
+    ``projects`` is read-only: every project the automation covers, including the projects of
+    its monitors.
+    """
+
     slackChannel: SlackChannelResponse | None
     id: str
     strategy: str
     enabled: bool
     version: int
     projects: list[int]
+    projectIds: list[int]
     monitorIds: list[int]
-    # Triggered automations only; these projects' all-issues monitors are left out of monitorIds.
-    allIssuesMonitorProjectIds: list[int] | None
     serviceAccount: SeerServiceAccountResponse | None
     environments: list[str]
     filters: dict[str, Any]
@@ -371,7 +376,11 @@ def _rejection_detail(error: WorkflowUpdateError | PydanticValidationError) -> s
 
 class ProjectScopeFields(RejectUnknownFieldsSerializer):
     # Omitted means no projects on create and no change on update.
-    projectIds = ProjectIdsField(required=False, allow_empty=True)
+    projectIds = ProjectIdsField(
+        required=False,
+        allow_empty=True,
+        help_text="The projects the automation covers. `[-1]` covers all projects.",
+    )
 
     def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:
         project_ids = self.validated_data.get("projectIds")
@@ -383,37 +392,38 @@ class ProjectScopeFields(RejectUnknownFieldsSerializer):
 
 
 class TriggeredScopeFields(RejectUnknownFieldsSerializer):
-    monitorIds = serializers.ListField(
-        child=serializers.IntegerField(min_value=1), required=False, allow_empty=True
-    )
-    allIssuesMonitorProjectIds = ProjectIdsField(
+    projectIds = ProjectIdsField(
         required=False,
         allow_empty=True,
         help_text=(
-            "Connects each project's all-issues monitor, so callers don't have to look those "
-            "up for `monitorIds`. `[-1]` covers all projects."
+            "Projects to cover every issue in. `[-1]` covers all projects, and can't be "
+            "combined with `monitorIds`."
         ),
+    )
+    monitorIds = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        allow_empty=True,
+        help_text="Monitors to cover the issues of, in addition to `projectIds`.",
     )
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         data = super().validate(data)
-        if data.get("allIssuesMonitorProjectIds") == [ALL_ACCESS_PROJECT_ID] and data.get(
-            "monitorIds"
-        ):
+        if data.get("projectIds") == [ALL_ACCESS_PROJECT_ID] and data.get("monitorIds"):
             raise serializers.ValidationError(
                 {"detail": "All projects cannot be combined with monitors."}
             )
         return data
 
     def scope(self, config: SeerWorkflowConfig) -> ScopeSelection | None:
+        project_ids = self.validated_data.get("projectIds")
         monitor_ids = self.validated_data.get("monitorIds")
-        all_issues_monitor_project_ids = self.validated_data.get("allIssuesMonitorProjectIds")
-        if monitor_ids is None and all_issues_monitor_project_ids is None:
+        if project_ids is None and monitor_ids is None:
             return None
         return TriggeredDefinition().scope(
             config.organization_id,
+            project_ids=project_ids,
             monitor_ids=monitor_ids,
-            all_issues_monitor_project_ids=all_issues_monitor_project_ids,
             current=config,
         )
 
@@ -492,7 +502,7 @@ class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerial
     def scope_project_ids(self, organization: Organization) -> list[int]:
         data = self.validated_data
         return [
-            *(data.get("allIssuesMonitorProjectIds") or []),
+            *(data.get("projectIds") or []),
             *get_monitor_project_ids(data.get("monitorIds") or [], organization),
         ]
 
@@ -510,8 +520,8 @@ class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerial
             enabled=data["enabled"],
             scope=TriggeredDefinition().scope(
                 organization.id,
+                project_ids=data.get("projectIds") or [],
                 monitor_ids=data.get("monitorIds") or [],
-                all_issues_monitor_project_ids=data.get("allIssuesMonitorProjectIds") or [],
             ),
             name=data.get("name"),
             created_by_id=created_by_id,
@@ -845,9 +855,8 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
 
         Triggered automations (``triggered_investigation``) run a ``prompt`` from
         ``actionSettings`` when one of their ``triggers`` (such as ``issue.created`` or
-        ``issue.resolved``) happens to an issue from one of their monitors: ``monitorIds``
-        plus the all-issues monitor of each project in ``allIssuesMonitorProjectIds``.
-        ``projectIds`` is rejected.
+        ``issue.resolved``) happens to any issue in ``projectIds``, or to an issue from one of
+        ``monitorIds``.
 
         The number of automations per organization is capped, and creation is rate
         limited. A create the caller isn't allowed to make returns a 403. One that is
@@ -990,9 +999,9 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
           access.
         - ``monitorIds`` replaces the monitors of a metric or triggered automation and is
           rejected for other strategies.
-        - A triggered automation's scope is ``monitorIds`` plus the all-issues monitor of
-          each project in ``allIssuesMonitorProjectIds``. Each replaces its own part of the scope
-          and leaves the other, and ``projectIds`` is rejected.
+        - A triggered automation covers every issue in ``projectIds`` plus the issues of
+          ``monitorIds``. Updating one leaves the other, except that ``[-1]`` disconnects
+          the monitors, since it covers them.
         - ``triggers`` replaces the triggers that start a triggered automation and
           is rejected for other strategies.
         - Enabling or pausing requires access to every project the config covers.
@@ -1041,9 +1050,6 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         enabled: bool | None = serializer.validated_data.get("enabled")
         project_ids: list[int] | None = serializer.validated_data.get("projectIds")
         monitor_ids: list[int] | None = serializer.validated_data.get("monitorIds")
-        all_issues_monitor_project_ids: list[int] | None = serializer.validated_data.get(
-            "allIssuesMonitorProjectIds"
-        )
         name: str | None = serializer.validated_data.get("name")
         # None means not sent; an empty list selects all environments.
         environments: list[str] | None = serializer.validated_data.get("environments")
@@ -1055,7 +1061,6 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         denied = _check_project_access(
             [
                 *(project_ids or []),
-                *(all_issues_monitor_project_ids or []),
                 *get_monitor_project_ids(monitor_ids or [], organization),
             ],
             request=request,
@@ -1497,18 +1502,12 @@ def serialize_workflow_config(
         trigger = None
     monitor_ids = [m.monitor_id for m in connected_monitors if not m.all_issues]
     if filters.all_projects:
-        project_ids = [ALL_ACCESS_PROJECT_ID]
+        project_ids = covered_project_ids = [ALL_ACCESS_PROJECT_ID]
     elif get_definition(config.strategy).scoped_by == "monitors":
-        project_ids = sorted({m.project_id for m in connected_monitors})
+        project_ids = sorted(m.project_id for m in connected_monitors if m.all_issues)
+        covered_project_ids = sorted({m.project_id for m in connected_monitors})
     else:
-        project_ids = selected_project_ids
-    all_issues_monitor_project_ids = None
-    if config.strategy == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
-        all_issues_monitor_project_ids = (
-            project_ids
-            if filters.all_projects
-            else sorted(m.project_id for m in connected_monitors if m.all_issues)
-        )
+        project_ids = covered_project_ids = selected_project_ids
     destination = extras.slack_destination
     result: SeerWorkflowConfigResponse = {
         "slackChannel": SlackChannelResponse(
@@ -1522,9 +1521,9 @@ def serialize_workflow_config(
         "strategy": config.strategy,
         "enabled": AutomationDefinition.is_enabled(config),
         "version": config.version,
-        "projects": project_ids,
+        "projects": covered_project_ids,
+        "projectIds": project_ids,
         "monitorIds": monitor_ids,
-        "allIssuesMonitorProjectIds": all_issues_monitor_project_ids,
         "serviceAccount": service_account,
         "environments": filters.environments,
         "filters": convert_dict_key_case(

@@ -127,24 +127,24 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         self,
         organization_id: int,
         *,
+        project_ids: Sequence[int] | None,
         monitor_ids: Sequence[int] | None,
-        all_issues_monitor_project_ids: Sequence[int] | None,
         current: SeerWorkflowConfig | None = None,
     ) -> SelectedMonitors:
         """
-        ``monitor_ids`` plus the all-issues monitor of each project in
-        ``all_issues_monitor_project_ids``, where ``[-1]`` is the one monitor that covers
-        every project. None keeps that part of ``current``'s scope.
+        ``monitor_ids`` plus the all-issues monitor of each project in ``project_ids``, where
+        ``[-1]`` is the one monitor that covers every project. None keeps that part of
+        ``current``'s scope.
         """
         # Its id would otherwise select every project without the all-projects access check.
         if monitor_ids and Detector.objects.filter(id__in=monitor_ids, project=None).exists():
-            raise WorkflowUpdateError("Use allIssuesMonitorProjectIds: [-1] to cover all projects.")
-        if all_issues_monitor_project_ids is None:
+            raise WorkflowUpdateError("Use projectIds: [-1] to cover all projects.")
+        if project_ids is None:
             covers_all_projects = (
                 current is not None and SeerWorkflowFilters.parse_obj(current.filters).all_projects
             )
         else:
-            covers_all_projects = list(all_issues_monitor_project_ids) == [ALL_ACCESS_PROJECT_ID]
+            covers_all_projects = list(project_ids) == [ALL_ACCESS_PROJECT_ID]
         if covers_all_projects:
             if not in_rollout_group(ALL_PROJECTS_DETECTOR_ROLLOUT, organization_id):
                 raise WorkflowUpdateError("Triggered automations must select their projects.")
@@ -156,12 +156,10 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         connected = get_config_monitors_bulk([current]).get(current.id, []) if current else []
         if monitor_ids is None:
             monitor_ids = [m.monitor_id for m in connected if not m.all_issues]
-        if all_issues_monitor_project_ids is None:
+        if project_ids is None:
             all_issues_monitor_ids = [m.monitor_id for m in connected if m.all_issues]
         else:
-            all_issues_monitor_ids = self.all_issues_monitor_ids(
-                organization_id, all_issues_monitor_project_ids
-            )
+            all_issues_monitor_ids = self.all_issues_monitor_ids(organization_id, project_ids)
         return SelectedMonitors((*monitor_ids, *all_issues_monitor_ids))
 
     def all_issues_monitor_ids(self, organization_id: int, project_ids: Sequence[int]) -> list[int]:
