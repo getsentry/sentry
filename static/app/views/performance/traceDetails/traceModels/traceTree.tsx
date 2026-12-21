@@ -23,6 +23,7 @@ import {getTraceQueryParams} from 'sentry/views/performance/traceDetails/traceAp
 import type {WebVitalMetricRow} from 'sentry/views/performance/traceDetails/traceApi/useTraceWebVitalMetrics';
 import {isBrowserRequestNode} from 'sentry/views/performance/traceDetails/traceApi/utils';
 import {
+  isCollapsedNode,
   isEAPError,
   isEAPSpan,
   isEAPSpanNode,
@@ -48,6 +49,7 @@ import {traceChronologicalSort} from './traceTreeNode/utils';
 import {
   applyClockDriftCorrection,
   getRecordedSubtreeSpace,
+  hasClockDriftCorrectionFeature,
   removeClockDriftCorrection,
 } from './clockDriftCorrection';
 import {makeExampleTraceData} from './makeExampleTraceData';
@@ -449,10 +451,12 @@ export class TraceTree extends TraceTreeEventDispatcher {
       let node: BaseNode;
 
       if (isEAPSpan(value)) {
-        node = new EapSpanNode(parent, value, {
-          organization: options.organization,
-          replayTraceSlug: options.replayTraceSlug,
-        });
+        node = new EapSpanNode(
+          parent,
+          value,
+          {organization: options.organization, replayTraceSlug: options.replayTraceSlug},
+          'append'
+        );
 
         tree.eap_spans_count++;
 
@@ -480,6 +484,10 @@ export class TraceTree extends TraceTreeEventDispatcher {
         for (const child of node.value.children) {
           visit(node, child);
         }
+        // Sort once per parent. Re-sorting after each insertion is quadratic on wide traces.
+        if (node.children.length > 1) {
+          node.children.sort(traceChronologicalSort);
+        }
       }
     }
 
@@ -488,7 +496,8 @@ export class TraceTree extends TraceTreeEventDispatcher {
       visit(traceNode, item);
     }
 
-    // Moves the pageload of a server rendered page above the server handler that rendered it.
+    // Moves the pageload of a server rendered page above the server handler that rendered it,
+    // and above the middleware that ran before it.
     traceNode.forEachChild(c => {
       if (
         c.parent &&
@@ -499,18 +508,26 @@ export class TraceTree extends TraceTreeEventDispatcher {
       ) {
         // The swap can occur at a later point when new transactions are fetched,
         // which means we need to invalidate the tree and re-render the UI.
-        const parent = c.parent.parent;
-        TraceTree.Swap({parent: c.parent, child: c, reason: 'pageload server handler'});
-        parent!.invalidate();
-        parent!.forEachChild(child => {
-          child.invalidate();
+        const serverHandler = c.parent;
+        const documentRequest = getDocumentRequestRoot(serverHandler);
+        const parent = documentRequest.parent;
+        TraceTree.Swap({
+          parent: documentRequest,
+          child: c,
+          reason: 'pageload server handler',
         });
+        // With a middleware, the swap only marks the middleware
+        serverHandler.reparent_reason = 'pageload server handler';
+        parent!.invalidateSubtreeVisibleState();
       }
     });
 
     // Runs before we compute the trace space, so it does not stretch to where the misaligned
     // spans were recorded, and after the pageload swap, so it sees the same tree as a later toggle.
-    if (options.preferences?.clock_drift_correction) {
+    if (
+      options.preferences?.clock_drift_correction &&
+      hasClockDriftCorrectionFeature(options.organization)
+    ) {
       tree.clock_drift_correction_count = applyClockDriftCorrection(tree.root);
     }
 
@@ -569,6 +586,9 @@ export class TraceTree extends TraceTreeEventDispatcher {
     TraceTree.AddServerRenderPlaceholders(tree.root);
 
     TraceTree.ApplyPreferences(tree.root, options);
+
+    // Construction-time reads can cache summaries before clock correction and tree mutations.
+    tree.root.invalidateSubtreeVisibleState();
 
     return tree;
   }
@@ -709,13 +729,9 @@ export class TraceTree extends TraceTreeEventDispatcher {
       }
     }
 
-    // We need to invalidate the data in the last node of the tree
-    // so that the connectors are updated and pointing to the sibling nodes
+    // Appending siblings changes connector paths throughout the last trace subtree.
     const last = this.root.children[this.root.children.length - 1]!;
-    last.invalidate();
-    last.forEachChild(c => {
-      c.invalidate();
-    });
+    last.invalidateSubtreeVisibleState();
 
     const previousStart = this.root.space[0];
     const previousDuration = this.root.space[1];
@@ -930,6 +946,13 @@ export class TraceTree extends TraceTreeEventDispatcher {
         head,
         tail
       );
+
+      // An expanded group shows the chain and a collapsed one shows the tail's
+      // children, so a span collapsed before grouping would drop rows.
+      for (let chainNode = head; chainNode !== tail; chainNode = chainNode.children[0]!) {
+        chainNode.expanded = true;
+      }
+      tail.expanded = true;
 
       autogroupCount++;
       children[index] = autoGroupedNode;
@@ -1167,6 +1190,23 @@ export class TraceTree extends TraceTreeEventDispatcher {
     return index;
   }
 
+  /**
+   * Expands every node. Autogroups keep their state because grouping is
+   * controlled by its own preference. Returns whether any node changed.
+   */
+  static ExpandAll(tree: TraceTree): boolean {
+    return setAllExpanded(tree, true);
+  }
+
+  /**
+   * Collapses every node, including hidden ones, so only the trace roots stay
+   * visible and expanding a node later reveals a single level. Autogroups keep
+   * their state. Returns whether any node changed.
+   */
+  static CollapseAll(tree: TraceTree): boolean {
+    return setAllExpanded(tree, false);
+  }
+
   static ExpandToEventID(
     tree: TraceTree,
     eventId: string,
@@ -1207,7 +1247,8 @@ export class TraceTree extends TraceTreeEventDispatcher {
     return Promise.resolve();
   }
 
-  // Only supports parent/child swaps (the only ones we need)
+  // Moves the child above the parent, which can also be a more distant ancestor. The nodes between
+  // them stay below the parent.
   // E.g. needed for swapping SSR spans: https://github.com/getsentry/rfcs/blob/main/text/0138-achieving-order-between-pageload-and-srr-spans.md
   static Swap({
     parent,
@@ -1269,8 +1310,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
   }
 
   rebuild() {
-    this.root.invalidate();
-    this.root.forEachChild(node => node.invalidate());
+    this.root.invalidateSubtreeVisibleState();
     this.list = this.toList();
     return this;
   }
@@ -1398,7 +1438,6 @@ export class TraceTree extends TraceTreeEventDispatcher {
 
   fetchAdditionalTraces(options: {
     api: Client;
-    filters: any;
     organization: Organization;
     replayTraces: ReplayTrace[];
     rerender: () => void;
@@ -1406,7 +1445,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
     preferences?: TraceTreePreferences;
   }): () => void {
     let cancelled = false;
-    const {organization, api, urlParams, filters, rerender, replayTraces} = options;
+    const {organization, api, urlParams, rerender, replayTraces} = options;
     const clonedTraceIds = [...replayTraces];
 
     const root = this.root.children[0];
@@ -1424,9 +1463,7 @@ export class TraceTree extends TraceTreeEventDispatcher {
             return fetchTrace(api, {
               orgSlug: organization.slug,
               query: qs.stringify(
-                getTraceQueryParams(urlParams, filters.selection, {
-                  timestamp: batchTraceData.timestamp,
-                })
+                getTraceQueryParams(urlParams, {timestamp: batchTraceData.timestamp})
               ),
               traceId: batchTraceData.traceSlug,
             });
@@ -1490,6 +1527,25 @@ function printTraceTreeNode(node: BaseNode, offset: number): string {
   return padding + node.printNode();
 }
 
+/**
+ * The topmost server span of a document request. Usually the server handler, but a middleware (e.g.
+ * the Next.js proxy) can run in its own transaction and be the parent of the server handler.
+ */
+function getDocumentRequestRoot(serverHandler: BaseNode): BaseNode {
+  const parent = serverHandler.parent;
+  if (
+    parent &&
+    isEAPSpanNode(parent) &&
+    parent.value.is_transaction &&
+    parent.op === 'middleware' &&
+    // With more pageloads, we can't tell which one the middleware ran for
+    parent.findAllChildren(child => child.op === 'pageload').length === 1
+  ) {
+    return parent;
+  }
+  return serverHandler;
+}
+
 const CANDIDATE_TRACE_TITLE_OPS = ['pageload', 'navigation', 'ui.load'];
 
 /**
@@ -1547,4 +1603,40 @@ function isJavascriptSDKEvent(value: TraceTree.NodeValue): boolean {
 function isRootEvent(value: TraceTree.NodeValue): boolean {
   // Root events has no parent_span_id
   return !!value && 'parent_span_id' in value && value.parent_span_id === null;
+}
+
+// Sets the state of every node in one pass and rebuilds the list once.
+// Toggling nodes one by one splices the list for each node, which is quadratic
+// on large traces.
+function setAllExpanded(tree: TraceTree, expanding: boolean): boolean {
+  let changed = false;
+  // The spans from head to tail of a parent autogroup stay expanded either way:
+  // an expanded group shows the chain and a collapsed one shows the tail's
+  // children, so a collapsed span in the chain drops rows when the group is toggled.
+  const autogroupChains = new Set<BaseNode>();
+
+  // forEachChild visits a node before its children, and reads the children
+  // after the callback, which sees any reparenting that setExpanded does.
+  tree.root.forEachChild(node => {
+    if (isParentAutogroupedNode(node)) {
+      let chainNode: BaseNode | undefined = node.head;
+      while (chainNode) {
+        autogroupChains.add(chainNode);
+        chainNode = chainNode === node.tail ? undefined : chainNode.children[0];
+      }
+    } else if (autogroupChains.has(node)) {
+      changed = node.setExpanded(true) || changed;
+    } else if (
+      node.children.length > 0 &&
+      !isSiblingAutogroupedNode(node) &&
+      !isCollapsedNode(node)
+    ) {
+      changed = node.setExpanded(expanding) || changed;
+    }
+  });
+
+  if (changed) {
+    tree.rebuild();
+  }
+  return changed;
 }

@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 audit_logger = logging.getLogger("sentry.audit.api")
 api_access_logger = logging.getLogger("sentry.access.api")
 
-from sentry import analytics, tsdb
+from sentry import analytics, options, tsdb
 from sentry.analytics.events.release_set_commits import ReleaseSetCommitsLocalEvent
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
@@ -63,6 +63,7 @@ from sentry.utils.cursors import Cursor, CursorResult
 from sentry.utils.dates import to_datetime
 from sentry.utils.http import (
     absolute_uri,
+    is_credentialed_origin,
     is_using_customer_domain,
     is_valid_origin,
     origin_from_request,
@@ -217,7 +218,7 @@ def apply_cors_headers(
     response["Access-Control-Allow-Headers"] = (
         "X-Sentry-Auth, X-Requested-With, Origin, Accept, "
         "Content-Type, Authentication, Authorization, Content-Encoding, "
-        "sentry-trace, baggage, X-CSRFToken"
+        "sentry-trace, baggage, X-CSRFToken, Idempotency-Key"
     )
     response["Access-Control-Expose-Headers"] = (
         "X-Sentry-Error, X-Sentry-Direct-Hit, X-Hits, X-Max-Hits, Endpoint, Retry-After, Link"
@@ -234,16 +235,31 @@ def apply_cors_headers(
     else:
         response["Access-Control-Allow-Origin"] = origin
 
-    # If the requesting origin is a subdomain of
-    # the application's base-hostname we should allow cookies
-    # to be sent.
+    # TODO: Remove legacy_allowed and api.cors.enforce-credentialed-origins once
+    # the logs show enforcement is safe, leaving only is_credentialed_origin.
     basehost = settings.SENTRY_BASE_HOSTNAME
-    if basehost and origin:
-        if "," not in origin and (
+    legacy_allowed = bool(
+        basehost
+        and origin
+        and "," not in origin
+        and (
             origin.endswith(("://" + basehost, "." + basehost))
             or origin in settings.ALLOWED_CREDENTIAL_ORIGINS
-        ):
-            response["Access-Control-Allow-Credentials"] = "true"
+        )
+    )
+    allowed = is_credentialed_origin(origin)
+    if legacy_allowed and not allowed:
+        enforce = options.get("api.cors.enforce-credentialed-origins")
+        logger.info(
+            "api.cors.credentials_denied",
+            extra={"origin": origin, "path": request.path, "enforced": enforce},
+        )
+        metrics.incr("api.cors.credentials_denied", tags={"enforced": enforce})
+        if not enforce:
+            allowed = True
+
+    if allowed:
+        response["Access-Control-Allow-Credentials"] = "true"
 
     return response
 
@@ -311,9 +327,9 @@ class Endpoint(APIView):
     idempotent_methods: frozenset[HTTP_METHOD_NAME] | None = None
     # Methods that don't write to the org, so read scopes such as `bundle:read_only` scopes may
     # reach them. Add a non-safe method, as in `READ_ONLY_METHODS | {"POST"}`, only when it just
-    # writes some metadata under the hood, such as when a user last opened something, who viewed a
-    # replay, or a Seer run that returns an unsaved draft. tests/sentry/auth/test_scope_bundles.py
-    # checks every other method.
+    # writes some metadata or data derived from what the caller can already read, such as when a
+    # user last opened something, who viewed a replay, a Seer run that returns an unsaved draft, or
+    # a data export. tests/sentry/auth/test_scope_bundles.py checks every other method.
     read_only_methods: frozenset[HTTP_METHOD_NAME] = READ_ONLY_METHODS
     # How each method's request names the projects whose data it returns or changes,
     # for clients that limit a caller to some projects. Published as

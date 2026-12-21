@@ -3,7 +3,6 @@ import {useTheme} from '@emotion/react';
 import {useStore} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 
-import {PreprodSearchBar} from 'sentry/components/preprod/preprodSearchBar';
 import {Container} from 'sentry/components/workflowEngine/ui/container';
 import {FormSection} from 'sentry/components/workflowEngine/ui/formSection';
 import {t} from 'sentry/locale';
@@ -18,6 +17,7 @@ import {ProjectSection} from 'sentry/views/detectors/components/forms/scraps/com
 import {useDetectorFormProject} from 'sentry/views/detectors/components/forms/scraps/common/useDetectorFormProject';
 import {EditDetectorLayout} from 'sentry/views/detectors/components/forms/scraps/editDetectorLayout';
 import {NewDetectorLayout} from 'sentry/views/detectors/components/forms/scraps/newDetectorLayout';
+import {PreprodSearchBar} from 'sentry/views/preprod/components/preprodSearchBar';
 import {STATUS_CHECK_ALLOWED_FILTER_KEYS} from 'sentry/views/settings/project/preprod/types';
 
 import {MobileBuildDetectSection} from './detectSection';

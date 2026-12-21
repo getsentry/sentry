@@ -4,7 +4,6 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 
 import {
   GlobalModal,
-  makeCloseButton,
   makeClosableHeader,
   ModalBody,
   ModalFooter,
@@ -40,7 +39,6 @@ function PaletteWithAdminActions() {
         Body={ModalBody}
         Footer={ModalFooter}
         Header={makeClosableHeader(closeModal)}
-        CloseButton={makeCloseButton(closeModal)}
       />
       <GlobalModal />
     </CommandPaletteProvider>

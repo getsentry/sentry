@@ -1,7 +1,6 @@
 import {useEffect, useRef} from 'react';
+import {useNavigate} from 'react-router';
 import {createSerializer, parseAsString} from 'nuqs';
-
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 // Syncs query params with URL state. Only performs a state sync if the query params have changed.
 // Waterfalls embedded in another page (e.g. a Seer response) opt out with `disabled` so they do

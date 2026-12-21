@@ -104,7 +104,9 @@ class TestSeerAgentClient(TestCase):
         run = client.start_run("Test query")
 
         assert run.seer_run_state_id == 123
-        mock_collect_context.assert_called_once_with(self.user, self.organization, request=None)
+        mock_collect_context.assert_called_once_with(
+            self.user, self.organization, request=None, include_scm_providers=False
+        )
         assert mock_post.called
         body = mock_post.call_args[0][0]
         assert body["agent_run_options"]["enable_assisted_query_code_mode"] is False
@@ -266,8 +268,8 @@ class TestSeerAgentClient(TestCase):
         mock_post.side_effect = [self._mock_run_response(1), self._mock_run_response(2)]
 
         for flags, expected in (
-            (["organizations:seer-automations", "organizations:service-accounts"], True),
-            (["organizations:seer-automations"], False),
+            (["organizations:seer-automations"], True),
+            ([], False),
         ):
             with self.feature(flags):
                 client = SeerAgentClient(self.organization, self.user, enable_automation_tools=True)
@@ -338,8 +340,27 @@ class TestSeerAgentClient(TestCase):
         run_id = client.start_run("Test query", request=request).seer_run_state_id
 
         assert run_id == 123
-        mock_collect_context.assert_called_once_with(self.user, self.organization, request=request)
+        mock_collect_context.assert_called_once_with(
+            self.user, self.organization, request=request, include_scm_providers=False
+        )
         assert mock_post.called
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    @patch("sentry.seer.agent.client.collect_user_org_context")
+    def test_start_run_collects_scm_providers_when_it_can_ask_to_connect_scm(
+        self, mock_collect_context: MagicMock, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_collect_context.return_value = {"user_id": self.user.id}
+        mock_post.return_value = self._mock_run_response()
+
+        client = SeerAgentClient(self.organization, self.user, enable_scm_connect_prompt=True)
+        client.start_run("Test query")
+
+        mock_collect_context.assert_called_once_with(
+            self.user, self.organization, request=None, include_scm_providers=True
+        )
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
@@ -1564,15 +1585,18 @@ class TestSeerAgentClientPushChanges(TestCase):
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.seer.agent.client.fetch_run_status")
     @patch("sentry.seer.agent.client.make_agent_update_request")
-    @patch("sentry.seer.agent.client.time.sleep")
+    # Patch the module's own `time` reference. Patching `time.sleep` would also count the sleeps of
+    # every other thread in the test process.
+    @patch("sentry.seer.agent.client.time")
     def test_push_changes_polls_until_complete(
         self,
-        mock_sleep: MagicMock,
+        mock_time: MagicMock,
         mock_post: MagicMock,
         mock_fetch: MagicMock,
         mock_access: MagicMock,
     ) -> None:
         """Test that push_changes polls until PR creation completes"""
+        mock_time.time.return_value = 0
         mock_access.return_value = (True, None)
         mock_post.return_value = MagicMock(status=200)
 
@@ -1600,19 +1624,19 @@ class TestSeerAgentClientPushChanges(TestCase):
         result = client.push_changes(123)
 
         assert mock_fetch.call_count == 2
-        assert mock_sleep.call_count == 1
+        assert mock_time.sleep.call_count == 1
         assert result is not None
         assert result.repo_pr_states["owner/repo"].pr_creation_status == "completed"
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.seer.agent.client.fetch_run_status")
     @patch("sentry.seer.agent.client.make_agent_update_request")
-    @patch("sentry.seer.agent.client.time.sleep")
-    @patch("sentry.seer.agent.client.time.time")
+    # Patch the module's own `time` reference. Patching `time.time` would also feed the mocked
+    # times to every other caller in the test process.
+    @patch("sentry.seer.agent.client.time")
     def test_push_changes_timeout(
         self,
         mock_time: MagicMock,
-        mock_sleep: MagicMock,
         mock_post: MagicMock,
         mock_fetch: MagicMock,
         mock_access: MagicMock,
@@ -1629,14 +1653,12 @@ class TestSeerAgentClientPushChanges(TestCase):
                 "owner/repo": RepoPRState(repo_name="owner/repo", pr_creation_status="creating")
             },
         )
-        mock_time.side_effect = [0, 0, 200]  # Exceeds 120s timeout
+        mock_time.time.side_effect = [0, 0, 200]  # Exceeds 120s timeout
 
-        # get_option call in client init interferes with the mock time.time() - patch it
-        with patch.object(self.organization, "get_option", return_value=True):
-            client = SeerAgentClient(self.organization, self.user, enable_coding=True)
+        client = SeerAgentClient(self.organization, self.user, enable_coding=True)
 
-            with pytest.raises(TimeoutError, match="PR creation timed out"):
-                client.push_changes(123, poll_timeout=120.0)
+        with pytest.raises(TimeoutError, match="PR creation timed out"):
+            client.push_changes(123, poll_timeout=120.0)
 
 
 class TestSeerRunStateCodeChanges(TestCase):

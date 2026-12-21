@@ -137,10 +137,11 @@ export interface DocsParams<
   replayOptions?: {block?: boolean; mask?: boolean};
 }
 
-interface NextStep {
+export interface NextStep {
   description: string;
   link: string;
   name: string;
+  id?: string;
 }
 
 export interface OnboardingConfig<

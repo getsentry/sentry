@@ -82,7 +82,7 @@ export function RelocationUnpauseModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>Unpause Relocation</Header>
+      <Header title="Unpause Relocation" />
       <Body>
         <form.AppField name="untilStep">
           {field => (

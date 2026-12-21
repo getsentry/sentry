@@ -297,7 +297,6 @@ export function UsageStatsProjects({
       Sentry.withScope(scope => {
         scope.setContext('query', endpointQuery);
         scope.setContext('body', {...projectStats});
-        // oxlint-disable-next-line react/invariant
         Sentry.captureException(err);
       });
 

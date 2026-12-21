@@ -18,10 +18,7 @@ type BaseSelectFieldProps<TValue, TOption extends SelectValue<TValue>> = Distrib
   'onBlur' | 'disabled' | 'ref' | 'inputRef' | 'id' | 'options'
 > &
   BaseFieldProps<HTMLInputElement> & {
-    // Preserve option inference for flat lists while allowing grouped options.
-    options:
-      | ReadonlyArray<TOption & SelectValue<TValue>>
-      | BaseSelectProps<TValue, NoInfer<TOption>>['options'];
+    options: ReadonlyArray<TOption & SelectValue<TValue>>;
   };
 
 export type SelectFieldProps<

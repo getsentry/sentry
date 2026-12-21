@@ -79,7 +79,6 @@ class OrganizationTimeseriesTransformationsTest(OrganizationEventsEndpointTestBa
             {
                 "organizations:discover-basic": True,
                 **self.features,
-                "organizations:explore-interpolation-and-smoothing": True,
                 **(features or {}),
             }
         ):
@@ -680,42 +679,6 @@ class OrganizationTimeseriesTransformationsTest(OrganizationEventsEndpointTestBa
                 ignore_accuracy=True,
             )
             assert timeseries["meta"]["interval"] == 60_000
-
-    def test_transformations_rejected_when_feature_disabled(self) -> None:
-        self._store_spans_in_buckets([2, 0, 6, 4, 0, 0], self.start)
-
-        response = self._do_request(
-            data={
-                "interval": "1h",
-                "yAxis": "count()",
-                "transformations[0]": ["fill(locf)", "smooth(sma,2)"],
-            },
-            features={"organizations:explore-interpolation-and-smoothing": False},
-        )
-
-        assert response.status_code == 400, response.content
-        assert response.data == {
-            "detail": "Timeseries transformations are not enabled for this organization"
-        }
-
-    def test_untransformed_query_when_feature_disabled(self) -> None:
-        self._store_spans_in_buckets([2, 0, 6, 4, 0, 0], self.start)
-
-        response = self._do_request(
-            data={"interval": "1h", "yAxis": "count()"},
-            features={"organizations:explore-interpolation-and-smoothing": False},
-        )
-
-        assert response.status_code == 200, response.content
-        (timeseries,) = response.data["timeSeries"]
-        assert timeseries["values"] == build_expected_timeseries(
-            self.start,
-            3_600_000,
-            [2, 0, 6, 4, 0, 0],
-            sample_count=[2, 0, 6, 4, 0, 0],
-            sample_rate=[1, None, 1, 1, None, None],
-            confidence=[any_confidence, None, any_confidence, any_confidence, None, None],
-        )
 
     def test_transformations_with_incremental_cache(self) -> None:
         self._store_spans_in_buckets([2, 0, 6, 4, 0, 0], self.start)

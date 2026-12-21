@@ -73,6 +73,7 @@ export function InvalidTokenTooltip({
         forceVisible,
       })}
       position="bottom"
+      aria-label={t('Search filter warning')}
       title={title ? <Text wrap="pre-line">{title}</Text> : null}
       {...tooltipProps}
     >

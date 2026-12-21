@@ -6,6 +6,7 @@ import {
   useState,
   type RefCallback,
 } from 'react';
+import {useLocation} from 'react-router';
 import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconClose} from '@sentry/icons/close';
@@ -30,7 +31,6 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
 import {generateFieldAsString} from 'sentry/utils/discover/fields';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   DisplayType,

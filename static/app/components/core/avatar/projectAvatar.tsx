@@ -8,6 +8,7 @@ import type {AvatarProps} from './avatar';
 interface ProjectAvatarProps extends AvatarProps {
   project: AvatarProject;
   ref?: React.Ref<HTMLDivElement>;
+  tooltip?: string;
 }
 
 export function ProjectAvatar({

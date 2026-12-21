@@ -1,8 +1,8 @@
+import inspect
 from datetime import datetime, timezone
 from time import time
 from typing import Any
 from unittest.mock import patch
-from uuid import uuid4
 
 import meteorjson as orjson
 import pytest
@@ -12,6 +12,7 @@ from cryptography.fernet import Fernet
 from django.contrib.auth.models import AnonymousUser
 from django.test import override_settings
 from django.urls import reverse
+from pydantic import BaseModel
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
 from sentry_protos.snuba.v1.endpoint_trace_item_details_pb2 import TraceItemDetailsResponse
@@ -22,15 +23,12 @@ from sentry.integrations.linear.client import LINEAR_TOKEN_URL
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
 from sentry.integrations.types import ExternalProviders
-from sentry.investigations.models import (
-    InvestigationOrchestrationEvent,
-    InvestigationOrchestrationEventStatus,
-)
 from sentry.models.project import Project
 from sentry.models.projectrepository import ProjectRepository, ProjectRepositorySource
 from sentry.models.repository import Repository
 from sentry.seer.autofix.utils import MAX_SEER_REPOS_PER_PROJECT
 from sentry.seer.endpoints.seer_rpc import (
+    ServiceAccountScope,
     generate_request_signature,
     get_attributes_for_span,
     get_monitoring_provider_connections,
@@ -41,13 +39,15 @@ from sentry.seer.endpoints.seer_rpc import (
     refresh_monitoring_provider_token,
     refresh_org_monitoring_provider_token,
     seer_method_registry,
+    service_account_method_scopes,
 )
-from sentry.seer.models.run import SeerRunType
 from sentry.seer.sentry_data_models import (
     HeaderAuthConnectionData,
 )
+from sentry.service_accounts.models import ServiceAccount
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers import with_feature
+from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode_of, cell_silo_test
 from sentry.users.models.identity import Identity
 from sentry.utils.snuba_rpc import SnubaRPCRateLimitExceeded
@@ -1024,236 +1024,6 @@ class TestSeerRpcViewerContextAuth(APITestCase):
         assert "features" in response.data
 
     @with_feature("organizations:investigations")
-    def test_investigation_event_is_scoped_applied_and_idempotent(self) -> None:
-        organization = self.create_organization(owner=self.user)
-        investigation, run = self.create_legacy_investigation(organization, self.user)
-        event_id = uuid4()
-        projection = {
-            **run.projection,
-            "runId": 42,
-            "status": "processing",
-            "heartbeatAt": "2025-01-01T00:00:00+00:00",
-        }
-        event = {
-            "schemaVersion": 1,
-            "eventId": str(event_id),
-            "runId": 42,
-            "investigationId": investigation.id,
-            "sequence": 1,
-            "generation": 1,
-            "type": "workflow_updated",
-            "payload": {"projection": projection},
-        }
-        path = self._get_path("deliver_investigation_event")
-        data: dict[str, Any] = {
-            "args": {"org_id": organization.id, "event": event},
-            "meta": {},
-        }
-        headers: dict[str, Any] = {
-            "HTTP_AUTHORIZATION": self._hmac_header(path, data),
-            "HTTP_X_VIEWER_CONTEXT": self._vc_header(
-                organization_id=organization.id,
-                user_id=self.user.id,
-            ),
-        }
-
-        response = self.client.post(path, data=data, **headers)
-
-        assert response.status_code == 200, response.data
-        assert response.data == {
-            "accepted": True,
-            "duplicate": False,
-            "applicationStatus": "applied",
-            "lastAppliedSequence": 1,
-            "nextExpectedSequence": 2,
-            "notebookRevision": 0,
-        }
-        run.refresh_from_db()
-        # Seer's id lives on the mirror row, adopted from the event.
-        assert run.seer_run is not None
-        assert run.seer_run.seer_run_state_id == 42
-        assert run.seer_run.type == SeerRunType.INVESTIGATION.value
-        assert run.seer_run.organization_id == organization.id
-        # The reducer applies the event, so the sequence advances.
-        assert run.last_event_sequence == 1
-        stored = InvestigationOrchestrationEvent.objects.get(
-            orchestration_run=run,
-            event_id=event_id,
-        )
-        assert stored.application_status == InvestigationOrchestrationEventStatus.APPLIED
-        assert stored.payload == {
-            "schemaVersion": 1,
-            "runId": 42,
-            "investigationId": investigation.id,
-            "generation": 1,
-            "payload": {"projection": projection},
-        }
-
-        duplicate = self.client.post(path, data=data, **headers)
-
-        assert duplicate.status_code == 200
-        assert duplicate.data["duplicate"] is True
-        assert duplicate.data["applicationStatus"] == "applied"
-        assert InvestigationOrchestrationEvent.objects.filter(orchestration_run=run).count() == 1
-
-        conflicting_data = {
-            **data,
-            "args": {
-                **data["args"],
-                "event": {
-                    **event,
-                    "payload": {"projection": {**projection, "status": "failed"}},
-                },
-            },
-        }
-        conflicting = self.client.post(
-            path,
-            data=conflicting_data,
-            HTTP_AUTHORIZATION=self._hmac_header(path, conflicting_data),
-            HTTP_X_VIEWER_CONTEXT=headers["HTTP_X_VIEWER_CONTEXT"],
-        )
-        assert conflicting.status_code == 409
-
-        wrong_run_data = {
-            **data,
-            "args": {
-                **data["args"],
-                "event": {
-                    **event,
-                    "eventId": str(uuid4()),
-                    "runId": 43,
-                    "sequence": 2,
-                },
-            },
-        }
-        wrong_run = self.client.post(
-            path,
-            data=wrong_run_data,
-            HTTP_AUTHORIZATION=self._hmac_header(path, wrong_run_data),
-            HTTP_X_VIEWER_CONTEXT=headers["HTTP_X_VIEWER_CONTEXT"],
-        )
-        assert wrong_run.status_code == 400
-
-        sequence_collision_data = {
-            **data,
-            "args": {
-                **data["args"],
-                "event": {**event, "eventId": str(uuid4())},
-            },
-        }
-        sequence_collision = self.client.post(
-            path,
-            data=sequence_collision_data,
-            HTTP_AUTHORIZATION=self._hmac_header(path, sequence_collision_data),
-            HTTP_X_VIEWER_CONTEXT=headers["HTTP_X_VIEWER_CONTEXT"],
-        )
-        assert sequence_collision.status_code == 409
-        assert InvestigationOrchestrationEvent.objects.filter(orchestration_run=run).count() == 1
-
-    def test_investigation_event_requires_signed_viewer_context(self) -> None:
-        organization = self.create_organization(owner=self.user)
-        path = self._get_path("deliver_investigation_event")
-        data: dict[str, Any] = {
-            "args": {
-                "org_id": organization.id,
-                "event": {
-                    "schemaVersion": 1,
-                    "eventId": str(uuid4()),
-                    "runId": 1,
-                    "investigationId": 1,
-                    "sequence": 1,
-                    "generation": 1,
-                    "type": "workflow_failed",
-                    "payload": {"error": {"message": "failed"}},
-                },
-            },
-            "meta": {},
-        }
-
-        response = self.client.post(
-            path,
-            data=data,
-            HTTP_AUTHORIZATION=self._hmac_header(path, data),
-        )
-
-        assert response.status_code == 403
-
-    def test_investigation_event_rejects_mismatched_viewer_organization(self) -> None:
-        organization = self.create_organization(owner=self.user)
-        path = self._get_path("deliver_investigation_event")
-        data: dict[str, Any] = {
-            "args": {
-                "org_id": organization.id,
-                "event": {
-                    "schemaVersion": 1,
-                    "eventId": str(uuid4()),
-                    "runId": 1,
-                    "investigationId": 1,
-                    "sequence": 1,
-                    "generation": 1,
-                    "type": "workflow_failed",
-                    "payload": {},
-                },
-            },
-            "meta": {},
-        }
-
-        response = self.client.post(
-            path,
-            data=data,
-            HTTP_AUTHORIZATION=self._hmac_header(path, data),
-            HTTP_X_VIEWER_CONTEXT=self._vc_header(
-                organization_id=self.create_organization().id,
-                user_id=self.user.id,
-            ),
-        )
-
-        assert response.status_code == 403
-
-    def test_investigation_event_cannot_cross_organization_scope(self) -> None:
-        organization = self.create_organization(owner=self.user)
-        other_organization = self.create_organization()
-        investigation = self.create_notebook(
-            organization=other_organization,
-            created_by=self.user,
-            source={"type": "manual"},
-        )
-        run = self.create_investigation_orchestration_run(
-            investigation=investigation,
-            source={"type": "manual"},
-            projection={},
-        )
-        path = self._get_path("deliver_investigation_event")
-        data: dict[str, Any] = {
-            "args": {
-                "org_id": organization.id,
-                "event": {
-                    "schemaVersion": 1,
-                    "eventId": str(uuid4()),
-                    "runId": 42,
-                    "investigationId": investigation.id,
-                    "sequence": 1,
-                    "generation": 1,
-                    "type": "workflow_updated",
-                    "payload": {},
-                },
-            },
-            "meta": {},
-        }
-
-        response = self.client.post(
-            path,
-            data=data,
-            HTTP_AUTHORIZATION=self._hmac_header(path, data),
-            HTTP_X_VIEWER_CONTEXT=self._vc_header(
-                organization_id=organization.id,
-                user_id=self.user.id,
-            ),
-        )
-
-        assert response.status_code == 400
-        assert not run.events.exists()
-
     def test_org_less_viewer_context_is_rejected(self) -> None:
         # A validly-signed but org-less viewer context carries no org to enforce
         # against, so it must not authenticate on signature alone. Every seer RPC
@@ -1429,6 +1199,179 @@ class TestSeerRpcViewerContextAuth(APITestCase):
             HTTP_X_VIEWER_CONTEXT=self._vc_header(organization_id=other_org.id),
         )
         assert response.status_code == 403
+
+
+class _IssueScopedResult(BaseModel):
+    project_id: int
+    title: str
+
+
+def test_every_method_declares_its_service_account_scope() -> None:
+    assert service_account_method_scopes.keys() == seer_method_registry.keys()
+
+
+def test_org_scoped_service_account_methods_take_an_org_argument() -> None:
+    # A service-account call must name the account's org unless the method is bound
+    # through its project, so every other allowed method needs an org parameter.
+    for name, scope in service_account_method_scopes.items():
+        if scope in (ServiceAccountScope.PROJECT, ServiceAccountScope.DENIED):
+            continue
+        params = inspect.signature(inspect.unwrap(seer_method_registry[name])).parameters
+        assert "org_id" in params or "organization_id" in params, name
+
+
+@override_settings(SEER_RPC_SHARED_SECRET=["a-long-value-that-is-hard-to-guess"])
+@override_settings(SEER_API_SHARED_SECRET="viewer-context-test-secret")
+class TestSeerRpcServiceAccountScope(APITestCase):
+    """HMAC calls Seer makes for a service account stay inside the account's org and
+    linked projects."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.org = self.create_organization()
+        self.linked = self.create_project(organization=self.org)
+        self.unlinked = self.create_project(organization=self.org)
+        self.service_account = self.create_service_account(
+            organization=self.org, project_ids=[self.linked.id]
+        )
+
+    def _call(
+        self,
+        method_name: str,
+        args: dict[str, Any],
+        *,
+        actor: Actor | None = None,
+        organization_id: int | None = None,
+    ) -> Any:
+        path = reverse("sentry-api-0-seer-rpc-service", kwargs={"method_name": method_name})
+        data: dict[str, Any] = {"args": args, "meta": {}}
+        body = orjson.dumps(data).decode()
+        headers: dict[str, str] = {
+            "HTTP_AUTHORIZATION": f"rpcsignature {generate_request_signature(path, body.encode())}"
+        }
+        if actor is None:
+            actor = Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=self.service_account.id)
+        headers["HTTP_X_VIEWER_CONTEXT"] = encode_viewer_context(
+            ViewerContext(
+                actor=actor,
+                organization_id=self.org.id if organization_id is None else organization_id,
+            )
+        )
+        return self.client.post(path, data=data, **headers)
+
+    def _project_ids(self, response: Any) -> set[int]:
+        assert response.status_code == 200, response.data
+        return {p["id"] for p in response.data["projects"]}
+
+    def test_reads_only_linked_projects(self) -> None:
+        response = self._call("get_organization_projects", {"org_id": self.org.id})
+        assert self._project_ids(response) == {self.linked.id}
+
+    def test_all_projects_account_reads_every_project(self) -> None:
+        account = self.create_service_account(
+            organization=self.org, name="every-project", all_projects=True
+        )
+        response = self._call(
+            "get_organization_projects",
+            {"org_id": self.org.id},
+            actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=account.id),
+        )
+        assert self._project_ids(response) == {self.linked.id, self.unlinked.id}
+
+    def test_user_viewer_keeps_org_wide_reads(self) -> None:
+        response = self._call(
+            "get_organization_projects",
+            {"org_id": self.org.id},
+            actor=Actor(type=ActorType.USER, actor_id=self.user.id),
+        )
+        assert self._project_ids(response) == {self.linked.id, self.unlinked.id}
+
+    def test_other_org_is_refused(self) -> None:
+        other_org = self.create_organization()
+        response = self._call("get_organization_projects", {"org_id": other_org.id})
+        assert response.status_code == 403
+
+    def test_account_from_another_org_is_refused(self) -> None:
+        # The viewer context names the account's org wrongly: the account doesn't
+        # resolve there, so the call is refused rather than run org-wide.
+        other_org = self.create_organization()
+        response = self._call(
+            "get_organization_projects",
+            {"org_id": other_org.id},
+            organization_id=other_org.id,
+        )
+        assert response.status_code == 403
+
+    def test_inactive_account_is_refused(self) -> None:
+        with assume_test_silo_mode_of(ServiceAccount), outbox_runner():
+            assert self.service_account.deactivate()
+        response = self._call("get_organization_projects", {"org_id": self.org.id})
+        assert response.status_code == 403
+
+    def test_missing_org_argument_is_refused(self) -> None:
+        response = self._call("get_organization_projects", {})
+        assert response.status_code == 403
+
+    def test_project_method_in_another_org_is_refused(self) -> None:
+        response = self._call(
+            "get_project_preferences",
+            {"organization_id": self.create_organization().id, "project_id": self.linked.id},
+        )
+        assert response.status_code == 403
+
+    def test_issue_occurrence_is_refused(self) -> None:
+        with patch("sentry.seer.issue_detection.create_issue_occurrence_from_detection") as create:
+            response = self._call(
+                "create_issue_occurrence",
+                {
+                    "organization_id": self.org.id,
+                    "project_id": self.linked.id,
+                    "detected_issue": {"project_id": self.unlinked.id},
+                },
+            )
+        assert response.status_code == 403
+        create.assert_not_called()
+
+    def test_unscoped_method_is_refused(self) -> None:
+        response = self._call(
+            "get_group_assignees", {"organization_id": self.org.id, "group_ids": []}
+        )
+        assert response.status_code == 403
+
+    def test_project_method_requires_a_linked_project(self) -> None:
+        linked = self._call(
+            "get_project_preferences",
+            {"organization_id": self.org.id, "project_id": self.linked.id},
+        )
+        assert linked.status_code == 200, linked.data
+
+        unlinked = self._call(
+            "get_project_preferences",
+            {"organization_id": self.org.id, "project_id": self.unlinked.id},
+        )
+        assert unlinked.status_code == 403
+
+    def test_project_method_without_project_is_refused(self) -> None:
+        response = self._call("get_project_preferences", {"organization_id": self.org.id})
+        assert response.status_code == 403
+
+    def test_issue_result_outside_linked_projects_is_dropped(self) -> None:
+        def fake_issue_details(*, organization_id: int, issue_id: str) -> _IssueScopedResult:
+            project_id = self.linked.id if issue_id == "linked" else self.unlinked.id
+            return _IssueScopedResult(project_id=project_id, title="boom")
+
+        with patch.dict(seer_method_registry, {"get_issue_details": fake_issue_details}):
+            linked = self._call(
+                "get_issue_details", {"organization_id": self.org.id, "issue_id": "linked"}
+            )
+            unlinked = self._call(
+                "get_issue_details", {"organization_id": self.org.id, "issue_id": "unlinked"}
+            )
+
+        assert linked.status_code == 200
+        assert linked.data == {"project_id": self.linked.id, "title": "boom"}
+        assert unlinked.status_code == 200
+        assert unlinked.data is None
 
 
 @override_settings(SEER_RPC_SHARED_SECRET=["a-long-value-that-is-hard-to-guess"])

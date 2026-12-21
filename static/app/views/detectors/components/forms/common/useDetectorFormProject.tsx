@@ -18,6 +18,9 @@ export function useProjectById(projectId: string | null | undefined): Project {
   return project;
 }
 
+/**
+ * Remove once all detector forms have migrated to the new form system.
+ */
 export function useDetectorFormProject(): Project {
   return useProjectById(useFormField<string>('projectId'));
 }

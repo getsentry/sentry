@@ -1,7 +1,7 @@
 import {useEffect, useRef} from 'react';
+import {useNavigate} from 'react-router';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getConversationDetailUrl} from 'sentry/views/explore/conversations/utils/urlParams';
 

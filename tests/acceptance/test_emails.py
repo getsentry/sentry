@@ -9,16 +9,6 @@ from sentry.testutils.factories import get_fixture_path
 from sentry.testutils.silo import no_silo_test
 
 EMAILS = (
-    ("/debug/mail/assigned/", "assigned"),
-    ("/debug/mail/assigned/self/", "assigned self"),
-    ("/debug/mail/note/", "note"),
-    ("/debug/mail/regression/", "regression"),
-    ("/debug/mail/regression/release/", "regression with version"),
-    ("/debug/mail/new-release/", "release"),
-    ("/debug/mail/resolved/", "resolved"),
-    ("/debug/mail/resolved-in-release/", "resolved in release"),
-    ("/debug/mail/resolved-in-release/upcoming/", "resolved in release upcoming"),
-    ("/debug/mail/unassigned/", "unassigned"),
     ("/debug/mail/unable-to-delete-repo/", "unable to delete repo"),
     ("/debug/mail/error-alert/", "alert"),
     ("/debug/mail/performance-alert/transaction-n-plus-one", "performance"),

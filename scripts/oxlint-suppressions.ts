@@ -994,6 +994,9 @@ Native oxlint options:
       policy,
       JSON.stringify({
         ...config,
+        // The same policy runs in the checkout and in a temporary copy of the base.
+        // Each scan starts at its own repository root.
+        settings: {...config.settings, 'boundaries/root-path': '.'},
         options: {typeAware: true, reportUnusedDisableDirectives: 'off'},
         categories: {
           correctness: 'off',
