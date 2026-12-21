@@ -30,6 +30,7 @@ import {
   serviceAccountTokensApiOptions,
   useRevokeServiceAccountToken,
 } from './serviceAccountApi';
+import {ServiceAccountAuthorizedApplications} from './serviceAccountAuthorizedApplications';
 import type {ServiceAccount, ServiceAccountToken} from './types';
 import {useCannotManageReason} from './useServiceAccountAccess';
 
@@ -134,7 +135,9 @@ export function ServiceAccountTokens({account}: {account: ServiceAccount}) {
     ...serviceAccountTokensApiOptions(organization, account.id, {cursor}),
     select: selectJsonWithHeaders,
   });
-  const tokens = data?.json ?? [];
+  // Tokens issued to OAuth applications are listed by application below instead.
+  const tokens = (data?.json ?? []).filter(token => !token.application);
+  const applicationTokens = (data?.json ?? []).filter(token => token.application);
   const revokeToken = useRevokeServiceAccountToken(organization, account.id);
 
   const openCreateToken = () =>
@@ -232,16 +235,9 @@ export function ServiceAccountTokens({account}: {account: ServiceAccount}) {
         {tokens.map(token => (
           <Table.Row key={token.id}>
             <Table.RowCell>
-              <Stack gap="2xs" minWidth="0">
-                <Text bold ellipsis>
-                  {token.name}
-                </Text>
-                {token.application && (
-                  <Text size="xs" variant="muted" ellipsis>
-                    {t('Authorized for %s', token.application.name)}
-                  </Text>
-                )}
-              </Stack>
+              <Text bold ellipsis>
+                {token.name}
+              </Text>
             </Table.RowCell>
             <Table.RowCell>
               <Text variant="muted" monospace>
@@ -290,6 +286,14 @@ export function ServiceAccountTokens({account}: {account: ServiceAccount}) {
             'To rotate a token, create a new one, switch your tools to it, then revoke the old one.'
           )}
         </Text>
+      )}
+
+      {applicationTokens.length > 0 && (
+        <ServiceAccountAuthorizedApplications
+          tokens={applicationTokens}
+          cannotManageReason={cannotManageReason}
+          onRevoke={tokenId => revokeToken.mutateAsync(tokenId)}
+        />
       )}
     </Stack>
   );

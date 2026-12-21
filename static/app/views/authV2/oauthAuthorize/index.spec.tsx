@@ -210,7 +210,36 @@ describe('OAuthAuthorize', () => {
     }
   );
 
-  it('goes back to the organization picker when the approver uses their own account', async () => {
+  it('shows the prompt for existing consent when a service account can be authorized', async () => {
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/authorize/',
+      body: OAuthConsentFixture({
+        hasExistingConsent: true,
+        serviceAccountOrganizationOptions: [
+          {id: '1', name: 'First Org', slug: 'first-org'},
+        ],
+      }),
+    });
+    const approve = MockApiClient.addMockResponse({
+      url: '/auth/oauth/authorize/',
+      method: 'POST',
+      body: {stage: 'redirect', redirectUrl: 'https://example.com/callback'},
+    });
+    render(<OAuthAuthorize />, {
+      initialRouterConfig: {
+        location: {
+          pathname: location.pathname,
+          query: Object.fromEntries(new URLSearchParams(location.search)),
+        },
+      },
+    });
+
+    await waitForAuthorization();
+    expect(screen.getByRole('radio', {name: 'A service account'})).toBeInTheDocument();
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it('authorizes a service account from the organization an org-scoped app was granted', async () => {
     const context = OAuthContextFixture();
     MockApiClient.addMockResponse({
       url: '/auth/oauth/authorize/context/',
@@ -246,16 +275,16 @@ describe('OAuthAuthorize', () => {
       },
     });
 
-    await userEvent.click(
-      await screen.findByRole('button', {name: 'Use a service account instead'})
-    );
-    expect(screen.queryByText('With access only to…')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', {name: 'Choose a service account'}));
-    await userEvent.click(await screen.findByRole('option', {name: 'ci-triage'}));
-    await userEvent.click(screen.getByRole('button', {name: 'Use your account instead'}));
-
+    await userEvent.click(await screen.findByRole('radio', {name: 'A service account'}));
+    // The Organization card picks the organization for both choices.
     expect(screen.getByText('With access only to…')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('combobox', {name: 'Organization'})
+    ).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('combobox', {name: 'Service account'}));
+    await userEvent.click(await screen.findByRole('option', {name: 'ci-triage'}));
     await userEvent.click(await waitForAuthorization());
+
     await waitFor(() =>
       expect(approve).toHaveBeenCalledWith(
         expect.anything(),
@@ -264,10 +293,94 @@ describe('OAuthAuthorize', () => {
             op: 'approve',
             transactionId: 'prepared-transaction',
             selectedOrganizationId: '1',
+            selectedServiceAccountId: '7',
           },
         })
       )
     );
+  });
+
+  it('authorizes as the approver again after they switch back to themselves', async () => {
+    const context = OAuthContextFixture();
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/authorize/',
+      body: OAuthConsentFixture({
+        serviceAccountOrganizationOptions: [
+          {id: '1', name: 'First Org', slug: 'first-org'},
+        ],
+      }),
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/first-org/service-accounts/authorizable/',
+      body: [{id: '7', name: 'ci-triage', scopes: context.scopes}],
+    });
+    const approve = MockApiClient.addMockResponse({
+      url: '/auth/oauth/authorize/',
+      method: 'POST',
+      body: {stage: 'redirect', redirectUrl: 'https://example.com/callback'},
+    });
+    render(<OAuthAuthorize />, {
+      initialRouterConfig: {
+        location: {
+          pathname: location.pathname,
+          query: Object.fromEntries(new URLSearchParams(location.search)),
+        },
+      },
+    });
+
+    await userEvent.click(await screen.findByRole('radio', {name: 'A service account'}));
+    await userEvent.click(await screen.findByRole('combobox', {name: 'Service account'}));
+    await userEvent.click(await screen.findByRole('option', {name: 'ci-triage'}));
+    await userEvent.click(screen.getByRole('radio', {name: 'Yourself'}));
+    await userEvent.click(await waitForAuthorization());
+
+    await waitFor(() =>
+      expect(approve).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: {op: 'approve', transactionId: 'prepared-transaction'},
+        })
+      )
+    );
+  });
+
+  it('asks for SSO before a service account can be chosen', async () => {
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/authorize/',
+      body: OAuthConsentFixture({
+        serviceAccountOrganizationOptions: [
+          {id: '1', name: 'First Org', slug: 'first-org'},
+        ],
+      }),
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/first-org/service-accounts/authorizable/',
+      statusCode: 401,
+      body: {
+        detail: {
+          code: 'sso-required',
+          message: 'Must login via SSO',
+          extra: {loginUrl: '/auth/login/first-org/', organizationSlug: 'first-org'},
+        },
+      },
+    });
+    render(<OAuthAuthorize />, {
+      initialRouterConfig: {
+        location: {
+          pathname: location.pathname,
+          query: Object.fromEntries(new URLSearchParams(location.search)),
+        },
+      },
+    });
+
+    await userEvent.click(await screen.findByRole('radio', {name: 'A service account'}));
+
+    expect(await screen.findByRole('link', {name: 'Sign in with SSO'})).toHaveAttribute(
+      'href',
+      '/auth/login/first-org/'
+    );
+    expect(screen.getByRole('combobox', {name: 'Service account'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Authorize'})).toBeDisabled();
   });
 
   it('keeps application context through login and refreshes preparation', async () => {

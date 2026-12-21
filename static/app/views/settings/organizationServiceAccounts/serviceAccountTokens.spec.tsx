@@ -73,21 +73,47 @@ describe('ServiceAccountTokens', () => {
     expect(screen.getAllByText('Never')).toHaveLength(2);
   });
 
-  it('names the application an OAuth token was issued to', async () => {
+  it("lists OAuth tokens by application and revokes all of an application's tokens", async () => {
+    const application = {id: '3', clientId: 'abc', name: 'Sentry MCP'};
     MockApiClient.addMockResponse({
       url: tokensUrl,
       body: [
-        {
-          ...token,
-          name: 'Sentry MCP',
-          application: {id: '3', clientId: 'abc', name: 'Sentry MCP'},
-        },
+        token,
+        {...token, id: '6', name: 'Sentry MCP', scopes: ['org:read'], application},
+        {...token, id: '7', name: 'Sentry MCP', scopes: ['event:read'], application},
       ],
+    });
+    const revokeFirst = MockApiClient.addMockResponse({
+      url: `${tokensUrl}6/`,
+      method: 'DELETE',
+    });
+    const revokeSecond = MockApiClient.addMockResponse({
+      url: `${tokensUrl}7/`,
+      method: 'DELETE',
     });
 
     renderTokens();
 
-    expect(await screen.findByText('Authorized for Sentry MCP')).toBeInTheDocument();
+    expect(await screen.findByText('Authorized Applications')).toBeInTheDocument();
+    expect(screen.getByRole('row', {name: /GitHub Actions: prod/})).toBeInTheDocument();
+    const row = screen.getByRole('row', {name: /Sentry MCP/});
+    expect(within(row).getByText('event:read')).toBeInTheDocument();
+    expect(within(row).getByText('org:read')).toBeInTheDocument();
+
+    await userEvent.click(within(row).getByRole('button', {name: 'Revoke Sentry MCP'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Revoke Access'}));
+
+    await waitFor(() => expect(revokeFirst).toHaveBeenCalled());
+    expect(revokeSecond).toHaveBeenCalled();
+  });
+
+  it('leaves out the Authorized Applications section when no application has access', async () => {
+    MockApiClient.addMockResponse({url: tokensUrl, body: [token]});
+
+    renderTokens();
+
+    expect(await screen.findByText('GitHub Actions: prod')).toBeInTheDocument();
+    expect(screen.queryByText('Authorized Applications')).not.toBeInTheDocument();
   });
 
   it('counts only the scopes the account still has', async () => {

@@ -6,8 +6,8 @@ import {Text} from '@sentry/scraps/text';
 import {t} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {AccountBadge} from 'sentry/views/authV2/components/accountBadge';
-import {ActingAsConsentCard} from 'sentry/views/authV2/oauth/actingAsConsentCard';
 import {ApplicationSummary} from 'sentry/views/authV2/oauth/applicationSummary';
+import {AuthorizeAsCard} from 'sentry/views/authV2/oauth/authorizeAsCard';
 import {ConsentActions} from 'sentry/views/authV2/oauth/consentActions';
 import {OAuthAccountFlow} from 'sentry/views/authV2/oauth/oauthAccountFlow';
 import {OAuthFlowTransition} from 'sentry/views/authV2/oauth/oauthFlowTransition';
@@ -31,6 +31,9 @@ export default function OAuthAuthorize() {
     organizations:
       state.status === 'consent' ? state.consent.serviceAccountOrganizationOptions : [],
     scopes: state.context?.scopes ?? [],
+    scopedOrganization: state.context?.application.requiresOrgLevelAccess
+      ? organization
+      : undefined,
   });
   const isLoading = state.status === 'loading' || state.status === 'submitting';
   useAuthPageLoading(isLoading);
@@ -92,24 +95,23 @@ export default function OAuthAuthorize() {
             }}
           >
             <Stack gap="lg">
-              {!serviceAccount.active &&
-                state.context.application.requiresOrgLevelAccess &&
-                organization && (
-                  <Stack gap="sm">
-                    <Text as="p" size="sm" variant="muted" align="left">
-                      {t('With access only to…')}
-                    </Text>
-                    <OrganizationConsentCard
-                      organization={organization}
-                      organizations={state.consent.organizationOptions}
-                      disabled={state.busy}
-                      onChange={onOrganizationChange}
-                    />
-                  </Stack>
-                )}
+              {state.context.application.requiresOrgLevelAccess && organization && (
+                <Stack gap="sm">
+                  <Text as="p" size="sm" variant="muted" align="left">
+                    {t('With access only to…')}
+                  </Text>
+                  <OrganizationConsentCard
+                    organization={organization}
+                    organizations={state.consent.organizationOptions}
+                    disabled={state.busy}
+                    onChange={onOrganizationChange}
+                  />
+                </Stack>
+              )}
               {serviceAccount.available && (
-                <ActingAsConsentCard
+                <AuthorizeAsCard
                   disabled={state.busy}
+                  organizationScoped={state.context.application.requiresOrgLevelAccess}
                   serviceAccount={serviceAccount}
                 />
               )}
