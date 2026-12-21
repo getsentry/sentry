@@ -259,12 +259,9 @@ describe('IntegrationOrganizationLink', () => {
     );
   });
 
-  it('confirms a Bitbucket Forge install from its signed link', async () => {
-    setupConfigStore(org2);
-    mockBitbucketProvider(org2);
-
+  function mockBitbucketPipeline(organization: Organization) {
     const initialize = MockApiClient.addMockResponse({
-      url: `/organizations/${org2.slug}/pipeline/integration_pipeline/`,
+      url: `/organizations/${organization.slug}/pipeline/integration_pipeline/`,
       method: 'POST',
       match: [
         MockApiClient.matchData({
@@ -280,17 +277,56 @@ describe('IntegrationOrganizationLink', () => {
         provider: 'bitbucket',
         data: {
           workspace: 'bitbucket.org/acme',
-          organization: org2.name,
+          organization: organization.name,
           state: 'pipeline-sig',
         },
       },
     });
     const confirm = MockApiClient.addMockResponse({
-      url: `/organizations/${org2.slug}/pipeline/integration_pipeline/`,
+      url: `/organizations/${organization.slug}/pipeline/integration_pipeline/`,
       method: 'POST',
       match: [MockApiClient.matchData({state: 'pipeline-sig'})],
       body: {status: 'complete', data: {id: '123', provider: {key: 'bitbucket'}}},
     });
+    return {initialize, confirm};
+  }
+
+  it('opens the confirm step of a Bitbucket Forge link without a picker', async () => {
+    mockBitbucketProvider(org2);
+    const {initialize, confirm} = mockBitbucketPipeline(org2);
+
+    render(<IntegrationOrganizationLink />, {
+      organization: org2,
+      initialRouterConfig: {
+        location: {
+          pathname: '/extensions/bitbucket/link/',
+          query: {signed_params: 'signed-blob', organization: org2.slug},
+        },
+        route: '/extensions/:integrationSlug/link/',
+      },
+    });
+    renderGlobalModal({organization: org2});
+
+    expect(await screen.findByText('bitbucket.org/acme')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(initialize).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
+
+    await userEvent.click(
+      screen.getByRole('button', {name: 'Install Bitbucket integration'})
+    );
+
+    await waitFor(() => {
+      expect(testableWindowLocation.assign).toHaveBeenCalledWith(
+        expect.stringContaining('/settings/org2/integrations/bitbucket/123/')
+      );
+    });
+  });
+
+  it('takes the Bitbucket link organization from the org subdomain', async () => {
+    setupConfigStore(org2);
+    mockBitbucketProvider(org2);
+    const {initialize} = mockBitbucketPipeline(org2);
 
     render(<IntegrationOrganizationLink />, {
       organization: org2,
@@ -304,62 +340,129 @@ describe('IntegrationOrganizationLink', () => {
     });
     renderGlobalModal({organization: org2});
 
-    await selectEvent.select(await screen.findByRole('combobox'), /Organization 2/);
-    await userEvent.click(screen.getByRole('button', {name: 'Install Bitbucket'}));
-
     expect(await screen.findByText('bitbucket.org/acme')).toBeInTheDocument();
-    expect(initialize).toHaveBeenCalled();
-    expect(confirm).not.toHaveBeenCalled();
+    expect(initialize).toHaveBeenCalledTimes(1);
+  });
 
-    await userEvent.click(
-      screen.getByRole('button', {name: 'Install Bitbucket integration'})
-    );
+  it('redirects a Bitbucket link to the subdomain of the organization it names', async () => {
+    setupConfigStore(org1);
+
+    render(<IntegrationOrganizationLink />, {
+      organization: org1,
+      initialRouterConfig: {
+        location: {
+          pathname: '/extensions/bitbucket/link/',
+          query: {signed_params: 'signed-blob', organization: org2.slug},
+        },
+        route: '/extensions/:integrationSlug/link/',
+      },
+    });
 
     await waitFor(() => {
       expect(testableWindowLocation.assign).toHaveBeenCalledWith(
-        expect.stringContaining('/settings/integrations/bitbucket/123/')
+        expect.stringContaining(generateOrgSlugUrl(org2.slug))
       );
     });
   });
 
-  it('starts the usual Bitbucket flow without a signed link', async () => {
-    setupConfigStore(org2);
+  it('makes the Bitbucket link organization active before opening the pipeline', async () => {
     mockBitbucketProvider(org2);
-
-    const initialize = MockApiClient.addMockResponse({
-      url: `/organizations/${org2.slug}/pipeline/integration_pipeline/`,
-      method: 'POST',
-      match: [MockApiClient.matchData({action: 'initialize', provider: 'bitbucket'})],
-      body: {
-        step: 'authorize',
-        stepIndex: 0,
-        totalSteps: 1,
-        provider: 'bitbucket',
-        data: {authorizeUrl: 'https://bitbucket.org/site/addons/authorize'},
-      },
-    });
+    const {initialize} = mockBitbucketPipeline(org2);
 
     render(<IntegrationOrganizationLink />, {
-      organization: org2,
+      organization: org1,
       initialRouterConfig: {
-        location: {pathname: '/extensions/bitbucket/link/'},
+        location: {
+          pathname: '/extensions/bitbucket/link/',
+          query: {signed_params: 'signed-blob', organization: org2.slug},
+        },
         route: '/extensions/:integrationSlug/link/',
       },
     });
-    renderGlobalModal({organization: org2});
+    renderGlobalModal({organization: org1});
 
-    await selectEvent.select(await screen.findByRole('combobox'), /Organization 2/);
-    await userEvent.click(screen.getByRole('button', {name: 'Install Bitbucket'}));
+    await waitFor(() => {
+      expect(ConfigStore.get('lastOrganization')).toBe(org2.slug);
+    });
+    expect(
+      await screen.findByRole('button', {name: 'Install Bitbucket'})
+    ).toBeInTheDocument();
+    expect(initialize).not.toHaveBeenCalled();
+  });
+
+  it('does not open a Bitbucket link without permission to install', async () => {
+    const memberOrg = OrganizationFixture({...org2, access: ['org:read']});
+    mockBitbucketProvider(memberOrg);
+    const {initialize} = mockBitbucketPipeline(memberOrg);
+    ConfigStore.set('lastOrganization', org1.slug);
+
+    render(<IntegrationOrganizationLink />, {
+      organization: org1,
+      initialRouterConfig: {
+        location: {
+          pathname: '/extensions/bitbucket/link/',
+          query: {signed_params: 'signed-blob', organization: org2.slug},
+        },
+        route: '/extensions/:integrationSlug/link/',
+      },
+    });
+    renderGlobalModal({organization: org1});
 
     expect(
-      await screen.findByRole('button', {name: 'Authorize Bitbucket'})
-    ).toBeEnabled();
-    expect(initialize).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        data: expect.not.objectContaining({initialData: expect.anything()}),
-      })
-    );
+      await screen.findByText(/You do not have permission to install integrations/)
+    ).toBeInTheDocument();
+    expect(initialize).not.toHaveBeenCalled();
+    expect(ConfigStore.get('lastOrganization')).toBe(org1.slug);
+  });
+
+  it('shows an error for a Bitbucket link to an organization the user cannot see', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/gone/',
+      match: [MockApiClient.matchQuery({include_feature_flags: 1})],
+      statusCode: 404,
+      body: {detail: 'Not found'},
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/gone/config/integrations/',
+      statusCode: 404,
+      body: {detail: 'Not found'},
+    });
+    ConfigStore.set('lastOrganization', org1.slug);
+
+    render(<IntegrationOrganizationLink />, {
+      organization: org1,
+      initialRouterConfig: {
+        location: {
+          pathname: '/extensions/bitbucket/link/',
+          query: {signed_params: 'signed-blob', organization: 'gone'},
+        },
+        route: '/extensions/:integrationSlug/link/',
+      },
+    });
+
+    expect(
+      await screen.findByText(/doesn't exist, or you're not a member of it/)
+    ).toBeInTheDocument();
+    expect(ConfigStore.get('lastOrganization')).toBe(org1.slug);
+  });
+
+  it.each([
+    ['no organization', {signed_params: 'signed-blob'}],
+    ['no signed link', {organization: 'org2'}],
+  ])('shows an error for a Bitbucket link with %s', async (_label, query) => {
+    render(<IntegrationOrganizationLink />, {
+      organization: org2,
+      initialRouterConfig: {
+        location: {pathname: '/extensions/bitbucket/link/', query},
+        route: '/extensions/:integrationSlug/link/',
+      },
+    });
+
+    expect(await screen.findByText(/This link is incomplete/)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Install Bitbucket'})
+    ).not.toBeInTheDocument();
   });
 
   it('shows an error and reports to Sentry when the provider has no pipeline', async () => {

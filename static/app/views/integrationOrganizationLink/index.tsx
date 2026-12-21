@@ -1,4 +1,4 @@
-import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
+import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useLocation} from 'react-router';
 import * as Sentry from '@sentry/react';
 import {skipToken, useQuery} from '@tanstack/react-query';
@@ -10,7 +10,7 @@ import type {SelectOption} from '@sentry/scraps/compactSelect';
 import {Stack} from '@sentry/scraps/layout';
 import {singleLineRenderer} from '@sentry/scraps/markdown';
 import {Select} from '@sentry/scraps/select';
-import {Text} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {FieldGroup} from 'sentry/components/forms/fieldGroup';
@@ -35,6 +35,7 @@ import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
 import * as qs from 'sentry/utils/url/qs';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {RouteError} from 'sentry/views/routeError';
 import {IntegrationLayout} from 'sentry/views/settings/organizationIntegrations/detailedView/integrationLayout';
@@ -51,6 +52,8 @@ const integrationLinkParsers = {
   guild_id: parseAsSingleScalar,
   signed_params: parseAsSingleScalar,
   targetId: parseAsSingleScalar,
+  // Bitbucket Forge links name the organization they were made for.
+  organization: parseAsSingleScalar,
 };
 
 // Providers whose install links carry a single signed `signed_params` blob.
@@ -86,10 +89,13 @@ const SIGNED_PARAMS_PROVIDERS = new Set(['msteams', 'jira', 'bitbucket']);
  *    `signedInstallParams`.
  *
  *  - Bitbucket (Forge app)
- *    `/extensions/bitbucket/link/?signed_params=...` (linked from the Sentry
- *    page in a Bitbucket workspace's settings). Drives the pipeline with
- *    `signedInstallParams`. Without `signed_params`, Bitbucket starts its
- *    usual authorize flow.
+ *    `/extensions/bitbucket/link/?signed_params=...&organization=...` (linked
+ *    from the Sentry page in a Bitbucket workspace's settings). The link names
+ *    the organization, so there's no picker: the page makes it the active
+ *    organization and opens the pipeline's confirm step right away, driven with
+ *    `signedInstallParams`. A link that doesn't name an organization (in
+ *    `organization` or the org subdomain) or has no `signed_params` shows an
+ *    error.
  *
  *  - Vercel
  *    `/extensions/vercel/link/...` (redirected from
@@ -118,8 +124,19 @@ export default function IntegrationOrganizationLink() {
       guild_id: guildId,
       signed_params: signedParams,
       targetId,
+      organization: organizationParam,
     },
   ] = useQueryStates(integrationLinkParsers);
+  // Bitbucket links come from the Forge app's settings page, which names the
+  // organization. The pipeline still only links the organization it signed.
+  const isBitbucketLink = integrationSlug === 'bitbucket';
+  const bitbucketLinkOrgSlug = isBitbucketLink
+    ? (organizationParam ?? ConfigStore.get('customerDomain')?.subdomain ?? null)
+    : null;
+  const isInvalidBitbucketLink =
+    isBitbucketLink && (signedParams === null || bitbucketLinkOrgSlug === null);
+  // The pipeline modal runs in the active organization.
+  const activeOrganization = useOrganization({allowNull: true});
   const [selectedOrgSlug, setSelectedOrgSlug] = useState<string | null>(null);
 
   const {
@@ -183,6 +200,10 @@ export default function IntegrationOrganizationLink() {
   );
 
   useEffect(() => {
+    // A Bitbucket link names its organization; see below.
+    if (isBitbucketLink) {
+      return;
+    }
     // If only one organization, select it and redirect
     if (organizations.length === 1) {
       // oxlint-disable-next-line react/set-state-in-effect
@@ -194,9 +215,37 @@ export default function IntegrationOrganizationLink() {
       selectOrganization(customerDomain.subdomain);
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [organizations, location.search, selectOrganization]);
+  }, [organizations, location.search, selectOrganization, isBitbucketLink]);
+
+  useEffect(() => {
+    if (bitbucketLinkOrgSlug && !isInvalidBitbucketLink) {
+      // oxlint-disable-next-line react/set-state-in-effect
+      selectOrganization(bitbucketLinkOrgSlug);
+    }
+  }, [bitbucketLinkOrgSlug, isInvalidBitbucketLink, selectOrganization]);
 
   const hasAccess = organization?.access.includes('org:integrations');
+
+  // Make the link's organization the active one, so the pipeline modal runs in
+  // it. Without org subdomains the active organization is otherwise the one the
+  // user last visited. Only once the user is known to be able to install there:
+  // the slug in the link isn't signed.
+  useEffect(() => {
+    if (
+      isBitbucketLink &&
+      organization?.slug === selectedOrgSlug &&
+      hasAccess &&
+      activeOrganization?.slug !== organization.slug
+    ) {
+      ConfigStore.set('lastOrganization', organization.slug);
+    }
+  }, [
+    isBitbucketLink,
+    organization,
+    selectedOrgSlug,
+    hasAccess,
+    activeOrganization?.slug,
+  ]);
 
   const {startFlow} = useAddIntegration();
 
@@ -361,6 +410,26 @@ export default function IntegrationOrganizationLink() {
     onInstall,
   ]);
 
+  // A Bitbucket link already names the workspace and the organization, so it
+  // goes straight to the pipeline's confirm step once that organization is
+  // active, unless the install button is disabled. The button stays on the page
+  // to reopen it.
+  const shouldAutoStart =
+    isBitbucketLink &&
+    !isInvalidBitbucketLink &&
+    !!hasAccess &&
+    !isInvalidFlow &&
+    !!organization &&
+    activeOrganization?.slug === organization.slug;
+  const autoStartedRef = useRef(false);
+  const autoStart = useCallback(() => {
+    if (autoStartedRef.current) {
+      return;
+    }
+    autoStartedRef.current = true;
+    handleInstallClick();
+  }, [handleInstallClick]);
+
   const renderAddButton = useMemo(() => {
     if (!provider || !organization) {
       return null;
@@ -404,11 +473,20 @@ export default function IntegrationOrganizationLink() {
               {t('Install %s', provider.name)}
             </Button>
             {disabled && <IntegrationLayout.DisabledNotice reason={disabledReason} />}
+            {shouldAutoStart && !disabled && <StartOnMount onStart={autoStart} />}
           </Stack>
         )}
       </IntegrationFeatures>
     );
-  }, [provider, organization, hasAccess, handleInstallClick, isInvalidFlow]);
+  }, [
+    provider,
+    organization,
+    hasAccess,
+    handleInstallClick,
+    isInvalidFlow,
+    shouldAutoStart,
+    autoStart,
+  ]);
 
   const renderBottom = useMemo(() => {
     const {FeatureList} = getIntegrationFeatureGate();
@@ -482,6 +560,37 @@ export default function IntegrationOrganizationLink() {
     ),
   }));
 
+  if (isBitbucketLink) {
+    return (
+      <NarrowLayout>
+        <SentryDocumentTitle title={t('Finish integration installation')} />
+        <Heading as="h3" size="xl">
+          {t('Finish integration installation')}
+        </Heading>
+        {isInvalidBitbucketLink ? (
+          <Alert.Container>
+            <Alert variant="danger">
+              {t(
+                "This link is incomplete. Get a new link from the Sentry page in your Bitbucket workspace's settings."
+              )}
+            </Alert>
+          </Alert.Container>
+        ) : organizationQuery.error ? (
+          <Alert.Container>
+            <Alert variant="danger">
+              {tct(
+                "Can't connect Bitbucket to [organization]: it doesn't exist, or you're not a member of it.",
+                {organization: <strong>{bitbucketLinkOrgSlug}</strong>}
+              )}
+            </Alert>
+          </Alert.Container>
+        ) : (
+          renderBottom
+        )}
+      </NarrowLayout>
+    );
+  }
+
   return (
     <NarrowLayout>
       <SentryDocumentTitle title={t('Choose Installation Organization')} />
@@ -507,4 +616,14 @@ export default function IntegrationOrganizationLink() {
       {renderBottom}
     </NarrowLayout>
   );
+}
+
+/**
+ * Calls `onStart` when it mounts, so a flow starts only where it's rendered.
+ */
+function StartOnMount({onStart}: {onStart: () => void}) {
+  useEffect(() => {
+    onStart();
+  }, [onStart]);
+  return null;
 }
