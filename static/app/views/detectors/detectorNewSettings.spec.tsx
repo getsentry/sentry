@@ -11,6 +11,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {
   act,
   render,
+  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
@@ -26,6 +27,20 @@ import type {DetectorType} from 'sentry/types/workflowEngine/detectors';
 import {getDatasetConfig} from './datasetConfig/getDatasetConfig';
 import {DetectorDataset} from './datasetConfig/types';
 import DetectorNewSettings from './detectorNewSettings';
+
+/**
+ * Renames the monitor through the breadcrumb's rename modal.
+ */
+async function renameMonitor(name: string) {
+  renderGlobalModal();
+  await userEvent.click(await screen.findByRole('button', {name: 'Rename monitor'}));
+  const dialog = await screen.findByRole('dialog');
+  const nameInput = within(dialog).getByRole('textbox', {name: 'Name'});
+  await userEvent.clear(nameInput);
+  await userEvent.type(nameInput, name);
+  await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+}
 
 describe('DetectorEdit', () => {
   const organization = OrganizationFixture({features: ['visibility-explore-view']});
@@ -735,9 +750,12 @@ describe('DetectorEdit', () => {
       );
 
       // Name should be auto-generated from defaults (Errors + count())
-      expect(await screen.findByTestId('editable-text-label')).toHaveTextContent(
-        'Number of errors above 100 over past 1 hour'
-      );
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: 'Number of errors above 100 over past 1 hour',
+        })
+      ).toBeInTheDocument();
 
       // Switch to spans dataset to access span aggregates
       await userEvent.click(screen.getByText('Errors'));
@@ -748,9 +766,12 @@ describe('DetectorEdit', () => {
       await userEvent.click(await screen.findByRole('option', {name: 'p75'}));
 
       await waitFor(() => {
-        expect(screen.getByTestId('editable-text-label')).toHaveTextContent(
-          'p75(span.duration) above 100ms over past 1 hour'
-        );
+        expect(
+          screen.getByRole('heading', {
+            level: 1,
+            name: 'p75(span.duration) above 100ms over past 1 hour',
+          })
+        ).toBeInTheDocument();
       });
 
       // Change dataset from Spans to Errors
@@ -758,9 +779,12 @@ describe('DetectorEdit', () => {
       await userEvent.click(await screen.findByRole('option', {name: 'Errors'}));
 
       await waitFor(() => {
-        expect(screen.getByTestId('editable-text-label')).toHaveTextContent(
-          'Number of errors above 100 over past 1 hour'
-        );
+        expect(
+          screen.getByRole('heading', {
+            level: 1,
+            name: 'Number of errors above 100 over past 1 hour',
+          })
+        ).toBeInTheDocument();
       });
 
       // Change interval from 1 hour to 4 hours
@@ -768,9 +792,12 @@ describe('DetectorEdit', () => {
       await userEvent.click(screen.getByRole('option', {name: '4 hours'}));
 
       await waitFor(() => {
-        expect(screen.getByTestId('editable-text-label')).toHaveTextContent(
-          'Number of errors above 100 over past 4 hours'
-        );
+        expect(
+          screen.getByRole('heading', {
+            level: 1,
+            name: 'Number of errors above 100 over past 4 hours',
+          })
+        ).toBeInTheDocument();
       });
     });
 
@@ -786,9 +813,7 @@ describe('DetectorEdit', () => {
         initialRouterConfig: metricRouterConfig,
       });
 
-      const title = await screen.findByText('New Monitor');
-      await userEvent.click(title);
-      await userEvent.keyboard('Foo{enter}');
+      await renameMonitor('Foo');
 
       await userEvent.type(
         screen.getByRole('spinbutton', {name: 'High threshold'}),
@@ -978,9 +1003,7 @@ describe('DetectorEdit', () => {
         initialRouterConfig: metricRouterConfig,
       });
 
-      const title = await screen.findByText('New Monitor');
-      await userEvent.click(title);
-      await userEvent.keyboard('Foo{enter}');
+      await renameMonitor('Foo');
 
       const description = screen.getByRole('textbox', {name: 'description'});
       await userEvent.click(description);
@@ -1170,9 +1193,7 @@ describe('DetectorEdit', () => {
         initialRouterConfig: metricRouterConfig,
       });
 
-      const title = await screen.findByText('New Monitor');
-      await userEvent.click(title);
-      await userEvent.keyboard('Dynamic{enter}');
+      await renameMonitor('Dynamic');
 
       // Select dynamic detection type
       await userEvent.click(screen.getByRole('radio', {name: 'Dynamic'}));
@@ -1246,9 +1267,7 @@ describe('DetectorEdit', () => {
         initialRouterConfig: metricRouterConfig,
       });
 
-      const title = await screen.findByText('New Monitor');
-      await userEvent.click(title);
-      await userEvent.keyboard('Apdex{enter}');
+      await renameMonitor('Apdex');
 
       // Switch to Spans dataset to access apdex aggregate
       await userEvent.click(screen.getByText('Errors'));
@@ -1364,13 +1383,7 @@ describe('DetectorEdit', () => {
         initialRouterConfig: getRouterConfig(newMetricQuery),
       });
 
-      await userEvent.click(await screen.findByTestId('editable-text-label'));
-      await userEvent.clear(screen.getByRole('textbox', {name: 'Monitor Name'}));
-      await userEvent.type(
-        screen.getByRole('textbox', {name: 'Monitor Name'}),
-        'Typed name'
-      );
-      await userEvent.keyboard('{Enter}');
+      await renameMonitor('Typed name');
 
       await waitFor(() => {
         expect(getDraft(router)).toEqual(expect.objectContaining({name: 'Typed name'}));
@@ -1448,6 +1461,53 @@ describe('DetectorEdit', () => {
         );
       });
     }, 10000);
+
+    it('creates a monitor on the results of the classifier in the draft', async () => {
+      const mockCreateDetector = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/projects/${project.id}/detectors/`,
+        method: 'POST',
+        body: MetricDetectorFixture({id: '123'}),
+      });
+
+      render(<DetectorNewSettings />, {
+        organization,
+        initialRouterConfig: getRouterConfig({
+          detectorType: 'metric_issue',
+          draft: JSON.stringify({
+            aggregateFunction: 'count_unique(gen_ai.conversation.id)',
+            classifierId: 10,
+            dataset: 'classifiers',
+            name: 'User frustration: too many matches',
+            projectId: project.id,
+            query: 'tags[sentry.enrichment.user_frustration,number]:>=0.8',
+          }),
+        }),
+      });
+
+      await userEvent.click(await screen.findByLabelText('Interval'));
+      await userEvent.click(screen.getByRole('option', {name: '4 hours'}));
+      await userEvent.type(
+        screen.getByRole('spinbutton', {name: 'High threshold'}),
+        '25'
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
+
+      await waitFor(() => expect(mockCreateDetector).toHaveBeenCalled());
+      expect(mockCreateDetector.mock.calls[0][1].data).toMatchObject({
+        name: 'User frustration: too many matches',
+        config: {classifierId: 10, detectionType: 'static'},
+        conditionGroup: {conditions: [{comparison: 25}, {comparison: 25}]},
+        dataSources: [
+          {
+            aggregate: 'count_unique(gen_ai.conversation.id)',
+            dataset: 'events_analytics_platform',
+            eventTypes: ['trace_item_enrichment'],
+            query: 'tags[sentry.enrichment.user_frustration,number]:>=0.8',
+            timeWindow: 4 * 60 * 60,
+          },
+        ],
+      });
+    });
 
     it('falls back to a writable project when the draft project is not writable', async () => {
       const createDetector = MockApiClient.addMockResponse({
@@ -1646,9 +1706,7 @@ describe('DetectorEdit', () => {
         },
       });
 
-      const title = await screen.findByText('New Monitor');
-      await userEvent.click(title);
-      await userEvent.keyboard('Metrics Alert{enter}');
+      await renameMonitor('Metrics Alert');
 
       await userEvent.type(
         screen.getByRole('spinbutton', {name: 'High threshold'}),
@@ -1854,9 +1912,7 @@ describe('DetectorEdit', () => {
         initialRouterConfig: uptimeRouterConfig,
       });
 
-      const title = await screen.findByText('New Monitor');
-      await userEvent.click(title);
-      await userEvent.keyboard('Uptime Monitor{enter}');
+      await renameMonitor('Uptime Monitor');
 
       await pasteInto(
         screen.getByRole('textbox', {name: 'description'}),
@@ -2386,19 +2442,15 @@ describe('DetectorEdit', () => {
         initialRouterConfig: cronRouterConfig,
       });
 
-      const title = await screen.findByText('New Monitor');
-      await userEvent.click(title);
-      await userEvent.keyboard('new-test-cron-job{enter}');
+      await renameMonitor('new-test-cron-job');
 
       await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
 
-      // The slug error is mapped to the name field and also shown in a toast.
-      expect(await screen.findAllByText(errorMessage)).toHaveLength(2);
-      expect(
-        within(screen.getByRole('region', {name: /Notifications/})).getByText(
-          errorMessage
-        )
-      ).toBeInTheDocument();
+      // The slug error is shown in a toast and on the rename button.
+      expect(await screen.findAllByText(errorMessage)).not.toHaveLength(0);
+      await userEvent.hover(screen.getByRole('button', {name: 'Rename monitor'}));
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(errorMessage);
+      expect(screen.queryByText('Unable to create monitor')).not.toBeInTheDocument();
     });
 
     it('displays schedule config errors on the schedule field and in a toast', async () => {

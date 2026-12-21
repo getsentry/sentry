@@ -6,6 +6,7 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {
   render,
+  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
@@ -125,15 +126,15 @@ describe('NewMetricDetectorForm', () => {
       ).toBeInTheDocument();
 
       // Change the monitor name and verify it updates the preview
-      await userEvent.click(screen.getByTestId('editable-text-label'));
-      await userEvent.clear(screen.getByRole('textbox', {name: 'Monitor Name'}));
-      await userEvent.type(
-        screen.getByRole('textbox', {name: 'Monitor Name'}),
-        'My Custom Monitor'
-      );
-      await userEvent.keyboard('{Enter}');
+      renderGlobalModal();
+      await userEvent.click(screen.getByRole('button', {name: 'Rename monitor'}));
+      const dialog = await screen.findByRole('dialog');
+      const nameInput = within(dialog).getByRole('textbox', {name: 'Name'});
+      await userEvent.clear(nameInput);
+      await userEvent.type(nameInput, 'My Custom Monitor');
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
       const preview = screen.getByTestId('issue-preview-section');
-      expect(within(preview).getByText('My Custom Monitor')).toBeInTheDocument();
+      expect(await within(preview).findByText('My Custom Monitor')).toBeInTheDocument();
 
       // Change the high threshold
       await userEvent.type(

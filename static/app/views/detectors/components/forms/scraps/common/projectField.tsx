@@ -12,6 +12,7 @@ import {useDetectorFormContext} from 'sentry/views/detectors/components/forms/co
 import {hasDetectorWriteAccess} from 'sentry/views/detectors/utils/permissions';
 import {useCanEditDetector} from 'sentry/views/detectors/utils/useCanEditDetector';
 
+import {GroupedSelect} from './groupedSelect';
 import {useDetectorFormProject} from './useDetectorFormProject';
 
 export const ProjectField = withFieldGroup({
@@ -56,22 +57,29 @@ export const ProjectField = withFieldGroup({
         >
           {field => (
             <field.Layout.Stack label={t('Project')} required>
-              <field.Select<string>
-                aria-label={t('Select Project')}
-                placeholder={t('Project')}
-                size="sm"
+              <field.Base<HTMLInputElement>
                 disabled={
                   isEditing
                     ? t("A monitor's project can't be changed after it's been created.")
                     : fetching
                 }
-                value={field.state.value}
-                onChange={field.handleChange}
-                options={[
-                  {label: t('My Projects'), options: myProjects},
-                  {label: t('All Projects'), options: allProjects},
-                ]}
-              />
+              >
+                {(fieldProps, {indicator}) => (
+                  <GroupedSelect
+                    {...fieldProps}
+                    indicator={indicator}
+                    aria-label={t('Select Project')}
+                    placeholder={t('Project')}
+                    size="sm"
+                    value={field.state.value}
+                    onChange={value => field.handleChange(value ?? '')}
+                    options={[
+                      {label: t('My Projects'), options: myProjects},
+                      {label: t('All Projects'), options: allProjects},
+                    ]}
+                  />
+                )}
+              </field.Base>
             </field.Layout.Stack>
           )}
         </group.AppField>

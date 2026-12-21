@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from django.db import connections, router, transaction
+from django.test.utils import CaptureQueriesContext
 from openapi_schema_validator import OAS30Validator
 
 from sentry.apidocs.spectacular_ports import resolve_type_hint
@@ -39,6 +40,7 @@ from sentry.models.group import Group
 from sentry.models.organization import Organization
 from sentry.notifications.models.inboxitem import InboxItem
 from sentry.notifications.models.inboxitemevent import InboxActorType, InboxItemEvent
+from sentry.notifications.platform.inbox import create_inbox_items
 from sentry.notifications.types import NotificationSettingEnum
 from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
@@ -261,14 +263,16 @@ def test_registered_event_notification_settings() -> None:
         for event_type, registered in inbox_item_event_type_registry.registrations.items()
     } == {
         "issue.user_assigned": NotificationSettingEnum.INBOX_ASSIGNMENTS,
-        "issue.team_assigned": NotificationSettingEnum.INBOX_ASSIGNMENTS,
+        "issue.team_assigned": NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS,
         "issue.user_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
         "issue.team_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
         "issue.pr_ready_for_review": NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
-        "notebook.completed": NotificationSettingEnum.INBOX_COMPLETION_STATUS,
+        "issue.user_pr_ready_for_review": NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
+        "issue.team_pr_ready_for_review": NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
+        "notebook.completed": NotificationSettingEnum.INBOX_INVESTIGATIONS,
         "notebook.user_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
         "notebook.team_mentioned": NotificationSettingEnum.INBOX_MENTIONS,
-        "notebook.participant_added": NotificationSettingEnum.INBOX_ASSIGNMENTS,
+        "notebook.participant_added": NotificationSettingEnum.INBOX_INVESTIGATIONS,
     }
 
 
@@ -415,7 +419,9 @@ class InboxItemRetentionTest(TestCase):
 
     def test_cleanup_trims_only_the_target_inbox_in_batches(self) -> None:
         timestamp = before_now(days=1)
-        overflow = self.create_inbox_item(subject_id="overflow", last_activity_at=timestamp)
+        overflow = self.create_inbox_item(
+            subject_id="overflow", last_activity_at=timestamp, is_archived=True
+        )
         newest = self.create_inbox_item(subject_id="newest", last_activity_at=timestamp)
         oldest = self.create_inbox_item(subject_id="oldest", last_activity_at=before_now(days=2))
         event = self.create_inbox_item_event(overflow)
@@ -724,6 +730,7 @@ class RecordTest(TestCase):
             last_read_at=read_at,
             last_activity_at=before_now(days=2),
             status=ObjectStatus.PENDING_DELETION,
+            is_archived=True,
         )
         previous = self.create_inbox_item_event(item, data={})
         foreign = self.create_inbox_item(
@@ -732,7 +739,7 @@ class RecordTest(TestCase):
         foreign_updated_at = foreign.date_updated
 
         with patch("sentry.inbox.types.metrics") as metrics_mock:
-            ISSUE_USER_MENTIONED.record(
+            [recorded] = ISSUE_USER_MENTIONED.record(
                 subject=self.group,
                 data=IssueMentionedData(comment_id=123),
                 recipient_user_ids=[self.user.id],
@@ -742,11 +749,16 @@ class RecordTest(TestCase):
         item.refresh_from_db()
         foreign.refresh_from_db()
         event = item.events.exclude(id=previous.id).get()
+        assert recorded.id == event.id
+        assert recorded.date_added == event.date_added
+        assert recorded.date_updated == event.date_updated
+        assert not recorded.inbox_item.is_archived
         assert InboxItem.objects.count() == 2
         assert item.events.count() == 2
         assert item.last_read_at == read_at
         assert item.last_activity_at > read_at
         assert item.status == ObjectStatus.ACTIVE
+        assert not item.is_archived
         assert foreign.date_updated == foreign_updated_at
         assert not foreign.events.exists()
         assert event.actor_type == InboxActorType.SYSTEM
@@ -758,7 +770,7 @@ class RecordTest(TestCase):
     def test_event_failure_rolls_back_item(self) -> None:
         with (
             patch(
-                "sentry.inbox.types.InboxItemEvent.objects.get_or_create",
+                "sentry.inbox.types.InboxItemEvent.objects.bulk_create",
                 side_effect=RuntimeError("write failed"),
             ),
             pytest.raises(RuntimeError, match="write failed"),
@@ -785,7 +797,7 @@ class RecordTest(TestCase):
 
         with (
             patch(
-                "sentry.inbox.types.InboxItemEvent.objects.get_or_create",
+                "sentry.inbox.types.InboxItemEvent.objects.bulk_create",
                 side_effect=RuntimeError("write failed"),
             ),
             pytest.raises(RuntimeError, match="write failed"),
@@ -806,17 +818,23 @@ class RecordTest(TestCase):
         assert not InboxItemEvent.objects.exists()
 
     @override_options({"cleanup.inbox-items.enabled": False, "cleanup.inbox-events.enabled": False})
-    def test_records_item_once(self) -> None:
+    def test_record_query_count_is_constant(self) -> None:
         group = self.group
-        user_ids = [self.user.id]
-        for comment_id in (123, 456):
-            with self.assertNumQueries(7):
-                ISSUE_USER_MENTIONED.record(
+        connection = connections[router.db_for_write(InboxItem)]
+        for count in (1, 100):
+            with CaptureQueriesContext(connection) as queries:
+                recorded = ISSUE_USER_MENTIONED.record(
                     subject=group,
-                    data=IssueMentionedData(comment_id=comment_id),
-                    recipient_user_ids=user_ids,
+                    data=IssueMentionedData(comment_id=count),
+                    recipient_user_ids=range(1, count + 1),
                     actor=SYSTEM_ACTOR,
                 )
+            assert len(recorded) == count
+            assert [
+                query["sql"].split()[0]
+                for query in queries
+                if not query["sql"].startswith(("SAVEPOINT", "RELEASE SAVEPOINT"))
+            ] == ["INSERT", "SELECT", "INSERT", "UPDATE"]
 
     def test_activity_timestamp_uses_recording_time(self) -> None:
         item = self.create_inbox_item(
@@ -834,7 +852,7 @@ class RecordTest(TestCase):
         item.refresh_from_db()
         assert item.last_activity_at == activity_at
 
-    def test_duplicate_preserves_event_and_refreshes_item(self) -> None:
+    def test_duplicate_preserves_event_and_last_activity(self) -> None:
         data = IssueMentionedData(comment_id=123)
         with freeze_time(before_now(minutes=1)):
             ISSUE_USER_MENTIONED.record(
@@ -845,7 +863,7 @@ class RecordTest(TestCase):
             )
         item = InboxItem.objects.get()
         read_at = item.last_activity_at
-        item.update(status=ObjectStatus.PENDING_DELETION, last_read_at=read_at)
+        item.update(status=ObjectStatus.PENDING_DELETION, is_archived=True, last_read_at=read_at)
         before_event = InboxItemEvent.objects.values().get()
         other_actor = self.create_user()
 
@@ -859,8 +877,9 @@ class RecordTest(TestCase):
         assert recorded == []
         item.refresh_from_db()
         assert item.status == ObjectStatus.ACTIVE
+        assert item.is_archived
         assert item.last_read_at == read_at
-        assert item.last_activity_at > read_at
+        assert item.last_activity_at == read_at
         assert InboxItemEvent.objects.values().get() == before_event
 
     def test_custom_event_type_controls_idempotency(self) -> None:
@@ -906,22 +925,64 @@ class RecordTest(TestCase):
     def test_replayed_fanout_only_records_new_recipients(self) -> None:
         first, second, third = [self.create_user() for _ in range(3)]
         data = IssueMentionedData(comment_id=123)
+        with freeze_time(before_now(minutes=1)):
+            ISSUE_USER_MENTIONED.record(
+                subject=self.group,
+                data=data,
+                recipient_user_ids=[first.id, second.id],
+                actor=SYSTEM_ACTOR,
+            )
+        duplicate_item = InboxItem.objects.get(user_id=second.id)
+        original_activity_at = duplicate_item.last_activity_at
+        duplicate_item.update(is_archived=True)
+        with patch("sentry.inbox.types.metrics") as metrics_mock:
+            recorded = ISSUE_USER_MENTIONED.record(
+                subject=self.group,
+                data=data,
+                recipient_user_ids=[second.id, third.id, third.id],
+                actor=SYSTEM_ACTOR,
+            )
+
+        metrics_mock.incr.assert_called_once_with(
+            "inbox.events.processed", amount=2, tags={"event_type": "issue.user_mentioned"}
+        )
+        metrics_mock.distribution.assert_called_once_with(
+            "inbox.record.events_created", 1, tags={"event_type": "issue.user_mentioned"}
+        )
+        assert len(recorded) == 1
+        assert recorded[0].inbox_item.user_id == third.id
+        assert recorded[0].inbox_item.last_activity_at > original_activity_at
+        duplicate_item.refresh_from_db()
+        assert duplicate_item.last_activity_at == original_activity_at
+        assert duplicate_item.is_archived
+        assert InboxItemEvent.objects.count() == 3
+
+    @with_feature("organizations:universal-inbox-notifications")
+    def test_replayed_fanout_only_notifies_new_recipients(self) -> None:
+        other = self.create_user()
+        self.create_member(organization=self.organization, user=other)
+        data = IssueMentionedData(comment_id=123)
         ISSUE_USER_MENTIONED.record(
             subject=self.group,
             data=data,
-            recipient_user_ids=[first.id, second.id],
-            actor=SYSTEM_ACTOR,
-        )
-        recorded = ISSUE_USER_MENTIONED.record(
-            subject=self.group,
-            data=data,
-            recipient_user_ids=[second.id, third.id, third.id],
+            recipient_user_ids=[self.user.id],
             actor=SYSTEM_ACTOR,
         )
 
-        assert len(recorded) == 1
-        assert recorded[0].inbox_item.user_id == third.id
-        assert InboxItemEvent.objects.count() == 3
+        with patch("sentry.notifications.platform.inbox._send_notifications") as send:
+            for _ in range(2):
+                create_inbox_items(
+                    event_type=ISSUE_USER_MENTIONED,
+                    subject=self.group,
+                    data=data,
+                    user_ids=[self.user.id, other.id],
+                    actor=SYSTEM_ACTOR,
+                )
+
+        send.assert_called_once()
+        [event] = send.call_args.kwargs["events"]
+        assert event.inbox_item.user_id == other.id
+        assert event.id == InboxItemEvent.objects.get(inbox_item__user_id=other.id).id
 
     def test_rollback_does_not_count_processed_events(self) -> None:
         group, user = self.group, self.user

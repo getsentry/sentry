@@ -3,6 +3,8 @@ import {Fragment, useCallback, useMemo} from 'react';
 import styled from '@emotion/styled';
 import {parseAsString, useQueryState} from 'nuqs';
 
+import {Container} from '@sentry/scraps/layout';
+
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {Panel} from 'sentry/components/panels/panel';
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
@@ -201,19 +203,15 @@ function MetricsSectionContent() {
       <SearchQueryBuilderProvider {...searchQueryBuilderProps}>
         <TraceItemSearchQueryBuilder {...traceMetricsSearchQueryBuilderProps} />
       </SearchQueryBuilderProvider>
-      <TableContainer>
+      <Container paddingTop="xl">
         <MetricsSamplesTable
           source="traceWaterfall"
           requiredQuery={EXCLUDE_SPAN_METRICS_QUERY}
         />
-      </TableContainer>
+      </Container>
     </Fragment>
   );
 }
-
-const TableContainer = styled('div')`
-  margin-top: ${p => p.theme.space.xl};
-`;
 
 const StyledPanel = styled(Panel)`
   padding: ${p => p.theme.space.xl};

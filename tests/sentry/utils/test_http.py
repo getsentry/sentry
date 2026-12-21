@@ -7,15 +7,20 @@ from unittest import mock
 import pytest
 from django.core.handlers.wsgi import LimitedStream
 from django.http import HttpRequest
-from django.test import RequestFactory
+from django.test import RequestFactory, override_settings
 
 from sentry import options
 from sentry.testutils.cases import TestCase
+from sentry.testutils.cell import override_cells
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.silo import create_test_cells
 from sentry.utils.http import (
     BodyWithLength,
     ChunkedEncodingDecoder,
     absolute_uri,
+    absolute_uri_for_logging,
     get_origins,
+    is_credentialed_origin,
     is_valid_ip,
     is_valid_origin,
     origin_from_request,
@@ -41,6 +46,52 @@ class AbsoluteUriTest(unittest.TestCase):
             absolute_uri("https://orgslug.sentry.io/foo/bar", url_prefix="http://foobar/")
             == "https://orgslug.sentry.io/foo/bar"
         )
+
+
+class TestAbsoluteUriForLogging:
+    def test_filters_listed_values(self) -> None:
+        request = RequestFactory().get(
+            "/extensions/github/setup/",
+            {"code": "abc123", "state": "xyz789", "installation_id": "42"},
+        )
+        assert (
+            absolute_uri_for_logging(request) == "http://testserver/extensions/github/setup/"
+            "?code=[Filtered]&state=[Filtered]&installation_id=42"
+        )
+
+    def test_filters_other_listed_values(self) -> None:
+        request = RequestFactory().get(
+            "/extensions/bitbucket_server/setup/",
+            {"oauth_token": "abc123", "oauth_verifier": "xyz789"},
+        )
+        assert (
+            absolute_uri_for_logging(request)
+            == "http://testserver/extensions/bitbucket_server/setup/"
+            "?oauth_token=[Filtered]&oauth_verifier=[Filtered]"
+        )
+
+    def test_filters_repeated_and_encoded_keys(self) -> None:
+        request = RequestFactory().get("/callback/?Access_Token=a&%63ode=b&code=c&code")
+        assert (
+            absolute_uri_for_logging(request)
+            == "http://testserver/callback/?Access_Token=[Filtered]&%63ode=[Filtered]"
+            "&code=[Filtered]&code=[Filtered]"
+        )
+
+    def test_keeps_other_params_as_sent(self) -> None:
+        request = RequestFactory().get("/callback/?q=a%20b%2Fc&code=secret&x=%FF")
+        assert (
+            absolute_uri_for_logging(request)
+            == "http://testserver/callback/?q=a%20b%2Fc&code=[Filtered]&x=%FF"
+        )
+
+    def test_keeps_url_without_oauth_values(self) -> None:
+        request = RequestFactory().get("/api/0/organizations/", {"query": "a b", "cursor": "0:0:0"})
+        assert absolute_uri_for_logging(request) == request.build_absolute_uri()
+
+    def test_keeps_url_without_query(self) -> None:
+        request = RequestFactory().get("/api/0/organizations/")
+        assert absolute_uri_for_logging(request) == "http://testserver/api/0/organizations/"
 
 
 class GetOriginsTestCase(TestCase):
@@ -255,6 +306,52 @@ class OriginFromRequestTestCase(TestCase):
 
         request.META["HTTP_REFERER"] = "http://example.com"
         assert origin_from_request(request) == "http://example.com"
+
+
+@override_settings(
+    SENTRY_BASE_HOSTNAME="sentry.io",
+    ALLOWED_CREDENTIAL_ORIGINS=["https://docs.sentry.io"],
+    SENTRY_NON_APP_SUBDOMAINS=frozenset({"docs", "status"}),
+)
+class IsCredentialedOriginTestCase(TestCase):
+    @pytest.fixture(autouse=True)
+    def setup(self) -> Generator[None]:
+        with (
+            override_cells(create_test_cells("us", "de")),
+            override_options({"system.url-prefix": "https://sentry.io"}),
+        ):
+            yield
+
+    def test_allowed(self) -> None:
+        for origin in [
+            "https://sentry.io",
+            "https://us.sentry.io",
+            "https://acme.sentry.io",
+            "https://docs.sentry.io",
+        ]:
+            assert is_credentialed_origin(origin), origin
+
+    def test_rejected(self) -> None:
+        for origin in [
+            None,
+            "https://evil.com",
+            "https://evilsentry.io",
+            "https://foo.bar.sentry.io",
+            "https://[x.sentry.io",
+            "https://status.sentry.io",
+            "http://acme.sentry.io",
+            "https://acme.sentry.io, https://sentry.io",
+        ]:
+            assert not is_credentialed_origin(origin), origin
+
+    @override_settings(SENTRY_BASE_HOSTNAME=None)
+    def test_no_base_hostname(self) -> None:
+        assert not is_credentialed_origin("https://docs.sentry.io")
+        assert not is_credentialed_origin("https://acme.sentry.io")
+
+    def test_http_allowed_when_url_prefix_is_http(self) -> None:
+        with override_options({"system.url-prefix": "http://sentry.io"}):
+            assert is_credentialed_origin("http://acme.sentry.io")
 
 
 class TestIsValidIP:

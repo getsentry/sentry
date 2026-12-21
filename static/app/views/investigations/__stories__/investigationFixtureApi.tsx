@@ -30,7 +30,6 @@ import type {
   InvestigationDetail,
   InvestigationExecutionDetail,
   InvestigationListItem,
-  InvestigationOrchestration,
 } from 'sentry/views/investigations/types';
 
 import {commentStoryAuthors} from './commentStoryFixtures';
@@ -52,9 +51,15 @@ type InvestigationFixtureApiProps = {
   list?: InvestigationListItem[];
   mode?: FixtureApiMode;
   openMembership?: boolean;
-  /** Agentic run state, keyed by investigation id. */
-  orchestration?: Record<string, InvestigationOrchestration>;
   pageLinks?: string;
+  /** Who is viewing or has viewed, keyed by investigation id. */
+  presence?: Record<string, FixturePresence>;
+};
+
+type FixturePresence = {
+  viewers: Array<{active: boolean; lastSeen: string; user: AvatarUser}>;
+  /** Everyone who viewed, when `viewers` is only the first page. */
+  total?: number;
 };
 
 type FixtureApiConfig = Omit<InvestigationFixtureApiProps, 'children'> & {
@@ -94,8 +99,8 @@ export function InvestigationFixtureApi({
   list = [],
   mode = 'success',
   openMembership = true,
-  orchestration = {},
   pageLinks,
+  presence = {},
 }: InvestigationFixtureApiProps) {
   const outerOrganization = useOrganization();
   const viewer = useStoryViewer();
@@ -121,8 +126,8 @@ export function InvestigationFixtureApi({
       list,
       mode,
       openMembership,
-      orchestration,
       pageLinks,
+      presence,
       viewer,
     })
   );
@@ -230,9 +235,13 @@ function createFixtureHandler(config: FixtureApiConfig): FixtureHandler {
     `/organizations/${config.organizationSlug}/notebooks/`,
     `/organizations/${config.organizationSlug}/investigations/`,
   ];
+  const membersPath = `/organizations/${config.organizationSlug}/members/`;
   const state = createFixtureState(config);
 
   return (path, options) => {
+    if (path === membersPath && config.mode === 'success') {
+      return Promise.resolve({body: getFixturePresenceMembers(state)});
+    }
     const basePath = basePaths.find(base => path.startsWith(base));
     if (!basePath) {
       return NO_MATCH;
@@ -262,7 +271,7 @@ type FixtureState = {
   dryRunErrors: Record<string, FixtureErrorResponse>;
   executions: Map<string, InvestigationExecutionDetail>;
   list: InvestigationListItem[];
-  orchestration: Map<string, InvestigationOrchestration>;
+  presence: Record<string, FixturePresence>;
   viewer: AvatarUser;
   pageLinks?: string;
 };
@@ -299,13 +308,8 @@ function createFixtureState(config: FixtureApiConfig): FixtureState {
     details,
     dryRunErrors: {...config.dryRunErrors},
     list,
-    orchestration: new Map(
-      Object.entries(config.orchestration ?? {}).map(([key, run]) => [
-        key,
-        cloneFixture(run),
-      ])
-    ),
     pageLinks: config.pageLinks,
+    presence: cloneFixture(config.presence ?? {}),
     executions: new Map(
       Object.entries(config.executions ?? {}).map(([key, execution]) => [
         key,
@@ -385,6 +389,21 @@ function handleFixtureRequest(
     }
   }
 
+  if (parts[1] === 'presence' && parts.length === 2 && method === 'PUT') {
+    const {viewers, total} = state.presence[investigationId] ?? {viewers: []};
+    return {
+      body: {
+        heartbeatIntervalMs: 30_000,
+        total: total ?? viewers.length,
+        viewers: viewers.map(({user, active, lastSeen}) => ({
+          userId: user.id,
+          active,
+          lastSeen,
+        })),
+      },
+    };
+  }
+
   if (parts[1] === 'favorite' && method === 'PUT') {
     const detail = getFixtureDetail(state, investigationId);
     setFixtureDetail(state, {...detail, isFavorited: data.shouldFavorite === true});
@@ -404,10 +423,6 @@ function handleFixtureRequest(
     };
     setFixtureDetail(state, duplicate);
     return {body: cloneFixture(duplicate)};
-  }
-
-  if (parts[1] === 'orchestration' && parts.length === 2 && method === 'GET') {
-    return {body: cloneFixture(getFixtureOrchestration(state, investigationId))};
   }
 
   if (
@@ -701,6 +716,16 @@ function handleFixtureRequest(
   throw new Error(`Unhandled fixture API request: ${method} ${path}`);
 }
 
+/** Members for every fixture viewer, so presence resolves to people. */
+function getFixturePresenceMembers(state: FixtureState) {
+  const users = new Map(
+    Object.values(state.presence)
+      .flatMap(({viewers}) => viewers)
+      .map(({user}) => [user.id, user])
+  );
+  return Array.from(users.values(), user => ({id: user.id, user}));
+}
+
 function getFixtureDetail(state: FixtureState, investigationId: string) {
   const detail = state.details.get(investigationId);
   if (detail) {
@@ -721,16 +746,6 @@ function getFixtureComments(state: FixtureState, investigationId: string) {
   return (state.comments.get(investigationId) ?? []).toSorted((a, b) =>
     b.dateCreated.localeCompare(a.dateCreated)
   );
-}
-
-function getFixtureOrchestration(state: FixtureState, investigationId: string) {
-  const run = state.orchestration.get(investigationId);
-  if (!run) {
-    // The real endpoint 404s for an investigation with no agentic run behind
-    // it, so a story that forgot to supply one should say so loudly.
-    throw new Error(`No fixture orchestration run for investigation: ${investigationId}`);
-  }
-  return run;
 }
 
 function setFixtureDetail(state: FixtureState, detail: InvestigationDetail) {

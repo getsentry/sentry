@@ -83,6 +83,7 @@ CURATED = CuratedList(
         "adyen": ["adyenpayments.com"],
         "square": ["connect.squareup.com"],
         "checkout-com": ["api.checkout.com"],
+        "plaid": ["production.plaid.com"],
         # LLMs
         "openai": ["api.openai.com"],
         "anthropic": ["api.anthropic.com"],
@@ -94,12 +95,18 @@ CURATED = CuratedList(
         "together": ["api.together.xyz", "api.together.ai"],
         "perplexity": ["api.perplexity.ai"],
         "deepseek": ["api.deepseek.com"],
+        "xai": ["api.x.ai"],
+        "elevenlabs": ["api.elevenlabs.io", "api.us.elevenlabs.io", "residency.elevenlabs.io"],
+        "replicate": ["api.replicate.com"],
+        "fireworks": ["api.fireworks.ai"],
         # Auth
         "auth0": ["auth0.com"],
         "okta": ["okta.com"],
         "clerk": ["api.clerk.com", "api.clerk.dev"],
         "workos": ["api.workos.com"],
         "firebase-auth": ["identitytoolkit.googleapis.com", "securetoken.googleapis.com"],
+        "google-oauth": ["oauth2.googleapis.com"],
+        "sign-in-with-apple": ["appleid.apple.com"],
         # Messaging
         "twilio": ["api.twilio.com"],
         "sendgrid": ["api.sendgrid.com"],
@@ -111,10 +118,33 @@ CURATED = CuratedList(
         "discord": ["discord.com"],
         "fcm": ["fcm.googleapis.com"],
         "apns": ["api.push.apple.com"],
+        # Older clients call `onesignal.com/api/v1`.
+        "onesignal": ["onesignal.com"],
+        "expo-push": ["exp.host"],
         # Developer services
         "github": ["api.github.com"],
+        # Web, git over HTTPS, OAuth and raw content fail apart from the API. A host matches its
+        # longest listed domain, so `api.github.com` stays `github`.
+        "github-web": ["github.com", "githubusercontent.com"],
         "cloudflare": ["api.cloudflare.com"],
+        "cloudflare-r2": ["r2.cloudflarestorage.com"],
         "algolia": ["algolia.net"],
+        "supabase": ["supabase.co"],
+        # Index hosts are `<index>.svc.<environment>.pinecone.io`.
+        "pinecone": ["pinecone.io"],
+        "segment": ["api.segment.io"],
+        "google-maps": ["maps.googleapis.com"],
+        # Business apps
+        "microsoft-graph": ["graph.microsoft.com"],
+        "google-sheets": ["sheets.googleapis.com"],
+        "shopify": ["myshopify.com"],
+        "hubspot": ["api.hubapi.com"],
+        "salesforce": ["my.salesforce.com"],
+        # Azure. These hosts have no region, so they don't get `cloud/service/region` names.
+        "azure-openai": ["openai.azure.com"],
+        "azure-blob": ["blob.core.windows.net"],
+        "azure-service-bus": ["servicebus.windows.net"],
+        "azure-cosmos-db": ["documents.azure.com"],
     }
 )
 
@@ -140,6 +170,11 @@ AWS_SERVICES = {
     "secretsmanager": "secretsmanager",
     "cognito-idp": "cognito",
     "email": "ses",
+    "lambda": "lambda",
+    "logs": "cloudwatch-logs",
+    "events": "eventbridge",
+    "states": "step-functions",
+    "firehose": "firehose",
 }
 
 GCP_REGIONS = frozenset(

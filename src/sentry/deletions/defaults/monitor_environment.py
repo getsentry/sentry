@@ -1,8 +1,11 @@
+from sentry.constants import ObjectStatus
 from sentry.deletions.base import (
     BaseRelation,
     ModelDeletionTask,
     ModelRelation,
 )
+from sentry.models.project import Project
+from sentry.monitors.logic.resolve_issue import resolve_monitor_environment_group
 from sentry.monitors.models import MonitorEnvironment
 
 
@@ -25,3 +28,12 @@ class MonitorEnvironmentDeletionTask(ModelDeletionTask[MonitorEnvironment]):
                 rate_limit_option="deletions.monitor-check-in.rate-limit",
             ),
         ]
+
+    def delete_instance(self, instance: MonitorEnvironment) -> None:
+        # When the whole project is being deleted, its issues go with it.
+        if Project.objects.filter(
+            id=instance.monitor.project_id, status=ObjectStatus.ACTIVE
+        ).exists():
+            resolve_monitor_environment_group(instance)
+
+        super().delete_instance(instance)

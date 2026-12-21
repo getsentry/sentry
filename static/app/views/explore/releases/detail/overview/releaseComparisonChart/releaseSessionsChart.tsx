@@ -7,16 +7,17 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {AreaChartProps} from 'sentry/components/charts/areaChart';
 import {AreaChart} from 'sentry/components/charts/areaChart';
-import {ChartZoom} from 'sentry/components/charts/chartZoom';
 import {StackedAreaChart} from 'sentry/components/charts/stackedAreaChart';
 import {HeaderTitleLegend, HeaderValue} from 'sentry/components/charts/styles';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {t} from 'sentry/locale';
 import type {SessionApiResponse} from 'sentry/types/organization';
 import {SessionFieldWithOperation, SessionStatus} from 'sentry/types/organization';
 import type {ReleaseProject, ReleaseWithHealth} from 'sentry/types/release';
 import {ReleaseComparisonChartType} from 'sentry/types/release';
+import {getUtcToLocalDateObject} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {
   getCountSeries,
@@ -31,6 +32,7 @@ import {
   releaseComparisonChartHelp,
   releaseComparisonChartTitles,
   releaseMarkLinesLabels,
+  useReleasePageDateZoom,
 } from 'sentry/views/explore/releases/detail/utils';
 import {displayCrashFreePercent} from 'sentry/views/explore/releases/utils';
 
@@ -120,9 +122,7 @@ function getYAxis(theme: Theme, chartType: ReleaseComparisonChartType) {
   }
 }
 
-function getChart(
-  chartType: ReleaseComparisonChartType
-): React.ComponentType<AreaChartProps> {
+function isStackedChart(chartType: ReleaseComparisonChartType) {
   switch (chartType) {
     case ReleaseComparisonChartType.CRASH_FREE_SESSIONS:
     case ReleaseComparisonChartType.HEALTHY_SESSIONS:
@@ -137,10 +137,10 @@ function getChart(
     case ReleaseComparisonChartType.UNHANDLED_USERS:
     case ReleaseComparisonChartType.CRASHED_USERS:
     default:
-      return AreaChart;
+      return false;
     case ReleaseComparisonChartType.SESSION_COUNT:
     case ReleaseComparisonChartType.USER_COUNT:
-      return StackedAreaChart;
+      return true;
   }
 }
 
@@ -661,8 +661,9 @@ export function ReleaseSessionsChart({
 }: Props) {
   const location = useLocation();
   const theme = useResolvedTheme();
+  const handlePageDateZoom = useReleasePageDateZoom();
+  const zoomRenderProps = useChartZoom({onZoom: handlePageDateZoom});
 
-  const Chart = getChart(chartType);
   const {series, previousSeries, markLines} = getSeries({
     allSessions,
     chartType,
@@ -678,6 +679,28 @@ export function ReleaseSessionsChart({
     top: 0,
     textStyle: {padding: [2, 0, 0, 0]},
     data: [...(series ?? []), ...(previousSeries ?? [])].map(s => s.seriesName),
+  };
+
+  const chartProps: AreaChartProps = {
+    legend,
+    series: [...(series ?? []), ...(markLines ?? [])],
+    previousPeriod: previousSeries ?? [],
+    ...zoomRenderProps,
+    period,
+    start: start ? getUtcToLocalDateObject(start) : undefined,
+    end: end ? getUtcToLocalDateObject(end) : undefined,
+    utc,
+    showTimeInTooltip: true,
+    grid: {left: '10px', right: '10px', top: '70px', bottom: '0px'},
+    minutesThresholdToDisplaySeconds: MINUTES_THRESHOLD_TO_DISPLAY_SECONDS,
+    yAxis: getYAxis(theme, chartType),
+    tooltip: {
+      valueFormatter: (v: string | number | null, label?: string) =>
+        formatTooltipValue(chartType, v, label),
+    },
+    colors: getColors(theme, chartType),
+    transformSinglePointToBar: true,
+    height: 240,
   };
 
   return (
@@ -698,26 +721,11 @@ export function ReleaseSessionsChart({
         {value} {diff}
       </HeaderValue>
 
-      <ChartZoom period={period} utc={utc} start={start} end={end} usePageDate>
-        {zoomRenderProps => (
-          <Chart
-            legend={legend}
-            series={[...(series ?? []), ...(markLines ?? [])]}
-            previousPeriod={previousSeries ?? []}
-            {...zoomRenderProps}
-            grid={{left: '10px', right: '10px', top: '70px', bottom: '0px'}}
-            minutesThresholdToDisplaySeconds={MINUTES_THRESHOLD_TO_DISPLAY_SECONDS}
-            yAxis={getYAxis(theme, chartType)}
-            tooltip={{
-              valueFormatter: (v: string | number | null, label?: string) =>
-                formatTooltipValue(chartType, v, label),
-            }}
-            colors={getColors(theme, chartType)}
-            transformSinglePointToBar
-            height={240}
-          />
-        )}
-      </ChartZoom>
+      {isStackedChart(chartType) ? (
+        <StackedAreaChart {...chartProps} />
+      ) : (
+        <AreaChart {...chartProps} />
+      )}
     </TransitionChart>
   );
 }
