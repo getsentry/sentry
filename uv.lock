@@ -3301,7 +3301,7 @@ requires-dist = [
     { name = "stripe", specifier = ">=6.7.0" },
     { name = "structlog", specifier = ">=22.1.0" },
     { name = "symbolic", specifier = ">=14.0.0a7" },
-    { name = "taskbroker-client", specifier = ">=0.20.40" },
+    { name = "taskbroker-client", specifier = ">=0.20.41,<1" },
     { name = "tldextract", specifier = ">=5.1.2" },
     { name = "tokenizers", specifier = ">=0.22.0" },
     { name = "toronado", specifier = ">=0.1.0" },
@@ -3737,7 +3737,7 @@ wheels = [
 
 [[package]]
 name = "taskbroker-client"
-version = "0.20.40"
+version = "0.20.41"
 source = { registry = "https://sfw.security.sentry.io/pypi/simple" }
 dependencies = [
     { name = "confluent-kafka" },
@@ -3753,9 +3753,9 @@ dependencies = [
     { name = "sentry-sdk", extra = ["http2"] },
     { name = "zstandard" },
 ]
-sdist = { url = "https://sfw.security.sentry.io/pypi/packages/00/c8/fcff8ae8afa53c0698ddc4c9af57fb350bea629a8ad63c5abce4e6c6a131/taskbroker_client-0.20.40.tar.gz", hash = "sha256:f8d05c214905071dec904618df9cbdfafd5c28d84fdc951610e24dc22706b12a", size = 58390, upload-time = "2026-12-17T17:42:38.853Z" }
+sdist = { url = "https://sfw.security.sentry.io/pypi/packages/88/cf/209ec04f52fcfd3025b0d26d4b78e830065f0319de714198f097534790e4/taskbroker_client-0.20.41.tar.gz", hash = "sha256:4c81535ac5c66c3a7ca4de4987bafdce271d1fb07ad4e1518d56da71d697d8b1", size = 58467, upload-time = "2026-12-21T15:13:40.688Z" }
 wheels = [
-    { url = "https://sfw.security.sentry.io/pypi/packages/49/86/8316414877db9aea9381714b9b0ada3686e978187f286e9b589dcbbb4f73/taskbroker_client-0.20.40-py3-none-any.whl", hash = "sha256:3053de06b56dac03cec08eea6a446fd9626d8e119cc9fa5d7d712ef614d1c276", size = 69486, upload-time = "2026-12-17T17:42:37.3Z" },
+    { url = "https://sfw.security.sentry.io/pypi/packages/50/e9/abcd085f01856e1cc4f4fe657b383a40dca80fb0e4b114bb1d99386b67dd/taskbroker_client-0.20.41-py3-none-any.whl", hash = "sha256:2ab2b00f957626e6f87ad1f79bf92c8c34bf23c551855b7fc6068658f1791190", size = 69653, upload-time = "2026-12-21T15:13:39.822Z" },
 ]
 
 [[package]]
