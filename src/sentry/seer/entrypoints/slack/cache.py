@@ -1,8 +1,11 @@
+import time
 from typing import NotRequired, TypedDict
 
 from sentry.utils.cache import cache
+from sentry.utils.redis import redis_clusters
 
 AGENT_MESSAGE_CACHE_TIMEOUT_SECONDS = 60 * 60 * 24  # 1 day
+SCM_WAIT_SECONDS = 60 * 60 * 2
 
 
 class SlackSeerAgentMessageCachePayload(TypedDict):
@@ -82,3 +85,28 @@ class SlackSeerAgentReplyCache:
         replies = cache.get(cache_key) or {}
         replies[key] = reply
         cache.set(cache_key, replies, timeout=AGENT_MESSAGE_CACHE_TIMEOUT_SECONDS)
+
+
+class SlackScmWaitingChats:
+    @classmethod
+    def _get_key(cls, organization_id: int) -> str:
+        return f"slack:seer-agent:scm-waiting:{organization_id}"
+
+    @classmethod
+    def add(cls, organization_id: int, chat: str) -> None:
+        key, now = cls._get_key(organization_id), time.time()
+        with redis_clusters.get("default").pipeline() as pipeline:
+            pipeline.zadd(key, {chat: now})
+            pipeline.zremrangebyscore(key, 0, now - SCM_WAIT_SECONDS)
+            pipeline.expire(key, SCM_WAIT_SECONDS)
+            pipeline.execute()
+
+    @classmethod
+    def get(cls, organization_id: int) -> list[str]:
+        return redis_clusters.get("default").zrangebyscore(
+            cls._get_key(organization_id), time.time() - SCM_WAIT_SECONDS, "+inf"
+        )
+
+    @classmethod
+    def remove(cls, organization_id: int, chat: str) -> None:
+        redis_clusters.get("default").zrem(cls._get_key(organization_id), chat)

@@ -15,6 +15,7 @@ from sentry.seer.seer_setup import get_supported_scm_providers
 # Seer chat asks the user to connect it instead of reporting that there are no repositories.
 SCM_CONNECT_HEADER = "X-Sentry-Scm-Connect"
 NO_SCM_INTEGRATION: Final = "no_scm_integration"
+CONNECT_SCM_REPO_PARAM = "connectScmRepo"
 
 
 def get_seer_scm_integrations(organization_id: int, providers: list[str]) -> list[RpcIntegration]:

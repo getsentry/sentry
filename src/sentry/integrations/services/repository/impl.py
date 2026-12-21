@@ -29,6 +29,7 @@ from sentry.models.projectrepository import ProjectRepository
 from sentry.models.pullrequest import PullRequest
 from sentry.models.repository import Repository
 from sentry.seer.models.project_repository import SeerProjectRepository
+from sentry.signals import repos_changed
 from sentry.users.services.user.model import RpcUser
 
 
@@ -91,9 +92,10 @@ class DatabaseBackedRepositoryService(RepositoryService):
                 repository = Repository.objects.create(
                     organization_id=organization_id, **create.dict()
                 )
-                return serialize_repository(repository)
         except IntegrityError:
             return None
+        repos_changed.send_robust(sender=Repository, organization_id=organization_id)
+        return serialize_repository(repository)
 
     def update_repository(self, *, organization_id: int, update: RpcRepository) -> None:
         with transaction.atomic(router.db_for_write(Repository)):
@@ -112,6 +114,7 @@ class DatabaseBackedRepositoryService(RepositoryService):
                 setattr(repository, field_name, field_value)
 
             repository.save()
+        repos_changed.send_robust(sender=Repository, organization_id=organization_id)
 
     def update_repository_config(
         self,
@@ -179,6 +182,7 @@ class DatabaseBackedRepositoryService(RepositoryService):
                     setattr(repository, field_name, field_value)
 
             Repository.objects.bulk_update(repositories, fields=list(fields_to_update))
+        repos_changed.send_robust(sender=Repository, organization_id=organization_id)
 
     def rename_repositories(
         self,
@@ -257,6 +261,7 @@ class DatabaseBackedRepositoryService(RepositoryService):
         # The UPDATE locks only the disabled rows it changes, so a writer that holds
         # a lock on an already-active repo doesn't block the restore.
         repositories.filter(status=ObjectStatus.DISABLED).update(status=ObjectStatus.ACTIVE)
+        repos_changed.send_robust(sender=Repository, organization_id=organization_id)
         return [
             serialize_repository(repository)
             for repository in repositories.filter(status=ObjectStatus.ACTIVE).order_by("id")
@@ -296,6 +301,7 @@ class DatabaseBackedRepositoryService(RepositoryService):
                 integration_id=update.integration_id,
                 organization_integration_id=organization_integration_id,
             )
+        repos_changed.send_robust(sender=Repository, organization_id=organization_id)
         return True
 
     def disable_repositories_for_integration(
