@@ -1808,6 +1808,21 @@ describe('conversationMessages utilities', () => {
       );
     });
 
+    it('formats extractions from files with the file count', () => {
+      const node = createMockExtractionNode({id: 'extract-1'});
+      node.attributes[SpanFields.GEN_AI_INPUT_MESSAGES] = JSON.stringify([
+        {
+          documents: ['[Blob substitute]'],
+          images: ['[Blob substitute]', '[Blob substitute]'],
+          fields: {invoice_number: {type: 'text'}},
+        },
+      ]);
+
+      expect(messagesToMarkdown(extractionSpansToMessages([node as any]))).toBe(
+        '### Extraction\n\nAttached files: 1 document, 2 images\n\n- invoice_number: INV-2291'
+      );
+    });
+
     it('formats user messages with email', () => {
       const result = messagesToMarkdown([
         {

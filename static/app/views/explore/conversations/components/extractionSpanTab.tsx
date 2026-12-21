@@ -2,10 +2,12 @@ import {useState} from 'react';
 
 import {t} from 'sentry/locale';
 import {
+  ExtractionAttachedFiles,
   ExtractionResults,
   ExtractionSource,
 } from 'sentry/views/insights/pages/agents/components/extractionContent';
 import {
+  getAttachedFilesLabel,
   getExtractionRows,
   type Extraction,
 } from 'sentry/views/insights/pages/agents/utils/extraction';
@@ -52,6 +54,13 @@ export function ExtractionTab({extraction}: {extraction: Extraction}) {
           onHoverKeys={setHoveredKeys}
         />
       ),
+    });
+  }
+  const attachedFiles = getAttachedFilesLabel(input);
+  if (attachedFiles) {
+    sections.push({
+      title: t('Attached Files'),
+      children: <ExtractionAttachedFiles label={attachedFiles} />,
     });
   }
   const rows = getExtractionRows(input?.fields, answers);

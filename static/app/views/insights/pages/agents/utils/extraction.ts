@@ -7,7 +7,7 @@
 
 import {z} from 'zod';
 
-import {t} from 'sentry/locale';
+import {t, tn} from 'sentry/locale';
 import type {EventTransaction} from 'sentry/types/event';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {SpanFields} from 'sentry/views/insights/types';
@@ -71,7 +71,9 @@ export type ExtractionAnswer = WithKey<z.output<typeof answerSchema>>;
 export type ExtractedValue = Extract<ExtractionAnswer, {kind: 'answer'}>;
 
 export interface ExtractionInput {
+  documentCount: number;
   fields: ExtractionField[];
+  imageCount: number;
   source?: string;
 }
 
@@ -79,6 +81,8 @@ const inputItemSchema = z
   .object({
     state: z.string().nullish(),
     fields: z.record(z.string(), fieldSchema).optional(),
+    images: z.array(z.unknown()).nullish(),
+    documents: z.array(z.unknown()).nullish(),
   })
   .refine(item => typeof item.state === 'string' || item.fields !== undefined);
 
@@ -125,6 +129,8 @@ export function parseExtractionInput(raw: unknown): ExtractionInput | null {
   }
   return {
     source: item.state ?? undefined,
+    imageCount: item.images?.length ?? 0,
+    documentCount: item.documents?.length ?? 0,
     fields: Object.entries(item.fields ?? {}).map(([key, field]): ExtractionField => ({
       key,
       ...field,
@@ -215,6 +221,15 @@ export function getNodeExtraction(
     attributes
   );
   return parseExtraction(rawInput, rawOutput);
+}
+
+export function getAttachedFilesLabel(input: ExtractionInput | null): string | null {
+  const {documentCount = 0, imageCount = 0} = input ?? {};
+  const labels = [
+    documentCount > 0 ? tn('%s document', '%s documents', documentCount) : null,
+    imageCount > 0 ? tn('%s image', '%s images', imageCount) : null,
+  ].filter(label => label !== null);
+  return labels.length > 0 ? labels.join(', ') : null;
 }
 
 export interface ExtractionRow {

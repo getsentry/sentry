@@ -1,4 +1,5 @@
 import {
+  getAttachedFilesLabel,
   getExtractedValueLabel,
   getExtractionPreview,
   getExtractionRows,
@@ -55,6 +56,8 @@ describe('parseExtractionInput', () => {
   it('parses the source text and fields', () => {
     expect(parseExtractionInput(RAW_INPUT)).toEqual({
       source: SOURCE,
+      imageCount: 0,
+      documentCount: 0,
       fields: [
         {
           key: 'invoice_number',
@@ -80,6 +83,8 @@ describe('parseExtractionInput', () => {
     ]);
     expect(parseExtractionInput(raw)).toEqual({
       source: undefined,
+      imageCount: 1,
+      documentCount: 0,
       fields: [{key: 'total', kind: 'field', type: 'number'}],
     });
   });
@@ -223,6 +228,23 @@ describe('getExtractedValueLabel', () => {
       JSON.stringify({answers: {po_number: {type: 'text', value: null}}})
     )!.answers;
     expect(getExtractedValueLabel(poNumber!)).toBeNull();
+  });
+});
+
+describe('getAttachedFilesLabel', () => {
+  it.each([
+    {files: {images: ['a'], documents: ['b', 'c']}, label: '2 documents, 1 image'},
+    {files: {images: ['a', 'b']}, label: '2 images'},
+    {files: {documents: ['a']}, label: '1 document'},
+    {files: {images: [], documents: []}, label: null},
+    {files: {}, label: null},
+  ])('returns $label for $files', ({files, label}) => {
+    const input = parseExtractionInput(JSON.stringify([{...files, fields: {}}]));
+    expect(getAttachedFilesLabel(input)).toBe(label);
+  });
+
+  it('returns null without an input', () => {
+    expect(getAttachedFilesLabel(null)).toBeNull();
   });
 });
 

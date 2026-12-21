@@ -22,6 +22,7 @@ import {
   type Evaluation,
 } from 'sentry/views/insights/pages/agents/utils/evaluation';
 import {
+  getAttachedFilesLabel,
   getExtractedValueLabels,
   getNodeExtraction,
   isExtractionNode,
@@ -1315,6 +1316,10 @@ function extractionToMarkdown(extraction: Extraction | undefined): string[] {
   const source = extraction?.source;
   if (source) {
     lines.push(toBlockquote(source));
+  }
+  const attachedFiles = getAttachedFilesLabel(extraction?.input ?? null);
+  if (attachedFiles) {
+    lines.push(`Attached files: ${attachedFiles}`);
   }
   const values = getExtractedValueLabels(extraction?.answers ?? []).map(
     ([key, label]) => `- ${key}: ${label}`
