@@ -1,19 +1,18 @@
 # Posts a PR to the design-engineering team's Slack channel when the team is
 # asked to review it: with the `Trigger: Design Engineering review` label, which
 # works on drafts without notifying every CODEOWNERS team, or by requesting
-# @getsentry/design-engineering on a PR that is ready for review. Once posted,
-# the Slack message shows when the PR is ready for review, approved, merged, or
-# closed.
+# @getsentry/design-engineering on a PR that is ready for review.
+#
+# Status updates on the Slack message (updateDesignEngineeringReviewStatus) are
+# off until the Slack app is approved for the `channels:history` scope, which
+# they need to find the message.
 name: design engineering review
 
 on:
   # pull_request_target so this works on any PR, including forks, and the
   # workflow and its secrets always come from master. It never checks out PR code.
   pull_request_target:
-    types: [labeled, review_requested, ready_for_review, closed]
-  # has no _target variant: fork PRs get no secrets, so the status job skips them
-  pull_request_review:
-    types: [submitted]
+    types: [labeled, review_requested, ready_for_review]
 
 permissions: {}
 
@@ -60,49 +59,6 @@ jobs:
               context,
               core,
               github,
-              token: process.env.SLACK_BOT_TOKEN,
-              channel: process.env.SLACK_CHANNEL,
-            });
-
-  status:
-    name: Show PR status to design engineering
-    # the label marks a PR that was posted
-    if: >-
-      contains(github.event.pull_request.labels.*.name, 'Trigger: Design Engineering review') && (
-        (github.event_name == 'pull_request_target' &&
-          (github.event.action == 'ready_for_review' || github.event.action == 'closed')) ||
-        (github.event_name == 'pull_request_review' &&
-          github.event.review.state == 'approved' &&
-          github.event.pull_request.head.repo.full_name == github.repository))
-    # shares the notify group so updates to one message don't race
-    concurrency:
-      group: design-engineering-review-${{ github.event.pull_request.number }}
-      cancel-in-progress: false
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read # used to check out the script from the default branch
-    steps:
-      # pull_request_review checks out the PR's merge ref by default
-      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          sparse-checkout: .github/workflows/scripts
-          persist-credentials: false
-
-      - name: Update the Slack message
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        env:
-          SLACK_BOT_TOKEN: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_BOT_TOKEN }}
-          SLACK_CHANNEL: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_CHANNEL }}
-        with:
-          script: |
-            const {updateDesignEngineeringReviewStatus} = await import(
-              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/design-engineering-review-slack.ts`
-            );
-            await updateDesignEngineeringReviewStatus({
-              context,
-              core,
               token: process.env.SLACK_BOT_TOKEN,
               channel: process.env.SLACK_CHANNEL,
             });
