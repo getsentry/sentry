@@ -328,7 +328,7 @@ class EndpointTest(APITestCase):
         assert response["Access-Control-Allow-Headers"] == (
             "X-Sentry-Auth, X-Requested-With, Origin, Accept, "
             "Content-Type, Authentication, Authorization, Content-Encoding, "
-            "sentry-trace, baggage, X-CSRFToken"
+            "sentry-trace, baggage, X-CSRFToken, Idempotency-Key"
         )
         assert response["Access-Control-Expose-Headers"] == (
             "X-Sentry-Error, X-Sentry-Direct-Hit, X-Hits, X-Max-Hits, Endpoint, Retry-After, Link"
@@ -355,7 +355,7 @@ class EndpointTest(APITestCase):
         assert response["Access-Control-Allow-Headers"] == (
             "X-Sentry-Auth, X-Requested-With, Origin, Accept, "
             "Content-Type, Authentication, Authorization, Content-Encoding, "
-            "sentry-trace, baggage, X-CSRFToken"
+            "sentry-trace, baggage, X-CSRFToken, Idempotency-Key"
         )
         assert response["Access-Control-Expose-Headers"] == (
             "X-Sentry-Error, X-Sentry-Direct-Hit, X-Hits, X-Max-Hits, Endpoint, Retry-After, Link"
@@ -382,7 +382,7 @@ class EndpointTest(APITestCase):
         assert response["Access-Control-Allow-Headers"] == (
             "X-Sentry-Auth, X-Requested-With, Origin, Accept, "
             "Content-Type, Authentication, Authorization, Content-Encoding, "
-            "sentry-trace, baggage, X-CSRFToken"
+            "sentry-trace, baggage, X-CSRFToken, Idempotency-Key"
         )
         assert response["Access-Control-Expose-Headers"] == (
             "X-Sentry-Error, X-Sentry-Direct-Hit, X-Hits, X-Max-Hits, Endpoint, Retry-After, Link"
@@ -410,7 +410,7 @@ class EndpointTest(APITestCase):
         assert response["Access-Control-Allow-Headers"] == (
             "X-Sentry-Auth, X-Requested-With, Origin, Accept, "
             "Content-Type, Authentication, Authorization, Content-Encoding, "
-            "sentry-trace, baggage, X-CSRFToken"
+            "sentry-trace, baggage, X-CSRFToken, Idempotency-Key"
         )
         assert response["Access-Control-Expose-Headers"] == (
             "X-Sentry-Error, X-Sentry-Direct-Hit, X-Hits, X-Max-Hits, Endpoint, Retry-After, Link"
@@ -447,6 +447,37 @@ class EndpointTest(APITestCase):
         response.render()
         assert "Access-Control-Allow-Credentials" not in response
 
+    def _nested_subdomain_response(self) -> Response:
+        org = self.create_organization()
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            apikey = ApiKey.objects.create(organization_id=org.id, allowed_origins="*")
+
+        request = self.make_request(method="GET")
+        request.META["HTTP_ORIGIN"] = "http://foo.bar.example.com"
+        request.META["HTTP_AUTHORIZATION"] = self.create_basic_auth_header(apikey.key)
+
+        response = _dummy_endpoint(request)
+        response.render()
+        return response
+
+    @override_settings(SENTRY_BASE_HOSTNAME="example.com")
+    @mock.patch("sentry.api.base.logger.info")
+    def test_credentials_denied_dry_run(self, log: MagicMock) -> None:
+        response = self._nested_subdomain_response()
+        assert response["Access-Control-Allow-Credentials"] == "true"
+        log.assert_called_once_with(
+            "api.cors.credentials_denied",
+            extra={"origin": "http://foo.bar.example.com", "path": "/", "enforced": False},
+        )
+
+    @override_settings(SENTRY_BASE_HOSTNAME="example.com")
+    @override_options({"api.cors.enforce-credentialed-origins": True})
+    @mock.patch("sentry.api.base.logger.info")
+    def test_credentials_denied_enforced(self, log: MagicMock) -> None:
+        response = self._nested_subdomain_response()
+        assert "Access-Control-Allow-Credentials" not in response
+        assert log.call_args.kwargs["extra"]["enforced"] is True
+
     def test_invalid_cors_without_auth(self) -> None:
         request = self.make_request(method="GET")
         request.META["HTTP_ORIGIN"] = "http://example.com"
@@ -482,7 +513,7 @@ class EndpointTest(APITestCase):
         assert response["Access-Control-Allow-Headers"] == (
             "X-Sentry-Auth, X-Requested-With, Origin, Accept, "
             "Content-Type, Authentication, Authorization, Content-Encoding, "
-            "sentry-trace, baggage, X-CSRFToken"
+            "sentry-trace, baggage, X-CSRFToken, Idempotency-Key"
         )
         assert response["Access-Control-Expose-Headers"] == (
             "X-Sentry-Error, X-Sentry-Direct-Hit, X-Hits, X-Max-Hits, Endpoint, Retry-After, Link"

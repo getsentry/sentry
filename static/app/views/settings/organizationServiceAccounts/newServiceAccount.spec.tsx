@@ -10,7 +10,6 @@ import NewServiceAccount from './newServiceAccount';
 describe('NewServiceAccount', () => {
   const access = OrganizationFixture().access;
   const organization = OrganizationFixture({
-    features: ['service-accounts'],
     orgRole: 'owner',
     access: [
       ...access,

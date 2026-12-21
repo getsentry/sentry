@@ -83,6 +83,8 @@ class NotebookMentionedData(InboxEventData):
 
 @dataclass(frozen=True, kw_only=True)
 class NotebookParticipantAddedData(InboxEventData):
+    investigation_run_uuid: str  # investigations.WorkflowRun.uuid
+
     def serialize(self) -> NotebookParticipantAddedDataResponse:
         return {}
 
@@ -116,7 +118,7 @@ NOTEBOOK_COMPLETED = NotebookCompletedEventType(
     event_type="notebook.completed",
     item_type=NOTEBOOK,
     data_class=NotebookCompletedData,
-    notification_setting=NotificationSettingEnum.INBOX_COMPLETION_STATUS,
+    notification_setting=NotificationSettingEnum.INBOX_INVESTIGATIONS,
 )
 NOTEBOOK_USER_MENTIONED = NotebookMentionedEventType(
     event_type="notebook.user_mentioned",
@@ -135,7 +137,9 @@ NOTEBOOK_PARTICIPANT_ADDED = NotebookParticipantAddedEventType(
     event_type="notebook.participant_added",
     item_type=NOTEBOOK,
     data_class=NotebookParticipantAddedData,
-    notification_setting=NotificationSettingEnum.INBOX_ASSIGNMENTS,
+    # The Investigation setting covers being added to an investigation and its completion status,
+    # so Issue Assignment only covers issues.
+    notification_setting=NotificationSettingEnum.INBOX_INVESTIGATIONS,
 )
 
 inbox_item_event_type_registry.register(NOTEBOOK_COMPLETED.event_type)(NOTEBOOK_COMPLETED)

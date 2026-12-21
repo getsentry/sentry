@@ -1,6 +1,7 @@
 import {useLayoutEffect, useRef} from 'react';
-import styled from '@emotion/styled';
 import * as Sentry from '@sentry/react';
+
+import {Container} from '@sentry/scraps/layout';
 
 interface Props {
   children: React.ReactNode;
@@ -14,7 +15,7 @@ export function AutoSizedText({children}: Props) {
   const fontSizeUpperBound = useRef(0);
 
   useLayoutEffect(() => {
-    const childElement = childRef.current; // This is `SizedChild`
+    const childElement = childRef.current; // This is the sized child `Container`
     const parentElement = childRef.current?.parentElement; // This is the parent of `AutoSizedText`
 
     if (!childElement || !parentElement) {
@@ -130,12 +131,12 @@ export function AutoSizedText({children}: Props) {
     childElement.style.fontSize = `${newFontSize}px`;
   };
 
-  return <SizedChild ref={childRef}>{children}</SizedChild>;
+  return (
+    <Container ref={childRef} display="inline-block">
+      {children}
+    </Container>
+  );
 }
-
-const SizedChild = styled('div')`
-  display: inline-block;
-`;
 
 const ITERATION_LIMIT = 20;
 

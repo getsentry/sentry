@@ -1,5 +1,4 @@
 import {queryOptions} from '@tanstack/react-query';
-import invariant from 'invariant';
 
 import {
   CodingAgentProvider,
@@ -53,8 +52,12 @@ export function parseAgentOption(
   }
 
   const [provider, integrationId] = agentOption.split('::');
-  invariant(isPreferredAgentProvider(provider), 'Invalid agent option');
-  invariant(integrationId, 'Invalid agent option');
+  if (!isPreferredAgentProvider(provider)) {
+    throw new Error('Invalid agent option');
+  }
+  if (!integrationId) {
+    throw new Error('Invalid agent option');
+  }
   return {agent: provider, integrationId} as const;
 }
 

@@ -1,11 +1,14 @@
 from typing import Final
 
+from django.db.models import QuerySet
 from rest_framework.request import Request
 from rest_framework.response import Response
 
 from sentry.constants import ObjectStatus
 from sentry.integrations.services.integration import RpcIntegration, integration_service
+from sentry.integrations.types import IntegrationProviderSlug
 from sentry.models.organization import Organization
+from sentry.models.repository import Repository
 from sentry.seer.seer_setup import get_supported_scm_providers
 
 # Set on an empty repository list when the organization has no source control Seer can open, so a
@@ -21,6 +24,31 @@ def get_seer_scm_integrations(organization_id: int, providers: list[str]) -> lis
         providers=providers,
         status=ObjectStatus.ACTIVE,
         org_integration_status=ObjectStatus.ACTIVE,
+    )
+
+
+def scm_account_path(integration: RpcIntegration) -> str:
+    """The path an account's repository paths start with, so what a lookup should be given:
+    "acme-labs" for "acme-labs/app". It's the account's name, except on GitLab, where the name is
+    the group's display name ("My Group / Sub") and the path is "my-group/sub"."""
+    if integration.provider == IntegrationProviderSlug.GITLAB.value:
+        return integration.metadata.get("domain_name", "").partition("/")[2]
+    return integration.name
+
+
+def openable_repositories(organization_id: int, providers: list[str]) -> QuerySet[Repository]:
+    """The organization's repositories Seer can open: active, on a provider it reads code from,
+    and linked to an integration.
+
+    Seer reaches a repository only through its integration. Removing an integration in Sentry
+    unlinks its repositories but leaves them active, and the old plugins' repositories (bare
+    ``github`` or ``gitlab`` providers) never had one. Finding one of these would send Seer to a
+    repository it can't open, instead of saying why it isn't there."""
+    return Repository.objects.filter(
+        organization_id=organization_id,
+        status=ObjectStatus.ACTIVE,
+        provider__in=providers,
+        integration_id__isnull=False,
     )
 
 

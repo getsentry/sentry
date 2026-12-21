@@ -11,7 +11,6 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Radio} from '@sentry/scraps/radio';
 import {Select} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
-import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {CircleIndicator} from 'sentry/components/circleIndicator';
 import type {Polarity} from 'sentry/components/percentChange';
@@ -111,25 +110,31 @@ function ThresholdInput({
   onChange,
   ...props
 }: ThresholdInputProps & {onChange?: (value: string) => void}) {
+  const errorId = useId();
+
   return (
-    <Container width="200px">
+    <Stack gap="xs" width="200px">
       <InputGroup>
         <InputGroup.Input
           {...props}
           type="number"
           value={value ?? ''}
           aria-invalid={!!error}
+          aria-describedby={error ? errorId : undefined}
           onChange={e => onChange?.(e.target.value)}
         />
         {error ? (
           <InputGroup.TrailingItems>
-            <Tooltip title={error} position="bottom" offset={8} forceVisible skipWrapper>
-              <IconWarning variant="danger" size="sm" />
-            </Tooltip>
+            <IconWarning variant="danger" size="sm" />
           </InputGroup.TrailingItems>
         ) : null}
       </InputGroup>
-    </Container>
+      {error ? (
+        <Text id={errorId} size="sm" variant="danger">
+          {error}
+        </Text>
+      ) : null}
+    </Stack>
   );
 }
 

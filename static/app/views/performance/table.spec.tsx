@@ -12,6 +12,18 @@ import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 
 import {Table} from './table';
 
+const COLUMN_TITLES = [
+  'Transaction',
+  'Project',
+  'TPM',
+  'p50',
+  'p95',
+  'Failure rate',
+  'Apdex',
+  'Users',
+  'User misery',
+].map(title => ({title}));
+
 const initializeData = (settings = {}, features: string[] = []) => {
   const projects = [
     ProjectFixture({id: '1', slug: '1'}),
@@ -25,6 +37,7 @@ function WrappedComponent({data, ...rest}: any) {
     <OrganizationContext value={data.organization}>
       <MEPSettingProvider>
         <Table
+          columnTitles={COLUMN_TITLES}
           organization={data.organization}
           location={
             // oxlint-disable-next-line react/capitalized-calls -- Test fixture factory, not a component.

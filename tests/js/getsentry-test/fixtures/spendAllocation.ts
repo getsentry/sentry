@@ -1,6 +1,6 @@
 import type {SpendAllocation} from 'getsentry/views/spendAllocations/components/types';
 
-const mockRootAllocations: SpendAllocation[] = [
+export const mockRootAllocations: SpendAllocation[] = [
   {
     billingMetric: 'error', // NOTE: db billingMetrics are singular and lowercase
     consumedQuantity: 0,
@@ -59,6 +59,4 @@ const mockProjectAllocations: SpendAllocation[] = [
   },
 ];
 
-const mockSpendAllocations = [...mockRootAllocations, ...mockProjectAllocations];
-
-export {mockSpendAllocations, mockRootAllocations};
+export const mockSpendAllocations = [...mockRootAllocations, ...mockProjectAllocations];

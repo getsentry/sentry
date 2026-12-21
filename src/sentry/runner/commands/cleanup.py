@@ -3,9 +3,10 @@ from __future__ import annotations
 import functools
 import logging
 import os
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from datetime import timedelta
 from multiprocessing import JoinableQueue as Queue
 from multiprocessing import Process
@@ -611,6 +612,7 @@ def _handle_project_organization_cleanup(
             organization_id = get_organization_id_or_fail(organization)
         else:
             remove_old_nodestore_values(days)
+            remove_old_replay_recordings(days)
 
     return project_id, organization_id
 
@@ -869,6 +871,59 @@ def remove_old_nodestore_values(days: int) -> None:
         click.echo("NodeStore backend does not support cleanup operation", err=True)
 
 
+@continue_on_error("replay_recordings_cleanup")
+def remove_old_replay_recordings(days: int) -> None:
+    """Delete replay recordings older than `days` from a local filesystem replay storage.
+
+    Recordings are written straight to storage with no database rows, so nothing else
+    deletes them. Cloud buckets expire them with lifecycle rules instead. Only paths
+    shaped like `<retention_days>/<project_id>/<replay_id>/<segment>` are touched, so a
+    location shared with the regular filestore keeps its file blobs.
+    """
+    from django.core.files.storage import FileSystemStorage
+
+    from sentry import options
+    from sentry.models.files.utils import get_storage
+
+    if not settings.SENTRY_REPLAY_STORAGE_BACKEND:
+        return
+
+    storage = get_storage(
+        {
+            "backend": settings.SENTRY_REPLAY_STORAGE_BACKEND,
+            "options": settings.SENTRY_REPLAY_STORAGE_OPTIONS,
+        }
+    )
+    if not isinstance(storage, FileSystemStorage):
+        return
+    location = os.fspath(storage.location)
+    if not os.path.isdir(location):
+        return
+
+    debug_output("Removing old replay recordings")
+
+    if options.get("cleanup.abort_execution"):
+        raise CleanupExecutionAborted()
+
+    cutoff = (timezone.now() - timedelta(days=days)).timestamp()
+    for retention in _subdirs(location, _NUMBER):
+        for project in _subdirs(retention.path, _NUMBER):
+            for replay in _subdirs(project.path, _REPLAY_ID):
+                for segment in os.scandir(replay.path):
+                    if segment.is_file() and segment.stat().st_mtime < cutoff:
+                        os.unlink(segment.path)
+                with suppress(OSError):
+                    os.rmdir(replay.path)
+
+
+_NUMBER = re.compile(r"[0-9]+")
+_REPLAY_ID = re.compile(r"[0-9a-f]{32}")
+
+
+def _subdirs(path: str, pattern: re.Pattern[str]) -> list[os.DirEntry[str]]:
+    return [e for e in os.scandir(path) if e.is_dir() and pattern.fullmatch(e.name)]
+
+
 def remove_cross_project_bulk_query_models(
     bulk_query_deletes: list[tuple[type[BaseModel], str, str | None]],
 ) -> list[tuple[type[BaseModel], str, str | None]]:
@@ -1024,6 +1079,7 @@ def run_bulk_deletes_in_deletes(
 ) -> None:
     from sentry import options
     from sentry.db.deletion import BulkDeleteQuery
+    from sentry.models.artifactbundle import ArtifactBundle, artifact_bundle_retention
     from sentry.models.files.file import File
     from sentry.utils import metrics
 
@@ -1035,14 +1091,23 @@ def run_bulk_deletes_in_deletes(
         if is_filtered(model_tp):
             debug_output(">> Skipping %s" % model_tp.__name__)
         else:
-            debug_output(f"Removing {model_tp.__name__} for days={days} project={project or '*'}")
+            model_days = days
+            if model_tp is ArtifactBundle:
+                # Artifact bundles are kept for 90 days after their last use. A lookup renews
+                # a bundle's `date_added` only once it is older than the renewal threshold, so
+                # deleting on `date_added` keeps that promise only with a cutoff of at least
+                # 90 days plus the threshold. `--days` can extend the cutoff, not shorten it.
+                model_days = max(days, artifact_bundle_retention().days)
+            debug_output(
+                f"Removing {model_tp.__name__} for days={model_days} project={project or '*'}"
+            )
             models_attempted.add(model_tp.__name__.lower())
             try:
                 defer_dt_filter = model_tp is File
                 q = BulkDeleteQuery(
                     model=model_tp,
                     dtfield=dtfield,
-                    days=days,
+                    days=model_days,
                     project_id=project_id,
                     order_by=order_by,
                     defer_dt_filter=defer_dt_filter,

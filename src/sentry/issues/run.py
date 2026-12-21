@@ -3,7 +3,7 @@ import logging
 from collections.abc import Mapping
 from typing import Literal
 
-import orjson
+import meteorjson as orjson
 from arroyo.backends.kafka import KafkaPayload
 from arroyo.processing.strategies import (
     CommitOffsets,

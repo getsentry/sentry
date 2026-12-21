@@ -68,7 +68,7 @@ export function CreateAlertFromViewButton({
   const to = getMetricMonitorUrl({
     project,
     environment: queryParams.environment,
-    aggregate: queryParams.yAxis ?? alertTemplate.aggregate,
+    aggregate: decodeScalar(queryParams.yAxis, alertTemplate.aggregate),
     dataset: alertTemplate.dataset,
     organization,
     query: decodeScalar(queryParams.query),
@@ -115,6 +115,7 @@ function CreateAlertButton({organization, to, ...buttonProps}: CreateAlertButton
       icon={<IconSiren />}
       to={to}
       tooltipProps={{
+        'aria-label': t('Alert permissions'),
         title: canCreateAlert ? undefined : permissionTooltipText,
         position: 'top',
         maxWidth: 270,

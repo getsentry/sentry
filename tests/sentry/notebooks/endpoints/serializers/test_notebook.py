@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
-from django.db import connection
+from django.db import connection, connections, router
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
@@ -11,25 +11,28 @@ from sentry.api.serializers import serialize
 from sentry.auth.access import from_user
 from sentry.constants import ObjectStatus
 from sentry.incidents.grouptype import MetricIssue
-from sentry.investigations.models import (
-    InvestigationOrchestrationCommandStatus,
-    InvestigationOrchestrationRerun,
-)
 from sentry.notebooks.endpoints.serializers import (
     NotebookDetailsSerializer,
     NotebookDetailsSerializerResponse,
     NotebookSerializer,
 )
+from sentry.notebooks.endpoints.serializers.trigger import NotebookUserTriggerResponse
 from sentry.notebooks.models import (
     Notebook,
     NotebookActionRequest,
     NotebookActionRequestState,
     NotebookBlockExecutionStatus,
+    NotebookSourceType,
     NotebookStatus,
 )
 from sentry.notebooks.services.action_kinds import ACTION_KINDS
+from sentry.seer.models.workflow import SeerWorkflowStrategy
 from sentry.testutils.cases import TestCase
+from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import with_feature
+from sentry.users.models.user import User
+from sentry.workflow_engine.models import Detector
+from sentry.workflow_engine.types import DetectorType
 from tests.sentry.investigations.test_contracts import RecordingKind, fake_action, fake_action_kind
 
 
@@ -43,6 +46,11 @@ class NotebookSerializerTest(TestCase):
     def test_serializes_the_list_representation(self) -> None:
         result = serialize(self.notebook, self.user, NotebookSerializer())
 
+        assert result["trigger"] is not None
+        assert result["trigger"]["type"] == "user"
+        user_trigger = cast(NotebookUserTriggerResponse, result["trigger"])
+        assert user_trigger["user"]["id"] == str(self.user.id)
+        assert user_trigger["user"]["email"] == self.user.email
         assert result == {
             "id": str(self.notebook.id),
             "title": "Latency spike",
@@ -57,8 +65,7 @@ class NotebookSerializerTest(TestCase):
             "version": 1,
             "blockCount": 0,
             "isFavorited": False,
-            "titleGeneration": {"status": None},
-            "orchestration": None,
+            "trigger": user_trigger,
         }
 
     def test_serializes_account_and_missing_creators(self) -> None:
@@ -71,39 +78,136 @@ class NotebookSerializerTest(TestCase):
         assert result["creator"] == {"type": "service_account", "id": str(account.id)}
 
         self.notebook.update(created_by_service_account_id=None)
-        assert serialize(self.notebook, self.user, NotebookSerializer())["creator"] is None
+        result = serialize(self.notebook, self.user, NotebookSerializer())
+        assert result["creator"] is None
+        assert result["trigger"] is None
 
-    def test_serializes_compact_orchestration_state_without_a_mode(self) -> None:
-        heartbeat = timezone.now()
-        self.create_investigation_orchestration_run(
-            investigation=self.notebook,
-            phase="investigating",
-            status="processing",
-            notebook_revision=4,
-            heartbeat_at=heartbeat,
+    def test_attributes_the_automation_run_that_started_it(self) -> None:
+        account = self.create_service_account(organization=self.organization)
+        self.notebook.update(created_by_id=None, created_by_service_account_id=account.id)
+        config = Factories.create_seer_workflow_config(
+            self.organization,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            service_account_id=account.id,
         )
+        assert config.backing_workflow is not None
+        config.backing_workflow.update(name="Checkout latency")
+        first_run = Factories.create_seer_workflow_run(self.organization, workflow_config=config)
+        later_run = Factories.create_seer_workflow_run(self.organization, workflow_config=config)
+        for run in (first_run, later_run):
+            Factories.create_seer_workflow_output_link(
+                Factories.create_seer_workflow_run_execution(run), notebook=self.notebook
+            )
 
         result = serialize(self.notebook, self.user, NotebookSerializer())
 
-        assert "mode" not in result
-        assert result["orchestration"] == {
-            "phase": "investigating",
-            "status": "processing",
-            "heartbeatAt": heartbeat,
-            "notebookRevision": 4,
+        assert result["trigger"] == {
+            "type": "automation",
+            "automation": {
+                "id": str(config.id),
+                "name": "Checkout latency",
+                "strategy": SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            },
+            "runId": str(first_run.id),
         }
 
-    def test_a_source_type_without_a_producer_has_no_orchestration_state(self) -> None:
-        self.create_investigation_orchestration_run(investigation=self.notebook)
-
-        Notebook.objects.filter(id=self.notebook.id).update(
-            source_type="unregistered", source_key="unregistered:1", source_revision=1
-        )
-        self.notebook.refresh_from_db()
+    def test_keeps_the_user_who_started_it_when_an_automation_reuses_it(self) -> None:
+        self.link_to_automation_run(self.notebook)
 
         result = serialize(self.notebook, self.user, NotebookSerializer())
 
-        assert result["orchestration"] is None
+        assert result["trigger"] is not None
+        assert result["trigger"]["type"] == "user"
+
+    def test_does_not_credit_an_automation_that_reuses_another_accounts_notebook(self) -> None:
+        # For example, a run that a service account started through the workflow runs API.
+        api_account = self.create_service_account(organization=self.organization, name="api")
+        self.notebook.update(created_by_id=None, created_by_service_account_id=api_account.id)
+        config = Factories.create_seer_workflow_config(
+            self.organization,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            service_account_id=self.create_service_account(organization=self.organization).id,
+        )
+        run = Factories.create_seer_workflow_run(self.organization, workflow_config=config)
+        Factories.create_seer_workflow_output_link(
+            Factories.create_seer_workflow_run_execution(run), notebook=self.notebook
+        )
+
+        result = serialize(self.notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] is None
+
+    def test_ignores_runs_from_other_organizations_and_without_a_config(self) -> None:
+        account = self.create_service_account(organization=self.organization)
+        self.notebook.update(created_by_id=None, created_by_service_account_id=account.id)
+        other_organization = self.create_organization()
+        other_config = Factories.create_seer_workflow_config(
+            other_organization,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            service_account_id=account.id,
+        )
+        for run in (
+            Factories.create_seer_workflow_run(other_organization, workflow_config=other_config),
+            Factories.create_seer_workflow_run(self.organization),
+        ):
+            Factories.create_seer_workflow_output_link(
+                Factories.create_seer_workflow_run_execution(run), notebook=self.notebook
+            )
+
+        result = serialize(self.notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] is None
+
+    def test_attributes_the_detector_that_started_it(self) -> None:
+        detector = self.create_detector(
+            project=self.project, name="Checkout latency", type=DetectorType.ANOMALY_DETECTION
+        )
+        notebook = self.create_detector_notebook(detector.id)
+
+        result = serialize(notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] == {
+            "type": "detector",
+            "detector": {
+                "id": str(detector.id),
+                "name": "Checkout latency",
+                "type": DetectorType.ANOMALY_DETECTION,
+            },
+        }
+
+    def test_keeps_the_detector_after_it_is_deleted(self) -> None:
+        detector = self.create_detector(project=self.project, type=DetectorType.ANOMALY_DETECTION)
+        detector_id = detector.id
+        notebook = self.create_detector_notebook(detector_id)
+        detector.delete()
+
+        result = serialize(notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] == {
+            "type": "detector",
+            "detector": {"id": str(detector_id), "name": None, "type": None},
+        }
+
+    def test_does_not_name_another_organizations_detector(self) -> None:
+        other_project = self.create_project(organization=self.create_organization())
+        detector = self.create_detector(project=other_project, type=DetectorType.ANOMALY_DETECTION)
+        notebook = self.create_detector_notebook(detector.id)
+
+        result = serialize(notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] == {
+            "type": "detector",
+            "detector": {"id": str(detector.id), "name": None, "type": None},
+        }
+
+    def test_a_user_who_created_a_detector_notebook_started_it(self) -> None:
+        detector = self.create_detector(project=self.project, type=DetectorType.ANOMALY_DETECTION)
+        notebook = self.create_detector_notebook(detector.id, created_by=self.user)
+
+        result = serialize(notebook, self.user, NotebookSerializer())
+
+        assert result["trigger"] is not None
+        assert result["trigger"]["type"] == "user"
 
     def test_counts_only_active_blocks(self) -> None:
         self.create_notebook_block(notebook=self.notebook, position=0)
@@ -127,11 +231,10 @@ class NotebookSerializerTest(TestCase):
         )
 
     def test_query_count_does_not_grow_with_the_number_of_notebooks(self) -> None:
+        account = self.create_service_account(organization=self.organization)
         for index in range(3):
-            notebook = self.create_notebook(organization=self.organization, title=f"First {index}")
-            self.create_notebook_block(notebook=notebook, position=0)
-            self.create_notebook_favorite(notebook=notebook, user=self.user)
-            self.create_investigation_orchestration_run(investigation=notebook)
+            self.create_listed_notebook(f"First {index}", created_by_service_account_id=account.id)
+        self.create_listed_detector_notebook()
 
         first_batch = list(Notebook.objects.filter(organization=self.organization))
         serialize(
@@ -139,21 +242,31 @@ class NotebookSerializerTest(TestCase):
             self.user,
             NotebookSerializer(),
         )
-        with CaptureQueriesContext(connection) as first_queries:
+        with (
+            CaptureQueriesContext(connections[router.db_for_read(Notebook)]) as first_queries,
+            CaptureQueriesContext(connections[router.db_for_read(User)]) as first_user_queries,
+        ):
             serialize(
                 first_batch,
                 self.user,
                 NotebookSerializer(),
             )
 
-        for index in range(3, 12):
-            notebook = self.create_notebook(organization=self.organization, title=f"Second {index}")
-            self.create_notebook_block(notebook=notebook, position=0)
-            self.create_notebook_favorite(notebook=notebook, user=self.user)
-            self.create_investigation_orchestration_run(investigation=notebook)
+        for index in range(3, 9):
+            self.create_listed_notebook(f"Second {index}", created_by_service_account_id=account.id)
+        # Each creator is a different user, so the creator lookup is batched too.
+        for index in range(9, 12):
+            self.create_listed_notebook(f"Second {index}", created_by=self.create_user())
+        # And each detector notebook names a different detector.
+        for _ in range(3):
+            self.create_listed_detector_notebook()
 
         second_batch = list(Notebook.objects.filter(organization=self.organization))
-        with CaptureQueriesContext(connection) as second_queries:
+        # Users are read from the control database, so count its queries too.
+        with (
+            CaptureQueriesContext(connections[router.db_for_read(Notebook)]) as second_queries,
+            CaptureQueriesContext(connections[router.db_for_read(User)]) as second_user_queries,
+        ):
             results = serialize(
                 second_batch,
                 self.user,
@@ -162,11 +275,51 @@ class NotebookSerializerTest(TestCase):
 
         assert len(second_batch) > len(first_batch)
         assert len(second_queries.captured_queries) == len(first_queries.captured_queries)
+        assert len(second_user_queries.captured_queries) == len(first_user_queries.captured_queries)
         counts = sorted(result["blockCount"] for result in results)
         # Only the setUp investigation has no blocks; every created one has exactly one.
         assert counts == [0] + [1] * (len(second_batch) - 1)
         assert (
-            sum(result["orchestration"] is not None for result in results) == len(second_batch) - 1
+            sorted(result["trigger"]["type"] for result in results)
+            == ["automation"] * 9 + ["detector"] * 4 + ["user"] * 4
+        )
+
+    def create_listed_notebook(self, title: str, **kwargs: Any) -> None:
+        notebook = self.create_notebook(organization=self.organization, title=title, **kwargs)
+        self.create_notebook_block(notebook=notebook, position=0)
+        self.create_notebook_favorite(notebook=notebook, user=self.user)
+        self.link_to_automation_run(notebook)
+
+    def create_listed_detector_notebook(self) -> None:
+        detector = self.create_detector(project=self.project, type=DetectorType.ANOMALY_DETECTION)
+        notebook = self.create_detector_notebook(detector.id)
+        self.create_notebook_block(notebook=notebook, position=0)
+        self.create_notebook_favorite(notebook=notebook, user=self.user)
+
+    def create_detector_notebook(self, detector_id: int, **kwargs: Any) -> Notebook:
+        occurrence_id = uuid4().hex
+        return self.create_notebook(
+            organization=self.organization,
+            source_type=NotebookSourceType.DETECTOR,
+            source_key=occurrence_id,
+            source_revision=1,
+            source={
+                "type": NotebookSourceType.DETECTOR,
+                "ref": {"detectorId": detector_id, "occurrenceId": occurrence_id},
+            },
+            **kwargs,
+        )
+
+    def link_to_automation_run(self, notebook: Notebook) -> None:
+        # Automations create their notebooks as their config's service account.
+        config = Factories.create_seer_workflow_config(
+            self.organization,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            service_account_id=notebook.created_by_service_account_id,
+        )
+        run = Factories.create_seer_workflow_run(self.organization, workflow_config=config)
+        Factories.create_seer_workflow_output_link(
+            Factories.create_seer_workflow_run_execution(run), notebook=notebook
         )
 
 
@@ -236,7 +389,25 @@ class NotebookDetailsSerializerTest(TestCase):
 
         assert detail["template"] is None
         assert detail["source"]["type"] == "manual"
-        assert detail["titleGeneration"] == {"status": None}
+        assert "prompt" not in detail["source"]
+
+    def test_includes_the_prompt_of_a_manual_investigation(self) -> None:
+        self.notebook.update(
+            source={
+                "type": "manual",
+                "prompt": "Why did checkout latency increase?",
+                "seed": {"pageContext": "checkout"},
+            }
+        )
+
+        source = self.serialize_detail()["source"]
+
+        assert source == {
+            "type": "manual",
+            "ref": {},
+            "revision": None,
+            "prompt": "Why did checkout latency increase?",
+        }
 
     def test_includes_block_output(self) -> None:
         execution = self.create_notebook_block_execution(
@@ -299,10 +470,14 @@ class NotebookActionRequestSerializationTest(TestCase):
         self.notebook = self.create_notebook(
             organization=self.organization, created_by=self.user, title="Investigation"
         )
-        self.orchestration_run = self.create_investigation_orchestration_run(
-            investigation=self.notebook,
-            source={"type": "breached_metric", "detectorId": str(self.detector.id)},
+        self.set_source_monitor(self.detector)
+        self.workflow_run = self.create_workflow_run(
+            self.organization, self.user, status="succeeded"
         )
+        self.binding = self.create_notebook_workflow_run(self.notebook, self.workflow_run)
+
+    def set_source_monitor(self, detector: Detector) -> None:
+        self.notebook.update(source={"snapshot": {"monitor": {"id": str(detector.id)}}})
 
     def action(self, **values: Any) -> dict[str, Any]:
         return {
@@ -320,6 +495,7 @@ class NotebookActionRequestSerializationTest(TestCase):
             key=key,
             action_kind=action["kind"] if action else None,
             action_payload=action,
+            workflow_run=self.binding,
             **values,
         )
 
@@ -361,24 +537,24 @@ class NotebookActionRequestSerializationTest(TestCase):
             }
         ]
 
-    def add_followed_up_request(self, key: str = "widen-window", **command: Any) -> None:
-        sent = self.create_investigation_orchestration_command(
-            orchestration_run=self.orchestration_run,
-            request_id=uuid4(),
-            actor_id=self.user.id,
-            expected_workflow_version=1,
-            resulting_workflow_version=2,
-            **{
-                "type": "recheck_action_requests",
-                "payload": {"reportRevision": 0, "source": {"type": "manual"}},
-                **command,
+    def add_followed_up_request(self, key: str = "widen-window", **follow_up: Any) -> None:
+        request_id = uuid4()
+        follow_ups = {
+            **self.workflow_run.checkpoint.get("followups", {}),
+            str(request_id): {
+                "status": "accepted",
+                "command": {"type": "recheck_action_requests", "payload": {"key": key}},
+                **follow_up,
             },
+        }
+        self.workflow_run.update(
+            checkpoint={**self.workflow_run.checkpoint, "followups": follow_ups}
         )
         self.add_request(
             key,
             state=NotebookActionRequestState.SUPERSEDED,
             error={"code": "stale", "current": {"timeWindowSeconds": 600}},
-            followup_request_id=sent.request_id,
+            followup_request_id=request_id,
         )
 
     def test_shows_the_follow_up_sentry_sent(self) -> None:
@@ -406,14 +582,7 @@ class NotebookActionRequestSerializationTest(TestCase):
         assert serialized["followUp"] is None
 
     def test_a_follow_up_seer_turned_down_has_seers_code(self) -> None:
-        self.add_followed_up_request(
-            status=InvestigationOrchestrationCommandStatus.FAILED,
-            error={
-                "code": "seer_command_dispatch_failed",
-                "reason": "action_requests_report_changed",
-                "retryable": False,
-            },
-        )
+        self.add_followed_up_request(status="failed", reason="action_requests_report_changed")
 
         (serialized,) = self.serialize_requests()
 
@@ -421,89 +590,7 @@ class NotebookActionRequestSerializationTest(TestCase):
             "status": "failed",
             "reason": "action_requests_report_changed",
             "rerun": None,
-            "retryable": False,
-        }
-
-    def test_a_re_run_seer_dropped_says_so(self) -> None:
-        self.add_followed_up_request(
-            type="rerun_after_connection",
-            payload={"provider": "datadog"},
-            status=InvestigationOrchestrationCommandStatus.FAILED,
-            rerun=InvestigationOrchestrationRerun.SKIPPED,
-            error={"code": "rerun_skipped", "reason": "run_failed"},
-        )
-
-        (serialized,) = self.serialize_requests()
-
-        assert serialized["followUp"] == {
-            "status": "failed",
-            "reason": "run_failed",
-            "rerun": "skipped",
-            "retryable": False,
-        }
-
-    def test_an_undelivered_follow_up_has_no_reason(self) -> None:
-        self.add_followed_up_request(
-            status=InvestigationOrchestrationCommandStatus.FAILED,
-            error={
-                "code": "seer_command_dispatch_failed",
-                "dispatchReason": "actor_access_denied",
-                "retryable": True,
-            },
-        )
-
-        (serialized,) = self.serialize_requests()
-
-        assert serialized["followUp"] == {
-            "status": "failed",
-            "reason": None,
-            "rerun": None,
             "retryable": True,
-        }
-
-    def test_a_re_check_that_failed_behind_another_command_can_be_tried_again(self) -> None:
-        self.add_followed_up_request(
-            status=InvestigationOrchestrationCommandStatus.FAILED,
-            error={"code": "earlier_command_conflicted"},
-        )
-
-        (serialized,) = self.serialize_requests()
-
-        assert serialized["followUp"] == {
-            "status": "failed",
-            "reason": None,
-            "rerun": None,
-            "retryable": True,
-        }
-
-    def test_a_re_check_behind_an_undelivered_command_cannot_be_tried_again(self) -> None:
-        self.add_followed_up_request(
-            status=InvestigationOrchestrationCommandStatus.FAILED,
-            error={"code": "earlier_command_failed"},
-        )
-
-        (serialized,) = self.serialize_requests()
-
-        assert serialized["followUp"]["retryable"] is False
-
-    def test_a_re_run_behind_a_conflict_can_be_tried_again_but_not_behind_a_failure(
-        self,
-    ) -> None:
-        for key, code, retryable in (
-            ("conflicted", "earlier_command_conflicted", True),
-            ("failed", "earlier_command_failed", False),
-        ):
-            self.add_followed_up_request(
-                key,
-                type="rerun_after_connection",
-                payload={"provider": "datadog"},
-                status=InvestigationOrchestrationCommandStatus.FAILED,
-                error={"code": code},
-            )
-
-        assert {row["key"]: row["followUp"]["retryable"] for row in self.serialize_requests()} == {
-            "conflicted": True,
-            "failed": False,
         }
 
     def test_block_anchors_point_at_the_live_block(self) -> None:
@@ -624,6 +711,9 @@ class NotebookActionRequestSerializationTest(TestCase):
             applied_details={"fields": ["highThreshold"]},
         )
         self.add_request("connect", action={"kind": "connect_telemetry", "provider": "datadog"})
+        # Warm per-organization caches, such as organization options, so both captures
+        # count only the queries that the serializer runs per request.
+        self.serialize_requests()
         with CaptureQueriesContext(connection) as one:
             self.serialize_requests()
 
@@ -764,9 +854,7 @@ class NotebookActionRequestSerializationTest(TestCase):
     def test_detectors_in_other_organizations_cannot_apply(self) -> None:
         other_project = self.create_project(organization=self.create_organization())
         foreign = self.create_detector(project=other_project, type=MetricIssue.slug)
-        self.notebook.orchestration_run.update(
-            source={"type": "breached_metric", "detectorId": str(foreign.id)}
-        )
+        self.set_source_monitor(foreign)
         self.add_request(action=self.action(detectorId=str(foreign.id)))
 
         assert self.cannot_apply_reason() == "detector_not_found"

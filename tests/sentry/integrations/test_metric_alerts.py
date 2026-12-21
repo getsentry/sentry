@@ -105,6 +105,12 @@ class GetIncidentStatusTextTest(TestCase, BaseIncidentsTest):
             ),
             (
                 Dataset.EventsAnalyticsPlatform,
+                [SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT],
+                "count_unique(user)",
+                "count_unique(user) of classifier results was 14",
+            ),
+            (
+                Dataset.EventsAnalyticsPlatform,
                 [SnubaQueryEventType.EventType.TRACE_ITEM_SPAN],
                 "count(span.duration)",
                 "count(span.duration) of spans was 14",
@@ -149,6 +155,14 @@ class GetIncidentStatusTextTest(TestCase, BaseIncidentsTest):
         (
             "equation|per_second(value,my.metric,counter,-) * 2 + avg(value,request.latency,distribution,millisecond)",
             "per_second(my.metric) * 2 + avg(request.latency)",
+        ),
+        (
+            "avg(tags[score.ratio.lcp,percentage],browser.web_vital.lcp,distribution,millisecond)",
+            "avg(browser.web_vital.lcp.score)",
+        ),
+        (
+            "avg(tags[score.ratio.lcp,percentage],my.metric,distribution,-)",
+            "avg(my.metric)",
         ),
         ("count()", "count()"),
     ],

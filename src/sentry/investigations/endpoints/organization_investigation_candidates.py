@@ -11,8 +11,6 @@ from sentry.api.base import cell_silo_endpoint
 from sentry.apidocs import constants
 from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
-from sentry.auth.access import ServiceAccountAccess
-from sentry.investigations.endpoints.serializers import orchestration_summaries_by_investigation
 from sentry.investigations.endpoints.serializers.responses import (
     InvestigationCandidateResponse,
     InvestigationCandidatesResponse,
@@ -64,8 +62,8 @@ class OrganizationInvestigationCandidatesEndpoint(OrganizationNotebooksBaseEndpo
     def post(self, request: Request, organization: Organization) -> Response:
         """
         Internal UI lookup. Resolve metric_open_period sources in input order. Each item has
-        status view (with investigationId and optionally orchestration), investigate, or
-        unavailable. Missing or inaccessible sources are unavailable. Requires the
+        status investigate or unavailable, and workflowInvestigationId when the source already
+        has an investigation. Missing or inaccessible sources are unavailable. Requires the
         organizations:investigations feature and open organization membership.
         """
         validator = InvestigationCandidatesValidator(data=request.data)
@@ -91,51 +89,31 @@ class OrganizationInvestigationCandidatesEndpoint(OrganizationNotebooksBaseEndpo
             raise
 
         source_keys = {
-            agentic_breached_metric_source_key(source.source)
+            f"v2:{agentic_breached_metric_source_key(source.source)}"
             for source in resolved_sources
             if source is not None
         }
-        include_workflows = not isinstance(request.access, ServiceAccountAccess)
-        if include_workflows:
-            source_keys |= {f"v2:{key}" for key in source_keys}
-        existing = list(
+        existing_by_source_key = dict(
             Notebook.objects.filter(
                 organization=organization,
                 status=NotebookStatus.ACTIVE,
                 source_key__in=source_keys,
-            )
+            ).values_list("source_key", "id")
         )
-        existing_by_source_key = {
-            investigation.source_key: investigation for investigation in existing
-        }
-        orchestration_by_investigation = orchestration_summaries_by_investigation(existing)
         can_create = can_request_actor_create_notebook(request)
         items: list[InvestigationCandidateResponse] = []
         for source in resolved_sources:
             if source is None:
                 items.append({"status": "unavailable"})
                 continue
-            investigation = existing_by_source_key.get(
-                agentic_breached_metric_source_key(source.source)
+            item: InvestigationCandidateResponse = {
+                "status": "investigate" if can_create else "unavailable"
+            }
+            notebook_id = existing_by_source_key.get(
+                f"v2:{agentic_breached_metric_source_key(source.source)}"
             )
-            if investigation is not None:
-                item: InvestigationCandidateResponse = {
-                    "status": "view",
-                    "investigationId": str(investigation.id),
-                }
-                orchestration = orchestration_by_investigation.get(investigation.id)
-                if orchestration is not None:
-                    item["orchestration"] = orchestration
-                items.append(item)
-            elif can_create:
-                items.append({"status": "investigate"})
-            else:
-                items.append({"status": "unavailable"})
-            if include_workflows:
-                workflow = existing_by_source_key.get(
-                    f"v2:{agentic_breached_metric_source_key(source.source)}"
-                )
-                if workflow is not None:
-                    items[-1]["workflowInvestigationId"] = str(workflow.id)
+            if notebook_id is not None:
+                item["workflowInvestigationId"] = str(notebook_id)
+            items.append(item)
         response_data: InvestigationCandidatesResponse = {"items": items}
         return Response(response_data)

@@ -1,7 +1,8 @@
 from typing import assert_type
 from unittest.mock import patch
+from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import pytest
 from openapi_schema_validator import OAS30Validator
 
@@ -16,7 +17,7 @@ from sentry.inbox.event_data import (
     NotebookMentionedDataResponse,
 )
 from sentry.inbox.issue import (
-    ISSUE_PR_READY_FOR_REVIEW,
+    ISSUE_USER_PR_READY_FOR_REVIEW,
     IssueAssignedData,
     IssueMentionedData,
     IssuePRReadyForReviewData,
@@ -56,7 +57,7 @@ from sentry.utils.registry import NoRegistrationExistsError
         ("issue.user_assigned", {"activity_id": 789, "assignment_source": None}, "#activity-789"),
         ("issue.team_assigned", {"activity_id": 789, "assignment_source": None}, "#activity-789"),
         (
-            "issue.pr_ready_for_review",
+            "issue.user_pr_ready_for_review",
             {
                 "activity_id": 789,
                 "pr_urls": ["https://github.com/example/repo/pull/1"],
@@ -138,7 +139,9 @@ class InboxItemSerializerTest(TestCase):
         ]
         for item in items:
             self.create_inbox_item_event(
-                inbox_item=item, type="notebook.participant_added", data={}
+                inbox_item=item,
+                type="notebook.participant_added",
+                data={"investigation_run_uuid": str(uuid4())},
             )
 
         with self.assertNumQueries(3):
@@ -292,14 +295,14 @@ class TestNotebookEvents:
             ),
             (
                 "notebook.participant_added",
-                NotebookParticipantAddedData(),
+                NotebookParticipantAddedData(investigation_run_uuid=str(uuid4())),
                 True,
                 {},
                 "Example User added you to the investigation",
             ),
             (
                 "notebook.participant_added",
-                NotebookParticipantAddedData(),
+                NotebookParticipantAddedData(investigation_run_uuid=str(uuid4())),
                 False,
                 {},
                 "Added you to the investigation",
@@ -436,7 +439,7 @@ class InboxItemEventSerializerTest(TestCase):
         second = self.create_inbox_item_event(
             inbox_item=item,
             actor=actor,
-            type="issue.pr_ready_for_review",
+            type="issue.user_pr_ready_for_review",
             data={"activity_id": 34, "pr_urls": ["https://example.com/pr/1"], "seer_run_id": 12},
         )
         system = self.create_inbox_item_event(
@@ -592,7 +595,9 @@ def test_issue_mention_summary(event_type: str, expected_summary: str) -> None:
 )
 def test_pr_ready_for_review_summary(pr_urls: list[str], expected_summary: str) -> None:
     data = IssuePRReadyForReviewData(activity_id=1, pr_urls=pr_urls, seer_run_id=2)
-    assert ISSUE_PR_READY_FOR_REVIEW.get_summary(data=data, actor_name=None) == expected_summary
+    assert (
+        ISSUE_USER_PR_READY_FOR_REVIEW.get_summary(data=data, actor_name=None) == expected_summary
+    )
 
 
 @pytest.mark.parametrize(
@@ -619,7 +624,7 @@ def test_pr_ready_for_review_summary(pr_urls: list[str], expected_summary: str) 
             {"commentId": "123"},
         ),
         (
-            "issue.pr_ready_for_review",
+            "issue.team_pr_ready_for_review",
             {"activity_id": 123, "seer_run_id": 456, "pr_urls": ["https://example.com/pr/1"]},
             {"activityId": "123", "seerRunId": "456", "prUrls": ["https://example.com/pr/1"]},
         ),
@@ -640,7 +645,7 @@ def test_pr_ready_for_review_summary(pr_urls: list[str], expected_summary: str) 
         ),
         (
             "notebook.participant_added",
-            {"activity_id": 123},
+            {"investigation_run_uuid": str(uuid4())},
             {},
         ),
     ],
@@ -653,7 +658,7 @@ def test_pr_ready_for_review_summary(pr_urls: list[str], expected_summary: str) 
         "completed-investigation",
         "default-block-id",
         "block-comment",
-        "empty-payload",
+        "participant-run",
     ],
 )
 @django_db_all

@@ -1,4 +1,5 @@
 import {useCallback} from 'react';
+import {useNavigate} from 'react-router';
 import * as Sentry from '@sentry/react';
 import {useMutation} from '@tanstack/react-query';
 import {parseAsString, useQueryState} from 'nuqs';
@@ -9,9 +10,8 @@ import {toast} from '@sentry/scraps/toast';
 import {t} from 'sentry/locale';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
 
 interface DeleteButtonProps {
   projectSlug: string | null;

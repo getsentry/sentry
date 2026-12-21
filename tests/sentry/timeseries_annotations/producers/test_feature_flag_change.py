@@ -146,6 +146,7 @@ class FeatureFlagChangeProducerTest(TestCase):
         assert ann.scope == AnnotationScope.GLOBAL
         assert ann.severity == Severity.LOW
         assert ann.interval_type == IntervalType.POINT
+        assert ann.title == "checkout-redesign updated"
         assert ann.description == "* Turned the flag on"
         assert ann.start_timestamp == flag_log.created_at
         assert ann.end_timestamp is None

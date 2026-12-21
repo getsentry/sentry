@@ -12,6 +12,7 @@ import {defined} from 'sentry/utils/defined';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
 import {useChartSelection} from 'sentry/views/explore/components/attributeBreakdowns/chartSelectionContext';
@@ -35,7 +36,6 @@ import {
   useQueryParamsVisualizes,
 } from 'sentry/views/explore/queryParams/context';
 import type {CrossEventQueryExtras} from 'sentry/views/explore/queryParams/crossEvent';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
 import type {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {
   isVisualizeEquation,
@@ -180,6 +180,7 @@ function useTrackAnalytics({
 
     /* eslint-disable @typescript-eslint/no-base-to-string */
     info(
+      // oxlint-disable-next-line react/todo
       fmt`trace.explorer.metadata:
       organization: ${organization.slug}
       dataScanned: ${dataScanned}
@@ -281,6 +282,7 @@ function useTrackAnalytics({
       ai_query_run_id: aiQueryRunId ?? undefined,
     });
 
+    // oxlint-disable-next-line react/todo
     info(fmt`trace.explorer.metadata:
       organization: ${organization.slug}
       dataScanned: ${dataScanned}
@@ -391,6 +393,7 @@ function useTrackAnalytics({
       cross_event_span_query_count: crossEventQueries?.spanQuery?.length ?? 0,
     });
 
+    // oxlint-disable-next-line react/todo
     info(fmt`trace.explorer.metadata:
       organization: ${organization.slug}
       dataScanned: ''
@@ -740,6 +743,7 @@ export function useLogAnalytics({
     });
 
     info(
+      // oxlint-disable-next-line react/todo
       fmt`log.explorer.metadata:
       organization: ${organization.slug}
       dataScanned: ${dataScanned}
@@ -831,6 +835,7 @@ export function useLogAnalytics({
     });
 
     info(
+      // oxlint-disable-next-line react/todo
       fmt`log.explorer.metadata:
       organization: ${organization.slug}
       dataScanned: ${dataScanned}
@@ -1183,6 +1188,7 @@ export function useMetricsAnalytics({
     });
 
     info(
+      // oxlint-disable-next-line react/todo
       fmt`metrics.explorer.metadata:
       organization: ${organization.slug}
       datetime_selection: ${datetimeSelection}

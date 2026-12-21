@@ -2,9 +2,9 @@ import {useQuery} from '@tanstack/react-query';
 
 import {ExternalLink} from '@sentry/scraps/link';
 
-import {findBestThread} from 'sentry/components/events/interfaces/threads/threadSelector/findBestThread';
-import {getThreadException} from 'sentry/components/events/interfaces/threads/threadSelector/getThreadException';
 import type {EventErrorData} from 'sentry/components/events/interfaces/types';
+import {findBestThread} from 'sentry/components/stackTrace/issueThreadStackTrace/threadSelector/findBestThread';
+import {getThreadException} from 'sentry/components/stackTrace/issueThreadStackTrace/threadSelector/getThreadException';
 import type {HttpProcessingErrors} from 'sentry/constants/eventErrors';
 import {
   CocoaProcessingErrors,

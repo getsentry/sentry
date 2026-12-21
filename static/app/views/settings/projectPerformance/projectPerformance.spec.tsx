@@ -12,7 +12,7 @@ import {
 import {selectEvent} from 'sentry-test/selectEvent';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {IssueTitle} from 'sentry/types/group';
+import {IssueTitle, IssueType} from 'sentry/types/group';
 import {DynamicSamplingBiasType} from 'sentry/types/sampling';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import * as utils from 'sentry/utils/isActiveSuperuser';
@@ -49,7 +49,6 @@ const manageDetectorData = [
   {label: 'N+1 API Calls Detection', key: 'n_plus_one_api_calls_detection_enabled'},
   {label: 'Consecutive HTTP Detection', key: 'consecutive_http_spans_detection_enabled'},
   {label: 'HTTP/1.1 Overhead Detection', key: 'http_overhead_detection_enabled'},
-  {label: 'Web Vitals Detection', key: 'web_vitals_detection_enabled'},
 ];
 
 async function expandAllDetectorSettings() {
@@ -75,9 +74,7 @@ function getDetectorSlider({label, index}: {index: number; label: string}) {
 }
 
 describe('projectPerformance', () => {
-  const org = OrganizationFixture({
-    features: ['performance-web-vitals-seer-suggestions'],
-  });
+  const org = OrganizationFixture();
   const project = ProjectFixture();
   const configUrl = '/projects/org-slug/project-slug/transaction-threshold/configure/';
   let getMock: jest.Mock;
@@ -593,13 +590,6 @@ describe('projectPerformance', () => {
         configuredValue: 4000,
         sliderIdentifier: {label: 'Minimum Time Saved', index: 1},
       },
-      {
-        title: IssueTitle.WEB_VITALS,
-        threshold: DetectorConfigCustomer.WEB_VITALS_COUNT,
-        allowedValues: allowedCountValues,
-        configuredValue: 20,
-        sliderIdentifier: {label: 'Minimum Sample Count', index: 0},
-      },
     ];
     const configuredThresholds = Object.fromEntries(
       detectorThresholdData.map(({threshold, configuredValue}) => [
@@ -622,7 +612,6 @@ describe('projectPerformance', () => {
         large_http_payload_detection_enabled: true,
         n_plus_one_api_calls_detection_enabled: true,
         consecutive_http_spans_detection_enabled: true,
-        web_vitals_detection_enabled: true,
       },
       statusCode: 200,
     });
@@ -691,6 +680,26 @@ describe('projectPerformance', () => {
     expect(screen.getByRole('slider', {name: 'Request Delay'})).toHaveValue('11');
   });
 
+  it('expands only the detector group for the issue type in the URL', async () => {
+    render(<ProjectPerformance />, {
+      organization: org,
+      initialRouterConfig: {
+        ...initialRouterConfig,
+        location: {
+          ...initialRouterConfig.location,
+          query: {issueType: IssueType.PERFORMANCE_SLOW_DB_QUERY},
+        },
+      },
+    });
+
+    expect(
+      await screen.findByRole('button', {name: IssueTitle.PERFORMANCE_SLOW_DB_QUERY})
+    ).toHaveAttribute('aria-expanded', 'true');
+    expect(
+      screen.getByRole('button', {name: IssueTitle.PERFORMANCE_N_PLUS_ONE_DB_QUERIES})
+    ).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('resets configurable detector settings', async () => {
     let aiDetectedHttpEnabled = true;
     const performanceIssuesGetMock = MockApiClient.addMockResponse({
@@ -718,9 +727,7 @@ describe('projectPerformance', () => {
     });
 
     render(<ProjectPerformance />, {
-      organization: OrganizationFixture({
-        features: ['performance-web-vitals-seer-suggestions', 'ai-issue-detection'],
-      }),
+      organization: OrganizationFixture({features: ['ai-issue-detection']}),
       initialRouterConfig,
     });
 

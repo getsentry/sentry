@@ -1,18 +1,16 @@
 import type {Location} from 'history';
-import omit from 'lodash/omit';
 import {parseAsString} from 'nuqs';
 
 import type {LinkProps} from '@sentry/scraps/link';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
+import {omit} from 'sentry/utils/object/omit';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
-import {
-  loadQueryParamsFromLocation,
-  parseAsSingleScalar,
-} from 'sentry/views/explore/queryParams/parsers';
-import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
 import type {
   RoutableModuleNames,
   URLBuilder,
@@ -128,7 +126,7 @@ function getPerformanceBreadCrumbs(
 
 function getIssuesBreadCrumbs(organization: Organization, location: Location) {
   const crumbs: TraceParentCrumb[] = [];
-  const {groupId} = loadQueryParamsFromLocation(breadcrumbParsers, location);
+  const {groupId} = loadQueryParams(breadcrumbParsers, location.query);
 
   crumbs.push({
     label: t('Issues'),
@@ -153,10 +151,7 @@ function getIssuesBreadCrumbs(organization: Organization, location: Location) {
 
 function getDashboardsBreadCrumbs(organization: Organization, location: Location) {
   const crumbs: TraceParentCrumb[] = [];
-  const {dashboardId, widgetId} = loadQueryParamsFromLocation(
-    breadcrumbParsers,
-    location
-  );
+  const {dashboardId, widgetId} = loadQueryParams(breadcrumbParsers, location.query);
 
   crumbs.push({
     label: t('Dashboards'),
@@ -198,7 +193,7 @@ function getInsightsModuleBreadcrumbs(
   view?: DomainView
 ) {
   const crumbs: TraceParentCrumb[] = [];
-  const {groupId, source} = loadQueryParamsFromLocation(breadcrumbParsers, location);
+  const {groupId, source} = loadQueryParams(breadcrumbParsers, location.query);
 
   if (view && DOMAIN_VIEW_TITLES[view]) {
     crumbs.push({
@@ -329,7 +324,7 @@ function getKnownSourceParentCrumbs({
   moduleURLBuilder,
   view,
 }: TraceParentCrumbsOptions): TraceParentCrumb[] | undefined {
-  const {source} = loadQueryParamsFromLocation(breadcrumbParsers, location);
+  const {source} = loadQueryParams(breadcrumbParsers, location.query);
 
   if (getInsightsModuleName(source)) {
     return getInsightsModuleBreadcrumbs(location, organization, moduleURLBuilder, view);

@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react';
+import {useEffect} from 'react';
 import styled from '@emotion/styled';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 
@@ -11,7 +11,6 @@ import {
   GridLineOverlay,
 } from 'sentry/components/checkInTimeline/gridLines';
 import {useTimeWindowConfig} from 'sentry/components/checkInTimeline/hooks/useTimeWindowConfig';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tn} from 'sentry/locale';
 import type {UptimeDetector} from 'sentry/types/workflowEngine/detectors';
 import {useDimensions} from 'sentry/utils/useDimensions';
@@ -37,8 +36,7 @@ interface Props {
 
 export function DetailsTimeline({uptimeDetector, onStatsLoaded}: Props) {
   const {id} = uptimeDetector;
-  const elementRef = useRef<HTMLTableCellElement>(null);
-  const {width: containerWidth} = useDimensions({elementRef});
+  const {ref: elementRef, width: containerWidth} = useDimensions();
   const [timelineWidth] = useDebouncedValue(containerWidth, {wait: 500});
 
   const timeWindowConfig = useTimeWindowConfig({
@@ -59,12 +57,12 @@ export function DetailsTimeline({uptimeDetector, onStatsLoaded}: Props) {
   );
 
   return (
-    <SimpleTable
+    <Table
       aria-label={t('Uptime check timeline')}
       columns={COLUMNS}
       header={
         <TimelineHeaderRow>
-          <TimelineHeaderCell ref={elementRef} scope="col" aria-label={t('Timeline')}>
+          <TimelineHeaderCell ref={elementRef} aria-label={t('Timeline')}>
             <GridLineLabels timeWindowConfig={timeWindowConfig} />
             <TimelineOverlay
               allowZoom
@@ -78,8 +76,8 @@ export function DetailsTimeline({uptimeDetector, onStatsLoaded}: Props) {
         </TimelineHeaderRow>
       }
     >
-      <SimpleTable.Row>
-        <SimpleTable.RowCell padding="2xl 0">
+      <Table.Row>
+        <Table.RowCell padding="2xl 0">
           {isPending ? (
             <CheckInPlaceholder />
           ) : (
@@ -92,19 +90,19 @@ export function DetailsTimeline({uptimeDetector, onStatsLoaded}: Props) {
               makeUnit={count => tn('check', 'checks', count)}
             />
           )}
-        </SimpleTable.RowCell>
-      </SimpleTable.Row>
-    </SimpleTable>
+        </Table.RowCell>
+      </Table.Row>
+    </Table>
   );
 }
 
 // The overlay spans the header and the row, so it positions against the table
 // rather than the header row or cell it is rendered in.
-const TimelineHeaderRow = styled(SimpleTable.HeaderRow)`
+const TimelineHeaderRow = styled(Table.HeaderRow)`
   position: static;
 `;
 
-const TimelineHeaderCell = styled(Table.HeadCell)`
+const TimelineHeaderCell = styled(Table.CustomHeaderCell)`
   position: static;
   flex-direction: column;
   font-weight: ${p => p.theme.font.weight.sans.regular};

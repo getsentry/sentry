@@ -2,13 +2,6 @@ import type {PlatformKey} from 'sentry/types/platform';
 
 export type PlatformSelectionSource = 'detected' | 'manual';
 
-type PlatformCategory = {
-  category: string;
-  source?: string;
-  // For project creation, `source` identifies the flow and `variant` the experience.
-  variant?: 'scm' | 'legacy';
-};
-
 type PlatformPickerParam = {
   platform_id: string;
   selection_source?: PlatformSelectionSource;
@@ -59,7 +52,6 @@ export type GrowthEventParameters = {
   'growth.end_modal_signup': Record<string, unknown>;
   'growth.onboarding_take_to_error': {platform?: string};
   'growth.onboarding_view_sample_event': SampleEventParam;
-  'growth.platformpicker_category': PlatformCategory;
   'growth.platformpicker_search': PlatformSearchParam;
   'growth.sample_error_onboarding_link_clicked': {platform?: string; project_id?: string};
   'growth.select_platform': PlatformPickerParam;
@@ -86,7 +78,6 @@ export const growthEventMap: Record<GrowthAnalyticsKey, string | null> = {
   'growth.demo_click_request_demo': 'Growth: Demo Click Request Demo',
   'growth.demo_email_submitted': 'Sandbox: Demo Email Submitted',
   'growth.select_platform': 'Growth: Onboarding Choose Platform',
-  'growth.platformpicker_category': 'Growth: Onboarding Platform Category',
   'growth.platformpicker_search': 'Growth: Onboarding Platform Search',
   'growth.onboarding_take_to_error': 'Growth: Onboarding Take to Error',
   'growth.onboarding_view_sample_event': 'Growth: Onboarding View Sample Event',
