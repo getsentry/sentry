@@ -10,7 +10,7 @@ import {parseAsString, useQueryState} from 'nuqs';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
@@ -56,6 +56,10 @@ import {
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 import {Cart} from 'getsentry/views/amCheckout/components/cart';
 import {CheckoutSuccess} from 'getsentry/views/amCheckout/components/checkoutSuccess';
+import {
+  CheckoutSuccessHeader,
+  CheckoutSuccessLayout,
+} from 'getsentry/views/amCheckout/components/checkoutSuccessLayout';
 import {AddBillingInformation} from 'getsentry/views/amCheckout/steps/addBillingInfo';
 import {BuildYourPlan} from 'getsentry/views/amCheckout/steps/buildYourPlan';
 import {ChooseYourBillingCycle} from 'getsentry/views/amCheckout/steps/chooseYourBillingCycle';
@@ -595,31 +599,20 @@ function AMCheckoutContent(props: Props) {
       : getPlan(formData.plan);
 
     return (
-      <Grid columns="1fr" rows="max-content 1fr" minHeight="100vh" background="secondary">
+      <Fragment>
         <SentryDocumentTitle
           title={t('Checkout Completed')}
           orgSlug={organization.slug}
         />
-        <Flex
-          as="header"
-          width="100%"
-          justify="center"
-          background="primary"
-          borderBottomColor="primary"
-        >
-          <Flex width="100%" justify="start" padding="2xl" maxWidth="1440px">
-            <LogoSentry />
-          </Flex>
-        </Flex>
-        <Flex height="100%" align="center" justify="center">
+        <CheckoutSuccessLayout header={<CheckoutSuccessHeader />}>
           <CheckoutSuccess
             invoice={invoice}
             nextQueryParams={nextQueryParams}
             basePlan={basePlan}
             previewData={previewData}
           />
-        </Flex>
-      </Grid>
+        </CheckoutSuccessLayout>
+      </Fragment>
     );
   }
 
