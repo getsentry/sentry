@@ -30,6 +30,8 @@ from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
 
+TRACKING_KILLSWITCH_OPTION_KEY = "notifications.tracking.killswitch.sources"
+
 
 class NotificationLink(StrEnum):
     """What a tracked link points to, inferred from the page it lands on."""
@@ -114,12 +116,13 @@ def is_tracking_enabled(
     source: NotificationSource | str, provider: NotificationProviderKey | str
 ) -> bool:
     """
-    Source and provider can come from a URL's `referrer`, so they are checked against known values
-    before they become metric tags: the source against the rollout option, and the provider
-    against the known providers.
+    Every known source is tracked unless it's killswitched. Source and provider can come from a
+    URL's `referrer`, so they are checked against known values before they become metric tags.
     """
     return (
-        source in options.get("notifications.tracking.sources") and provider in ExternalProviderEnum
+        source in NotificationSource
+        and source not in options.get(TRACKING_KILLSWITCH_OPTION_KEY)
+        and provider in ExternalProviderEnum
     )
 
 

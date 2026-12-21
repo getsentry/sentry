@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef} from 'react';
+import {useLocation} from 'react-router';
 import isEqual from 'lodash/isEqual';
 import {createLoader, parseAsString, useQueryStates} from 'nuqs';
 
@@ -15,7 +16,6 @@ import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAna
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasetToUrlParam} from 'sentry/utils/discover/types';
 import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
@@ -157,7 +157,7 @@ export function useChartContextDrawer(
   ]);
 
   return useCallback(
-    ({tab = 'dropped-data', focus}: ChartContextDrawerTarget = {}) => {
+    ({tab = 'dropped-data', focus, clicked}: ChartContextDrawerTarget = {}) => {
       if (tab === 'dropped-data') {
         trackAnalytics('explore.dropped_data.drawer_opened', {
           organization,
@@ -171,6 +171,13 @@ export function useChartContextDrawer(
           source,
           tab,
           focused: defined(focus),
+          ...(clicked
+            ? {
+                entry_point: clicked.element,
+                categories: clicked.categories,
+                annotation_count: clicked.count,
+              }
+            : {}),
         });
       }
       void setDrawerQuery(

@@ -15,10 +15,11 @@ from sentry.notebooks.models import Notebook, NotebookStatus
 from sentry.notebooks.services.notebooks import (
     NotebookSourceNotFound,
     NotebookValidationError,
+    archive_notebook_row,
     create_manual_notebook,
     create_producer_notebook,
+    update_notebook_row,
 )
-from sentry.notebooks.services.producer import archive_notebook, update_notebook
 from sentry.notebooks.services.producer_sources import ProducerSource, get_producer_source_type
 
 
@@ -111,10 +112,7 @@ class NotebookCreateValidator(StrictCamelSnakeValidator[tuple[Notebook, bool]]):
 
 
 class NotebookUpdateValidator(NotebookVersionValidator[Notebook]):
-    """Update a notebook, or archive it when status is archived.
-
-    Needs actor in its context.
-    """
+    """Update a notebook, or archive it when status is archived."""
 
     title = serializers.CharField(
         max_length=255,
@@ -157,12 +155,8 @@ class NotebookUpdateValidator(NotebookVersionValidator[Notebook]):
                 raise NotebookValidationError(
                     {"detail": "Archiving cannot be combined with other changes."}
                 )
-            return archive_notebook(
-                notebook=instance,
-                expected_version=expected_version,
-                actor=self.context["actor"],
-            )
-        return update_notebook(
+            return archive_notebook_row(notebook=instance, expected_version=expected_version)
+        return update_notebook_row(
             notebook=instance,
             expected_version=expected_version,
             fields=fields,

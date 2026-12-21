@@ -1,5 +1,9 @@
 import {useContext} from 'react';
+import {IconEdit} from '@sentry/icons/edit';
+import {IconWarning} from '@sentry/icons/warning';
 import {observer} from 'mobx-react-lite';
+
+import {Button} from '@sentry/scraps/button';
 
 import {FormContext} from 'sentry/components/forms/formContext';
 import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
@@ -13,8 +17,11 @@ import {
 import {getDetectorTypeLabel} from 'sentry/views/detectors/utils/detectorTypeConfig';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
+import {useOpenRenameDetectorModal} from './renameDetectorModal';
+
 /**
- * Breadcrumbs with the monitor's editable name, shared by both form systems.
+ * Breadcrumbs with the monitor's name, renamed from a modal. Shared by both
+ * form systems.
  */
 export function DetectorNameBreadcrumbs({
   value,
@@ -27,21 +34,32 @@ export function DetectorNameBreadcrumbs({
 }) {
   const organization = useOrganization();
   const {detectorType, setHasSetDetectorName} = useDetectorFormContext();
+  const openRenameModal = useOpenRenameDetectorModal(name => {
+    setHasSetDetectorName(true);
+    onChange(name);
+  });
 
   return (
     <TopBar.Slot
       name="breadcrumbs"
       title={{
-        type: 'editable-title',
-        allowEmpty: true,
-        error,
-        value,
-        onChange: newValue => {
-          setHasSetDetectorName(true);
-          onChange(newValue);
+        type: 'page-title',
+        label: value || t('New Monitor'),
+        trailingActions: {
+          type: 'button',
+          element: (
+            <Button
+              size="zero"
+              variant="transparent"
+              aria-label={t('Rename monitor')}
+              // Name errors come back from the server on submit. The title is
+              // read-only, so the rename button is where they surface.
+              tooltipProps={{title: error ?? t('Rename monitor')}}
+              icon={error ? <IconWarning variant="danger" /> : <IconEdit />}
+              onClick={() => openRenameModal(value)}
+            />
+          ),
         },
-        placeholder: t('New Monitor'),
-        'aria-label': t('Monitor Name'),
       }}
       items={[
         {

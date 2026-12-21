@@ -138,6 +138,26 @@ describe('DetectorEdit', () => {
       const trail = monitorsCrumb.closest('ol')!;
       expect(within(trail).queryByText(mockDetector.name)).not.toBeInTheDocument();
     });
+
+    it('keeps the rename modal open when the name is blank', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/detectors/${mockDetector.id}/`,
+        body: mockDetector,
+      });
+
+      render(<DetectorEdit />, {organization, initialRouterConfig});
+      renderGlobalModal();
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Rename monitor'}));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.clear(within(dialog).getByRole('textbox', {name: 'Name'}));
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+      expect(
+        await screen.findByText('Please set a name for this monitor')
+      ).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
   });
 
   describe('EditDetectorActions', () => {
@@ -472,15 +492,14 @@ describe('DetectorEdit', () => {
 
       await screen.findAllByText(name);
 
-      // Find the editable name field and change it
-      const nameInput = screen.getByTestId('editable-text-label');
-      expect(nameInput).toHaveTextContent(name);
-      // Input appears on click
-      await userEvent.click(nameInput);
-
-      const nameInputField = await screen.findByRole('textbox', {name: /monitor name/i});
+      renderGlobalModal();
+      await userEvent.click(screen.getByRole('button', {name: 'Rename monitor'}));
+      const dialog = await screen.findByRole('dialog');
+      const nameInputField = within(dialog).getByRole('textbox', {name: 'Name'});
+      expect(nameInputField).toHaveValue(name);
       await userEvent.clear(nameInputField);
       await userEvent.type(nameInputField, 'Updated Detector Name');
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
       const descriptionField = await screen.findByRole('textbox', {name: 'description'});
       await userEvent.type(descriptionField, 'This is the description');
@@ -1159,10 +1178,14 @@ describe('DetectorEdit', () => {
       });
 
       // Make a change to trigger save
-      const nameInput = screen.getByTestId('editable-text-label');
-      await userEvent.click(nameInput);
-      const nameInputField = await screen.findByRole('textbox', {name: /monitor name/i});
-      await userEvent.type(nameInputField, ' Updated');
+      renderGlobalModal();
+      await userEvent.click(screen.getByRole('button', {name: 'Rename monitor'}));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.type(
+        within(dialog).getByRole('textbox', {name: 'Name'}),
+        ' Updated'
+      );
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
@@ -1182,6 +1205,47 @@ describe('DetectorEdit', () => {
           })
         );
       });
+    });
+  });
+
+  it('hides the query settings of a monitor created from a classifier', async () => {
+    const dataSource = SnubaQueryDataSourceFixture();
+    dataSource.queryObj.snubaQuery = {
+      ...dataSource.queryObj.snubaQuery,
+      aggregate: 'count_unique(gen_ai.conversation.id)',
+      dataset: Dataset.EVENTS_ANALYTICS_PLATFORM,
+      eventTypes: [EventTypes.TRACE_ITEM_ENRICHMENT],
+      query: 'tags[sentry.enrichment.user_frustration,number]:>=0.8',
+    };
+    const detector = MetricDetectorFixture({dataSources: [dataSource], projectId: '1'});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/detectors/1/`,
+      body: detector,
+    });
+    const updateMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/detectors/1/`,
+      method: 'PUT',
+      body: detector,
+    });
+
+    render(<DetectorEdit />, {organization, initialRouterConfig});
+
+    expect(await screen.findByText('2. Issue Detection')).toBeInTheDocument();
+    expect(screen.queryByText('Dataset')).not.toBeInTheDocument();
+
+    const high = screen.getByRole('spinbutton', {name: 'High threshold'});
+    await userEvent.clear(high);
+    await userEvent.type(high, '50');
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+    await waitFor(() => expect(updateMock).toHaveBeenCalled());
+    const {data} = updateMock.mock.calls[0][1];
+    expect(data.conditionGroup.conditions[0].comparison).toBe(50);
+    expect(data.dataSources[0]).toMatchObject({
+      aggregate: 'count_unique(gen_ai.conversation.id)',
+      dataset: 'events_analytics_platform',
+      eventTypes: ['trace_item_enrichment'],
+      query: 'tags[sentry.enrichment.user_frustration,number]:>=0.8',
     });
   });
 });

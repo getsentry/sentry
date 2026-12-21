@@ -19,6 +19,7 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
+import {useAnalyticsArea} from 'sentry/components/analyticsArea';
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {
   OnboardingContextProvider,
@@ -33,9 +34,16 @@ import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import {trackAnalytics} from 'sentry/utils/analytics';
 
-import {OnboardingWithoutContext} from './onboarding';
+import * as checklistWorkflowModule from './checklistWorkflow/onboardingChecklistWorkflow';
+import * as onboardingSkipButtonModule from './components/onboardingSkipButton';
+import OnboardingLayout from './layout';
+import Onboarding, {OnboardingWithoutContext} from './onboarding';
 
 jest.mock('sentry/utils/analytics');
+
+function AreaProbe() {
+  return <div data-test-id="analytics-area">{useAnalyticsArea()}</div>;
+}
 
 describe('Onboarding', () => {
   beforeAll(() => {
@@ -211,6 +219,86 @@ describe('Onboarding', () => {
         jest.useRealTimers();
         openSpy.mockRestore();
       }
+    });
+  });
+
+  describe('onboarding-with-checklist-workflow experiment', () => {
+    const checklistOrganization = OrganizationFixture({
+      features: ['onboarding-with-checklist-workflow'],
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('renders the current flow for control', () => {
+      render(<Onboarding />, {
+        organization: OrganizationFixture({features: []}),
+        initialRouterConfig: {
+          location: {pathname: '/onboarding/org-slug/welcome/'},
+          route: '/onboarding/:orgId/:step/',
+        },
+      });
+
+      expect(screen.getByRole('heading', {name: /Code breaks/})).toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', {name: 'Onboarding checklist'})
+      ).not.toBeInTheDocument();
+    });
+
+    it('renders the checklist workflow for treatment', () => {
+      render(<Onboarding />, {
+        organization: checklistOrganization,
+        initialRouterConfig: {
+          location: {pathname: '/onboarding/org-slug/welcome/'},
+          route: '/onboarding/:orgId/:step/',
+        },
+      });
+
+      expect(
+        screen.getByRole('heading', {name: 'Onboarding checklist'})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', {name: /Code breaks/})
+      ).not.toBeInTheDocument();
+    });
+
+    it('nests control in the classic analytics area', () => {
+      jest
+        .spyOn(onboardingSkipButtonModule, 'OnboardingSkipButton')
+        .mockImplementation(AreaProbe);
+
+      render(<OnboardingLayout />, {
+        organization: OrganizationFixture({features: []}),
+        initialRouterConfig: {
+          location: {pathname: '/onboarding/org-slug/welcome/'},
+          route: '/onboarding/:orgId/:step/',
+          children: [{index: true, element: <Onboarding />}],
+        },
+      });
+
+      expect(screen.getByTestId('analytics-area')).toHaveTextContent(
+        'onboarding.welcome.classic'
+      );
+    });
+
+    it('nests treatment in the checklist analytics area', () => {
+      jest
+        .spyOn(checklistWorkflowModule, 'OnboardingChecklistWorkflow')
+        .mockImplementation(AreaProbe);
+
+      render(<OnboardingLayout />, {
+        organization: checklistOrganization,
+        initialRouterConfig: {
+          location: {pathname: '/onboarding/org-slug/welcome/'},
+          route: '/onboarding/:orgId/:step/',
+          children: [{index: true, element: <Onboarding />}],
+        },
+      });
+
+      expect(screen.getByTestId('analytics-area')).toHaveTextContent(
+        'onboarding.welcome.checklist'
+      );
     });
   });
 
@@ -1135,7 +1223,7 @@ describe('Onboarding', () => {
       expect(buttons).toHaveLength(1);
     });
 
-    it('auto-creates the project on Continue and advances to setup-docs', async () => {
+    it('opens setup docs with the selected products and returns to project creation on browser Back', async () => {
       ProjectsStore.loadInitialData([]);
       const controlOrganization = OrganizationFixture({features: []});
       const createdProject = ProjectFixture({
@@ -1189,6 +1277,10 @@ describe('Onboarding', () => {
         url: `/projects/${controlOrganization.slug}/${createdProject.slug}/overview/`,
         body: createdProject,
       });
+      const deleteRequest = MockApiClient.addMockResponse({
+        url: `/projects/${controlOrganization.slug}/${createdProject.slug}/`,
+        method: 'DELETE',
+      });
       const createRequest = MockApiClient.addMockResponse({
         url: `/organizations/${controlOrganization.slug}/projects/`,
         method: 'POST',
@@ -1199,7 +1291,10 @@ describe('Onboarding', () => {
         <OnboardingContextProvider
           initialValue={{
             selectedPlatform: nextJsPlatform,
-            selectedFeatures: [ProductSolution.ERROR_MONITORING],
+            selectedFeatures: [
+              ProductSolution.ERROR_MONITORING,
+              ProductSolution.SESSION_REPLAY,
+            ],
           }}
         >
           <OnboardingWithoutContext />
@@ -1228,6 +1323,19 @@ describe('Onboarding', () => {
           `/onboarding/${controlOrganization.slug}/setup-docs/`
         );
       });
+      expect(new URLSearchParams(router.location.search).getAll('product')).toEqual([
+        ProductSolution.ERROR_MONITORING,
+        ProductSolution.SESSION_REPLAY,
+      ]);
+
+      act(() => router.navigate(-1));
+      await waitFor(() => {
+        expect(router.location.pathname).toBe(
+          `/onboarding/${controlOrganization.slug}/scm-platform-features/`
+        );
+      });
+      expect(router.location.search).toBe('');
+      expect(deleteRequest).toHaveBeenCalledTimes(1);
     });
 
     describe('global Skip exit destination', () => {

@@ -70,7 +70,11 @@ export function SeerWalletCard({organization}: {organization: Organization}) {
               <Text size="sm" variant="muted">
                 {t('remaining')}
               </Text>
-              <Tooltip maxWidth={240} title={<CreditBreakdown wallet={wallet} />}>
+              <Tooltip
+                maxWidth={240}
+                aria-label={t('Credit breakdown')}
+                title={<CreditBreakdown wallet={wallet} />}
+              >
                 <Flex align="center" aria-label={t('Credit breakdown')}>
                   <IconInfo size="xs" variant="muted" />
                 </Flex>

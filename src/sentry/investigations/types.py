@@ -15,6 +15,7 @@ JUDGE_NODE = "judge"
 BROAD_SCAN_NODE = "broad_scan"
 # Anomaly verification's last step. Its output is the result after the skeptic's attack.
 SKEPTIC_NODE = "verdict_skeptic"
+QUERY_SUMMARY_NODE = "query_summary"
 
 
 class SkepticFinalDimensions(BaseModel):

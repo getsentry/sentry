@@ -28,9 +28,7 @@ describe('useExploreTimeseries', () => {
       body: {timeSeries: []},
     });
     renderHookWithProviders(() => useExploreTimeseries({query: '', enabled: true}), {
-      organization: OrganizationFixture({
-        features: ['explore-interpolation-and-smoothing'],
-      }),
+      organization: OrganizationFixture({}),
       additionalWrapper: Wrapper,
       initialRouterConfig: {
         location: {

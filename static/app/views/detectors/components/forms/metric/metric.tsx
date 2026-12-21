@@ -41,6 +41,7 @@ import {useIsMigratedExtrapolation} from 'sentry/views/detectors/components/deta
 import {AutomateSectionDeprecated} from 'sentry/views/detectors/components/forms/automateSection';
 import {IssueOwnershipSection} from 'sentry/views/detectors/components/forms/common/issueOwnershipSection';
 import {ProjectEnvironmentSection} from 'sentry/views/detectors/components/forms/common/projectEnvironmentSection';
+import {useStepCounter} from 'sentry/views/detectors/components/forms/common/useStepCounter';
 import {EditDetectorLayout} from 'sentry/views/detectors/components/forms/editDetectorLayout';
 import {NewDetectorLayout} from 'sentry/views/detectors/components/forms/newDetectorLayout';
 import {SectionLabel} from 'sentry/views/detectors/components/forms/sectionLabel';
@@ -78,18 +79,31 @@ import {Visualize} from './visualize';
 function MetricDetectorForm() {
   useAutoMetricDetectorName();
   const theme = useTheme();
+  const nextStep = useStepCounter();
+  const dataset = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.dataset);
 
   return (
     <Stack gap="2xl" maxWidth={theme.breakpoints.xl}>
       <TransactionsDatasetWarningListener />
       <MigratedAlertWarningListener />
-      <ProjectEnvironmentSection step={1} />
-      <TemplateSection step={2} />
-      <CustomizeMetricSection step={3} />
-      <DetectSection step={4} />
-      <IssueOwnershipSection step={5} />
-      <MetricIssuePreview step={6} />
-      <AutomateSectionDeprecated step={7} />
+      {/* The classifier that a monitor was created from defines its query. */}
+      {dataset === DetectorDataset.CLASSIFIERS ? (
+        <Container>
+          <FormSection step={nextStep()} title={t('Customize Metric')}>
+            <IntervalPicker />
+          </FormSection>
+        </Container>
+      ) : (
+        <Fragment>
+          <ProjectEnvironmentSection step={nextStep()} />
+          <TemplateSection step={nextStep()} />
+          <CustomizeMetricSection step={nextStep()} />
+        </Fragment>
+      )}
+      <DetectSection step={nextStep()} />
+      <IssueOwnershipSection step={nextStep()} />
+      <MetricIssuePreview step={nextStep()} />
+      <AutomateSectionDeprecated step={nextStep()} />
     </Stack>
   );
 }
@@ -483,6 +497,7 @@ function CustomizeMetricSection({step}: {step?: number}) {
               }}
             />
             <Tooltip
+              aria-label={t('Transaction dataset deprecation')}
               title={TRANSACTIONS_DATASET_DEPRECATION_MESSAGE}
               disabled={!isTransactionsDataset}
             >
@@ -493,6 +508,7 @@ function CustomizeMetricSection({step}: {step?: number}) {
           </Grid>
         </Stack>
         <Tooltip
+          aria-label={t('Transaction dataset deprecation')}
           title={TRANSACTIONS_DATASET_DEPRECATION_MESSAGE}
           disabled={!isTransactionsDataset}
         >
@@ -503,6 +519,7 @@ function CustomizeMetricSection({step}: {step?: number}) {
         {canUseMetricsEquationsInAlerts(organization) &&
         dataset === DetectorDataset.METRICS ? null : (
           <Tooltip
+            aria-label={t('Transaction dataset deprecation')}
             title={TRANSACTIONS_DATASET_DEPRECATION_MESSAGE}
             disabled={!isTransactionsDataset}
           >
@@ -544,6 +561,7 @@ function DetectSection({step}: {step?: number}) {
             <WarningIcon
               id="thresholds-warning-icon"
               tooltipProps={{
+                'aria-label': t('Sampling and thresholds'),
                 title: tct(
                   'Your thresholds may need to be adjusted to take into account [samplingLink:sampling].',
                   {
@@ -713,7 +731,7 @@ function MigratedAlertWarningListener() {
 
 function WarningIcon({id, tooltipProps}: {id: string; tooltipProps?: TooltipProps}) {
   return (
-    <Tooltip title={tooltipProps?.title} skipWrapper {...tooltipProps}>
+    <Tooltip skipWrapper {...(tooltipProps ?? {title: undefined})}>
       <StyledIconWarning id={id} size="md" variant="warning" />
     </Tooltip>
   );

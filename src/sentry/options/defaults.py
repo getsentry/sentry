@@ -302,6 +302,15 @@ register(
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# When disabled, any subdomain of SENTRY_BASE_HOSTNAME still gets credentialed
+# CORS and origins outside is_credentialed_origin are only logged.
+register(
+    "api.cors.enforce-credentialed-origins",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # POST rate limit for ProjectTransferEndpoint, overridable via automator.
 register(
     "api.project-transfer.rate-limit-overrides",
@@ -541,6 +550,17 @@ register(
     default=100 * 1024 * 1024,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Maximum number of bytes a stored recording segment may decompress to when read with
+# `organizations:replay-bounded-segment-reads`. Segments over the limit are served as empty. Kept
+# separate from the ingest limit, which only covers rrweb: video segments are stored packed
+# with their video, which Relay bounds at about 15 MiB per recording message. It also keeps
+# lowering the ingest limit from hiding stored replays.
+register(
+    "replay.reader.max-segment-decompressed-size",
+    type=NonNegativeInt,
+    default=128 * 1024 * 1024,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Enable new database query caching.
 register(
     "replay.consumer.enable_new_query_caching_system",
@@ -751,6 +771,25 @@ register(
     default=False,
     type=Bool,
     flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Bitbucket Forge apps whose invocation tokens we accept, as app ARIs
+# (`ari:cloud:ecosystem::app/<uuid>`). Empty rejects every Bitbucket Forge request.
+register(
+    "bitbucket.forge.app-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Repo webhooks the hourly backfill may create in each cell, across all workspaces. 0 turns it
+# off. Bitbucket allows 1,000 webhook requests an hour, and repo syncs and users adding repos
+# share them.
+register(
+    "bitbucket.webhook-backfill.hourly-limit",
+    type=Int,
+    default=0,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
 # Slack Integration
@@ -969,6 +1008,15 @@ register(
 # inbound sync at all.
 register(
     "jira.forge.issue-events-integration-ids",
+    type=Sequence,
+    default=[],
+    flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Jira integrations kept on Connect in both directions, whatever the lists and rates above
+# say, such as sites that asked to be switched last. Removing one lets the lists and rates
+# apply to it again. Forge-only integrations have no Connect secret and aren't affected.
+register(
+    "jira.forge.excluded-integration-ids",
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
@@ -1978,21 +2026,6 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
-    "store.enable-inline-payloads",
-    type=Float,
-    default=0.0,
-    flags=FLAG_MODIFIABLE_RATE | FLAG_AUTOMATOR_MODIFIABLE,
-)
-# Suppresses working-cache keys only for events entering in the inline cohort.
-# Keyless events remain inline after rollout changes; keyed events keep writing.
-# Unprocessed backups are also passed inline instead of being written to Redis.
-register(
-    "store.disable-processing-store",
-    type=Bool,
-    default=False,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
     "post_process.get-autoassign-owners",
     type=Sequence,
     default=[],
@@ -2678,12 +2711,6 @@ register(
     default=0.0,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
-register(
-    "insights.span-samples-query.sample-rate",
-    type=Float,
-    default=0.0,  # 0 acts as 'no sampling'
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
 
 register(
     "performance.spans-tags-key.max",
@@ -3101,22 +3128,12 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
-    "backpressure.high_watermarks.processing-store",
-    default=0.8,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
     "backpressure.high_watermarks.processing-locks",
     default=0.8,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 register(
     "backpressure.high_watermarks.post-process-locks",
-    default=0.8,
-    flags=FLAG_AUTOMATOR_MODIFIABLE,
-)
-register(
-    "backpressure.high_watermarks.processing-store-transactions",
     default=0.8,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
@@ -3884,6 +3901,13 @@ register(
     default=1.0,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Fraction of calls to unlisted domains we sample for the domain ranking.
+register(
+    "outage_detector.domain_ranking.sample_rate",
+    type=Float,
+    default=0.01,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 # Size of the windows calls are counted in. It's part of the Redis key, so changing it starts new buckets.
 register(
     "outage_detector.window_seconds",
@@ -3901,6 +3925,13 @@ register(
 # Turns on the detector. It scores windows and logs outage state changes, but doesn't notify anyone.
 register(
     "outage_detector.detect",
+    type=Bool,
+    default=False,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Leave chronic orgs out of the score and the baseline. ClassSettings says which orgs are chronic.
+register(
+    "outage_detector.exclude_chronic_orgs",
     type=Bool,
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
@@ -4003,10 +4034,11 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
-# Notification sources that record engagement tracking (sent and engagement events).
-# Sources become metric tags, so this list is also what keeps those tags bounded.
+# Notification sources that don't record engagement tracking (sent and engagement events) or
+# decorate their links. Every other source is tracked. Values are the string values of
+# `sentry.notifications.platform.types.NotificationSource`.
 register(
-    "notifications.tracking.sources",
+    "notifications.tracking.killswitch.sources",
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
@@ -4310,6 +4342,17 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Measurement-only probe (SEC-2369): when on, the auth path runs the debounced
+# cache check a `date_last_used` on ApiToken would use and emits a metric where
+# the DB write would go, without adding a column or writing anything. Lets us
+# size the write volume on one region before committing to the schema change.
+register(
+    "apitoken.measure-last-used",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Secret-scanning partners. Each partner's endpoint stays off until its option is set.
 register(
     "secret-scanning.partners.truffle.enabled",
@@ -4337,6 +4380,50 @@ register(
     "secret-scanning.partners.deadline-report-days",
     type=Int,
     default=7,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Public self-service token revocation endpoint. While off, the endpoint accepts
+# nothing.
+register(
+    "secret-scanning.public.enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# While set, self-reported tokens are checked but none is revoked. Findings stay
+# pending, and the sweeper revokes them once this is turned off. Independent of
+# the partner dry-run, so the public endpoint can roll out on its own.
+register(
+    "secret-scanning.public.dry-run",
+    type=Bool,
+    default=True,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# Requests accepted per minute across all callers of the public endpoint, on top
+# of the per-IP limit enforced by the endpoint's rate_limits.
+register(
+    "secret-scanning.public.requests-per-minute",
+    type=Int,
+    default=60,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Hands the tokens GitHub's secret scanning reports to the shared revocation
+# pipeline.
+register(
+    "secret-scanning.github.pipeline-enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# While set, GitHub findings are recorded but no token is revoked, and the
+# endpoint keeps emailing the owners itself. Once off, the pipeline revokes and
+# notifies instead, including for findings recorded during the dry run.
+register(
+    "secret-scanning.github.dry-run",
+    type=Bool,
+    default=True,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

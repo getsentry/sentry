@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useMemo} from 'react';
+import {useLocation} from 'react-router';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconSliders} from '@sentry/icons/sliders';
 import {createSerializer, parseAsString, useQueryStates} from 'nuqs';
@@ -14,7 +15,6 @@ import type {CanvasPoolManager} from 'sentry/utils/profiling/canvasScheduler';
 import type {FlamegraphPreferences} from 'sentry/utils/profiling/flamegraph/flamegraphStateProvider/reducers/flamegraphPreferences';
 import {useFlamegraphPreferences} from 'sentry/utils/profiling/flamegraph/hooks/useFlamegraphPreferences';
 import {useDispatchFlamegraphState} from 'sentry/utils/profiling/flamegraph/hooks/useFlamegraphState';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {ProfileChunkAttachmentsButton} from './profileChunkAttachmentsButton';

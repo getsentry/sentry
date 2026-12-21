@@ -1,8 +1,7 @@
-import type {LocationDescriptor} from 'history';
-
 import {MutableSearch} from 'sentry/components/searchSyntax/mutableSearch';
 import {FieldKind} from 'sentry/utils/fields';
 import {pick} from 'sentry/utils/object/pick';
+import type {QueryValue} from 'sentry/utils/queryString';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import type {
@@ -19,7 +18,7 @@ interface GetLinkedDashboardUrlOptions {
   organizationSlug: string;
   value: string;
   dashboardFilters?: DashboardFilters;
-  locationQuery?: Record<string, any>;
+  locationQuery?: Readonly<Record<string, QueryValue | number[]>>;
   projectIdOverride?: string | number;
   widgetType?: WidgetType;
 }
@@ -38,7 +37,7 @@ export function getLinkedDashboardUrl({
   dashboardFilters,
   locationQuery,
   projectIdOverride,
-}: GetLinkedDashboardUrlOptions): LocationDescriptor | undefined {
+}: GetLinkedDashboardUrlOptions): string | undefined {
   // Skip if no valid dashboard ID (dashboardId '-1' is used for prebuilt dashboard placeholders)
   if (!linkedDashboard.dashboardId || linkedDashboard.dashboardId === '-1') {
     return undefined;
@@ -78,16 +77,14 @@ export function getLinkedDashboardUrl({
   }
 
   // Preserve project, environment, and time range query params
-  const filterParams = locationQuery
-    ? pick(locationQuery, [
-        'release',
-        'environment',
-        'project',
-        'statsPeriod',
-        'start',
-        'end',
-      ])
-    : ({} as Record<string, unknown>);
+  const filterParams: Record<string, unknown> = pick(locationQuery, [
+    'release',
+    'environment',
+    'project',
+    'statsPeriod',
+    'start',
+    'end',
+  ]);
 
   // Override project if provided (e.g., from table row data)
   if (projectIdOverride) {

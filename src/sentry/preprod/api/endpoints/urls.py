@@ -78,6 +78,7 @@ from .snapshots.preprod_artifact_snapshot_image_detail import (
 from .snapshots.preprod_artifact_snapshot_latest_base import (
     OrganizationPreprodLatestBaseSnapshotEndpoint,
 )
+from .snapshots.preprod_artifact_snapshot_list import OrganizationPreprodSnapshotListEndpoint
 from .snapshots.preprod_snapshot_recompare import PreprodSnapshotRecompareEndpoint
 
 __all__ = [
@@ -229,6 +230,11 @@ preprod_organization_urlpatterns = [
         name="sentry-api-0-organization-preprod-artifact-approve",
     ),
     # Snapshots
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/preprodartifacts/snapshots/$",
+        OrganizationPreprodSnapshotListEndpoint.as_view(),
+        name="sentry-api-0-organization-preprod-snapshots",
+    ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/preprodartifacts/snapshots/latest-base/$",
         OrganizationPreprodLatestBaseSnapshotEndpoint.as_view(),

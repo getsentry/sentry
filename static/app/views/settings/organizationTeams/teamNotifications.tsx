@@ -1,23 +1,20 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 import {IconDelete} from '@sentry/icons/delete';
 import {useMutation, useQuery} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
+import {EmptyState} from '@sentry/scraps/emptyState';
+import {DisplayField, FieldGroup} from '@sentry/scraps/form';
 import {Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {hasEveryAccess} from 'sentry/components/acl/access';
-import {EmptyMessage} from 'sentry/components/emptyMessage';
-import {TextField} from 'sentry/components/forms/fields/textField';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {Panel} from 'sentry/components/panels/panel';
-import {PanelBody} from 'sentry/components/panels/panelBody';
-import {PanelHeader} from 'sentry/components/panels/panelHeader';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import type {ExternalTeam, Integration} from 'sentry/types/integrations';
@@ -34,119 +31,6 @@ import {ProjectPermissionAlert} from 'sentry/views/settings/project/projectPermi
 const DOCS_LINK =
   'https://docs.sentry.io/product/integrations/notification-incidents/slack/#team-notifications';
 const NOTIFICATION_PROVIDERS = ['slack'];
-
-function TeamNotificationSettingsPanel({
-  team,
-  integrations,
-  onDelete,
-}: {
-  integrations: Integration[];
-  onDelete: (externalTeam: ExternalTeam) => void;
-  team: Team;
-}) {
-  const organization = useOrganization();
-
-  const notificationIntegrations = integrations.filter(integration =>
-    NOTIFICATION_PROVIDERS.includes(integration.provider.key)
-  );
-  if (!notificationIntegrations.length) {
-    return (
-      <EmptyMessage>
-        {t('No Notification Integrations have been installed yet.')}
-      </EmptyMessage>
-    );
-  }
-
-  const externalTeams = (team.externalTeams ?? []).filter(externalTeam =>
-    NOTIFICATION_PROVIDERS.includes(externalTeam.provider)
-  );
-
-  if (!externalTeams.length) {
-    return (
-      <EmptyMessage>
-        <div>{t('No teams have been linked yet.')}</div>
-        <NotDisabledSubText>
-          {tct('Head over to Slack and type [code] to get started. [link].', {
-            code: <code>/sentry link team</code>,
-            link: <ExternalLink href={DOCS_LINK}>{t('Learn more')}</ExternalLink>,
-          })}
-        </NotDisabledSubText>
-      </EmptyMessage>
-    );
-  }
-
-  const integrationsById = Object.fromEntries(
-    notificationIntegrations.map(integration => [integration.id, integration])
-  );
-
-  const hasWriteAccess = hasEveryAccess(['team:write'], {organization, team});
-
-  const hasValidIntegration = externalTeams.some(
-    externalTeam => integrationsById[externalTeam.integrationId]
-  );
-
-  if (!hasValidIntegration) {
-    return (
-      <EmptyMessage>
-        <div>{t('No teams have been linked yet.')}</div>
-        <NotDisabledSubText>
-          {tct('Head over to Slack and type [code] to get started. [link].', {
-            code: <code>/sentry link team</code>,
-            link: <ExternalLink href={DOCS_LINK}>{t('Learn more')}</ExternalLink>,
-          })}
-        </NotDisabledSubText>
-      </EmptyMessage>
-    );
-  }
-
-  const filteredExternalTeams = externalTeams.filter(
-    externalTeam => integrationsById[externalTeam.integrationId]
-  );
-
-  return filteredExternalTeams.map(externalTeam => (
-    <Flex key={externalTeam.id} align="center" justify="start">
-      <StyledFormField
-        disabled
-        label={
-          <div>
-            <NotDisabledText>
-              {toTitleCase(externalTeam.provider)}:
-              {integrationsById[externalTeam.integrationId]!.name}
-            </NotDisabledText>
-            <NotDisabledSubText>
-              {tct('Unlink this channel in Slack with [code]. [link].', {
-                code: <code>/sentry unlink team</code>,
-                link: <ExternalLink href={DOCS_LINK}>{t('Learn more')}</ExternalLink>,
-              })}
-            </NotDisabledSubText>
-          </div>
-        }
-        labelText={t('Unlink this channel in slack with `/slack unlink team`')}
-        name="externalName"
-        value={externalTeam.externalName}
-      />
-
-      <DeleteButtonWrapper>
-        <Tooltip
-          title={t(
-            'You must be an organization owner, manager or admin to remove a Slack team link'
-          )}
-          disabled={hasWriteAccess}
-        >
-          <Confirm
-            disabled={!hasWriteAccess}
-            onConfirm={() => onDelete(externalTeam)}
-            message={t('Are you sure you want to remove this Slack team link?')}
-          >
-            <Button icon={<IconDelete />} disabled={!hasWriteAccess}>
-              {t('Unlink')}
-            </Button>
-          </Confirm>
-        </Tooltip>
-      </DeleteButtonWrapper>
-    </Flex>
-  ));
-}
 
 export default function TeamNotificationSettings() {
   const params = useParams<{teamId: string}>();
@@ -233,6 +117,18 @@ export default function TeamNotificationSettings() {
     refetchIntegrations();
   };
 
+  const notificationIntegrations = integrations.filter(integration =>
+    NOTIFICATION_PROVIDERS.includes(integration.provider.key)
+  );
+  const integrationsById = Object.fromEntries(
+    notificationIntegrations.map(integration => [integration.id, integration])
+  );
+  const linkedTeams = (team.externalTeams ?? []).flatMap(externalTeam => {
+    const integration = integrationsById[externalTeam.integrationId];
+    return integration ? [{externalTeam, integration}] : [];
+  });
+  const hasWriteAccess = hasEveryAccess(['team:write'], {organization, team});
+
   return (
     <Fragment>
       <BreadcrumbTitle title={t('Notifications')} />
@@ -240,33 +136,57 @@ export default function TeamNotificationSettings() {
         title={t('%s Team Notification Settings', `#${params.teamId}`)}
       />
       <ProjectPermissionAlert access={['team:write']} team={team} />
-      <Panel>
-        <PanelHeader>{t('Notifications')}</PanelHeader>
-        <PanelBody>
-          <TeamNotificationSettingsPanel
-            team={team}
-            integrations={integrations}
-            onDelete={handleDelete}
+      <FieldGroup title={t('Notifications')}>
+        {!notificationIntegrations.length && (
+          <EmptyState
+            padding="xl"
+            title={t('No Notification Integrations have been installed yet.')}
           />
-        </PanelBody>
-      </Panel>
+        )}
+        {notificationIntegrations.length > 0 && !linkedTeams.length && (
+          <EmptyState
+            padding="xl"
+            title={t('No teams have been linked yet.')}
+            description={tct(
+              'Head over to Slack and type [code] to get started. [link].',
+              {
+                code: <code>/sentry link team</code>,
+                link: <ExternalLink href={DOCS_LINK}>{t('Learn more')}</ExternalLink>,
+              }
+            )}
+          />
+        )}
+        {linkedTeams.map(({externalTeam, integration}) => (
+          <DisplayField.Row
+            key={externalTeam.id}
+            label={`${toTitleCase(externalTeam.provider)}:${integration.name}`}
+            hintText={tct('Unlink this channel in Slack with [code]. [link].', {
+              code: <code>/sentry unlink team</code>,
+              link: <ExternalLink href={DOCS_LINK}>{t('Learn more')}</ExternalLink>,
+            })}
+          >
+            <Flex align="center" justify="between" gap="xl">
+              <Text>{externalTeam.externalName}</Text>
+              <Tooltip
+                title={t(
+                  'You must be an organization owner, manager or admin to remove a Slack team link'
+                )}
+                disabled={hasWriteAccess}
+              >
+                <Confirm
+                  disabled={!hasWriteAccess}
+                  onConfirm={() => handleDelete(externalTeam)}
+                  message={t('Are you sure you want to remove this Slack team link?')}
+                >
+                  <Button icon={<IconDelete />} disabled={!hasWriteAccess}>
+                    {t('Unlink')}
+                  </Button>
+                </Confirm>
+              </Tooltip>
+            </Flex>
+          </DisplayField.Row>
+        ))}
+      </FieldGroup>
     </Fragment>
   );
 }
-
-const NotDisabledText = styled('div')`
-  color: ${p => p.theme.tokens.content.primary};
-  line-height: ${p => p.theme.space.xl};
-`;
-const NotDisabledSubText = styled('div')`
-  color: ${p => p.theme.tokens.content.secondary};
-  font-size: ${p => p.theme.font.size.sm};
-  line-height: ${p => p.theme.font.lineHeight.comfortable};
-  margin-top: ${p => p.theme.space.md};
-`;
-const StyledFormField = styled(TextField)`
-  flex: 1;
-`;
-const DeleteButtonWrapper = styled('div')`
-  margin-right: ${p => p.theme.space.xl};
-`;

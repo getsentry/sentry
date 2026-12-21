@@ -5,7 +5,7 @@ import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -48,9 +48,7 @@ function EndPeriodEarlyModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">End Current Period Immediately</Heading>
-      </Header>
+      <Header title="End Current Period Immediately" />
       <Body>
         <Stack gap="lg">
           <Alert.Container>

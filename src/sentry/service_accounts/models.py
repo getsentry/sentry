@@ -8,6 +8,7 @@ from django.contrib.postgres.fields.array import ArrayField
 from django.core.exceptions import ValidationError
 from django.db import connections, models, router, transaction
 from django.db.models import Q
+from django.db.models.functions import Now
 from django.utils import timezone
 
 from sentry.backup.dependencies import PrimaryKeyMap
@@ -126,6 +127,9 @@ class ServiceAccount(ReplicatedControlModel):
 
     __relocation_scope__ = RelocationScope.Organization
     category = OutboxCategory.SERVICE_ACCOUNT_UPDATE
+    default_flush = True
+    # 2: replicas copy `date_added` and `public_user_id`.
+    replication_version = 2
 
     organization_id = HybridCloudForeignKey("sentry.Organization", null=False, on_delete="CASCADE")
     name = models.CharField(max_length=MAX_NAME_LENGTH)
@@ -304,6 +308,7 @@ class ServiceAccountProject(DefaultFieldsModel, ControlOutboxProducingModel):
     """
 
     __relocation_scope__ = RelocationScope.Organization
+    default_flush = True
 
     objects: ClassVar[ControlOutboxProducingManager[Self]] = ControlOutboxProducingManager()
 
@@ -348,6 +353,13 @@ class ServiceAccountReplica(Model):
     scope_list = ArrayField(models.TextField(), default=list)
     is_active = models.BooleanField(default=True, db_default=True)
     all_projects = models.BooleanField(default=False, db_default=False)
+    # When the account was created on control. Not `date_added`, which replication keeps as
+    # the replica's own creation time. Replicas written before this was copied get the
+    # migration's time until the replication_version backfill rewrites them.
+    account_date_added = models.DateTimeField(default=timezone.now, db_default=Now())
+    # `ServiceAccount.public_user_id`, so the cell can show and recognize the account as a user.
+    # Unique on control; replication forbids unique indexes that aren't scoped by org.
+    public_user_id = BoundedBigIntegerField(null=True, db_index=True)
 
     class Meta:
         app_label = "service_accounts"
@@ -390,8 +402,8 @@ class ServiceAccountProjectReplica(Model):
 @control_silo_model
 class ServiceAccountToken(ReplicatedControlModel):
     """
-    A long-lived credential an org admin creates for a service account. Requests made with
-    it act as the account, never as the admin who created it.
+    A credential that acts as a service account, never as the person who created it. An
+    org admin creates one in settings, or an OAuth approval issues one to `application`.
 
     Revoking keeps the row and sets `date_deactivated`, so its history stays. Accounts are
     soft-deleted, so the account foreign key only cascades when the org is deleted.
@@ -400,6 +412,7 @@ class ServiceAccountToken(ReplicatedControlModel):
     # A relocated token would need a new secret, so admins create new tokens instead.
     __relocation_scope__ = RelocationScope.Excluded
     category = OutboxCategory.SERVICE_ACCOUNT_TOKEN_UPDATE
+    default_flush = True
 
     service_account = FlexibleForeignKey(
         "service_accounts.ServiceAccount", on_delete=models.CASCADE
@@ -414,17 +427,28 @@ class ServiceAccountToken(ReplicatedControlModel):
     scope_list = ArrayField(
         models.TextField(), validators=[validate_grantable_scopes], default=list
     )
-    # Always a human user, never another service account.
+    # Always a human user, never another service account. For an OAuth token, the person
+    # who approved it. The token doesn't depend on them, so deleting them leaves it working.
     created_by = FlexibleForeignKey("sentry.User", null=True, blank=True, on_delete=models.SET_NULL)
     date_added = models.DateTimeField(default=timezone.now)
     date_expires = models.DateTimeField(null=True)
     date_last_used = models.DateTimeField(null=True)
     # Null while the token is active. There's no separate flag that could disagree with it.
     date_deactivated = models.DateTimeField(null=True)
+    # The OAuth application the token was issued to. Null for a token created in settings.
+    # Deleting the application deletes its tokens through its deletion task, which writes
+    # their outboxes so the cell replicas go too.
+    application = FlexibleForeignKey("sentry.ApiApplication", null=True, on_delete=models.CASCADE)
+    # Set only with `application`. Refreshing replaces both hashes and `date_expires`, so an
+    # expired access token still has a usable refresh token.
+    refresh_token_hashed = models.TextField(null=True)
 
     class Meta:
         app_label = "service_accounts"
         db_table = "service_accounts_serviceaccounttoken"
+        indexes = [
+            models.Index(fields=["refresh_token_hashed"], name="sa_token_refresh_hash_idx"),
+        ]
 
     __repr__ = sane_repr("organization_id", "service_account_id", "name")
 
