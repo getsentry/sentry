@@ -18,15 +18,12 @@ import {getThresholdUnitSelectOptions} from 'sentry/views/dashboards/utils';
 
 import {NEGATIVE_POLARITY_COLOR_ORDER, POSITIVE_POLARITY_COLOR_ORDER} from './constants';
 
-type ThresholdErrors = Partial<Record<ThresholdMaxKeys, string>>;
-
 type ThresholdsStepProps = {
   onThresholdChange: (maxKey: ThresholdMaxKeys, value: string) => void;
   onUnitChange: (unit: string) => void;
   thresholdsConfig: ThresholdsConfig | null;
   dataType?: string;
   dataUnit?: string;
-  errors?: ThresholdErrors;
   onPolarityChange?: (polarity: Polarity) => void;
   onThresholdTimeWindowChange?: (timeWindow: string | undefined) => void;
   preferredPolarity?: Polarity;
@@ -133,7 +130,6 @@ export function Thresholds({
   thresholdsConfig,
   onThresholdChange,
   onUnitChange,
-  errors,
   dataType = '',
   dataUnit = '',
   preferredPolarity = '-',
@@ -175,7 +171,6 @@ export function Thresholds({
         name: 'firstMaximum',
         value: maxOneValue,
         'aria-label': 'First Maximum',
-        error: errors?.max1,
       },
       color: bottomColor,
       unitOptions,
@@ -192,7 +187,6 @@ export function Thresholds({
         name: 'secondMaximum',
         value: maxTwoValue,
         'aria-label': 'Second Maximum',
-        error: errors?.max2,
       },
       color: middleColor,
       unitOptions,

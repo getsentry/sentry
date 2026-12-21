@@ -1,25 +1,23 @@
 import {Button} from '@sentry/scraps/button';
+import {withForm} from '@sentry/scraps/form';
 import {Flex} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 
-import type {SaveButtonProps} from './saveButton';
 import {SaveButton} from './saveButton';
+import {widgetBuilderFormOptions} from './widgetBuilderForm';
 
-type SaveButtonGroupProps = SaveButtonProps & {onClose: () => void};
-
-export function SaveButtonGroup({
-  isEditing,
-  onSave,
-  setError,
-  onClose,
-}: SaveButtonGroupProps) {
-  return (
-    <Flex gap="lg">
-      <SaveButton isEditing={isEditing} onSave={onSave} setError={setError} />
-      <Button onClick={onClose} variant="secondary">
-        {t('Cancel')}
-      </Button>
-    </Flex>
-  );
-}
+export const SaveButtonGroup = withForm({
+  ...widgetBuilderFormOptions,
+  props: {} as {isEditing: boolean; onClose: () => void},
+  render: function SaveButtonGroupRender({form, isEditing, onClose}) {
+    return (
+      <Flex gap="lg">
+        <SaveButton form={form} isEditing={isEditing} />
+        <Button onClick={onClose} variant="secondary">
+          {t('Cancel')}
+        </Button>
+      </Flex>
+    );
+  },
+});

@@ -229,7 +229,42 @@ describe('WidgetBuilderSlideout', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows an error on the name field and does not save without a title', async () => {
+    const onSave = jest.fn();
+    const validateRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/dashboards/widgets/',
+      method: 'POST',
+      statusCode: 200,
+    });
+
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={onSave}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
+
+    expect(await screen.findByRole('textbox', {name: 'Name'})).toBeInvalid();
+    expect(validateRequest).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), 'My widget');
+    expect(screen.getByRole('textbox', {name: 'Name'})).toBeValid();
+  });
+
   it('should not save and close the widget builder if the widget is invalid', async () => {
+    const onSave = jest.fn();
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/dashboards/widgets/',
       method: 'POST',
@@ -244,7 +279,7 @@ describe('WidgetBuilderSlideout', () => {
           dashboardFilters={{release: undefined}}
           onClose={jest.fn()}
           onQueryConditionChange={jest.fn()}
-          onSave={jest.fn()}
+          onSave={onSave}
           setIsPreviewDraggable={jest.fn()}
           openWidgetTemplates={false}
           setOpenWidgetTemplates={jest.fn()}
@@ -256,6 +291,7 @@ describe('WidgetBuilderSlideout', () => {
           location: {
             pathname: '/dashboards/',
             query: {
+              title: 'My widget',
               field: [],
               yAxis: ['count()'],
               dataset: WidgetType.ERRORS,
@@ -266,13 +302,48 @@ describe('WidgetBuilderSlideout', () => {
       }
     );
 
-    await userEvent.click(await screen.findByText('Add Widget'));
+    await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('Title is required during creation');
     });
-
+    expect(screen.getByRole('textbox', {name: 'Name'})).toBeInvalid();
+    expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByText('Custom Widget Builder')).toBeInTheDocument();
+  });
+
+  it('edits the name and description', async () => {
+    const {router} = render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={jest.fn()}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {organization}
+    );
+
+    await userEvent.type(await screen.findByRole('textbox', {name: 'Name'}), 'some name');
+    // trigger blur
+    await userEvent.tab();
+    expect(router.location.query).toEqual(expect.objectContaining({title: 'some name'}));
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Description'}));
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Description'}),
+      'some description'
+    );
+    // trigger blur
+    await userEvent.tab();
+    expect(router.location.query).toEqual(
+      expect.objectContaining({description: 'some description'})
+    );
   });
 
   it('clears the alias when dataset changes', async () => {
@@ -409,7 +480,7 @@ describe('WidgetBuilderSlideout', () => {
         organization,
         initialRouterConfig: {
           route: '/dashboards/:widgetIndex/',
-          location: {pathname: '/dashboards/1/'},
+          location: {pathname: '/dashboards/1/', query: {title: 'My widget'}},
         },
       }
     );
@@ -441,6 +512,7 @@ describe('WidgetBuilderSlideout', () => {
           location: {
             pathname: '/dashboards/1/',
             query: {
+              title: 'My widget',
               dataset: WidgetType.ERRORS,
               displayType: DisplayType.LINE,
               yAxis: ['count()'],
@@ -487,6 +559,7 @@ describe('WidgetBuilderSlideout', () => {
           location: {
             pathname: '/dashboards/1/',
             query: {
+              title: 'My widget',
               dataset: WidgetType.ERRORS,
               displayType: DisplayType.LINE,
               yAxis: ['count()'],
@@ -526,9 +599,12 @@ describe('WidgetBuilderSlideout', () => {
       {organization}
     );
 
-    await userEvent.click(await screen.findByText('Add Widget'));
+    await userEvent.type(await screen.findByRole('textbox', {name: 'Name'}), 'My widget');
+    await userEvent.click(screen.getByRole('button', {name: 'Add Widget'}));
 
-    expect(onSave).toHaveBeenCalledWith({index: undefined, widget: expect.any(Object)});
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({index: undefined, widget: expect.any(Object)})
+    );
   });
 
   it('should render the widget template title if templates selected', () => {
@@ -825,6 +901,9 @@ describe('WidgetBuilderSlideout', () => {
     expect(
       await screen.findByPlaceholderText('Write your markdown here...')
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Add Description'})
+    ).not.toBeInTheDocument();
   });
 
   it('should not show the dataset selector for text widgets', async () => {

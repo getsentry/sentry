@@ -1,76 +1,32 @@
-import {useState} from 'react';
-import {useParams} from 'react-router';
-
 import {Button} from '@sentry/scraps/button';
-import {toast} from '@sentry/scraps/toast';
+import {withForm} from '@sentry/scraps/form';
 
-import {validateWidget} from 'sentry/actionCreators/dashboards';
 import {t} from 'sentry/locale';
-import {trackAnalytics} from 'sentry/utils/analytics';
-import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
-import {defined} from 'sentry/utils/defined';
-import {isEquation} from 'sentry/utils/discover/fields';
-import {DatasetSource} from 'sentry/utils/discover/types';
-import {useApi} from 'sentry/utils/useApi';
-import {useOrganization} from 'sentry/utils/useOrganization';
-import {type Widget, WidgetType} from 'sentry/views/dashboards/types';
-import {flattenErrors} from 'sentry/views/dashboards/utils';
-import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
 import {useDisableTransactionWidget} from 'sentry/views/dashboards/widgetBuilder/hooks/useDisableTransactionWidget';
-import {convertBuilderStateToWidget} from 'sentry/views/dashboards/widgetBuilder/utils/convertBuilderStateToWidget';
 
-export interface SaveButtonProps {
-  isEditing: boolean;
-  onSave: ({index, widget}: {index: number | undefined; widget: Widget}) => void;
-  setError: (error: Record<string, any>) => void;
-}
+import {widgetBuilderFormOptions} from './widgetBuilderForm';
 
-export function SaveButton({isEditing, onSave, setError}: SaveButtonProps) {
-  const {state} = useWidgetBuilderContext();
-  const {widgetIndex} = useParams();
-  const api = useApi();
-  const organization = useOrganization();
-  const [isSaving, setIsSaving] = useState(false);
-  const disableTransactionWidget = useDisableTransactionWidget();
+export const SaveButton = withForm({
+  ...widgetBuilderFormOptions,
+  props: {} as {isEditing: boolean},
+  render: function SaveButtonRender({form, isEditing}) {
+    const disableTransactionWidget = useDisableTransactionWidget();
 
-  const handleSave = async () => {
-    const widget = convertBuilderStateToWidget(state);
-    const aggregates = widget.queries.flatMap(query => query.aggregates);
-    trackAnalytics('dashboards_views.widget_builder.save', {
-      builder_version: WidgetBuilderVersion.SLIDEOUT,
-      data_set: state.dataset ?? '',
-      equation_count: aggregates.filter(isEquation).length,
-      new_widget: !isEditing,
-      organization,
-    });
-    if (widget.widgetType === WidgetType.SPANS) {
-      widget.datasetSource = DatasetSource.USER;
-    }
-    setIsSaving(true);
-    try {
-      await validateWidget(api, organization.slug, widget);
-      onSave({index: defined(widgetIndex) ? Number(widgetIndex) : undefined, widget});
-    } catch (error: any) {
-      let errorMessage = t('Unable to save widget');
-      setIsSaving(false);
-      const errorDetails = flattenErrors(error.responseJSON || error, {});
-      setError(errorDetails);
-
-      if (Object.keys(errorDetails).length > 0) {
-        errorMessage = errorDetails[Object.keys(errorDetails)[0]!] as string;
-      }
-      toast.error(errorMessage);
-    }
-  };
-
-  return (
-    <Button
-      variant="primary"
-      onClick={handleSave}
-      busy={isSaving}
-      disabled={disableTransactionWidget}
-    >
-      {isEditing ? t('Update Widget') : t('Add Widget')}
-    </Button>
-  );
-}
+    // A plain button rather than a submit button, so pressing Enter in other
+    // builder inputs (search, thresholds) doesn't save the widget.
+    return (
+      <form.Subscribe selector={formState => formState.isSubmitting}>
+        {isSubmitting => (
+          <Button
+            variant="primary"
+            onClick={() => form.handleSubmit()}
+            busy={isSubmitting}
+            disabled={disableTransactionWidget}
+          >
+            {isEditing ? t('Update Widget') : t('Add Widget')}
+          </Button>
+        )}
+      </form.Subscribe>
+    );
+  },
+});

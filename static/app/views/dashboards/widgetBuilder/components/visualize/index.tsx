@@ -11,7 +11,6 @@ import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import type {SelectValue} from '@sentry/scraps/select';
 
 import {RadioLineItem} from 'sentry/components/forms/controls/radioGroup';
-import {FieldGroup} from 'sentry/components/forms/fieldGroup';
 import {t, tct} from 'sentry/locale';
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -111,12 +110,10 @@ function canDeleteField(
 }
 
 interface VisualizeProps {
-  error?: Record<string, any>;
-  setError?: (error: Record<string, any>) => void;
   traceMetricsVisualizeMode?: TraceMetricsVisualizeModeState;
 }
 
-export function Visualize({error, setError, traceMetricsVisualizeMode}: VisualizeProps) {
+export function Visualize({traceMetricsVisualizeMode}: VisualizeProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const organization = useOrganization();
   const theme = useTheme();
@@ -335,13 +332,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
   // Used to extract selected aggregates and parameters from the fields
   const stringFields = fields?.map(generateFieldAsString);
 
-  const fieldErrors = Array.isArray(error?.queries)
-    ? error.queries.find((queryError: any) => queryError?.fields)?.fields
-    : undefined;
-  const aggregateErrors = Array.isArray(error?.queries)
-    ? error.queries.find((aggregateError: any) => aggregateError?.aggregates)?.aggregates
-    : undefined;
-
   const canDrag =
     fields?.length &&
     fields.length > 1 &&
@@ -512,7 +502,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
             disabled={disableTransactionWidget}
             onFieldChange={nextField => {
               unifiedRows.setHiddenRowField(row, nextField);
-              setError?.({...error, queries: []});
             }}
             onShow={() => {
               unifiedRows.show(row);
@@ -547,11 +536,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
         <MetricsEquationVisualize equationSnapshot={equationSnapshot} />
       ) : (
         <Fragment>
-          <StyledFieldGroup
-            error={isTimeSeriesWidget ? aggregateErrors : fieldErrors}
-            inline={false}
-            flexibleControlStateSize
-          >
+          <Stack width="100%" position="relative">
             <DndContext
               collisionDetection={closestCenter}
               onDragStart={({active}) => {
@@ -678,7 +663,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                         type: BuilderStateAction.SET_AGGREGATE_TRANSFORMATIONS,
                         payload: {index, transformations},
                       });
-                      setError?.({...error, queries: []});
                     };
 
                     const rowLabel = isUnifiedTraceMetrics
@@ -742,7 +726,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                           isUnifiedTraceMetrics
                             ? nextField => {
                                 unifiedRows.setField(index, nextField);
-                                setError?.({...error, queries: []});
                               }
                             : undefined
                         }
@@ -760,8 +743,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                               traceItemColumnOptions={traceItemColumnOptions}
                               aggregateOptions={aggregateOptions}
                               stringFields={stringFields}
-                              error={error}
-                              setError={setError}
                               fields={fields}
                               source={source}
                               isEditing={isEditing}
@@ -835,7 +816,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                               : _field
                                           ),
                                         });
-                                        setError?.({...error, queries: []});
                                         trackAnalytics(
                                           'dashboards_views.widget_builder.change',
                                           {
@@ -865,7 +845,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                         disabled={disableTransactionWidget}
                                         onChange={expression => {
                                           unifiedRows.setExpression(index, expression);
-                                          setError?.({...error, queries: []});
                                         }}
                                       />
                                     </TraceMetricRow>
@@ -885,7 +864,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                               : _field
                                           ),
                                         });
-                                        setError?.({...error, queries: []});
                                         trackAnalytics(
                                           'dashboards_views.widget_builder.change',
                                           {
@@ -916,7 +894,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                           disabled={disableTransactionWidget}
                                           onFieldChange={nextField => {
                                             unifiedRows.setField(index, nextField);
-                                            setError?.({...error, queries: []});
                                           }}
                                         >
                                           {metricSelectRow}
@@ -932,8 +909,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                         traceItemColumnOptions={traceItemColumnOptions}
                                         aggregateOptions={aggregateOptions}
                                         stringFields={stringFields}
-                                        error={error}
-                                        setError={setError}
                                         fields={fields}
                                         source={source}
                                         isEditing={isEditing}
@@ -974,7 +949,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                                       type: updateAction,
                                                       payload: newFields,
                                                     });
-                                                    setError?.({...error, queries: []});
                                                   }}
                                                 />
                                               );
@@ -1003,7 +977,6 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                                               type: updateAction,
                                               payload: newFields,
                                             });
-                                            setError?.({...error, queries: []});
                                           }}
                                         />
                                       )}
@@ -1116,7 +1089,7 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
                 )}
               </DragOverlay>
             </DndContext>
-          </StyledFieldGroup>
+          </Stack>
           {canAddFields && (
             <Flex display="inline-flex" gap="lg">
               <AddButton
@@ -1201,10 +1174,4 @@ export function Visualize({error, setError, traceMetricsVisualizeMode}: Visualiz
 
 const AddButton = styled(Button)`
   margin-top: ${p => p.theme.space.md};
-`;
-
-const StyledFieldGroup = styled(FieldGroup)`
-  width: 100%;
-  padding: 0px;
-  border-bottom: none;
 `;

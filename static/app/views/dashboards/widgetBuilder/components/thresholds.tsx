@@ -15,19 +15,9 @@ import {canScaleThresholds} from 'sentry/views/dashboards/widgetCard/canScaleThr
 
 import {SectionHeader} from './common/sectionHeader';
 
-type ThresholdsSectionProps = {
-  dataType?: string;
-  dataUnit?: string;
-  error?: Record<string, any>;
-  setError?: (error: Record<string, any>) => void;
-};
+type ThresholdsSectionProps = {dataType?: string; dataUnit?: string};
 
-export function ThresholdsSection({
-  dataType,
-  dataUnit,
-  error,
-  setError,
-}: ThresholdsSectionProps) {
+export function ThresholdsSection({dataType, dataUnit}: ThresholdsSectionProps) {
   const {state, dispatch} = useWidgetBuilderContext();
   const isTimeSeriesWidget = Boolean(
     state.displayType && usesTimeSeriesData(state.displayType)
@@ -129,8 +119,6 @@ export function ThresholdsSection({
               : null;
           }
 
-          setError?.({...error, thresholds: {[maxKey]: ''}});
-
           dispatch({type: BuilderStateAction.SET_THRESHOLDS, payload: newThresholds});
         }}
         onUnitChange={unit => {
@@ -162,7 +150,6 @@ export function ThresholdsSection({
         }}
         dataType={dataType}
         dataUnit={dataUnit}
-        errors={error?.thresholds}
       />
     </Fragment>
   );

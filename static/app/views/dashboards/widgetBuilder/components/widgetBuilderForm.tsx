@@ -1,0 +1,102 @@
+import type * as React from 'react';
+import {useParams} from 'react-router';
+import {z} from 'zod';
+
+import {
+  defaultFormOptions,
+  formOptions,
+  setFieldErrors,
+  useScrapsForm,
+} from '@sentry/scraps/form';
+import {toast} from '@sentry/scraps/toast';
+
+import {validateWidget} from 'sentry/actionCreators/dashboards';
+import {t} from 'sentry/locale';
+import {trackAnalytics} from 'sentry/utils/analytics';
+import {WidgetBuilderVersion} from 'sentry/utils/analytics/dashboardsAnalyticsEvents';
+import {defined} from 'sentry/utils/defined';
+import {isEquation} from 'sentry/utils/discover/fields';
+import {DatasetSource} from 'sentry/utils/discover/types';
+import {RequestError} from 'sentry/utils/requestError/requestError';
+import {useApi} from 'sentry/utils/useApi';
+import {useOrganization} from 'sentry/utils/useOrganization';
+import {type Widget, WidgetType} from 'sentry/views/dashboards/types';
+import {flattenErrors} from 'sentry/views/dashboards/utils';
+import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
+import {convertBuilderStateToWidget} from 'sentry/views/dashboards/widgetBuilder/utils/convertBuilderStateToWidget';
+
+const widgetBuilderFormSchema = z.object({
+  title: z.string().min(1, t('Title is required.')),
+});
+
+export const widgetBuilderFormOptions = formOptions({defaultValues: {title: ''}});
+
+type OnSaveWidget = (params: {index: number | undefined; widget: Widget}) => void;
+
+function useWidgetBuilderForm({
+  isEditing,
+  onSave,
+}: {
+  isEditing: boolean;
+  onSave: OnSaveWidget;
+}) {
+  const {state} = useWidgetBuilderContext();
+  const {widgetIndex} = useParams();
+  const api = useApi();
+  const organization = useOrganization();
+
+  return useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues: {title: state.title ?? ''},
+    validators: {onDynamic: widgetBuilderFormSchema},
+    onSubmit: async ({formApi}) => {
+      const widget = convertBuilderStateToWidget(state);
+      const aggregates = widget.queries.flatMap(query => query.aggregates);
+      trackAnalytics('dashboards_views.widget_builder.save', {
+        builder_version: WidgetBuilderVersion.SLIDEOUT,
+        data_set: state.dataset ?? '',
+        equation_count: aggregates.filter(isEquation).length,
+        new_widget: !isEditing,
+        organization,
+      });
+      if (widget.widgetType === WidgetType.SPANS) {
+        widget.datasetSource = DatasetSource.USER;
+      }
+
+      try {
+        await validateWidget(api, organization.slug, widget);
+        onSave({index: defined(widgetIndex) ? Number(widgetIndex) : undefined, widget});
+      } catch (error) {
+        const errorDetails =
+          error instanceof RequestError && error.responseJSON
+            ? flattenErrors(error.responseJSON, {})
+            : {};
+        if (typeof errorDetails.title === 'string') {
+          setFieldErrors(formApi, {title: {message: errorDetails.title}});
+        }
+        const firstMessage = Object.values(errorDetails).find(
+          (message): message is string => typeof message === 'string'
+        );
+        toast.error(firstMessage ?? t('Unable to save widget'));
+      }
+    },
+  });
+}
+
+type WidgetBuilderFormApi = ReturnType<typeof useWidgetBuilderForm>;
+
+interface WidgetBuilderFormProps {
+  children: (form: WidgetBuilderFormApi) => React.ReactNode;
+  isEditing: boolean;
+  onSave: OnSaveWidget;
+}
+
+/**
+ * Owns the widget builder's save flow. Mount it with the builder fields so
+ * switching widget templates starts a fresh form.
+ */
+export function WidgetBuilderForm({children, isEditing, onSave}: WidgetBuilderFormProps) {
+  const form = useWidgetBuilderForm({isEditing, onSave});
+
+  return <form.AppForm form={form}>{children(form)}</form.AppForm>;
+}
