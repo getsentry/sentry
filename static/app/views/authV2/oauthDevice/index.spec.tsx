@@ -180,20 +180,22 @@ describe('OAuthDevice', () => {
     });
     render(<OAuthDevice />, {initialRouterConfig: {location}});
 
-    await userEvent.click(
-      await screen.findByRole('button', {name: 'Use a service account instead'})
-    );
+    await userEvent.click(await screen.findByRole('radio', {name: 'A service account'}));
     expect(screen.getByRole('button', {name: 'Authorize'})).toBeDisabled();
+    expect(
+      await screen.findByText(
+        'No service accounts in this organization can be used for this app.',
+        {exact: false}
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('combobox', {name: 'Service account'})).toBeDisabled();
 
-    await userEvent.click(screen.getByRole('button', {name: 'Change'}));
-    await userEvent.click(await screen.findByText('Other Org (other-org)'));
-    await userEvent.click(screen.getByRole('button', {name: 'Choose a service account'}));
-    // An account that lacks a requested permission can't be chosen.
-    expect(await screen.findByRole('option', {name: /read-only-bot/})).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    );
-    await userEvent.click(screen.getByRole('option', {name: 'ci-triage'}));
+    await userEvent.click(screen.getByRole('combobox', {name: 'Organization'}));
+    await userEvent.click(await screen.findByRole('option', {name: /Other Org/}));
+    await userEvent.click(await screen.findByRole('combobox', {name: 'Service account'}));
+    // An account that lacks a requested permission isn't offered.
+    expect(screen.queryByRole('option', {name: 'read-only-bot'})).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('option', {name: 'ci-triage'}));
     expect(
       screen.getByRole('link', {name: "the service account's settings"})
     ).toHaveAttribute('href', '/settings/other-org/service-accounts/7/');
@@ -224,7 +226,7 @@ describe('OAuthDevice', () => {
 
     await waitForAuthorization();
     expect(
-      screen.queryByRole('button', {name: 'Use a service account instead'})
+      screen.queryByRole('radio', {name: 'A service account'})
     ).not.toBeInTheDocument();
   });
 

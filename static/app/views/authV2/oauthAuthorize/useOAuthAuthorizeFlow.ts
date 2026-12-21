@@ -78,9 +78,14 @@ export function useOAuthAuthorizeFlow() {
 
   // Prior consent can skip the prompt, but approval still needs a fresh transaction.
   // Remember its submission because an effect rerun must not redeem it twice.
+  // Clients such as MCP never ask for the prompt on a return visit, so skipping it
+  // whenever a service account can be authorized would hide that choice for good.
   const forcePrompt = Boolean(forcePromptParam);
   const autoApprove =
-    consent?.stage === 'consent' && consent.hasExistingConsent && !forcePrompt;
+    consent?.stage === 'consent' &&
+    consent.hasExistingConsent &&
+    consent.serviceAccountOrganizationOptions.length === 0 &&
+    !forcePrompt;
   const {mutate} = decision;
 
   useEffect(() => {
