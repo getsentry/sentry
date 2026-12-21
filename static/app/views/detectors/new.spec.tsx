@@ -85,7 +85,7 @@ describe('DetectorNew', () => {
     );
   });
 
-  it('disables the next step without monitor write access', () => {
+  it('blocks the next step without monitor write access', async () => {
     const readOnlyOrganization = OrganizationFixture({
       access: ['org:read', 'alerts:read'],
     });
@@ -96,11 +96,19 @@ describe('DetectorNew', () => {
       }),
     ]);
 
-    render(<DetectorNew />, {organization: readOnlyOrganization});
+    const {router} = render(<DetectorNew />, {
+      organization: readOnlyOrganization,
+      initialRouterConfig: {
+        location: {pathname: '/organizations/org-slug/monitors/new/'},
+      },
+    });
 
-    expect(screen.getByRole('button', {name: 'Next'})).toHaveAttribute(
-      'aria-disabled',
-      'true'
-    );
+    await userEvent.click(screen.getByRole('radio', {name: 'Uptime'}));
+
+    const nextButton = screen.getByRole('button', {name: 'Next'});
+    expect(nextButton).toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.click(nextButton);
+    expect(router.location.pathname).toBe('/organizations/org-slug/monitors/new/');
   });
 });

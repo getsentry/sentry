@@ -1654,7 +1654,6 @@
   "components/workflowEngine/layout/detail.tsx": {
     "app-boundaries/no-views": {"count": 1}
   },
-  "components/workflowEngine/layout/edit.tsx": {"app-boundaries/no-views": {"count": 1}},
   "components/workflowEngine/layout/list.tsx": {"app-boundaries/no-views": {"count": 1}},
   "components/workflowEngine/ui/card.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}

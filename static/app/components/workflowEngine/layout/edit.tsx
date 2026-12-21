@@ -4,16 +4,10 @@ import type {CSS} from '@sentry/scraps/cssTypes';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {HeaderActions} from 'sentry/components/layouts/thirds';
-import {
-  FullHeightForm,
-  FullHeightFormDeprecated,
-} from 'sentry/components/workflowEngine/form/fullHeightForm';
+import {FullHeightForm} from 'sentry/components/workflowEngine/form/fullHeightForm';
 import {StickyFooter} from 'sentry/components/workflowEngine/ui/footer';
-import type {AvatarProject} from 'sentry/types/project';
-import {TopBar} from 'sentry/views/navigation/topBar';
 
 interface EditLayoutProps {
   /**
@@ -28,21 +22,6 @@ function EditLayoutComponent({children}: EditLayoutProps) {
     <FullHeightForm>
       <Stack flex="unset">{children}</Stack>
     </FullHeightForm>
-  );
-}
-
-interface EditLayoutDeprecatedProps {
-  children: React.ReactNode;
-  formProps: React.ComponentProps<typeof FullHeightFormDeprecated>;
-}
-
-// Wraps the children in the legacy form component.
-// Remove once all detector forms have migrated to the new form system.
-function EditLayoutDeprecatedComponent({children, formProps}: EditLayoutDeprecatedProps) {
-  return (
-    <FullHeightFormDeprecated hideFooter {...formProps}>
-      <Stack flex="unset">{children}</Stack>
-    </FullHeightFormDeprecated>
   );
 }
 
@@ -82,15 +61,6 @@ function Header({
 
 function HeaderContent({children}: RequiredChildren) {
   return <Layout.HeaderContent>{children}</Layout.HeaderContent>;
-}
-
-function Title({title, project}: {title: string; project?: AvatarProject}) {
-  return (
-    <Stack gap="md">
-      <TopBar.Slot name="breadcrumbs" title={{type: 'page-title', label: title}} />
-      {project && <ProjectBadge project={project} disableLink avatarSize={16} />}
-    </Stack>
-  );
 }
 
 function Actions({children}: RequiredChildren) {
@@ -147,22 +117,9 @@ function Footer({children, label, maxWidth}: FooterProps) {
 
 export const EditLayout = Object.assign(EditLayoutComponent, {
   Header,
-  Actions,
-  HeaderFields,
-  Body,
-  Footer,
-});
-
-/**
- * This component is for forms still using the legacy `FormModel` system.
- * Remove once all detector forms have migrated to the new form system.
- */
-export const EditLayoutDeprecated = Object.assign(EditLayoutDeprecatedComponent, {
-  Header,
   HeaderContent,
   Actions,
   HeaderFields,
   Body,
   Footer,
-  Title,
 });
