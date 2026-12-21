@@ -1,10 +1,10 @@
 import {useContext} from 'react';
 import {IconEdit} from '@sentry/icons/edit';
-import {IconWarning} from '@sentry/icons/warning';
 import {observer} from 'mobx-react-lite';
 
 import {Button} from '@sentry/scraps/button';
 
+import {ControlState} from 'sentry/components/forms/fieldGroup/controlState';
 import {FormContext} from 'sentry/components/forms/formContext';
 import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {t} from 'sentry/locale';
@@ -60,22 +60,8 @@ function DetectorNameBreadcrumbs({
             ),
           },
           // Name errors come back from the server on submit. The title is
-          // read-only, so they show beside it and open the rename modal.
-          error
-            ? {
-                type: 'button',
-                element: (
-                  <Button
-                    size="zero"
-                    variant="transparent"
-                    aria-label={error}
-                    tooltipProps={{title: error}}
-                    icon={<IconWarning variant="danger" />}
-                    onClick={() => openRenameModal(value)}
-                  />
-                ),
-              }
-            : null,
+          // read-only, so they show beside it, as the inline field did.
+          error ? {type: 'button', element: <ControlState error={error} />} : null,
         ],
       }}
       items={[

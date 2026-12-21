@@ -2371,11 +2371,11 @@ describe('DetectorEdit', () => {
 
       await userEvent.click(screen.getByRole('button', {name: 'Create Monitor'}));
 
-      // The slug error is shown in a toast and beside the name, which can
-      // still be renamed.
-      expect(await screen.findAllByText(errorMessage)).not.toHaveLength(0);
-      await userEvent.hover(screen.getByRole('button', {name: errorMessage}));
-      expect(await screen.findByRole('tooltip')).toHaveTextContent(errorMessage);
+      // The slug error is shown beside the name and in a toast, and the name
+      // can still be renamed.
+      expect(
+        within(await screen.findByRole('tooltip')).getByText(errorMessage)
+      ).toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Rename monitor'})).toBeInTheDocument();
       expect(screen.queryByText('Unable to create monitor')).not.toBeInTheDocument();
     });
