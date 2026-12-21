@@ -7,7 +7,7 @@ import {
 import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {DiffFileType} from 'sentry/components/events/autofix/types';
 import {
@@ -130,6 +130,38 @@ describe('SeerDrawerContent', () => {
 
     await userEvent.click(screen.getByRole('button', {name: 'Start new run'}));
     expect(startStep).toHaveBeenCalledWith('root_cause');
+  });
+
+  it('prevents starting multiple replacement runs while one is in flight', async () => {
+    let resolveStart!: (run: {isSingleRun: false; runId: number}) => void;
+    const startStep = jest.fn(
+      () =>
+        new Promise<{isSingleRun: false; runId: number}>(resolve => {
+          resolveStart = resolve;
+        })
+    );
+    render(
+      <SeerDrawerContent
+        aiConfig={makeAiConfig()}
+        autofix={makeAutofix({
+          runState: ExplorerAutofixStateFixture({billing_feature: null}),
+          startStep,
+        })}
+        group={GroupFixture()}
+      />
+    );
+
+    const button = screen.getByRole('button', {name: 'Start new run'});
+    await userEvent.click(button);
+
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toBeDisabled();
+    await userEvent.click(button);
+    expect(startStep).toHaveBeenCalledTimes(1);
+
+    act(() => resolveStart({runId: 43, isSingleRun: false}));
+    await waitFor(() => expect(button).not.toHaveAttribute('aria-busy', 'true'));
+    expect(button).toBeEnabled();
   });
 
   it('starts a new root cause run when the legacy run reached a solution', async () => {

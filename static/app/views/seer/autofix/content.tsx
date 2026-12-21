@@ -1,4 +1,4 @@
-import {Fragment, useMemo} from 'react';
+import {Fragment, useMemo, useState} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconClose} from '@sentry/icons/close';
@@ -77,11 +77,15 @@ export function SeerDrawerContent({
     defined(singleRunRootCause) &&
     defined(getAutofixArtifactFromSection(singleRunRootCause));
   const handoffRunId = singleRunHasRootCause && !isReadOnly ? singleRunId : undefined;
+  const [startingLegacyRun, setStartingLegacyRun] = useState(false);
+  const isStartingLegacyRun = startingLegacyRun || autofix.isWaitingForRun;
 
   const handleRestartLegacyRun = async () => {
+    setStartingLegacyRun(true);
     // Fresh runs must begin at root cause. Starting a later step without the
     // preceding artifacts creates an invalid multi-step run.
     const run = await autofix.startStep('root_cause').catch(() => null);
+    setStartingLegacyRun(false);
     if (run?.isSingleRun) {
       openSingleRunChat(run.runId);
     }
@@ -123,7 +127,8 @@ export function SeerDrawerContent({
           trailingItems={
             <Button
               variant="primary"
-              busy={autofix.isWaitingForRun}
+              busy={isStartingLegacyRun}
+              disabled={isStartingLegacyRun}
               onClick={handleRestartLegacyRun}
             >
               {t('Start new run')}
