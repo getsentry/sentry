@@ -236,7 +236,7 @@ describe('ContinuousTimeSeries', () => {
         {confidence: 'low'},
       ]);
 
-      expect(plottable.lowConfidenceTimeRanges.ranges).toEqual([
+      expect(plottable.lowConfidenceTimeRanges).toEqual([
         {start: 500, end: 1_500},
         {start: 2_500, end: 3_000},
       ]);
@@ -251,9 +251,7 @@ describe('ContinuousTimeSeries', () => {
         {},
       ]);
 
-      expect(plottable.lowConfidenceTimeRanges.ranges).toEqual([
-        {start: 500, end: 3_500},
-      ]);
+      expect(plottable.lowConfidenceTimeRanges).toEqual([{start: 500, end: 3_500}]);
     });
 
     it('ignores high, null, empty, and incomplete buckets', () => {
@@ -264,7 +262,7 @@ describe('ContinuousTimeSeries', () => {
         {confidence: 'low', incomplete: true},
       ]);
 
-      expect(plottable.lowConfidenceTimeRanges.isEmpty).toBe(true);
+      expect(plottable.lowConfidenceTimeRanges).toEqual([]);
     });
 
     it('covers complete buckets, including empty ones, in completeTimeRanges', () => {
@@ -276,7 +274,7 @@ describe('ContinuousTimeSeries', () => {
         {incomplete: true},
       ]);
 
-      expect(plottable.completeTimeRanges.ranges).toEqual([{start: 0, end: 3_500}]);
+      expect(plottable.completeTimeRanges).toEqual([{start: 0, end: 3_500}]);
     });
   });
 

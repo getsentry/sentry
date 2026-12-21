@@ -3,7 +3,8 @@ import type {CustomSeriesOption, CustomSeriesRenderItem, SeriesOption} from 'ech
 import type {Theme} from '@sentry/scraps/theme';
 
 import {defined} from 'sentry/utils/defined';
-import {TimeRanges} from 'sentry/utils/timeSeries/timeRanges';
+import {bucketTimeRanges} from 'sentry/utils/timeSeries/bucketTimeRanges';
+import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {ECHARTS_MISSING_DATA_VALUE} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';
 import {isAPlottableTimeSeriesValueType} from 'sentry/views/dashboards/widgets/common/typePredicates';
 import type {
@@ -61,8 +62,8 @@ export class HeatMap implements HeatMapPlottable {
   /**
    * Time covered by low confidence X-axis buckets
    */
-  get lowConfidenceTimeRanges(): TimeRanges {
-    return TimeRanges.fromBuckets(
+  get lowConfidenceTimeRanges(): TimeRange[] {
+    return bucketTimeRanges(
       this.heatMapSeries.values
         .filter(isLowConfidenceHeatMapItem)
         .map(({xAxis}) => xAxis),

@@ -131,7 +131,7 @@ describe('useAnomalies', () => {
 
     await waitFor(() => expect(result.current.anomalies).toBeDefined());
     // Seer's buckets become a plottable, with the anomalous one as an area
-    expect(result.current.anomalies?.anomalyTimeRanges.ranges).toEqual([
+    expect(result.current.anomalies?.anomalyTimeRanges).toEqual([
       {start: NOW - 3 * HOUR_MS, end: NOW - 2 * HOUR_MS},
     ]);
     expect(result.current.anomalies?.getThresholdAt(NOW - 3 * HOUR_MS)).toBe(2);

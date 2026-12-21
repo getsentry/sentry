@@ -1,24 +1,18 @@
-import type {CustomSeriesOption, CustomSeriesRenderItem, LineSeriesOption} from 'echarts';
+import type {CustomSeriesOption, LineSeriesOption} from 'echarts';
 
-import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
-import {defined} from 'sentry/utils/defined';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import {segmentTimeSeriesByDisplayStyle} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
-import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
-import {
-  LINE_SERIES_Z,
-  LOW_CONFIDENCE_OPACITY,
-} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
+import {LOW_CONFIDENCE_OPACITY} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/hatchLinesDecal';
 import {markLineColor} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/markLineColor';
 
+import {bandShape} from './bandShape';
 import {
   ContinuousTimeSeries,
   DEFAULT_SEGMENT_BY,
   type ContinuousTimeSeriesPlottingOptions,
 } from './continuousTimeSeries';
-import {linePoints} from './linePoints';
 import type {Plottable} from './plottable';
 import {YAxisOffsets} from './yAxisOffsets';
 
@@ -120,80 +114,32 @@ export class Area extends ContinuousTimeSeries implements Plottable {
   }
 
   /**
-   * A custom series that draws a striped polygon over each low confidence time
-   * range of the area. Drawing the stripes separately keeps the area itself a
-   * single line series, instead of splitting it into segments.
-   *
-   * The polygons have to match the area ECharts draws, so they follow its
-   * edges: the top of the areas stacked under it, and that plus its values
-   * (see `YAxisOffsets`)
+   * Stripes over the area's low confidence time ranges. The stripes have to
+   * match the area ECharts draws, so they cover the area's band of the stack
    */
   private lowConfidenceStripesSeries(
-    {unit, yAxisPosition, yAxisOffsets = new YAxisOffsets()}: AreaPlottingOptions,
+    plottingOptions: AreaPlottingOptions,
     stripeColor: string
   ): CustomSeriesOption {
-    const lines = this.lowConfidenceLines(scaleTimeSeriesData(this.timeSeries, unit));
-    const place = ({timestamp, value}: TimeSeriesItem) =>
-      defined(value) ? yAxisOffsets.place(timestamp, value) : undefined;
+    const {yAxisOffsets = new YAxisOffsets()} = plottingOptions;
 
-    const renderItem: CustomSeriesRenderItem = (params, api) => {
-      const line = lines[params.dataIndex];
-      if (!line) {
-        return null;
-      }
-
-      const coordSys = params.coordSys as CartesianCoordSys;
-      const top = linePoints(
-        line.timeSeries,
-        line.timeRange,
-        item => place(item)?.top,
-        api,
-        coordSys
-      );
-      const bottom = linePoints(
-        line.timeSeries,
-        line.timeRange,
-        item => place(item)?.bottom,
-        api,
-        coordSys
-      );
-
-      return {
+    return this.lowConfidenceSeries(
+      plottingOptions,
+      (line, timeRange, api, coordSys) => ({
         type: 'polygon',
         silent: true,
         // The fill's own `z2`, so the stripes draw right over their area's fill,
-        // which comes just before them in series order, and under any area
-        // drawn after it
+        // which comes just before them in series order, and under any area drawn
+        // after it
         z2: AREA_FILL_Z2,
-        shape: {
-          // Along the area's top edge from the time range's start to its end,
-          // then back along its bottom edge
-          points: [...top, ...bottom.reverse()],
-        },
+        shape: bandShape(line, timeRange, yAxisOffsets, api, coordSys),
         style: {
           // A decal only draws over a fill
           fill: 'transparent',
           decal: hatchLinesDecal(stripeColor),
         },
-      };
-    };
-
-    return {
-      // The area's own name, so hiding the area from the legend hides its stripes
-      name: this.name,
-      type: 'custom',
-      yAxisIndex: yAxisPosition === 'left' ? 0 : 1,
-      data: lines.map(({timeRange}) => [timeRange.start, timeRange.end]),
-      // Mapping only `x` keeps the timestamps out of the Y axis extent
-      encode: {x: [0, 1]},
-      renderItem,
-      z: LINE_SERIES_Z,
-      clip: true,
-      silent: true,
-      animation: false,
-      legendHoverLink: false,
-      tooltip: {show: false},
-    };
+      })
+    );
   }
 }
 

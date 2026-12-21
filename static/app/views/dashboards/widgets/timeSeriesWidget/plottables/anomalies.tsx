@@ -9,8 +9,8 @@ import {
   ANOMALY_HIGHLIGHTED_AREA_OPACITY,
   ANOMALY_THRESHOLD_AREA_OPACITY,
 } from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
+import {bucketTimeRanges} from 'sentry/utils/timeSeries/bucketTimeRanges';
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
-import {TimeRanges} from 'sentry/utils/timeSeries/timeRanges';
 
 import type {
   Plottable,
@@ -72,7 +72,7 @@ export class Anomalies implements Plottable {
   /**
    * Time covered by the anomalous buckets, from each one's start
    */
-  anomalyTimeRanges: TimeRanges;
+  anomalyTimeRanges: TimeRange[];
   private indexByTimestamp: Map<number, number>;
 
   // Required by `Plottable`. Anomaly detection runs on the plotted data, so
@@ -84,7 +84,7 @@ export class Anomalies implements Plottable {
   constructor(buckets: readonly Bucket[], config: AnomaliesConfig) {
     this.buckets = buckets.toSorted((a, b) => a.timestamp - b.timestamp);
     this.config = config;
-    this.anomalyTimeRanges = TimeRanges.fromBuckets(this.#anomalousTimestamps, {
+    this.anomalyTimeRanges = bucketTimeRanges(this.#anomalousTimestamps, {
       alignment: 'start',
       interval: config.interval,
     });
@@ -106,7 +106,9 @@ export class Anomalies implements Plottable {
    * The anomaly a timestamp falls in, or `null` if it isn't in one
    */
   getAnomalyAt(timestamp: number): Anomaly | null {
-    const range = this.anomalyTimeRanges.find(timestamp);
+    const range = this.anomalyTimeRanges.find(
+      ({start, end}) => start <= timestamp && timestamp < end
+    );
     if (!range) {
       return null;
     }
@@ -163,7 +165,7 @@ export class Anomalies implements Plottable {
     // bucket before its first point to half a bucket after its last, and stops
     // at the first and last buckets
     const {start, end} = this;
-    const anomalyAreaTimeRanges = TimeRanges.fromBuckets(this.#anomalousTimestamps, {
+    const anomalyAreaTimeRanges = bucketTimeRanges(this.#anomalousTimestamps, {
       alignment: 'center',
       interval: this.config.interval,
       bounds: defined(start) && defined(end) ? {start, end} : undefined,
@@ -206,7 +208,7 @@ export class Anomalies implements Plottable {
         id: `${this.name}-areas`,
         name: `${this.name}-areas`,
         type: 'custom',
-        data: anomalyAreaTimeRanges.ranges.map(range => [range.start, range.end]),
+        data: anomalyAreaTimeRanges.map(range => [range.start, range.end]),
         // Mapping only `x` keeps the timestamps out of the Y axis extent
         encode: {x: [0, 1]},
         renderItem: renderAnomalyArea,

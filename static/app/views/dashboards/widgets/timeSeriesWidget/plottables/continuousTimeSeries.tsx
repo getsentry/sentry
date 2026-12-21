@@ -1,16 +1,22 @@
-import type {SeriesOption} from 'echarts';
+import type {
+  CustomSeriesOption,
+  CustomSeriesRenderItemAPI,
+  CustomSeriesRenderItemReturn,
+  SeriesOption,
+} from 'echarts';
 import max from 'lodash/max';
 import min from 'lodash/min';
 import uniq from 'lodash/uniq';
 
 import {isTokenFunction} from 'sentry/components/arithmeticBuilder/token';
 import {tokenizeExpression} from 'sentry/components/arithmeticBuilder/tokenizer';
+import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
 import {isEquation, stripEquationPrefix} from 'sentry/utils/discover/fields';
+import {bucketTimeRanges} from 'sentry/utils/timeSeries/bucketTimeRanges';
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import type {TimeSeriesSegmentField} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
-import {TimeRanges} from 'sentry/utils/timeSeries/timeRanges';
 import {
   isExtrapolatedTimeSeriesItem,
   isLowConfidenceTimeSeriesItem,
@@ -25,7 +31,10 @@ import type {
 import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesLabel';
 import {formatTimeSeriesName} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesName';
 import {formatTimeSeriesTransformations} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesTransformations';
-import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
+import {
+  FALLBACK_TYPE,
+  LINE_SERIES_Z,
+} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 import {splitTimeSeriesAtGaps} from 'sentry/views/dashboards/widgets/timeSeriesWidget/splitTimeSeriesAtGaps';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
@@ -157,7 +166,7 @@ export abstract class ContinuousTimeSeries<
    * Time covered by low confidence buckets. Incomplete buckets don't count, as
    * in `confidence`
    */
-  get lowConfidenceTimeRanges(): TimeRanges {
+  get lowConfidenceTimeRanges(): TimeRange[] {
     return lowConfidenceTimeRangesOf(this.timeSeries);
   }
 
@@ -166,27 +175,10 @@ export abstract class ContinuousTimeSeries<
    * doesn't make a few low confidence buckets look like most of the chart.
    * Incomplete buckets don't count, as in `confidence`
    */
-  get completeTimeRanges(): TimeRanges {
-    return bucketTimeRanges(
+  get completeTimeRanges(): TimeRange[] {
+    return timeRangesOf(
       this.timeSeries,
       this.timeSeries.values.filter(datum => !datum.incomplete)
-    );
-  }
-
-  /**
-   * The low confidence time ranges of each line ECharts draws for the series,
-   * with the time series of that line. ECharts breaks the line at a missing
-   * value, so the time ranges stop at the line's first and last values. A lone
-   * value between two missing ones draws no line, so it gets no time ranges
-   */
-  protected lowConfidenceLines(
-    timeSeries: TimeSeries
-  ): Array<{timeRange: TimeRange; timeSeries: TimeSeries}> {
-    return splitTimeSeriesAtGaps(timeSeries).flatMap(line =>
-      lowConfidenceTimeRangesOf(line).ranges.map(timeRange => ({
-        timeRange,
-        timeSeries: line,
-      }))
     );
   }
 
@@ -225,6 +217,61 @@ export abstract class ContinuousTimeSeries<
           (!boundaryStart || ts >= boundaryStart) && (!boundaryEnd || ts <= boundaryEnd)
         );
       }),
+    };
+  }
+
+  /**
+   * A custom series that draws a mark over each low confidence time range of
+   * the series, such as a highlight over a line or stripes over an area.
+   * Drawing the marks separately keeps the series itself a single line series,
+   * instead of splitting it into segments.
+   *
+   * ECharts breaks a line at a missing value, so the series is split there, and
+   * each time range stops at its line's first and last values. A lone value
+   * between two missing ones draws no line, so it gets no mark
+   *
+   * @param renderMark Draws the mark over one time range of one line
+   */
+  protected lowConfidenceSeries(
+    {unit, yAxisPosition}: ContinuousTimeSeriesPlottingOptions,
+    renderMark: (
+      line: TimeSeries,
+      timeRange: TimeRange,
+      api: CustomSeriesRenderItemAPI,
+      coordSys: CartesianCoordSys
+    ) => CustomSeriesRenderItemReturn
+  ): CustomSeriesOption {
+    const marks = splitTimeSeriesAtGaps(
+      scaleTimeSeriesData(this.timeSeries, unit)
+    ).flatMap(line =>
+      lowConfidenceTimeRangesOf(line).map(timeRange => ({line, timeRange}))
+    );
+
+    return {
+      // The series' own name, so hiding the series from the legend hides its marks
+      name: this.name,
+      type: 'custom',
+      yAxisIndex: yAxisPosition === 'left' ? 0 : 1,
+      data: marks.map(({timeRange}) => [timeRange.start, timeRange.end]),
+      // Mapping only `x` keeps the timestamps out of the Y axis extent
+      encode: {x: [0, 1]},
+      renderItem: (params, api) => {
+        const mark = marks[params.dataIndex];
+        return mark
+          ? renderMark(
+              mark.line,
+              mark.timeRange,
+              api,
+              params.coordSys as CartesianCoordSys
+            )
+          : null;
+      },
+      z: LINE_SERIES_Z,
+      clip: true,
+      silent: true,
+      animation: false,
+      legendHoverLink: false,
+      tooltip: {show: false},
     };
   }
 
@@ -270,8 +317,8 @@ export function isLowConfidenceDataPoint(data: unknown): boolean {
 /**
  * Time covered by a time series' low confidence buckets
  */
-function lowConfidenceTimeRangesOf(timeSeries: TimeSeries): TimeRanges {
-  return bucketTimeRanges(timeSeries, timeSeries.values.filter(isMarkedLowConfidence));
+function lowConfidenceTimeRangesOf(timeSeries: TimeSeries): TimeRange[] {
+  return timeRangesOf(timeSeries, timeSeries.values.filter(isMarkedLowConfidence));
 }
 
 /**
@@ -279,15 +326,15 @@ function lowConfidenceTimeRangesOf(timeSeries: TimeSeries): TimeRanges {
  * interval either side of its timestamp, the slot a bar fills, and stops at the
  * time series' first and last buckets, so it doesn't grow the X axis
  */
-function bucketTimeRanges(
+function timeRangesOf(
   timeSeries: TimeSeries,
   items: readonly TimeSeriesItem[]
-): TimeRanges {
+): TimeRange[] {
   const timestamps = timeSeries.values.map(({timestamp}) => timestamp);
   const start = min(timestamps);
   const end = max(timestamps);
 
-  return TimeRanges.fromBuckets(
+  return bucketTimeRanges(
     items.map(({timestamp}) => timestamp),
     {
       alignment: 'center',

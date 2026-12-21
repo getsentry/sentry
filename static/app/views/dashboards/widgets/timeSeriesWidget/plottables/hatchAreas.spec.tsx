@@ -4,8 +4,6 @@ import type {
   CustomSeriesRenderItemParams,
 } from 'echarts';
 
-import {TimeRanges} from 'sentry/utils/timeSeries/timeRanges';
-
 import {HatchAreas} from './hatchAreas';
 
 describe('HatchAreas', () => {
@@ -16,8 +14,28 @@ describe('HatchAreas', () => {
     dataType: 'number' as const,
   };
 
+  it('merges the low confidence time ranges of its plottables', () => {
+    const areas = HatchAreas.fromPlottables(
+      [
+        {lowConfidenceTimeRanges: [{start: 40, end: 60}]},
+        {
+          lowConfidenceTimeRanges: [
+            {start: 0, end: 10},
+            {start: 50, end: 70},
+          ],
+        },
+      ],
+      config
+    );
+
+    expect(areas.timeRanges).toEqual([
+      {start: 0, end: 10},
+      {start: 40, end: 70},
+    ]);
+  });
+
   it('is empty without ranges', () => {
-    expect(new HatchAreas(new TimeRanges([]), config).isEmpty).toBe(true);
+    expect(new HatchAreas([], config).isEmpty).toBe(true);
   });
 
   function renderItem(series: CustomSeriesOption | undefined, values = [1_000, 3_000]) {
@@ -34,10 +52,7 @@ describe('HatchAreas', () => {
   }
 
   it('draws hatched columns under the data and the grid lines', () => {
-    const [series] = new HatchAreas(
-      new TimeRanges([{start: 1_000, end: 3_000}]),
-      config
-    ).toSeries();
+    const [series] = new HatchAreas([{start: 1_000, end: 3_000}], config).toSeries();
 
     expect(series).toEqual(
       expect.objectContaining({
@@ -64,10 +79,7 @@ describe('HatchAreas', () => {
   });
 
   it('rises above the plot but stays within its sides', () => {
-    const [series] = new HatchAreas(
-      new TimeRanges([{start: -1_000, end: 7_000}]),
-      config
-    ).toSeries();
+    const [series] = new HatchAreas([{start: -1_000, end: 7_000}], config).toSeries();
 
     expect(renderItem(series, [-1_000, 7_000])).toEqual(
       expect.objectContaining({shape: {x: 0, y: 2, width: 500, height: 208}})
@@ -75,10 +87,7 @@ describe('HatchAreas', () => {
   });
 
   it('skips columns outside the plot', () => {
-    const [series] = new HatchAreas(
-      new TimeRanges([{start: 6_000, end: 7_000}]),
-      config
-    ).toSeries();
+    const [series] = new HatchAreas([{start: 6_000, end: 7_000}], config).toSeries();
 
     expect(renderItem(series, [6_000, 7_000])).toBeNull();
   });

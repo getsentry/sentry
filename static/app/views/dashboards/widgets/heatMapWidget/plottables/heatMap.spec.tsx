@@ -68,7 +68,7 @@ describe('HeatMap', () => {
   }
 
   it('merges touching low confidence buckets into ranges', () => {
-    expect(new HeatMap(heatMapSeries(5)).lowConfidenceTimeRanges.ranges).toEqual([
+    expect(new HeatMap(heatMapSeries(5)).lowConfidenceTimeRanges).toEqual([
       {start: HOUR, end: 3 * HOUR},
       {start: 4 * HOUR, end: 5 * HOUR},
     ]);

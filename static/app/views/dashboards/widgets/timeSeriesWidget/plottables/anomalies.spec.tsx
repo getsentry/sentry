@@ -23,7 +23,7 @@ describe('Anomalies', () => {
       config
     );
 
-    expect(anomalies.anomalyTimeRanges.ranges).toEqual([
+    expect(anomalies.anomalyTimeRanges).toEqual([
       {start: HOUR_MS, end: 3 * HOUR_MS},
       {start: 4 * HOUR_MS, end: 5 * HOUR_MS},
     ]);
