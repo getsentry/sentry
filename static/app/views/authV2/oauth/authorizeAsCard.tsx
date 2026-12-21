@@ -125,16 +125,6 @@ function ServiceAccountFields({
               ),
             }))}
             onChange={option => serviceAccount.selectOrganization(option.value)}
-            leadingItems={
-              organization && (
-                <Avatar
-                  type="letter_avatar"
-                  identifier={organization.slug}
-                  name={organization.name}
-                  size={16}
-                />
-              )
-            }
             disabled={disabled || organizations.length < 2}
             menuPortalTarget={document.body}
           />
