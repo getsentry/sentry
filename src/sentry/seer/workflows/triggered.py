@@ -10,7 +10,7 @@ from django.db.models import QuerySet
 from pydantic import BaseModel, Field
 
 from sentry import features
-from sentry.constants import ObjectStatus
+from sentry.constants import ALL_ACCESS_PROJECT_ID, ObjectStatus
 from sentry.models.activity import Activity
 from sentry.models.group import Group
 from sentry.models.project import Project
@@ -38,6 +38,7 @@ from sentry.seer.workflows.base import (
     WorkflowUpdateError,
     validate_project_ids,
 )
+from sentry.seer.workflows.breached_metrics import get_config_monitors_bulk
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import start_prompt_workflow
 from sentry.services.eventstore.models import GroupEvent
@@ -117,6 +118,40 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
                 workflow_id=config.backing_workflow_id, detector__status=ObjectStatus.ACTIVE
             ).values("detector__project_id")
         )
+
+    def scope(
+        self,
+        organization_id: int,
+        *,
+        monitor_ids: Sequence[int] | None,
+        all_issues_monitor_project_ids: Sequence[int] | None,
+        current: SeerWorkflowConfig | None = None,
+    ) -> AllProjects | SelectedMonitors:
+        """
+        The scope made of ``monitor_ids`` plus the all-issues monitor of each project in
+        ``all_issues_monitor_project_ids``. None keeps that part of ``current``'s scope.
+        """
+        if all_issues_monitor_project_ids is None:
+            covers_all_projects = (
+                current is not None and SeerWorkflowFilters.parse_obj(current.filters).all_projects
+            )
+        else:
+            covers_all_projects = list(all_issues_monitor_project_ids) == [ALL_ACCESS_PROJECT_ID]
+        if covers_all_projects:
+            if monitor_ids:
+                raise WorkflowUpdateError("All projects cannot be combined with monitors.")
+            return AllProjects()
+
+        connected = get_config_monitors_bulk([current]).get(current.id, []) if current else []
+        if monitor_ids is None:
+            monitor_ids = [m.monitor_id for m in connected if not m.all_issues]
+        if all_issues_monitor_project_ids is None:
+            all_issues_monitor_ids = [m.monitor_id for m in connected if m.all_issues]
+        else:
+            all_issues_monitor_ids = self.all_issues_monitor_ids(
+                organization_id, all_issues_monitor_project_ids
+            )
+        return SelectedMonitors((*monitor_ids, *all_issues_monitor_ids))
 
     def all_issues_monitor_ids(self, organization_id: int, project_ids: Sequence[int]) -> list[int]:
         """The monitor that covers every issue in a project, for each of ``project_ids``."""

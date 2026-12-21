@@ -4,7 +4,7 @@ from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import partial
-from typing import Any, Literal, NotRequired, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict, assert_never
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import OuterRef, Subquery, prefetch_related_objects
@@ -62,6 +62,7 @@ from sentry.seer.workflows.base import (
     AllProjects,
     AutomationDefinition,
     IssueTrigger,
+    ScopeSelection,
     SeerServiceAccountGrant,
     SelectedMonitors,
     SelectedProjects,
@@ -387,7 +388,7 @@ class TriggeredScopeFields(RejectUnknownFieldsSerializer):
             "monitorIds"
         ):
             raise serializers.ValidationError(
-                {"monitorIds": "All projects cannot be combined with monitors."}
+                {"detail": "All projects cannot be combined with monitors."}
             )
         return data
 
@@ -792,17 +793,10 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     organization_id=organization.id,
                     strategy=strategy,
                     enabled=data["enabled"],
-                    scope=(
-                        AllProjects()
-                        if set(all_issues_monitor_project_ids) == ALL_ACCESS_PROJECTS
-                        else SelectedMonitors(
-                            (
-                                *monitor_ids,
-                                *TriggeredDefinition().all_issues_monitor_ids(
-                                    organization.id, all_issues_monitor_project_ids
-                                ),
-                            )
-                        )
+                    scope=TriggeredDefinition().scope(
+                        organization.id,
+                        monitor_ids=monitor_ids,
+                        all_issues_monitor_project_ids=all_issues_monitor_project_ids,
                     ),
                     name=data.get("name"),
                     created_by_id=acting_user_id(request.user),
@@ -848,6 +842,66 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         "DELETE": ApiPublishStatus.PRIVATE,
     }
     permission_classes = (SeerWorkflowConfigEditPermission,)
+
+    def _requested_scope(
+        self, config: SeerWorkflowConfig, data: dict[str, Any]
+    ) -> ScopeSelection | None:
+        """The scope an update asks for, or None when it sends no scope field."""
+        project_ids: list[int] | None = data.get("projectIds")
+        monitor_ids: list[int] | None = data.get("monitorIds")
+        all_issues_monitor_project_ids: list[int] | None = data.get("allIssuesMonitorProjectIds")
+        if project_ids is not None:
+            if project_ids == [ALL_ACCESS_PROJECT_ID]:
+                return AllProjects()
+            return SelectedProjects(tuple(project_ids))
+        if monitor_ids is None and all_issues_monitor_project_ids is None:
+            return None
+        if config.strategy == SeerWorkflowStrategy.TRIGGERED_INVESTIGATION:
+            return TriggeredDefinition().scope(
+                config.organization_id,
+                monitor_ids=monitor_ids,
+                all_issues_monitor_project_ids=all_issues_monitor_project_ids,
+                current=config,
+            )
+        return SelectedMonitors(tuple(monitor_ids or ()))
+
+    def _keeping_inaccessible(
+        self,
+        request: Request,
+        organization: Organization,
+        config: SeerWorkflowConfig,
+        scope: ScopeSelection,
+    ) -> ScopeSelection:
+        """Replace only what the caller can see: add back the projects or monitors they can't."""
+        match scope:
+            case AllProjects():
+                return scope
+            case SelectedProjects(project_ids=project_ids):
+                return SelectedProjects(
+                    tuple(
+                        _with_no_access_project_ids(
+                            project_ids,
+                            get_definition(config.strategy).project_ids(config),
+                            request=request,
+                            organization=organization,
+                            endpoint=self,
+                        )
+                    )
+                )
+            case SelectedMonitors(monitor_ids=monitor_ids):
+                return SelectedMonitors(
+                    tuple(
+                        _with_no_access_monitor_ids(
+                            monitor_ids,
+                            get_config_monitors_bulk([config]).get(config.id, []),
+                            request=request,
+                            organization=organization,
+                            endpoint=self,
+                        )
+                    )
+                )
+            case _:
+                assert_never(scope)
 
     def serialize(
         self,
@@ -1009,19 +1063,6 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
             with workflow.update_config() as update:
                 config_filters = SeerWorkflowFilters.parse_obj(update.config.filters)
                 config_all_projects = config_filters.all_projects
-                # monitorIds alone doesn't replace an all-projects scope.
-                keeps_all_projects = (
-                    config_all_projects
-                    and monitor_ids is not None
-                    and project_ids is None
-                    and all_issues_monitor_project_ids is None
-                )
-                if keeps_all_projects and monitor_ids:
-                    raise WorkflowUpdateError("All projects cannot be combined with monitors.")
-                all_projects = keeps_all_projects or [ALL_ACCESS_PROJECT_ID] in (
-                    project_ids,
-                    all_issues_monitor_project_ids,
-                )
                 # Clients may resend the stored environments on every save; that is not a change.
                 environments_changed = (
                     environments is not None and environments != config_filters.environments
@@ -1073,65 +1114,20 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                 if environments is not None:
                     update.set_environments(environments)
 
-                scope_sent = (
-                    project_ids is not None
-                    or monitor_ids is not None
-                    or all_issues_monitor_project_ids is not None
-                )
-                # Narrowing an all-projects config drops future projects the caller may
-                # not see, so it needs the same global access as selecting all projects.
-                if (
-                    scope_sent
-                    and not all_projects
-                    and config_all_projects
-                    and not request.access.has_global_access
-                ):
-                    raise PermissionDenied(
-                        detail="You do not have permission to narrow this config's project scope"
-                    )
-
-                if all_projects:
-                    update.set_scope(AllProjects())
-                elif project_ids is not None:
-                    # Replace only what the caller can see; keep current projects they can't.
+                scope = self._requested_scope(update.config, serializer.validated_data)
+                if scope is not None:
+                    # Narrowing an all-projects config drops future projects the caller may
+                    # not see, so it needs the same global access as selecting all projects.
+                    if (
+                        config_all_projects
+                        and not isinstance(scope, AllProjects)
+                        and not request.access.has_global_access
+                    ):
+                        raise PermissionDenied(
+                            detail="You do not have permission to narrow this config's project scope"
+                        )
                     update.set_scope(
-                        SelectedProjects(
-                            project_ids=tuple(
-                                _with_no_access_project_ids(
-                                    project_ids,
-                                    workflow.get_project_ids(),
-                                    request=request,
-                                    organization=organization,
-                                    endpoint=self,
-                                )
-                            )
-                        )
-                    )
-                elif scope_sent:
-                    current = get_config_monitors_bulk([update.config]).get(config.id, [])
-                    # Each field replaces its own kind of monitor and leaves the other.
-                    if monitor_ids is None:
-                        monitor_ids = [m.monitor_id for m in current if not m.all_issues]
-                    all_issues_monitor_ids = (
-                        [m.monitor_id for m in current if m.all_issues]
-                        if all_issues_monitor_project_ids is None
-                        else TriggeredDefinition().all_issues_monitor_ids(
-                            organization.id, all_issues_monitor_project_ids
-                        )
-                    )
-                    # Replace only what the caller can see; keep monitors in projects they can't.
-                    update.set_scope(
-                        SelectedMonitors(
-                            tuple(
-                                _with_no_access_monitor_ids(
-                                    [*monitor_ids, *all_issues_monitor_ids],
-                                    current,
-                                    request=request,
-                                    organization=organization,
-                                    endpoint=self,
-                                )
-                            )
-                        )
+                        self._keeping_inaccessible(request, organization, update.config, scope)
                     )
 
                 if grant is not None:
