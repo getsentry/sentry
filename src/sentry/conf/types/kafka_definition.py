@@ -71,8 +71,9 @@ class Topic(Enum):
 
 
 class ConsumerDefinition(TypedDict, total=False):
-    # Default topic
-    topic: Required[Topic]
+    # Default topic. A plain string names a topic that isn't registered in
+    # sentry-kafka-schemas, such as a dev-only topic; it maps to the default cluster.
+    topic: Required[Topic | str]
 
     # Schema validation will be run if true
     validate_schema: bool | None

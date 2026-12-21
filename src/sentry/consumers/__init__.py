@@ -523,8 +523,11 @@ def get_stream_processor(
         **extra_kwargs,
     )
 
+    # Per-topic consumer config is keyed by Topic, so an unregistered topic has none.
+    registered_topic = consumer_topic if isinstance(consumer_topic, Topic) else None
+
     def build_consumer_config(
-        group_id: str, topic: Topic | None = consumer_topic
+        group_id: str, topic: Topic | None = registered_topic
     ) -> dict[str, object]:
         consumer_config = build_kafka_consumer_configuration(
             kafka_config.get_kafka_consumer_cluster_options(
@@ -599,7 +602,9 @@ def get_stream_processor(
 
     if validate_schema:
         strategy_factory = ValidateSchemaStrategyFactoryWrapper(
-            consumer_topic.value, enforce_schema, strategy_factory
+            consumer_topic.value if isinstance(consumer_topic, Topic) else consumer_topic,
+            enforce_schema,
+            strategy_factory,
         )
 
     if stale_threshold_sec:

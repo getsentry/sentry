@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict, Union, overload
 from urllib.parse import urlparse
 
+import click
 import meteorjson as orjson
 from taskbroker_client.scheduler.config import ScheduleConfigMap, crontab
 
@@ -26,7 +27,7 @@ from sentry.conf.api_pagination_allowlist_do_not_modify import (
 from sentry.conf.types.bgtask import BgTaskConfig
 from sentry.conf.types.cell_config import CellConfig, LocalityConfig
 from sentry.conf.types.encrypted_field import EncryptedFieldSettings
-from sentry.conf.types.kafka_definition import ConsumerDefinition
+from sentry.conf.types.kafka_definition import ConsumerDefinition, Topic
 from sentry.conf.types.logging_config import LoggingConfig
 from sentry.conf.types.role_dict import RoleDict
 from sentry.conf.types.sdk_config import ServerSdkConfig
@@ -4103,6 +4104,89 @@ SENTRY_KAFKA_CONSUMERS: dict[str, ConsumerDefinition] = {}
 # sentry devserver should _always_ start the following consumers, identified by
 # key in SENTRY_KAFKA_CONSUMERS or sentry.consumers.KAFKA_CONSUMERS
 DEVSERVER_START_KAFKA_CONSUMERS: MutableSequence[str] = []
+
+if IS_DEV:
+    # Streaming AD2 extraction, dev only. Run with `sentry run consumer <name>
+    # --consumer-group=<group>`. The extractors produce to ad2-observations, the
+    # aggregator to ad2-series-buckets and detection to ad2-episodes; none of these is
+    # registered in sentry-kafka-schemas.
+    SENTRY_KAFKA_CONSUMERS.update(
+        {
+            "ad2-extract-errors": {
+                "topic": Topic.EVENTS,
+                "strategy_factory": "sentry.anomaly_detection.streaming.consumers.ExtractErrorsStrategyFactory",
+                "click_options": [
+                    click.Option(
+                        ["--progress-interval-seconds", "progress_interval_seconds"],
+                        default=2.0,
+                        type=float,
+                        help="How often to report progress through the input.",
+                    ),
+                ],
+            },
+            "ad2-extract-spans": {
+                "topic": Topic.SNUBA_ITEMS,
+                "strategy_factory": "sentry.anomaly_detection.streaming.consumers.ExtractSpansStrategyFactory",
+                "click_options": [
+                    click.Option(
+                        ["--progress-interval-seconds", "progress_interval_seconds"],
+                        default=2.0,
+                        type=float,
+                        help="How often to report progress through the input.",
+                    ),
+                ],
+            },
+            "ad2-log-observations": {
+                "topic": "ad2-observations",
+                "strategy_factory": "sentry.anomaly_detection.streaming.consumers.LogObservationsStrategyFactory",
+            },
+            "ad2-aggregate-observations": {
+                "topic": "ad2-observations",
+                "strategy_factory": "sentry.anomaly_detection.streaming.consumers.AggregateObservationsStrategyFactory",
+                "click_options": [
+                    click.Option(
+                        ["--lateness-seconds", "lateness_seconds"],
+                        default=90,
+                        type=int,
+                        help="How long after a bucket ends to wait before closing it.",
+                    ),
+                    click.Option(
+                        ["--buckets-per-minute", "buckets_per_minute"],
+                        default=1,
+                        type=int,
+                        help="Aggregate into buckets of 1/N of a minute.",
+                    ),
+                    click.Option(
+                        ["--source-topic", "source_topics"],
+                        default=("events", "snuba-items"),
+                        multiple=True,
+                        help="Extraction input topics to wait for. Pass only the ones whose "
+                        "extractors are running, or no bucket closes.",
+                    ),
+                ],
+            },
+            "ad2-log-series-buckets": {
+                "topic": "ad2-series-buckets",
+                "strategy_factory": "sentry.anomaly_detection.streaming.consumers.LogSeriesBucketsStrategyFactory",
+            },
+            "ad2-detect-episodes": {
+                "topic": "ad2-series-buckets",
+                "strategy_factory": "sentry.anomaly_detection.streaming.consumers.DetectEpisodesStrategyFactory",
+                "click_options": [
+                    click.Option(
+                        ["--min-requests", "min_requests"],
+                        default=200.0,
+                        type=float,
+                        help="Median requests per minute a service needs to be checked for rate shifts.",
+                    ),
+                ],
+            },
+            "ad2-log-episodes": {
+                "topic": "ad2-episodes",
+                "strategy_factory": "sentry.anomaly_detection.streaming.consumers.LogEpisodesStrategyFactory",
+            },
+        }
+    )
 
 
 # Feature flag to turn off role-swapping to help bridge getsentry transition.
