@@ -23,11 +23,10 @@ SEER_MODEL_AMBIGUOUS_PREFIX = "More than one model matches that name: "
 SEER_MODEL_AMBIGUOUS_MESSAGE = (
     SEER_MODEL_AMBIGUOUS_PREFIX + "{aliases}. Type more of the name to choose one."
 )
-SEER_MODEL_PARTIAL_NAME_HINT = "Part of a model's name is enough when only one model matches it."
 SEER_MODEL_USAGE_MESSAGE = (
     "Type `/sentry-staging model <model> [effort]` to choose one, or "
-    "`/sentry-staging model default` to use the org default. Your choice also applies to new "
-    "Seer chats in Sentry."
+    "`/sentry-staging model default` to use the org default. Part of a model's name is enough "
+    "when only one model matches it. Your choice also applies to new Seer chats in Sentry."
 )
 
 
@@ -94,5 +93,5 @@ def describe_seer_models(organization: Organization, user_id: int) -> str:
             for effort in seer_model.efforts
         )
         lines.append(f"• `{seer_model.alias}` {seer_model.label}: {efforts}")
-    lines += ["", SEER_MODEL_USAGE_MESSAGE + " " + SEER_MODEL_PARTIAL_NAME_HINT]
+    lines += ["", SEER_MODEL_USAGE_MESSAGE]
     return "\n".join(lines)
