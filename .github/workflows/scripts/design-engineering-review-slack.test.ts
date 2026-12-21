@@ -196,7 +196,6 @@ function card(message: {blocks: unknown[]}) {
     layout,
     title: link!.style?.strike ? `~${link!.text}~` : `*${link!.text}*`,
     author: names(mainRow!.items[0]!.block.elements),
-    // the status, top right, then the reviewers under it
     // the emoji before the title, then the reviewers
     status: names([
       {text: `:${icon!.name}:`},

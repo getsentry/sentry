@@ -136,14 +136,7 @@ export interface Args extends SlackConfig {
   };
 }
 
-class SlackError extends Error {
-  code: string;
-
-  constructor(method: string, code: string) {
-    super(`Slack ${method} failed: ${code}`);
-    this.code = code;
-  }
-}
+type GitHubArgs = Pick<Args, 'context' | 'github'>;
 
 function slackClient({channel, token, fetch = globalThis.fetch}: SlackConfig) {
   if (!token) {
@@ -165,7 +158,7 @@ function slackClient({channel, token, fetch = globalThis.fetch}: SlackConfig) {
     }
     const data = (await response.json()) as T & {ok: boolean; error?: string};
     if (!data.ok) {
-      throw new SlackError(method, String(data.error));
+      throw new Error(`Slack ${method} failed: ${data.error}`);
     }
     return data;
   }
@@ -379,9 +372,9 @@ function reviewStatus(pr: PullRequest, reviews: Review[], lowImpact: boolean) {
 
 /**
  * The whole Slack message for a PR, a bordered card so a busy channel scans:
- * the title with the status in the top right corner, then who opened it and
- * who reviewed it. Once the PR has been reviewed, or it's finished, the
- * title is struck through, so what still needs a look stands out.
+ * the title led by the status's emoji, then who opened it and who reviewed
+ * it. Once the PR has been reviewed, or it's finished, the title is struck
+ * through, so what still needs a look stands out.
  */
 export function renderMessage(
   pr: PullRequest,
@@ -508,8 +501,10 @@ export interface Stack {
  * below it: the open PRs down to the default branch, and up through the PRs
  * based on this one's branch. Null for a PR that isn't stacked.
  */
-async function stackOf({context, github}: Args): Promise<Stack | null> {
-  const pr = context.payload.pull_request;
+async function stackOf(
+  pr: PullRequest,
+  {context, github}: GitHubArgs
+): Promise<Stack | null> {
   if (pr.state !== 'open') {
     return null;
   }
@@ -554,18 +549,20 @@ async function stackOf({context, github}: Args): Promise<Stack | null> {
  * Whether Heimdall rated the PR's latest commit low impact, which one approval
  * from anyone covers. Until its check runs, a PR counts as high impact.
  */
-async function isLowImpact({context, github}: Args): Promise<boolean> {
+async function isLowImpact(
+  pr: PullRequest,
+  {context, github}: GitHubArgs
+): Promise<boolean> {
   const {data} = await github.rest.checks.listForRef({
     ...context.repo,
-    ref: context.payload.pull_request.head.sha,
+    ref: pr.head.sha,
     check_name: 'Heimdall PR risk',
   });
   return data.check_runs[0]?.output.title?.startsWith('Low impact') ?? false;
 }
 
-async function render(args: Args) {
+async function render(pr: PullRequest, args: Args) {
   const {context, github} = args;
-  const pr = context.payload.pull_request;
   const [{data: reviews}, stack, lowImpact] = await Promise.all([
     // first page only; a PR with more than 100 reviews loses the newest
     github.rest.pulls.listReviews({
@@ -573,8 +570,8 @@ async function render(args: Args) {
       pull_number: pr.number,
       per_page: 100,
     }),
-    stackOf(args),
-    isLowImpact(args),
+    stackOf(pr, args),
+    isLowImpact(pr, args),
   ]);
   return {
     status: reviewStatus(pr, reviews, lowImpact).status,
@@ -606,7 +603,7 @@ export async function postDesignEngineeringReview(args: Args): Promise<string | 
     }
   }
 
-  const {status, message} = await render(args);
+  const {status, message} = await render(pr, args);
   // marking a PR ready requests CODEOWNERS teams, design engineering among
   // them, on PRs that were already approved as drafts
   if (fromReviewRequest && status === 'approved') {
@@ -633,7 +630,7 @@ export async function postDesignEngineeringReview(args: Args): Promise<string | 
  * The run that posted the PR, whose artifact has the Slack message's
  * timestamp, or null for a PR posted before posts uploaded one.
  */
-export async function findPostRun({context, github}: Args): Promise<number | null> {
+export async function findPostRun({context, github}: GitHubArgs): Promise<number | null> {
   const {data} = await github.rest.actions.listArtifactsForRepo({
     ...context.repo,
     name: messageArtifact(context.payload.pull_request.number),
@@ -674,15 +671,8 @@ export async function updateDesignEngineeringReviewStatus(
 
   // a review event's PR leaves out fields the card needs, so the card uses
   // the PR as it is now
-  await slack.post('chat.update', {
-    ts,
-    ...(
-      await render({
-        ...args,
-        context: {...context, payload: {...context.payload, pull_request: pr}},
-      })
-    ).message,
-  });
+  const {message} = await render(pr, args);
+  await slack.post('chat.update', {ts, ...message});
 
   core.info(`Updated the design engineering Slack message for ${pr.html_url}.`);
 }

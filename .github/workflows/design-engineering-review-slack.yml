@@ -110,14 +110,15 @@ jobs:
     permissions:
       actions: read # used to find and download the artifact that records the message
       checks: read # used to read Heimdall's impact rating
-      contents: read # used to check out the script from the base branch
+      contents: read # used to check out the script from the default branch
       pull-requests: read # used to read the PR and its reviews
     steps:
-      # the base branch's scripts and CODEOWNERS, even for a review event,
-      # which would check out the PR
+      # the default branch's scripts and CODEOWNERS, even for a review event,
+      # which would check out the PR. Not the base branch: a stacked PR's base
+      # is the PR below it, which can predate these scripts
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
-          ref: ${{ github.event.pull_request.base.ref }}
+          ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github/workflows/scripts
           persist-credentials: false
 
