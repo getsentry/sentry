@@ -143,7 +143,7 @@ export function InvestigationAutomationForm(
   // All projects when the user can grant them, otherwise their first project
   const defaultProjects: ProjectSelection =
     props.mode === 'edit'
-      ? getProjectSelection(props.config.projects)
+      ? getProjectSelection(getScopeProjectIds(props.config))
       : {
           allProjects: hasAllProjectsAccess,
           projectIds: !hasAllProjectsAccess && firstProject ? [firstProject.id] : [],
@@ -170,6 +170,9 @@ export function InvestigationAutomationForm(
     value: z.infer<typeof schema>
   ): Promise<SeerWorkflowConfigResponse> => {
     const {starts} = value;
+    const projectIds = value.projects.allProjects
+      ? [ALL_ACCESS_PROJECTS]
+      : value.projects.projectIds.map(Number);
     const sharedFields = {
       slackChannel: form.getFieldMeta('slackChannel')?.isDirty
         ? getSlackChannelChange(
@@ -177,9 +180,6 @@ export function InvestigationAutomationForm(
             form.options.defaultValues?.slackChannel ?? null
           )
         : undefined,
-      projectIds: value.projects.allProjects
-        ? [ALL_ACCESS_PROJECTS]
-        : value.projects.projectIds.map(Number),
       serviceAccount: {
         scopes: value.scopes,
         // An automation scoped to all projects needs a service account that reaches them
@@ -198,7 +198,7 @@ export function InvestigationAutomationForm(
         case 'schedule':
           request = {
             ...createFields,
-            ...getScheduleFields(starts),
+            ...getScheduleFields(starts, projectIds),
             strategy: START_STRATEGIES.schedule,
             actionSettings: isCustom ? {prompt: value.prompt} : {skill: 'agentic_triage'},
           };
@@ -206,7 +206,7 @@ export function InvestigationAutomationForm(
         case 'trigger':
           request = {
             ...createFields,
-            ...getTriggerFields(starts),
+            ...getTriggerFields(starts, projectIds),
             strategy: START_STRATEGIES.trigger,
             actionSettings: {prompt: value.prompt},
           };
@@ -221,7 +221,7 @@ export function InvestigationAutomationForm(
     }
     const config = await updateConfig.mutateAsync({
       ...sharedFields,
-      ...getStartFields(starts),
+      ...getStartFields(starts, projectIds),
       ...(isCustom ? {actionSettings: {prompt: value.prompt}} : {}),
       name: props.name,
     });
@@ -267,7 +267,7 @@ export function InvestigationAutomationForm(
             name: value.name,
             enabled: config.enabled,
             starts: getSavedStarts(config),
-            projects: getProjectSelection(config.projects),
+            projects: getProjectSelection(getScopeProjectIds(config)),
             prompt: getSavedPrompt(config),
             serviceAccountProjects: getServiceAccountProjectSelection(
               config.serviceAccount
@@ -666,6 +666,11 @@ export function InvestigationAutomationForm(
 
 function getSavedPrompt({actionSettings}: SeerWorkflowConfigResponse): string {
   return 'prompt' in actionSettings ? actionSettings.prompt : '';
+}
+
+// A triggered automation's project picker edits the projects it covers all issues in
+function getScopeProjectIds(config: SeerWorkflowConfigResponse): number[] {
+  return config.allIssuesProjectIds ?? config.projects;
 }
 
 function getProjectSelection(projectIds: number[]): ProjectSelection {

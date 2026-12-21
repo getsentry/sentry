@@ -157,6 +157,8 @@ type SeerWorkflowActionSettings =
 
 export type SeerWorkflowConfigResponse = {
   actionSettings: SeerWorkflowActionSettings;
+  // Projects a triggered automation covers all issues in. Null for other automations
+  allIssuesProjectIds: number[] | null;
   /**
    * When a scheduled automation runs. Null when it has no saved schedules
    */
@@ -170,6 +172,7 @@ export type SeerWorkflowConfigResponse = {
   environments: string[];
   filters: Record<string, unknown>;
   id: string;
+  // Leaves out the all-issues monitors of `allIssuesProjectIds`
   monitorIds: number[];
   /**
    * When the automation next starts on its schedule. Null when it is paused or has
@@ -258,7 +261,9 @@ export type SeerWorkflowConfigCreateRequest = SeerWorkflowConfigCreateFields &
         actionSettings: {prompt: string};
         strategy: 'triggered_investigation';
         triggers: IssueTrigger[];
-        projectIds?: number[];
+        // Connects each project's all-issues monitor. [-1] for all projects
+        allIssuesProjectIds?: number[];
+        monitorIds?: number[];
       }
     | {
         strategy: 'breached_metric_investigation';
@@ -285,16 +290,26 @@ export type SeerWorkflowConfigUpdateRequest = SeerWorkflowConfigUpdateFields &
   (
     | {
         actionSettings?: SeerWorkflowActionSettings;
+        allIssuesProjectIds?: never;
         cronSchedules?: WorkflowCronSchedule[];
         monitorIds?: never;
         /**
          * [-1] for all projects, otherwise selected project IDs
          */
         projectIds?: number[];
+        triggers?: never;
+      }
+    | {
+        actionSettings?: {prompt: string};
+        allIssuesProjectIds?: number[];
+        cronSchedules?: never;
+        monitorIds?: number[];
+        projectIds?: never;
         triggers?: IssueTrigger[];
       }
     | {
         actionSettings?: never;
+        allIssuesProjectIds?: never;
         cronSchedules?: never;
         monitorIds?: number[];
         projectIds?: never;

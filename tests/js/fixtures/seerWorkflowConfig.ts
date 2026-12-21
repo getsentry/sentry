@@ -12,6 +12,7 @@ export function SeerWorkflowConfigFixture(
     version: 1,
     projects: [],
     monitorIds: [],
+    allIssuesProjectIds: null,
     environments: [],
     filters: {},
     outputPolicy: {},
