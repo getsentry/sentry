@@ -9,7 +9,7 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Placeholder} from 'sentry/components/placeholder';
-import {t, tn} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
@@ -28,23 +28,22 @@ function ClassifiedCount({
   count,
   isFiltered,
   total,
-  unit,
+  totalLabel,
 }: {
   count: number;
   isFiltered: boolean;
   total: number;
-  unit: string;
+  totalLabel: string;
 }) {
   return (
     <Text size="sm" variant="muted">
-      {isFiltered
-        ? t('%(count)s of %(total)s %(unit)s (%(rate)s)', {
+      {isFiltered && total > 0
+        ? t('%(count)s of %(total)s (%(rate)s)', {
             count: formatAbbreviatedNumber(count),
-            total: formatAbbreviatedNumber(total),
-            unit,
-            rate: formatPercentage(total ? count / total : 0, 1, {minimumValue: 0.001}),
+            total: totalLabel,
+            rate: formatPercentage(count / total, 1, {minimumValue: 0.001}),
           })
-        : `${formatAbbreviatedNumber(total)} ${unit}`}
+        : totalLabel}
     </Text>
   );
 }
@@ -124,16 +123,23 @@ export function ClassifierInstancesChart({classifier}: ClassifierInstancesChartP
         <ClassifiedCount
           {...conversations}
           isFiltered={isFiltered}
-          unit={tn(
-            'classified conversation',
-            'classified conversations',
-            conversations.total
-          )}
+          totalLabel={
+            conversations.total === 1
+              ? t('1 classified conversation')
+              : t(
+                  '%s classified conversations',
+                  formatAbbreviatedNumber(conversations.total)
+                )
+          }
         />
         <ClassifiedCount
           {...users}
           isFiltered={isFiltered}
-          unit={tn('user', 'users', users.total)}
+          totalLabel={
+            users.total === 1
+              ? t('1 user')
+              : t('%s users', formatAbbreviatedNumber(users.total))
+          }
         />
       </Flex>
     );

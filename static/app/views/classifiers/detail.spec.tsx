@@ -20,8 +20,14 @@ import {Referrer} from './constants';
 import ClassifierDetail from './detail';
 
 const RESULT_FIELD = 'tags[sentry.enrichment.user_frustration,number]';
-const MATCHED_CONVERSATIONS = `count_unique_if(\`${RESULT_FIELD}:>=0.8\`,gen_ai.conversation.id)`;
-const MATCHED_USERS = `count_unique_if(\`${RESULT_FIELD}:>=0.8\`,user)`;
+const TOTAL_FIELDS = ['count_unique(gen_ai.conversation.id)', 'count_unique(user)'];
+
+function getResultCountFields(resultQuery: string) {
+  return [
+    `count_unique_if(\`${resultQuery}\`,gen_ai.conversation.id)`,
+    `count_unique_if(\`${resultQuery}\`,user)`,
+  ] as const;
+}
 
 function minutesAgo(minutes: number) {
   return new Date(Date.now() - minutes * 60_000).toISOString();
@@ -238,11 +244,14 @@ describe('ClassifierDetail', () => {
 
   it('shows matching conversations and users as a share of all classified ones', async () => {
     mockClassifier();
+    const [matchedConversations, matchedUsers] = getResultCountFields(
+      `${RESULT_FIELD}:>=0.8`
+    );
     const countRequest = mockCounts({
       'count_unique(gen_ai.conversation.id)': 1234,
       'count_unique(user)': 80,
-      [MATCHED_CONVERSATIONS]: 56,
-      [MATCHED_USERS]: 20,
+      [matchedConversations]: 56,
+      [matchedUsers]: 20,
     });
 
     renderDetail();
@@ -256,18 +265,22 @@ describe('ClassifierDetail', () => {
       expect.objectContaining({
         query: expect.objectContaining({
           dataset: 'enrichment_attributes',
-          field: [
-            'count_unique(gen_ai.conversation.id)',
-            'count_unique(user)',
-            MATCHED_CONVERSATIONS,
-            MATCHED_USERS,
-          ],
+          field: [...TOTAL_FIELDS, matchedConversations, matchedUsers],
           query: `has:${RESULT_FIELD}`,
           project: [1],
           statsPeriod: '24h',
         }),
       })
     );
+  });
+
+  it('shows no share when nothing was classified', async () => {
+    mockClassifier();
+
+    renderDetail();
+
+    expect(await screen.findByText('0 classified conversations')).toBeInTheDocument();
+    expect(screen.getByText('0 users')).toBeInTheDocument();
   });
 
   it('resets the table cursor when the time range changes', async () => {
@@ -527,9 +540,10 @@ describe('ClassifierDetail', () => {
   it('filters the results to non-matches', async () => {
     mockClassifier();
     const resultsRequest = mockResults([]);
-    mockCounts({
+    const nonMatchFields = getResultCountFields(`${RESULT_FIELD}:<0.8`);
+    const countRequest = mockCounts({
       'count_unique(gen_ai.conversation.id)': 4,
-      [`count_unique_if(\`${RESULT_FIELD}:<0.8\`,gen_ai.conversation.id)`]: 3,
+      [nonMatchFields[0]]: 3,
     });
     const timeSeriesRequest = MockApiClient.addMockResponse({
       url: timeSeriesUrl,
@@ -550,6 +564,12 @@ describe('ClassifierDetail', () => {
       query: expect.objectContaining({query: `${RESULT_FIELD}:<0.8`}),
     });
     expect(resultsRequest).toHaveBeenLastCalledWith(eventsUrl, nonMatchQuery);
+    expect(countRequest).toHaveBeenLastCalledWith(
+      eventsUrl,
+      expect.objectContaining({
+        query: expect.objectContaining({field: [...TOTAL_FIELDS, ...nonMatchFields]}),
+      })
+    );
     expect(timeSeriesRequest).toHaveBeenCalledTimes(1);
   });
 

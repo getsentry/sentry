@@ -17,14 +17,10 @@ export const USER_COUNT_FIELD = 'count_unique(user)';
 export function useClassifiedCounts(classifier: TelemetryClassifier) {
   const organization = useOrganization();
   const selection = useClassifierPageFilters(classifier);
-  const {isFiltered, resultQuery} = useClassifierOutput(classifier);
+  const {resultQuery} = useClassifierOutput(classifier);
 
-  const getCountField = (totalField: string) =>
-    isFiltered
-      ? totalField.replace('count_unique(', `count_unique_if(\`${resultQuery}\`,`)
-      : totalField;
-  const conversationField = getCountField(CONVERSATION_COUNT_FIELD);
-  const userField = getCountField(USER_COUNT_FIELD);
+  const conversationResultField = `count_unique_if(\`${resultQuery}\`,gen_ai.conversation.id)`;
+  const userResultField = `count_unique_if(\`${resultQuery}\`,user)`;
 
   return useQuery({
     ...apiOptions.as<{data: Array<Record<string, number | null | undefined>>}>()(
@@ -34,12 +30,10 @@ export function useClassifiedCounts(classifier: TelemetryClassifier) {
         query: {
           dataset: DiscoverDatasets.ENRICHMENT_ATTRIBUTES,
           field: [
-            ...new Set([
-              CONVERSATION_COUNT_FIELD,
-              USER_COUNT_FIELD,
-              conversationField,
-              userField,
-            ]),
+            CONVERSATION_COUNT_FIELD,
+            USER_COUNT_FIELD,
+            conversationResultField,
+            userResultField,
           ],
           query: getHasResultQuery(classifier.resultAttribute),
           project: [Number(classifier.projectId)],
@@ -54,10 +48,10 @@ export function useClassifiedCounts(classifier: TelemetryClassifier) {
       const row = response.json.data[0];
       return {
         conversations: {
-          count: row?.[conversationField] ?? 0,
+          count: row?.[conversationResultField] ?? 0,
           total: row?.[CONVERSATION_COUNT_FIELD] ?? 0,
         },
-        users: {count: row?.[userField] ?? 0, total: row?.[USER_COUNT_FIELD] ?? 0},
+        users: {count: row?.[userResultField] ?? 0, total: row?.[USER_COUNT_FIELD] ?? 0},
       };
     },
   });
