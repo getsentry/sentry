@@ -98,6 +98,7 @@ logger = logging.getLogger(__name__)
 
 # The most cron schedules one config can store.
 MAX_CRON_SCHEDULES = 20
+
 TRIGGERED_SCOPE_FIELDS = "Triggered automations take allIssuesProjectIds and monitorIds."
 ALL_ISSUES_PROJECT_IDS_HELP = (
     "Triggered automations only. Connects each project's all-issues monitor, so callers don't "
@@ -136,8 +137,7 @@ class SeerWorkflowConfigResponse(TypedDict):
     version: int
     projects: list[int]
     monitorIds: list[int]
-    # Triggered automations only: the projects whose all-issues monitor is connected. Those
-    # monitors are left out of monitorIds.
+    # Triggered automations only; these projects' all-issues monitors are left out of monitorIds.
     allIssuesProjectIds: list[int] | None
     serviceAccount: SeerServiceAccountResponse | None
     environments: list[str]
@@ -727,10 +727,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
 
         Triggered automations (``triggered_investigation``) run a ``prompt`` from
         ``actionSettings`` when one of their ``triggers`` (such as ``issue.created`` or
-        ``issue.resolved``) happens to an issue from one of their monitors. ``monitorIds``
-        connects monitors directly. ``allIssuesProjectIds`` connects each project's
-        all-issues monitor, so callers don't have to look those up; ``[-1]`` covers all
-        projects. ``projectIds`` is rejected.
+        ``issue.resolved``) happens to an issue from one of their monitors: ``monitorIds``
+        plus the all-issues monitor of each project in ``allIssuesProjectIds``.
+        ``projectIds`` is rejected.
 
         The number of automations per organization is capped, and creation is rate
         limited. A create the caller isn't allowed to make returns a 403. One that is

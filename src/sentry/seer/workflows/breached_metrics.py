@@ -247,7 +247,6 @@ class MetricAlertDefinition(IssueTriggeredDefinition[MetricBreachInputs]):
 class ConnectedMonitor(NamedTuple):
     monitor_id: int
     project_id: int
-    # Whether the monitor covers every issue in its project.
     all_issues: bool = False
 
 
@@ -263,9 +262,9 @@ def get_config_monitors_bulk(
     configs: Sequence[SeerWorkflowConfig], *, project_filter: Sequence[int] | None = None
 ) -> dict[int, list[ConnectedMonitor]]:
     """
-    Return the active monitors connected to each automation that is scoped by monitors,
-    sorted by monitor ID: metric monitors for a metric automation, any monitor for a
-    triggered one. With ``project_filter``, only monitors in those projects are included.
+    Return the active monitors connected to each automation, sorted by monitor ID: metric
+    monitors for a metric automation, any monitor for a triggered one. With
+    ``project_filter``, only monitors in those projects are included.
     """
     config_ids_by_workflow_id = {
         config.backing_workflow_id: config.id
