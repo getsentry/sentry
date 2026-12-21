@@ -184,6 +184,12 @@ function ReservedData({customer}: ReservedDataProps) {
               <DetailLabel title={`Reserved ${categoryName}`}>
                 {formatReservedWithUnits(categoryHistory.reserved, category)}
               </DetailLabel>
+              {categoryHistory.creditBalance && (
+                <DetailLabel title="Current Credit Balance">
+                  {categoryHistory.creditBalance.credits.toLocaleString()} (
+                  {displayPriceWithCents({cents: categoryHistory.creditBalance.cents})})
+                </DetailLabel>
+              )}
               {reservedBudgetMetricHistories[category] && (
                 <Fragment>
                   <DetailLabel title={`Reserved Cost-Per-Event ${categoryName}`}>

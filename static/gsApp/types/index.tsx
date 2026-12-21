@@ -705,6 +705,8 @@ export type BillingMetricHistory = {
   softCapType: 'ON_DEMAND' | 'TRUE_FORWARD' | null;
   usage: number;
   usageExceeded: boolean;
+  /** Remaining Seer wallet balance, only available in admin customer details. */
+  creditBalance?: {cents: number; credits: number};
   isDisabled?: boolean;
   retention?: {downsampled: number | null; standard: number | null};
   /**

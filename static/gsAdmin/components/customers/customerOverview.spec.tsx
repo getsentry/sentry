@@ -45,7 +45,44 @@ describe('CustomerOverview', () => {
     expect(screen.getByText('Gifted Transactions')).toBeInTheDocument();
     expect(screen.getByText('Can Trial')).toBeInTheDocument();
     expect(screen.getByText('Soft Cap By Category')).toBeInTheDocument();
+    expect(screen.queryByText('Current Credit Balance')).not.toBeInTheDocument();
   });
+
+  it.each([
+    [2000, '2,000 ($20.00)'],
+    [0, '0 ($0.00)'],
+    [-25, '-25 (-$0.25)'],
+  ] as const)(
+    'shows a Seer balance of %i credits alongside the reservation',
+    (credits, expected) => {
+      const organization = OrganizationFixture();
+      const category = 'seer-credits' as DataCategory;
+      const subscription = SubscriptionFixture({organization, plan: 'am3_team'});
+      subscription.planDetails.categoryDisplayNames = {
+        [category]: {singular: 'seer credit', plural: 'seer credits'},
+      };
+      subscription.categories[category] = MetricHistoryFixture({
+        category,
+        reserved: 500,
+        creditBalance: {credits, cents: credits},
+      });
+
+      render(
+        <CustomerOverview
+          customer={subscription}
+          updateMutation={mockUpdateMutation()}
+          organization={organization}
+        />
+      );
+
+      expect(screen.getByText('Reserved Seer credits').nextSibling).toHaveTextContent(
+        '500'
+      );
+      expect(screen.getByText('Current Credit Balance').nextSibling).toHaveTextContent(
+        expected
+      );
+    }
+  );
 
   it('renders Billing Platform as no for legacy subscriptions', () => {
     const organization = OrganizationFixture();
