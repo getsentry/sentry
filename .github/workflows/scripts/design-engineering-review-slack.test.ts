@@ -101,7 +101,7 @@ describe('postDesignEngineeringReview', () => {
     assert.equal(calls[0]!.authorization, `Bearer ${TOKEN}`);
     assert.deepEqual(calls[0]!.body, {
       channel: CHANNEL,
-      text: `_labeler requested your team's review on [sentry#7] <${PR_URL}|feat(ui): Add &lt;Thing&gt; &amp; more> (draft)_`,
+      text: `_labeler requested our team review on [sentry#7] <${PR_URL}|feat(ui): Add &lt;Thing&gt; &amp; more> (draft)_`,
       metadata: {event_type: METADATA_EVENT_TYPE, event_payload: {pr: 7}},
       unfurl_links: false,
     });
@@ -156,7 +156,7 @@ describe('postDesignEngineeringReview', () => {
   });
 });
 
-const POSTED_SENTENCE = `labeler requested your team's review on [sentry#7] <${PR_URL}|feat(ui): Add a thing>`;
+const POSTED_SENTENCE = `labeler requested our team review on [sentry#7] <${PR_URL}|feat(ui): Add a thing>`;
 const POSTED_TEXT = `_${POSTED_SENTENCE}_`;
 const DRAFT_TEXT = `_${POSTED_SENTENCE} (draft)_`;
 

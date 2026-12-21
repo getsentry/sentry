@@ -173,7 +173,7 @@ export async function postDesignEngineeringReview({
   }
 
   // reads like GitHub's own Slack notification
-  const text = `_${context.payload.sender.login} requested your team's review on [${
+  const text = `_${context.payload.sender.login} requested our team review on [${
     context.repo.repo
   }#${pr.number}] <${pr.html_url}|${escapeSlackText(pr.title)}>${pr.draft ? ' (draft)' : ''}_`;
 
