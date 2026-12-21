@@ -3,7 +3,8 @@
 Detection scales every series by the typical value of the same hour over the last two
 weeks. Those shapes only change once a day, so a daily build computes them from hourly
 history and stores one value per organization and day (`shape:v1:<date>`, see the key
-space in sentry.anomaly_detection.state). Minute runs only read it.
+space in sentry.anomaly_detection.state). Minute runs only read it. The build also keeps
+each project's part (`shape-part:v1:<date>:<project_id>`), so it can resume.
 
 A day's value covers that day and the day before, so a run that warms up or catches up
 across midnight reads one value. For each series with positive history it holds:
@@ -23,7 +24,7 @@ from __future__ import annotations
 
 import math
 import zlib
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from statistics import median
@@ -60,9 +61,11 @@ USER_DAYS = 15  # Hourly history behind a day's new failure thresholds.
 # Hourly history a build collects: the day before needs its own full history.
 LOOKBACK = DAY + timedelta(days=max(SHAPE_DAYS, USER_DAYS))
 SHAPE_TTL = timedelta(days=2)
-# Collecting every project's history can take minutes, and a build that misses its deadline
-# keeps nothing, so the next attempt starts over.
+# Collecting every project's history can take minutes. A build that misses its deadline
+# keeps the projects it finished, and the next attempt resumes after them.
 BUILD_DEADLINE = timedelta(minutes=15)
+# A project's part only serves builds of its day, which are requested during that day.
+_PART_TTL = DAY
 _COVERED_HOURS = 48
 _MIN_VALUES = 3
 _STEPS_PER_DOUBLING = 16
@@ -208,8 +211,12 @@ def _key(organization_id: int, day: datetime) -> str:
     return org_key(organization_id, "shape", "v1", day.date().isoformat())
 
 
-@traces.trace
-def store(organization_id: int, shapes: DailyShapes) -> None:
+def _part_key(organization_id: int, day: datetime, project_id: int) -> str:
+    """One project's share of the day's shapes, kept only so a failed build can resume."""
+    return org_key(organization_id, "shape-part", "v1", day.date().isoformat(), str(project_id))
+
+
+def _encode(shapes: DailyShapes) -> bytes:
     before = shapes.users.get(shapes.day - DAY, {})
     current = shapes.users.get(shapes.day, {})
     payload = msgspec.msgpack.encode(
@@ -222,7 +229,12 @@ def store(organization_id: int, shapes: DailyShapes) -> None:
             ],
         )
     )
-    blob = zlib.compress(payload)
+    return zlib.compress(payload)
+
+
+@traces.trace
+def store(organization_id: int, shapes: DailyShapes) -> None:
+    blob = _encode(shapes)
     metrics.distribution("anomaly_detection.shapes.bytes", len(blob), sample_rate=1.0)
     client().set(_key(organization_id, shapes.day), blob, ex=SHAPE_TTL)
 
@@ -231,7 +243,11 @@ def store(organization_id: int, shapes: DailyShapes) -> None:
 def load(organization_id: int, day: datetime) -> DailyShapes | None:
     """The organization's shapes for `day`, or None if they weren't built or are unreadable."""
     day = day_of(day)
-    blob = client().get(_key(organization_id, day))
+    return _read(_key(organization_id, day), day)
+
+
+def _read(key: str, day: datetime) -> DailyShapes | None:
+    blob = client().get(key)
     if blob is None:
         return None
     try:
@@ -256,16 +272,26 @@ def load(organization_id: int, day: datetime) -> DailyShapes | None:
 def collect_shapes(
     organization: Organization, projects: Sequence[Project], day: datetime
 ) -> DailyShapes:
-    """Collect the hourly history behind `day` and shape it, storing nothing.
+    """Collect the hourly history behind `day` and shape it, storing nothing."""
+    return _merge_projects(organization, projects, day, _project_shapes)
 
-    Every series and service belongs to one project, so projects are shaped one at a time
-    and merged: the result is the same, but a build holds one project's history at once.
+
+def _merge_projects(
+    organization: Organization,
+    projects: Sequence[Project],
+    day: datetime,
+    shape_project: Callable[[Organization, Project, datetime], DailyShapes],
+) -> DailyShapes:
+    """Shape `projects` one at a time with `shape_project` and merge the results.
+
+    Every series and service belongs to one project, so the result is the same as shaping
+    them together, but only one project's history is held at once.
     """
     by_id = project_map(organization, projects)
     # Validates the day before any query and holds the merged shapes.
     shapes = compute({}, day, by_id)
     for project in by_id.values():
-        part = compute(build(collect(organization, [project], day - LOOKBACK, day, "1h")), day, ())
+        part = shape_project(organization, project, day)
         shapes.series.update(part.series)
         for covered, medians in part.users.items():
             shapes.users[covered].update(medians)
@@ -278,7 +304,9 @@ def build_shapes(
     """Collect the hourly history behind `day` and store the organization's shapes.
 
     One build of an organization's day runs at a time: this returns None while another
-    holds it, and the stored shapes when they already cover `projects`.
+    holds it, and the stored shapes when they already cover `projects`. Each project's
+    shapes are stored as soon as they're computed, so a build that fails or times out
+    partway resumes after the projects it finished.
     """
     by_id = project_map(organization, projects)
     # The lock is released when the build ends, failed or not; its duration only bounds
@@ -295,8 +323,29 @@ def build_shapes(
         return None
     with acquired:
         stored = load(organization.id, day)
-        if stored is not None and by_id.keys() <= stored.projects:
+        if stored is not None and stored.projects.issuperset(by_id):
             return stored
-        shapes = collect_shapes(organization, projects, day)
+        shapes = _merge_projects(organization, projects, day, _resumable_project_shapes)
         store(organization.id, shapes)
     return shapes
+
+
+def _project_shapes(organization: Organization, project: Project, day: datetime) -> DailyShapes:
+    """Collect and shape one project's history for `day`."""
+    history = collect(organization, [project], day - LOOKBACK, day, "1h")
+    return compute(build(history), day, [project.id])
+
+
+def _resumable_project_shapes(
+    organization: Organization, project: Project, day: datetime
+) -> DailyShapes:
+    """One project's shapes for `day`, reused if an earlier attempt already built them."""
+    key = _part_key(organization.id, day, project.id)
+    part = _read(key, day)
+    if part is not None:
+        metrics.incr("anomaly_detection.shapes.part", tags={"outcome": "reused"}, sample_rate=1.0)
+        return part
+    part = _project_shapes(organization, project, day)
+    client().set(key, _encode(part), ex=_PART_TTL)
+    metrics.incr("anomaly_detection.shapes.part", tags={"outcome": "built"}, sample_rate=1.0)
+    return part
