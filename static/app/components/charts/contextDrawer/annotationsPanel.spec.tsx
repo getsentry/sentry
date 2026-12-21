@@ -343,16 +343,18 @@ describe('AnnotationsPanel', () => {
       />
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'Toggle Custom'}));
+    await userEvent.click(
+      screen.getByRole('button', {name: 'Toggle Custom annotations'})
+    );
 
     expect(router.location.query.contextTypes).toBe('release');
     expect(trackAnalytics).toHaveBeenCalledWith(
       'explore.chart_context.annotation_types_changed',
       expect.objectContaining({categories: ['release']})
     );
-    expect(screen.getByRole('checkbox', {name: 'Custom'})).not.toBeChecked();
+    expect(screen.getByRole('checkbox', {name: 'Custom annotations'})).not.toBeChecked();
     expect(screen.getByRole('button', {name: 'Annotation types'})).toHaveTextContent(
-      'Release'
+      'Releases'
     );
     await waitFor(() =>
       expect(
@@ -363,7 +365,7 @@ describe('AnnotationsPanel', () => {
     );
     expect(screen.getByRole('row', {name: /frontend@1\.2\.0/})).toBeInTheDocument();
     const series = [jest.mocked(BaseChart).mock.calls.at(-1)![0].series].flat();
-    expect(series.map(({name}: any) => name)).not.toContain('Custom');
+    expect(series.map(({name}: any) => name)).not.toContain('Custom annotations');
   });
 
   it('shows no types once the last legend item is unchecked', async () => {
@@ -381,10 +383,10 @@ describe('AnnotationsPanel', () => {
     );
 
     expect(await screen.findByText('frontend@1.2.0')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', {name: 'Toggle Release'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Toggle Releases'}));
 
     expect(router.location.query.contextTypes).toBe('');
-    expect(screen.getByRole('checkbox', {name: 'Release'})).not.toBeChecked();
+    expect(screen.getByRole('checkbox', {name: 'Releases'})).not.toBeChecked();
     expect(screen.getByRole('button', {name: 'Annotation types'})).toHaveTextContent(
       'None'
     );
