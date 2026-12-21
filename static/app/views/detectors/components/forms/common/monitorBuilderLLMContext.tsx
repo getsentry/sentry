@@ -13,7 +13,7 @@ const CONTEXT_HINT =
   'configuration from these values, not from a fetched copy of the monitor. Only fields this ' +
   'monitor type actually has are present; a field being absent does not mean it is blank.';
 
-type UnsavedValues = Partial<DetectorBaseValues> & {environment?: string};
+type UnsavedValues = Partial<DetectorBaseValues>;
 
 function MonitorBuilderNodeInner({
   detector,
@@ -49,6 +49,7 @@ export const MonitorBuilderNode = registerLLMContext(
  */
 export function getMonitorBuilderValues({
   description,
+  environment,
   name,
   owner,
   projectId,
@@ -61,6 +62,7 @@ export function getMonitorBuilderValues({
     owner,
     projectId,
     workflowIds,
+    ...(environment === undefined ? {} : {environment}),
     ...(query === undefined ? {} : {query}),
   };
 }

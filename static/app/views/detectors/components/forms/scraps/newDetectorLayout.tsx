@@ -24,10 +24,12 @@ export function NewDetectorLayout<T extends DetectorBaseValues>({
   children,
   form,
   disabledCreate,
+  previewChart,
 }: {
   children: React.ReactNode;
   form: DetectorForm<T>;
   disabledCreate?: string;
+  previewChart?: React.ReactNode;
 }) {
   const theme = useTheme();
   const organization = useOrganization();
@@ -46,6 +48,9 @@ export function NewDetectorLayout<T extends DetectorBaseValues>({
             <Container>
               <MonitorFeedbackButton />
             </Container>
+            {previewChart && (
+              <EditLayout.HeaderFields>{previewChart}</EditLayout.HeaderFields>
+            )}
           </EditLayout.Header>
 
           <EditLayout.Body maxWidth={maxWidth}>{children}</EditLayout.Body>

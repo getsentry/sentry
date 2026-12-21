@@ -254,7 +254,7 @@ describe('DetectorEdit', () => {
       expect(screen.getByRole('separator')).toBeInTheDocument();
     });
 
-    it('keeps Cancel available without alerts:write, hiding Disable and Delete', async () => {
+    it('keeps Cancel available and blocks saving without alerts:write', async () => {
       const readOnlyOrganization = OrganizationFixture({
         features: ['visibility-explore-view'],
         access: ['org:read', 'project:read'],
@@ -262,6 +262,11 @@ describe('DetectorEdit', () => {
 
       MockApiClient.addMockResponse({
         url: `/organizations/${readOnlyOrganization.slug}/detectors/${mockDetector.id}/`,
+        body: mockDetector,
+      });
+      const save = MockApiClient.addMockResponse({
+        url: `/organizations/${readOnlyOrganization.slug}/detectors/${mockDetector.id}/`,
+        method: 'PUT',
         body: mockDetector,
       });
 
@@ -273,6 +278,13 @@ describe('DetectorEdit', () => {
       expect(screen.queryByRole('button', {name: 'Disable'})).not.toBeInTheDocument();
       expect(screen.queryByRole('button', {name: 'Delete'})).not.toBeInTheDocument();
       expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+      expect(screen.getByRole('combobox', {name: 'Select Project'})).toHaveAttribute(
+        'aria-invalid',
+        'true'
+      );
+      expect(save).not.toHaveBeenCalled();
     });
   });
 
@@ -640,13 +652,10 @@ describe('DetectorEdit', () => {
 
       await screen.findAllByText(detectorWithOkEqualsHigh.name);
 
-      expect(screen.getByText('Default').closest('label')).toHaveAttribute(
-        'aria-checked',
-        'true'
-      );
+      expect(screen.getByRole('radio', {name: /^Default/})).toBeChecked();
 
       // Switching to Custom should reveal prefilled resolution input with the current OK value
-      await userEvent.click(screen.getByRole('radio', {name: 'Custom'}));
+      await userEvent.click(screen.getByRole('radio', {name: /^Custom/}));
       const resolutionInput = await screen.findByLabelText('Resolution threshold');
       expect(resolutionInput).toHaveValue(10);
     });

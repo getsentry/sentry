@@ -1,11 +1,8 @@
-import {useContext, useMemo} from 'react';
-import styled from '@emotion/styled';
+import {useMemo} from 'react';
 
-import {Stack} from '@sentry/scraps/layout';
+import {Container, Stack} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {FormContext} from 'sentry/components/forms/formContext';
-import {FormField} from 'sentry/components/forms/formField';
 import {t} from 'sentry/locale';
 import {
   SectionLabel,
@@ -14,45 +11,22 @@ import {
 import {getDatasetConfig} from 'sentry/views/detectors/datasetConfig/getDatasetConfig';
 import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
 
-import {
-  METRIC_DETECTOR_FORM_FIELDS,
-  useMetricDetectorFormField,
-} from './metricFormFields';
+import {useMetricDetectorForm, useMetricDetectorFormField} from './metricFormFields';
 
 export function DetectorQueryFilterBuilder() {
-  const currentQuery = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.query);
-  const dataset = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.dataset);
-  const projectId = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.projectId);
-  const environment = useMetricDetectorFormField(METRIC_DETECTOR_FORM_FIELDS.environment);
-  const formContext = useContext(FormContext);
-
-  const datasetConfig = useMemo(() => getDatasetConfig(dataset), [dataset]);
+  const form = useMetricDetectorForm();
+  const dataset = useMetricDetectorFormField('dataset');
+  const projectId = useMetricDetectorFormField('projectId');
+  const environment = useMetricDetectorFormField('environment');
+  const datasetConfig = getDatasetConfig(dataset);
   const SearchBar = datasetConfig.SearchBar;
-
-  const handleQueryChange = (queryString: string) => {
-    formContext.form?.setValue(METRIC_DETECTOR_FORM_FIELDS.query, queryString);
-  };
-
-  const projectIds = useMemo(() => {
-    if (projectId) {
-      return [Number(projectId)];
-    }
-    return [];
-  }, [projectId]);
+  const projectIds = useMemo(() => (projectId ? [Number(projectId)] : []), [projectId]);
 
   return (
-    <NoPaddingFormField
-      name={METRIC_DETECTOR_FORM_FIELDS.query}
-      inline={false}
-      flexibleControlStateSize
-      preserveOnUnmount
-      label={t('Filter')}
-      hideLabel
-      disabled={dataset === DetectorDataset.TRANSACTIONS}
-    >
-      {({ref: _ref, ...fieldProps}) => (
-        <Stack gap="xs" flex={1}>
-          <div>
+    <form.AppField name="query">
+      {field => (
+        <Stack gap="xs" flex={1} paddingBottom="md">
+          <Container>
             <Tooltip
               title={t(
                 'Filter down your search here. You can add multiple queries to compare data for each overlay.'
@@ -62,33 +36,24 @@ export function DetectorQueryFilterBuilder() {
               <SectionLabel>{t('Filter')}</SectionLabel>
             </Tooltip>{' '}
             <SectionLabelSecondary>({t('optional')})</SectionLabelSecondary>
-          </div>
-          <QueryFieldRowWrapper>
-            <SearchBar
-              initialQuery={currentQuery}
-              projectIds={projectIds}
-              onClose={handleQueryChange}
-              onSearch={handleQueryChange}
-              dataset={datasetConfig.getDiscoverDataset()}
-              environment={environment}
-              {...fieldProps}
-            />
-          </QueryFieldRowWrapper>
+          </Container>
+          <field.Base<HTMLDivElement> disabled={dataset === DetectorDataset.TRANSACTIONS}>
+            {({disabled, name, ...fieldProps}) => (
+              <Container {...fieldProps} flex={1} minWidth={0} tabIndex={-1}>
+                <SearchBar
+                  initialQuery={field.state.value}
+                  projectIds={projectIds}
+                  onClose={field.handleChange}
+                  onSearch={field.handleChange}
+                  dataset={datasetConfig.getDiscoverDataset()}
+                  environment={environment}
+                  disabled={disabled}
+                />
+              </Container>
+            )}
+          </field.Base>
         </Stack>
       )}
-    </NoPaddingFormField>
+    </form.AppField>
   );
 }
-
-const NoPaddingFormField = styled(FormField)`
-  padding: 0;
-  width: 100%;
-`;
-
-const QueryFieldRowWrapper = styled('div')`
-  display: flex;
-  flex-direction: row;
-  gap: ${p => p.theme.space.md};
-  margin-bottom: ${p => p.theme.space.md};
-  align-items: center;
-`;
