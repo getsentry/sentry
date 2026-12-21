@@ -446,6 +446,7 @@ describe('ConversationViewContent', () => {
       }
     });
 
+    // Renders 99 pages of turns, so it needs longer than the default timeout.
     it('reports when the span limit stops a search', async () => {
       MockApiClient.clearMockResponses();
       mockConversation([CONVERSATION_BODY[0]!], {nextCursor: 'next'});
@@ -490,7 +491,7 @@ describe('ConversationViewContent', () => {
         'conversations.detail.span-limit-reached',
         expect.objectContaining({organization: expect.anything()})
       );
-    });
+    }, 15_000);
   });
 
   it('does not show the timeline default while a deep link is unresolved', async () => {
