@@ -9,6 +9,7 @@ import {Select} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
 
+import {withCurrentPageAsNext} from 'sentry/api';
 import {t, tct} from 'sentry/locale';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {
@@ -53,7 +54,14 @@ function ServiceAccountNotice({serviceAccount}: {serviceAccount: ServiceAccountS
           {loginUrl
             ? tct(
                 "Sign in with your organization's single sign-on to authorize a service account. [link:Sign in with SSO]",
-                {link: <ExternalLink openInNewTab={false} href={loginUrl} />}
+                {
+                  link: (
+                    <ExternalLink
+                      openInNewTab={false}
+                      href={withCurrentPageAsNext(loginUrl)}
+                    />
+                  ),
+                }
               )
             : t(
                 "Sign in with your organization's single sign-on to authorize a service account."

@@ -375,10 +375,11 @@ describe('OAuthAuthorize', () => {
 
     await userEvent.click(await screen.findByRole('radio', {name: 'A service account'}));
 
-    expect(await screen.findByRole('link', {name: 'Sign in with SSO'})).toHaveAttribute(
-      'href',
-      '/auth/login/first-org/'
+    const ssoUrl = new URL(
+      (await screen.findByRole('link', {name: 'Sign in with SSO'})).getAttribute('href')!
     );
+    expect(ssoUrl.pathname).toBe('/auth/login/first-org/');
+    expect(ssoUrl.searchParams.get('next')).toBe(window.location.href);
     expect(screen.getByRole('combobox', {name: 'Service account'})).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Authorize'})).toBeDisabled();
   });

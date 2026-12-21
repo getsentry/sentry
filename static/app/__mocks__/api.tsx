@@ -7,6 +7,7 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 const RealApi = jest.requireActual<typeof ApiNamespace>('sentry/api');
 
 export const initApiClientErrorHandling = RealApi.initApiClientErrorHandling;
+export const withCurrentPageAsNext = RealApi.withCurrentPageAsNext;
 
 const respond = (
   asyncDelay: AsyncDelay,
