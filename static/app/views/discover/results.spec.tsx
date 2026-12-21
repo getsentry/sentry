@@ -4,6 +4,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 
 import {
   render,
+  renderGlobalModal,
   screen,
   userEvent,
   waitFor,
@@ -682,6 +683,61 @@ describe('Results', () => {
 
       expect(mockRequests.eventsResultsMock).toHaveBeenCalledTimes(0);
       await screen.findByText('Errors');
+    });
+
+    it('fetches events after the long query is confirmed', async () => {
+      const organization = OrganizationFixture({features: ['discover-basic']});
+
+      ProjectsStore.loadInitialData([ProjectFixture()]);
+
+      const mockRequests = renderMockRequests();
+
+      render(<Results />, {
+        initialRouterConfig: {
+          location: {
+            pathname: `/organizations/${organization.slug}/explore/errors/results/`,
+            query: {...generateFields(), statsPeriod: '60d', project: '-1'},
+          },
+          route: '/organizations/:orgId/explore/errors/results/',
+        },
+        organization,
+      });
+      renderGlobalModal();
+
+      const modal = await screen.findByRole('dialog');
+      expect(mockRequests.eventsResultsMock).not.toHaveBeenCalled();
+
+      await userEvent.click(within(modal).getByRole('button', {name: 'Do it'}));
+
+      await waitFor(() => {
+        expect(mockRequests.eventsResultsMock).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('does not fetch events when the long query is cancelled', async () => {
+      const organization = OrganizationFixture({features: ['discover-basic']});
+
+      ProjectsStore.loadInitialData([ProjectFixture()]);
+
+      const mockRequests = renderMockRequests();
+
+      render(<Results />, {
+        initialRouterConfig: {
+          location: {
+            pathname: `/organizations/${organization.slug}/explore/errors/results/`,
+            query: {...generateFields(), statsPeriod: '60d', project: '-1'},
+          },
+          route: '/organizations/:orgId/explore/errors/results/',
+        },
+        organization,
+      });
+      const {waitForModalToHide} = renderGlobalModal();
+
+      const modal = await screen.findByRole('dialog');
+      await userEvent.click(within(modal).getByRole('button', {name: 'Nevermind'}));
+      await waitForModalToHide();
+
+      expect(mockRequests.eventsResultsMock).not.toHaveBeenCalled();
     });
 
     it('does not need confirmation on short queries', async () => {
