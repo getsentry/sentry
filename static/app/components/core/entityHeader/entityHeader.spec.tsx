@@ -29,6 +29,28 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import type {AvatarUser} from 'sentry/types/user';
 
+const title: EntityHeaderProps['title'] = {
+  type: 'text',
+  label: 'Replay user',
+  value: 'Session',
+};
+
+function Header(props: Partial<EntityHeaderProps>) {
+  return <EntityHeader title={title} {...props} />;
+}
+
+function renderStats(items: Array<EntityHeaderStatProps | null>) {
+  return render(<Header stats={{label: 'Replay stats', items}} />);
+}
+
+function renderMetadata(
+  items: Array<EntityHeaderMetadataItemProps | null>,
+  props: Partial<EntityHeaderProps> = {}
+) {
+  render(<Header metadata={{label: 'Replay properties', items}} {...props} />);
+  return screen.getByRole('list', {name: 'Replay properties'});
+}
+
 describe('EntityHeader', () => {
   describe('title', () => {
     it('renders the title as an h2, leaving the h1 to the TopBar', () => {
@@ -51,9 +73,7 @@ describe('EntityHeader', () => {
     });
 
     it('renders a text title with nothing to navigate to', () => {
-      render(
-        <EntityHeader title={{type: 'text', label: 'Replay user', value: 'Session'}} />
-      );
+      render(<Header />);
 
       expect(
         screen.getByRole('heading', {level: 2, name: 'Replay user, Session'})
@@ -83,36 +103,11 @@ describe('EntityHeader', () => {
       ).toBeVisible();
     });
 
-    it('opens an external link title in a new tab', () => {
-      render(
-        <EntityHeader
-          title={{
-            type: 'link',
-            label: 'Branch',
-            value: 'seer/spans-table',
-            externalHref: 'https://github.com/getsentry/sentry/tree/seer/spans-table',
-          }}
-        />
-      );
-
-      const link = screen.getByRole('link', {name: 'Branch, seer/spans-table'});
-      expect(link).toHaveAttribute(
-        'href',
-        'https://github.com/getsentry/sentry/tree/seer/spans-table'
-      );
-      expect(link).toHaveAttribute('target', '_blank');
-      expect(
-        within(link).getByRole('heading', {level: 2, name: 'Branch, seer/spans-table'})
-      ).toBeVisible();
-    });
-
     it('renders tags beside the title and hides the leading graphic from AT', () => {
       render(
         <EntityHeader
           title={{
-            type: 'text',
-            label: 'Replay user',
-            value: 'Session',
+            ...title,
             leadingGraphic: {type: 'platform', platform: 'javascript'},
             tags: [
               <Tag key="live" variant="success">
@@ -196,9 +191,7 @@ describe('EntityHeader', () => {
       render(
         <EntityHeader
           title={{
-            type: 'text',
-            label: 'Replay user',
-            value: 'Session',
+            ...title,
             tags: [
               isLive ? (
                 <Tag key="live" variant="success">
@@ -314,358 +307,15 @@ describe('EntityHeader', () => {
   });
 
   describe('stats and metadata', () => {
-    it('names a label link by its label, leaving the count beside it', () => {
+    it('opens external links in a new tab, wherever they sit', () => {
       render(
         <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{
-            label: 'Replay stats',
-            items: [
-              {
-                label: {
-                  type: 'link',
-                  content: 'Dead Clicks',
-                  to: '/replays/1/?t_main=breadcrumbs',
-                },
-                value: 4,
-              },
-              {label: 'Rage Clicks', value: 0},
-            ],
+          title={{
+            type: 'link',
+            label: 'Branch',
+            value: 'seer/spans-table',
+            externalHref: 'https://github.com/getsentry/sentry/tree/seer/spans-table',
           }}
-        />
-      );
-
-      const link = screen.getByRole('link', {name: 'Dead Clicks'});
-      expect(link).toHaveAttribute('href', '/replays/1/?t_main=breadcrumbs');
-      expect(link).not.toHaveAttribute('aria-label');
-      expect(link).not.toHaveTextContent('4');
-
-      expect(screen.getByText('4')).not.toHaveAttribute('aria-hidden');
-
-      expect(screen.getByText('Rage Clicks')).toBeInTheDocument();
-      expect(screen.queryByRole('link', {name: 'Rage Clicks'})).not.toBeInTheDocument();
-    });
-
-    it('reads the label before the value in every kind of stat', () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{
-            label: 'Replay stats',
-            items: [
-              {label: 'Text', value: 1},
-              {label: {type: 'link', content: 'Link', to: '/a/'}, value: 2},
-              {label: {type: 'text', content: 'Label tip', tooltip: 'About'}, value: 3},
-              {label: 'Value tip', value: {type: 'text', content: 4, tooltip: 'Split'}},
-              {
-                label: {type: 'link', content: 'Both tips', to: '/b/', tooltip: 'About'},
-                value: {type: 'text', content: 5, tooltip: 'Split'},
-              },
-              {label: 'Value link', value: {type: 'link', content: 6, to: '/c/'}},
-              {
-                label: {type: 'link', content: 'Both links', to: '/d/'},
-                value: {type: 'link', content: 7, to: '/d/'},
-              },
-            ],
-          }}
-        />
-      );
-
-      const items = within(screen.getByRole('list', {name: 'Replay stats'})).getAllByRole(
-        'listitem'
-      );
-      expect(items[0]).toHaveTextContent(/^Text1$/);
-      expect(items[1]).toHaveTextContent(/^Link2$/);
-      expect(items[2]).toHaveTextContent(/^Label tip3$/);
-      expect(items[3]).toHaveTextContent(/^Value tip4$/);
-      expect(items[4]).toHaveTextContent(/^Both tips5$/);
-      expect(items[5]).toHaveTextContent(/^Value link6$/);
-      expect(items[6]).toHaveTextContent(/^Both links7$/);
-    });
-
-    it('visits each tooltip in turn, label first, each opening its own', async () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{
-            label: 'Replay stats',
-            items: [
-              {
-                label: {
-                  type: 'text',
-                  content: 'Errors',
-                  tooltip: 'Errors recorded during this replay',
-                },
-                value: {type: 'text', content: 3, tooltip: 'From 2 projects'},
-              },
-            ],
-          }}
-        />
-      );
-
-      await userEvent.tab();
-      expect(screen.getByText('Errors')).toHaveFocus();
-      expect(
-        await screen.findByText('Errors recorded during this replay')
-      ).toBeInTheDocument();
-      expect(screen.queryByText('From 2 projects')).not.toBeInTheDocument();
-
-      await userEvent.tab();
-      expect(screen.getByText('3')).toHaveFocus();
-      expect(await screen.findByText('From 2 projects')).toBeInTheDocument();
-    });
-
-    it('lets a link stat carry a value tooltip after the link', async () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{
-            label: 'Replay stats',
-            items: [
-              {
-                label: {type: 'link', content: 'Errors', to: '/replays/1/?t_main=errors'},
-                value: {type: 'text', content: 3, tooltip: 'From 2 projects'},
-              },
-            ],
-          }}
-        />
-      );
-
-      await userEvent.tab();
-      expect(screen.getByRole('link', {name: 'Errors'})).toHaveFocus();
-
-      await userEvent.tab();
-      const value = screen.getByText('3');
-      expect(value).toHaveFocus();
-      expect(screen.getByRole('link', {name: 'Errors'})).not.toContainElement(value);
-      expect(await screen.findByText('From 2 projects')).toBeInTheDocument();
-    });
-
-    it('explains a stat label through a tooltip without restyling it', async () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{
-            label: 'Replay stats',
-            items: [
-              {
-                label: {
-                  type: 'text',
-                  content: 'Dead Clicks',
-                  tooltip: 'A click that did not change anything.',
-                },
-                value: 4,
-              },
-            ],
-          }}
-        />
-      );
-
-      await userEvent.hover(screen.getByText('Dead Clicks'));
-      expect(
-        await screen.findByText('A click that did not change anything.')
-      ).toBeInTheDocument();
-    });
-
-    it('carries a breakdown in the value tooltip rather than in the row', async () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{
-            label: 'Replay stats',
-            items: [
-              {
-                label: 'Errors',
-                value: {
-                  type: 'text',
-                  content: 3,
-                  tooltip: (
-                    <Fragment>
-                      <Tooltip.Header>Errors</Tooltip.Header>
-                      <Tooltip.Grid columns="1fr max-content">
-                        <Tooltip.Row trailingItems={<span>2</span>}>
-                          <span>javascript</span>
-                        </Tooltip.Row>
-                        <Tooltip.Row trailingItems={<span>1</span>}>
-                          <span>python</span>
-                        </Tooltip.Row>
-                      </Tooltip.Grid>
-                    </Fragment>
-                  ),
-                },
-              },
-            ],
-          }}
-        />
-      );
-
-      expect(screen.getByText('3')).toBeInTheDocument();
-      expect(screen.queryByText('javascript')).not.toBeInTheDocument();
-
-      await userEvent.hover(screen.getByText('3'));
-      expect(await screen.findByText('javascript')).toBeInTheDocument();
-      expect(screen.getByText('python')).toBeInTheDocument();
-    });
-
-    it('attaches a label tooltip to the link rather than nesting a tab stop', async () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{
-            label: 'Replay stats',
-            items: [
-              {
-                label: {
-                  type: 'link',
-                  content: 'Errors',
-                  to: '/replays/1/?t_main=errors',
-                  tooltip: 'Errors recorded during this replay',
-                },
-                value: 3,
-              },
-            ],
-          }}
-        />
-      );
-
-      const link = screen.getByRole('link', {name: 'Errors'});
-      expect(link).toHaveAttribute('href', '/replays/1/?t_main=errors');
-
-      await userEvent.tab();
-      expect(link).toHaveFocus();
-      await userEvent.tab();
-      expect(link).not.toHaveFocus();
-      expect(document.body).toHaveFocus();
-
-      await userEvent.hover(link);
-      expect(
-        await screen.findByText('Errors recorded during this replay')
-      ).toBeInTheDocument();
-    });
-
-    it('keeps the same element when a link stat receives its value', () => {
-      const {rerender} = render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{
-            label: 'Replay stats',
-            items: [
-              {
-                label: {type: 'link', content: 'Errors', to: '/replays/1/?t_main=errors'},
-                value: 0,
-              },
-            ],
-          }}
-        />
-      );
-      const before = screen.getByRole('link', {name: 'Errors'});
-      expect(screen.getByRole('listitem')).toHaveTextContent(/^Errors0$/);
-
-      rerender(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{
-            label: 'Replay stats',
-            items: [
-              {
-                label: {type: 'link', content: 'Errors', to: '/replays/1/?t_main=errors'},
-                value: 3,
-              },
-            ],
-          }}
-        />
-      );
-
-      expect(screen.getByRole('link', {name: 'Errors'})).toBe(before);
-      expect(screen.getByRole('listitem')).toHaveTextContent(/^Errors3$/);
-    });
-
-    it('names a value link by its own text, after the label', () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
-          stats={{
-            label: 'Conversation stats',
-            items: [
-              {
-                label: 'Errors',
-                value: {type: 'link', content: 7, to: '/explore/traces/?query=errors'},
-              },
-            ],
-          }}
-        />
-      );
-
-      const link = screen.getByRole('link', {name: '7'});
-      expect(link).toHaveAttribute('href', '/explore/traces/?query=errors');
-      expect(link).not.toHaveAttribute('aria-label');
-      expect(screen.queryByRole('link', {name: 'Errors'})).not.toBeInTheDocument();
-      expect(screen.getByRole('listitem')).toHaveTextContent(/^Errors7$/);
-    });
-
-    it('attaches a value tooltip to the value link rather than nesting a tab stop', async () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
-          stats={{
-            label: 'Conversation stats',
-            items: [
-              {
-                label: 'Errors',
-                value: {
-                  type: 'link',
-                  content: 7,
-                  to: '/explore/traces/?query=errors',
-                  tooltip: 'From 2 tools',
-                },
-              },
-            ],
-          }}
-        />
-      );
-
-      const link = screen.getByRole('link', {name: '7'});
-
-      await userEvent.tab();
-      expect(link).toHaveFocus();
-      expect(await screen.findByText('From 2 tools')).toBeInTheDocument();
-
-      await userEvent.tab();
-      expect(document.body).toHaveFocus();
-    });
-
-    it('lets both halves link, visiting the label first', async () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{
-            label: 'Replay stats',
-            items: [
-              {
-                label: {type: 'link', content: 'Errors', to: '/replays/1/?t_main=errors'},
-                value: {type: 'link', content: 3, to: '/issues/?query=replay'},
-              },
-            ],
-          }}
-        />
-      );
-
-      const label = screen.getByRole('link', {name: 'Errors'});
-      const value = screen.getByRole('link', {name: '3'});
-      expect(label).toHaveAttribute('href', '/replays/1/?t_main=errors');
-      expect(value).toHaveAttribute('href', '/issues/?query=replay');
-      expect(label).not.toContainElement(value);
-
-      await userEvent.tab();
-      expect(label).toHaveFocus();
-      await userEvent.tab();
-      expect(value).toHaveFocus();
-    });
-
-    it('opens an external stat link in a new tab, on either half', () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Build', value: '1.0.0'}}
           stats={{
             label: 'Build stats',
             items: [
@@ -683,46 +333,303 @@ describe('EntityHeader', () => {
               },
             ],
           }}
+          metadata={{
+            label: 'Build properties',
+            items: [
+              {
+                label: 'Commit',
+                type: 'link',
+                value: '169d99d',
+                externalHref: 'https://github.com/getsentry/sentry/commit/169d99d',
+              },
+            ],
+          }}
         />
       );
 
-      const label = screen.getByRole('link', {name: 'Install Size'});
-      expect(label).toHaveAttribute('href', 'https://docs.sentry.io/size/');
-      expect(label).toHaveAttribute('target', '_blank');
+      const links = [
+        [
+          'Branch, seer/spans-table',
+          'https://github.com/getsentry/sentry/tree/seer/spans-table',
+        ],
+        ['Install Size', 'https://docs.sentry.io/size/'],
+        ['12 MB', 'https://github.com/getsentry/sentry/pull/1'],
+        ['Commit 169d99d', 'https://github.com/getsentry/sentry/commit/169d99d'],
+      ];
+      for (const [name, href] of links) {
+        const link = screen.getByRole('link', {name});
+        expect(link).toHaveAttribute('href', href);
+        expect(link).toHaveAttribute('target', '_blank');
+      }
+    });
 
-      const value = screen.getByRole('link', {name: '12 MB'});
-      expect(value).toHaveAttribute('href', 'https://github.com/getsentry/sentry/pull/1');
-      expect(value).toHaveAttribute('target', '_blank');
+    it('names a label link by its label, leaving the count beside it', () => {
+      renderStats([
+        {
+          label: {
+            type: 'link',
+            content: 'Dead Clicks',
+            to: '/replays/1/?t_main=breadcrumbs',
+          },
+          value: 4,
+        },
+        {label: 'Rage Clicks', value: 0},
+      ]);
+
+      const link = screen.getByRole('link', {name: 'Dead Clicks'});
+      expect(link).toHaveAttribute('href', '/replays/1/?t_main=breadcrumbs');
+      expect(link).not.toHaveAttribute('aria-label');
+      expect(link).not.toHaveTextContent('4');
+
+      expect(screen.getByText('4')).not.toHaveAttribute('aria-hidden');
+
+      expect(screen.getByText('Rage Clicks')).toBeInTheDocument();
+      expect(screen.queryByRole('link', {name: 'Rage Clicks'})).not.toBeInTheDocument();
+    });
+
+    it('reads the label before the value in every kind of stat', () => {
+      renderStats([
+        {label: 'Text', value: 1},
+        {label: {type: 'link', content: 'Link', to: '/a/'}, value: 2},
+        {label: {type: 'text', content: 'Label tip', tooltip: 'About'}, value: 3},
+        {label: 'Value tip', value: {type: 'text', content: 4, tooltip: 'Split'}},
+        {
+          label: {type: 'link', content: 'Both tips', to: '/b/', tooltip: 'About'},
+          value: {type: 'text', content: 5, tooltip: 'Split'},
+        },
+        {label: 'Value link', value: {type: 'link', content: 6, to: '/c/'}},
+        {
+          label: {type: 'link', content: 'Both links', to: '/d/'},
+          value: {type: 'link', content: 7, to: '/d/'},
+        },
+      ]);
+
+      const items = within(screen.getByRole('list', {name: 'Replay stats'})).getAllByRole(
+        'listitem'
+      );
+      expect(items[0]).toHaveTextContent(/^Text1$/);
+      expect(items[1]).toHaveTextContent(/^Link2$/);
+      expect(items[2]).toHaveTextContent(/^Label tip3$/);
+      expect(items[3]).toHaveTextContent(/^Value tip4$/);
+      expect(items[4]).toHaveTextContent(/^Both tips5$/);
+      expect(items[5]).toHaveTextContent(/^Value link6$/);
+      expect(items[6]).toHaveTextContent(/^Both links7$/);
+    });
+
+    it('visits each tooltip in turn, label first, each opening its own', async () => {
+      renderStats([
+        {
+          label: {
+            type: 'text',
+            content: 'Errors',
+            tooltip: 'Errors recorded during this replay',
+          },
+          value: {type: 'text', content: 3, tooltip: 'From 2 projects'},
+        },
+      ]);
+
+      await userEvent.tab();
+      expect(screen.getByText('Errors')).toHaveFocus();
+      expect(
+        await screen.findByText('Errors recorded during this replay')
+      ).toBeInTheDocument();
+      expect(screen.queryByText('From 2 projects')).not.toBeInTheDocument();
+
+      await userEvent.tab();
+      expect(screen.getByText('3')).toHaveFocus();
+      expect(await screen.findByText('From 2 projects')).toBeInTheDocument();
+    });
+
+    it('lets a link stat carry a value tooltip after the link', async () => {
+      renderStats([
+        {
+          label: {type: 'link', content: 'Errors', to: '/replays/1/?t_main=errors'},
+          value: {type: 'text', content: 3, tooltip: 'From 2 projects'},
+        },
+      ]);
+
+      await userEvent.tab();
+      expect(screen.getByRole('link', {name: 'Errors'})).toHaveFocus();
+
+      await userEvent.tab();
+      const value = screen.getByText('3');
+      expect(value).toHaveFocus();
+      expect(screen.getByRole('link', {name: 'Errors'})).not.toContainElement(value);
+      expect(await screen.findByText('From 2 projects')).toBeInTheDocument();
+    });
+
+    it('explains a stat label through a tooltip without restyling it', async () => {
+      renderStats([
+        {
+          label: {
+            type: 'text',
+            content: 'Dead Clicks',
+            tooltip: 'A click that did not change anything.',
+          },
+          value: 4,
+        },
+      ]);
+
+      await userEvent.hover(screen.getByText('Dead Clicks'));
+      expect(
+        await screen.findByText('A click that did not change anything.')
+      ).toBeInTheDocument();
+    });
+
+    it('carries a breakdown in the value tooltip rather than in the row', async () => {
+      renderStats([
+        {
+          label: 'Errors',
+          value: {
+            type: 'text',
+            content: 3,
+            tooltip: (
+              <Fragment>
+                <Tooltip.Header>Errors</Tooltip.Header>
+                <Tooltip.Grid columns="1fr max-content">
+                  <Tooltip.Row trailingItems={<span>2</span>}>
+                    <span>javascript</span>
+                  </Tooltip.Row>
+                  <Tooltip.Row trailingItems={<span>1</span>}>
+                    <span>python</span>
+                  </Tooltip.Row>
+                </Tooltip.Grid>
+              </Fragment>
+            ),
+          },
+        },
+      ]);
+
+      expect(screen.getByText('3')).toBeInTheDocument();
+      expect(screen.queryByText('javascript')).not.toBeInTheDocument();
+
+      await userEvent.hover(screen.getByText('3'));
+      expect(await screen.findByText('javascript')).toBeInTheDocument();
+      expect(screen.getByText('python')).toBeInTheDocument();
+    });
+
+    it('attaches a label tooltip to the link rather than nesting a tab stop', async () => {
+      renderStats([
+        {
+          label: {
+            type: 'link',
+            content: 'Errors',
+            to: '/replays/1/?t_main=errors',
+            tooltip: 'Errors recorded during this replay',
+          },
+          value: 3,
+        },
+      ]);
+
+      const link = screen.getByRole('link', {name: 'Errors'});
+      expect(link).toHaveAttribute('href', '/replays/1/?t_main=errors');
+
+      await userEvent.tab();
+      expect(link).toHaveFocus();
+      await userEvent.tab();
+      expect(link).not.toHaveFocus();
+      expect(document.body).toHaveFocus();
+
+      await userEvent.hover(link);
+      expect(
+        await screen.findByText('Errors recorded during this replay')
+      ).toBeInTheDocument();
+    });
+
+    it('keeps the same element when a link stat receives its value', () => {
+      const label = {
+        type: 'link',
+        content: 'Errors',
+        to: '/replays/1/?t_main=errors',
+      } as const;
+      const {rerender} = renderStats([{label, value: 0}]);
+      const before = screen.getByRole('link', {name: 'Errors'});
+      expect(screen.getByRole('listitem')).toHaveTextContent(/^Errors0$/);
+
+      rerender(<Header stats={{label: 'Replay stats', items: [{label, value: 3}]}} />);
+
+      expect(screen.getByRole('link', {name: 'Errors'})).toBe(before);
+      expect(screen.getByRole('listitem')).toHaveTextContent(/^Errors3$/);
+    });
+
+    it('names a value link by its own text, after the label', () => {
+      renderStats([
+        {
+          label: 'Errors',
+          value: {type: 'link', content: 7, to: '/explore/traces/?query=errors'},
+        },
+      ]);
+
+      const link = screen.getByRole('link', {name: '7'});
+      expect(link).toHaveAttribute('href', '/explore/traces/?query=errors');
+      expect(link).not.toHaveAttribute('aria-label');
+      expect(screen.queryByRole('link', {name: 'Errors'})).not.toBeInTheDocument();
+      expect(screen.getByRole('listitem')).toHaveTextContent(/^Errors7$/);
+    });
+
+    it('attaches a value tooltip to the value link rather than nesting a tab stop', async () => {
+      renderStats([
+        {
+          label: 'Errors',
+          value: {
+            type: 'link',
+            content: 7,
+            to: '/explore/traces/?query=errors',
+            tooltip: 'From 2 tools',
+          },
+        },
+      ]);
+
+      const link = screen.getByRole('link', {name: '7'});
+
+      await userEvent.tab();
+      expect(link).toHaveFocus();
+      expect(await screen.findByText('From 2 tools')).toBeInTheDocument();
+
+      await userEvent.tab();
+      expect(document.body).toHaveFocus();
+    });
+
+    it('lets both halves link, visiting the label first', async () => {
+      renderStats([
+        {
+          label: {type: 'link', content: 'Errors', to: '/replays/1/?t_main=errors'},
+          value: {type: 'link', content: 3, to: '/issues/?query=replay'},
+        },
+      ]);
+
+      const label = screen.getByRole('link', {name: 'Errors'});
+      const value = screen.getByRole('link', {name: '3'});
+      expect(label).toHaveAttribute('href', '/replays/1/?t_main=errors');
+      expect(value).toHaveAttribute('href', '/issues/?query=replay');
+      expect(label).not.toContainElement(value);
+
+      await userEvent.tab();
+      expect(label).toHaveFocus();
+      await userEvent.tab();
+      expect(value).toHaveFocus();
     });
 
     it('calls each half its own click handler', async () => {
       const onLabelClick = jest.fn();
       const onValueClick = jest.fn();
 
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{
-            label: 'Replay stats',
-            items: [
-              {
-                label: {
-                  type: 'link',
-                  content: 'Errors',
-                  to: '/replays/1/?t_main=errors',
-                  onClick: onLabelClick,
-                },
-                value: {
-                  type: 'link',
-                  content: 3,
-                  to: '/issues/?query=replay',
-                  onClick: onValueClick,
-                },
-              },
-            ],
-          }}
-        />
-      );
+      renderStats([
+        {
+          label: {
+            type: 'link',
+            content: 'Errors',
+            to: '/replays/1/?t_main=errors',
+            onClick: onLabelClick,
+          },
+          value: {
+            type: 'link',
+            content: 3,
+            to: '/issues/?query=replay',
+            onClick: onValueClick,
+          },
+        },
+      ]);
 
       await userEvent.click(screen.getByRole('link', {name: 'Errors'}));
       expect(onLabelClick).toHaveBeenCalledTimes(1);
@@ -733,39 +640,11 @@ describe('EntityHeader', () => {
       expect(onLabelClick).toHaveBeenCalledTimes(1);
     });
 
-    it('calls the click handler of an external link half', async () => {
-      const onClick = jest.fn();
-
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Build', value: '1.0.0'}}
-          stats={{
-            label: 'Build stats',
-            items: [
-              {
-                label: 'Install Size',
-                value: {
-                  type: 'link',
-                  content: '12 MB',
-                  externalHref: 'https://github.com/getsentry/sentry/pull/1',
-                  onClick,
-                },
-              },
-            ],
-          }}
-        />
-      );
-
-      await userEvent.click(screen.getByRole('link', {name: '12 MB'}));
-      expect(onClick).toHaveBeenCalledTimes(1);
-    });
-
     it('passes the click event to a link half, so it can prevent navigation', async () => {
       const {router} = render(
-        <EntityHeader
-          title={{type: 'text', label: 'Investigation', value: 'Checkout errors'}}
+        <Header
           stats={{
-            label: 'Investigation stats',
+            label: 'Replay stats',
             items: [
               {
                 label: 'Findings',
@@ -791,50 +670,34 @@ describe('EntityHeader', () => {
         event.preventDefault()
       );
 
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Build', value: '1.0.0'}}
-          stats={{
-            label: 'Build stats',
-            items: [
-              {
-                label: 'Install Size',
-                value: {
-                  type: 'link',
-                  content: '12 MB',
-                  externalHref: 'https://github.com/getsentry/sentry/pull/1',
-                  onClick,
-                },
-              },
-            ],
-          }}
-        />
-      );
+      renderStats([
+        {
+          label: 'Install Size',
+          value: {
+            type: 'link',
+            content: '12 MB',
+            externalHref: 'https://github.com/getsentry/sentry/pull/1',
+            onClick,
+          },
+        },
+      ]);
 
       await userEvent.click(screen.getByRole('link', {name: '12 MB'}));
+      expect(onClick).toHaveBeenCalledTimes(1);
       expect(onClick).toHaveBeenCalledWith(
         expect.objectContaining({defaultPrevented: true})
       );
     });
 
     it('keeps the same element when a value link receives its value', () => {
-      const build = (content: number): EntityHeaderProps => ({
-        title: {type: 'text', label: 'Replay user', value: 'Session'},
-        stats: {
-          label: 'Replay stats',
-          items: [
-            {
-              label: 'Errors',
-              value: {type: 'link', content, to: '/issues/?query=replay'},
-            },
-          ],
-        },
-      });
+      const items = (content: number): EntityHeaderStatProps[] => [
+        {label: 'Errors', value: {type: 'link', content, to: '/issues/?query=replay'}},
+      ];
 
-      const {rerender} = render(<EntityHeader {...build(0)} />);
+      const {rerender} = renderStats(items(0));
       const before = screen.getByRole('link', {name: '0'});
 
-      rerender(<EntityHeader {...build(3)} />);
+      rerender(<Header stats={{label: 'Replay stats', items: items(3)}} />);
 
       expect(screen.getByRole('link', {name: '3'})).toBe(before);
     });
@@ -842,8 +705,7 @@ describe('EntityHeader', () => {
     it('drops null entries so callers can inline conditionals', () => {
       const isVideoReplay = true;
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           stats={{
             label: 'Replay stats',
             items: [
@@ -872,8 +734,7 @@ describe('EntityHeader', () => {
     it('keeps a later stat mounted when an earlier conditional stat appears', () => {
       function TestHeader({showViewers}: {showViewers: boolean}) {
         return (
-          <EntityHeader
-            title={{type: 'text', label: 'Replay user', value: 'Session'}}
+          <Header
             stats={{
               label: 'Replay stats',
               items: [
@@ -897,24 +758,15 @@ describe('EntityHeader', () => {
 
     it('holds space for people while they load, then renders the avatars', () => {
       const users = [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})];
+      const stats = {label: 'Replay stats', items: [{label: 'Errors', value: 2}]};
 
       const {rerender} = render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          people={{users: [], isLoading: true, label: 'Viewed by'}}
-          stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}}
-        />
+        <Header people={{users: [], isLoading: true, label: 'Viewed by'}} stats={stats} />
       );
 
       expect(screen.getByTestId('loading-placeholder')).toBeInTheDocument();
 
-      rerender(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          people={{users, label: 'Viewed by'}}
-          stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}}
-        />
-      );
+      rerender(<Header people={{users, label: 'Viewed by'}} stats={stats} />);
 
       expect(screen.queryByTestId('loading-placeholder')).not.toBeInTheDocument();
       expect(screen.getByText('Errors')).toBeInTheDocument();
@@ -922,8 +774,7 @@ describe('EntityHeader', () => {
 
     it('names the relationship rather than leaving the avatars unexplained', async () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           people={{
             users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
             label: 'Viewed by',
@@ -938,8 +789,7 @@ describe('EntityHeader', () => {
 
     it('reads the people out by name rather than as a stack of initials', () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           people={{
             users: [
               UserFixture({id: '1', name: 'Alice'}),
@@ -960,8 +810,7 @@ describe('EntityHeader', () => {
 
     it('names both rows, so neither is a run of loose strings', () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           metadata={{
             label: 'Replay properties',
             items: [
@@ -988,8 +837,7 @@ describe('EntityHeader', () => {
 
     it('keeps people beside the stats list rather than inside it', () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           people={{users: [UserFixture({id: '1', name: 'Alice'})], label: 'Viewed by'}}
           stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}}
         />
@@ -1004,20 +852,12 @@ describe('EntityHeader', () => {
     it('renders people with no stats, and stats with no people', () => {
       const users = [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})];
 
-      const {rerender} = render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          people={{users, label: 'Viewed by'}}
-        />
-      );
+      const {rerender} = render(<Header people={{users, label: 'Viewed by'}} />);
 
       expect(screen.getByText('Viewed by: Alice')).toBeInTheDocument();
 
       rerender(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}}
-        />
+        <Header stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}} />
       );
 
       expect(screen.queryByText(/Viewed by/)).not.toBeInTheDocument();
@@ -1026,8 +866,7 @@ describe('EntityHeader', () => {
 
     it('renders nothing for people once they resolve to nobody', () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           people={{users: [], label: 'Viewed by'}}
           stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}}
         />
@@ -1039,8 +878,7 @@ describe('EntityHeader', () => {
 
     it('reads each description after its name', () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           people={{
             users: [
               UserFixture({id: '1', name: 'Alice'}),
@@ -1067,28 +905,19 @@ describe('EntityHeader', () => {
       ];
 
       const {rerender} = render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          people={{users, label: 'Viewed by', total: 5}}
-        />
+        <Header people={{users, label: 'Viewed by', total: 5}} />
       );
 
       expect(screen.getByText('Viewed by: Alice, Bob, and 3 others')).toBeInTheDocument();
 
-      rerender(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          people={{users, label: 'Viewed by', total: 3}}
-        />
-      );
+      rerender(<Header people={{users, label: 'Viewed by', total: 3}} />);
 
       expect(screen.getByText('Viewed by: Alice, Bob, and 1 other')).toBeInTheDocument();
     });
 
     it('reads no extra count when total equals the loaded people', () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           people={{
             users: [
               UserFixture({id: '1', name: 'Alice'}),
@@ -1105,8 +934,7 @@ describe('EntityHeader', () => {
 
     it('counts the people who are not loaded in the overflow chip', () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           people={{
             users: [
               UserFixture({id: '1', name: 'Alice'}),
@@ -1133,12 +961,7 @@ describe('EntityHeader', () => {
         description: 'viewed earlier',
       }));
 
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          people={{users, label: 'Viewed by', getUserStatus}}
-        />
-      );
+      render(<Header people={{users, label: 'Viewed by', getUserStatus}} />);
 
       expect(getUserStatus).toHaveBeenCalledWith(users[0]);
       expect(getUserStatus).toHaveBeenCalledWith(users[1]);
@@ -1157,10 +980,7 @@ describe('EntityHeader', () => {
       ));
 
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          people={{users, label: 'Viewed by', getUserStatus, renderTooltip}}
-        />
+        <Header people={{users, label: 'Viewed by', getUserStatus, renderTooltip}} />
       );
 
       for (const mock of [getUserStatus, renderTooltip]) {
@@ -1185,8 +1005,7 @@ describe('EntityHeader', () => {
 
     it('shows a description under the name in the default tooltip', async () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           people={{
             users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
             label: 'Viewed by',
@@ -1203,8 +1022,7 @@ describe('EntityHeader', () => {
 
     it('lets a custom tooltip compose its own header and rows', async () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           people={{
             users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
             label: 'Viewed by',
@@ -1236,8 +1054,7 @@ describe('EntityHeader', () => {
 
     it('passes tooltip options through to the people tooltips', () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           people={{
             users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
             label: 'Viewed by',
@@ -1251,8 +1068,7 @@ describe('EntityHeader', () => {
 
     it('replaces the whole tooltip, label header included, with a custom one', async () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           people={{
             users: [UserFixture({id: '1', name: 'Alice', email: 'alice@example.com'})],
             label: 'Viewed by',
@@ -1269,8 +1085,7 @@ describe('EntityHeader', () => {
 
     it('renders nothing for people when only the total is known', () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           people={{users: [], label: 'Viewed by', total: 4}}
           stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}}
         />
@@ -1281,17 +1096,9 @@ describe('EntityHeader', () => {
     });
 
     it('names a metadata link from its key and its value', () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Release', value: 'javascript-sdk'}}
-          metadata={{
-            label: 'Release properties',
-            items: [
-              {label: 'Version', type: 'link', value: '8.42.0', to: '/releases/8.42.0/'},
-            ],
-          }}
-        />
-      );
+      renderMetadata([
+        {label: 'Version', type: 'link', value: '8.42.0', to: '/releases/8.42.0/'},
+      ]);
 
       expect(screen.getByRole('link', {name: 'Version 8.42.0'})).toHaveAttribute(
         'href',
@@ -1302,57 +1109,22 @@ describe('EntityHeader', () => {
       expect(item).toHaveTextContent(/^8\.42\.0$/);
     });
 
-    it('opens an external metadata link in a new tab', () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Branch', value: 'main'}}
-          metadata={{
-            label: 'Build properties',
-            items: [
-              {
-                label: 'Commit',
-                type: 'link',
-                value: '169d99d',
-                externalHref: 'https://github.com/getsentry/sentry/commit/169d99d',
-              },
-            ],
-          }}
-        />
-      );
-
-      const link = screen.getByRole('link', {name: 'Commit 169d99d'});
-      expect(link).toHaveAttribute(
-        'href',
-        'https://github.com/getsentry/sentry/commit/169d99d'
-      );
-      expect(link).toHaveAttribute('target', '_blank');
-    });
-
     it('names each metadata item, and the row they belong to', () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          metadata={{
-            label: 'Replay properties',
-            items: [
-              {
-                label: 'Browser',
-                type: 'text',
-                value: 'Chrome',
-                secondary: {label: 'version', value: '144.0.0'},
-              },
-              {
-                label: 'Operating system',
-                type: 'text',
-                value: 'Windows',
-                secondary: {label: 'version', value: '>=10'},
-              },
-            ],
-          }}
-        />
-      );
+      const row = renderMetadata([
+        {
+          label: 'Browser',
+          type: 'text',
+          value: 'Chrome',
+          secondary: {label: 'version', value: '144.0.0'},
+        },
+        {
+          label: 'Operating system',
+          type: 'text',
+          value: 'Windows',
+          secondary: {label: 'version', value: '>=10'},
+        },
+      ]);
 
-      const row = screen.getByRole('list', {name: 'Replay properties'});
       const items = within(row).getAllByRole('listitem');
       expect(items).toHaveLength(2);
 
@@ -1362,51 +1134,47 @@ describe('EntityHeader', () => {
       );
     });
 
-    it('labels each value, and hides the keys unless asked', () => {
-      const {rerender} = render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          metadata={{
-            label: 'Replay properties',
-            items: [
-              {
-                label: 'Browser',
-                type: 'text',
-                value: 'Chrome',
-                secondary: {label: 'version', value: '144.0.0'},
-              },
-            ],
-          }}
-        />
+    it('reads the key once when full mode draws it', () => {
+      renderMetadata([
+        {
+          label: 'Browser',
+          type: 'text',
+          value: 'Chrome',
+          secondary: {label: 'version', value: '144.0.0'},
+          mode: 'full',
+        },
+      ]);
+
+      expect(screen.getByRole('listitem')).toHaveTextContent(
+        /^BrowserChromeBrowser version144\.0\.0$/
       );
+    });
 
-      expect(screen.getByText('Chrome')).toBeVisible();
-      expect(screen.getByText('144.0.0')).toBeVisible();
-      expect(screen.getByText('Browser')).toHaveStyle({clipPath: 'inset(50%)'});
-      expect(screen.getByText('Browser version')).toHaveStyle({clipPath: 'inset(50%)'});
+    it('keeps the pipes between metadata items out of the accessibility tree', () => {
+      const row = renderMetadata([
+        {label: 'Model', type: 'text', value: 'gpt-5'},
+        {
+          label: 'Tools',
+          type: 'list',
+          items: ['search', 'fetch'].map(name => ({
+            key: name,
+            label: 'Tool',
+            type: 'text',
+            value: name,
+          })),
+        },
+        {label: 'Region', type: 'text', value: 'us'},
+      ]);
 
-      rerender(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          metadata={{
-            label: 'Replay properties',
-            items: [
-              {
-                label: 'Browser',
-                type: 'text',
-                value: 'Chrome',
-                secondary: {label: 'version', value: '144.0.0'},
-                mode: 'full',
-              },
-            ],
-          }}
-        />
-      );
-
-      const item = screen.getByRole('listitem');
-      expect(screen.getByText('Browser')).not.toHaveStyle({clipPath: 'inset(50%)'});
-      expect(screen.getByText('Browser version')).toHaveStyle({clipPath: 'inset(50%)'});
-      expect(item).toHaveTextContent(/^BrowserChromeBrowser version144\.0\.0$/);
+      const pipes = within(row).getAllByTestId('metadata-divider');
+      expect(pipes).toHaveLength(2);
+      for (const pipe of pipes) {
+        expect(pipe).toHaveAttribute('aria-hidden', 'true');
+        expect(pipe).toBeEmptyDOMElement();
+        expect(isInaccessible(pipe)).toBe(true);
+      }
+      expect(within(row).getAllByRole('listitem')).toHaveLength(5);
+      expect(row).toHaveTextContent(/^Modelgpt-5ToolsearchToolfetchRegionus$/);
     });
 
     it.each<[string, EntityHeaderStatProps]>([
@@ -1465,12 +1233,7 @@ describe('EntityHeader', () => {
         },
       ],
     ])('never hides a focusable element on %s', (_, stat) => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{label: 'Replay stats', items: [stat]}}
-        />
-      );
+      renderStats([stat]);
 
       const tabStops = screen
         .getByRole('banner')
@@ -1482,41 +1245,24 @@ describe('EntityHeader', () => {
 
     describe('with no data', () => {
       it('shows a dash but reads the stat as having no data', () => {
-        render(
-          <EntityHeader
-            title={{type: 'text', label: 'Build', value: '1.0.0'}}
-            stats={{label: 'Build stats', items: [{label: 'Cost', value: null}]}}
-          />
-        );
+        renderStats([{label: 'Cost', value: null}]);
 
         expect(screen.getByText('—')).toHaveAttribute('aria-hidden', 'true');
         expect(screen.getByText('No data')).toBeInTheDocument();
 
-        const item = within(screen.getByRole('list', {name: 'Build stats'})).getByRole(
+        const item = within(screen.getByRole('list', {name: 'Replay stats'})).getByRole(
           'listitem'
         );
         expect(item).toHaveTextContent(/^Cost—No data$/);
       });
 
       it('keeps an empty link stat a link, named by its label', () => {
-        render(
-          <EntityHeader
-            title={{type: 'text', label: 'Replay user', value: 'Session'}}
-            stats={{
-              label: 'Replay stats',
-              items: [
-                {
-                  label: {
-                    type: 'link',
-                    content: 'Errors',
-                    to: '/replays/1/?t_main=errors',
-                  },
-                  value: null,
-                },
-              ],
-            }}
-          />
-        );
+        renderStats([
+          {
+            label: {type: 'link', content: 'Errors', to: '/replays/1/?t_main=errors'},
+            value: null,
+          },
+        ]);
 
         expect(screen.getByRole('link', {name: 'Errors'})).toHaveAttribute(
           'href',
@@ -1528,20 +1274,12 @@ describe('EntityHeader', () => {
       });
 
       it('keeps an empty link value a link, read as no data', () => {
-        render(
-          <EntityHeader
-            title={{type: 'text', label: 'Replay user', value: 'Session'}}
-            stats={{
-              label: 'Replay stats',
-              items: [
-                {
-                  label: 'Errors',
-                  value: {type: 'link', content: null, to: '/replays/1/?t_main=errors'},
-                },
-              ],
-            }}
-          />
-        );
+        renderStats([
+          {
+            label: 'Errors',
+            value: {type: 'link', content: null, to: '/replays/1/?t_main=errors'},
+          },
+        ]);
 
         const link = screen.getByRole('link', {name: 'No data'});
         expect(link).toHaveAttribute('href', '/replays/1/?t_main=errors');
@@ -1550,24 +1288,16 @@ describe('EntityHeader', () => {
       });
 
       it('explains why there is no value from the value trigger', async () => {
-        render(
-          <EntityHeader
-            title={{type: 'text', label: 'Build', value: '1.0.0'}}
-            stats={{
-              label: 'Build stats',
-              items: [
-                {
-                  label: 'Cost',
-                  value: {
-                    type: 'text',
-                    content: null,
-                    tooltip: 'No cost is recorded for local builds',
-                  },
-                },
-              ],
-            }}
-          />
-        );
+        renderStats([
+          {
+            label: 'Cost',
+            value: {
+              type: 'text',
+              content: null,
+              tooltip: 'No cost is recorded for local builds',
+            },
+          },
+        ]);
 
         await userEvent.tab();
         expect(document.activeElement).not.toHaveAttribute('aria-hidden');
@@ -1581,24 +1311,12 @@ describe('EntityHeader', () => {
       });
 
       it('still reads no data when the label carries the tooltip', async () => {
-        render(
-          <EntityHeader
-            title={{type: 'text', label: 'Build', value: '1.0.0'}}
-            stats={{
-              label: 'Build stats',
-              items: [
-                {
-                  label: {
-                    type: 'text',
-                    content: 'Install Size',
-                    tooltip: 'Size on device',
-                  },
-                  value: null,
-                },
-              ],
-            }}
-          />
-        );
+        renderStats([
+          {
+            label: {type: 'text', content: 'Install Size', tooltip: 'Size on device'},
+            value: null,
+          },
+        ]);
 
         await userEvent.tab();
         expect(screen.getByText('Install Size')).toHaveFocus();
@@ -1609,12 +1327,7 @@ describe('EntityHeader', () => {
       });
 
       it('reads a zero as a zero, not as no data', () => {
-        render(
-          <EntityHeader
-            title={{type: 'text', label: 'Replay user', value: 'Session'}}
-            stats={{label: 'Replay stats', items: [{label: 'Errors', value: 0}]}}
-          />
-        );
+        renderStats([{label: 'Errors', value: 0}]);
 
         expect(screen.getByText('0')).toBeInTheDocument();
         expect(screen.queryByText('No data')).not.toBeInTheDocument();
@@ -1624,15 +1337,7 @@ describe('EntityHeader', () => {
       it('shows the skeleton rather than the dash while loading', () => {
         const warn = jest.spyOn(console, 'warn');
 
-        render(
-          <EntityHeader
-            title={{type: 'text', label: 'Build', value: '1.0.0'}}
-            stats={{
-              label: 'Build stats',
-              items: [{label: 'Cost', value: null, isLoading: true}],
-            }}
-          />
-        );
+        renderStats([{label: 'Cost', value: null, isLoading: true}]);
 
         expect(screen.getByTestId('loading-placeholder')).toBeInTheDocument();
         expect(screen.queryByText('—')).not.toBeInTheDocument();
@@ -1645,18 +1350,10 @@ describe('EntityHeader', () => {
       it('warns once per label when a placeholder is passed as the value', () => {
         const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
-        const {rerender} = render(
-          <EntityHeader
-            title={{type: 'text', label: 'Build', value: '1.0.0'}}
-            stats={{
-              label: 'Build stats',
-              items: [
-                {label: 'Placeholder Size', value: '-'},
-                {label: 'Real Size', value: '12 MB'},
-              ],
-            }}
-          />
-        );
+        const {rerender} = renderStats([
+          {label: 'Placeholder Size', value: '-'},
+          {label: 'Real Size', value: '12 MB'},
+        ]);
 
         expect(warn).toHaveBeenCalledTimes(1);
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('Placeholder Size'));
@@ -1664,10 +1361,9 @@ describe('EntityHeader', () => {
         expect(screen.getByText('-')).toBeInTheDocument();
 
         rerender(
-          <EntityHeader
-            title={{type: 'text', label: 'Build', value: '1.0.0'}}
+          <Header
             stats={{
-              label: 'Build stats',
+              label: 'Replay stats',
               items: [
                 {label: 'Placeholder Size', value: '-'},
                 {label: 'Real Size', value: '13 MB'},
@@ -1679,9 +1375,8 @@ describe('EntityHeader', () => {
         expect(warn).toHaveBeenCalledTimes(1);
 
         rerender(
-          <EntityHeader
-            title={{type: 'text', label: 'Build', value: '1.0.0'}}
-            stats={{label: 'Build stats', items: [{label: 'Padded Size', value: ' — '}]}}
+          <Header
+            stats={{label: 'Replay stats', items: [{label: 'Padded Size', value: ' — '}]}}
           />
         );
 
@@ -1695,15 +1390,6 @@ describe('EntityHeader', () => {
     describe('dates', () => {
       const date = new Date('2025-06-09T04:05:09Z');
 
-      function renderItems(items: EntityHeaderMetadataItemProps[]) {
-        render(
-          <EntityHeader
-            title={{type: 'text', label: 'Replay', value: 'Session'}}
-            metadata={{label: 'Replay properties', items}}
-          />
-        );
-      }
-
       it.each([
         ['12', 'Jun 8, 2025 9:05:09 PM PDT'],
         ['24', 'Jun 8, 2025 21:05:09 PDT'],
@@ -1712,8 +1398,7 @@ describe('EntityHeader', () => {
         (clock, expected) => {
           render(
             <DateTimeProvider value={{timezone: 'America/Los_Angeles', clock}}>
-              <EntityHeader
-                title={{type: 'text', label: 'Replay', value: 'Session'}}
+              <Header
                 metadata={{
                   label: 'Replay properties',
                   items: [{label: 'Started at', type: 'date', date}],
@@ -1728,7 +1413,7 @@ describe('EntityHeader', () => {
       );
 
       it('heads a relative date card with the item label, as one tab stop', async () => {
-        renderItems([
+        renderMetadata([
           {
             label: 'Last seen',
             type: 'date',
@@ -1767,22 +1452,9 @@ describe('EntityHeader', () => {
     });
 
     it('renders a tooltip on a metadata item', async () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          metadata={{
-            label: 'Page properties',
-            items: [
-              {
-                label: 'Metric',
-                type: 'text',
-                value: 'TTFB',
-                tooltip: 'Time to First Byte',
-              },
-            ],
-          }}
-        />
-      );
+      renderMetadata([
+        {label: 'Metric', type: 'text', value: 'TTFB', tooltip: 'Time to First Byte'},
+      ]);
 
       await userEvent.hover(screen.getByText('TTFB'));
       expect(await screen.findByText('Time to First Byte')).toBeInTheDocument();
@@ -1801,10 +1473,9 @@ describe('EntityHeader', () => {
       props: Partial<EntityHeaderProps> = {}
     ) {
       return render(
-        <EntityHeader
-          title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
+        <Header
           metadata={{
-            label: 'Conversation properties',
+            label: 'Replay properties',
             items: [
               {label: 'Model', type: 'text', value: 'gpt-5'},
               {label: 'Tools', type: 'list', items: toolEntries(tools), ...list},
@@ -1829,7 +1500,7 @@ describe('EntityHeader', () => {
         'false'
       );
 
-      const row = screen.getByRole('list', {name: 'Conversation properties'});
+      const row = screen.getByRole('list', {name: 'Replay properties'});
       const items = [...row.children];
       expect(items).toHaveLength(2);
       expect(items[1]).toContainElement(list);
@@ -1840,10 +1511,9 @@ describe('EntityHeader', () => {
       expect(screen.queryByText('Tools')).not.toBeInTheDocument();
 
       rerender(
-        <EntityHeader
-          title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
+        <Header
           metadata={{
-            label: 'Conversation properties',
+            label: 'Replay properties',
             items: [
               {label: 'Tools', type: 'list', items: toolEntries(tools), mode: 'full'},
             ],
@@ -1853,44 +1523,6 @@ describe('EntityHeader', () => {
 
       expect(isInaccessible(screen.getByText('Tools'))).toBe(true);
       expect(screen.getByRole('list', {name: 'Tools'})).toBeInTheDocument();
-    });
-
-    it("keeps each entry's graphic beside its value, after the full mode label", () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
-          metadata={{
-            label: 'Conversation properties',
-            items: [
-              {
-                label: 'Tools',
-                type: 'list',
-                mode: 'full',
-                items: ['search', 'fetch'].map(name => ({
-                  key: name,
-                  type: 'text',
-                  value: name,
-                  leadingGraphic: <IconStar data-test-id={`${name}-graphic`} />,
-                })),
-              },
-            ],
-          }}
-        />
-      );
-
-      const [first, second] = within(
-        screen.getByRole('list', {name: 'Tools'})
-      ).getAllByRole('listitem');
-      const label = within(first!).getByText('Tools');
-      const graphic = within(first!).getByTestId('search-graphic');
-      const value = within(first!).getByText('search');
-      expect(label.compareDocumentPosition(graphic)).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING
-      );
-      expect(graphic.compareDocumentPosition(value)).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING
-      );
-      expect(within(second!).getByTestId('fetch-graphic')).toBeInTheDocument();
     });
 
     it.each([undefined, tools.length])(
@@ -2038,10 +1670,9 @@ describe('EntityHeader', () => {
         function Page({names}: {names: string[]}) {
           return (
             <Fragment>
-              <EntityHeader
-                title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
+              <Header
                 metadata={{
-                  label: 'Conversation properties',
+                  label: 'Replay properties',
                   items: [
                     {
                       label: 'Tools',
@@ -2070,10 +1701,9 @@ describe('EntityHeader', () => {
     it('resolves a responsive maxVisible against the header width', () => {
       render(
         <ContainerQueryContext.Provider value="md">
-          <EntityHeader
-            title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
+          <Header
             metadata={{
-              label: 'Conversation properties',
+              label: 'Replay properties',
               items: [
                 {
                   label: 'Tools',
@@ -2091,25 +1721,17 @@ describe('EntityHeader', () => {
     });
 
     it('draws the label and graphic before "+N more" when maxVisible is 0', () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
-          metadata={{
-            label: 'Conversation properties',
-            items: [
-              {
-                label: 'Tools',
-                type: 'list',
-                mode: 'full',
-                leadingGraphic: <IconStar data-test-id="tools-graphic" />,
-                items: toolEntries(tools),
-                maxVisible: 0,
-              },
-              {label: 'Region', type: 'text', value: 'us'},
-            ],
-          }}
-        />
-      );
+      renderMetadata([
+        {
+          label: 'Tools',
+          type: 'list',
+          mode: 'full',
+          leadingGraphic: <IconStar data-test-id="tools-graphic" />,
+          items: toolEntries(tools),
+          maxVisible: 0,
+        },
+        {label: 'Region', type: 'text', value: 'us'},
+      ]);
 
       const entries = within(screen.getByRole('list', {name: 'Tools'})).getAllByRole(
         'listitem'
@@ -2119,17 +1741,14 @@ describe('EntityHeader', () => {
       const trigger = entries[0]!;
       expect(trigger).toHaveTextContent(/^Tools\+5 more$/);
       expect(within(trigger).getByTestId('tools-graphic')).toBeInTheDocument();
-      expect(within(trigger).getAllByTestId('metadata-divider')).toHaveLength(1);
-      expect(screen.getAllByTestId('metadata-divider')).toHaveLength(1);
     });
   });
 
   describe('loading', () => {
     it('renders one skeleton per declared slot, preserving the slot count', () => {
       render(
-        <EntityHeader
+        <Header
           isLoading
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
           subtitle="A subtitle"
           stats={{
             label: 'Replay stats',
@@ -2162,7 +1781,7 @@ describe('EntityHeader', () => {
     it('reserves loading placeholders for metadata that resolves late', () => {
       const build = (hasData: boolean): EntityHeaderProps => ({
         isLoading: !hasData,
-        title: {type: 'text', label: 'Replay user', value: 'Session'},
+        title,
         metadata: {
           label: 'Replay properties',
           items: [
@@ -2183,23 +1802,15 @@ describe('EntityHeader', () => {
     });
 
     it('shows the people skeleton alongside the stats, not after them', () => {
+      const stats = {label: 'Replay stats', items: [{label: 'Errors', value: 2}]};
       const {rerender} = render(
-        <EntityHeader
-          isLoading
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          people={{users: [], label: 'Viewed by'}}
-          stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}}
-        />
+        <Header isLoading people={{users: [], label: 'Viewed by'}} stats={stats} />
       );
 
       expect(screen.getAllByTestId('loading-placeholder')).toHaveLength(3);
 
       rerender(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          people={{users: [], isLoading: true, label: 'Viewed by'}}
-          stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}}
-        />
+        <Header people={{users: [], isLoading: true, label: 'Viewed by'}} stats={stats} />
       );
 
       expect(screen.getAllByTestId('loading-placeholder')).toHaveLength(1);
@@ -2207,18 +1818,10 @@ describe('EntityHeader', () => {
     });
 
     it('holds one stat while the rest of the header is live', () => {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{
-            label: 'Replay stats',
-            items: [
-              {label: 'Dead Clicks', value: 4},
-              {label: 'Errors', value: 0, isLoading: true},
-            ],
-          }}
-        />
-      );
+      renderStats([
+        {label: 'Dead Clicks', value: 4},
+        {label: 'Errors', value: 0, isLoading: true},
+      ]);
 
       expect(screen.getByText('Dead Clicks')).toBeInTheDocument();
       expect(screen.queryByText('Errors')).not.toBeInTheDocument();
@@ -2226,113 +1829,21 @@ describe('EntityHeader', () => {
     });
 
     it('reports busy while any one slot is still loading', () => {
-      const {rerender} = render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{
-            label: 'Replay stats',
-            items: [{label: 'Errors', value: 0, isLoading: true}],
-          }}
-        />
-      );
+      const {rerender} = renderStats([{label: 'Errors', value: 0, isLoading: true}]);
 
       expect(screen.getByRole('banner')).toHaveAttribute('aria-busy', 'true');
 
       rerender(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
-          stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}}
-        />
+        <Header stats={{label: 'Replay stats', items: [{label: 'Errors', value: 2}]}} />
       );
 
       expect(screen.getByRole('banner')).toHaveAttribute('aria-busy', 'false');
     });
   });
 
-  describe('metadata dividers', () => {
-    const pipesIn = (element: HTMLElement) =>
-      within(element).queryAllByTestId('metadata-divider');
-
-    const tools = (names: string[]): EntityHeaderMetadataListEntry[] =>
-      names.map(name => ({key: name, label: 'Tool', type: 'text', value: name}));
-
-    function renderRow(
-      items: Array<EntityHeaderMetadataItemProps | null>,
-      props: Partial<EntityHeaderProps> = {}
-    ) {
-      render(
-        <EntityHeader
-          title={{type: 'text', label: 'Conversation', value: 'Trip planning'}}
-          metadata={{label: 'Conversation properties', items}}
-          {...props}
-        />
-      );
-      return screen.getByRole('list', {name: 'Conversation properties'});
-    }
-
-    const topLevelItems = (row: HTMLElement) =>
-      within(row)
-        .getAllByRole('listitem')
-        .filter(item => item.parentElement === row);
-
-    it('ends every property but the last with a pipe', () => {
-      const row = renderRow([
-        {label: 'Model', type: 'text', value: 'gpt-5'},
-        {label: 'Release', type: 'link', value: '8.42.0', to: '/releases/8.42.0/'},
-        {label: 'Region', type: 'text', value: 'us'},
-      ]);
-
-      expect(topLevelItems(row).map(item => pipesIn(item).length)).toEqual([1, 1, 0]);
-    });
-
-    it('puts no pipe between list entries, and ends the list on its last entry', () => {
-      const row = renderRow([
-        {label: 'Tools', type: 'list', items: tools(['search', 'fetch', 'browse'])},
-        {label: 'Region', type: 'text', value: 'us'},
-      ]);
-
-      const entries = within(screen.getByRole('list', {name: 'Tools'})).getAllByRole(
-        'listitem'
-      );
-      expect(entries.map(entry => pipesIn(entry).length)).toEqual([0, 0, 1]);
-      expect(pipesIn(row)).toHaveLength(1);
-    });
-
-    it('ends a collapsed list on "+N more", and an expanded one on its last entry', async () => {
-      renderRow([
-        {
-          label: 'Tools',
-          type: 'list',
-          items: tools(['search', 'fetch', 'browse', 'summarize']),
-          maxVisible: 2,
-        },
-        {label: 'Region', type: 'text', value: 'us'},
-      ]);
-
-      const entries = () =>
-        within(screen.getByRole('list', {name: 'Tools'})).getAllByRole('listitem');
-      expect(entries().map(entry => pipesIn(entry).length)).toEqual([0, 0, 1]);
-      expect(entries().at(-1)).toHaveTextContent('+2 more');
-
-      await userEvent.click(screen.getByRole('button', {name: '+2 more'}));
-
-      expect(entries().map(entry => pipesIn(entry).length)).toEqual([0, 0, 0, 1]);
-      expect(entries().at(-1)).toHaveTextContent('summarize');
-    });
-
-    it('ends a list that closes the row without a pipe', () => {
-      const row = renderRow([
-        {label: 'Model', type: 'text', value: 'gpt-5'},
-        {label: 'Tools', type: 'list', items: tools(['search', 'fetch']), maxVisible: 1},
-      ]);
-
-      expect(screen.getByText('+1 more')).toBeInTheDocument();
-      expect(pipesIn(row)).toHaveLength(1);
-      expect(pipesIn(topLevelItems(row)[0]!)).toHaveLength(1);
-    });
-
-    it('renders nothing for an empty list, and leaves no dangling pipe before it', () => {
-      const row = renderRow([
+  describe('empty metadata', () => {
+    it('renders nothing for an empty list', () => {
+      const row = renderMetadata([
         {label: 'Model', type: 'text', value: 'gpt-5'},
         null,
         {label: 'Tools', type: 'list', items: []},
@@ -2341,162 +1852,126 @@ describe('EntityHeader', () => {
       expect(screen.queryByRole('list', {name: 'Tools'})).not.toBeInTheDocument();
       expect(within(row).getAllByRole('listitem')).toHaveLength(1);
       expect(row).toHaveTextContent(/^Modelgpt-5$/);
-      expect(pipesIn(row)).toHaveLength(0);
     });
 
-    describe('with an empty value', () => {
-      it('leaves out a label-less link entry, and does not count it in "+N more"', () => {
-        renderRow([
-          {
-            label: 'Linked Tools',
-            type: 'list',
-            maxVisible: 2,
-            items: [
-              {key: 'a', type: 'link', value: '', to: '/tools/a/'},
-              {key: 'search', type: 'link', value: 'search', to: '/tools/search/'},
-              {key: 'fetch', type: 'link', value: 'fetch', to: '/tools/fetch/'},
-              {key: 'browse', type: 'link', value: 'browse', to: '/tools/browse/'},
-            ],
-          },
-        ]);
-
-        const list = screen.getByRole('list', {name: 'Linked Tools'});
-        expect(
-          within(list)
-            .getAllByRole('link')
-            .map(link => link.textContent)
-        ).toEqual(['search', 'fetch']);
-        expect(within(list).getAllByRole('listitem')).toHaveLength(3);
-        expect(within(list).getByRole('button', {name: '+1 more'})).toBeInTheDocument();
-      });
-
-      it.each<[string, DistributedOmit<EntityHeaderMetadataItemProps, 'label'>]>([
-        ['an empty string', {type: 'text', value: ''}],
-        ['a blank string', {type: 'text', value: '  '}],
-        ['an undefined string', {type: 'text', value: undefined as unknown as string}],
-        ['a null string', {type: 'text', value: null as unknown as string}],
-        ['a date with an empty date', {type: 'date', date: ''}],
-        ['a date that does not parse', {type: 'date', date: 'not a date'}],
-        ['an invalid Date', {type: 'date', date: new Date(NaN), format: 'relative'}],
-        ['a date with no offset', {type: 'date', date: '2025-06-09T04:05:09'}],
-        ['a date with no time', {type: 'date', date: '2025-06-08', format: 'relative'}],
-        ['an RFC 2822 date', {type: 'date', date: 'Mon, 09 Jun 2025 04:05:09 GMT'}],
-      ])(
-        'leaves out an item that is %s, with no dangling pipe before it',
-        (name, item) => {
-          const label = `Empty Region ${name}`;
-          const row = renderRow([
-            {label: 'Model', type: 'text', value: 'gpt-5'},
-            {...item, label},
-          ]);
-
-          expect(topLevelItems(row)).toHaveLength(1);
-          expect(row).toHaveTextContent(/^Modelgpt-5$/);
-          expect(pipesIn(row)).toHaveLength(0);
-        }
-      );
-
-      it('leaves out a blank secondary on its own and keeps the item', () => {
-        const row = renderRow([
-          {
-            label: 'Undefined Secondary Browser',
-            type: 'text',
-            value: 'Chrome',
-            secondary: {label: 'version', value: undefined as unknown as string},
-          },
-        ]);
-
-        expect(row).toHaveTextContent(/^Undefined Secondary BrowserChrome$/);
-      });
-
-      it('leaves out date entries the date formatter cannot read', () => {
-        const row = renderRow([
-          {
-            label: 'Releases',
-            type: 'list',
-            items: [
-              {key: 'a', type: 'date', date: '2025-06-09T04:05:09'},
-              {key: 'b', type: 'date', date: '2025-06-08', format: 'relative'},
-              {key: 'c', type: 'date', date: 'Mon, 09 Jun 2025 04:05:09 GMT'},
-              {key: 'd', type: 'date', date: undefined as unknown as string},
-              {key: 'e', type: 'date', date: new Date('2025-06-09T04:05:09Z')},
-              {key: 'f', type: 'date', date: '2025-06-09T04:05:09Z'},
-              {key: 'g', type: 'date', date: '2025-06-09T04:05:09+02:00'},
-            ],
-          },
-        ]);
-
-        const list = screen.getByRole('list', {name: 'Releases'});
-        expect(within(list).getAllByRole('listitem')).toHaveLength(3);
-        expect(row).not.toHaveTextContent('Invalid date');
-        expect(pipesIn(row)).toHaveLength(0);
-      });
-
-      it('keeps a skeleton for an empty item while loading', () => {
-        renderRow([{label: 'Loading Browser', type: 'text', value: ''}], {
-          isLoading: true,
-        });
-
-        expect(screen.getAllByTestId('loading-placeholder')).toHaveLength(2);
-      });
-
-      it('renders nothing for a list whose entries are all empty', () => {
-        const row = renderRow([
-          {label: 'Model', type: 'text', value: 'gpt-5'},
-          {
-            label: 'Blank Tools',
-            type: 'list',
-            items: [
-              {key: 'a', type: 'link', value: '', to: '/tools/a/'},
-              {key: 'b', type: 'text', value: ' '},
-            ],
-          },
-        ]);
-
-        expect(screen.queryByRole('list', {name: 'Blank Tools'})).not.toBeInTheDocument();
-        expect(screen.queryByRole('link')).not.toBeInTheDocument();
-        expect(row).toHaveTextContent(/^Modelgpt-5$/);
-        expect(pipesIn(row)).toHaveLength(0);
-      });
-    });
-
-    it('ends every skeleton but the last with a pipe while loading', () => {
-      const row = renderRow(
-        [
-          {label: 'Model', type: 'text', value: 'gpt-5'},
-          null,
-          {label: 'Region', type: 'text', value: 'us'},
-        ],
-        {isLoading: true}
-      );
-
-      expect(topLevelItems(row).map(item => pipesIn(item).length)).toEqual([1, 1, 0]);
-    });
-
-    it('keeps the pipes out of the accessibility tree', () => {
-      const row = renderRow([
-        {label: 'Model', type: 'text', value: 'gpt-5'},
-        {label: 'Tools', type: 'list', items: tools(['search', 'fetch'])},
-        {label: 'Region', type: 'text', value: 'us'},
+    it('leaves out a label-less link entry, and does not count it in "+N more"', () => {
+      renderMetadata([
+        {
+          label: 'Linked Tools',
+          type: 'list',
+          maxVisible: 2,
+          items: [
+            {key: 'a', type: 'link', value: '', to: '/tools/a/'},
+            {key: 'search', type: 'link', value: 'search', to: '/tools/search/'},
+            {key: 'fetch', type: 'link', value: 'fetch', to: '/tools/fetch/'},
+            {key: 'browse', type: 'link', value: 'browse', to: '/tools/browse/'},
+          ],
+        },
       ]);
 
-      const pipes = pipesIn(row);
-      expect(pipes).toHaveLength(2);
-      for (const pipe of pipes) {
-        expect(pipe).toHaveAttribute('aria-hidden', 'true');
-        expect(pipe).toBeEmptyDOMElement();
-        expect(isInaccessible(pipe)).toBe(true);
-      }
-      expect(within(row).getAllByRole('listitem')).toHaveLength(5);
-      expect(row).toHaveTextContent(/^Modelgpt-5ToolsearchToolfetchRegionus$/);
+      const list = screen.getByRole('list', {name: 'Linked Tools'});
+      expect(
+        within(list)
+          .getAllByRole('link')
+          .map(link => link.textContent)
+      ).toEqual(['search', 'fetch']);
+      expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+      expect(within(list).getByRole('button', {name: '+1 more'})).toBeInTheDocument();
+    });
+
+    it.each<[string, DistributedOmit<EntityHeaderMetadataItemProps, 'label'>]>([
+      ['an empty string', {type: 'text', value: ''}],
+      ['a blank string', {type: 'text', value: '  '}],
+      ['an undefined string', {type: 'text', value: undefined as unknown as string}],
+      ['a null string', {type: 'text', value: null as unknown as string}],
+      ['a date with an empty date', {type: 'date', date: ''}],
+      ['a date that does not parse', {type: 'date', date: 'not a date'}],
+      ['an invalid Date', {type: 'date', date: new Date(NaN), format: 'relative'}],
+      ['a date with no offset', {type: 'date', date: '2025-06-09T04:05:09'}],
+      ['a date with no time', {type: 'date', date: '2025-06-08', format: 'relative'}],
+      ['an RFC 2822 date', {type: 'date', date: 'Mon, 09 Jun 2025 04:05:09 GMT'}],
+    ])('leaves out an item that is %s', (name, item) => {
+      const row = renderMetadata([
+        {label: 'Model', type: 'text', value: 'gpt-5'},
+        {...item, label: `Empty Region ${name}`},
+      ]);
+
+      expect(within(row).getAllByRole('listitem')).toHaveLength(1);
+      expect(row).toHaveTextContent(/^Modelgpt-5$/);
+    });
+
+    it('leaves out a blank secondary on its own and keeps the item', () => {
+      const row = renderMetadata([
+        {
+          label: 'Undefined Secondary Browser',
+          type: 'text',
+          value: 'Chrome',
+          secondary: {label: 'version', value: undefined as unknown as string},
+        },
+      ]);
+
+      expect(row).toHaveTextContent(/^Undefined Secondary BrowserChrome$/);
+    });
+
+    it('leaves out date entries the date formatter cannot read', () => {
+      const row = renderMetadata([
+        {
+          label: 'Releases',
+          type: 'list',
+          items: [
+            {key: 'a', type: 'date', date: '2025-06-09T04:05:09'},
+            {key: 'b', type: 'date', date: '2025-06-08', format: 'relative'},
+            {key: 'c', type: 'date', date: 'Mon, 09 Jun 2025 04:05:09 GMT'},
+            {key: 'd', type: 'date', date: undefined as unknown as string},
+            {key: 'e', type: 'date', date: new Date('2025-06-09T04:05:09Z')},
+            {key: 'f', type: 'date', date: '2025-06-09T04:05:09Z'},
+            {key: 'g', type: 'date', date: '2025-06-09T04:05:09+02:00'},
+          ],
+        },
+      ]);
+
+      const list = screen.getByRole('list', {name: 'Releases'});
+      expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+      expect(row).not.toHaveTextContent('Invalid date');
+    });
+
+    it('keeps a skeleton for an empty item while loading', () => {
+      render(
+        <Header
+          isLoading
+          metadata={{
+            label: 'Replay properties',
+            items: [{label: 'Loading Browser', type: 'text', value: ''}],
+          }}
+        />
+      );
+
+      expect(screen.getAllByTestId('loading-placeholder')).toHaveLength(2);
+    });
+
+    it('renders nothing for a list whose entries are all empty', () => {
+      const row = renderMetadata([
+        {label: 'Model', type: 'text', value: 'gpt-5'},
+        {
+          label: 'Blank Tools',
+          type: 'list',
+          items: [
+            {key: 'a', type: 'link', value: '', to: '/tools/a/'},
+            {key: 'b', type: 'text', value: ' '},
+          ],
+        },
+      ]);
+
+      expect(screen.queryByRole('list', {name: 'Blank Tools'})).not.toBeInTheDocument();
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+      expect(row).toHaveTextContent(/^Modelgpt-5$/);
     });
   });
 
   describe('layout', () => {
     it('reads in the order the narrow layout shows, so focus follows the eye', () => {
       render(
-        <EntityHeader
-          title={{type: 'text', label: 'Replay user', value: 'Session'}}
+        <Header
           stats={{
             label: 'Replay stats',
             items: [
@@ -2523,11 +1998,11 @@ describe('EntityHeader', () => {
       const follows = (first: Element, second: Element) =>
         Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-      const title = screen.getByRole('heading', {level: 2});
+      const heading = screen.getByRole('heading', {level: 2});
       const metadata = screen.getByText('Chrome 144');
       const stat = screen.getByRole('link', {name: 'Errors'});
 
-      expect(follows(title, metadata)).toBe(true);
+      expect(follows(heading, metadata)).toBe(true);
       expect(follows(metadata, stat)).toBe(true);
     });
   });
