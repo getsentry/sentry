@@ -137,7 +137,6 @@ export function ServiceAccountTokens({account}: {account: ServiceAccount}) {
   });
   // Tokens issued to OAuth applications are listed by application below instead.
   const tokens = (data?.json ?? []).filter(token => !token.application);
-  const applicationTokens = (data?.json ?? []).filter(token => token.application);
   const revokeToken = useRevokeServiceAccountToken(organization, account.id);
 
   const openCreateToken = () =>
@@ -288,13 +287,12 @@ export function ServiceAccountTokens({account}: {account: ServiceAccount}) {
         </Text>
       )}
 
-      {applicationTokens.length > 0 && (
-        <ServiceAccountAuthorizedApplications
-          tokens={applicationTokens}
-          cannotManageReason={cannotManageReason}
-          onRevoke={tokenId => revokeToken.mutateAsync(tokenId)}
-        />
-      )}
+      <ServiceAccountAuthorizedApplications
+        organization={organization}
+        serviceAccountId={account.id}
+        cannotManageReason={cannotManageReason}
+        onRevoke={tokenId => revokeToken.mutateAsync(tokenId)}
+      />
     </Stack>
   );
 }

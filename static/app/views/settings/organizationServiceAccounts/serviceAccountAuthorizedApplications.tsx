@@ -1,3 +1,5 @@
+import {useInfiniteQuery} from '@tanstack/react-query';
+
 import {FeatureBadge, Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
@@ -8,7 +10,10 @@ import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t} from 'sentry/locale';
+import type {Organization} from 'sentry/types/organization';
+import {useFetchAllPages} from 'sentry/utils/api/apiFetch';
 
+import {serviceAccountTokensInfiniteOptions} from './serviceAccountApi';
 import type {ServiceAccountToken} from './types';
 
 const COLUMNS: TableColumnConfig[] = [
@@ -57,16 +62,32 @@ function groupByApplication(tokens: ServiceAccountToken[]): AuthorizedApplicatio
 interface ServiceAccountAuthorizedApplicationsProps {
   cannotManageReason: string | null;
   onRevoke: (tokenId: string) => Promise<unknown>;
-  /** The account's tokens that were issued to OAuth applications. */
-  tokens: ServiceAccountToken[];
+  organization: Organization;
+  serviceAccountId: string;
 }
 
 export function ServiceAccountAuthorizedApplications({
   cannotManageReason,
   onRevoke,
-  tokens,
+  organization,
+  serviceAccountId,
 }: ServiceAccountAuthorizedApplicationsProps) {
-  const applications = groupByApplication(tokens);
+  // Load every page so each row, and its Revoke, covers all of the app's tokens.
+  const tokensQuery = useInfiniteQuery(
+    serviceAccountTokensInfiniteOptions(organization, serviceAccountId)
+  );
+  useFetchAllPages({result: tokensQuery});
+
+  if (!tokensQuery.data || tokensQuery.hasNextPage || tokensQuery.isFetchingNextPage) {
+    return null;
+  }
+
+  const applications = groupByApplication(
+    tokensQuery.data.pages.flatMap(page => page.json)
+  );
+  if (applications.length === 0) {
+    return null;
+  }
 
   const disabledProps = cannotManageReason
     ? {disabled: true, tooltipProps: {title: cannotManageReason}}

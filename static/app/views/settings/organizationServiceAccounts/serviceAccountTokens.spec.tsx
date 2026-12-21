@@ -107,6 +107,42 @@ describe('ServiceAccountTokens', () => {
     expect(revokeSecond).toHaveBeenCalled();
   });
 
+  it("revokes an application's tokens from every page", async () => {
+    const application = {id: '3', clientId: 'abc', name: 'Sentry MCP'};
+    MockApiClient.addMockResponse({
+      url: tokensUrl,
+      body: [{...token, id: '6', name: 'Sentry MCP', application}],
+      headers: {
+        Link: `<${tokensUrl}?cursor=0:100:0>; rel="next"; results="true"; cursor="0:100:0"`,
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: tokensUrl,
+      match: [MockApiClient.matchQuery({cursor: '0:100:0'})],
+      body: [{...token, id: '7', name: 'Sentry MCP', scopes: ['org:read'], application}],
+    });
+    const revokeFirst = MockApiClient.addMockResponse({
+      url: `${tokensUrl}6/`,
+      method: 'DELETE',
+    });
+    const revokeSecond = MockApiClient.addMockResponse({
+      url: `${tokensUrl}7/`,
+      method: 'DELETE',
+    });
+
+    renderTokens();
+
+    const row = await screen.findByRole('row', {name: /Sentry MCP/});
+    expect(within(row).getByText('org:read')).toBeInTheDocument();
+    expect(within(row).getByText('project:read')).toBeInTheDocument();
+
+    await userEvent.click(within(row).getByRole('button', {name: 'Revoke Sentry MCP'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Revoke Access'}));
+
+    await waitFor(() => expect(revokeFirst).toHaveBeenCalled());
+    expect(revokeSecond).toHaveBeenCalled();
+  });
+
   it('leaves out the Authorized Applications section when no application has access', async () => {
     MockApiClient.addMockResponse({url: tokensUrl, body: [token]});
 
