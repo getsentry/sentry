@@ -114,6 +114,8 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         assert "run on *Haiku 5.5* at low effort, your choice." in text
         assert "• `opus-5.5` Opus 5.5: low, medium (default), high, xhigh, max" in text
         assert "• `sonnet-5.5` Sonnet 5.5:" in text
+        assert "Type `/sentry model <model> [effort]` to choose one" in text
+        assert "sentry-staging" not in text
         assert_slo_metric(mock_record, EventLifecycleOutcome.SUCCESS)
 
     @with_feature(PICK_MODEL_FEATURES)
@@ -150,7 +152,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
 
         data = self.send_slack_message("model gpt-9")
 
-        assert SEER_MODEL_INVALID_MESSAGE in get_response_text(data)
+        assert SEER_MODEL_INVALID_MESSAGE.format(slash_command="/sentry") in get_response_text(data)
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
         assert_halt_metric(mock_record, MessageCommandHaltReason.INVALID_MODEL_SELECTION)
 
@@ -161,7 +163,9 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
         with override_options(OPUS_6_REPLACES_OPUS_5_5):
             data = self.send_slack_message("model opus-6 low")
 
-        assert SEER_MODEL_INVALID_EFFORT_MESSAGE in get_response_text(data)
+        assert SEER_MODEL_INVALID_EFFORT_MESSAGE.format(
+            slash_command="/sentry"
+        ) in get_response_text(data)
         assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
         assert_halt_metric(mock_record, MessageCommandHaltReason.INVALID_MODEL_SELECTION)
 
@@ -171,7 +175,7 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
 
         data = self.send_slack_message("model opus-5.5 high please")
 
-        assert SEER_MODEL_INVALID_MESSAGE in get_response_text(data)
+        assert SEER_MODEL_INVALID_MESSAGE.format(slash_command="/sentry") in get_response_text(data)
         assert_halt_metric(mock_record, MessageCommandHaltReason.INVALID_MODEL_SELECTION)
 
     @with_feature(PICK_MODEL_FEATURES)

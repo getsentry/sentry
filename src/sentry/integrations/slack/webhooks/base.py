@@ -275,8 +275,12 @@ class SlackCommandDispatcher(MessagingIntegrationCommandDispatcher[Response]):
             LINK_USER_FIRST_MESSAGE: MessageCommandHaltReason.LINK_USER_FIRST,
             SEER_MODEL_NO_ORG_MESSAGE: MessageCommandHaltReason.NO_SEER_ORG,
             SEER_MODEL_UNAVAILABLE_MESSAGE: MessageCommandHaltReason.MODEL_SELECTION_UNAVAILABLE,
-            SEER_MODEL_INVALID_MESSAGE: MessageCommandHaltReason.INVALID_MODEL_SELECTION,
-            SEER_MODEL_INVALID_EFFORT_MESSAGE: MessageCommandHaltReason.INVALID_MODEL_SELECTION,
+            SEER_MODEL_INVALID_MESSAGE.format(
+                slash_command=self.request.slash_command
+            ): MessageCommandHaltReason.INVALID_MODEL_SELECTION,
+            SEER_MODEL_INVALID_EFFORT_MESSAGE.format(
+                slash_command=self.request.slash_command
+            ): MessageCommandHaltReason.INVALID_MODEL_SELECTION,
         }
 
     def seer_chat_model_handler(self, input: CommandInput) -> IntegrationResponse[Response]:
