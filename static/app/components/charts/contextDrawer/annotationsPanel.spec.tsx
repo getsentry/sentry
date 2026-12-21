@@ -318,7 +318,9 @@ describe('AnnotationsPanel', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Annotation types'}));
-    await userEvent.click(screen.getByRole('checkbox', {name: 'Select Custom'}));
+    await userEvent.click(
+      screen.getByRole('checkbox', {name: 'Select Custom annotations'})
+    );
     await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
 
     expect(router.location.query.contextTypes).toBe('release,custom');
@@ -520,7 +522,7 @@ describe('AnnotationsPanel', () => {
 
     const series = [jest.mocked(BaseChart).mock.calls.at(-1)![0].series].flat();
     expect(series.map(({id}: any) => id)).toContain('focus');
-    const custom: any = series.find(({name}: any) => name === 'Custom');
+    const custom: any = series.find(({name}: any) => name === 'Custom annotations');
     expect(custom.data.filter(({value: [, count]}: any) => count > 0)).toHaveLength(2);
   });
 
@@ -597,12 +599,12 @@ describe('AnnotationsPanel', () => {
     const colorBySeries = Object.fromEntries(
       [series].flat().map(({name, color}: any) => [name, color])
     );
-    expect(within(table).getByRole('img', {name: 'Feature flags'})).toHaveStyle({
+    expect(within(table).getByRole('img', {name: 'Feature flag'})).toHaveStyle({
       color: colorBySeries['Feature flags'],
     });
     expect(
       within(table).getByRole('img', {name: 'Inbound filter change'})
-    ).not.toHaveStyle({color: colorBySeries['Inbound filter change']});
+    ).not.toHaveStyle({color: colorBySeries['Inbound filters']});
   });
 
   it('flips the time sort direction', async () => {
@@ -657,7 +659,9 @@ describe('AnnotationsPanel', () => {
 
     expect(await screen.findByText('outside')).toBeInTheDocument();
     const {series, onClick} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
-    const seriesIndex = [series].flat().findIndex(({name}: any) => name === 'Custom');
+    const seriesIndex = [series]
+      .flat()
+      .findIndex(({name}: any) => name === 'Custom annotations');
     act(() => onClick?.({seriesIndex, dataIndex: 2} as any, {} as any));
 
     await waitFor(() => expect(screen.queryByText('outside')).not.toBeInTheDocument());
