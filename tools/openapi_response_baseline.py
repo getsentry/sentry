@@ -16,14 +16,16 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from tools.api_guidelines.entries import (
-    EXCEPTIONS_PATH,
-    describe_entry,
-    diff_entries,
-    entry_signature,
-    merge_entries,
+from tools.api_guidelines.baseline import (
+    ApiEnforcementBaselineFinding,
+    ApiEnforcementEndpointMethodCoverage,
+    ApiEnforcementRepoFindings,
+    build_baseline_entries,
+    merge_covered_entries,
 )
-from tools.api_guidelines.rules import OPENAPI_RESPONSE_RULES
+from tools.api_guidelines.entries import EXCEPTIONS_PATH, describe_entry, diff_entries
+from tools.api_guidelines.rules import OPENAPI_RESPONSE_RULES, ApiRule
+from tools.api_guidelines.signature import BaselineSignature
 from tools.flake8_plugin import PublishStatus
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -32,54 +34,45 @@ REPORT_DIR = REPO_ROOT / ".artifacts/openapi-response-check"
 BASELINE_PATH = REPO_ROOT / EXCEPTIONS_PATH
 
 
-def merge(
-    reports: list[dict[str, Any]], old_entries: list[dict[str, object]], today: str
-) -> list[dict[str, object]]:
-    """The exceptions.json entries after a test run
+def repo_findings(reports: list[dict[str, Any]]) -> ApiEnforcementRepoFindings:
+    """The undocumented responses a test run found
     `reports` the report-*.json files of the run
-    `old_entries` every entry in exceptions.json
-    `today` the first_seen of a new entry
-    Returns every entry, sorted the way exceptions.json is. The S036 and S037 entries of the
-    endpoint methods the run called are replaced by its findings, and the rest are kept as is
+    Returns one finding per undocumented response, however many workers got it, covering the
+    endpoint methods the run called
     """
-    exercised: set[tuple[object, object]] = set()
+    exercised: set[tuple[str, str]] = set()
     for report in reports:
         for path, scope in report["exercised"]:
             exercised.add((path, scope))
 
-    kept_entries: list[dict[str, object]] = []
-    for entry in old_entries:
-        if entry["rule"] in OPENAPI_RESPONSE_RULES and (entry["path"], entry["scope"]) in exercised:
-            continue
-        kept_entries.append(entry)
-
-    # several workers can get the same undocumented response, so one entry per signature
-    new_by_signature: dict[tuple[object, object, object, object], dict[str, object]] = {}
+    findings: list[ApiEnforcementBaselineFinding] = []
+    seen: set[BaselineSignature] = set()
     for report in reports:
         for finding in report["findings"]:
-            signature = entry_signature(finding)
-            if signature in new_by_signature:
+            rule = ApiRule(finding["rule"])
+            signature = BaselineSignature(
+                rule=rule, path=finding["path"], scope=finding["scope"], key=finding["key"]
+            )
+            if signature in seen:
                 continue
-            new_by_signature[signature] = {
-                "rule": finding["rule"],
-                "path": finding["path"],
-                "scope": finding["scope"],
-                "key": finding["key"],
-                # one undocumented response of one endpoint method, however many tests got it
-                "count": 1,
-                "owner": finding["owner"],
-                # raises on a value ApiPublishStatus doesn't have, so it can't reach the file
-                "publish_status": PublishStatus(finding["publish_status"]),
-                "status": "debt-breaking",
-                # merge_entries decides the reason, this only keeps the key in its place
-                "reason": "new since the baseline",
-                "first_seen": today,
-            }
+            seen.add(signature)
+            findings.append(
+                ApiEnforcementBaselineFinding(
+                    rule=rule,
+                    path=finding["path"],
+                    scope=finding["scope"],
+                    key=finding["key"],
+                    owner=finding["owner"],
+                    # raises on a value ApiPublishStatus doesn't have, so it can't reach the file
+                    publish_status=PublishStatus(finding["publish_status"]),
+                )
+            )
 
-    return merge_entries(
-        new_entries=list(new_by_signature.values()),
-        old_entries=old_entries,
-        kept_entries=kept_entries,
+    return ApiEnforcementRepoFindings(
+        findings=findings,
+        coverage=ApiEnforcementEndpointMethodCoverage(
+            rules=OPENAPI_RESPONSE_RULES, scopes=frozenset(exercised)
+        ),
     )
 
 
@@ -109,7 +102,12 @@ def main(argv: list[str] | None = None) -> int:
 
     data = json.loads(args.output.read_text())
     old_entries: list[dict[str, object]] = data["entries"]
-    entries = merge(reports, old_entries, args.date)
+    repo = repo_findings(reports)
+    entries = merge_covered_entries(
+        new_entries=build_baseline_entries(repo.findings, today=args.date),
+        old_entries=old_entries,
+        coverages=[repo.coverage],
+    )
     # generated and commit say what the last flake8 scan saw, so only the entries change
     data["entries"] = entries
     args.output.write_text(json.dumps(data, indent=2) + "\n")
