@@ -7,6 +7,8 @@ the sync still runs in control.
 
 from __future__ import annotations
 
+from typing import Any
+
 from django.db.models import F, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -28,35 +30,22 @@ def record_access(*, organization_id: int, integration_id: int, reason: str | No
     its own says nothing about whether the integration works.
     """
     now = timezone.now()
+    defaults: dict[str, Any] = {"reason": reason, "date_expires": now + INTEGRATION_HEALTH_TTL}
     if reason is None:
-        IntegrationHealth.objects.update_or_create(
-            organization_id=organization_id,
-            integration_id=integration_id,
-            requirement=IntegrationRequirement.ACCESS,
-            defaults={
-                "reason": None,
-                "first_failed_at": None,
-                "notified_at": None,
-                "last_success_at": now,
-                "date_expires": now + INTEGRATION_HEALTH_TTL,
-            },
-        )
-        return
+        defaults.update(first_failed_at=None, notified_at=None, last_success_at=now)
+        create_defaults = None
+    else:
+        defaults.update(last_failed_at=now)
+        # A new row has no first_failed_at to keep, and an insert can't read the row anyway.
+        create_defaults = {**defaults, "first_failed_at": now}
+        defaults["first_failed_at"] = Coalesce(F("first_failed_at"), Value(now))
 
+    # The row comes and goes with the sync: the first result after an install, or after the
+    # row expired, creates it.
     IntegrationHealth.objects.update_or_create(
         organization_id=organization_id,
         integration_id=integration_id,
         requirement=IntegrationRequirement.ACCESS,
-        defaults={
-            "reason": reason,
-            "first_failed_at": Coalesce(F("first_failed_at"), Value(now)),
-            "last_failed_at": now,
-            "date_expires": now + INTEGRATION_HEALTH_TTL,
-        },
-        create_defaults={
-            "reason": reason,
-            "first_failed_at": now,
-            "last_failed_at": now,
-            "date_expires": now + INTEGRATION_HEALTH_TTL,
-        },
+        defaults=defaults,
+        create_defaults=create_defaults,
     )
