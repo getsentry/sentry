@@ -407,10 +407,8 @@ class AbstractFile(Model, _Parent[BlobIndexType, BlobType]):
                     new_checksum.update(chunk)
                     tf.write(chunk)
 
-        self.size = offset
-        self.checksum = new_checksum.hexdigest()
-
-        if checksum != self.checksum:
+        assembled_checksum = new_checksum.hexdigest()
+        if checksum != assembled_checksum:
             tf.close()
             raise AssembleChecksumMismatch("Checksum mismatch")
 
@@ -425,6 +423,8 @@ class AbstractFile(Model, _Parent[BlobIndexType, BlobType]):
                 logger.exception("`FileBlob` disappeared trying to link `FileBlobIndex`")
                 raise
 
+            self.size = offset
+            self.checksum = assembled_checksum
             self.save()
 
         metrics.distribution("filestore.file-size", offset, unit="byte")
