@@ -8,6 +8,9 @@ from sentry.backup.scopes import RelocationScope
 from sentry.db.models import DefaultFieldsModel, FlexibleForeignKey, cell_silo_model, sane_repr
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 
+# Registers the integration health RPC in every silo: a cell only serves services it has imported.
+from sentry.integrations.services.integration_health import integration_health_service  # noqa: F401
+
 # How long a row stays after its last update. Rows of integrations that are still installed are
 # updated every day, so only those of removed or disabled integrations expire.
 INTEGRATION_HEALTH_TTL = timedelta(days=30)
