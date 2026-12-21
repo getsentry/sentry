@@ -226,13 +226,14 @@ export function SetupTaskPending() {
 }
 
 interface SetupTaskConnectedProps {
+  manageLabel: string;
   manageUrl: string;
 }
 
-export function SetupTaskConnected({manageUrl}: SetupTaskConnectedProps) {
+export function SetupTaskConnected({manageLabel, manageUrl}: SetupTaskConnectedProps) {
   return (
     <Stack>
-      <SetupTaskManageLink to={manageUrl}>{t('Manage integrations')}</SetupTaskManageLink>
+      <SetupTaskManageLink to={manageUrl}>{manageLabel}</SetupTaskManageLink>
       <Flex align="center" justify="center" gap="md" minHeight={TASK_ACTION_HEIGHT}>
         <IconCircleCheckmark size="sm" variant="success" />
         <Text bold variant="success">

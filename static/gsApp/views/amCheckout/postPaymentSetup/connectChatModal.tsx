@@ -5,11 +5,11 @@ import {Stack} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
 import {Text} from '@sentry/scraps/text';
 
-import {ScmMessagingProviderRow} from 'sentry/components/onboarding/scm/scmMessagingProviderRow';
+import {ScmMessagingProviderButton} from 'sentry/components/onboarding/scm/scmMessagingProviderButton';
 import {
   MsTeamsConnection,
   type MsTeamsConnectionOptions,
-} from 'sentry/components/onboarding/scm/scmMessagingProviderRow/msTeamsConnection';
+} from 'sentry/components/onboarding/scm/scmMessagingProviderButton/msTeamsConnection';
 import {useScmMessagingProviders} from 'sentry/components/onboarding/scm/useScmMessagingProviders';
 import {
   InModalPipeline,
@@ -68,13 +68,14 @@ function ConnectChatModal(modalProps: ModalRenderProps) {
         <Stack gap="xl">
           <Text>
             {t(
-              'Connect Slack, Microsoft Teams or Discord. You choose which alerts go there in your alert settings.'
+              'Send high priority issue alerts to Slack, Discord, or Teams. Email alerts will stay on even if you skip, and you can change these settings anytime.'
             )}
           </Text>
           <Stack gap="md">
-            {providers.map(resolvedProvider => (
-              <ScmMessagingProviderRow
+            {providers.map((resolvedProvider, index) => (
+              <ScmMessagingProviderButton
                 key={resolvedProvider.providerKey}
+                variant={index === 0 ? 'primary' : 'secondary'}
                 resolvedProvider={resolvedProvider}
                 analyticsParams={INSTALL_ANALYTICS}
                 connectButtonAnalytics={chatProviderButtonAnalytics(

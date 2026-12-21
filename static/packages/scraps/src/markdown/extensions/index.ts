@@ -1,6 +1,7 @@
 import type {AnnotationToken} from '@sentry/scraps/markdown/annotation';
 import {annotationExtension} from '@sentry/scraps/markdown/annotation';
-import type {MarkedToken} from '@sentry/scraps/markdown/marked';
+
+import type {MarkedToken} from '../marked';
 
 import type {TagToken} from './tag';
 import {blockTagExtension, inlineTagExtension} from './tag';

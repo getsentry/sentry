@@ -2,8 +2,6 @@ import {createContext, useContext, type ReactNode} from 'react';
 
 import {Checkbox} from '@sentry/scraps/checkbox';
 
-import {unreachable} from 'sentry/utils/unreachable';
-
 import {
   DefaultAnnotation,
   DefaultTag,
@@ -287,7 +285,7 @@ export function Token({
     }
 
     default:
-      unreachable(token);
+      token satisfies never;
       return null;
   }
 }
