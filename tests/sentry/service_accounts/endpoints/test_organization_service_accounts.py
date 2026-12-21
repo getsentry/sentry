@@ -498,9 +498,26 @@ class OrganizationAuthorizableServiceAccountsTest(APITestCase):
         self.login_as(self.user)
 
     def test_owner_lists_accounts(self) -> None:
-        second = self.create_service_account(organization=self.organization, name="second")
-        first = self.create_service_account(organization=self.organization, name="first")
-        self.create_service_account(organization=self.organization, name="gone", is_active=False)
+        organization_owned = ServiceAccountOwnerKind.ORGANIZATION
+        second = self.create_service_account(
+            organization=self.organization, name="second", owner_kind=organization_owned
+        )
+        first = self.create_service_account(
+            organization=self.organization, name="first", owner_kind=organization_owned
+        )
+        self.create_service_account(
+            organization=self.organization,
+            name="gone",
+            owner_kind=organization_owned,
+            is_active=False,
+        )
+        # Automations own their accounts, and an account with no recorded owner may be one.
+        self.create_service_account(
+            organization=self.organization,
+            name="seer",
+            owner_kind=ServiceAccountOwnerKind.SEER_WORKFLOW_CONFIG,
+        )
+        self.create_service_account(organization=self.organization, name="unknown-owner")
 
         response = self.get_success_response(self.organization.slug)
 

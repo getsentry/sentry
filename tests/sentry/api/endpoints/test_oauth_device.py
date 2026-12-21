@@ -14,7 +14,7 @@ from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apidevicecode import DeviceCodeStatus
 from sentry.models.apitoken import ApiToken
 from sentry.models.auditlogentry import AuditLogEntry
-from sentry.service_accounts.models import ServiceAccount
+from sentry.service_accounts.models import ServiceAccount, ServiceAccountOwnerKind
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
 from sentry.testutils.helpers.impersonation import simulate_impersonation
@@ -84,9 +84,15 @@ class OAuthDeviceGetTest(APITestCase):
     def test_service_account_organization_choices(self) -> None:
         self.login_as(self.user)
         organization = self.create_organization(owner=self.user)
-        self.create_service_account(organization=organization, scope_list=["project:read"])
         self.create_service_account(
-            organization=self.create_organization(owner=self.user), scope_list=[]
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=organization,
+            scope_list=["project:read"],
+        )
+        self.create_service_account(
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=self.create_organization(owner=self.user),
+            scope_list=[],
         )
 
         response = self.get_success_response(user_code=self.device.user_code)
@@ -336,7 +342,9 @@ class OAuthDevicePostTest(APITestCase):
 
     def test_approve_for_service_account(self) -> None:
         service_account = self.create_service_account(
-            organization=self.organization, scope_list=["project:read"]
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=self.organization,
+            scope_list=["project:read"],
         )
 
         response = self.approve_for_service_account(service_account)
@@ -365,16 +373,40 @@ class OAuthDevicePostTest(APITestCase):
             # The account lacks the requested scope.
             (
                 self.create_service_account(
-                    organization=self.organization, name="no-scopes", scope_list=[]
+                    owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+                    organization=self.organization,
+                    name="no-scopes",
+                    scope_list=[],
                 ),
                 None,
             ),
             # The account belongs to another organization than the one selected.
             (
                 self.create_service_account(
-                    organization=self.organization, name="elsewhere", scope_list=["project:read"]
+                    owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+                    organization=self.organization,
+                    name="elsewhere",
+                    scope_list=["project:read"],
                 ),
                 other_organization.id,
+            ),
+            # Automations own their accounts, and an account with no recorded owner may be one.
+            (
+                self.create_service_account(
+                    owner_kind=ServiceAccountOwnerKind.SEER_WORKFLOW_CONFIG,
+                    organization=self.organization,
+                    name="seer",
+                    scope_list=["project:read"],
+                ),
+                None,
+            ),
+            (
+                self.create_service_account(
+                    organization=self.organization,
+                    name="unknown-owner",
+                    scope_list=["project:read"],
+                ),
+                None,
             ),
         ]
         for service_account, organization_id in cases:
@@ -386,7 +418,10 @@ class OAuthDevicePostTest(APITestCase):
         self.login_as(member)
         response = self.approve_for_service_account(
             self.create_service_account(
-                organization=self.organization, name="valid", scope_list=["project:read"]
+                owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+                organization=self.organization,
+                name="valid",
+                scope_list=["project:read"],
             )
         )
         assert response.status_code == 400

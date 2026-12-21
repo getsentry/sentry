@@ -23,7 +23,11 @@ from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.models.organization import Organization
-from sentry.service_accounts.models import ServiceAccount, ServiceAccountToken
+from sentry.service_accounts.models import (
+    ServiceAccount,
+    ServiceAccountOwnerKind,
+    ServiceAccountToken,
+)
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.impersonation import simulate_impersonation
@@ -121,15 +125,34 @@ class OAuthAuthorizeGetTest(APITestCase):
     def test_service_account_organization_choices(self) -> None:
         self.login_as(self.user)
         organization = self.create_organization(owner=self.user)
-        self.create_service_account(organization=organization, scope_list=["project:read"])
+        self.create_service_account(
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=organization,
+            scope_list=["project:read"],
+        )
         # No account there has the requested scope.
         self.create_service_account(
-            organization=self.create_organization(owner=self.user), scope_list=[]
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=self.create_organization(owner=self.user),
+            scope_list=[],
         )
         # A member can't hand out the org's accounts.
         joined = self.create_organization(owner=self.create_user())
         self.create_member(user=self.user, organization=joined, role="member")
-        self.create_service_account(organization=joined, scope_list=["project:read"])
+        self.create_service_account(
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=joined,
+            scope_list=["project:read"],
+        )
+        # Automations own their accounts, and an account with no recorded owner may be one.
+        self.create_service_account(
+            owner_kind=ServiceAccountOwnerKind.SEER_WORKFLOW_CONFIG,
+            organization=self.create_organization(owner=self.user),
+            scope_list=["project:read"],
+        )
+        self.create_service_account(
+            organization=self.create_organization(owner=self.user), scope_list=["project:read"]
+        )
         persist_authorization(self.application, self.user.id, ["project:read"], None)
 
         response = self.get_success_response(**self.query)
@@ -143,7 +166,11 @@ class OAuthAuthorizeGetTest(APITestCase):
     def test_implicit_flow_offers_no_service_accounts(self) -> None:
         self.login_as(self.user)
         organization = self.create_organization(owner=self.user)
-        self.create_service_account(organization=organization, scope_list=["project:read"])
+        self.create_service_account(
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=organization,
+            scope_list=["project:read"],
+        )
         persist_authorization(self.application, self.user.id, ["project:read"], None)
 
         response = self.get_success_response(**{**self.query, "response_type": "token"})
@@ -402,7 +429,9 @@ class OAuthAuthorizePostTest(APITestCase):
         # The application isn't organization-scoped: the account's organization is used.
         organization = self.create_organization(owner=self.user)
         service_account = self.create_service_account(
-            organization=organization, scope_list=["project:read"]
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=organization,
+            scope_list=["project:read"],
         )
 
         params = self.approve_for_service_account(organization, service_account)
@@ -439,7 +468,9 @@ class OAuthAuthorizePostTest(APITestCase):
         self.application.update(requires_org_level_access=True, scopes=["project:read"])
         organization = self.create_organization(owner=self.user)
         service_account = self.create_service_account(
-            organization=organization, scope_list=["project:read"]
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=organization,
+            scope_list=["project:read"],
         )
 
         params = self.approve_for_service_account(organization, service_account)
@@ -448,9 +479,26 @@ class OAuthAuthorizePostTest(APITestCase):
         assert grant.organization_id == organization.id
         assert grant.service_account_id == service_account.id
 
+    def test_service_account_rejects_accounts_admins_do_not_manage(self) -> None:
+        organization = self.create_organization(owner=self.user)
+        for owner_kind in (ServiceAccountOwnerKind.SEER_WORKFLOW_CONFIG, None):
+            service_account = self.create_service_account(
+                organization=organization,
+                name=f"owned-by-{owner_kind}",
+                owner_kind=owner_kind,
+                scope_list=["project:read"],
+            )
+
+            params = self.approve_for_service_account(organization, service_account)
+
+            assert params["error"] == ["access_denied"]
+        assert not ApiGrant.objects.filter(application=self.application).exists()
+
     def test_service_account_requires_organization(self) -> None:
         service_account = self.create_service_account(
-            organization=self.create_organization(owner=self.user), scope_list=["project:read"]
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=self.create_organization(owner=self.user),
+            scope_list=["project:read"],
         )
 
         params = self.approve_for_service_account(None, service_account)
@@ -461,7 +509,9 @@ class OAuthAuthorizePostTest(APITestCase):
     def test_service_account_rejects_implicit_flow(self) -> None:
         organization = self.create_organization(owner=self.user)
         service_account = self.create_service_account(
-            organization=organization, scope_list=["project:read"]
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=organization,
+            scope_list=["project:read"],
         )
 
         params = self.approve_for_service_account(
@@ -475,7 +525,9 @@ class OAuthAuthorizePostTest(APITestCase):
     def test_service_account_requires_completed_sso(self) -> None:
         organization = self.create_organization(owner=self.user)
         service_account = self.create_service_account(
-            organization=organization, scope_list=["project:read"]
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=organization,
+            scope_list=["project:read"],
         )
         auth_provider = AuthProvider.objects.create(
             organization_id=organization.id, provider="dummy"
@@ -492,7 +544,9 @@ class OAuthAuthorizePostTest(APITestCase):
         with assume_test_silo_mode(SiloMode.CELL):
             organization.update(flags=F("flags").bitor(Organization.flags.require_2fa))
         service_account = self.create_service_account(
-            organization=organization, scope_list=["project:read"]
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=organization,
+            scope_list=["project:read"],
         )
 
         params = self.approve_for_service_account(organization, service_account)

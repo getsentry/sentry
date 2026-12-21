@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Any, NotRequired, TypedDict
 
 from django.db import IntegrityError, router, transaction
+from django.db.models import QuerySet
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
@@ -173,6 +174,17 @@ def reaches_account_projects(access: Access, service_account: ServiceAccount) ->
     return (
         access.has_global_access or not service_account.all_projects
     ) and not hidden_project_ids(access, service_account)
+
+
+def authorizable_service_accounts() -> QuerySet[ServiceAccount]:
+    """
+    Accounts an approver may hand to an application: active ones the org's admins manage.
+    An automation, such as a Seer workflow config, owns its account, and an account with no
+    recorded owner may be one.
+    """
+    return ServiceAccount.objects.filter(
+        is_active=True, owner_kind=ServiceAccountOwnerKind.ORGANIZATION
+    )
 
 
 class ServiceAccountCreateSerializer(serializers.Serializer):
@@ -383,7 +395,7 @@ class OrganizationAuthorizableServiceAccountsEndpoint(OrganizationServiceAccount
     ) -> Response:
         return self.paginate(
             request=request,
-            queryset=ServiceAccount.objects.filter(organization_id=organization.id, is_active=True),
+            queryset=authorizable_service_accounts().filter(organization_id=organization.id),
             order_by="name",
             paginator_cls=OffsetPaginator,
             on_results=lambda results: serialize(

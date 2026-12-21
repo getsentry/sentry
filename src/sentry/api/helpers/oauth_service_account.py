@@ -24,6 +24,7 @@ from sentry.organizations.services.organization import organization_service
 from sentry.roles import organization_roles
 from sentry.service_accounts.audit import oauth_approval_audit_log_data
 from sentry.service_accounts.endpoints.organization_service_accounts import (
+    authorizable_service_accounts,
     reaches_account_projects,
 )
 from sentry.service_accounts.models import ServiceAccount
@@ -74,10 +75,10 @@ def get_service_account_organizations(
     user_id: int, scopes: Sequence[str]
 ) -> list[RpcOrganizationMapping]:
     """
-    The approver's organizations where their role may hand out service accounts and an active
-    account has every requested scope. A service account belongs to one organization, so the
-    consent page asks for one when the approver picks the service account option, even when
-    the application isn't organization-scoped. Only a hint: approval checks the selection in
+    The approver's organizations where their role may hand out service accounts and an account
+    they may hand out has every requested scope. A service account belongs to one organization,
+    so the consent page asks for one when the approver picks the service account option, even
+    when the application isn't organization-scoped. Only a hint: approval checks the selection in
     full, including SSO, 2FA and project access.
     """
     organization_ids = {
@@ -91,9 +92,9 @@ def get_service_account_organizations(
     requested = set(scopes)
     with_account = {
         organization_id
-        for organization_id, scope_list in ServiceAccount.objects.filter(
-            organization_id__in=organization_ids, is_active=True
-        ).values_list("organization_id", "scope_list")
+        for organization_id, scope_list in authorizable_service_accounts()
+        .filter(organization_id__in=organization_ids)
+        .values_list("organization_id", "scope_list")
         if requested <= set(scope_list)
     }
     if not with_account:
@@ -132,8 +133,8 @@ def resolve_service_account_selection(
     user_access = _get_manager_access(request, organization_id)
 
     try:
-        service_account = ServiceAccount.objects.get(
-            id=service_account_id, organization_id=organization_id, is_active=True
+        service_account = authorizable_service_accounts().get(
+            id=service_account_id, organization_id=organization_id
         )
     except ServiceAccount.DoesNotExist:
         raise InvalidServiceAccountSelection("Invalid service account selection.")
