@@ -1411,7 +1411,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             status_code=400,
         )
 
-        assert response.data == {"monitorIds": ["This automation type does not take this field."]}
+        assert response.data == {"detail": "This automation type does not take monitorIds."}
         config.refresh_from_db()
         assert config.version == 1
         assert not DetectorWorkflow.objects.filter(workflow_id=config.backing_workflow_id).exists()
@@ -1444,9 +1444,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             status_code=400,
         )
 
-        assert response.data == {
-            "cronSchedules": ["This automation type does not take this field."]
-        }
+        assert response.data == {"detail": "This automation type does not take cronSchedules."}
         config = workflow.get_config()
         assert config.version == 1
         assert "trigger_settings" not in config.extras
@@ -1607,7 +1605,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             status_code=400,
         )
 
-        assert response.data == {"projectIds": ["This automation type does not take this field."]}
+        assert response.data == {"detail": "This automation type does not take projectIds."}
         assert self.selected_project_ids(workflow.get_config()) == []
 
     def test_agent_projects_remain_independent_when_monitors_change(self) -> None:
@@ -2277,9 +2275,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             status_code=400,
         )
 
-        assert response.data == {
-            "cronSchedules": ["This automation type does not take this field."]
-        }
+        assert response.data == {"detail": "This automation type does not take cronSchedules."}
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 
     def test_invalid_crontab(self) -> None:
@@ -2457,7 +2453,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             status_code=400,
         )
 
-        assert response.data == {"monitorIds": ["This automation type does not take this field."]}
+        assert response.data == {"detail": "This automation type does not take monitorIds."}
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 
     def test_breached_metric_creates_with_monitors(self) -> None:
@@ -2507,7 +2503,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             projectIds=[self.project.id],
             status_code=400,
         )
-        assert response.data == {"projectIds": ["This automation type does not take this field."]}
+        assert response.data == {"detail": "This automation type does not take projectIds."}
 
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 
