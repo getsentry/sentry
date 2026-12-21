@@ -8,7 +8,7 @@ from typing import Any
 from sentry.http import safe_urlopen
 from sentry.utils.cache import cache
 
-CACHE_KEY = "ai-model-deprecations:litellm"
+CACHE_KEY = "ai-model-deprecations"
 
 # Hosts that go by several names. Any provider name containing one of these words means that host.
 # For example, LiteLLM lists Bedrock's retirements under `bedrock` and `bedrock_converse`, and the
