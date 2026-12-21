@@ -42,7 +42,6 @@ import type {TraceMetaQueryResults} from './traceApi/useTraceMeta';
 import type {TraceRootEventQueryResults} from './traceApi/useTraceRootEvent';
 import {TraceDrawer} from './traceDrawer/traceDrawer';
 import {TraceLinksNavigation} from './traceLinksNavigation/traceLinksNavigation';
-import {hasClockDriftCorrectionFeature} from './traceModels/clockDriftCorrection';
 import {TraceTree} from './traceModels/traceTree';
 import type {BaseNode} from './traceModels/traceTreeNode/baseNode';
 import {
@@ -83,10 +82,6 @@ import {useTraceWaterfallScroll} from './useTraceWaterfallScroll';
 // fill, so the trigger always sits flush right. In the narrow Seer embed the 300px menu would
 // run past the embed's `overflow: hidden` edge, so let it right-align there instead.
 const SEER_EMBED_MENU_FALLBACKS: Placement[] = ['bottom-end'];
-
-// Trees whose clock drift correction was already counted, so a remounted waterfall does not
-// count the same trace twice
-const clockDriftCorrectionCountedTrees = new WeakSet<TraceTree>();
 
 export type TraceWaterfallSource =
   | 'feedback'
@@ -154,28 +149,6 @@ export function TraceWaterfall(props: TraceWaterfallProps) {
   const traceStateRef = useRef(traceState);
   // oxlint-disable-next-line react/refs
   traceStateRef.current = traceState;
-
-  const clockDriftCorrectionEnabled = traceState.preferences.clock_drift_correction;
-  useEffect(() => {
-    // Without the correction, a trace never has corrected spans, so it can't tell whether the
-    // trace needed it
-    if (
-      props.tree.type !== 'trace' ||
-      !clockDriftCorrectionEnabled ||
-      !hasClockDriftCorrectionFeature(props.organization) ||
-      clockDriftCorrectionCountedTrees.has(props.tree)
-    ) {
-      return;
-    }
-
-    clockDriftCorrectionCountedTrees.add(props.tree);
-    Sentry.metrics.count('ui.trace.clock-drift-correction', 1, {
-      attributes: {
-        corrected: props.tree.clock_drift_correction_count > 0,
-        source: props.source,
-      },
-    });
-  }, [props.tree, props.organization, props.source, clockDriftCorrectionEnabled]);
 
   const {viewManager, traceScheduler, traceView} = useTraceWaterfallModels();
   const {onScrollToNode, scrollRowIntoView} = useTraceWaterfallScroll({
