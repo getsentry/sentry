@@ -36,7 +36,7 @@ verification succeeds for the new configuration.
 Setup uses a cell RPC in `sentry/integrations/services/aws_seer` to look up the
 cell's workload role ARN for the CloudFormation template. The STS and token issuance code in `client.py`
 runs only in cells, and investigations build connections there too. As a result,
-`aws-seer.principal-arn` is read only in cells and may differ per cell.
+the `AWS_SEER_PRINCIPAL_ARN` setting is read only in cells and may differ per cell.
 
 ## Workload Identity
 
@@ -53,8 +53,12 @@ that identity, along with egress to the GKE metadata server, STS and AWS Sign-In
 (`https://{region}.oauth.signin.aws`) in every supported MCP region. Seer needs no
 AWS configuration.
 
-Set `aws-seer.principal-arn` to that role's IAM ARN. It is the role the workload
-assumes, and the one customer trust policies name. The workload role needs
+Set the `AWS_SEER_PRINCIPAL_ARN` environment variable on each cell's Sentry pods to
+that role's IAM ARN, in getsentry/ops next to the role. It is the role the workload
+assumes, and the one customer trust policies name. It is deployment configuration,
+not a runtime option: changing it disconnects every organization in the cell until
+each one verifies again. While cells move to the setting, an empty setting falls back
+to the `aws-seer.principal-arn` option, which is removed afterwards. The workload role needs
 `sts:AssumeRole` on the customer roles; each customer role must trust it and
 require that organization's external ID.
 
@@ -72,6 +76,29 @@ make Sentry present another organization's ID. Because it is derived, it survive
 pipeline expiry, setup restarts, and reinstalls without being stored. A relocated
 organization gets a new ID. After installation, the runtime uses the copy in the
 integration config.
+
+## Role Name and Quick Create
+
+The template names the role after the external ID, so its ARN is
+`arn:aws:iam::<account>:role/sentry-seer/sentry-org-<organization_id>`
+(`get_role_arn`). Setup therefore asks only for the AWS account ID. Naming the role
+per organization, not with one fixed name, lets several Sentry organizations connect
+the same AWS account. A custom role name requires `CAPABILITY_NAMED_IAM`; any CLI
+command shown to customers must pass it.
+
+There is one template (`build_cloudformation_template`), published as
+`cloudformation/seer-role-v<N>.json`. It takes the Sentry workload role and external ID
+as parameters. The published template, which Quick Create opens, accepts only Sentry's
+`seer-aws-mcp-*` cell roles as the workload role, so a link naming any other principal
+fails before CloudFormation creates anything. The copy setup offers for download has
+the organization's values as the parameters' defaults and accepts any principal, so it
+also deploys where `aws-seer.principal-arn` is not a Sentry cell role, such as
+development.
+
+Setup links to the published template with a CloudFormation Quick Create URL
+(`build_quick_create_url`) when `SENTRY_AWS_SEER_CLOUDFORMATION_URL` points at it.
+Published versions are immutable: when the template changes, bump
+`AWS_SEER_TEMPLATE_VERSION`, publish the new file, then point the setting at it.
 
 ## Tokens and Permission Boundary
 

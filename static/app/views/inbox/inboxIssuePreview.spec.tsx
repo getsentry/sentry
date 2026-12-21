@@ -134,6 +134,9 @@ describe('InboxIssuePreview', () => {
 
     const sidebar = screen.getByRole('complementary', {name: 'Issue overview'});
     expect(
+      within(sidebar).queryByRole('heading', {name: 'Metric monitor'})
+    ).not.toBeInTheDocument();
+    expect(
       within(sidebar).getByRole('button', {name: 'Modify issue assignee'})
     ).toBeInTheDocument();
     expect(
@@ -463,7 +466,26 @@ describe('InboxIssuePreview', () => {
       expect(await screen.findByTestId('area-chart')).toBeInTheDocument();
     });
 
-    it('hides the chart when the event has no metric monitor', async () => {
+    it('links to the metric monitor at the bottom of the overview sidebar', async () => {
+      render(<InboxIssuePreview groupId={group.id} />, {organization});
+
+      const sidebar = within(
+        await screen.findByRole('complementary', {name: 'Issue overview'})
+      );
+      const heading = await sidebar.findByRole('heading', {name: 'Metric monitor'});
+      expect(sidebar.getAllByRole('heading').at(-1)).toBe(heading);
+      expect(
+        sidebar.getByText(
+          'This issue was created by a metric monitor. View the monitor details to learn more.'
+        )
+      ).toBeVisible();
+      expect(sidebar.getByRole('button', {name: 'View monitor details'})).toHaveAttribute(
+        'href',
+        `/organizations/${organization.slug}/monitors/${detector.id}/`
+      );
+    });
+
+    it('hides the chart and monitor section when the event has no occurrence', async () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/issues/${group.id}/events/recommended/`,
         body: event,
@@ -474,11 +496,12 @@ describe('InboxIssuePreview', () => {
       expect(
         await screen.findByRole('heading', {name: 'Issue timeline'})
       ).toBeInTheDocument();
-      await waitFor(() =>
-        expect(
-          screen.queryByRole('region', {name: 'Metric history'})
-        ).not.toBeInTheDocument()
-      );
+      expect(
+        screen.queryByRole('region', {name: 'Metric history'})
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', {name: 'Metric monitor'})
+      ).not.toBeInTheDocument();
     });
   });
 

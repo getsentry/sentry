@@ -233,16 +233,24 @@ class RebuildOrchestrationSourceTest(BreachedMetricInvestigationTestCase):
         assert rebuild_orchestration_source(self.investigation) is None
 
     def test_a_manual_source_is_rebuilt_from_the_investigation(self) -> None:
-        investigation, run = self.create_legacy_investigation(self.organization, self.user)
+        investigation = self.create_notebook(
+            organization=self.organization,
+            created_by=self.user,
+            source={"type": "manual", "prompt": "Why did errors spike?"},
+        )
 
-        assert rebuild_orchestration_source(investigation) == run.source
+        assert rebuild_orchestration_source(investigation) == {
+            "type": "manual",
+            "projectScope": {"type": "investigation"},
+            "seed": {},
+            "prompt": "Why did errors spike?",
+        }
 
 
 @cell_silo_test
 class ServiceAccountCreationTest(BreachedMetricInvestigationTestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.enterContext(self.feature("organizations:service-accounts"))
         self.organization.flags.allow_joinleave = True
         self.organization.save()
         self.creator = self.account_creator(id=910001, project_ids=[self.project.id])

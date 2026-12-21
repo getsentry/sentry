@@ -1,4 +1,4 @@
-import styled from '@emotion/styled';
+import {Container} from '@sentry/scraps/layout';
 
 import {
   SpanProfileDetails,
@@ -28,13 +28,9 @@ export function ProfileDetails({
 
   return (
     <TraceDrawerSection sectionKey="span_profile_details" title={t('Profile')}>
-      <EmbededContentWrapper>
+      <Container paddingTop="xs">
         <SpanProfileDetails metadata={metadata} span={span} />
-      </EmbededContentWrapper>
+      </Container>
     </TraceDrawerSection>
   );
 }
-
-const EmbededContentWrapper = styled('div')`
-  margin-top: ${p => p.theme.space.xs};
-`;

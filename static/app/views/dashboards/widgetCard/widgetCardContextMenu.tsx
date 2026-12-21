@@ -1,6 +1,6 @@
 import {useMemo} from 'react';
+import type {Path} from 'react-router';
 import styled from '@emotion/styled';
-import type {Location} from 'history';
 
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
@@ -193,7 +193,7 @@ export function getMenuOptions(
   widgetLimitReached: boolean,
   hasEditAccess = true,
   isPrebuiltDashboard = false,
-  location: Location,
+  location: Path,
   onDelete?: () => void,
   onDuplicate?: () => void,
   onEdit?: () => void,

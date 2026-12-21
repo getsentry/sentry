@@ -142,7 +142,6 @@ interface QueryEmbedChartProps {
   series: ChartSeries;
   title: string;
   unit: ChartUnit;
-  unsupportedTransformations?: boolean;
 }
 
 /** The timeseries preview every charting query embed shares. */
@@ -154,16 +153,7 @@ export function QueryEmbedChart({
   series,
   title,
   unit,
-  unsupportedTransformations,
 }: QueryEmbedChartProps) {
-  if (unsupportedTransformations) {
-    return (
-      <Alert role="alert" variant="warning">
-        {t('Chart transformations are not available for this organization')}
-      </Alert>
-    );
-  }
-
   if (isPending) {
     return (
       <Flex align="center" height={CHART_HEIGHT} justify="center" width="100%">

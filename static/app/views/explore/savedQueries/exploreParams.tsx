@@ -174,6 +174,7 @@ export function ExploreParams({
     visibleTokens.push(
       <Tooltip
         key="more"
+        aria-label={t('Query parameters')}
         title={
           <Flex as="span" wrap="wrap" gap="xs">
             {hiddenTokens}

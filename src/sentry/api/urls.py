@@ -89,6 +89,7 @@ from sentry.api.endpoints.release_thresholds.release_threshold_status_index impo
 )
 from sentry.api.endpoints.secret_scanning.github import SecretScanningGitHubEndpoint
 from sentry.api.endpoints.secret_scanning.partner import SecretScanningPartnerEndpoint
+from sentry.api.endpoints.secret_scanning.revoke import SecretScanningRevokeEndpoint
 from sentry.api.endpoints.source_map_debug import SourceMapDebugEndpoint
 from sentry.auth_v2.urls import AUTH_V2_URLS
 from sentry.conduit.endpoints.organization_conduit_demo import OrganizationConduitDemoEndpoint
@@ -308,9 +309,6 @@ from sentry.integrations.api.endpoints.organization_repository_settings import (
 )
 from sentry.investigations.endpoints.organization_investigation_candidates import (
     OrganizationInvestigationCandidatesEndpoint,
-)
-from sentry.investigations.endpoints.organization_investigation_orchestration import (
-    OrganizationInvestigationOrchestrationEndpoint,
 )
 from sentry.investigations.endpoints.organization_investigation_start import (
     OrganizationInvestigationStartEndpoint,
@@ -611,6 +609,7 @@ from sentry.seer.endpoints.organization_seer_agent_conversations import (
     OrganizationSeerAgentConversationDetailsEndpoint,
     OrganizationSeerAgentConversationMessagesEndpoint,
     OrganizationSeerAgentConversationsEndpoint,
+    OrganizationSeerAgentDetailsEndpoint,
 )
 from sentry.seer.endpoints.organization_seer_agent_update import (
     OrganizationSeerAgentUpdateEndpoint,
@@ -736,8 +735,6 @@ from sentry.service_accounts.endpoints.organization_service_accounts import (
     OrganizationServiceAccountDetailsEndpoint,
     OrganizationServiceAccountIndexEndpoint,
 )
-from sentry.synapse.endpoints.org_cell_mappings import OrgCellMappingsEndpoint
-from sentry.synapse.endpoints.project_key_cell_mappings import ProjectKeyCellMappingsEndpoint
 from sentry.telemetry_classifiers.endpoints.organization_prebuilt_telemetry_classifiers import (
     OrganizationPrebuiltTelemetryClassifiersEndpoint,
 )
@@ -900,6 +897,7 @@ from .endpoints.organization_projects_sent_first_event import (
 )
 from .endpoints.organization_recent_searches import OrganizationRecentSearchesEndpoint
 from .endpoints.organization_relay_usage import OrganizationRelayUsage
+from .endpoints.organization_sdk_defaults import OrganizationSdkDefaultsEndpoint
 from .endpoints.organization_sdk_deprecations import OrganizationSdkDeprecationsEndpoint
 from .endpoints.organization_sdk_updates import (
     OrganizationSdksEndpoint,
@@ -970,6 +968,7 @@ from .endpoints.relay import (
     RelayRegisterChallengeEndpoint,
     RelayRegisterResponseEndpoint,
 )
+from .endpoints.scope_bundles import ScopeBundlesEndpoint
 from .endpoints.seer_models import SeerModelsEndpoint
 from .endpoints.setup_wizard import SetupWizard, SetupWizardSession
 from .endpoints.system_health import SystemHealthEndpoint
@@ -1791,6 +1790,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-sampling-effective-sample-rate",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sdk-defaults/$",
+        OrganizationSdkDefaultsEndpoint.as_view(),
+        name="sentry-api-0-organization-sdk-defaults",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/sdk-updates/$",
         OrganizationSdkUpdatesEndpoint.as_view(),
         name="sentry-api-0-organization-sdk-updates",
@@ -2486,11 +2490,6 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-investigation-candidates",
     ),
     re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/investigations/(?P<notebook_id>[^/]+)/orchestration/$",
-        OrganizationInvestigationOrchestrationEndpoint.as_view(),
-        name="sentry-api-0-organization-investigation-orchestration",
-    ),
-    re_path(
         rf"^(?P<organization_id_or_slug>[^/]+)/investigation-workflows/storage/(?P<key>{UUIDConverter.regex})/$",
         WorkflowStorageEndpoint.as_view(),
         name="sentry-api-0-workflow-storage",
@@ -2646,6 +2645,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/seer/explorer-chat/(?P<run_id>[^/]+)/$",
         OrganizationSeerAgentChatEndpoint.as_view(),
         name="sentry-api-0-organization-seer-explorer-chat-run-id",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/$",
+        OrganizationSeerAgentDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-seer-agent-details",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/agents/(?P<agent>[a-z0-9_]+)/conversations/$",
@@ -3921,17 +3925,6 @@ INTERNAL_URLS = [
         EmailCaptureEndpoint.as_view(),
         name="sentry-demo-mode-email-capture",
     ),
-    # Cell routing endpoints
-    re_path(
-        r"^org-cell-mappings/$",
-        OrgCellMappingsEndpoint.as_view(),
-        name="sentry-api-0-org-cell-mappings",
-    ),
-    re_path(
-        r"^projectkey-cell-mappings/$",
-        ProjectKeyCellMappingsEndpoint.as_view(),
-        name="sentry-api-0-projectkey-cell-mappings",
-    ),
     *preprod_urls.preprod_internal_urlpatterns,
     *notification_platform_urls.internal_urlpatterns,
     re_path(
@@ -4056,6 +4049,11 @@ urlpatterns = [
         name="sentry-api-0-api-token-details",
     ),
     re_path(
+        r"^scope-bundles/$",
+        ScopeBundlesEndpoint.as_view(),
+        name="sentry-api-0-scope-bundles",
+    ),
+    re_path(
         r"^seer/models/$",
         SeerModelsEndpoint.as_view(),
         name="sentry-api-0-seer-models",
@@ -4158,6 +4156,12 @@ urlpatterns = [
         r"^secret-scanning/github/$",
         SecretScanningGitHubEndpoint.as_view(),
         name="sentry-api-0-secret-scanning-github",
+    ),
+    # Registered before the partner catch-all so "revoke" isn't read as a partner slug.
+    re_path(
+        r"^secret-scanning/revoke/$",
+        SecretScanningRevokeEndpoint.as_view(),
+        name="sentry-api-0-secret-scanning-revoke",
     ),
     re_path(
         r"^secret-scanning/(?P<partner>[\w-]+)/$",

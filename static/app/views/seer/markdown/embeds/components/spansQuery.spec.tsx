@@ -43,11 +43,7 @@ describe('spans query embed', () => {
 
     render(
       <SeerMarkdown raw={`{% spansQuery %}${JSON.stringify(data)}{% /spansQuery %}`} />,
-      {
-        organization: OrganizationFixture({
-          features: ['explore-interpolation-and-smoothing'],
-        }),
-      }
+      {organization: OrganizationFixture({})}
     );
 
     expect(await screen.findByTestId('seer-chart-content')).toBeInTheDocument();
@@ -63,39 +59,6 @@ describe('spans query embed', () => {
         }),
       })
     );
-    expect(stats).not.toHaveBeenCalled();
-  });
-
-  it('warns without fetching a transformed or raw chart when transformations are unavailable', async () => {
-    const timeseries = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/events-timeseries/',
-      body: {timeSeries: []},
-    });
-    const stats = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/events-stats/',
-      body: {data: SERIES},
-    });
-    const table = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/events/',
-      body: {data: [{'span.op': 'http.server'}]},
-    });
-    const data = {
-      mode: 'aggregate',
-      groupBy: ['span.op'],
-      transformations: [['fill(zero)']],
-    };
-
-    render(
-      <SeerMarkdown raw={`{% spansQuery %}${JSON.stringify(data)}{% /spansQuery %}`} />,
-      {organization: OrganizationFixture({features: []})}
-    );
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Chart transformations are not available for this organization'
-    );
-    expect(await screen.findByText('http.server')).toBeInTheDocument();
-    expect(table).toHaveBeenCalled();
-    expect(timeseries).not.toHaveBeenCalled();
     expect(stats).not.toHaveBeenCalled();
   });
 

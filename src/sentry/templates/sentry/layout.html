@@ -96,6 +96,15 @@
   </div>
   {% endblock %}
 
+  {% script %}
+  <script>
+    document.addEventListener('click', (event) => {
+      const dismiss = event.target.closest('[data-dismiss="alert"]');
+      dismiss?.closest('.alert')?.remove();
+    });
+  </script>
+  {% endscript %}
+
   {% block scripts_bottom %}{% endblock %}
 </body>
 </html>

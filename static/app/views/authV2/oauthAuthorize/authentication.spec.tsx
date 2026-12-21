@@ -3,7 +3,9 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {registerOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
+import type {SignupAttribution, SignupResult} from 'sentry/types/auth';
 import {mockElementFromPoint} from 'sentry/views/authV2/authLogin/components/testUtils';
 import {waitForAuthorization} from 'sentry/views/authV2/oauth/testUtils';
 import OAuthDevice from 'sentry/views/authV2/oauthDevice';
@@ -15,6 +17,11 @@ jest.setTimeout(15000);
 const location = {
   pathname: '/oauth/authorize/',
   query: {client_id: 'example-client', response_type: 'code'},
+};
+// Signup attribution must not copy request values like `state` into the page URL.
+const locationWithState = {
+  ...location,
+  query: {...location.query, state: 'opaque-state'},
 };
 const loginConfig = {
   pendingMfa: null,
@@ -37,7 +44,96 @@ describe('OAuth account authentication', () => {
       body: OAuthConsentFixture(),
     });
   });
-  afterEach(() => ConfigStore.loadInitialData(originalConfig));
+  afterEach(() => {
+    registerOverride('auth:has-signup-form', () => false);
+    ConfigStore.loadInitialData(originalConfig);
+  });
+
+  it.each([
+    {
+      name: 'browser',
+      Component: OAuthAuthorize,
+      contextUrl: '/auth/oauth/authorize/context/',
+      consentUrl: '/auth/oauth/authorize/',
+      route: locationWithState,
+      context: OAuthContextFixture(),
+      prepared: OAuthConsentFixture(),
+      attribution: {
+        referrer: 'oauth-authorize',
+        href: 'http://localhost/oauth/authorize/?client_id=example-client',
+      },
+    },
+    {
+      name: 'device',
+      Component: OAuthDevice,
+      contextUrl: '/auth/oauth/device/context/',
+      consentUrl: '/auth/oauth/device/',
+      route: {pathname: '/oauth/device/', query: {user_code: 'ABCD-EFGH'}},
+      context: {...OAuthContextFixture(), userCode: 'ABCD-EFGH'},
+      prepared: {stage: 'consent', userCode: 'ABCD-EFGH', organizationOptions: []},
+      attribution: {
+        referrer: 'oauth-device',
+        href: 'http://localhost/oauth/device/?client_id=example-client',
+      },
+    },
+  ])(
+    'attributes $name signup and returns to consent without email verification',
+    async ({
+      Component,
+      contextUrl,
+      consentUrl,
+      route,
+      context,
+      prepared,
+      attribution,
+    }) => {
+      ConfigStore.set('user', UserFixture({id: '', isAuthenticated: false}));
+      registerOverride('auth:has-signup-form', () => true);
+      const signupAttribution = jest.fn();
+      function Signup({
+        attribution: signupFormAttribution,
+        onComplete,
+      }: {
+        onComplete: (result: SignupResult) => void;
+        attribution?: SignupAttribution;
+      }) {
+        signupAttribution(signupFormAttribution);
+        return (
+          <button
+            type="button"
+            onClick={() => onComplete({nextUrl: '/organizations/new-org/'})}
+          >
+            Create account
+          </button>
+        );
+      }
+      registerOverride('component:signup-form', () => Signup);
+
+      MockApiClient.addMockResponse({url: contextUrl, body: context});
+      MockApiClient.addMockResponse({url: consentUrl, statusCode: 403});
+      MockApiClient.addMockResponse({url: '/auth/config/', body: loginConfig});
+      const approve = MockApiClient.addMockResponse({url: consentUrl, method: 'POST'});
+
+      render(<Component />, {initialRouterConfig: {location: route}});
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'Create an account'})
+      );
+      const createAccount = await screen.findByRole('button', {name: 'Create account'});
+      await waitFor(() => expect(createAccount).toBeVisible());
+
+      MockApiClient.addMockResponse({
+        url: '/auth/',
+        body: UserFixture({name: 'New Account'}),
+      });
+      MockApiClient.addMockResponse({url: consentUrl, body: prepared});
+      await userEvent.click(createAccount);
+
+      expect(signupAttribution).toHaveBeenLastCalledWith(attribution);
+      expect(await waitForAuthorization()).toBeEnabled();
+      await waitFor(() => expect(screen.getByText('New Account')).toBeVisible());
+      expect(approve).not.toHaveBeenCalled();
+    }
+  );
 
   it.each([
     {

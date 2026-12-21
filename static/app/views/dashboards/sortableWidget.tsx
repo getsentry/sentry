@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState, type ComponentProps} from 'react';
-import styled from '@emotion/styled';
+
+import {Container} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
 import type {User} from 'sentry/types/user';
@@ -148,10 +149,11 @@ export function SortableWidget(props: Props) {
   };
 
   return (
-    <GridWidgetWrapper
+    <Container
       ref={widgetRef}
       onClick={onWidgetClick}
-      isClickable={hasSlideout}
+      height="100%"
+      cursor={hasSlideout ? 'pointer' : 'default'}
       data-test-id="sortable-widget"
     >
       {hasBeenInViewport && (
@@ -176,11 +178,6 @@ export function SortableWidget(props: Props) {
           )}
         </WidgetInViewportProvider>
       )}
-    </GridWidgetWrapper>
+    </Container>
   );
 }
-
-const GridWidgetWrapper = styled('div')<{isClickable: boolean}>`
-  height: 100%;
-  cursor: ${p => (p.isClickable ? 'pointer' : 'default')};
-`;

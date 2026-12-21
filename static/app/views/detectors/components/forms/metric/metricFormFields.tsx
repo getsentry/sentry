@@ -84,6 +84,8 @@ export interface MetricDetectorFormData
   owner: string;
   projectId: string;
   workflowIds: string[];
+  /** Set when creating a monitor on a classifier's results */
+  classifierId?: number;
 }
 
 type MetricDetectorFormFieldName = keyof MetricDetectorFormData;
@@ -103,6 +105,7 @@ export const METRIC_DETECTOR_FORM_FIELDS = {
   owner: 'owner',
   workflowIds: 'workflowIds',
   description: 'description',
+  classifierId: 'classifierId',
 
   // Snuba query fields
   dataset: 'dataset',

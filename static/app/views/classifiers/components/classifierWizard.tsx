@@ -21,7 +21,10 @@ export function ClassifierWizard({
   ...filtersStepProps
 }: ClassifierWizardProps) {
   const [step, setStep] = useState(1);
-  const {form, prebuilt, selectPrebuilt} = useClassifierForm({dataset, filterQuery});
+  const {prebuilt, selectPrebuilt, ...detailsStepProps} = useClassifierForm({
+    dataset,
+    filterQuery,
+  });
 
   if (step === 1) {
     return (
@@ -35,5 +38,11 @@ export function ClassifierWizard({
     );
   }
 
-  return <ClassifierDetailsStep form={form} onBack={() => setStep(1)} />;
+  return (
+    <ClassifierDetailsStep
+      {...detailsStepProps}
+      dataset={dataset}
+      onBack={() => setStep(1)}
+    />
+  );
 }

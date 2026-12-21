@@ -10,6 +10,7 @@ import {t} from 'sentry/locale';
 import {useOwnerOptions} from 'sentry/utils/useOwnerOptions';
 import {useOwners} from 'sentry/utils/useOwners';
 
+import {GroupedSelect} from './groupedSelect';
 import {useDetectorFormProject} from './useDetectorFormProject';
 
 export const IssueOwnershipSection = withFieldGroup({
@@ -41,18 +42,24 @@ export const IssueOwnershipSection = withFieldGroup({
                     'Sentry will assign issues detected by this monitor to this individual or team.'
                   )}
                 >
-                  <field.Select
-                    placeholder={t('Select a member or team')}
-                    clearable
-                    isLoading={fetching}
-                    options={ownerOptions}
-                    value={field.state.value || null}
-                    onChange={value => field.handleChange(value ?? '')}
-                    onInputChange={value => {
-                      onMemberSearch(value);
-                      onTeamSearch(value);
-                    }}
-                  />
+                  <field.Base<HTMLInputElement>>
+                    {(fieldProps, {indicator}) => (
+                      <GroupedSelect
+                        {...fieldProps}
+                        indicator={indicator}
+                        placeholder={t('Select a member or team')}
+                        clearable
+                        isLoading={fetching}
+                        options={ownerOptions}
+                        value={field.state.value || null}
+                        onChange={value => field.handleChange(value ?? '')}
+                        onInputChange={value => {
+                          onMemberSearch(value);
+                          onTeamSearch(value);
+                        }}
+                      />
+                    )}
+                  </field.Base>
                 </field.Layout.Row>
               )}
             </group.AppField>

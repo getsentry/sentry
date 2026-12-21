@@ -8,7 +8,6 @@ from django.test import override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from sentry.investigations.models import InvestigationOrchestrationCommand
 from sentry.notebooks.models import Notebook, NotebookBlock, NotebookProject, NotebookStatus
 from sentry.seer import agent_token
 from sentry.testutils.cases import APITestCase
@@ -25,7 +24,6 @@ WRITE_SCOPES = ("org:read", "seer:write")
 @with_feature(
     {
         "organizations:investigations": True,
-        "organizations:service-accounts": True,
         agent_token.FEATURE_FLAG: True,
     }
 )
@@ -103,7 +101,13 @@ class NotebookWriterTest(APITestCase):
             == 403
         )
         assert restricted.get(url, {"preflight": 1}).status_code == 403
-        assert restricted.post(url, data).status_code == 403
+        denied = restricted.post(url, data)
+        assert denied.status_code == 403
+        assert denied.data == {
+            "detail": "You do not have permission to perform this action.",
+            "code": "project_access_denied",
+            "projects": [{"id": str(other.id), "slug": other.slug}],
+        }
         opened = self.agent_client().post(url, data)
         details = self.url(
             "sentry-api-0-organization-notebook-details", notebook_id=opened.data["notebookId"]
@@ -141,6 +145,18 @@ class NotebookWriterTest(APITestCase):
         assert restricted.get(detail).status_code == 403
         assert [item["id"] for item in unrestricted.get(index).data] == [str(self.notebook.id)]
         assert unrestricted.get(detail).status_code == 200
+
+    def test_project_limited_service_accounts_cannot_filter_by_run_status(self) -> None:
+        self.create_notebook_project(self.notebook, self.project)
+        run = self.create_workflow_run(self.organization, self.user, status="succeeded")
+        self.create_notebook_workflow_run(self.notebook, run)
+        restricted, _ = self.service_account_client([self.project.id])
+        unrestricted, _ = self.service_account_client()
+        index = self.url("sentry-api-0-organization-notebooks")
+
+        assert [item["id"] for item in restricted.get(index).data] == [str(self.notebook.id)]
+        assert restricted.get(index, {"runStatus": "completed"}).data == []
+        assert len(unrestricted.get(index, {"runStatus": "completed"}).data) == 1
 
     def test_disabled_investigations_blocks_workflow_notebook_producer(self) -> None:
         url = self.url("sentry-api-0-organization-notebook-workflow", workflow_run_id=uuid4())
@@ -182,6 +198,40 @@ class NotebookWriterTest(APITestCase):
         assert agent.get(url).data["writerRunUuid"] == newer.data["writerRunUuid"]
         assert system.put(writer_url, body).status_code == 409
 
+    def test_harness_writer_registration_rejects_older_attempts(self) -> None:
+        run_id = uuid4()
+        url = self.url("sentry-api-0-organization-notebook-workflow", workflow_run_id=run_id)
+        writer_url = self.url(
+            "sentry-api-0-organization-notebook-workflow-writer", workflow_run_id=run_id
+        )
+        assert self.agent_client().post(url, {"title": "Draft"}).status_code == 200
+        system = self.viewer_client(Actor(type=ActorType.SYSTEM), self.organization.id)
+        body = {
+            "conversationId": "conv-2",
+            "nodeRunId": str(uuid4()),
+            "attempt": 2,
+            "userId": self.user.id,
+        }
+        assert system.put(writer_url, {**body, "seerRunStateId": 9234}).status_code == 400
+        assert system.put(writer_url, {**body, "attempt": None}).status_code == 400
+        for _ in range(2):
+            receipt = system.put(writer_url, body)
+            assert receipt.status_code == 200, receipt.data
+            assert receipt.data == {"writerRunUuid": None}
+        for older in (1, 2):
+            stale = {**body, "conversationId": "conv-other", "attempt": older}
+            assert system.put(writer_url, stale).status_code == 409
+        assert (
+            system.put(writer_url, {**body, "conversationId": "conv-3", "attempt": 3}).status_code
+            == 200
+        )
+        conv_3 = {**body, "conversationId": "conv-3"}
+        assert system.put(writer_url, {**conv_3, "attempt": 5}).status_code == 200
+        assert system.put(writer_url, {**conv_3, "attempt": 4}).status_code == 409
+        explorer = system.put(writer_url, {"seerRunStateId": 9234, "userId": self.user.id})
+        assert explorer.status_code == 200
+        assert self.agent_client().get(url).data["writerRunUuid"] == explorer.data["writerRunUuid"]
+
     def test_destination_must_cover_evidence_even_after_binding(self) -> None:
         other = self.create_project(organization=self.organization)
         self.create_notebook_project(self.notebook, self.project)
@@ -192,10 +242,17 @@ class NotebookWriterTest(APITestCase):
         assert agent.post(url, {**destination, "projectIds": []}).status_code == 400
         assert agent.get(url).data["notebookId"] is None
         assert agent.post(url, {**destination, "projectIds": [self.project.id]}).status_code == 200
-        assert agent.post(url, {"title": "Reopen", "projectIds": [other.id]}).status_code == 400
+        # A later open may widen selection to cover new evidence.
+        assert agent.post(url, {"title": "Reopen", "projectIds": [other.id]}).status_code == 200
+        assert set(
+            NotebookProject.objects.filter(notebook=self.notebook).values_list(
+                "project_id", flat=True
+            )
+        ) == {self.project.id, other.id}
         detail = self.url(
             "sentry-api-0-organization-notebook-details", notebook_id=self.notebook.id
         )
+        self.notebook.refresh_from_db()
         assert (
             agent.put(
                 detail,
@@ -363,10 +420,8 @@ class NotebookWriterTest(APITestCase):
         assert self.notebook.status == NotebookStatus.ACTIVE
 
     def test_service_account_archives_a_running_investigation(self) -> None:
-        run = self.create_investigation_orchestration_run(
-            investigation=self.notebook,
-            projection={"workflowVersion": 1, "report": {"revision": 0, "status": "running"}},
-        )
+        run = self.create_workflow_run(self.organization, self.user)
+        self.create_notebook_workflow_run(self.notebook, run)
         client, _ = self.service_account_client()
         url = self.url("sentry-api-0-organization-notebook-details", notebook_id=self.notebook.id)
 
@@ -376,7 +431,8 @@ class NotebookWriterTest(APITestCase):
         assert response.status_code == 204, response.data
         self.notebook.refresh_from_db()
         assert self.notebook.status == NotebookStatus.ARCHIVED
-        assert not InvestigationOrchestrationCommand.objects.filter(orchestration_run=run).exists()
+        run.refresh_from_db()
+        assert run.checkpoint["status"] == "cancelled"
 
     def test_project_limited_service_account_cannot_change_other_notebooks(self) -> None:
         other = self.create_project(organization=self.organization)

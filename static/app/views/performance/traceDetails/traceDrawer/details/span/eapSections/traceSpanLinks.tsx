@@ -1,5 +1,7 @@
+import {useNavigate} from 'react-router';
 import type {Location} from 'history';
 
+import {Link} from '@sentry/scraps/link';
 import type {Theme} from '@sentry/scraps/theme';
 
 import {t} from 'sentry/locale';
@@ -8,8 +10,6 @@ import {
   getFieldRenderer,
   type RenderFunctionBaggage,
 } from 'sentry/utils/discover/fieldRenderers';
-import {generateLinkToEventInTraceView} from 'sentry/utils/discover/urls';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {
   AttributesTree,
   type AttributesFieldRender,
@@ -28,6 +28,7 @@ import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/
 import type {BaseNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/baseNode';
 import type {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 import {useTraceStateDispatch} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
+import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
 import {TraceLayoutTabKeys} from 'sentry/views/performance/traceDetails/useTraceLayoutTabs';
 
 interface TraceSpanLinksProps {
@@ -82,13 +83,27 @@ export function TraceSpanLinks({
   const traceDispatch = useTraceStateDispatch();
   const navigate = useNavigate();
 
-  function closeSpanDetailsDrawer() {
-    traceDispatch({type: 'minimize drawer', payload: true});
+  function onLinkClick(
+    event: React.MouseEvent,
+    link: TraceItemResponseLink,
+    spanId?: string
+  ) {
+    if (event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) {
+      return;
+    }
+    if (!tree || link.traceId !== traceId) {
+      traceDispatch({type: 'minimize drawer', payload: true});
+      return;
+    }
+    event.preventDefault();
+    if (spanId) {
+      const spanNode = tree.root.findChild(child => child.matchById(spanId));
+      if (spanNode) {
+        onTabScrollToNode(spanNode);
+      }
+    }
   }
 
-  // All links share one attribute tree, so each link's fields get its group name as
-  // prefix, with custom renderers per prefix (e.g. `previous_trace.trace_id`).
-  // A separate tree per link would be cleaner.
   const customRenderers: AttributesFieldRender<RenderFunctionBaggage>['renderers'] = {};
 
   const traceIdRenderer = getFieldRenderer('trace', {});
@@ -98,62 +113,26 @@ export function TraceSpanLinks({
 
   const linksAsAttributes: TraceItemResponseAttribute[] = getNamedLinks(links).flatMap(
     ({link, groupName: prefix}) => {
-      customRenderers[`${prefix}.trace_id`] = () => {
-        const traceTarget = generateLinkToEventInTraceView({
-          organization,
-          location,
-          traceSlug: link.traceId,
-          timestamp: node.value.start_timestamp,
-          tab: TraceLayoutTabKeys.WATERFALL,
-        });
-
-        return (
-          <a
-            onClick={() => {
-              // If we are outside the traceview, or the link is to a different trace, we navigate to the trace
-              // otherwise we do nothing
-              if (!tree || link.traceId !== traceId) {
-                closeSpanDetailsDrawer();
-                navigate(traceTarget);
-              }
-            }}
-          >
-            {traceIdRenderer({trace: link.traceId}, renderBaggage)}
-          </a>
-        );
+      const target = {
+        organization,
+        location,
+        traceSlug: link.traceId,
+        timestamp: node.value.start_timestamp,
+        tab: TraceLayoutTabKeys.WATERFALL,
       };
-
-      customRenderers[`${prefix}.span_id`] = () => {
-        const spanTarget = generateLinkToEventInTraceView({
-          organization,
-          location,
-          traceSlug: link.traceId,
-          spanId: link.itemId,
-          timestamp: node.value.start_timestamp,
-          tab: TraceLayoutTabKeys.WATERFALL,
-        });
-
-        return (
-          <a
-            onClick={() => {
-              // If we are outside the trace waterfall, or the link is to a span in a different trace, we navigate
-              if (!tree || link.traceId !== traceId) {
-                closeSpanDetailsDrawer();
-                navigate(spanTarget);
-                return;
-              }
-
-              // If the link is to the same trace, we look for and navigate to the span in the same trace waterfall
-              const spanNode = tree.root.findChild(c => c.matchById(link.itemId));
-              if (spanNode) {
-                onTabScrollToNode(spanNode);
-              }
-            }}
-          >
-            {spanIdRenderer({span_id: link.itemId}, renderBaggage)}
-          </a>
-        );
-      };
+      customRenderers[`${prefix}.trace_id`] = () => (
+        <Link to={getTraceDetailsUrl(target)} onClick={event => onLinkClick(event, link)}>
+          {traceIdRenderer({trace: link.traceId}, renderBaggage)}
+        </Link>
+      );
+      customRenderers[`${prefix}.span_id`] = () => (
+        <Link
+          to={getTraceDetailsUrl({...target, spanId: link.itemId})}
+          onClick={event => onLinkClick(event, link, link.itemId)}
+        >
+          {spanIdRenderer({span_id: link.itemId}, renderBaggage)}
+        </Link>
+      );
 
       return [
         {name: `${prefix}.trace_id`, type: 'str', value: link.traceId},

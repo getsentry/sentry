@@ -653,7 +653,7 @@ export function viewLogsSamplesTarget({
   } = generateTargetQuery({
     fields,
     groupBys: groupBys.slice(),
-    location,
+    urlQuery: location.query,
     projects,
     search,
     row,

@@ -1,3 +1,4 @@
+import {Expression} from 'sentry/components/arithmeticBuilder/expression';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import type {BaseMetricQuery} from 'sentry/views/explore/metrics/metricQuery';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
@@ -6,7 +7,7 @@ import {
   VisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
 
-import {syncEquationMetricQueries, unresolveExpression} from './utils';
+import {resolveExpression, syncEquationMetricQueries, unresolveExpression} from './utils';
 
 describe('unresolveExpression', () => {
   it('replaces function calls with reference labels', () => {
@@ -28,6 +29,16 @@ describe('unresolveExpression', () => {
   it('returns original text when no references match', () => {
     const result = unresolveExpression('sum(value,metricA,counter,none) + 2', {});
     expect(result).toBe('sum(value,metricA,counter,none) + 2');
+  });
+});
+
+describe('resolveExpression', () => {
+  it('keeps free text when the expression is invalid', () => {
+    const expression = new Expression('A + typo', new Set(['A']));
+
+    const result = resolveExpression(expression, {A: 'sum(value,metricA,counter,none)'});
+
+    expect(result.text).toBe('sum(value,metricA,counter,none) + typo');
   });
 });
 

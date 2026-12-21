@@ -18,7 +18,7 @@ from sentry.issues.merge_conflicts import (
     merge_conflict_checks_enabled,
 )
 from sentry.issues.merge_logging import log_operation
-from sentry.issues.merge_tracking import create_merge_operation, uses_resumable_merge
+from sentry.issues.merge_tracking import create_merge_operation, uses_resumable_issue_operations
 from sentry.models.activity import Activity
 from sentry.models.group import Group, GroupStatus
 from sentry.models.project import Project
@@ -64,7 +64,8 @@ def handle_merge(
 
     group_ids_to_merge = [g.id for g in groups_to_merge]
     project = project_lookup[primary_group.project_id]
-    if merge_conflict_checks_enabled(project):
+    use_resumable_worker = uses_resumable_issue_operations(project)
+    if use_resumable_worker and merge_conflict_checks_enabled(project):
         check_move_conflicts(
             project.id, [primary_group.id, *group_ids_to_merge], merge_destination=primary_group.id
         )
@@ -73,7 +74,7 @@ def handle_merge(
     )
     with transaction.atomic(using=router.db_for_write(Group)):
         operation = None
-        if uses_resumable_merge(project):
+        if use_resumable_worker:
             operation = create_merge_operation(
                 project, group_ids_to_merge, primary_group.id, creator, eventstream_state
             )
