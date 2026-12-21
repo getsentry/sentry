@@ -10,10 +10,10 @@ import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Text} from '@sentry/scraps/text';
 
 import type {AssigneeGroup} from 'sentry/components/assigneeSelectorDropdown';
+import {useOrgMentionPlugins} from 'sentry/components/mentions/useOrgMentionPlugins';
 import {t} from 'sentry/locale';
 import type {NoteType} from 'sentry/types/alerts';
 import {serializeMentions} from 'sentry/utils/mentions/serializeMentions';
-import {useOrgMentionPlugins} from 'sentry/utils/mentions/useOrgMentionPlugins';
 
 interface SharedComposerProps {
   /**

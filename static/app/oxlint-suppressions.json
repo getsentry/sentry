@@ -1937,10 +1937,6 @@
   "utils/membersAndTeams/useAssignedSearchValues.tsx": {
     "app-boundaries/no-components": {"count": 2}
   },
-  "utils/mentions/serializeMentions.ts": {"app-boundaries/no-components": {"count": 1}},
-  "utils/mentions/useOrgMentionPlugins.tsx": {
-    "app-boundaries/no-components": {"count": 2}
-  },
   "utils/monitor/cron.spec.ts": {"app-boundaries/no-views": {"count": 2}},
   "utils/monitor/cron.ts": {"app-boundaries/no-views": {"count": 1}},
   "utils/number/formatNumber.ts": {"app-boundaries/no-views": {"count": 1}},
