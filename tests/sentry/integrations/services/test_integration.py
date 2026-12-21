@@ -620,20 +620,17 @@ class StartGracePeriodForProviderTest(TestCase):
                 status=ObjectStatus.ACTIVE,
             )
 
-            now = datetime.now(timezone.utc)
             # Add the same GitHub integrations to other orgs (multi-org scenario)
             self.org1_github_oi_1 = self.create_organization_integration(
                 integration=self.github_integration_1,
                 organization_id=self.org1.id,
                 status=ObjectStatus.ACTIVE,
-                date_added=now,
             )
 
             self.org3_github_oi_2 = self.create_organization_integration(
                 integration=self.github_integration_2,
                 organization_id=self.org3.id,
                 status=ObjectStatus.ACTIVE,
-                date_added=now + timedelta(days=5),
             )
 
             # Get org2's OrganizationIntegration for github_integration_1
