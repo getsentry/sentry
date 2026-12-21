@@ -59,7 +59,6 @@ from sentry.testutils.factories import Factories
 from sentry.testutils.helpers import parse_link_header
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
-from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.requests import drf_request_from_request
 from sentry.testutils.silo import assume_test_silo_mode
@@ -1008,17 +1007,16 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
     def test_triggered_all_projects_is_the_all_projects_monitor(self) -> None:
         member, accessible = self.create_member_with_project(open_membership=False)
         monitor = self.create_all_projects_detector(organization=self.organization)
-        with override_options({"workflow_engine.all_projects_detectors.rollout-rate": 1.0}):
-            config = SeerWorkflow.create(
-                organization_id=self.organization.id,
-                strategy=SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
-                scope=TriggeredDefinition().scope(
-                    self.organization.id, project_ids=[-1], monitor_ids=()
-                ),
-                action_settings=PROMPT,
-                triggers=[IssueTrigger.ISSUE_CREATED],
-                service_account_grant=GRANT,
-            ).get_config()
+        config = SeerWorkflow.create(
+            organization_id=self.organization.id,
+            strategy=SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
+            scope=TriggeredDefinition().scope(
+                self.organization.id, project_ids=[-1], monitor_ids=()
+            ),
+            action_settings=PROMPT,
+            triggers=[IssueTrigger.ISSUE_CREATED],
+            service_account_grant=GRANT,
+        ).get_config()
         connection = DetectorWorkflow.objects.get(workflow_id=config.backing_workflow_id)
         assert connection.detector_id == monitor.id
         assert config.filters["all_projects"] is True

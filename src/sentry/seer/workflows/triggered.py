@@ -14,7 +14,6 @@ from sentry.constants import ALL_ACCESS_PROJECT_ID, ObjectStatus
 from sentry.models.activity import Activity
 from sentry.models.group import Group
 from sentry.models.project import Project
-from sentry.options.rollout import in_rollout_group
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
     SeerWorkflowExecutionExtras,
@@ -50,8 +49,6 @@ from sentry.workflow_engine.models import (
 from sentry.workflow_engine.processors.detector import query_all_projects_detector
 from sentry.workflow_engine.types import ActionInvocation, WorkflowEventData
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
-
-ALL_PROJECTS_DETECTOR_ROLLOUT = "workflow_engine.all_projects_detectors.rollout-rate"
 
 RESOLVED_ACTIVITIES = frozenset(
     {
@@ -134,8 +131,6 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
         ):
             project_ids = [ALL_ACCESS_PROJECT_ID]
         if project_ids == [ALL_ACCESS_PROJECT_ID]:
-            if not in_rollout_group(ALL_PROJECTS_DETECTOR_ROLLOUT, organization_id):
-                raise WorkflowUpdateError("Triggered automations must select their projects.")
             all_projects_monitor = query_all_projects_detector(organization_id=organization_id)
             if all_projects_monitor is None:
                 raise WorkflowUpdateError("This organization has no all-projects monitor.")
