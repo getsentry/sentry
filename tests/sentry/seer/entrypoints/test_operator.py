@@ -1854,8 +1854,6 @@ class TestSeerAgentOperatorModelSelection(TestCase):
         # Without a retired model there's nothing to replace, so we don't read the thread.
         mock_client.get_run.assert_not_called()
 
-    # Token billing alone: a thread on a retired model moves to its successor even without the
-    # rollout flag.
     @with_feature("organizations:token-billed-seer-enabled")
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_continued_conversation_on_retired_model_moves_to_its_successor(
@@ -1929,7 +1927,7 @@ class TestSeerAgentOperatorModelSelection(TestCase):
         assert mock_client.start_run.call_args.kwargs["model_selection"] is None
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
-    def test_sends_no_model_or_effort_unless_both_flags_are_on(
+    def test_sends_no_model_or_effort_without_token_billing(
         self, mock_client_cls: MagicMock
     ) -> None:
         self.organization.update_option(
@@ -1937,12 +1935,10 @@ class TestSeerAgentOperatorModelSelection(TestCase):
             {"model": "opus-5.5", "reasoning_effort": "high"},
         )
 
-        for features in ([], ["organizations:token-billed-seer-enabled"]):
-            with self.subTest(features=features), self.feature(features):
-                mock_client = self._trigger(mock_client_cls)
+        mock_client = self._trigger(mock_client_cls)
 
-                assert mock_client.start_run.call_args.kwargs["model_selection"] is None
-                assert "reasoning_effort" not in mock_client_cls.call_args.kwargs
+        assert mock_client.start_run.call_args.kwargs["model_selection"] is None
+        assert "reasoning_effort" not in mock_client_cls.call_args.kwargs
 
 
 class TestSeerInvestigationOperatorAccess(TestCase):
