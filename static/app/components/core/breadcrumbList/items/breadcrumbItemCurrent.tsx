@@ -36,8 +36,6 @@ export function BreadcrumbItemCurrent({
   return (
     <Flex align="center" gap="sm" height="32px" minWidth="32px">
       {leadingGraphic && <BreadcrumbLeadingSlot>{leadingGraphic}</BreadcrumbLeadingSlot>}
-      {/* minWidth={0} lets the label shrink. The visible-width floor lives on
-          the outer Flex above. */}
       <Container minWidth={0}>
         {containerProps => (
           <InfoText
