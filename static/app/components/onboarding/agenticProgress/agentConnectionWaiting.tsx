@@ -1,5 +1,5 @@
 import {useEffect, useState} from 'react';
-import {useTheme} from '@emotion/react';
+import {css, useTheme} from '@emotion/react';
 import {IconWarning} from '@sentry/icons/warning';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
@@ -45,7 +45,15 @@ export function AgentConnectionWaiting() {
         {phase === 'expired' ? (
           <IconWarning size="sm" variant="warning" />
         ) : (
-          <Container css={pulsingIndicatorStyles({theme})} />
+          <Container
+            css={[
+              pulsingIndicatorStyles({theme}),
+              css`
+                --pulsingIndicatorBg: ${theme.tokens.graphics.accent.vibrant};
+                --pulsingIndicatorRing: ${theme.tokens.background.transparent.accent.muted};
+              `,
+            ]}
+          />
         )}
       </Flex>
       <Stack gap="xs">
