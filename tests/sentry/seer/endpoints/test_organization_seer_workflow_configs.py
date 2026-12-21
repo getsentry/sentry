@@ -177,7 +177,7 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
             "version": 4,
             "projects": [project.id],
             "monitorIds": [],
-            "allIssuesProjectIds": None,
+            "allIssuesMonitorProjectIds": None,
             "serviceAccount": None,
             "environments": ["production"],
             "filters": {"minEventCount": 10},
@@ -1960,12 +1960,12 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             strategy="triggered_investigation",
             actionSettings=PROMPT,
             triggers=["issue.created"],
-            allIssuesProjectIds=[self.project.id],
+            allIssuesMonitorProjectIds=[self.project.id],
             monitorIds=[error_monitor.id],
             status_code=201,
         )
         assert created.data["monitorIds"] == [error_monitor.id]
-        assert created.data["allIssuesProjectIds"] == [self.project.id]
+        assert created.data["allIssuesMonitorProjectIds"] == [self.project.id]
         assert created.data["projects"] == sorted([self.project.id, other_project.id])
 
         url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/{created.data['id']}/"
@@ -1976,13 +1976,15 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             url,
             {
                 "monitorIds": created.data["monitorIds"],
-                "allIssuesProjectIds": created.data["allIssuesProjectIds"],
+                "allIssuesMonitorProjectIds": created.data["allIssuesMonitorProjectIds"],
             },
             format="json",
         )
         assert unchanged.data["version"] == created.data["version"]
-        swapped = self.client.put(url, {"allIssuesProjectIds": [other_project.id]}, format="json")
-        assert swapped.data["allIssuesProjectIds"] == [other_project.id]
+        swapped = self.client.put(
+            url, {"allIssuesMonitorProjectIds": [other_project.id]}, format="json"
+        )
+        assert swapped.data["allIssuesMonitorProjectIds"] == [other_project.id]
         assert swapped.data["monitorIds"] == [error_monitor.id]
         assert swapped.data["projects"] == [other_project.id]
 
@@ -2002,7 +2004,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "version": 1,
             "projects": [],
             "monitorIds": [],
-            "allIssuesProjectIds": None,
+            "allIssuesMonitorProjectIds": None,
             "serviceAccount": {
                 "serviceAccountId": str(config.service_account_id),
                 "scopes": ["event:read", "seer:write"],
