@@ -29,7 +29,9 @@ export default function OAuthAuthorize() {
   const serviceAccount = useOAuthServiceAccount({
     consentKey: state.status === 'consent' ? state.consent.transactionId : undefined,
     organizations:
-      state.status === 'consent' ? state.consent.serviceAccountOrganizationOptions : [],
+      state.status === 'consent'
+        ? (state.consent.serviceAccountOrganizationOptions ?? [])
+        : [],
     scopes: state.context?.scopes ?? [],
     scopedOrganization: state.context?.application.requiresOrgLevelAccess
       ? organization

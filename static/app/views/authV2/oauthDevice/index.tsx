@@ -33,7 +33,9 @@ export default function OAuthDevice() {
   const serviceAccount = useOAuthServiceAccount({
     consentKey: state.status === 'consent' ? state.sessionKey : undefined,
     organizations:
-      state.status === 'consent' ? state.consent.serviceAccountOrganizationOptions : [],
+      state.status === 'consent'
+        ? (state.consent.serviceAccountOrganizationOptions ?? [])
+        : [],
     scopes: state.context?.scopes ?? [],
     scopedOrganization: state.context?.application.requiresOrgLevelAccess
       ? organization

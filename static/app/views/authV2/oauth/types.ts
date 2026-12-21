@@ -43,18 +43,24 @@ export interface OAuthServiceAccount {
 export interface AuthorizationConsent {
   hasExistingConsent: boolean;
   organizationOptions: OAuthOrganization[];
-  /** Organizations for the service account option, for any application. Empty hides it. */
-  serviceAccountOrganizationOptions: OAuthOrganization[];
   stage: 'consent';
   transactionId: string;
+  /**
+   * Organizations for the service account option, for any application. Empty hides it.
+   * Missing from servers that predate the option, since the frontend can deploy first.
+   */
+  serviceAccountOrganizationOptions?: OAuthOrganization[];
 }
 
 export interface DeviceConsent {
   organizationOptions: OAuthOrganization[];
-  /** Organizations for the service account option, for any application. Empty hides it. */
-  serviceAccountOrganizationOptions: OAuthOrganization[];
   stage: 'consent';
   userCode: string;
+  /**
+   * Organizations for the service account option, for any application. Empty hides it.
+   * Missing from servers that predate the option, since the frontend can deploy first.
+   */
+  serviceAccountOrganizationOptions?: OAuthOrganization[];
 }
 
 export type DeviceContext = (OAuthContext & {userCode: string}) | {stage: 'codeEntry'};

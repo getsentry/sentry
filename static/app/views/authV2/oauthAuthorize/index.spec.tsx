@@ -96,6 +96,27 @@ describe('OAuthAuthorize', () => {
     expect(approve).toHaveBeenCalledTimes(1);
   });
 
+  it('auto-approves existing consent from a server without service account options', async () => {
+    const {serviceAccountOrganizationOptions: _, ...consent} = OAuthConsentFixture({
+      hasExistingConsent: true,
+    });
+    MockApiClient.addMockResponse({url: '/auth/oauth/authorize/', body: consent});
+    const approve = MockApiClient.addMockResponse({
+      url: '/auth/oauth/authorize/',
+      method: 'POST',
+      body: {stage: 'redirect', redirectUrl: 'https://example.com/callback'},
+    });
+    render(<OAuthAuthorize />, {
+      initialRouterConfig: {
+        location: {
+          pathname: location.pathname,
+          query: Object.fromEntries(new URLSearchParams(location.search)),
+        },
+      },
+    });
+    await waitFor(() => expect(approve).toHaveBeenCalledTimes(1));
+  });
+
   it.each(['1', 'false'])(
     'requires confirmation for force_prompt=%s',
     async forcePrompt => {

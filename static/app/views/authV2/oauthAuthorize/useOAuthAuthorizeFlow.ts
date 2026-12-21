@@ -84,7 +84,7 @@ export function useOAuthAuthorizeFlow() {
   const autoApprove =
     consent?.stage === 'consent' &&
     consent.hasExistingConsent &&
-    consent.serviceAccountOrganizationOptions.length === 0 &&
+    !consent.serviceAccountOrganizationOptions?.length &&
     !forcePrompt;
   const {mutate} = decision;
 
