@@ -9,10 +9,11 @@ class ApiRule(StrEnum):
     Rule codes tracked by the API guidelines tooling, from every source in RuleSource
 
     The flake rules are defined, with their messages, in tools/flake8_plugin.py. S021-S023
-    and S034 are listed for reference: they're always enforced and have no baseline. Only
-    S025-S028 are baselined. S036-S037 come from the OpenAPI response check, whose findings
-    live in tests/apidocs/openapi-response-baseline.json. S039 comes from diffing the public spec
-    in tools/api_guidelines/schema_diff.py. Later stages add their codes here
+    and S034 are listed for reference: they're always enforced and have no baseline. S025-S028
+    and S036-S037 are baselined. S036-S037 come from the OpenAPI response check, whose findings
+    live in tests/apidocs/openapi-response-baseline.json until they move into exceptions.json.
+    S039 comes from diffing the public spec in tools/api_guidelines/schema_diff.py. Later stages
+    add their codes here
     """
 
     S021 = "S021"
@@ -117,10 +118,12 @@ RULES: dict[ApiRule, RuleConfig] = {
     ApiRule.S036: RuleConfig(
         "a test got a status code the schema's responses don't document",
         source=RuleSource.OPENAPI_RESPONSE,
+        baselined=True,
     ),
     ApiRule.S037: RuleConfig(
         "a test got a response body that doesn't match the schema",
         source=RuleSource.OPENAPI_RESPONSE,
+        baselined=True,
     ),
     ApiRule.S039: RuleConfig(
         "a response field is removed without being deprecated first",
