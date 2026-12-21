@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from sentry.models.organization import Organization
 from sentry.seer.agent.model_selection import (
     ModelSelection,
+    SeerModel,
     get_last_chat_model_selection,
     get_org_default_chat_model_selection,
     get_seer_models,
@@ -18,6 +19,11 @@ SEER_MODEL_INVALID_EFFORT_MESSAGE = (
     "Seer can't run that model at that effort. Type `/sentry-staging model` to see the efforts "
     "each model offers."
 )
+SEER_MODEL_AMBIGUOUS_PREFIX = "More than one model matches that name: "
+SEER_MODEL_AMBIGUOUS_MESSAGE = (
+    SEER_MODEL_AMBIGUOUS_PREFIX + "{aliases}. Type more of the name to choose one."
+)
+SEER_MODEL_PARTIAL_NAME_HINT = "Part of a model's name is enough when only one model matches it."
 SEER_MODEL_USAGE_MESSAGE = (
     "Type `/sentry-staging model <model> [effort]` to choose one, or "
     "`/sentry-staging model default` to use the org default. Your choice also applies to new "
@@ -25,14 +31,25 @@ SEER_MODEL_USAGE_MESSAGE = (
 )
 
 
+def find_seer_models(name: str) -> list[SeerModel]:
+    """The model with this alias, else every model whose alias contains it."""
+    seer_models = get_seer_models()
+    exact = seer_models.get(name)
+    if exact is not None:
+        return [exact]
+    return [seer_model for seer_model in seer_models.models if name in seer_model.alias.lower()]
+
+
 def parse_selection(args: Sequence[str]) -> ModelSelection | None:
     """The model and effort `/sentry-staging model <model> [effort]` names, or None when Seer chat
-    doesn't offer them. Without an effort, the model's default effort."""
+    doesn't offer them or the name matches several models. Without an effort, the model's default
+    effort."""
     if len(args) > 2:
         return None
-    seer_model = get_seer_models().get(args[0])
-    if seer_model is None:
+    matches = find_seer_models(args[0])
+    if len(matches) != 1:
         return None
+    seer_model = matches[0]
     effort = args[1] if len(args) == 2 else seer_model.default_effort
     if effort not in seer_model.efforts:
         return None
@@ -40,9 +57,13 @@ def parse_selection(args: Sequence[str]) -> ModelSelection | None:
 
 
 def describe_invalid_selection(args: Sequence[str]) -> str:
-    """Why `parse_selection` refused these args: an effort the model doesn't offer, or the model."""
-    seer_model = get_seer_models().get(args[0])
-    if len(args) == 2 and seer_model is not None and args[1] not in seer_model.efforts:
+    """Why `parse_selection` refused these args: a name several models match, an effort the model
+    doesn't offer, or the model."""
+    matches = find_seer_models(args[0])
+    if len(matches) > 1 and len(args) <= 2:
+        aliases = ", ".join(f"`{seer_model.alias}`" for seer_model in matches)
+        return SEER_MODEL_AMBIGUOUS_MESSAGE.format(aliases=aliases)
+    if len(args) == 2 and matches and args[1] not in matches[0].efforts:
         return SEER_MODEL_INVALID_EFFORT_MESSAGE
     return SEER_MODEL_INVALID_MESSAGE
 
@@ -73,5 +94,5 @@ def describe_seer_models(organization: Organization, user_id: int) -> str:
             for effort in seer_model.efforts
         )
         lines.append(f"• `{seer_model.alias}` {seer_model.label}: {efforts}")
-    lines += ["", SEER_MODEL_USAGE_MESSAGE]
+    lines += ["", SEER_MODEL_USAGE_MESSAGE + " " + SEER_MODEL_PARTIAL_NAME_HINT]
     return "\n".join(lines)
