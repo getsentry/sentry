@@ -46,7 +46,7 @@ describe('InvestigationAutomationForm', () => {
     name: 'Checkout triage',
     strategy: 'scheduled_investigation',
     enabled: false,
-    projects: [1],
+    projectIds: [1],
     environments: ['production'],
     serviceAccount: {scopes, projectIds: [1], allProjects: false, serviceAccountId: '5'},
   });
@@ -193,7 +193,7 @@ describe('InvestigationAutomationForm', () => {
             data: expect.objectContaining({
               strategy: 'triggered_investigation',
               triggers: ['issue.created'],
-              allIssuesMonitorProjectIds: [1],
+              projectIds: [1],
               actionSettings: {prompt: 'Triage it'},
             }),
           })
@@ -686,7 +686,7 @@ describe('InvestigationAutomationForm', () => {
     });
 
     it('shows a saved all-projects scope as All projects', () => {
-      render(<EditForm editConfig={{...config, projects: [-1]}} />, {organization});
+      render(<EditForm editConfig={{...config, projectIds: [-1]}} />, {organization});
 
       expect(getAllProjectsSwitches()[0]).toBeChecked();
       expect(
@@ -717,7 +717,7 @@ describe('InvestigationAutomationForm', () => {
       const update = MockApiClient.addMockResponse({
         url: `${configsUrl}42/`,
         method: 'PUT',
-        body: {...config, projects: [1, 2]},
+        body: {...config, projectIds: [1, 2]},
       });
       render(<AutomationDetail />, {
         organization,

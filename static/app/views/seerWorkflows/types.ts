@@ -157,8 +157,6 @@ type SeerWorkflowActionSettings =
 
 export type SeerWorkflowConfigResponse = {
   actionSettings: SeerWorkflowActionSettings;
-  // Projects a triggered automation covers all issues in. Null for other automations
-  allIssuesMonitorProjectIds: number[] | null;
   /**
    * When a scheduled automation runs. Null when it has no saved schedules
    */
@@ -172,7 +170,6 @@ export type SeerWorkflowConfigResponse = {
   environments: string[];
   filters: Record<string, unknown>;
   id: string;
-  // Leaves out the all-issues monitors of `allIssuesMonitorProjectIds`
   monitorIds: number[];
   /**
    * When the automation next starts on its schedule. Null when it is paused or has
@@ -180,9 +177,9 @@ export type SeerWorkflowConfigResponse = {
    */
   nextFireAt: string | null;
   outputPolicy: Record<string, unknown>;
-  /**
-   * [-1] for all projects, [] for none, otherwise selected project IDs
-   */
+  // The selected projects. [-1] for all projects, [] for none
+  projectIds: number[];
+  // Every project it covers, including those of its monitors. [-1] for all projects
   projects: number[];
   seededDefault: string | null;
   serviceAccount: SeerServiceAccountResponse | null;
@@ -261,9 +258,7 @@ export type SeerWorkflowConfigCreateRequest = SeerWorkflowConfigCreateFields &
         actionSettings: {prompt: string};
         strategy: 'triggered_investigation';
         triggers: IssueTrigger[];
-        // Connects each project's all-issues monitor. [-1] for all projects
-        allIssuesMonitorProjectIds?: number[];
-        monitorIds?: number[];
+        projectIds?: number[];
       }
     | {
         strategy: 'breached_metric_investigation';
@@ -290,26 +285,16 @@ export type SeerWorkflowConfigUpdateRequest = SeerWorkflowConfigUpdateFields &
   (
     | {
         actionSettings?: SeerWorkflowActionSettings;
-        allIssuesMonitorProjectIds?: never;
         cronSchedules?: WorkflowCronSchedule[];
         monitorIds?: never;
         /**
          * [-1] for all projects, otherwise selected project IDs
          */
         projectIds?: number[];
-        triggers?: never;
-      }
-    | {
-        actionSettings?: {prompt: string};
-        allIssuesMonitorProjectIds?: number[];
-        cronSchedules?: never;
-        monitorIds?: number[];
-        projectIds?: never;
         triggers?: IssueTrigger[];
       }
     | {
         actionSettings?: never;
-        allIssuesMonitorProjectIds?: never;
         cronSchedules?: never;
         monitorIds?: number[];
         projectIds?: never;

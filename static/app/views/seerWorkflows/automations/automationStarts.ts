@@ -100,33 +100,26 @@ export function getSavedStarts(config: SeerWorkflowConfigResponse): Starts {
   };
 }
 
-export function getScheduleFields(
-  starts: Extract<Starts, {on: 'schedule'}>,
-  projectIds: number[]
-) {
+export function getScheduleFields(starts: Extract<Starts, {on: 'schedule'}>) {
   return {
     cronSchedules: starts.crontabs.map(crontab => ({crontab, timezone: starts.timezone})),
     environments: starts.environment ? [starts.environment] : [],
-    projectIds,
   };
 }
 
-export function getTriggerFields(
-  starts: Extract<Starts, {on: 'trigger'}>,
-  projectIds: number[]
-) {
-  return {triggers: starts.triggers, allIssuesMonitorProjectIds: projectIds};
+export function getTriggerFields(starts: Extract<Starts, {on: 'trigger'}>) {
+  return {triggers: starts.triggers};
 }
 
 /**
  * The fields of a save request that depend on how the automation starts
  */
-export function getStartFields(starts: Starts, projectIds: number[]) {
+export function getStartFields(starts: Starts) {
   switch (starts.on) {
     case 'schedule':
-      return getScheduleFields(starts, projectIds);
+      return getScheduleFields(starts);
     case 'trigger':
-      return getTriggerFields(starts, projectIds);
+      return getTriggerFields(starts);
     default:
       return unreachable(starts);
   }
