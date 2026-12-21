@@ -14,7 +14,7 @@ from sentry.api.serializers.rest_framework.project import ProjectField
 from sentry.auth.principal import acting_user_id, has_user
 from sentry.exceptions import InvalidSearchQuery
 from sentry.search.events.types import SnubaParams
-from sentry.telemetry_classifiers.datasets import compile_filter
+from sentry.telemetry_classifiers.datasets import DATASETS
 from sentry.telemetry_classifiers.definitions import (
     InvalidClassifierDefinition,
     resolve_classifier_definition,
@@ -182,7 +182,7 @@ class TelemetryClassifierRequestSerializer(CamelSnakeSerializer[TelemetryClassif
             projects=[attrs["project"]], organization=self.context["organization"]
         )
         try:
-            compile_filter(attrs["dataset"], attrs["filter_query"], snuba_params)
+            DATASETS[attrs["dataset"]].compile_filter(attrs["filter_query"], snuba_params)
         except InvalidSearchQuery as error:
             raise serializers.ValidationError({"filter_query": str(error)})
 
