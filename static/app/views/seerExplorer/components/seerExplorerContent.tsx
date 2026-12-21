@@ -308,7 +308,11 @@ export function SeerExplorerContent({
     sessionData.owner_user_id.toString() !== user.id;
   const isLegacyBillingRun =
     !isHarnessV2Chat && runId !== null && hasLoadedSession && !billingFeature;
-  const isBillingStatePending = !isHarnessV2Chat && runId !== null && !hasLoadedSession;
+  // An existing run stays locked until its billing attribution loads. While that
+  // state is unloaded, non-null session data is the optimistic session from a run
+  // this client just created, so a failed first GET must not lock its composer.
+  const isBillingStatePending =
+    !isHarnessV2Chat && runId !== null && !hasLoadedSession && sessionData === null;
   const readOnly =
     (ownedByOther && ownerOnly) || isBillingStatePending || isLegacyBillingRun;
 

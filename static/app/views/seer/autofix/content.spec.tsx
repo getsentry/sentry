@@ -106,7 +106,7 @@ describe('SeerDrawerContent', () => {
     expect(startStep).toHaveBeenCalledWith('root_cause', {userContext: ''});
   });
 
-  it('restarts a legacy run at its existing root cause step', async () => {
+  it('starts a new root cause run from a legacy run', async () => {
     const startStep = jest.fn().mockResolvedValue({runId: 43, isSingleRun: false});
     render(
       <SeerDrawerContent
@@ -121,18 +121,18 @@ describe('SeerDrawerContent', () => {
 
     expect(
       screen.getByText(
-        'This Autofix run can no longer be continued. Restart this step in a new run to keep working with Seer.'
+        'This Autofix run can no longer be continued. Start a new run to keep working with Seer.'
       )
     ).toBeInTheDocument();
     expect(
       screen.queryByText('Are you happy with this root cause?')
     ).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', {name: 'Restart this step'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Start new run'}));
     expect(startStep).toHaveBeenCalledWith('root_cause');
   });
 
-  it('restarts a legacy run at its existing solution step', async () => {
+  it('starts a new root cause run when the legacy run reached a solution', async () => {
     const startStep = jest.fn().mockResolvedValue({runId: 43, isSingleRun: false});
     const solution = ExplorerAutofixBlockFixture({
       id: 'solution',
@@ -158,8 +158,8 @@ describe('SeerDrawerContent', () => {
       />
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'Restart this step'}));
-    expect(startStep).toHaveBeenCalledWith('solution');
+    await userEvent.click(screen.getByRole('button', {name: 'Start new run'}));
+    expect(startStep).toHaveBeenCalledWith('root_cause');
   });
 
   it('restarts a legacy single run with patches as a new single run', async () => {
@@ -200,7 +200,7 @@ describe('SeerDrawerContent', () => {
       />
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'Restart this step'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Start new run'}));
 
     expect(startStep).toHaveBeenCalledWith('root_cause');
     expect(mockChatDispatch).toHaveBeenCalledWith({

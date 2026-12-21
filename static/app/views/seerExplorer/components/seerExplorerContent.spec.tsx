@@ -1764,6 +1764,46 @@ describe('SeerExplorerContent', () => {
       expect(textarea).toHaveAttribute('placeholder', 'Loading conversation…');
     });
 
+    it('keeps a newly created optimistic session writable when its first GET fails', async () => {
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          hasLoadedSession: false,
+          billingFeature: null,
+          isError: true,
+          sessionData: {
+            blocks: [
+              {
+                id: 'optimistic-user',
+                loading: false,
+                message: {role: 'user', content: 'Why is this slow?'},
+                timestamp: '2024-01-01T00:00:00Z',
+              },
+            ],
+            status: 'processing',
+            updated_at: '2024-01-01T00:00:00Z',
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      const editor = await getSeerExplorerInput();
+      await userEvent.type(editor, 'follow up');
+      expect(editor).toHaveTextContent('follow up');
+    });
+
     it('disables input when session owner differs from current user', async () => {
       ConfigStore.set('user', UserFixture({id: '1'}));
       jest

@@ -26,7 +26,6 @@ import {
   isSingleRunAutofix,
   isSolutionSection,
   useExplorerAutofix,
-  type AutofixExplorerStep,
   type AutofixSection,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
 import {Placeholder} from 'sentry/components/placeholder';
@@ -78,12 +77,11 @@ export function SeerDrawerContent({
     defined(singleRunRootCause) &&
     defined(getAutofixArtifactFromSection(singleRunRootCause));
   const handoffRunId = singleRunHasRootCause && !isReadOnly ? singleRunId : undefined;
-  const restartStep = isSingleRunAutofix(autofix.runState)
-    ? 'root_cause'
-    : getLegacyRestartStep(sections);
 
   const handleRestartLegacyRun = async () => {
-    const run = await autofix.startStep(restartStep).catch(() => null);
+    // Fresh runs must begin at root cause. Starting a later step without the
+    // preceding artifacts creates an invalid multi-step run.
+    const run = await autofix.startStep('root_cause').catch(() => null);
     if (run?.isSingleRun) {
       openSingleRunChat(run.runId);
     }
@@ -128,12 +126,12 @@ export function SeerDrawerContent({
               busy={autofix.isWaitingForRun}
               onClick={handleRestartLegacyRun}
             >
-              {t('Restart this step')}
+              {t('Start new run')}
             </Button>
           }
         >
           {t(
-            'This Autofix run can no longer be continued. Restart this step in a new run to keep working with Seer.'
+            'This Autofix run can no longer be continued. Start a new run to keep working with Seer.'
           )}
         </Alert>
       ) : (
@@ -218,23 +216,6 @@ export function SeerDrawerContent({
       <SeerEnableNotifications status={autofix.runState?.status} />
     </Stack>
   );
-}
-
-function getLegacyRestartStep(sections: AutofixSection[]): AutofixExplorerStep {
-  const section = sections.findLast(
-    candidate =>
-      isRootCauseSection(candidate) ||
-      isSolutionSection(candidate) ||
-      isCodeChangesSection(candidate)
-  );
-
-  if (section && isSolutionSection(section)) {
-    return 'solution';
-  }
-  if (section && isCodeChangesSection(section)) {
-    return 'code_changes';
-  }
-  return 'root_cause';
 }
 
 interface SeerDrawerArtifactsProps {
