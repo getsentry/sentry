@@ -1,3 +1,9 @@
+## 4.5.0
+
+### New Features ✨
+
+- (releases) Add userAgent and an excludeUserAgentPrefix filter to the org deploys list by @jaydgoss in [#135140](https://github.com/getsentry/sentry/pull/135140)
+
 ## 4.4.2
 
 ### Internal Changes 🔧
