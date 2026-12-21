@@ -158,7 +158,7 @@ type SeerWorkflowActionSettings =
 export type SeerWorkflowConfigResponse = {
   actionSettings: SeerWorkflowActionSettings;
   // Projects a triggered automation covers all issues in. Null for other automations
-  allIssuesProjectIds: number[] | null;
+  allIssuesMonitorProjectIds: number[] | null;
   /**
    * When a scheduled automation runs. Null when it has no saved schedules
    */
@@ -172,7 +172,7 @@ export type SeerWorkflowConfigResponse = {
   environments: string[];
   filters: Record<string, unknown>;
   id: string;
-  // Leaves out the all-issues monitors of `allIssuesProjectIds`
+  // Leaves out the all-issues monitors of `allIssuesMonitorProjectIds`
   monitorIds: number[];
   /**
    * When the automation next starts on its schedule. Null when it is paused or has
@@ -262,7 +262,7 @@ export type SeerWorkflowConfigCreateRequest = SeerWorkflowConfigCreateFields &
         strategy: 'triggered_investigation';
         triggers: IssueTrigger[];
         // Connects each project's all-issues monitor. [-1] for all projects
-        allIssuesProjectIds?: number[];
+        allIssuesMonitorProjectIds?: number[];
         monitorIds?: number[];
       }
     | {
@@ -290,7 +290,7 @@ export type SeerWorkflowConfigUpdateRequest = SeerWorkflowConfigUpdateFields &
   (
     | {
         actionSettings?: SeerWorkflowActionSettings;
-        allIssuesProjectIds?: never;
+        allIssuesMonitorProjectIds?: never;
         cronSchedules?: WorkflowCronSchedule[];
         monitorIds?: never;
         /**
@@ -301,7 +301,7 @@ export type SeerWorkflowConfigUpdateRequest = SeerWorkflowConfigUpdateFields &
       }
     | {
         actionSettings?: {prompt: string};
-        allIssuesProjectIds?: number[];
+        allIssuesMonitorProjectIds?: number[];
         cronSchedules?: never;
         monitorIds?: number[];
         projectIds?: never;
@@ -309,7 +309,7 @@ export type SeerWorkflowConfigUpdateRequest = SeerWorkflowConfigUpdateFields &
       }
     | {
         actionSettings?: never;
-        allIssuesProjectIds?: never;
+        allIssuesMonitorProjectIds?: never;
         cronSchedules?: never;
         monitorIds?: number[];
         projectIds?: never;

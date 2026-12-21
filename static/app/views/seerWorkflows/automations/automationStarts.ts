@@ -115,7 +115,7 @@ export function getTriggerFields(
   starts: Extract<Starts, {on: 'trigger'}>,
   projectIds: number[]
 ) {
-  return {triggers: starts.triggers, allIssuesProjectIds: projectIds};
+  return {triggers: starts.triggers, allIssuesMonitorProjectIds: projectIds};
 }
 
 /**

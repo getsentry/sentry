@@ -193,7 +193,7 @@ describe('InvestigationAutomationForm', () => {
             data: expect.objectContaining({
               strategy: 'triggered_investigation',
               triggers: ['issue.created'],
-              allIssuesProjectIds: [1],
+              allIssuesMonitorProjectIds: [1],
               actionSettings: {prompt: 'Triage it'},
             }),
           })

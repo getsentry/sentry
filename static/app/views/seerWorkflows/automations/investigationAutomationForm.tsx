@@ -670,7 +670,7 @@ function getSavedPrompt({actionSettings}: SeerWorkflowConfigResponse): string {
 
 // A triggered automation's project picker edits the projects it covers all issues in
 function getScopeProjectIds(config: SeerWorkflowConfigResponse): number[] {
-  return config.allIssuesProjectIds ?? config.projects;
+  return config.allIssuesMonitorProjectIds ?? config.projects;
 }
 
 function getProjectSelection(projectIds: number[]): ProjectSelection {
