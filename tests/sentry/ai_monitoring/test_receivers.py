@@ -10,9 +10,11 @@ class FirstAgentSpanReceiverTest(TestCase):
     def send(self, module: InsightModules) -> None:
         first_insight_span_received.send(project=self.project, module=module, sender=Project)
 
-    @freeze_time("2026-01-01T00:00:00Z")
-    def test_marks_project_as_pending(self) -> None:
-        self.send(InsightModules.AGENTS)
+    def test_marks_project_as_pending_since_the_first_signal(self) -> None:
+        with freeze_time("2026-01-01T00:00:00Z"):
+            self.send(InsightModules.AGENTS)
+        with freeze_time("2026-01-02T00:00:00Z"):
+            self.send(InsightModules.AGENTS)
         assert self.project.get_option(PENDING_AGENT_MONITORS_OPTION) == 1767225600
 
     def test_ignores_other_modules(self) -> None:
