@@ -73,6 +73,9 @@ function blankToNull(content: string | null): string | null {
   return content && content.trim().length > 0 ? content : null;
 }
 
+export const MESSAGE_BUBBLES = ['user', 'assistant'] as const;
+export type MessageBubble = (typeof MESSAGE_BUBBLES)[number];
+
 export interface ToolCall {
   hasError: boolean;
   name: string;
