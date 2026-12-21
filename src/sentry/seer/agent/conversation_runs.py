@@ -40,7 +40,6 @@ RUN_TYPE_BY_AGENT = {
 class ConversationCreate(BaseModel):
     agent: str
     body: dict[str, Any]
-    query: dict[str, str]
     idempotency_key: str
     viewer_context: dict[str, Any]
 
@@ -118,7 +117,6 @@ def _send_create(
                 "POST",
                 request.agent,
                 None,
-                query=request.query,
                 body=body,
                 timeout=SEER_TIMEOUT,
                 viewer_context={"organization_id": run.organization_id, "user_id": run.user_id},
@@ -220,7 +218,6 @@ def create_conversation(
     user_id: int | None,
     agent: str,
     body: dict[str, Any],
-    query: dict[str, str],
     idempotency_key: str,
 ) -> ConversationResponse:
     unavailable = ConversationResponse(503, {"detail": "Failed to create a Sentry run."})
@@ -238,7 +235,6 @@ def create_conversation(
     request = ConversationCreate(
         agent=agent,
         body=body,
-        query=query,
         idempotency_key=idempotency_key,
         viewer_context=viewer.serialize(),
     )

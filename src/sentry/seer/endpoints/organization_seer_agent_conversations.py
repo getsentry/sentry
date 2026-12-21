@@ -93,7 +93,6 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
             raise NotFound
 
-        query = request.GET.dict()
         body: dict[str, Any] | None = None
         idempotency_key: str | None = None
         if method == "POST":
@@ -116,7 +115,6 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
                             user_id=acting_user_id(request.user),
                             agent=agent,
                             body=body,
-                            query=query,
                             idempotency_key=idempotency_key,
                         )
                     except DatabaseError:
@@ -126,6 +124,7 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
                         return Response({"detail": "Failed to create a Sentry run."}, status=503)
                     return Response(result.data, status=result.status)
 
+        query = request.GET.dict()
         return self.forward(
             agent,
             lambda: signed_seer_api.make_agent_conversations_request(

@@ -157,7 +157,6 @@ class HandleSeerConversationCreateTest(TestCase):
         request = ConversationCreate(
             agent=agent,
             body={"message": {"content": []}, "sentryRunId": "fake", "sentry_run_id": "fake"},
-            query={},
             idempotency_key=key,
             viewer_context=viewer.serialize(),
         )

@@ -279,11 +279,21 @@ class OrganizationSeerAgentConversationsEndpointTest(OrganizationSeerAgentConver
         ]
         headers = {"HTTP_IDEMPOTENCY_KEY": "retry"}
         self.get_error_response(
-            self.organization.slug, AGENT, method="post", status_code=502, extra_headers=headers
+            self.organization.slug,
+            AGENT,
+            method="post",
+            status_code=502,
+            extra_headers=headers,
+            qs_params={"unused": "do-not-store"},
         )
         pending = SeerRun.objects.get(organization=self.organization)
         assert pending.mirror_status == SeerRunMirrorStatus.PENDING
         assert pending.conversation_id is None
+        delivery = CellOutbox.objects.get(
+            category=OutboxCategory.SEER_CONVERSATION_CREATE, object_identifier=pending.id
+        )
+        assert b"do-not-store" not in orjson.dumps(delivery.payload)
+        assert not mock_request.call_args.kwargs.get("query")
         self.get_success_response(
             self.organization.slug, AGENT, method="post", status_code=201, extra_headers=headers
         )
@@ -489,7 +499,6 @@ class ConcurrentConversationCreateTest(TransactionTestCase):
         self.create = ConversationCreate(
             agent=AGENT,
             body={"message": {"content": [{"type": "text", "text": "first"}]}},
-            query={},
             viewer_context=self.viewer.serialize(),
             idempotency_key="client-retry-key",
         )
@@ -553,7 +562,6 @@ class ConcurrentConversationCreateTest(TransactionTestCase):
                 user_id=self.user.id,
                 agent=AGENT,
                 body=self.create.body,
-                query={},
                 idempotency_key=key,
             )
 
