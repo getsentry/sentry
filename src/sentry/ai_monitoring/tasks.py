@@ -3,6 +3,7 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from django.conf import settings
 from django.db.models import Q
 from taskbroker_client.retry import Retry
 
@@ -14,6 +15,7 @@ from sentry.ai_monitoring.conversation_titles import (
     first_user_message_from_span,
     generate_conversation_title,
 )
+from sentry.ai_monitoring.model_deprecations import refresh_deprecations
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
@@ -151,3 +153,25 @@ def spawn_conversation_title_generation(
                 source_timestamp=source_timestamp,
             )
             metrics.incr("ai_monitoring.conversation_title.enqueued")
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.fetch_deprecated_ai_models",
+    namespace=ai_agent_monitoring_tasks,
+    processing_deadline_duration=60,
+    retry=Retry(times=4, delay=10 * 60, on=(Exception,)),
+    silo_mode=SiloMode.CELL,
+)
+def fetch_deprecated_ai_models() -> None:
+    if settings.SENTRY_AIR_GAP:
+        return
+
+    try:
+        count = refresh_deprecations(datetime.now(UTC).date())
+    except Exception:
+        metrics.incr("ai_model_deprecations.fetch", tags={"result": "error"}, sample_rate=1.0)
+        raise
+    if not count:
+        metrics.incr("ai_model_deprecations.fetch", tags={"result": "empty"}, sample_rate=1.0)
+        raise ValueError("LiteLLM's deprecated models list is empty")
+    metrics.incr("ai_model_deprecations.fetch", tags={"result": "success"}, sample_rate=1.0)
