@@ -296,13 +296,13 @@ function SubmenuNavigationDemo() {
 }
 ```
 
-## Multi-select menus
+## Multiple Selection
 
-Open **Columns** to toggle Status and Owner, then open **Dates** to toggle First seen and Last seen.
+Set `selectionMode="multiple"` to let users select more than one item. For submenus, set `selectionMode` on the `submenu` object.
 
-Set `selectionMode="multiple"` on the main menu and `submenu: {selectionMode: 'multiple'}` on the item that opens the submenu. Each menu defaults to single selection independently.
+Use `isSelected` and `onAction` to control each item's selection state.
 
-Each toggle's `onAction` updates its `isSelected` boolean. Omit `isSelected` for ordinary actions. Set `closeOnSelect={false}` to keep the menu open between changes.
+Set `closeOnSelect={false}` to keep the menu open between selections.
 
 export function MultiSelectMenuDemo() {
   const [columns, setColumns] = useState(['Status', 'Last seen']);
