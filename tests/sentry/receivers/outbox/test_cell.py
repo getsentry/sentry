@@ -6,22 +6,27 @@ import meteorjson as orjson
 import pytest
 from cryptography.fernet import Fernet
 from django.test import override_settings
+from urllib3.exceptions import TimeoutError
 from urllib3.response import HTTPResponse
 
 from sentry.constants import ObjectStatus
+from sentry.hybridcloud.models.outbox import CellOutbox, OutboxFlushError
+from sentry.hybridcloud.outbox.category import OutboxCategory, OutboxScope
 from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.receivers.outbox.cell import backfill_scm_integration_config, handle_seer_run_create
-from sentry.seer.models.run import SeerRunMirrorStatus, SeerRunType
+from sentry.seer.agent.conversation_runs import ConversationCreate, reserve_conversation_run
+from sentry.seer.models.run import SeerRun, SeerRunMirrorStatus, SeerRunType
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
-from sentry.testutils.silo import assume_test_silo_mode
+from sentry.testutils.silo import assume_test_silo_mode, cell_silo_test
 from sentry.viewer_context import (
     Actor,
     ActorType,
     ViewerContext,
     decode_viewer_context,
     get_viewer_context,
+    viewer_context_scope,
 )
 
 TEST_FERNET_KEY = Fernet.generate_key().decode("utf-8")
@@ -134,6 +139,132 @@ class BackfillScmIntegrationConfigReceiverTest(TestCase):
             shard_identifier=self.organization.id,
             payload={"keys": ["sentry:github_pr_bot"]},
         )
+
+
+@cell_silo_test
+@override_settings(
+    SEER_AUTOFIX_URL="http://seer", SEER_API_SHARED_SECRET="viewer-context-test-secret"
+)
+class HandleSeerConversationCreateTest(TestCase):
+    def enqueue(
+        self, agent: str = "chat", *, actor: Actor | None = None, key: str = "client-key"
+    ) -> tuple[SeerRun, CellOutbox]:
+        viewer = ViewerContext(
+            actor=actor or Actor(type=ActorType.USER, actor_id=self.user.id),
+            organization_id=self.organization.id,
+            project_id=self.project.id,
+        )
+        request = ConversationCreate(
+            agent=agent,
+            body={"message": {"content": []}, "sentryRunId": "fake", "sentry_run_id": "fake"},
+            query={},
+            idempotency_key=key,
+            viewer_context=viewer.serialize(),
+        )
+        run = reserve_conversation_run(request, flush=False)
+        outbox = CellOutbox.objects.get(
+            category=OutboxCategory.SEER_CONVERSATION_CREATE, object_identifier=run.id
+        )
+        assert outbox.shard_scope == OutboxScope.SEER_SCOPE
+        assert outbox.shard_identifier == run.id
+        return run, outbox
+
+    @patch("sentry.seer.signed_seer_api.seer_autofix_default_connection_pool.urlopen")
+    def test_signed_create_restores_viewer(self, urlopen: Mock) -> None:
+        for agent, actor, ambient in (
+            ("chat", Actor(type=ActorType.USER, actor_id=self.user.id), None),
+            (
+                "assisted_query",
+                Actor(type=ActorType.AGENT, actor_id=7, delegated_user_id=self.user.id),
+                ViewerContext(actor=Actor(type=ActorType.SYSTEM), organization_id=42),
+            ),
+        ):
+            run, outbox = self.enqueue(agent, actor=actor)
+            urlopen.return_value = HTTPResponse(
+                orjson.dumps({"conversation": {"id": f"conv_{agent}"}}), status=201
+            )
+            with viewer_context_scope(ambient):
+                outbox.drain_shard()
+                assert get_viewer_context() == ambient
+
+            assert urlopen.call_args.args == ("POST", f"/v1/agents/{agent}/conversations/")
+            headers = urlopen.call_args.kwargs["headers"]
+            assert headers["Idempotency-Key"] == "client-key"
+            viewer = decode_viewer_context(headers["X-Viewer-Context"])
+            assert viewer.actor == actor
+            assert viewer.organization_id == self.organization.id
+            assert viewer.project_id == self.project.id
+            assert orjson.loads(urlopen.call_args.kwargs["body"]) == {
+                "message": {"content": []},
+                "sentry_run_id": str(run.uuid),
+            }
+            run.refresh_from_db()
+            assert run.mirror_status == SeerRunMirrorStatus.LIVE
+            assert run.conversation_id == f"conv_{agent}"
+            assert run.seer_run_state_id is None
+            assert not CellOutbox.objects.filter(id=outbox.id).exists()
+
+    @patch("sentry.seer.signed_seer_api.make_agent_conversations_request")
+    def test_missing_creator_cannot_fall_back_to_worker(self, send: Mock) -> None:
+        run, outbox = self.enqueue()
+        run.update(user_id=None)
+        outbox.drain_shard()
+        send.assert_not_called()
+        run.refresh_from_db()
+        assert run.mirror_status == SeerRunMirrorStatus.FAILED
+        assert not CellOutbox.objects.filter(id=outbox.id).exists()
+
+    @patch("sentry.seer.signed_seer_api.make_agent_conversations_request")
+    def test_permanent_failure_acknowledges_delivery(self, send: Mock) -> None:
+        self.create_seer_run(conversation_id="claimed")
+        for status, data in (
+            (402, {"detail": "Denied"}),
+            (422, {"detail": "Invalid"}),
+            (201, {"conversation": {"id": "bad/id"}}),
+            (201, {"conversation": {"id": "claimed"}}),
+        ):
+            run, outbox = self.enqueue()
+            send.return_value = HTTPResponse(orjson.dumps(data), status=status)
+            outbox.drain_shard()
+            run.refresh_from_db()
+            assert run.conversation_id is None
+            assert run.mirror_status == SeerRunMirrorStatus.FAILED
+            assert not CellOutbox.objects.filter(id=outbox.id).exists()
+
+    @patch("sentry.seer.signed_seer_api.make_agent_conversations_request")
+    def test_transient_errors_preserve_delivery(self, send: Mock) -> None:
+        run, outbox = self.enqueue()
+        send.side_effect = [
+            HTTPResponse(b"{}", status=429),
+            HTTPResponse(b"{}", status=503),
+            TimeoutError(),
+            HTTPResponse(b'{"conversation":{"id":"conv_ok"}}', status=201),
+        ]
+        for _ in range(3):
+            with pytest.raises(OutboxFlushError):
+                outbox.drain_shard()
+            run.refresh_from_db()
+            assert run.mirror_status == SeerRunMirrorStatus.PENDING
+            assert CellOutbox.objects.filter(id=outbox.id).exists()
+        outbox.drain_shard()
+        run.refresh_from_db()
+        assert run.conversation_id == "conv_ok"
+        assert not CellOutbox.objects.filter(id=outbox.id).exists()
+
+    @patch("sentry.seer.signed_seer_api.make_agent_conversations_request")
+    def test_stale_deliveries_do_not_start_a_conversation(self, send: Mock) -> None:
+        live, live_outbox = self.enqueue()
+        live.update(mirror_status=SeerRunMirrorStatus.LIVE, conversation_id="conv_existing")
+        deleted, deleted_outbox = self.enqueue(key="deleted")
+        deleted.delete()
+        live_outbox.drain_shard()
+        deleted_outbox.drain_shard()
+        send.assert_not_called()
+        live.refresh_from_db()
+        assert live.conversation_id == "conv_existing"
+        assert not CellOutbox.objects.filter(
+            category=OutboxCategory.SEER_CONVERSATION_CREATE
+        ).exists()
 
 
 class HandleSeerRunCreateTest(TestCase):

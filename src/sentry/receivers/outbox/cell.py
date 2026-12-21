@@ -37,6 +37,7 @@ from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.models.team import Team
 from sentry.receivers.outbox import maybe_process_tombstone
+from sentry.seer.agent import conversation_runs
 from sentry.seer.agent.client import (
     _trigger_explorer_indexes_if_needed,
     get_available_monitoring_providers,
@@ -308,6 +309,11 @@ def handle_service_account_token_used(
         token_id=object_identifier,
         date_last_used=datetime.fromisoformat(payload["date_last_used"]),
     )
+
+
+@receiver(process_cell_outbox, sender=OutboxCategory.SEER_CONVERSATION_CREATE)
+def handle_seer_conversation_create(object_identifier: int, payload: Any, **kwds: Any) -> None:
+    conversation_runs.deliver_conversation(object_identifier, payload)
 
 
 @receiver(process_cell_outbox, sender=OutboxCategory.SEER_RUN_CREATE)
