@@ -3,14 +3,19 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {BillingConfigFixture} from 'getsentry-test/fixtures/billingConfig';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {PlanTier} from 'getsentry-test/planTier';
-import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+
+import {TrackingContextProvider} from '@sentry/scraps/trackingContext';
 
 import {registerOverride} from 'sentry/overrideRegistry';
 
 import {_resetExposureTracking, useExperiment} from 'getsentry/overrides/useExperiment';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
+import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
 import PostPaymentSetupPage from './postPaymentSetupPage';
+
+jest.mock('getsentry/utils/trackGetsentryAnalytics');
 
 const EXPERIMENT = 'post-payment-setup-experiment';
 
@@ -64,7 +69,48 @@ describe('PostPaymentSetupPage', () => {
       'href',
       `/organizations/${organization.slug}/issues/`
     );
+    await waitFor(() =>
+      expect(trackGetsentryAnalytics).toHaveBeenCalledWith('post_payment_setup.viewed', {
+        organization,
+        total_members: 1,
+      })
+    );
+    expect(trackGetsentryAnalytics).toHaveBeenCalledTimes(1);
     expect(exposureRequest).not.toHaveBeenCalled();
+  });
+
+  it('sends one click event for each header link', async () => {
+    const trackClick = jest.fn();
+    const clicksOf = (key: string) =>
+      trackClick.mock.calls.filter(([props]) => props.analyticsEventKey === key);
+    render(
+      <TrackingContextProvider value={trackClick}>
+        <PostPaymentSetupPage />
+      </TrackingContextProvider>,
+      {organization, initialRouterConfig: {location: pageLocation}}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Go to issues'}));
+    expect(clicksOf('post_payment_setup.go_to_issues_clicked')).toHaveLength(1);
+  });
+
+  it('sends one click event for Manage subscription', async () => {
+    const trackClick = jest.fn();
+    render(
+      <TrackingContextProvider value={trackClick}>
+        <PostPaymentSetupPage />
+      </TrackingContextProvider>,
+      {organization, initialRouterConfig: {location: pageLocation}}
+    );
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Manage subscription'})
+    );
+    const subscriptionClicks = trackClick.mock.calls.filter(
+      ([props]) =>
+        props.analyticsEventKey === 'post_payment_setup.manage_subscription_clicked'
+    );
+    expect(subscriptionClicks).toHaveLength(1);
   });
 
   it('sends an org outside the experiment to its billing overview', async () => {
@@ -78,5 +124,6 @@ describe('PostPaymentSetupPage', () => {
         `/settings/${organization.slug}/billing/overview/`
       )
     );
+    expect(trackGetsentryAnalytics).not.toHaveBeenCalled();
   });
 });

@@ -12,12 +12,16 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 
 import {Button} from '@sentry/scraps/button';
 import {GlobalModal} from '@sentry/scraps/modal';
+import {TrackingContextProvider} from '@sentry/scraps/trackingContext';
 
 import * as pipelineModal from 'sentry/components/pipeline/modal';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
+import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
 import {PostPaymentSetup} from './postPaymentSetup';
+
+jest.mock('getsentry/utils/trackGetsentryAnalytics');
 
 const CHAT_PROVIDERS = [
   {key: 'slack', name: 'Slack'},
@@ -300,5 +304,81 @@ describe('PostPaymentSetup', () => {
     expect(
       screen.getByRole('button', {name: 'Add another member', hidden: true})
     ).toBeInTheDocument();
+  });
+
+  it('sends one click event when a card action is clicked', async () => {
+    const trackClick = jest.fn();
+    render(
+      <TrackingContextProvider value={trackClick}>
+        <PostPaymentSetup />
+      </TrackingContextProvider>,
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect code'}));
+
+    const cardClicks = trackClick.mock.calls.filter(
+      ([props]) => props.analyticsEventKey === 'post_payment_setup.card_clicked'
+    );
+    expect(cardClicks).toHaveLength(1);
+    expect(cardClicks[0]![0].analyticsParams).toEqual(
+      expect.objectContaining({task: 'code', is_primary: false, card_state: 'todo'})
+    );
+  });
+
+  it('sends one event when a chat app is picked', async () => {
+    mockPipelineSteps(slackIntegration, () => mockChatIntegrations([slackIntegration]));
+    const trackClick = jest.fn();
+    render(
+      <TrackingContextProvider value={trackClick}>
+        <PostPaymentSetup />
+        <GlobalModal />
+      </TrackingContextProvider>,
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect chat'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Connect Slack'}));
+    const providerClicks = trackClick.mock.calls.filter(
+      ([props]) => props.analyticsEventKey === 'post_payment_setup.chat_provider_clicked'
+    );
+    expect(providerClicks).toHaveLength(1);
+    expect(providerClicks[0]![0].analyticsParams).toEqual({provider: 'slack'});
+  });
+
+  it('sends one click event when a manage link is clicked', async () => {
+    mockCodeIntegrations([githubIntegration]);
+    const trackClick = jest.fn();
+    render(
+      <TrackingContextProvider value={trackClick}>
+        <PostPaymentSetup />
+      </TrackingContextProvider>,
+      {organization}
+    );
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Manage integrations'})
+    );
+
+    const manageClicks = trackClick.mock.calls.filter(
+      ([props]) => props.analyticsEventKey === 'post_payment_setup.manage_clicked'
+    );
+    expect(manageClicks).toHaveLength(1);
+    expect(manageClicks[0]![0].analyticsParams).toEqual(
+      expect.objectContaining({task: 'code'})
+    );
+  });
+
+  it("sends one event when a card's Learn more is clicked", async () => {
+    render(<PostPaymentSetup />, {organization});
+
+    const learnMoreLinks = await screen.findAllByRole('link', {name: 'Learn more'});
+    await userEvent.click(learnMoreLinks[1]!);
+
+    expect(trackGetsentryAnalytics).toHaveBeenCalledTimes(1);
+    expect(trackGetsentryAnalytics).toHaveBeenCalledWith(
+      'post_payment_setup.learn_more_clicked',
+      {organization, task: 'messaging'}
+    );
   });
 });
