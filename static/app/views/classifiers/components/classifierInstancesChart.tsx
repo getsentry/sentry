@@ -3,7 +3,7 @@ import {IconClock} from '@sentry/icons/clock';
 import {IconGraph} from '@sentry/icons/graph';
 
 import {CompactSelect} from '@sentry/scraps/compactSelect';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -36,20 +36,16 @@ function ClassifiedCount({
   unit: string;
 }) {
   return (
-    <Flex align="baseline" gap="xs">
-      <Text size="xl" bold tabular>
-        {formatAbbreviatedNumber(count)}
-      </Text>
-      <Text size="sm" variant="muted" tabular>
-        {isFiltered
-          ? t('of %(total)s %(unit)s (%(rate)s)', {
-              total: formatAbbreviatedNumber(total),
-              unit,
-              rate: formatPercentage(total ? count / total : 0, 1, {minimumValue: 0.001}),
-            })
-          : unit}
-      </Text>
-    </Flex>
+    <Text size="sm" variant="muted">
+      {isFiltered
+        ? t('%(count)s of %(total)s %(unit)s (%(rate)s)', {
+            count: formatAbbreviatedNumber(count),
+            total: formatAbbreviatedNumber(total),
+            unit,
+            rate: formatPercentage(total ? count / total : 0, 1, {minimumValue: 0.001}),
+          })
+        : `${formatAbbreviatedNumber(total)} ${unit}`}
+    </Text>
   );
 }
 
@@ -118,13 +114,13 @@ export function ClassifierInstancesChart({classifier}: ClassifierInstancesChartP
     </Fragment>
   );
 
-  let counts: React.ReactNode;
+  let footer: React.ReactNode;
   if (isCountPending) {
-    counts = <Placeholder width="240px" height="1lh" />;
+    footer = <Placeholder width="160px" height="1lh" />;
   } else if (classifiedCounts !== undefined) {
     const {conversations, users} = classifiedCounts;
-    counts = (
-      <Flex gap="xs xl" wrap="wrap">
+    footer = (
+      <Flex gap="xs lg" wrap="wrap">
         <ClassifiedCount
           {...conversations}
           isFiltered={isFiltered}
@@ -150,19 +146,15 @@ export function ClassifierInstancesChart({classifier}: ClassifierInstancesChartP
         Actions={actions}
         revealActions="always"
         Visualization={
-          <Stack gap="md" height="100%">
-            {counts}
-            <Stack position="relative" flex="1" minHeight="0">
-              <output.Visualization
-                chartType={chartType}
-                classifier={classifier}
-                filter={filter}
-                interval={chartInterval}
-                pageFilters={pageFilters}
-              />
-            </Stack>
-          </Stack>
+          <output.Visualization
+            chartType={chartType}
+            classifier={classifier}
+            filter={filter}
+            interval={chartInterval}
+            pageFilters={pageFilters}
+          />
         }
+        Footer={footer}
       />
     </Container>
   );

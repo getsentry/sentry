@@ -248,11 +248,9 @@ describe('ClassifierDetail', () => {
     renderDetail();
 
     expect(
-      await screen.findByText('of 1.2K classified conversations (4.5%)')
+      await screen.findByText('56 of 1.2K classified conversations (4.5%)')
     ).toBeInTheDocument();
-    expect(screen.getByText('56')).toBeInTheDocument();
-    expect(screen.getByText('of 80 users (25%)')).toBeInTheDocument();
-    expect(screen.getByText('20')).toBeInTheDocument();
+    expect(screen.getByText('20 of 80 users (25%)')).toBeInTheDocument();
     expect(countRequest).toHaveBeenCalledWith(
       eventsUrl,
       expect.objectContaining({
@@ -544,9 +542,8 @@ describe('ClassifierDetail', () => {
     await userEvent.click(screen.getByRole('option', {name: 'Show non-matches'}));
 
     expect(
-      await screen.findByText('of 4 classified conversations (75%)')
+      await screen.findByText('3 of 4 classified conversations (75%)')
     ).toBeInTheDocument();
-    expect(screen.getByText('3')).toBeInTheDocument();
     expect(router.location.query.results).toBe('non-matches');
     expect(router.location.query.tableCursor).toBeUndefined();
     const nonMatchQuery = expect.objectContaining({
@@ -571,8 +568,8 @@ describe('ClassifierDetail', () => {
     renderDetail(organization, {results: 'non-matches'});
 
     expect(await screen.findByText('First conversation')).toBeInTheDocument();
-    expect(await screen.findByText('classified conversation')).toBeInTheDocument();
-    expect(screen.getByText('users')).toBeInTheDocument();
+    expect(await screen.findByText('1 classified conversation')).toBeInTheDocument();
+    expect(screen.getByText('2 users')).toBeInTheDocument();
     expect(screen.getAllByRole('columnheader').map(header => header.textContent)).toEqual(
       ['Conversation', 'sentry.enrichment.user_frustration', 'Age']
     );
