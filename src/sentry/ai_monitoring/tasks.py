@@ -1,4 +1,5 @@
 import contextlib
+import logging
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
@@ -30,6 +31,8 @@ from sentry.viewer_context import (
     get_viewer_context,
     viewer_context_scope,
 )
+
+logger = logging.getLogger(__name__)
 
 CONVERSATION_TITLE_ROLLOUT_RATE_OPTION = "ai-monitoring.conversation-title-generation.rollout-rate"
 
@@ -166,12 +169,7 @@ def fetch_deprecated_ai_models() -> None:
     if settings.SENTRY_AIR_GAP:
         return
 
-    try:
-        count = refresh_deprecations(datetime.now(UTC).date())
-    except Exception:
-        metrics.incr("ai_model_deprecations.fetch", tags={"result": "error"}, sample_rate=1.0)
-        raise
+    count = refresh_deprecations(datetime.now(UTC).date())
     if not count:
-        metrics.incr("ai_model_deprecations.fetch", tags={"result": "empty"}, sample_rate=1.0)
         raise ValueError("LiteLLM's deprecated models list is empty")
-    metrics.incr("ai_model_deprecations.fetch", tags={"result": "success"}, sample_rate=1.0)
+    logger.info("ai_model_deprecations.fetch", extra={"result": "success", "count": count})
