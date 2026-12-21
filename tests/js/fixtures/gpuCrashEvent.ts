@@ -112,6 +112,7 @@ export function GpuHangEventFixture(crash: Record<string, unknown> = {}): Event 
 
 export function GpuCudaAssertEventFixture(crash: Record<string, unknown> = {}): Event {
   // A device assert stops in the runtime's handler, so that is the last frame.
+  // That frame has no source line, so the decode gives the fault no source.
   return gpuCrashEvent(
     '_wassert',
     '0x1300ea8580',
@@ -123,7 +124,6 @@ export function GpuCudaAssertEventFixture(crash: Record<string, unknown> = {}): 
         fault_code: 'CUDBG_EXCEPTION_WARP_ASSERT',
         kernel: 'dev_assert',
         function: 'dev_assert',
-        source: 'crash.cu:24',
         faulting_pc: '0x1300ea8580',
         pc_source: 'lane_pc',
         block: '(0,0,0)',

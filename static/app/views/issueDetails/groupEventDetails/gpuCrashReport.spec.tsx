@@ -106,7 +106,7 @@ describe('EventGpuCrashReport', () => {
     expect(screen.getAllByText('Device assert')).not.toHaveLength(0);
     expect(screen.getByText('Function')).toBeInTheDocument();
     expect(screen.getByText('Kernel')).toBeInTheDocument();
-    expect(screen.getByText('crash.cu:24')).toBeInTheDocument();
+    expect(screen.queryByText('Source')).not.toBeInTheDocument();
     expect(screen.getByText('API')).toBeInTheDocument();
 
     // Nothing of a graphics dump: no pipeline, no shader, and not the frame the
@@ -125,6 +125,7 @@ describe('EventGpuCrashReport', () => {
           fault_type: 'Warp MMU Fault',
           kernel: 'integrate',
           function: 'sample_field',
+          source: 'crash.cu:40',
         })}
       />
     );
@@ -134,5 +135,7 @@ describe('EventGpuCrashReport', () => {
         'Warp MMU Fault in the function sample_field of the CUDA kernel integrate.'
       )
     ).toBeInTheDocument();
+    expect(screen.getByText('Source')).toBeInTheDocument();
+    expect(screen.getByText('crash.cu:40')).toBeInTheDocument();
   });
 });
