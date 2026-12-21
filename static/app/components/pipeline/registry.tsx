@@ -4,6 +4,7 @@ import {awsLambdaIntegrationPipeline} from './integrationAwsLambda';
 import {bitbucketIntegrationPipeline} from './integrationBitbucket';
 import {bitbucketServerIntegrationPipeline} from './integrationBitbucketServer';
 import {claudeCodeIntegrationPipeline} from './integrationClaudeCode';
+import {cloudflareIntegrationPipeline} from './integrationCloudflare';
 import {cursorIntegrationPipeline} from './integrationCursor';
 import {cursorOriginIntegrationPipeline} from './integrationCursorOrigin';
 import {datadogIntegrationPipeline} from './integrationDatadog';
@@ -38,6 +39,7 @@ export const PIPELINE_REGISTRY = [
   bitbucketIntegrationPipeline,
   bitbucketServerIntegrationPipeline,
   claudeCodeIntegrationPipeline,
+  cloudflareIntegrationPipeline,
   cursorIntegrationPipeline,
   cursorOriginIntegrationPipeline,
   datadogIntegrationPipeline,

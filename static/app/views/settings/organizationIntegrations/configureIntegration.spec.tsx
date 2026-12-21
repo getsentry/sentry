@@ -492,6 +492,97 @@ describe('ConfigureIntegration Grafana settings', () => {
   });
 });
 
+describe('ConfigureIntegration Cloudflare settings', () => {
+  const organization = OrganizationFixture({access: ['org:integrations', 'org:write']});
+  const accountId = '0123456789abcdef0123456789abcdef';
+  const newAccountId = 'fedcba9876543210fedcba9876543210';
+  const integrationUrl = `/organizations/${organization.slug}/integrations/1/`;
+  const initialRouterConfig = {
+    location: {pathname: `/settings/${organization.slug}/integrations/cloudflare/1/`},
+    route: '/settings/:orgId/integrations/:providerKey/:integrationId/',
+  };
+
+  function mockCloudflareRequests(savedAccountId = accountId) {
+    const provider = IntegrationProviderFixture({
+      key: 'cloudflare',
+      slug: 'cloudflare',
+      name: 'Cloudflare for Seer',
+      features: ['seer-context'],
+    });
+    const integration = OrganizationIntegrationsFixture({
+      id: '1',
+      name: `Cloudflare (${accountId})`,
+      domainName: null,
+      provider: {...provider, aspects: {}},
+      configOrganization: [
+        {name: 'account_id', type: 'string', label: 'Account ID', required: true},
+        {name: 'token', type: 'secret', label: 'Account API Token'},
+      ],
+    });
+    let storedAccountId = accountId;
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/config/integrations/`,
+      body: {providers: [provider]},
+    });
+    MockApiClient.addMockResponse({
+      url: integrationUrl,
+      body: () => ({...integration, configData: {account_id: storedAccountId}}),
+    });
+    return MockApiClient.addMockResponse({
+      url: integrationUrl,
+      method: 'POST',
+      body: () => {
+        storedAccountId = savedAccountId;
+        return {};
+      },
+    });
+  }
+
+  it('saves a new account ID and token together', async () => {
+    const saveRequest = mockCloudflareRequests(newAccountId);
+    render(<ConfigureIntegration />, {organization, initialRouterConfig});
+
+    const account = await screen.findByRole('textbox', {name: 'Account ID'});
+    expect(account).toHaveValue(accountId);
+    const token = screen.getByLabelText('Account API token');
+    expect(token).toHaveValue('');
+    expect(token).toHaveAttribute('type', 'password');
+    await userEvent.clear(account);
+    await userEvent.type(account, `  ${newAccountId}  `);
+    await userEvent.type(token, '  cfat_new  ');
+    await userEvent.tab();
+    expect(saveRequest).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', {name: 'Save and test'}));
+
+    await waitFor(() => expect(token).toHaveValue(''));
+    expect(saveRequest).toHaveBeenCalledWith(
+      integrationUrl,
+      expect.objectContaining({data: {account_id: newAccountId, token: 'cfat_new'}})
+    );
+    expect(account).toHaveValue(newAccountId);
+  });
+
+  it('shows why a saved connection stopped working', async () => {
+    mockCloudflareRequests();
+    const message = 'Cloudflare rejected the token for this account.';
+    const saveRequest = MockApiClient.addMockResponse({
+      url: integrationUrl,
+      method: 'POST',
+      statusCode: 400,
+      body: {detail: message},
+    });
+    render(<ConfigureIntegration />, {organization, initialRouterConfig});
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Save and test'}));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(saveRequest).toHaveBeenCalledWith(
+      integrationUrl,
+      expect.objectContaining({data: {account_id: accountId, token: ''}})
+    );
+  });
+});
+
 describe('ConfigureIntegration mapping removals', () => {
   const integrationId = '1';
   const mappings = {

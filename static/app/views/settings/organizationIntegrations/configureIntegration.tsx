@@ -55,6 +55,7 @@ import {useProjects} from 'sentry/utils/useProjects';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
 import {AwsConnectionSettings} from './awsConnectionSettings';
+import {CloudflareIntegrationForm} from './cloudflareIntegrationForm';
 import {GcpConnectionStatus} from './gcpConnectionStatus';
 import {GrafanaIntegrationForm} from './grafanaIntegrationForm';
 import {IntegrationAlertRules} from './integrationAlertRules';
@@ -341,6 +342,16 @@ function IntegrationMainTab({
               organizationSlug={organization.slug}
               endpoint={integrationEndpoint}
               onUpdated={() => queryClient.invalidateQueries(integrationQueryOptions)}
+            />
+          ) : provider.key === 'cloudflare' ? (
+            <CloudflareIntegrationForm
+              key={integration.id}
+              initialAccountId={
+                typeof integration.configData?.account_id === 'string'
+                  ? integration.configData.account_id
+                  : ''
+              }
+              mutationOptions={integrationMutationOptions}
             />
           ) : provider.key === 'grafana' ? (
             <GrafanaIntegrationForm

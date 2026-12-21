@@ -1,0 +1,40 @@
+---
+title: Cloudflare Settings
+description: Save and validate a Cloudflare account ID and token together.
+category: forms
+source: sentry/views/settings/organizationIntegrations/cloudflareIntegrationForm
+---
+
+import {CloudflareIntegrationForm} from 'sentry/views/settings/organizationIntegrations/cloudflareIntegrationForm';
+import * as Storybook from 'sentry/stories';
+
+Use this form for an installed Cloudflare integration. Changing accounts requires submitting the account ID and new token together. A blank token keeps the saved token, and Save and test can re-check an unchanged connection.
+
+## Settings
+
+The demo uses a successful mock save and makes no API requests. Use synthetic credentials.
+
+<Storybook.Demo>
+  <CloudflareIntegrationForm
+    initialAccountId="0123456789abcdef0123456789abcdef"
+    mutationOptions={{mutationFn: async () => {}}}
+  />
+</Storybook.Demo>
+
+```jsx
+<CloudflareIntegrationForm
+  initialAccountId="0123456789abcdef0123456789abcdef"
+  mutationOptions={{mutationFn: async () => {}}}
+/>
+```
+
+## Props
+
+| Prop               | Purpose                                                                     |
+| ------------------ | --------------------------------------------------------------------------- |
+| `initialAccountId` | The saved account ID returned by the integration API.                       |
+| `mutationOptions`  | Saves `{account_id, token}` and refreshes the integration query on success. |
+
+## Accessibility
+
+Both inputs have visible labels and help text. Save and test submits with the keyboard, fields are disabled while saving, and connection errors are announced in an alert. A successful save clears the token input.

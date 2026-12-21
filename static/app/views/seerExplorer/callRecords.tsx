@@ -35,6 +35,7 @@ export function callRecordLabel(record: CallRecord): string | null {
 
 /** Short display names for the providers seer can call. */
 const PROVIDER_SHORT_LABELS: Record<string, string> = {
+  cloudflare: 'Cloudflare',
   datadog: 'Datadog',
   gcp: 'GCP',
   linear: 'Linear',
