@@ -1,6 +1,7 @@
 import type * as React from 'react';
 import {useEffect} from 'react';
 import {useParams} from 'react-router';
+import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
 import {
@@ -61,11 +62,31 @@ function useWidgetBuilderForm({
     dataset: state.dataset ?? WidgetType.ERRORS,
   };
 
+  const mutation = useMutation({
+    mutationFn: (widget: Widget) => validateWidget(api, organization.slug, widget),
+    onSuccess: (_data, widget) => {
+      onSave({index: defined(widgetIndex) ? Number(widgetIndex) : undefined, widget});
+    },
+    onError: error => {
+      const errorDetails =
+        error instanceof RequestError && error.responseJSON
+          ? flattenErrors(error.responseJSON, {})
+          : {};
+      if (typeof errorDetails.title === 'string') {
+        setFieldErrors(form, {title: {message: errorDetails.title}});
+      }
+      const firstMessage = Object.values(errorDetails).find(
+        (message): message is string => typeof message === 'string'
+      );
+      toast.error(firstMessage ?? t('Unable to save widget'));
+    },
+  });
+
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues: values,
     validators: {onDynamic: widgetBuilderFormSchema},
-    onSubmit: async ({formApi}) => {
+    onSubmit: () => {
       const widget = convertBuilderStateToWidget(state);
       const aggregates = widget.queries.flatMap(query => query.aggregates);
       trackAnalytics('dashboards_views.widget_builder.save', {
@@ -79,22 +100,7 @@ function useWidgetBuilderForm({
         widget.datasetSource = DatasetSource.USER;
       }
 
-      try {
-        await validateWidget(api, organization.slug, widget);
-        onSave({index: defined(widgetIndex) ? Number(widgetIndex) : undefined, widget});
-      } catch (error) {
-        const errorDetails =
-          error instanceof RequestError && error.responseJSON
-            ? flattenErrors(error.responseJSON, {})
-            : {};
-        if (typeof errorDetails.title === 'string') {
-          setFieldErrors(formApi, {title: {message: errorDetails.title}});
-        }
-        const firstMessage = Object.values(errorDetails).find(
-          (message): message is string => typeof message === 'string'
-        );
-        toast.error(firstMessage ?? t('Unable to save widget'));
-      }
+      return mutation.mutateAsync(widget).catch(() => {});
     },
   });
 
