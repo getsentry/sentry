@@ -1,4 +1,5 @@
 import {useCallback} from 'react';
+import {useNavigate} from 'react-router';
 
 import {toast} from '@sentry/scraps/toast';
 
@@ -7,7 +8,6 @@ import {t} from 'sentry/locale';
 import type {BaseDetectorUpdatePayload} from 'sentry/types/workflowEngine/detectors';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getDetectorAnalyticsPayload} from 'sentry/views/detectors/components/forms/common/getDetectorAnalyticsPayload';
 import {useUpdateDetector} from 'sentry/views/detectors/hooks';

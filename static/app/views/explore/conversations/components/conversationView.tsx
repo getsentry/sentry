@@ -18,7 +18,10 @@ import {
 } from 'sentry/views/explore/conversations/hooks/useConversation';
 import {useConversationScrollRestoration} from 'sentry/views/explore/conversations/hooks/useConversationScrollRestoration';
 import {useConversationSelection} from 'sentry/views/explore/conversations/hooks/useConversationSelection';
-import type {ConversationMessage} from 'sentry/views/explore/conversations/utils/conversationMessages';
+import type {
+  ConversationMessage,
+  MessageBubble,
+} from 'sentry/views/explore/conversations/utils/conversationMessages';
 import {AiSpanTimeline} from 'sentry/views/insights/pages/agents/components/aiSpanTimeline';
 import {getDefaultSelectedNode} from 'sentry/views/insights/pages/agents/utils/getDefaultSelectedNode';
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
@@ -29,6 +32,7 @@ import {ConversationContentLayout} from './conversationLayout';
 import {
   CONVERSATION_SPAN_DETAIL_TABS,
   ConversationSpanDetail,
+  MESSAGE_DETAIL_TAB,
 } from './conversationSpanDetail';
 import {JumpToEndButton} from './jumpToEndButton';
 import {MessagesPanel} from './messagesPanel';
@@ -53,8 +57,9 @@ interface ConversationViewContentProps {
   /** The transcript, for a page that already built it. Passed to `MessagesPanel`. */
   messages?: ConversationMessage[];
   onDeselectSpan?: () => void;
-  onSelectSpan?: (spanId: string) => void;
+  onSelectSpan?: (spanId: string, message?: MessageBubble) => void;
   onViewTimeline?: () => void;
+  selectedMessage?: MessageBubble | null;
   selectedSpanId?: string | null;
 }
 
@@ -63,6 +68,7 @@ export function ConversationViewContent({
   messages,
   activeTab,
   selectedSpanId,
+  selectedMessage = null,
   onSelectSpan,
   onDeselectSpan,
   onViewTimeline,
@@ -91,10 +97,20 @@ export function ConversationViewContent({
     {history: 'replace'}
   );
 
+  const handleSelectSpan = useCallback(
+    (spanId: string, message?: MessageBubble) => {
+      onSelectSpan?.(spanId, message);
+      if (message) {
+        setDetailState({detailTab: MESSAGE_DETAIL_TAB[message]});
+      }
+    },
+    [onSelectSpan, setDetailState]
+  );
+
   const {selectedNode, handleSelectNode} = useConversationSelection({
     nodes,
     selectedSpanId,
-    onSelectSpan,
+    onSelectSpan: handleSelectSpan,
     focusedTool,
     isLoading,
   });
@@ -164,9 +180,9 @@ export function ConversationViewContent({
   }, [canAutoFetchNextPage, isLoading, loadNextPage, needsMoreSelectionData]);
 
   const handleSelectAndOpenDetail = useCallback(
-    (node: AITraceSpanNode) => {
+    (node: AITraceSpanNode, message?: MessageBubble) => {
       setTimelineDefaultDismissed(false);
-      handleSelectNode(node);
+      handleSelectNode(node, message);
     },
     [handleSelectNode]
   );
@@ -216,9 +232,9 @@ export function ConversationViewContent({
                 hasReachedPageLimit={hasReachedPageLimit}
                 isLoadingMore={isLoading || isFetchingNextPage}
                 loadMore={loadNextPage}
-                onSelectMatch={(spanId, range) => {
+                onSelectMatch={({spanId, range, message}) => {
                   centerOnSelect(spanId, range);
-                  onSelectSpan(spanId);
+                  handleSelectSpan(spanId, message);
                 }}
               />
             )}
@@ -230,6 +246,7 @@ export function ConversationViewContent({
                   messages={messages}
                   nodeTraceMap={nodeTraceMap}
                   selectedNodeId={displayedNode?.id ?? null}
+                  selectedMessage={selectedMessage}
                   onSelectNode={handleSelectAndOpenDetail}
                   onViewTimeline={onViewTimeline}
                 />

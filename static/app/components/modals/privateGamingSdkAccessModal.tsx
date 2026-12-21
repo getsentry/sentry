@@ -1,4 +1,5 @@
 import {Fragment, useEffect, useState} from 'react';
+import {useLocation} from 'react-router';
 import {IconGithub} from '@sentry/icons/github';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
@@ -7,7 +8,7 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {ExternalLink} from '@sentry/scraps/link';
 import {type ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Prose} from '@sentry/scraps/text';
+import {Prose} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
@@ -24,7 +25,6 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useLocation} from 'sentry/utils/useLocation';
 
 const GAMING_PLATFORMS = Object.values(ConsolePlatform);
 
@@ -191,9 +191,7 @@ export function PrivateGamingSdkAccessModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h4">{tct('Request [sdkName] SDK Access', {sdkName})}</Heading>
-      </Header>
+      <Header title={t('Request %(sdkName)s SDK Access', {sdkName})} />
       <Body>
         <Fragment>
           {showSuccessView ? (

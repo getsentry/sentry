@@ -9,6 +9,7 @@ import {Container} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 
 import {EmptyMessage} from 'sentry/components/emptyMessage';
+import {BreadcrumbRow} from 'sentry/components/replays/breadcrumbs/breadcrumbRow';
 import {useReplayContext} from 'sentry/components/replays/replayContext';
 import {t, tct} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -20,7 +21,6 @@ import type {ReplayFrame} from 'sentry/utils/replays/types';
 import {isErrorFrame, isFeedbackFrame} from 'sentry/utils/replays/types';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {BreadcrumbRow} from 'sentry/views/explore/replays/detail/breadcrumbs/breadcrumbRow';
 import {TimestampButton} from 'sentry/views/explore/replays/detail/timestampButton';
 
 import type {TimeRanges} from './utils';

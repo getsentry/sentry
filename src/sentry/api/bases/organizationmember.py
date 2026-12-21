@@ -27,7 +27,13 @@ from .organization import OrganizationEndpoint, OrganizationPermission
 
 class MemberPermission(OrganizationPermission):
     scope_map = {
-        "GET": ["member:read", "member:write", "member:admin", "membership:read"],
+        "GET": [
+            "member:read",
+            "member:write",
+            "member:admin",
+            "membership:read",
+            "member_directory:read",
+        ],
         "POST": ["member:write", "member:admin", "member:invite", "membership:invite"],
         "PUT": ["member:write", "member:admin", "membership:write"],
         "DELETE": ["member:admin", "membership:admin"],

@@ -53,8 +53,13 @@ AWS_ROLE_ARN_MESSAGE = (
 )
 AWS_ACCOUNT_ID_RE = re.compile(r"[0-9]{12}")
 AWS_ACCOUNT_ID_MESSAGE = "Enter your 12-digit AWS account ID."
+# AWS gives the caller no reason for refusing a cross-account assumption, so name the
+# causes seen in practice: a wrong account, a stack that never finished, and policies
+# that refuse every principal outside the account's organization (as AWS's free plan does).
 AWS_ROLE_ACCESS_MESSAGE = (
-    "Could not assume the AWS role. Check the role ARN and trust policy, then try again."
+    "AWS refused to let Sentry use the role. Check that the account ID matches the account "
+    "where the stack finished creating. AWS accounts on the free plan, and organizations "
+    "whose policies block other AWS accounts, can't be connected."
 )
 AWS_EXTERNAL_ID_MESSAGE = (
     "The AWS role must require the Sentry external ID in its trust policy. "

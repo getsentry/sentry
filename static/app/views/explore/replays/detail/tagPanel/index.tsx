@@ -7,12 +7,12 @@ import {Container, Stack} from '@sentry/scraps/layout';
 
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {Placeholder} from 'sentry/components/placeholder';
+import {TabItemContainer} from 'sentry/components/replays/layout/tabItemContainer';
 import {ReplayTagsTableRow} from 'sentry/components/replays/replayTagsTableRow';
 import {t} from 'sentry/locale';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {useReplayReader} from 'sentry/utils/replays/playback/providers/replayReaderProvider';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {TabItemContainer} from 'sentry/views/explore/replays/detail/tabItemContainer';
 
 import {TagFilters} from './tagFilters';
 import {useTagFilters} from './useTagFilters';

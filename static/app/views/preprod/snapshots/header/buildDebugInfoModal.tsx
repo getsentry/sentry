@@ -3,7 +3,6 @@ import {css} from '@emotion/react';
 
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 import {StructuredEventData} from 'sentry/components/structuredEventData';
 import {t} from 'sentry/locale';
@@ -27,9 +26,7 @@ function BuildDebugInfoModal({Header, Body, data}: Props) {
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h4">{t('Build Metadata')}</Heading>
-      </Header>
+      <Header title={t('Build Metadata')} />
       <Body>
         <StructuredEventData
           data={filteredData}

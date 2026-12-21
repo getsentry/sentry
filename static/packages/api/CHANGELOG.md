@@ -1,3 +1,88 @@
+## 4.4.2
+
+### Internal Changes 🔧
+
+- (integrations) Remove skip_oldest from start_grace_period_for_provider by @giovanni-guidini and @bruno-garcia with @sentry-junior in [#135575](https://github.com/getsentry/sentry/pull/135575)
+
+## 4.4.1
+
+### Bug Fixes 🐛
+
+- (api) Throw a clear error when a page is not a list by @MathurAditya724 with @sentry-junior in [#135637](https://github.com/getsentry/sentry/pull/135637)
+
+## 4.4.0
+
+### New Features ✨
+
+- (workflow_engine) Provision organization activity detectors by @shashjar in [#132443](https://github.com/getsentry/sentry/pull/132443)
+
+## 4.3.1
+
+### New Features ✨
+
+- (slack) Add organization and project default Slack channel options by @leeandher in [#135353](https://github.com/getsentry/sentry/pull/135353)
+
+## 4.3.0
+
+### New Features ✨
+
+- (api) Treat metrics labels as legacy datasets by @mjq with @sentry-junior in [#135499](https://github.com/getsentry/sentry/pull/135499)
+
+## 4.2.0
+
+- No documented changes.
+
+## 4.1.0
+
+### New Features ✨
+
+#### Auth
+
+- Add member_directory:read scope by @DominikB2014 with @sentry-junior in [#135350](https://github.com/getsentry/sentry/pull/135350)
+- Add organization_meta:read scope by @DominikB2014 with @sentry-junior in [#135339](https://github.com/getsentry/sentry/pull/135339)
+- Add project_meta:read scope by @DominikB2014 with @sentry-junior in [#135323](https://github.com/getsentry/sentry/pull/135323)
+- Add release:read and release:write scopes by @DominikB2014 with @sentry-junior in [#135187](https://github.com/getsentry/sentry/pull/135187)
+
+#### Preprod
+
+- Add a public experimental endpoint to list snapshots by @BYK with @sentry-junior in [#135401](https://github.com/getsentry/sentry/pull/135401)
+- Decide artifact expiry from the dates on the row by @lcian in [#132003](https://github.com/getsentry/sentry/pull/132003)
+
+#### Other
+
+- (investigations) Add trigger attribution to the investigation list by @trevor-e, @billyvg and @Chelseahua with @sentry-junior in [#133880](https://github.com/getsentry/sentry/pull/133880)
+- (onboarding) Add an endpoint for plan-aware SDK setup defaults by @BYK with @sentry-junior and @getsantry in [#135237](https://github.com/getsentry/sentry/pull/135237)
+- (settings) Add a user preference for default homepage by @malwilley in [#135343](https://github.com/getsentry/sentry/pull/135343)
+
+### Bug Fixes 🐛
+
+#### Attribute Context
+
+- Report datasets that a delete missed by @nikkikapadia with @sentry-junior in [#135206](https://github.com/getsentry/sentry/pull/135206)
+- Return 404 when delete matches no context by @nikkikapadia with @sentry-junior in [#135204](https://github.com/getsentry/sentry/pull/135204)
+
+#### Other
+
+- (workflow-engine) Preserve legacy issue alert frequency triggers by @saponifi3d in [#135411](https://github.com/getsentry/sentry/pull/135411)
+
+### Internal Changes 🔧
+
+#### API
+
+- Release a major when a breaking change is pending by @BYK with @sentry-junior in [#135202](https://github.com/getsentry/sentry/pull/135202)
+- Check removed exports against the base commit, not npm by @wedamija in [#135200](https://github.com/getsentry/sentry/pull/135200)
+
+#### Investigations
+
+- Call the notebook details endpoint Retrieve an Investigation by @Dhrumil-Sentry with @sentry-junior in [#135501](https://github.com/getsentry/sentry/pull/135501)
+- Stop reading old investigation engine data by @NicoHinderling with @getsantry in [#135409](https://github.com/getsentry/sentry/pull/135409)
+
+#### Other
+
+- (hybridcloud) Remove the project key replica RPC and model by @valencitas with @claude in [#135304](https://github.com/getsentry/sentry/pull/135304)
+- (metrics) Remove obsolete on-demand metric spec generation by @jjbayer with @codex in [#135290](https://github.com/getsentry/sentry/pull/135290)
+- Bump oxlint to 1.98.0 by @BYK with @sentry-junior in [#135130](https://github.com/getsentry/sentry/pull/135130)
+
 ## 4.0.0
 
 ### Breaking Changes 🛠

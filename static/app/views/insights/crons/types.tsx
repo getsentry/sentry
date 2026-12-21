@@ -202,7 +202,7 @@ export type MonitorBucket = [timestamp: number, envData: MonitorBucketEnvMapping
 export interface StatusNotice {
   icon: React.ReactNode;
   variant: TextProps<any>['variant'];
-  label?: React.ReactNode;
+  label?: string;
 }
 
 // Derived from backend enum: /src/sentry/monitors/processing_errors/errors.py
