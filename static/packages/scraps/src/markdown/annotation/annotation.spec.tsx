@@ -1,4 +1,6 @@
-import {render, screen} from 'sentry-test/reactTestingLibrary';
+import type * as React from 'react';
+import {ThemeProvider} from '@emotion/react';
+import {render as rtlRender, screen} from '@testing-library/react';
 
 import {
   annotate,
@@ -8,6 +10,7 @@ import {
   stripAnnotations,
   truncateAnnotated,
 } from '@sentry/scraps/markdown';
+import {lightTheme} from '@sentry/scraps/theme';
 
 describe('annotations', () => {
   const text = `Mail ${annotate('[email]', '{"rule":"@email:replace"}')} today`;
@@ -249,3 +252,11 @@ describe('annotations', () => {
     expect(screen.getByText('Mail [email] today')).toBeInTheDocument();
   });
 });
+
+function render(ui: React.ReactElement) {
+  return rtlRender(ui, {wrapper: ThemeWrapper});
+}
+
+function ThemeWrapper({children}: {children: React.ReactNode}) {
+  return <ThemeProvider theme={lightTheme}>{children}</ThemeProvider>;
+}

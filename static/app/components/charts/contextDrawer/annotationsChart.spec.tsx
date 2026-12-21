@@ -46,7 +46,7 @@ describe('annotationsToSeries', () => {
     );
 
     expect(series.release).toEqual({
-      yAxis: 'Release',
+      yAxis: 'Releases',
       meta: {valueType: 'integer', valueUnit: null, interval: 60_000},
       values: [
         {timestamp: 0, value: 1},
@@ -141,7 +141,7 @@ describe('AnnotationsChart', () => {
     const chartProps = () => jest.mocked(BaseChart).mock.calls.at(-1)![0];
     const seriesIndex = (predicate: (series: any) => boolean) =>
       [chartProps().series].flat().findIndex(predicate);
-    const barsIndex = seriesIndex(({name}) => name === 'Release');
+    const barsIndex = seriesIndex(({name}) => name === 'Releases');
     const hoverIndex = () => seriesIndex(({id}) => id === 'hover');
     const hover = (dataIndex: number, event: 'onHighlight' | 'onDownplay') =>
       act(() =>

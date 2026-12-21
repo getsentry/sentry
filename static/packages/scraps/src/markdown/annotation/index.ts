@@ -1,7 +1,5 @@
 import type {TokenizerAndRendererExtension, Tokens} from 'marked'; // eslint-disable-line no-restricted-imports
 
-import {escape} from 'sentry/utils';
-
 /**
  * Annotations attach data to a span of text with characters that survive parsing
  * the text, like JSON, and never show up in it: an opening mark, a reference to
@@ -157,3 +155,12 @@ export const annotationExtension: TokenizerAndRendererExtension = {
     return escape(String(token.text));
   },
 };
+
+function escape(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
