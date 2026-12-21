@@ -6,7 +6,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
-import {EditLayoutDeprecated} from 'sentry/components/workflowEngine/layout/edit';
+import {EditLayout} from 'sentry/components/workflowEngine/layout/edit';
 import {t, tct} from 'sentry/locale';
 import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -45,21 +45,18 @@ export default function DetectorNew() {
   const [projectId] = useQueryState('project', parseAsString);
   const canCreateDetector = useCanCreateDetector(detectorType);
 
-  const formProps = {
-    onSubmit: () => {
-      navigate({
-        pathname: `${makeMonitorBasePathname(organization.slug)}new/settings/`,
-        query: {detectorType, project: projectId ?? undefined},
-      });
-    },
-    initialData: {detectorType},
+  const handleNext = () => {
+    navigate({
+      pathname: `${makeMonitorBasePathname(organization.slug)}new/settings/`,
+      query: {detectorType, project: projectId ?? undefined},
+    });
   };
 
   return (
-    <EditLayoutDeprecated formProps={formProps}>
+    <EditLayout>
       <SentryDocumentTitle title={t('New Monitor')} />
-      <EditLayoutDeprecated.Header maxWidth={maxWidth}>
-        <EditLayoutDeprecated.HeaderContent>
+      <EditLayout.Header maxWidth={maxWidth}>
+        <EditLayout.HeaderContent>
           <NewDetectorBreadcrumbs />
           <Text as="p" size="md" variant="muted">
             {tct(
@@ -71,23 +68,23 @@ export default function DetectorNew() {
               }
             )}
           </Text>
-        </EditLayoutDeprecated.HeaderContent>
+        </EditLayout.HeaderContent>
         <div>
           <MonitorFeedbackButton />
         </div>
-      </EditLayoutDeprecated.Header>
+      </EditLayout.Header>
 
-      <EditLayoutDeprecated.Body maxWidth={maxWidth}>
+      <EditLayout.Body maxWidth={maxWidth}>
         <DetectorTypeForm />
-      </EditLayoutDeprecated.Body>
+      </EditLayout.Body>
 
-      <EditLayoutDeprecated.Footer label={t('Step 1 of 2')} maxWidth={maxWidth}>
+      <EditLayout.Footer label={t('Step 1 of 2')} maxWidth={maxWidth}>
         <LinkButton variant="secondary" to={makeMonitorBasePathname(organization.slug)}>
           {t('Cancel')}
         </LinkButton>
         <Button
           variant="primary"
-          type="submit"
+          onClick={handleNext}
           disabled={!canCreateDetector}
           tooltipProps={{
             title: canCreateDetector
@@ -97,7 +94,7 @@ export default function DetectorNew() {
         >
           {t('Next')}
         </Button>
-      </EditLayoutDeprecated.Footer>
-    </EditLayoutDeprecated>
+      </EditLayout.Footer>
+    </EditLayout>
   );
 }
