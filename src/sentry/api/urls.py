@@ -14,6 +14,9 @@ from sentry.ai_monitoring.endpoints.organization_ai_conversation_details import 
 from sentry.ai_monitoring.endpoints.organization_ai_conversations import (
     OrganizationAIConversationsEndpoint,
 )
+from sentry.ai_monitoring.endpoints.organization_ai_conversations_count import (
+    OrganizationAIConversationsCountEndpoint,
+)
 from sentry.ai_monitoring.endpoints.project_code_explanation import ProjectCodeExplanationEndpoint
 from sentry.anomaly_detection.endpoints.organization_anomaly_detection_open_anomalies import (
     OrganizationAnomalyDetectionOpenAnomaliesEndpoint,
@@ -1920,6 +1923,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/agents/conversations/$",
         OrganizationAIConversationsEndpoint.as_view(),
         name="sentry-api-0-organization-agent-conversations",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/agents/conversations-count/$",
+        OrganizationAIConversationsCountEndpoint.as_view(),
+        name="sentry-api-0-organization-agent-conversations-count",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/ai-conversations/(?P<conversation_id>[^/]+)/$",

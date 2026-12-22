@@ -195,6 +195,7 @@ class Referrer(StrEnum):
     API_INSIGHTS_AGENTS_SPAN_DETAILS_TOOL_USAGE = (
         "api.insights.agent-monitoring.span-details-tool-usage"
     )
+    API_INSIGHTS_AGENTS_TABLE_COUNT = "api.insights.agent-monitoring.table-count"
     API_INSIGHTS_AGENTS_TRACES_TABLE = "api.insights.agent-monitoring.traces-table"
     API_INSIGHTS_AGENTS_ONBOARDING = "api.insights.agent-monitoring.onboarding"
 
@@ -267,6 +268,7 @@ class Referrer(StrEnum):
     API_AI_CONVERSATIONS = "api.ai-conversations"
     API_AI_CONVERSATIONS_CLASSIFIERS = "api.ai-conversations.classifiers"
     API_AI_CONVERSATIONS_COMPLETE = "api.ai-conversations.complete"
+    API_AI_CONVERSATIONS_COUNT = "api.ai-conversations.count"
     API_AI_CONVERSATION_DETAILS = "api.ai-conversation-details"
     API_AI_CONVERSATION_DETAILS_ISSUES = "api.ai-conversation-details.issues"
     API_AI_PIPELINES_VIEW = "api.ai-pipelines.view"

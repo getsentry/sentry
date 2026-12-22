@@ -1,9 +1,7 @@
 from collections.abc import Mapping, Sequence
-from datetime import timedelta
 from typing import Annotated, Any, TypedDict
 
 import sentry_sdk
-from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -18,29 +16,24 @@ from sentry.ai_monitoring.conversation_aggregates import (
 )
 from sentry.ai_monitoring.conversation_query import (
     CONVERSATION_RESOLVER_CONFIG,
-    compile_conversation_query,
     is_conversation_id_lookup,
-    split_classifier_filters,
 )
 from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
+from sentry.ai_monitoring.endpoints.base import AIConversationsEndpointBase
 from sentry.ai_monitoring.serializers import OrganizationAIConversationsSerializer
 from sentry.ai_monitoring.utils import (
-    MAX_RETENTION_DAYS,
     ConversationClassifier,
     ConversationProject,
     fetch_conversation_classifiers,
     get_aggregated_first_input,
     get_aggregated_last_output,
     get_conversation_url,
-    get_time_range_error,
-    has_time_range_params,
     serialize_conversation_project,
 )
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
-from sentry.api.bases.organization import OrganizationTelemetryPermission
+from sentry.api.bases import NoProjects
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import (
@@ -54,7 +47,6 @@ from sentry.apidocs.examples.ai_conversation_examples import AIConversationExamp
 from sentry.apidocs.formats import Url, absolute_url
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, OrganizationParams
 from sentry.apidocs.response_types import (
-    DetailResponse,
     ValidationErrorResponse,
     as_validation_errors,
 )
@@ -166,8 +158,7 @@ def _build_user_response(
 
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
-class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
-    permission_classes = (OrganizationTelemetryPermission,)
+class OrganizationAIConversationsEndpoint(AIConversationsEndpointBase):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
@@ -202,10 +193,7 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
     def get(
         self, request: Request, organization: Organization
     ) -> (
-        Response[list[AIConversationResponse]]
-        | Response[ValidationErrorResponse]
-        | Response[DetailResponse]
-        | Response[None]
+        Response[list[AIConversationResponse]] | Response[ValidationErrorResponse] | Response[None]
     ):
         """Return AI conversations ordered by latest span time.
 
@@ -241,16 +229,9 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         including a `statsPeriod` longer than 30 days, return a 400.
         """
         try:
-            snuba_params = self.get_snuba_params(request, organization)
+            snuba_params = self.get_conversation_snuba_params(request, organization)
         except NoProjects:
             return Response(status=404)
-
-        now = timezone.now()
-        if time_range_error := get_time_range_error(request, snuba_params, now):
-            return Response(DetailResponse(detail=time_range_error), status=400)
-        # The shared API default is 90 days; keep the list inside what details can load.
-        if not has_time_range_params(request) and snuba_params.start:
-            snuba_params.start = max(snuba_params.start, now - timedelta(days=MAX_RETENTION_DAYS))
 
         serializer = OrganizationAIConversationsSerializer(data=request.GET)
         if not serializer.is_valid():
@@ -265,12 +246,9 @@ class OrganizationAIConversationsEndpoint(OrganizationEventsEndpointBase):
         )
 
         with handle_query_errors():
-            resolver = Spans.get_resolver(snuba_params, CONVERSATION_RESOLVER_CONFIG)
-            additional_queries: AdditionalQueries | None = None
-            if has_classifiers:
-                user_query, classifier_filters = split_classifier_filters(user_query, resolver)
-                additional_queries = AdditionalQueries(enrichment=classifier_filters)
-            query_string = compile_conversation_query(user_query, resolver)
+            query_string, additional_queries = self.compile_query(
+                request, organization, snuba_params, user_query
+            )
 
             def data_fn(offset: int, limit: int) -> list[AIConversationResponse]:
                 return self._get_conversations(

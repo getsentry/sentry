@@ -88,6 +88,7 @@ export type KnownSentryApiUrls =
   | '/organizations/$organizationIdOrSlug/agents/$agent/conversations/$conversationId/'
   | '/organizations/$organizationIdOrSlug/agents/$agent/conversations/$conversationId/cancel/'
   | '/organizations/$organizationIdOrSlug/agents/$agent/conversations/$conversationId/messages/'
+  | '/organizations/$organizationIdOrSlug/agents/conversations-count/'
   | '/organizations/$organizationIdOrSlug/agents/conversations/'
   | '/organizations/$organizationIdOrSlug/agents/conversations/$conversationId/'
   | '/organizations/$organizationIdOrSlug/ai-conversations/'
