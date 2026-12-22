@@ -43,7 +43,7 @@ _TOKEN_BYTES = 32
 # What secrets.token_urlsafe(32) returns. Session ids and states both have this shape.
 _TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_-]{43}")
 
-_compare_and_set = redis.load_redis_script("utils/compare_and_set_keep_ttl.lua")
+_compare_and_set = redis.load_redis_script("utils/compare_and_set.lua")
 
 
 class InstallSessionStatus(StrEnum):
@@ -274,7 +274,9 @@ def _advance(
         detail=detail,
         **(changes or {}),
     )
-    if not _compare_and_set((key,), (value, _dump(updated)), client):
+    # The time left until removal is fixed when the session is created, so an update never extends it.
+    ttl = _seconds_until_removal(current)
+    if ttl <= 0 or not _compare_and_set((key,), ("1", value, _dump(updated), ttl), client):
         return None
     return updated
 

@@ -189,18 +189,30 @@ class InstallSessionTest(TestCase):
                 finish(session, status)
 
     def test_changes_do_not_extend_ttl(self) -> None:
-        session = self.create()
-        client = _get_redis_client()
-        key = _session_key(session.id)
-        client.expire(key, 500)
+        with freeze_time("2000-01-01") as frozen:
+            session = self.create()
+            client = _get_redis_client()
+            key = _session_key(session.id)
 
-        oauth, _ = self.start_oauth(session)
-        assert 0 < client.ttl(key) <= 500
-        linking = transition(oauth, to=InstallSessionStep.LINKING)
-        assert linking is not None
-        assert 0 < client.ttl(key) <= 500
-        assert finish(linking, InstallSessionStatus.COMPLETED, integration_id=7) is not None
-        assert 0 < client.ttl(key) <= 500
+            frozen.shift(timedelta(minutes=5))
+            oauth, _ = self.start_oauth(session)
+            assert 0 < client.ttl(key) <= RETAINED_SECONDS - 5 * 60
+            frozen.shift(timedelta(minutes=5))
+            linking = transition(oauth, to=InstallSessionStep.LINKING)
+            assert linking is not None
+            assert 0 < client.ttl(key) <= RETAINED_SECONDS - 10 * 60
+            frozen.shift(timedelta(minutes=5))
+            assert finish(linking, InstallSessionStatus.COMPLETED, integration_id=7) is not None
+            assert 0 < client.ttl(key) <= RETAINED_SECONDS - 15 * 60
+
+    def test_nothing_is_written_once_retention_ends(self) -> None:
+        with freeze_time("2000-01-01") as frozen:
+            oauth, _ = self.start_oauth(self.create())
+            linking = transition(oauth, to=InstallSessionStep.LINKING)
+            assert linking is not None
+            frozen.shift(timedelta(seconds=RETAINED_SECONDS))
+
+            assert finish(linking, InstallSessionStatus.COMPLETED, integration_id=7) is None
 
     def test_state_index_is_removed_with_session(self) -> None:
         with freeze_time("2000-01-01") as frozen:
