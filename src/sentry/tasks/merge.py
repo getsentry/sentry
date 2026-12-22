@@ -448,6 +448,14 @@ def next_merge_object_batch(
             # Only set original_group_id if not already set.
             update_kwargs["original_group_id"] = Coalesce(F("original_group_id"), group.id)
 
+        # The resumable worker holds locks for the whole batch. Two sources
+        # merging into the same issue can deadlock if they acquire locks on
+        # the destination's unique keys in different orders.
+        if model is GroupRelease:
+            queryset = queryset.order_by("release_id", "environment")
+        elif model is GroupEnvironment:
+            queryset = queryset.order_by("environment_id")
+
         objects = list(queryset[:limit])
         if objects:
             return MergeObjectBatch(queryset, objects, update_kwargs, source_group_id=group.id)

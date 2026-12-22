@@ -134,8 +134,8 @@ class PullRequestSerializer(Serializer[PullRequestSerializerResponse]):
         for item in item_list:
             repository_id = str(item.repository_id)
             external_url: str | None = ""
-            if item.repository_id in repository_map:
-                external_url = item.get_external_url()
+            if repository := repository_map.get(item.repository_id):
+                external_url = item.get_external_url(repository)
             result[item] = {
                 "repository": serialized_repos.get(repository_id, {}),
                 "external_url": external_url,

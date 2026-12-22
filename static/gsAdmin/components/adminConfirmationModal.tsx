@@ -62,7 +62,7 @@ export type AdminConfirmRenderProps = {
   setConfirmCallback: (cb: AdminConfirmCallback) => void;
 };
 
-type AdminConfirmOptions = {
+export type AdminConfirmOptions = {
   confirmText?: React.ReactNode;
   header?: string;
   modalSpecificContent?: React.ReactNode;

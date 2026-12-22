@@ -14,7 +14,9 @@ from sentry.testutils.helpers.options import override_options
 from sentry.web.client_config import get_client_config
 
 
-@pytest.mark.parametrize("key", ["system.admin-email", "mail.host", "api.rate-limit.org-create"])
+@pytest.mark.parametrize(
+    "key", ["system.admin-email", "mail.host", "api.rate-limit.org-create", "sentry:install-id"]
+)
 @pytest.mark.parametrize("value", ["updated", "", None])
 def test_saas_rejects_mutations_before_transaction(key: str, value: object) -> None:
     request = MagicMock(spec=Request)
@@ -75,7 +77,6 @@ class SystemOptionsTest(APITestCase):
     def test_saas_setup_leaves_configured_version_unset(self) -> None:
         self.login_as(user=self.user, superuser=True)
         self.add_user_permission(self.user, "options.admin")
-        options.delete("sentry:version-configured")
         response = self.client.put(self.url, {}, format="json")
         assert response.status_code == 200
         assert not options.isset("sentry:version-configured")
