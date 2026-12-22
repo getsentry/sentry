@@ -117,8 +117,9 @@ export default function AnomaliesPage() {
               {stats.map(stat => (
                 <Container
                   key={stat.label}
-                  background="secondary"
-                  radius="lg"
+                  borderColor="primary"
+                  background="primary"
+                  radius="md"
                   padding="lg xl"
                 >
                   <Stack>
@@ -209,7 +210,7 @@ function Trend({
   });
 
   return (
-    <Container background="secondary" radius="lg" padding="lg xl">
+    <Container borderColor="primary" background="primary" radius="md" padding="lg xl">
       <Stack gap="md">
         <Text bold size="sm" variant="muted">
           {t('Anomalies detected')}
