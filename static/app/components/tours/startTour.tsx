@@ -107,7 +107,7 @@ const Description = styled('div')`
 
 export const startTourModalCss = css`
   width: 545px;
-  [role='document'] {
+  [data-modal-content] {
     box-shadow: none;
     border: none;
   }

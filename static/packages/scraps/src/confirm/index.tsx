@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import {cloneElement, Fragment, isValidElement, useRef, useState} from 'react';
+import {cloneElement, Fragment, isValidElement, useId, useRef, useState} from 'react';
 
 import {Alert} from '@sentry/scraps/alert';
 import type {ButtonProps} from '@sentry/scraps/button';
@@ -251,6 +251,7 @@ function ConfirmModal({
   renderMessage,
   message,
   errorMessage,
+  descriptionId,
   closeModal,
 }: ModalProps) {
   const {t} = useTranslation();
@@ -292,6 +293,15 @@ function ConfirmModal({
     closeModal();
   };
 
+  // VoiceOver skips a dialog's description, but reads the focused button's. The
+  // dialog keeps the description when the button we focus is not ours to describe.
+  const buttonMessageId = useId();
+  const focusesOwnButton = isDangerous
+    ? !renderCancelButton
+    : !renderConfirmButton && !disableConfirmButton;
+  const messageId = focusesOwnButton ? buttonMessageId : descriptionId;
+  const describesButton = focusesOwnButton && !renderMessage;
+
   const makeConfirmMessage = () => {
     if (typeof renderMessage === 'function') {
       return renderMessage({
@@ -304,10 +314,14 @@ function ConfirmModal({
     }
 
     if (isValidElement(message)) {
-      return message;
+      return <div id={messageId}>{message}</div>;
     }
 
-    return <p style={{wordWrap: 'break-word'}}>{message}</p>;
+    return (
+      <p id={messageId} style={{wordWrap: 'break-word'}}>
+        {message}
+      </p>
+    );
   };
 
   return (
@@ -331,6 +345,7 @@ function ConfirmModal({
           <Button
             onClick={handleClose}
             autoFocus={!!isDangerous}
+            aria-describedby={describesButton && isDangerous ? messageId : undefined}
             aria-label={typeof cancelText === 'string' ? cancelText : t('Cancel')}
           >
             {cancelText ?? t('Cancel')}
@@ -347,6 +362,7 @@ function ConfirmModal({
             variant={priority}
             onClick={handleConfirm}
             autoFocus={!isDangerous}
+            aria-describedby={describesButton && !isDangerous ? messageId : undefined}
             aria-label={typeof confirmText === 'string' ? confirmText : t('Confirm')}
           >
             {confirmText ?? t('Confirm')}

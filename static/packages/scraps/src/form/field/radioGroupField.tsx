@@ -2,7 +2,7 @@ import type * as React from 'react';
 import {useId} from 'react';
 
 import {useAutoSaveContext} from '@sentry/scraps/form/autoSaveContext';
-import {useLabelId} from '@sentry/scraps/form/field/fieldIds';
+import {useDescribedBy, useLabelId} from '@sentry/scraps/form/field/fieldIds';
 import {
   GroupProvider,
   useGroupItemContext,
@@ -30,6 +30,7 @@ export interface RadioGroupProps<T extends string> {
 function RadioGroup({children, value, onChange, disabled}: RadioGroupProps<string>) {
   const field = useFieldContext();
   const labelId = useLabelId();
+  const describedBy = useDescribedBy();
   const autoSaveContext = useAutoSaveContext();
   const indicator = useAutoSaveIndicator();
 
@@ -54,7 +55,13 @@ function RadioGroup({children, value, onChange, disabled}: RadioGroupProps<strin
 
   return (
     <GroupProvider value={contextValue}>
-      <Flex role="radiogroup" aria-labelledby={labelId} gap="sm" align="center">
+      <Flex
+        role="radiogroup"
+        aria-labelledby={labelId}
+        aria-describedby={describedBy}
+        gap="sm"
+        align="center"
+      >
         {children(radioGroupComponents)}
         {indicator ?? (autoSaveContext ? <Flex width="14px" flexShrink={0} /> : null)}
         <FieldMeta.Status disabled={disabled} />

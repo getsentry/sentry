@@ -363,7 +363,7 @@ export function DebugImageDetails({
 }
 
 export const modalCss = (theme: Theme) => css`
-  [role='document'] {
+  [data-modal-content] {
     overflow: initial;
   }
 

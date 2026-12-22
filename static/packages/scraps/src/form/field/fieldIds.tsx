@@ -12,6 +12,21 @@ export const useHintTextId = () => {
   return `${fieldId}-hint`;
 };
 
+export const useErrorId = () => {
+  const fieldId = useFieldId();
+
+  return `${fieldId}-error`;
+};
+
+/** Names the elements that describe the field. An error is read before the hint. */
+export const useDescribedBy = () => {
+  const field = useFieldContext();
+  const hintTextId = useHintTextId();
+  const errorId = useErrorId();
+
+  return field.state.meta.isValid ? hintTextId : `${errorId} ${hintTextId}`;
+};
+
 export const useLabelId = () => {
   const fieldId = useFieldId();
 

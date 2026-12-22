@@ -89,6 +89,57 @@ describe('Confirm', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it.each([
+    ['text', 'This removes all of its issues.'],
+    ['an element', <strong key="message">This removes all of its issues.</strong>],
+  ])('describes the focused button with a message that is %s', async (_, message) => {
+    render(
+      <Confirm message={message}>
+        <button>Delete</button>
+      </Confirm>
+    );
+    renderGlobalModal();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Delete'}));
+
+    const confirmButton = screen.getByRole('button', {name: 'Confirm'});
+    expect(confirmButton).toHaveFocus();
+    expect(confirmButton).toHaveAccessibleDescription('This removes all of its issues.');
+  });
+
+  it('describes the cancel button, which has focus, when dangerous', async () => {
+    render(
+      <Confirm message="This removes all of its issues." isDangerous>
+        <button>Delete</button>
+      </Confirm>
+    );
+    renderGlobalModal();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Delete'}));
+
+    const cancelButton = screen.getByRole('button', {name: 'Cancel'});
+    expect(cancelButton).toHaveFocus();
+    expect(cancelButton).toHaveAccessibleDescription('This removes all of its issues.');
+  });
+
+  it('describes the dialog when the focused button is custom', async () => {
+    render(
+      <Confirm
+        message="This removes all of its issues."
+        renderConfirmButton={() => <button>Custom</button>}
+      >
+        <button>Delete</button>
+      </Confirm>
+    );
+    renderGlobalModal();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Delete'}));
+
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      'This removes all of its issues.'
+    );
+  });
+
   it('clicks Confirm in modal and calls `onConfirm` callback', async () => {
     const mock = jest.fn();
     render(

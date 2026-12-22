@@ -83,7 +83,7 @@ export const modalCss = css`
   width: 100%;
   max-width: 980px;
 
-  [role='document'] {
+  [data-modal-content] {
     position: relative;
     padding: 70px 80px;
     overflow: hidden;

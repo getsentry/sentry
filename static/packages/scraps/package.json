@@ -401,6 +401,7 @@
     "@react-aria/i18n": "3.13.1",
     "@react-aria/interactions": "3.28.1",
     "@react-aria/listbox": "3.16.1",
+    "@react-aria/live-announcer": "3.5.1",
     "@react-aria/menu": "3.22.1",
     "@react-aria/numberfield": "3.13.1",
     "@react-aria/overlays": "3.32.1",

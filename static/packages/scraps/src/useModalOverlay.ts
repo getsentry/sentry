@@ -1,4 +1,5 @@
 import {useEffect, useEffectEvent, useRef, type RefObject} from 'react';
+import {announce} from '@react-aria/live-announcer';
 import {
   ariaHideOutside,
   useOverlay,
@@ -10,6 +11,44 @@ import {
 import {useIsPresent} from 'motion/react';
 
 import {useOverlayContext} from '@sentry/scraps/overlayContext';
+
+const LIVE_REGIONS =
+  '[role="status"], [role="alert"], [aria-live="polite"], [aria-live="assertive"]';
+const HIDDEN = '[aria-hidden="true"], [inert]';
+// Screen readers drop a message that arrives together with a focus change.
+const ANNOUNCE_AFTER_FOCUS_MS = 500;
+
+/**
+ * Screen readers ignore a live region that changes while a modal hides it, such
+ * as a status set by the action that closes the modal. Call this when the modal
+ * opens, and the function it returns just before the page is shown again.
+ */
+function trackHiddenLiveRegions() {
+  const textBefore = new Map<Element, string | null>();
+  for (const region of document.querySelectorAll(LIVE_REGIONS)) {
+    textBefore.set(region, region.textContent);
+  }
+
+  return () => {
+    const missed = [...document.querySelectorAll(LIVE_REGIONS)].filter(
+      region =>
+        region.closest(HIDDEN) &&
+        region.textContent &&
+        region.textContent !== textBefore.get(region)
+    );
+    if (missed.length === 0) {
+      return;
+    }
+    setTimeout(() => {
+      for (const region of missed) {
+        // An outer modal may still hide the region. It announces the change itself.
+        if (region.isConnected && region.textContent && !region.closest(HIDDEN)) {
+          announce(region.textContent, 'polite');
+        }
+      }
+    }, ANNOUNCE_AFTER_FOCUS_MS);
+  };
+}
 
 interface ModalOverlayOptions {
   panelRef: RefObject<HTMLElement | null>;
@@ -61,7 +100,15 @@ export function useModalOverlay({
     // Inside another overlay, the background is the rest of its portal
     // container. Without a root, hide the page from assistive technology only.
     const root = getContainer?.() ?? getAppElement?.();
-    return ariaHideOutside([overlay], root ? {root, shouldUseInert: true} : undefined);
+    const announceMissed = trackHiddenLiveRegions();
+    const showBackground = ariaHideOutside(
+      [overlay],
+      root ? {root, shouldUseInert: true} : undefined
+    );
+    return () => {
+      announceMissed();
+      showBackground();
+    };
   });
 
   useEffect(() => {
