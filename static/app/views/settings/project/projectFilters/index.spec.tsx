@@ -65,16 +65,6 @@ describe('ProjectFilters', () => {
     features: ['inbound-filters-v2', 'inbound-filters-v2-ui'],
   });
 
-  const environmentConditionOrg = OrganizationFixture({
-    ...inboundFiltersV2Org,
-    features: [...inboundFiltersV2Org.features, 'inbound-filters-environment-condition'],
-  });
-
-  const browserConditionOrg = OrganizationFixture({
-    ...inboundFiltersV2Org,
-    features: [...inboundFiltersV2Org.features, 'inbound-filters-browser-condition'],
-  });
-
   const nameSuggestionOrg = OrganizationFixture({
     ...inboundFiltersV2Org,
     features: [...inboundFiltersV2Org.features, 'inbound-filters-name-suggestion'],
@@ -90,6 +80,7 @@ describe('ProjectFilters', () => {
     updatedBy: CustomInboundFilterEditor | null;
     dataType?: string;
     legacyFilter?: string;
+    notes?: string | null;
   };
 
   function CustomInboundFilterFixture(
@@ -807,6 +798,109 @@ describe('ProjectFilters', () => {
     );
   });
 
+  it('hides the notes field behind a button and saves the notes it holds', async () => {
+    renderInboundFilters([]);
+    expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
+
+    const createMock = MockApiClient.addMockResponse({
+      url: CUSTOM_INBOUND_FILTERS_URL,
+      method: 'POST',
+      body: CustomInboundFilterFixture({id: '10', name: 'Ignore health checks'}),
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).queryByRole('textbox', {name: 'Notes'})
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('textbox', {name: 'Name'}));
+    await userEvent.paste('Ignore health checks');
+    await enterConditions('error_message:*health*');
+
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Add Note'}));
+    const notes = within(dialog).getByRole('textbox', {name: 'Notes'});
+    await userEvent.click(notes);
+    await userEvent.paste('  See TICKET-1  ');
+
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Create Filter'}));
+
+    await waitFor(() =>
+      expect(createMock).toHaveBeenCalledWith(
+        CUSTOM_INBOUND_FILTERS_URL,
+        expect.objectContaining({
+          method: 'POST',
+          data: expect.objectContaining({notes: 'See TICKET-1'}),
+        })
+      )
+    );
+  });
+
+  it('shows the notes of a filter and clears them when emptied', async () => {
+    renderInboundFilters([
+      CustomInboundFilterFixture({id: '1', notes: 'Why this exists'}),
+    ]);
+
+    const editMock = MockApiClient.addMockResponse({
+      url: `${CUSTOM_INBOUND_FILTERS_URL}1/`,
+      method: 'PUT',
+      body: CustomInboundFilterFixture({id: '1'}),
+    });
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Edit filter'}));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).queryByRole('button', {name: 'Add Note'})
+    ).not.toBeInTheDocument();
+    const notes = within(dialog).getByRole('textbox', {name: 'Notes'});
+    expect(notes).toHaveValue('Why this exists');
+
+    await userEvent.clear(notes);
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Save Changes'}));
+
+    await waitFor(() =>
+      expect(editMock).toHaveBeenCalledWith(
+        `${CUSTOM_INBOUND_FILTERS_URL}1/`,
+        expect.objectContaining({
+          method: 'PUT',
+          data: expect.objectContaining({notes: null}),
+        })
+      )
+    );
+  });
+
+  it('shows the notes of a filter when hovering its name', async () => {
+    renderInboundFilters([
+      CustomInboundFilterFixture({
+        id: '1',
+        name: 'Ignore health checks',
+        notes: 'Load balancer probes',
+      }),
+      CustomInboundFilterFixture({id: '2', name: 'No notes'}),
+    ]);
+
+    await userEvent.hover(await screen.findByText('Ignore health checks'));
+    expect(await screen.findByText('Load balancer probes')).toBeInTheDocument();
+  });
+
+  it('cuts long notes in the tooltip and points at the modal', async () => {
+    const lines = Array.from({length: 12}, (_, index) => `Line ${index + 1}`);
+    renderInboundFilters([
+      CustomInboundFilterFixture({
+        id: '1',
+        name: 'Ignore health checks',
+        notes: lines.join('\n'),
+      }),
+    ]);
+
+    await userEvent.hover(await screen.findByText('Ignore health checks'));
+    expect(
+      await screen.findByText('Edit the filter to read the full note.')
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Line 10…/)).toBeInTheDocument();
+    expect(screen.queryByText(/Line 11/)).not.toBeInTheDocument();
+  });
+
   it('suggests a name once every condition of the draft has a value', async () => {
     renderInboundFilters([], businessProject, nameSuggestionOrg);
     expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
@@ -1451,7 +1545,6 @@ describe('ProjectFilters', () => {
         features: [
           'inbound-filters-v2',
           'inbound-filters-v2-ui',
-          'inbound-filters-environment-condition',
           'ourlogs-ingestion',
           'tracemetrics-ingestion',
         ],
@@ -1614,35 +1707,8 @@ describe('ProjectFilters', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('hides the environment condition without its feature', async () => {
-    renderInboundFilters([]);
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Add Filter'}));
-    const dialog = await screen.findByRole('dialog');
-    await userEvent.click(
-      within(dialog).getAllByRole('combobox', {name: 'Add a search term'}).at(-1)!
-    );
-    expect(await screen.findByRole('option', {name: 'release'})).toBeInTheDocument();
-    expect(screen.queryByRole('option', {name: 'environment'})).not.toBeInTheDocument();
-  });
-
-  it('hides the browser conditions without their feature', async () => {
-    renderInboundFilters([]);
-
-    await userEvent.click(await screen.findByRole('button', {name: 'Add Filter'}));
-    const dialog = await screen.findByRole('dialog');
-    await userEvent.click(
-      within(dialog).getAllByRole('combobox', {name: 'Add a search term'}).at(-1)!
-    );
-    expect(await screen.findByRole('option', {name: 'release'})).toBeInTheDocument();
-    expect(screen.queryByRole('option', {name: 'browser_name'})).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('option', {name: 'browser_version'})
-    ).not.toBeInTheDocument();
-  });
-
   it('creates a catch-all filter for a browser version range', async () => {
-    renderInboundFilters([], businessProject, browserConditionOrg);
+    renderInboundFilters([]);
     expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
 
     const createMock = MockApiClient.addMockResponse({
@@ -1690,7 +1756,7 @@ describe('ProjectFilters', () => {
   });
 
   it('offers the version comparisons on browser version', async () => {
-    renderInboundFilters([], businessProject, browserConditionOrg);
+    renderInboundFilters([]);
     expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
@@ -1713,7 +1779,7 @@ describe('ProjectFilters', () => {
   });
 
   it('sends a browser name with a wildcard as a glob', async () => {
-    renderInboundFilters([], businessProject, browserConditionOrg);
+    renderInboundFilters([]);
     expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
 
     const createMock = MockApiClient.addMockResponse({
@@ -1748,7 +1814,7 @@ describe('ProjectFilters', () => {
   });
 
   it('refuses a comparison on the browser name', async () => {
-    renderInboundFilters([], businessProject, browserConditionOrg);
+    renderInboundFilters([]);
     expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
@@ -1763,7 +1829,7 @@ describe('ProjectFilters', () => {
   });
 
   it('creates a catch-all filter that applies to every data type', async () => {
-    renderInboundFilters([], businessProject, environmentConditionOrg);
+    renderInboundFilters([]);
     expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
 
     const createMock = MockApiClient.addMockResponse({
@@ -1784,7 +1850,7 @@ describe('ProjectFilters', () => {
     // The catch-all can only match a field every data type carries, so the
     // key menu narrows to those and the note says why.
     expect(
-      within(dialog).getByText(/applies to every data type Sentry ingests/)
+      within(dialog).getByText(/Applies to every data type Sentry ingests/)
     ).toBeInTheDocument();
     await userEvent.click(
       within(dialog).getAllByRole('combobox', {name: 'Add a search term'}).at(-1)!
@@ -1808,6 +1874,66 @@ describe('ProjectFilters', () => {
           data: {
             name: 'Bad release',
             dataType: 'all',
+            conditions: [{type: 'release', operator: 'glob', value: ['1.2.*']}],
+          },
+        })
+      )
+    );
+  });
+
+  it('says what an error filter and a span filter apply to', async () => {
+    renderInboundFilters([]);
+    expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      within(dialog).getByText(/It does not apply to transactions, replays or profiles/)
+    ).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('combobox', {name: 'Data Type'}));
+    await userEvent.click(within(dialog).getByRole('option', {name: 'Spans'}));
+    expect(
+      within(dialog).getByText('Applies to spans and transactions.')
+    ).toBeInTheDocument();
+  });
+
+  it('creates a replay filter', async () => {
+    renderInboundFilters([]);
+    expect(await screen.findByText('No custom inbound filters yet')).toBeInTheDocument();
+
+    const createMock = MockApiClient.addMockResponse({
+      url: CUSTOM_INBOUND_FILTERS_URL,
+      method: 'POST',
+      body: CustomInboundFilterFixture({id: '10', name: 'Bad release'}),
+    });
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Filter'}));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('textbox', {name: 'Name'}));
+    await userEvent.paste('Bad release');
+
+    await userEvent.click(within(dialog).getByRole('combobox', {name: 'Data Type'}));
+    await userEvent.click(within(dialog).getByRole('option', {name: 'Replays'}));
+
+    // A replay has no field of its own to match, only the ones every data type carries.
+    await userEvent.click(
+      within(dialog).getAllByRole('combobox', {name: 'Add a search term'}).at(-1)!
+    );
+    expect(await screen.findByRole('option', {name: 'release'})).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: 'error_message'})).not.toBeInTheDocument();
+
+    await userEvent.paste('release:1.2.*');
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Create Filter'}));
+
+    await waitFor(() =>
+      expect(createMock).toHaveBeenCalledWith(
+        CUSTOM_INBOUND_FILTERS_URL,
+        expect.objectContaining({
+          method: 'POST',
+          data: {
+            name: 'Bad release',
+            dataType: 'replay',
             conditions: [{type: 'release', operator: 'glob', value: ['1.2.*']}],
           },
         })

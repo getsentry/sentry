@@ -7,10 +7,11 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, TypedDict
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.db import router, transaction
 from django.utils import timezone
@@ -33,6 +34,9 @@ if TYPE_CHECKING:
 
 FORCED_REFRESH_REUSE_WINDOW = timedelta(seconds=30)
 TOKEN_METADATA_KEYS = frozenset({"access_token", "refresh_token", "expires_at"})
+# The grant check calls the provider once per listed organization, one call after another
+# while the user waits, so the listing is bounded.
+MAX_ORGANIZATIONS = 100
 
 
 class SeerContextOrganization(TypedDict):
@@ -67,7 +71,9 @@ class OAuthToken(BaseModel):
 
 
 class SeerContextOAuthApp(ABC):
-    """A provider's OAuth app that grants Seer read-only access to one provider organization.
+    """A provider's OAuth app that grants Seer read-only access to provider organizations.
+
+    A grant covers one organization unless the app sets `allows_multiple_organizations`.
 
     Subclasses describe how the provider's OAuth endpoints differ; token storage, rotation
     and revocation are shared.
@@ -87,6 +93,8 @@ class SeerContextOAuthApp(ABC):
     max_token_lifetime = timedelta(days=30)
     token_success_statuses: frozenset[int] = frozenset({200})
     revoke_success_statuses: frozenset[int] = frozenset({200})
+    # Whether one grant may cover several provider organizations.
+    allows_multiple_organizations = False
 
     @property
     def authorization_error(self) -> str:
@@ -103,6 +111,33 @@ class SeerContextOAuthApp(ABC):
     @property
     def multiple_organizations_error(self) -> str:
         return self.response_error
+
+    @property
+    def too_many_organizations_error(self) -> str:
+        """The error when `organizations_url` lists more than `MAX_ORGANIZATIONS` organizations."""
+        return (
+            f"Your {self.name} user belongs to too many organizations for Sentry to check which "
+            f"ones you selected. Connect with a {self.name} user that belongs to fewer "
+            "organizations."
+        )
+
+    @property
+    def no_granted_organizations_error(self) -> str:
+        """The error when `granted_organizations` keeps none of the listed organizations."""
+        return self.permissions_error
+
+    @property
+    def organization_change_error(self) -> str:
+        """The error when a Sentry organization that already has a grant authorizes other
+        provider organizations."""
+        if self.allows_multiple_organizations:
+            return (
+                f"To change which {self.name} organizations Seer can read, uninstall the current "
+                f"{self.name} integration, then install it again."
+            )
+        return (
+            f"Remove the current {self.name} connection before connecting a different organization."
+        )
 
     @property
     def client_id(self) -> str:
@@ -123,11 +158,22 @@ class SeerContextOAuthApp(ABC):
 
     @abstractmethod
     def scope_is_valid(self, body: dict[str, Any]) -> bool:
-        """Whether a token response grants exactly `scopes`."""
+        """Whether a token response grants exactly `scopes`.
+
+        Not called for a refresh response without `scope`, which keeps the grant's scope.
+        """
 
     @abstractmethod
     def organizations(self, body: Any) -> list[Any] | None:
         """The organizations listed in a response from `organizations_url`."""
+
+    def organizations_query(self, previous_body: Any | None) -> dict[str, Any] | None:
+        """The query for the next request to `organizations_url`: the first page when
+        `previous_body` is None, else the page after that response, or None if it was the last.
+
+        Override this when `organizations_url` is paginated. The default reads one response.
+        """
+        return {} if previous_body is None else None
 
     @abstractmethod
     def parse_organization(self, organization: dict[str, Any]) -> SeerContextOrganization | None:
@@ -137,9 +183,18 @@ class SeerContextOAuthApp(ABC):
         organization is renamed.
         """
 
+    def granted_organizations(
+        self, access_token: str, organizations: list[SeerContextOrganization]
+    ) -> list[SeerContextOrganization]:
+        """The listed organizations the grant covers.
+
+        Override this when `organizations_url` lists more than the grant covers.
+        """
+        return organizations
+
     @abstractmethod
-    def organization_metadata(self, organization: SeerContextOrganization) -> dict[str, str]:
-        """Integration metadata that identifies the organization and outlives the grant.
+    def organization_metadata(self, organizations: list[SeerContextOrganization]) -> dict[str, Any]:
+        """Integration metadata that identifies the organizations and outlives the grant.
 
         Uninstall keeps this metadata and drops only `TOKEN_METADATA_KEYS`, so it must not
         contain credentials.
@@ -192,7 +247,11 @@ class SeerContextOAuthApp(ABC):
             or str(body.get("token_type", "")).lower() != "bearer"
         ):
             raise IntegrationConfigurationError(self.response_error)
-        if not self.scope_is_valid(body):
+        # A token response may leave out scope when it is unchanged (RFC 6749 section 5.1), and
+        # PlanetScale's refresh responses do. The code exchange checked the grant's scope, and
+        # refreshing can't widen it, so only check a refresh response's scope when it has one.
+        scope_unchanged = params["grant_type"] == "refresh_token" and "scope" not in body
+        if not scope_unchanged and not self.scope_is_valid(body):
             raise IntegrationConfigurationError(self.permissions_error)
         return OAuthToken(
             access_token=SecretStr(access_token),
@@ -215,11 +274,15 @@ class SeerContextOAuthApp(ABC):
     def refresh_access_token(self, refresh_token: str) -> OAuthToken:
         return self._request_token({"grant_type": "refresh_token", "refresh_token": refresh_token})
 
-    def fetch_organization(self, access_token: str) -> SeerContextOrganization:
-        """Identify the single organization selected in the provider's consent screen."""
+    def granted_organization_names(self, metadata: Mapping[str, Any]) -> list[str] | None:
+        """The organization names Seer may query with the grant, or None for no limit."""
+        return None
+
+    def _organizations_page(self, access_token: str, query: dict[str, Any]) -> Any:
         try:
             response = safe_urlopen(
                 self.organizations_url,
+                params=query,
                 headers={"Accept": "application/json", "Authorization": f"Bearer {access_token}"},
                 timeout=10,
             )
@@ -229,23 +292,45 @@ class SeerContextOAuthApp(ABC):
             raise IntegrationConfigurationError(self.authorization_error)
         if response.status_code == 403:
             raise IntegrationConfigurationError(self.permissions_error)
+        if response.status_code != 200:
+            raise IntegrationConfigurationError(self.response_error)
         try:
-            body = orjson.loads(safe_urlread(response))
+            return orjson.loads(safe_urlread(response))
         except orjson.JSONDecodeError:
-            body = None
-        organizations = self.organizations(body) if response.status_code == 200 else None
+            raise IntegrationConfigurationError(self.response_error) from None
+
+    def fetch_organizations(self, access_token: str) -> list[SeerContextOrganization]:
+        """Identify the organizations selected in the provider's consent screen."""
+        organizations: list[Any] = []
+        query = self.organizations_query(None)
+        while query is not None:
+            body = self._organizations_page(access_token, query)
+            page = self.organizations(body)
+            if page is None:
+                raise IntegrationConfigurationError(self.response_error)
+            organizations.extend(page)
+            if len(organizations) > MAX_ORGANIZATIONS:
+                # Leaving out the rest could drop organizations the user selected.
+                raise IntegrationConfigurationError(self.too_many_organizations_error)
+            # An empty page ends the listing, so every page read adds to the count above.
+            query = self.organizations_query(body) if page else None
         if not organizations:
             raise IntegrationConfigurationError(self.response_error)
-        if len(organizations) > 1:
+        parsed: dict[str, SeerContextOrganization] = {}
+        for organization in organizations:
+            parsed_organization = (
+                self.parse_organization(organization) if isinstance(organization, dict) else None
+            )
+            if parsed_organization is None:
+                raise IntegrationConfigurationError(self.response_error)
+            # A listing that changes between pages can repeat an organization.
+            parsed[parsed_organization["external_id"]] = parsed_organization
+        if len(parsed) > 1 and not self.allows_multiple_organizations:
             raise IntegrationConfigurationError(self.multiple_organizations_error)
-        organization = (
-            self.parse_organization(organizations[0])
-            if isinstance(organizations[0], dict)
-            else None
-        )
-        if organization is None:
-            raise IntegrationConfigurationError(self.response_error)
-        return organization
+        granted = self.granted_organizations(access_token, list(parsed.values()))
+        if not granted:
+            raise IntegrationConfigurationError(self.no_granted_organizations_error)
+        return granted
 
 
 def _stored_token(

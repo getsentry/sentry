@@ -1,5 +1,5 @@
 import {useCallback, useMemo, useRef} from 'react';
-import {useMatches} from 'react-router';
+import {useNavigate, useMatches} from 'react-router';
 import {isAppleDevice} from '@react-aria/utils';
 import isEqual from 'lodash/isEqual';
 
@@ -10,13 +10,13 @@ import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {updateEnvironments} from 'sentry/components/pageFilters/actions';
+import {useGetPageFilterSelection} from 'sentry/components/pageFilters/useGetPageFilterSelection';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
+import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 
@@ -63,7 +63,7 @@ export function EnvironmentPageFilter({
   ...selectProps
 }: EnvironmentPageFilterProps) {
   const matches = useMatches();
-  const location = useLocation();
+  const getSelection = useGetPageFilterSelection();
   const navigate = useNavigate();
   const organization = useOrganization();
 
@@ -125,10 +125,23 @@ export function EnvironmentPageFilter({
         organization,
       });
 
-      // Wait for the menu to close before calling onChange
+      // The project selection can change while the menu closes.
       await new Promise(resolve => setTimeout(resolve, 0));
 
-      updateEnvironments(newValue, location, navigate, {
+      const current = getSelection();
+      if (!current) {
+        return;
+      }
+      const available = getAvailableEnvironments(
+        ProjectsStore.getState().projects,
+        new Set(current.projects)
+      );
+      const validEnvironments = newValue.filter(env => available.has(env));
+      if (newValue.length > 0 && validEnvironments.length === 0) {
+        return;
+      }
+
+      updateEnvironments(validEnvironments, () => current.location, navigate, {
         save: true,
         resetParams: resetParamsOnChange,
         storageNamespace,
@@ -137,7 +150,7 @@ export function EnvironmentPageFilter({
     [
       envPageFilterValue,
       resetParamsOnChange,
-      location,
+      getSelection,
       navigate,
       organization,
       onChange,
@@ -241,8 +254,8 @@ export function EnvironmentPageFilter({
           <Text>{t('Filter Environments')}</Text>
           <InfoTip
             size="xs"
-            title={tct(
-              '[rangeModifier] + click to select a range of environments or [multiModifier] + click to select multiple environments at once.',
+            title={t(
+              '%(rangeModifier)s + click to select a range of environments or %(multiModifier)s + click to select multiple environments at once.',
               {
                 rangeModifier: t('Shift'),
                 multiModifier: isAppleDevice() ? t('Cmd') : t('Ctrl'),

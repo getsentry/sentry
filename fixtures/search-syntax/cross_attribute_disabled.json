@@ -1,0 +1,102 @@
+[
+  {
+    "desc": "Without allowCrossAttribute, * is not a key",
+    "query": "*:foo",
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "freeText",
+        "value": "*:foo",
+        "quoted": false,
+        "invalid": null
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Without allowCrossAttribute, * is not a key",
+    "query": "!*:foo",
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "freeText",
+        "value": "!*:foo",
+        "quoted": false,
+        "invalid": null
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Without allowCrossAttribute, * is not a key",
+    "query": "*:>5",
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "freeText",
+        "value": "*:>5",
+        "quoted": false,
+        "invalid": null
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Without allowCrossAttribute, * is not a key",
+    "query": "*:[foo, bar]",
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "freeText",
+        "value": "*:[foo, bar]",
+        "quoted": false,
+        "invalid": null
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Without allowCrossAttribute, * is not a key",
+    "query": "error *:foo timeout",
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "freeText",
+        "value": "error *:foo timeout",
+        "quoted": false,
+        "invalid": null
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  }
+]

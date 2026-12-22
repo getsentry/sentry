@@ -4,7 +4,7 @@ import ipaddress
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 from django.db.models import Q, QuerySet
 from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import serializers
@@ -66,17 +66,6 @@ _REQUIRED_FEATURE_BY_DATA_TYPE: Mapping[DataType, str] = {
     DataType.METRIC: "organizations:tracemetrics-ingestion",
 }
 
-# Feature an organization needs before a filter can use a condition type, and the name the
-# error message gives the condition.
-_REQUIRED_FEATURE_BY_CONDITION_TYPE: Mapping[ConditionType, tuple[str, str]] = {
-    ConditionType.ENVIRONMENT: (
-        "organizations:inbound-filters-environment-condition",
-        "environment",
-    ),
-    ConditionType.BROWSER_NAME: ("organizations:inbound-filters-browser-condition", "browser"),
-    ConditionType.BROWSER_VERSION: ("organizations:inbound-filters-browser-condition", "browser"),
-}
-
 
 class CustomInboundFilterCondition(TypedDict):
     type: str
@@ -107,6 +96,7 @@ class CustomInboundFilterResponse(TypedDict):
     dateCreated: str
     dateUpdated: str
     legacyFilter: str | None
+    notes: str | None
     updatedBy: NotRequired[CustomInboundFilterEditor | None]
 
 
@@ -172,6 +162,9 @@ _OPERATOR_HELP_TEXT = (
     "`browser_version`."
 )
 _NAME_HELP_TEXT = "A human-readable label for the filter."
+_NOTES_HELP_TEXT = (
+    "Free-form notes about the filter, such as why it exists. At most 1500 characters."
+)
 _ACTIVE_HELP_TEXT = (
     "Whether the filter drops matching data. An inactive filter is kept but ignored."
 )
@@ -198,7 +191,7 @@ class CustomInboundFilterConditionSerializer(serializers.Serializer[CustomInboun
             "The field the condition matches against. Every `dataType` accepts `release`, "
             "`environment`, `ip_address`, `browser_name` and `browser_version`. In addition, `error` accepts `error_type`, `error_message` and "
             "`geo_country_code`, `log` accepts `log_message`, and `metric` accepts "
-            "`metric_name`. `span` and `all` accept no other types."
+            "`metric_name`. `replay`, `span` and `all` accept no other types."
         ),
     )
     # A row stored before operators existed carries none, and DRF cannot read a required
@@ -325,6 +318,11 @@ class CustomInboundFilterSerializer(serializers.ModelSerializer[CustomInboundFil
             "can change, and deleting it empties the list."
         ),
     )
+    notes = serializers.CharField(
+        max_length=1500,
+        allow_null=True,
+        help_text=_NOTES_HELP_TEXT,
+    )
     updatedBy = serializers.SerializerMethodField(
         help_text=(
             "The user who last created or modified the filter. Null when nobody is recorded, "
@@ -344,6 +342,7 @@ class CustomInboundFilterSerializer(serializers.ModelSerializer[CustomInboundFil
             "dateCreated",
             "dateUpdated",
             "legacyFilter",
+            "notes",
             "updatedBy",
         ]
 
@@ -390,13 +389,6 @@ class CustomInboundFilterSerializer(serializers.ModelSerializer[CustomInboundFil
         if stored is not None and stored.legacy_filter:
             _validate_legacy_row_change(stored, data_type, conditions)
 
-        if "conditions" in attrs:
-            _validate_feature_conditions_of_organization_for_inbound_filter(
-                conditions=conditions,
-                organization=self.context["project"].organization,
-                request=self.context["request"],
-            )
-
         supported = get_supported_condition_types(data_type)
         unsupported = sorted({condition["type"] for condition in conditions} - set(supported))
         if unsupported:
@@ -434,9 +426,17 @@ class CustomInboundFilterRequestSerializer(CustomInboundFilterSerializer):
         max_length=MAX_CONDITIONS_PER_FILTER,  # type: ignore[call-arg]  # many=True -> ListSerializer
         help_text=_CONDITIONS_HELP_TEXT,
     )
+    notes = serializers.CharField(
+        max_length=1500,
+        allow_blank=True,
+        allow_null=True,
+        required=False,
+        trim_whitespace=True,
+        help_text=_NOTES_HELP_TEXT,
+    )
 
     class Meta(CustomInboundFilterSerializer.Meta):
-        fields = ["name", "active", "dataType", "conditions"]
+        fields = ["name", "active", "dataType", "conditions", "notes"]
 
 
 class CustomInboundFilterUpdateRequestSerializer(CustomInboundFilterRequestSerializer):
@@ -480,24 +480,6 @@ def _validate_legacy_row_change(
                 )
             }
         )
-
-
-def _validate_feature_conditions_of_organization_for_inbound_filter(
-    conditions: list[CustomInboundFilterCondition], organization: Any, request: Request
-) -> None:
-    for condition_type in sorted({ConditionType(c["type"]) for c in conditions}):
-        required = _REQUIRED_FEATURE_BY_CONDITION_TYPE.get(condition_type)
-        if required is None:
-            continue
-        feature, name = required
-        if not features.has(
-            feature,
-            organization,
-            actor=request.user,
-        ):
-            raise serializers.ValidationError(
-                {"conditions": f"The {name} condition is not enabled for this organization."}
-            )
 
 
 def _editors_by_filter(
@@ -545,6 +527,7 @@ def serialize_custom_inbound_filters(
             "dateCreated": data["dateCreated"],
             "dateUpdated": data["dateUpdated"],
             "legacyFilter": data["legacyFilter"],
+            "notes": data["notes"],
         }
         if include_updated_by:
             result["updatedBy"] = data["updatedBy"]
@@ -816,7 +799,7 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
         | Response[ValidationErrorResponse]
     ):
         """
-        Update a custom inbound filter's name, active state, or conditions.
+        Update a custom inbound filter's name, active state, conditions, or notes.
         """
         if not self.has_feature(request, project):
             return Response({"detail": "You do not have that feature enabled"}, status=400)
@@ -838,7 +821,7 @@ class CustomInboundFilterDetailsEndpoint(ProjectCustomInboundFilterEndpoint):
         )
 
         changes: dict[str, Any] = {}
-        for field in ("name", "active", "data_type", "conditions"):
+        for field in ("name", "active", "data_type", "conditions", "notes"):
             if field not in serializer.validated_data:
                 continue
 

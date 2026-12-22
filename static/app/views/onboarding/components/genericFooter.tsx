@@ -1,4 +1,4 @@
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {
   Container,
@@ -22,7 +22,10 @@ const footerChromeProps = {
   style: {zIndex: 100},
 } as const satisfies ContainerProps;
 
-export function GridFooter(props: React.ComponentProps<typeof motion.div> & GridProps) {
+// Motion defaults its second type argument to 'div', which drops the grid props.
+const MotionGrid = motion.create<GridProps, string>(Grid);
+
+export function GridFooter(props: React.ComponentProps<typeof MotionGrid>) {
   return (
     <Container {...footerChromeProps} containerType="inline-size">
       <MotionGrid
@@ -40,5 +43,3 @@ export function GridFooter(props: React.ComponentProps<typeof motion.div> & Grid
     </Container>
   );
 }
-
-const MotionGrid = motion.create(Grid);

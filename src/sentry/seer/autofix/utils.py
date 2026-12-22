@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal, NotRequired, TypedDict, assert_never
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.conf import settings
 from django.db import router, transaction
@@ -693,6 +693,10 @@ def _get_repo_definitions_by_project(
             .prefetch_related(
                 "branch_overrides", "project_repository__repositoryprojectpathconfig_set"
             )
+            # Keep the order the repos were configured in. Without it Postgres returns
+            # the rows in whatever order the plan reads them, so "the first configured
+            # repo" changes between reads.
+            .order_by("id")
         ):
             repo_def = build_seer_repo_definition(
                 seer_project_repo.project_repository, seer_project_repo
@@ -878,8 +882,7 @@ def update_seer_project_settings(project_ids: list[int], data: SeerProjectSettin
 
     with transaction.atomic(using=router.db_for_write(ProjectOption)):
         if options_to_clear:
-            # Use _raw_delete to skip per-row post_delete signals that each trigger reload_cache.
-            # For efficiency, we reload once per project after the transaction instead.
+            # Skip per-row post_delete signals so we only invalidate once per project.
             ProjectOption.objects.filter(
                 project_id__in=project_ids, key__in=options_to_clear
             )._raw_delete(using=router.db_for_write(ProjectOption))
@@ -896,10 +899,9 @@ def update_seer_project_settings(project_ids: list[int], data: SeerProjectSettin
                 update_fields=["value"],
             )
 
-    # Manually reload each project's cache, since _raw_delete and bulk_create
-    # bypass the cache reloading in update_option and delete_option.
+    # Both _raw_delete and bulk_create bypass the option signals.
     for project_id in project_ids:
-        ProjectOption.objects.reload_cache(project_id, "projectoption.bulk_set_value")
+        ProjectOption.objects.invalidate_cache(project_id, "projectoption.bulk_set_value")
 
 
 class BranchOverrideData(TypedDict):

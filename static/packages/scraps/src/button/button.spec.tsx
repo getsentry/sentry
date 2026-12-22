@@ -5,7 +5,10 @@ import {userEvent} from '@testing-library/user-event';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {lightTheme} from '@sentry/scraps/theme';
-import {TrackingContextProvider} from '@sentry/scraps/trackingContext';
+import {
+  ClickTrackingInspectProvider,
+  TrackingContextProvider,
+} from '@sentry/scraps/trackingContext';
 
 function renderWithTracking(ui: React.ReactElement) {
   const tracking = jest.fn();
@@ -23,6 +26,38 @@ function renderWithTracking(ui: React.ReactElement) {
 describe('Button', () => {
   it('renders', () => {
     render(<Button variant="primary">Button</Button>, {wrapper: ThemeWrapper});
+  });
+
+  it('keeps the button and its JSX tooltip separately named', async () => {
+    render(
+      <Button
+        aria-label="Save changes"
+        tooltipProps={{
+          title: <a href="/access/">Request access</a>,
+          'aria-label': 'Permissions',
+        }}
+      >
+        Save
+      </Button>,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Save changes'})).toHaveFocus();
+    expect(screen.getByRole('dialog', {name: 'Permissions'})).toBeInTheDocument();
+    await userEvent.tab();
+    expect(screen.getByRole('link', {name: 'Request access'})).toHaveFocus();
+  });
+
+  it('keeps a disabled button focusable for a zero tooltip', async () => {
+    render(
+      <Button disabled tooltipProps={{title: 0}}>
+        Count
+      </Button>,
+      {wrapper: ThemeWrapper}
+    );
+    await userEvent.tab();
+    expect(screen.getByRole('button', {name: 'Count', description: '0'})).toHaveFocus();
   });
 
   it('uses aria-disabled instead of disabled when a tooltip is present', async () => {
@@ -102,6 +137,17 @@ describe('Button', () => {
 
     const button = screen.getByRole('button', {name: 'Save'});
     expect(button).toBeDisabled();
+  });
+
+  it('keeps a disabled button natively disabled for a NaN title', () => {
+    render(
+      <Button disabled tooltipProps={{title: NaN}}>
+        Count
+      </Button>,
+      {wrapper: ThemeWrapper}
+    );
+
+    expect(screen.getByRole('button', {name: 'Count'})).toBeDisabled();
   });
 
   it('keeps a disabled button natively disabled when its tooltip is hidden', () => {
@@ -273,6 +319,58 @@ describe('LinkButton', () => {
 
     const element = screen.getByRole('button', {name: 'Normal Route'});
     expect(element).not.toHaveAttribute('target');
+  });
+});
+
+describe('click tracking attributes', () => {
+  function InspectWrapper({children}: {children: React.ReactNode}) {
+    return (
+      <ThemeWrapper>
+        <ClickTrackingInspectProvider value>{children}</ClickTrackingInspectProvider>
+      </ThemeWrapper>
+    );
+  }
+
+  it('adds no attributes unless inspection is on', () => {
+    render(<Button analyticsEventKey="test.saved">Save</Button>, {wrapper: ThemeWrapper});
+    expect(screen.getByRole('button', {name: 'Save'})).not.toHaveAttribute(
+      'data-analytics-click-type'
+    );
+  });
+
+  it('describes the analytics props of a button while inspection is on', () => {
+    render(
+      <Button analyticsEventKey="test.saved" analyticsEventName="Test: Saved">
+        Save
+      </Button>,
+      {wrapper: InspectWrapper}
+    );
+    const button = screen.getByRole('button', {name: 'Save'});
+    expect(button).toHaveAttribute('data-analytics-click-type', 'button');
+    expect(button).toHaveAttribute('data-analytics-event-key', 'test.saved');
+    expect(button).toHaveAttribute('data-analytics-event-name', 'Test: Saved');
+  });
+
+  it('describes link buttons with internal and external destinations', () => {
+    render(
+      <div>
+        <LinkButton to="/issues/" analyticsEventKey="test.issues_opened">
+          Issues
+        </LinkButton>
+        <LinkButton href="https://example.com" analyticsEventKey="test.docs_opened">
+          Docs
+        </LinkButton>
+      </div>,
+      {wrapper: InspectWrapper}
+    );
+    for (const [name, key] of [
+      ['Issues', 'test.issues_opened'],
+      ['Docs', 'test.docs_opened'],
+    ] as const) {
+      const link = screen.getByRole('button', {name});
+      expect(link).toHaveAttribute('data-analytics-click-type', 'link');
+      expect(link).toHaveAttribute('data-analytics-event-key', key);
+    }
   });
 });
 

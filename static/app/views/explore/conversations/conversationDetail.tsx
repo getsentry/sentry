@@ -28,12 +28,15 @@ import {useConversation} from './hooks/useConversation';
 import {
   extractMessagesFromNodes,
   hasCapturedMessageContent,
+  MESSAGE_BUBBLES,
+  type MessageBubble,
 } from './utils/conversationMessages';
 
 function useConversationDetailQueryState() {
   return useQueryStates(
     {
       spanId: parseAsString,
+      message: parseAsStringLiteral(MESSAGE_BUBBLES),
       focusedTool: parseAsString,
       start: parseAsUtcDateTime,
       end: parseAsUtcDateTime,
@@ -58,7 +61,7 @@ export default function ConversationDetailPage() {
     () => ({conversationId, startTimestamp, endTimestamp}),
     [conversationId, startTimestamp, endTimestamp]
   );
-  const {stats, nodes, nodeTraceMap, isLoading, hasNextPage, title, user} =
+  const {classifiers, stats, nodes, nodeTraceMap, isLoading, hasNextPage, title, user} =
     useConversation({...conversation, autoFetchAll: false});
   const [expandAll, setExpandAll] = useState<CollapsibleExpandAll | null>(null);
   // The page stays mounted when moving to another conversation.
@@ -110,14 +113,14 @@ export default function ConversationDetailPage() {
   }, [organization, conversationId]);
 
   const handleSelectSpan = useCallback(
-    (spanId: string) => {
-      setQueryState({spanId, focusedTool: null});
+    (spanId: string, message?: MessageBubble) => {
+      setQueryState({spanId, message: message ?? null, focusedTool: null});
     },
     [setQueryState]
   );
 
   const handleDeselectSpan = useCallback(() => {
-    setQueryState({spanId: null, focusedTool: null});
+    setQueryState({spanId: null, message: null, focusedTool: null});
   }, [setQueryState]);
 
   const handleTabChange = useCallback(
@@ -142,6 +145,7 @@ export default function ConversationDetailPage() {
     <ViewportConstrainedPage background="secondary">
       <ConversationsBreadcrumbs conversationId={conversationId} />
       <ConversationSummary
+        classifiers={classifiers}
         stats={stats}
         nodes={nodes}
         nodeTraceMap={nodeTraceMap}
@@ -191,6 +195,7 @@ export default function ConversationDetailPage() {
               messages={messages}
               activeTab={activeTab}
               selectedSpanId={queryState.spanId}
+              selectedMessage={queryState.message}
               onSelectSpan={handleSelectSpan}
               onDeselectSpan={handleDeselectSpan}
               onViewTimeline={handleViewTimeline}
@@ -206,13 +211,7 @@ export default function ConversationDetailPage() {
 
 function ConversationViewContainer({children}: {children: ReactNode}) {
   return (
-    <Container
-      flex={1}
-      minHeight="0"
-      overflow="hidden"
-      background="primary"
-      display="flex"
-    >
+    <Container flex={1} minHeight="0" overflow="hidden" display="flex">
       {/*
        * No explicit `height: 100%` here: the parent Container is a flex row
        * with the default `align-items: stretch`, so this pane already fills the

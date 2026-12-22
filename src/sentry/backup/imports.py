@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import IO, Any
 from uuid import UUID, uuid4
 
-import orjson
+import meteorjson as orjson
 from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist
 from django.db import DatabaseError, connections, router, transaction

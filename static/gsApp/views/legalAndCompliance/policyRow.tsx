@@ -101,23 +101,21 @@ export function PolicyRow({
     openModal(
       ({Header, Footer, Body, closeModal}) => (
         <Fragment>
-          <Header>
-            {curPolicy.slug === policy.slug ? (
-              <Flex justify="between" align="center">
-                <h5>{curPolicy.name}</h5>
-                <Button size="sm" onClick={showPolicy}>
-                  {t('Download')}
-                </Button>
-              </Flex>
-            ) : (
-              <div style={{textAlign: 'center'}}>
-                {tct("You must first agree to Sentry's [policy]", {
-                  policy: <a onClick={showPolicy}>{curPolicy.name}</a>,
-                })}
-              </div>
+          <Header title={curPolicy.name}>
+            {curPolicy.slug === policy.slug && (
+              <Button size="sm" onClick={showPolicy}>
+                {t('Download')}
+              </Button>
             )}
           </Header>
           <Body>
+            {curPolicy.slug !== policy.slug && (
+              <p>
+                {tct("You must first agree to Sentry's [policy]", {
+                  policy: <a onClick={showPolicy}>{curPolicy.name}</a>,
+                })}
+              </p>
+            )}
             <PolicyFrame
               src={policyUrl ? policyUrl.toString() : undefined}
               data-test-id="policy-iframe"
@@ -248,7 +246,7 @@ const PolicyFrame = styled('iframe')`
   height: 300px;
   width: 100%;
   border: 1px solid ${p => p.theme.tokens.border.secondary};
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   margin-bottom: ${p => p.theme.space.md};
 `;
 

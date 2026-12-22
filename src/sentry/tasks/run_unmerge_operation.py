@@ -1,6 +1,7 @@
 import logging
 from datetime import timedelta
 from functools import partial
+from time import monotonic
 from typing import Any
 from uuid import UUID
 
@@ -10,11 +11,15 @@ from taskbroker_client.state import current_task
 
 from sentry import eventstream
 from sentry.issues.action_log import ActionSource, action_context_scope
+from sentry.issues.merge_logging import log_operation
+from sentry.issues.merge_tracking import IssueMoveError, get_group_for_move
 from sentry.issues.models.issuemergeoperation import (
     IssueUnmergeOperation,
+    OperationFailureReason,
     OperationStatus,
     StaleOperationBatch,
     release_claim,
+    release_claim_with_failure,
 )
 from sentry.killswitches import killswitch_matches_context
 from sentry.models.group import Group
@@ -41,15 +46,9 @@ from sentry.utils import metrics
 from sentry.utils.query import TaskBulkQueryState
 from sentry.utils.snuba import raw_query
 
-logger = logging.getLogger(__name__)
-
 LEASE = timedelta(minutes=10)
 MAX_EVENTS = 100
 _TASK_KEY = "run_unmerge_operation"
-
-
-class UnmergeHashesUnavailable(Exception):
-    """The operation could not lock its full selection on the source issue."""
 
 
 def read_batch(
@@ -72,7 +71,14 @@ def read_batch(
         )
     refs = raw_query(
         filter_keys={"project_id": [operation.project_id], "group_id": [source.id]},
-        selected_columns=["timestamp", "event_id", "platform", "tags.key", "tags.value"],
+        selected_columns=[
+            "timestamp",
+            "event_id",
+            "primary_hash",
+            "platform",
+            "tags.key",
+            "tags.value",
+        ],
         orderby=["-timestamp", "-event_id"],
         conditions=conditions,
         limit=limit,
@@ -122,6 +128,7 @@ def run_unmerge_operation(
     paused = killswitch_matches_context("unmerge.killswitch-projects", {"project_id": project_id})
     if worker_token is None:
         if paused:
+            log_operation(operation, "issue_unmerge.paused", reason="project_killswitch")
             return
         token = operation.claim(lease_duration=LEASE)
         if token is None:
@@ -136,30 +143,42 @@ def run_unmerge_operation(
             return
     if paused:
         # Keep the hashes locked and the cursor intact for the next worker.
-        release_claim(operation, token, OperationStatus.QUEUED)
+        if release_claim(operation, token):
+            log_operation(operation, "issue_unmerge.paused", reason="project_killswitch")
         return
+    log_operation(operation, "issue_unmerge.worker_started", stage="move")
     with action_context_scope(ActionSource.SYSTEM):
         try:
             more = apply_unmerge_batch(operation, token)
         except StaleOperationBatch:
             return
-        except (Group.DoesNotExist, UnmergeHashesUnavailable):
-            release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+        except IssueMoveError as exc:
+            if release_claim_with_failure(operation, token, failure_reason=exc.reason):
+                log_operation(
+                    operation,
+                    "issue_unmerge.needs_attention",
+                    level=logging.WARNING,
+                    reason=exc.reason,
+                )
             return
-    if more:
-        run_unmerge_operation.delay(project_id, operation_id, str(token))
-        if task:
-            mark_spawned(_TASK_KEY, task.id)
+        if more:
+            run_unmerge_operation.delay(project_id, operation_id, str(token))
+            if task:
+                mark_spawned(_TASK_KEY, task.id)
 
 
 def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
     """Return whether the worker should dispatch another local batch."""
+    started = monotonic()
     cursor = operation.batch_cursor
     advance = partial(operation.apply_batch, worker_token=token, lease_duration=LEASE)
     project_id = operation.project_id
     hashes = operation.group_hashes
-    source = Group.objects.select_related("project").get(
-        project_id=project_id, id=operation.source_group_id
+    source = get_group_for_move(
+        Group.objects.select_related("project").filter(
+            project_id=project_id, id=operation.source_group_id
+        ),
+        OperationFailureReason.SOURCE_MISSING,
     )
     project = source.project
     destination_groups = Group.objects.filter(
@@ -185,7 +204,15 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
                     state=GroupHash.State.LOCKED_IN_MIGRATION,
                 ).update(state=GroupHash.State.UNLOCKED)
                 locked.update(
-                    status=OperationStatus.NEEDS_ATTENTION, worker_token=None, lease_expires_at=None
+                    status=OperationStatus.NEEDS_ATTENTION,
+                    failure_reason=OperationFailureReason.DESTINATION_MISSING,
+                    worker_token=None,
+                    lease_expires_at=None,
+                )
+                log_operation(
+                    operation,
+                    "issue_unmerge.destination_missing",
+                    level=logging.WARNING,
                 )
                 return False
             move_hashes_and_record_activity(
@@ -197,6 +224,7 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
                 hashes,
             )
             locked.batch_cursor = {"eventstream_state": state}
+        log_operation(operation, "issue_unmerge.hashes_moved", fingerprint_count=len(hashes))
         return True
 
     # One event supplies the destination's initial fields. Copying starts from the
@@ -207,19 +235,24 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
     caches = get_caches()
     if creating_destination:
         if not events:
-            release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
+            if release_claim_with_failure(
+                operation, token, failure_reason=OperationFailureReason.NO_MATCHING_EVENTS
+            ):
+                log_operation(
+                    operation,
+                    "issue_unmerge.needs_attention",
+                    level=logging.WARNING,
+                    reason=OperationFailureReason.NO_MATCHING_EVENTS,
+                )
             return False
         if not events[0].data:
-            logger.warning(
-                "unmerge.destination_event_payload_missing",
-                extra={
-                    "project_id": project_id,
-                    "source_group_id": source.id,
-                    "operation_id": operation.id,
-                    "event_id": events[0].event_id,
-                },
+            # No destination or hash locks exist yet. When this lease expires,
+            # maintenance can retry the initial lookup with its usual retry limit.
+            log_operation(
+                operation,
+                "issue_unmerge.destination_event_payload_missing",
+                event_id=events[0].event_id,
             )
-            release_claim(operation, token, OperationStatus.NEEDS_ATTENTION)
             return False
         fields = get_group_creation_attributes(caches, source, events)
         # The first batch will count this event after the destination commits.
@@ -228,15 +261,45 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
         with advance() as locked:
             if locked.destination_group_id is not None:
                 raise StaleOperationBatch(operation.id)
+            # Two unmerges must take turns checking which fingerprints will stay on the source.
+            get_group_for_move(
+                Group.objects.select_for_update(no_key=True)
+                .filter(project_id=project_id, id=source.id)
+                .values_list("id", flat=True),
+                OperationFailureReason.SOURCE_MISSING,
+            )
+            if (
+                not GroupHash.objects.filter(
+                    project_id=project_id, group_id=source.id, state=GroupHash.State.UNLOCKED
+                )
+                .exclude(hash__in=hashes)
+                .exists()
+            ):
+                raise IssueMoveError(OperationFailureReason.NO_UNLOCKED_FINGERPRINT_WOULD_REMAIN)
             if not lock_hashes(project_id, source.id, hashes, require_all=True):
-                raise UnmergeHashesUnavailable
+                raise IssueMoveError(OperationFailureReason.SELECTED_FINGERPRINTS_UNAVAILABLE)
             destination = Group.objects.create(project=project, short_id=short_id, **fields)
             locked.update(destination_group_id=destination.id)
+        log_operation(
+            operation, "issue_unmerge.destination_created", destination_group_id=destination.id
+        )
         return True
 
     if events:
-        with advance(next_cursor={**cursor, "position": position}):
-            destination = destination_groups.select_for_update().get()
+        # Save the newest source event for each fingerprint we encounter. Some
+        # selected fingerprints have no events left in retention.
+        samples = cursor.get("samples_by_hash", {}).copy()
+        for event in events:
+            fingerprint = event._snuba_data["primary_hash"]
+            if fingerprint not in samples:
+                samples[fingerprint] = {
+                    "event_id": event.event_id,
+                    "event_day": event.datetime.date().isoformat(),
+                }
+        with advance(next_cursor={**cursor, "position": position, "samples_by_hash": samples}):
+            destination = get_group_for_move(
+                destination_groups.select_for_update(), OperationFailureReason.DESTINATION_MISSING
+            )
             for event in events:
                 event.group = destination
             # Attachments and reports use a different database. Replaying these assignments
@@ -248,18 +311,40 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
             destination.update(**fields)
             repair_group_environment_data(caches, project, events)
             repair_group_release_data(caches, project, events)
+        log_operation(
+            operation,
+            "issue_unmerge.batch_complete",
+            events_processed=len(events),
+            position=position,
+            duration_ms=round((monotonic() - started) * 1000),
+        )
         return True
 
-    # Commit the local work before sending. If the worker is interrupted on either
-    # side of the send, the poller can still check the same hashes and cutoff.
+    # Keep the samples and original command together so polling can continue
+    # even if the worker is interrupted during the send.
     state = cursor["eventstream_state"]
-    with advance(next_cursor={} if state else None) as locked:
-        destination_id = destination_groups.select_for_update().values_list("id", flat=True).get()
+    waiting_cursor = {
+        "eventstream_state": state,
+        "samples_by_hash": cursor.get("samples_by_hash", {}),
+    }
+    with advance(next_cursor=waiting_cursor if state else None) as locked:
+        destination_id = get_group_for_move(
+            destination_groups.select_for_update().values_list("id", flat=True),
+            OperationFailureReason.DESTINATION_MISSING,
+        )
         publish_destination_first_seen(project, [destination_id])
         unlock_hashes(project_id, hashes)
         if not state:
             locked.update(
-                status=OperationStatus.NEEDS_ATTENTION, worker_token=None, lease_expires_at=None
+                status=OperationStatus.NEEDS_ATTENTION,
+                failure_reason=OperationFailureReason.END_UNMERGE_INPUTS_MISSING,
+                worker_token=None,
+                lease_expires_at=None,
+            )
+            log_operation(
+                operation,
+                "issue_unmerge.eventstream_state_missing",
+                level=logging.WARNING,
             )
             return False
         cutoff = timezone.now()
@@ -269,5 +354,11 @@ def apply_unmerge_batch(operation: IssueUnmergeOperation, token: UUID) -> bool:
             worker_token=None,
             lease_expires_at=None,
         )
+    log_operation(
+        operation,
+        "issue_unmerge.waiting_for_snuba",
+        historical_cutoff=cutoff.isoformat(),
+        transaction_id=state.get("transaction_id"),
+    )
     eventstream.backend.end_unmerge(state, cutoff=cutoff)
     return False

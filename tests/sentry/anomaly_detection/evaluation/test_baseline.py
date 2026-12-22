@@ -11,6 +11,7 @@ from sentry.anomaly_detection.contracts import (
     Signal,
     first_minute,
     hour_of,
+    level_of,
     utc_minute,
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline, BaselineConfig
@@ -87,7 +88,7 @@ def test_level_frozen_before_shapes_exist_keeps_its_units() -> None:
     unshaped = Baseline({})
     frozen = unshaped.expected(REQUESTS, points(-60, 0, 10.0), START, set())
     assert frozen is not None
-    level = frozen.expected / unshaped.shape(REQUESTS, hour_of(START))
+    level = level_of(frozen.expected, unshaped.shape(REQUESTS, hour_of(START)))
     # A later daily build stores a flat shape at 600 per hour.
     projected = shaped(REQUESTS, history(lambda _: 600.0)).anchored(
         REQUESTS, START, level, frozen.sigma, frozen.point_count

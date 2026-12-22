@@ -1,5 +1,4 @@
-import type {UIMatch} from 'react-router';
-import type {Location} from 'history';
+import type {Location, UIMatch} from 'react-router';
 
 import type {TrackingProps} from '@sentry/scraps/trackingContext';
 
@@ -7,7 +6,6 @@ import type {ChildrenRenderFn} from 'sentry/components/acl/feature';
 import type {Guide} from 'sentry/components/assistant/types';
 import type {ProductSelectionProps} from 'sentry/components/onboarding/productSelection';
 import type {UseScmFeatureMetaResult} from 'sentry/components/onboarding/scm/useScmFeatureMeta';
-import type {InstallationInfo} from 'sentry/components/pipeline/integrationGitHub';
 import type {SeerOutOfCreditsCtaProps} from 'sentry/components/seer/outOfCredits/seerOutOfCreditsCta';
 import type {DateRange} from 'sentry/components/timeRangeSelector/dateRange';
 import type {SelectorItems} from 'sentry/components/timeRangeSelector/selectorItems';
@@ -24,6 +22,12 @@ import type {OrganizationStatsProps} from 'sentry/views/organizationStats/types'
 import type {RouteAnalyticsContext} from 'sentry/views/routeAnalyticsContextProvider';
 import type {NavigationSection} from 'sentry/views/settings/types';
 
+import type {
+  AuthConfig,
+  SignupAttribution,
+  SignupResult,
+  SignupSecondaryAction,
+} from './auth';
 import type {Integration, IntegrationProvider} from './integrations';
 import type {Member, Organization, OrgRole} from './organization';
 import type {DetailedProject, Project} from './project';
@@ -119,15 +123,6 @@ type FirstPartyIntegrationAlertProps = {
   wrapWithContainer?: boolean;
 };
 
-export type ScmGithubMultiOrgInstallProps = {
-  installations: InstallationInfo[];
-  onNewInstall: () => void;
-  onSelectInstallation: (installationId: string) => void;
-  isDisabled?: boolean;
-  newInstallDisabled?: boolean;
-  popupBlockedNotice?: React.ReactNode;
-};
-
 type FirstPartyIntegrationAdditionalCTAProps = {integrations: Integration[]};
 
 type AttemptCloseAttemptProps = {
@@ -151,6 +146,14 @@ export type PartnershipAgreementProps = {
 export type MembershipSettingsProps = {
   onSave: (previous: Organization, updated: Organization) => void;
   organization: Organization;
+};
+
+type SignupFormProps = {
+  authConfig: AuthConfig;
+  onComplete: (result: SignupResult) => void;
+  secondaryAction: SignupSecondaryAction;
+  attribution?: SignupAttribution;
+  returnTo?: string;
 };
 
 type DashboardLimitProviderProps = {
@@ -200,9 +203,9 @@ type ComponentOverrides = {
   'component:replay-init': React.ComponentType;
   'component:replay-list-page-header': () => React.ComponentType<ReplayListPageHeaderProps> | null;
   'component:replay-settings-alert': () => React.ComponentType | null;
-  'component:scm-github-multi-org-install': () => React.ComponentType<ScmGithubMultiOrgInstallProps>;
   'component:seer-out-of-credits-cta': () => React.ComponentType<SeerOutOfCreditsCtaProps>;
   'component:seer-trial-cta': () => React.ComponentType | null;
+  'component:signup-form': () => React.ComponentType<SignupFormProps>;
   'component:superuser-access-category': React.ComponentType<SuperuserAccessCategoryProps>;
   'component:superuser-warning': React.ComponentType<any>;
   'component:superuser-warning-excluded': SuperuserWarningExcluded;
@@ -215,6 +218,7 @@ type ComponentOverrides = {
  * These are very similar to the component wrapping overrides
  */
 type CustomizationOverrides = {
+  'auth:has-signup-form': (authConfig: AuthConfig | undefined) => boolean;
   'integrations:feature-gates': IntegrationsFeatureGatesOverride;
   'member-invite-button:customization': InviteButtonCustomizationOverride;
   'member-invite-modal:customization': InviteModalCustomizationOverride;
@@ -260,6 +264,7 @@ export type FeatureDisabledOverrides = {
  * Interface chrome overrides.
  */
 type InterfaceChromeOverrides = {
+  'cmdk:admin-actions': GenericComponentOverride;
   'cmdk:global-settings-actions': GenericComponentOverride;
   'sidebar:billing-status': GenericOrganizationComponentOverride;
   'sidebar:item-label': SidebarItemLabelOverride;
@@ -494,7 +499,7 @@ type IntegrationFeaturesProps = FeatureGateSharedProps & {
     /**
      * The translated reason that the integration is disabled.
      */
-    disabledReason: React.ReactNode;
+    disabledReason: string | null;
     /**
      * Features grouped based on specific gating criteria (for example, in
      * sentry.io this is features grouped by plans).

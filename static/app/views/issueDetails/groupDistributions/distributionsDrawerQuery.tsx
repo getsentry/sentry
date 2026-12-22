@@ -1,4 +1,3 @@
-import type {Location, LocationDescriptorObject} from 'history';
 import {parseAsString, useQueryState} from 'nuqs';
 
 import {
@@ -36,10 +35,10 @@ export function makeDistributionsDrawerLocation({
   query,
   tagKey,
 }: {
-  location: Pick<Location, 'pathname' | 'query'>;
+  location: Parameters<typeof makeIssueDrawerLocation>[0]['location'];
   query?: Record<string, string | undefined>;
   tagKey?: string;
-}): LocationDescriptorObject {
+}) {
   return makeIssueDrawerLocation({
     drawer: IssueDrawer.DISTRIBUTIONS,
     location,

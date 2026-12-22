@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections import defaultdict
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import override
 
-from sentry.anomaly_detection.contracts import AnomalyKey, Minute
-from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
+from sentry.anomaly_detection.checkpoint.replay import advance_org
+from sentry.anomaly_detection.contracts import AnomalyKey, Episode, Minute, SeriesKey, SeriesRow
+from sentry.anomaly_detection.correlation.correlator import FootprintSource
+from sentry.anomaly_detection.evaluation.baseline import MINUTE
+from sentry.anomaly_detection.evaluation.organization import (
+    AnomalyDecision,
+    Checkpoint,
+    EvaluatorConfig,
+)
+from sentry.anomaly_detection.inputs.shapes import SeriesShape
 from sentry.utils import metrics
 from sentry.workflow_engine.handlers.detector.base import (
     BaseDetectorHandler,
@@ -53,12 +62,12 @@ class MinuteDecisions:
 
 
 class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, DetectorPriorityLevel]):
-    """Turn the organization evaluator's decisions for one project into investigations.
+    """Evaluate an organization window and turn each project's decisions into investigations.
 
-    Detection and correlation happen across the organization before this handler runs, so
-    the evaluator's decision is the priority. `DetectorState` is the authority on which
-    groups are open: this handler turns decisions into transitions against it, per-group
-    dedupe skips replayed minutes, and the evaluator's open set only ever closes groups.
+    `prepare_window` runs detection and correlation once across the organization. Each
+    detector instance then applies its project's decisions against `DetectorState`, the
+    authority on which groups are open. Per-group dedupe skips replayed minutes, and the
+    evaluator's open set only ever closes groups.
     Each open, reopens included, starts its own Seer investigation, created by the service
     account in the detector's config.
     """
@@ -68,6 +77,62 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
     def __init__(self, detector: Detector):
         super().__init__(detector)
         self.state_manager = DetectorStateManager(detector)
+
+    @staticmethod
+    def prepare_window(
+        *,
+        detectors: Mapping[int, Detector],
+        rows: Sequence[SeriesRow[Minute]],
+        shapes: Mapping[SeriesKey, SeriesShape],
+        start: Minute,
+        end: Minute,
+        footprints: FootprintSource,
+        new_issues: Sequence[Episode] = (),
+        checkpoint: Checkpoint | None = None,
+        config: EvaluatorConfig | None = None,
+    ) -> tuple[Iterator[tuple[Detector, DataPacket[MinuteDecisions]]], Checkpoint]:
+        """Advance [start, end) and prepare packets in minute, then project order."""
+        decisions, next_checkpoint = advance_org(
+            rows=rows,
+            shapes=shapes,
+            start=start,
+            end=end,
+            footprints=footprints,
+            projects=detectors.keys(),
+            new_issues=new_issues,
+            checkpoint=checkpoint,
+            config=config,
+        )
+        last_minute = end - MINUTE
+        open_by_project = next_checkpoint.open_anomalies()
+        grouped: dict[tuple[Minute, int], dict[AnomalyKey, AnomalyDecision]] = defaultdict(dict)
+        # Reconcile every selected project on the last minute, even if it had no decisions.
+        for project_id in detectors:
+            grouped[last_minute, project_id] = {}
+        for decision in decisions:
+            if decision.project_id in detectors:
+                grouped[decision.timestamp, decision.project_id][decision.group_key] = decision
+
+        def packets() -> Iterator[tuple[Detector, DataPacket[MinuteDecisions]]]:
+            for minute, project_id in sorted(grouped):
+                detector = detectors[project_id]
+                yield (
+                    detector,
+                    DataPacket(
+                        source_id=str(detector.id),
+                        packet=MinuteDecisions(
+                            minute=minute,
+                            decisions=grouped[minute, project_id],
+                            open_anomalies=(
+                                open_by_project.get(project_id, frozenset())
+                                if minute == last_minute
+                                else None
+                            ),
+                        ),
+                    ),
+                )
+
+        return packets(), next_checkpoint
 
     @override
     def extract_value(
@@ -81,7 +146,11 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
         if packet.open_anomalies is not None:
             stranded = self._triggered_group_keys() - packet.open_anomalies - values.keys()
             if stranded:
-                metrics.incr("anomaly_detection.stranded_groups_resolved", amount=len(stranded))
+                metrics.incr(
+                    "anomaly_detection.stranded_groups_resolved",
+                    amount=len(stranded),
+                    sample_rate=1.0,
+                )
                 values.update(dict.fromkeys(stranded, DetectorPriorityLevel.OK))
         return DetectorGroupValues(values)
 
@@ -110,6 +179,7 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
         minute = int(packet.minute.timestamp())
         state = self.state_manager.get_state_data(list(values))
         evaluations: dict[DetectorGroupKey, DetectorEvaluation] = {}
+        opened: list[AnomalyDecision] = []
 
         for group_key, priority in values.items():
             group_state = state[group_key]
@@ -125,6 +195,7 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
             if is_open:
                 assert group_key is not None, "extract_value always groups by anomaly key"
                 decision = packet.decisions[AnomalyKey(group_key)]
+                opened.append(decision)
                 evaluations[group_key] = DetectorEvaluation.create_issue(
                     group_key, priority
                 ).with_result(
@@ -136,6 +207,13 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
                 )
 
         self.state_manager.commit_state_updates()
+        # Count only committed opens: a retry replays these minutes, and dedupe skips them.
+        for decision in opened:
+            metrics.incr(
+                "anomaly_detection.anomalies_detected",
+                tags={"urgency": decision.urgency.value},
+                sample_rate=1.0,
+            )
         return DetectorEvaluations(evaluations=evaluations, tainted=False)
 
     @override

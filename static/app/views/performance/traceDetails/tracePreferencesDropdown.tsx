@@ -2,14 +2,17 @@ import {Fragment, useCallback, useMemo} from 'react';
 import type {Placement} from '@floating-ui/react-dom';
 import {IconSettings} from '@sentry/icons/settings';
 
+import {FeatureBadge} from '@sentry/scraps/badge';
 import {
   CompactSelect,
   MenuComponents,
   type SelectOption,
 } from '@sentry/scraps/compactSelect';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {StatusIndicator} from '@sentry/scraps/statusIndicator';
 import {Text} from '@sentry/scraps/text';
 
 import {t, tct, tn} from 'sentry/locale';
@@ -51,6 +54,11 @@ export function TracePreferencesDropdown(props: TracePreferencesDropdownProps) {
   const organization = useOrganization();
   const {projects} = useProjects();
 
+  const hasClockDriftCorrection = hasClockDriftCorrectionFeature(organization);
+  // Clock drift correction is on by default, so only point users to it when it shifted spans
+  const showClockDriftCorrectionIndicator =
+    hasClockDriftCorrection && props.clockDriftCorrectionCount > 0;
+
   const traceProject = getTraceProject(projects, props.rootEventResults);
   const selectOptions: Array<SelectOption<string>> = [
     {
@@ -73,10 +81,16 @@ export function TracePreferencesDropdown(props: TracePreferencesDropdownProps) {
       value: 'compressed-timeline',
       details: t('Collapses long inactive gaps in the waterfall timeline.'),
     },
-    ...(hasClockDriftCorrectionFeature(organization)
+    ...(hasClockDriftCorrection
       ? [
           {
-            label: t('Clock Drift Correction'),
+            label: (
+              <Flex as="span" align="center" gap="sm">
+                {t('Clock Drift Correction')}
+                <FeatureBadge type="new" />
+              </Flex>
+            ),
+            textValue: t('Clock Drift Correction'),
             value: 'clock-drift-correction',
             details: (
               <Fragment>
@@ -189,7 +203,24 @@ export function TracePreferencesDropdown(props: TracePreferencesDropdownProps) {
           {...triggerProps}
           size="xs"
           aria-label={t('Trace Preferences')}
-          icon={<IconSettings />}
+          icon={
+            // Anchors the dot to the icon, not to the corner of the button
+            <Container position="relative" display="inline-flex">
+              <IconSettings />
+              {showClockDriftCorrectionIndicator && (
+                <Container position="absolute" top="-5px" right="-5px">
+                  {p => (
+                    <StatusIndicator
+                      {...p}
+                      variant="accent"
+                      animationIterationCount={0}
+                      data-test-id="trace-preferences-new-indicator"
+                    />
+                  )}
+                </Container>
+              )}
+            </Container>
+          }
         />
       )}
       options={selectOptions}

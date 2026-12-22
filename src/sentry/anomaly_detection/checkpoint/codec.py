@@ -10,12 +10,14 @@ their bounds. Minute series are stored densely from their first minute.
 import logging
 import zlib
 from collections import Counter, deque
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from types import GenericAlias
 from typing import Any, get_args, get_origin, get_type_hints
 
 import msgspec
+from sentry_sdk import traces
 
 from sentry.anomaly_detection.contracts import Episode, Minute, SeriesKey, as_minute
 from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorState
@@ -25,14 +27,16 @@ from sentry.anomaly_detection.inputs.shapes import SeriesShape
 logger = logging.getLogger(__name__)
 
 # Bump whenever a persisted type changes shape; other versions restart cold.
-CHECKPOINT_VERSION = 7
+CHECKPOINT_VERSION = 9
 _MINUTE = timedelta(minutes=1)
 
 _EPISODE_FIELDS = {
     name: hint for name, hint in get_type_hints(Episode.__init__).items() if name != "return"
 }
-# One table row per shared episode, in constructor order.
-_EPISODE_ROWS = GenericAlias(list, (GenericAlias(tuple, tuple(_EPISODE_FIELDS.values())),))
+# An episode's fields in constructor order.
+EPISODE_ROW = GenericAlias(tuple, tuple(_EPISODE_FIELDS.values()))
+# One table row per shared episode.
+_EPISODE_ROWS = GenericAlias(list, (EPISODE_ROW,))
 # A minute series from its first minute; absent minutes inside the span read as missing.
 _DenseSeries = tuple[Minute, list[float | None]]
 
@@ -66,38 +70,46 @@ def encode(checkpoint: Checkpoint) -> bytes:
             return obj.maxlen, list(obj)
         raise NotImplementedError(f"Cannot checkpoint {type(obj).__name__}")
 
-    payload = msgspec.msgpack.encode(
-        _Payload(
-            series={key: _dense(points) for key, points in checkpoint.series.items()},
-            shapes=checkpoint.shapes,
-            state=checkpoint.state,
-        ),
-        enc_hook=enc_hook,
-    )
-    # Episodes don't reference other episodes, so this adds no table entries.
-    rows = msgspec.msgpack.encode(
-        [tuple(getattr(episode, name) for name in _EPISODE_FIELDS) for episode in episodes],
-        enc_hook=enc_hook,
-    )
-    envelope = _Envelope(CHECKPOINT_VERSION, msgspec.Raw(rows), msgspec.Raw(payload))
-    return zlib.compress(msgspec.msgpack.encode(envelope), 1)
+    with traces.start_span(name="sentry.anomaly_detection.checkpoint.codec.encode") as span:
+        payload = msgspec.msgpack.encode(
+            _Payload(
+                series={key: _dense(points) for key, points in checkpoint.series.items()},
+                shapes=checkpoint.shapes,
+                state=checkpoint.state,
+            ),
+            enc_hook=enc_hook,
+        )
+        # Episodes don't reference other episodes, so this adds no table entries.
+        rows = msgspec.msgpack.encode(
+            [episode_row(episode) for episode in episodes],
+            enc_hook=enc_hook,
+        )
+        envelope = _Envelope(CHECKPOINT_VERSION, msgspec.Raw(rows), msgspec.Raw(payload))
+        packed = msgspec.msgpack.encode(envelope)
+        blob = zlib.compress(packed, 1)
+        span.set_attribute("anomaly_detection.checkpoint.uncompressed_bytes", len(packed))
+        span.set_attribute("anomaly_detection.checkpoint.compressed_bytes", len(blob))
+    return blob
 
 
+@traces.trace
 def decode(blob: bytes) -> Checkpoint | None:
     """Restore a checkpoint, or None if it is from another version or unreadable."""
     try:
         envelope = msgspec.msgpack.decode(zlib.decompress(blob), type=_Envelope)
         if envelope.version != CHECKPOINT_VERSION:
             return None
-        rows = msgspec.msgpack.decode(envelope.episodes, type=_EPISODE_ROWS, dec_hook=_containers)
-        episodes = [Episode(**dict(zip(_EPISODE_FIELDS, row))) for row in rows]
+        rows = msgspec.msgpack.decode(
+            envelope.episodes, type=_EPISODE_ROWS, dec_hook=restore_containers
+        )
+        episodes = [episode_from_row(row) for row in rows]
 
         def dec_hook(type_: Any, obj: Any) -> Any:
             if type_ is Episode:
                 if type(obj) is not int or not 0 <= obj < len(episodes):
                     raise ValueError("Invalid checkpoint episode reference")
                 return episodes[obj]
-            return _containers(type_, obj, dec_hook)
+            return restore_containers(type_, obj, dec_hook)
 
         payload = msgspec.msgpack.decode(envelope.payload, type=_Payload, dec_hook=dec_hook)
         # msgspec doesn't check Minute alignment; misaligned checkpoints are unreadable.
@@ -110,7 +122,16 @@ def decode(blob: bytes) -> Checkpoint | None:
     return Checkpoint(series, payload.shapes, payload.state)
 
 
-def _containers(type_: Any, obj: Any, dec_hook: Any = None) -> Any:
+def episode_row(episode: Episode) -> tuple[Any, ...]:
+    return tuple(getattr(episode, name) for name in _EPISODE_FIELDS)
+
+
+def episode_from_row(row: Sequence[Any]) -> Episode:
+    return Episode(**dict(zip(_EPISODE_FIELDS, row)))
+
+
+def restore_containers(type_: Any, obj: Any, dec_hook: Any = None) -> Any:
+    """Decode the deques and Counters that msgspec doesn't restore itself."""
     origin, args = get_origin(type_), get_args(type_)
     if origin is deque:
         maxlen, items = obj

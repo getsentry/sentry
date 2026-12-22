@@ -5,10 +5,11 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from sentry.models.organizationmapping import OrganizationMapping
 from sentry.security.exposed_token_notices import (
+    PreviewNotQueued,
     send_exposed_token_notices,
     send_preview_notice,
 )
-from sentry.security.exposed_tokens import TokenResult, dedupe_key, revoke_exposed_tokens
+from sentry.security.exposed_tokens import ExposedToken, TokenResult, revoke_exposed_tokens
 from sentry.security.models.exposedtokenrevocation import REFERENCE_MAX_LENGTH
 from sentry.silo.base import SiloMode
 
@@ -26,7 +27,17 @@ class Command(BaseCommand):
         parser.add_argument(
             "--reference", required=True, help="Ticket key the revocations are recorded under."
         )
-        parser.add_argument("--file", help="File of plaintext tokens, one per line.")
+        tokens = parser.add_mutually_exclusive_group()
+        tokens.add_argument("--file", help="File of plaintext tokens, one per line.")
+        tokens.add_argument(
+            "--hashes-file",
+            help=(
+                "File of hashed tokens instead of plaintext, one per line: the token's "
+                "prefix, then the hex sha256 of the token. For a personal token, the "
+                "prefix is sntryu_, followed by the hashes of both its forms, with and "
+                "without the prefix."
+            ),
+        )
         parser.add_argument(
             "--source",
             help="Internal note on where the tokens were found. Stored, never emailed. "
@@ -59,6 +70,7 @@ class Command(BaseCommand):
         *,
         reference: str,
         file: str | None,
+        hashes_file: str | None,
         source: str | None,
         execute: bool,
         no_notify: bool,
@@ -71,12 +83,14 @@ class Command(BaseCommand):
         reference = reference.strip()
         if not reference or len(reference) > REFERENCE_MAX_LENGTH:
             raise CommandError(f"--reference must be 1 to {REFERENCE_MAX_LENGTH} characters.")
-        if file and (resend_notices or preview_email):
-            raise CommandError("--file can't be used with --resend-notices or --preview-email.")
+        if (file or hashes_file) and (resend_notices or preview_email):
+            raise CommandError(
+                "--file and --hashes-file can't be used with --resend-notices or --preview-email."
+            )
         if preview_email:
             try:
                 sent = send_preview_notice(reference, preview_email)
-            except ValueError as e:
+            except (ValueError, PreviewNotQueued) as e:
                 raise CommandError(str(e)) from e
             self.stdout.write("Preview sent." if sent else f"No pending notices under {reference}.")
             return
@@ -85,9 +99,16 @@ class Command(BaseCommand):
             self.stdout.write("Dry run: nothing will be changed or sent. Pass --execute to apply.")
 
         if not resend_notices:
-            if not file:
-                raise CommandError("--file is required unless --resend-notices or --preview-email.")
-            results = self._revoke(file, reference=reference, source=source, dry_run=not execute)
+            if file:
+                tokens = _read_plaintexts(file)
+            elif hashes_file:
+                tokens = _read_hashes(hashes_file)
+            else:
+                raise CommandError(
+                    "--file or --hashes-file is required unless --resend-notices or "
+                    "--preview-email."
+                )
+            results = self._revoke(tokens, reference=reference, source=source, dry_run=not execute)
             self._print_revocation_summary(results)
 
         if no_notify:
@@ -115,11 +136,16 @@ class Command(BaseCommand):
             )
 
     def _revoke(
-        self, path: str, *, reference: str, source: str | None, dry_run: bool
+        self,
+        tokens: list[ExposedToken],
+        *,
+        reference: str,
+        source: str | None,
+        dry_run: bool,
     ) -> list[TokenResult]:
         results: list[TokenResult] = []
         try:
-            for batch in _batches(path):
+            for batch in _batches(tokens):
                 # One token per call, so the summary on failure covers every
                 # committed revocation, including those earlier in the batch.
                 for token in batch:
@@ -164,21 +190,27 @@ class Command(BaseCommand):
         self.stdout.write(f"Total: {len(results)} unique token(s).")
 
 
-def _batches(path: str) -> Iterator[list[str]]:
-    # Duplicates are dropped across the whole file, not per batch, so a token
-    # repeated in another batch, or in another form, is only counted once.
-    batch: list[str] = []
-    seen: set[str] = set()
+def _read_plaintexts(path: str) -> list[ExposedToken]:
+    # Duplicates are dropped across the whole file, so a token repeated, or
+    # reported in another form, is only counted once.
     with open(path) as f:
-        for line in f:
-            token = line.strip()
-            key = dedupe_key(token)
-            if not token or key in seen:
+        return list(dict.fromkeys(ExposedToken.from_plaintext(line) for line in f if line.strip()))
+
+
+def _read_hashes(path: str) -> list[ExposedToken]:
+    tokens: list[ExposedToken] = []
+    with open(path) as f:
+        for number, line in enumerate(f, start=1):
+            if not line.strip():
                 continue
-            seen.add(key)
-            batch.append(token)
-            if len(batch) == BATCH_SIZE:
-                yield batch
-                batch = []
-    if batch:
-        yield batch
+            token_type, *hashes = line.split()
+            try:
+                tokens.append(ExposedToken.from_hashes(token_type, hashes))
+            except ValueError as e:
+                raise CommandError(f"Line {number} of --hashes-file: {e}") from None
+    return list(dict.fromkeys(tokens))
+
+
+def _batches(tokens: list[ExposedToken]) -> Iterator[list[ExposedToken]]:
+    for start in range(0, len(tokens), BATCH_SIZE):
+        yield tokens[start : start + BATCH_SIZE]

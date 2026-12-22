@@ -146,7 +146,6 @@ class IntegrationService(RpcService):
         provider: str,
         grace_period_end: datetime,
         status: int | None = ObjectStatus.ACTIVE,
-        skip_oldest: bool = False,
     ) -> list[RpcOrganizationIntegration]:
         """
         Start grace period for all OrganizationIntegrations of a given provider for an organization
@@ -156,7 +155,6 @@ class IntegrationService(RpcService):
             provider (str): The provider key - e.g. "github"
             grace_period_end (datetime): The grace period end date
             status (int, optional): The status of the OrganizationIntegrations. Defaults to ObjectStatus.ACTIVE. Put None to include all statuses.
-            skip_oldest (bool, optional): Flag for if we want to skip grace period for the oldest OrganizationIntegration per Integration. Defaults to False.
 
         Returns:
             list[RpcOrganizationIntegration]: The updated OrganizationIntegrations
@@ -252,12 +250,14 @@ class IntegrationService(RpcService):
         *,
         org_integration_id: int,
         config: dict[str, Any] | None = None,
+        expected_config: dict[str, Any] | None = None,
         status: int | None = None,
         grace_period_end: datetime | None = None,
         set_grace_period_end_null: bool | None = None,
     ) -> RpcOrganizationIntegration | None:
         """
         Returns an RpcOrganizationIntegration after updating the fields provided.
+        If expected_config is supplied, skip the update and return None if it no longer matches.
         To set a field as null, use the `set_{FIELD}_null` keyword argument.
         """
 
@@ -333,9 +333,10 @@ class IntegrationService(RpcService):
         can't retry after a 401, so the token has at least five minutes left. A GitLab instance
         can configure tokens that last under ten minutes; those have at least half their
         lifetime left instead. For a new token once ``expires_at`` passes, call this again.
-        Supports GitHub, GitHub Enterprise, Cursor Origin, GitLab and Linear.
-        ``force_refresh`` obtains a replacement for a rejected Linear token; other providers
-        do not support forced renewal through this method and return None when requested.
+        Supports GitHub, GitHub Enterprise, Cursor Origin, GitLab, Linear, Supabase and
+        PlanetScale. ``force_refresh`` obtains a replacement for a rejected Linear, Supabase or
+        PlanetScale token; other providers do not support forced renewal through this method and
+        return None when requested.
 
         None when the organization has no active install of an active integration with that id
         from one of those providers, or when there's no token to give (the provider refused or

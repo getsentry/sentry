@@ -22,6 +22,7 @@ from sentry.anomaly_detection.contracts import (
     Metric,
     Minute,
     SeriesKey,
+    ShapeMultiplier,
     Signal,
     hour_of,
 )
@@ -43,11 +44,13 @@ class Observation(NamedTuple):
     # Denominator: requests, or for failed-request rates the sampled requests behind the rate.
     requests: float
     # Seasonal shape of the minute's hour; dividing by it removes the usual daily pattern.
-    shape: float
+    shape: ShapeMultiplier
     # Total requests in the minute, used for the `min_requests` volume gate.
     traffic: float
 
     def log_rate(self, floor: float) -> float:
+        # Not `level_of`: the floor is added before removing the shape, so the result is
+        # the log of a floored rate's level, only ever compared with other log rates.
         return math.log((self.events / self.requests + floor) / self.shape)
 
 
@@ -137,7 +140,7 @@ class RateShiftTracker:
 
     def note_spike(self, episode: Episode, minute: Minute) -> None:
         """Mark minutes covered by an open spike episode on a watched series."""
-        state = self.state.get(episode.key)
+        state = self.state.get(episode.series_key)
         if state is None:
             return
         # Older minutes cannot enter a detection window again as event time advances.
@@ -267,7 +270,7 @@ class RateShiftTracker:
         )
         onset = estimated_onset or recent_boundary
         episode = Episode(
-            key=key,
+            series_key=key,
             change_type=ChangeType.CHANGE_POINT,
             start=onset,
             actual=_rate([point for point in observations if point.minute >= onset]),

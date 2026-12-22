@@ -1,4 +1,5 @@
 import {useCallback, useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -16,7 +17,6 @@ import {TimeSince} from 'sentry/components/timeSince';
 import {t} from 'sentry/locale';
 import {isCtrlKeyPressed} from 'sentry/utils/isCtrlKeyPressed';
 import {getPaginationProps} from 'sentry/utils/pagination';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   useClassifiedConversations,

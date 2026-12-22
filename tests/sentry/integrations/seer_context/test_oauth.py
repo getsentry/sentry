@@ -22,7 +22,12 @@ from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.silo import all_silo_test, assume_test_silo_mode
 from sentry.utils import json
 from sentry.utils.locking import UnableToAcquireLock
-from tests.sentry.integrations.seer_context.test_base import SPECS, SUPABASE_SPEC, ProviderSpec
+from tests.sentry.integrations.seer_context.test_base import (
+    PLANETSCALE_SPEC,
+    SPECS,
+    SUPABASE_SPEC,
+    ProviderSpec,
+)
 
 MALFORMED_TOKEN_FIELDS: list[dict[str, Any]] = [
     {"access_token": ""},
@@ -105,6 +110,26 @@ class TestTokenRequests:
         assert refreshed.as_metadata()["refresh_token"] == f"{spec.key}-refresh-token"
 
     @responses.activate
+    def test_refresh_response_without_scope_keeps_the_grant(self, spec: ProviderSpec) -> None:
+        # PlanetScale's refresh responses have no scope.
+        body = spec.token_response()
+        body.pop("scope", None)
+        responses.add(responses.POST, spec.app.token_url, json=body)
+        refreshed = spec.app.refresh_access_token("previous-refresh-token")
+        assert refreshed.as_metadata()["access_token"] == f"{spec.key}-access-token"
+
+    @responses.activate
+    @pytest.mark.parametrize("scope", [None, ""])
+    def test_rejects_refresh_response_with_null_or_empty_scope(
+        self, spec: ProviderSpec, scope: str | None
+    ) -> None:
+        # Only a missing scope means "unchanged". A present but null or empty one is checked.
+        responses.add(responses.POST, spec.app.token_url, json=spec.token_response(scope=scope))
+        with pytest.raises(IntegrationConfigurationError) as excinfo:
+            spec.app.refresh_access_token("previous-refresh-token")
+        assert str(excinfo.value) == spec.app.permissions_error
+
+    @responses.activate
     def test_revoked_refresh_grant(self, spec: ProviderSpec) -> None:
         responses.add(
             responses.POST,
@@ -179,15 +204,17 @@ class TestTokenRequests:
         assert len(responses.calls) == 0
 
 
-class TestFetchOrganization:
+class TestFetchOrganizations:
     @responses.activate
     def test_identifies_the_authorized_organization(self, spec: ProviderSpec) -> None:
         responses.add(responses.GET, spec.app.organizations_url, json=spec.organizations_body())
-        assert spec.app.fetch_organization("token") == {
-            "external_id": spec.external_id,
-            "name": "Example",
-        }
-        assert responses.calls[0].request.headers["Authorization"] == "Bearer token"
+        spec.mock_grant_check()
+        assert spec.app.fetch_organizations("token") == [
+            {"external_id": spec.external_id, "name": "Example"}
+        ]
+        assert all(
+            call.request.headers["Authorization"] == "Bearer token" for call in responses.calls
+        )
 
     @responses.activate
     @pytest.mark.parametrize(
@@ -208,7 +235,7 @@ class TestFetchOrganization:
         body = spec.wrap_organizations(organizations(spec))
         responses.add(responses.GET, spec.app.organizations_url, json=body)
         with pytest.raises(IntegrationConfigurationError) as excinfo:
-            spec.app.fetch_organization("token")
+            spec.app.fetch_organizations("token")
         assert str(excinfo.value) == spec.app.response_error
 
     @responses.activate
@@ -216,19 +243,8 @@ class TestFetchOrganization:
     def test_rejects_malformed_organizations_response(self, spec: ProviderSpec, body: Any) -> None:
         responses.add(responses.GET, spec.app.organizations_url, json=body)
         with pytest.raises(IntegrationConfigurationError) as excinfo:
-            spec.app.fetch_organization("token")
+            spec.app.fetch_organizations("token")
         assert str(excinfo.value) == spec.app.response_error
-
-    @responses.activate
-    def test_rejects_grant_for_several_organizations(self, spec: ProviderSpec) -> None:
-        responses.add(
-            responses.GET,
-            spec.app.organizations_url,
-            json=spec.organizations_body(spec.organization(), spec.organization("other-org")),
-        )
-        with pytest.raises(IntegrationConfigurationError) as excinfo:
-            spec.app.fetch_organization("token")
-        assert str(excinfo.value) == spec.app.multiple_organizations_error
 
     @responses.activate
     @pytest.mark.parametrize(
@@ -242,21 +258,21 @@ class TestFetchOrganization:
     def test_provider_errors(self, spec: ProviderSpec, status: int, message: str) -> None:
         responses.add(responses.GET, spec.app.organizations_url, status=status)
         with pytest.raises(IntegrationConfigurationError) as excinfo:
-            spec.app.fetch_organization("token")
+            spec.app.fetch_organizations("token")
         assert str(excinfo.value) == getattr(spec.app, message)
 
     @responses.activate
     def test_malformed_response(self, spec: ProviderSpec) -> None:
         responses.add(responses.GET, spec.app.organizations_url, body="not json")
         with pytest.raises(IntegrationConfigurationError) as excinfo:
-            spec.app.fetch_organization("token")
+            spec.app.fetch_organizations("token")
         assert str(excinfo.value) == spec.app.response_error
 
     @responses.activate
     def test_network_error(self, spec: ProviderSpec) -> None:
         responses.add(responses.GET, spec.app.organizations_url, body=requests.ConnectionError())
         with pytest.raises(IntegrationConfigurationError) as excinfo:
-            spec.app.fetch_organization("token")
+            spec.app.fetch_organizations("token")
         assert str(excinfo.value) == spec.app.unreachable_error
 
 
@@ -479,3 +495,11 @@ class TokenRefreshCases(TestCase):
 class SupabaseTokenRefreshTest(TokenRefreshCases):
     __test__ = True
     spec = SUPABASE_SPEC
+
+
+@all_silo_test
+@override_settings(**PLANETSCALE_SPEC.settings)
+@freeze_time("2025-01-01T00:00:00Z")
+class PlanetScaleTokenRefreshTest(TokenRefreshCases):
+    __test__ = True
+    spec = PLANETSCALE_SPEC

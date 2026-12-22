@@ -1,8 +1,10 @@
 import {useEffect, useState} from 'react';
+import * as Sentry from '@sentry/react';
 import type {UseQueryResult} from '@tanstack/react-query';
 
+import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {HydratedReplayRecord} from 'sentry/views/explore/replays/types';
+import {hasClockDriftCorrectionFeature} from 'sentry/views/performance/traceDetails/traceModels/clockDriftCorrection';
 import {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import {useTraceState} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
 
@@ -51,6 +53,17 @@ export function useTraceTree({
         organization,
         webVitalMetrics: webVitalMetrics?.data,
       });
+
+      // Without the correction, a trace never has corrected spans, so it can't tell whether the
+      // trace needed it
+      if (
+        traceState.preferences.clock_drift_correction &&
+        hasClockDriftCorrectionFeature(organization)
+      ) {
+        Sentry.metrics.count('ui.trace.clock-drift-correction', 1, {
+          attributes: {corrected: newTree.clock_drift_correction_count > 0},
+        });
+      }
 
       setTree(newTree);
       newTree.build();

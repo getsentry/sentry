@@ -114,11 +114,11 @@ export function ChartLegend({
     let usedWidth = 0;
     let newOverflowIndex: number | null = null;
 
-    for (let i = 0; i < children.length; i++) {
+    for (const [i, child] of children.entries()) {
       if (i > 0) {
         usedWidth += innerGap;
       }
-      usedWidth += children[i]!.getBoundingClientRect().width;
+      usedWidth += child.getBoundingClientRect().width;
 
       const remainingItems = children.length - i - 1;
       const reservedSpace = outerGap + (remainingItems > 0 ? triggerWidth : 0);

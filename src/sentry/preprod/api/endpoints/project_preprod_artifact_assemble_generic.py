@@ -5,7 +5,7 @@ from enum import Enum
 from typing import Any, cast
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_sdk import traces

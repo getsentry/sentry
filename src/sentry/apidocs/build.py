@@ -1,6 +1,6 @@
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 
 def get_old_json_paths(filename: str) -> Any:
@@ -248,5 +248,19 @@ OPENAPI_TAGS = [
             "description": "Found an error? Let us know.",
             "url": "https://github.com/getsentry/sentry-docs/issues/new/?title=API%20Documentation%20Error:%20/api/flags/&template=api_error_template.md",
         },
+    },
+    {
+        "name": "Timeseries Annotations",
+        "description": "Endpoints for timeseries annotations. An annotation marks a point in time when an external event could change the shape of the data.",
+        "x-display-description": False,
+        "externalDocs": {
+            "description": "Found an error? Let us know.",
+            "url": "https://github.com/getsentry/sentry-docs/issues/new/?title=API%20Documentation%20Error:%20/api/organizations/timeseries-annotations/&template=api_error_template.md",
+        },
+    },
+    {
+        "name": "Secret Scanning",
+        "description": "Endpoints for reporting exposed Sentry tokens so they can be revoked.",
+        "x-display-description": False,
     },
 ]

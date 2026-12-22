@@ -149,6 +149,7 @@ _DETECTOR_CONFIG_DESCRIPTIONS: dict[str, dict[str, str]] = {
     "metric_issue": {
         "comparison_delta": "For percent detection, how far back the compared window is, in seconds",
         "detection_type": "How the monitor detects issues: static thresholds, percent change or dynamic anomalies",
+        "classifier_id": "ID of the classifier whose results the monitor counts",
     },
     "uptime_domain_failure": {
         "mode": "How the monitor was created: 1 manually, 2 auto-detected and onboarding, 3 auto-detected and active",
@@ -303,6 +304,6 @@ def detector_config_schema() -> dict[str, Any]:
 
 
 def workflow_config_schema() -> dict[str, Any]:
-    from sentry.workflow_engine.models import Workflow
+    from sentry.workflow_engine.workflow_settings import AlertWorkflowSettings
 
-    return to_response_schema(Workflow.config_schema, camel_case=True)
+    return to_response_schema(AlertWorkflowSettings.config_schema, camel_case=True)

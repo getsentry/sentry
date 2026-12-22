@@ -26,6 +26,8 @@ import {FieldKey, FieldKind} from 'sentry/utils/fields';
 
 import {getFilterValueType} from './utils';
 
+const MAX_OPTIONS = 50;
+
 type KeyComboboxProps = {
   item: Node<ParseResultToken>;
   onCommit: () => void;
@@ -36,10 +38,15 @@ export function FilterKeyCombobox({token, onCommit, item}: KeyComboboxProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [inputValue, setInputValue] = useState(getKeyLabel(token.key) ?? '');
 
-  const {items: sortedFilterKeys, isLoading} = useSortedFilterKeyItems({
+  const {
+    items: sortedFilterKeys,
+    isLoading,
+    hiddenTags,
+  } = useSortedFilterKeyItems({
     filterValue: inputValue,
     inputValue,
     includeSuggestions: false,
+    maxOptions: MAX_OPTIONS,
   });
   const {filterKeys, getFieldDefinition, getSuggestedFilterKey} =
     useSearchQueryBuilderConfig();
@@ -109,10 +116,18 @@ export function FilterKeyCombobox({token, onCommit, item}: KeyComboboxProps) {
           filterKeys,
           getSuggestedFilterKey,
           loadedItems: sortedFilterKeys,
+          hiddenTags,
         })
       );
     },
-    [filterKeys, getSuggestedFilterKey, handleSelectKey, onCommit, sortedFilterKeys]
+    [
+      filterKeys,
+      getSuggestedFilterKey,
+      handleSelectKey,
+      hiddenTags,
+      onCommit,
+      sortedFilterKeys,
+    ]
   );
 
   const onCustomValueBlurred = useCallback(() => {
@@ -138,7 +153,7 @@ export function FilterKeyCombobox({token, onCommit, item}: KeyComboboxProps) {
         token={token}
         inputLabel={t('Edit filter key')}
         onInputChange={e => setInputValue(e.target.value)}
-        maxOptions={50}
+        maxOptions={MAX_OPTIONS}
         shouldFilterResults={false}
         autoFocus
         openOnFocus

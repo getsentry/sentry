@@ -1,6 +1,7 @@
+import logging
 from collections.abc import Sequence
 from functools import partial
-from typing import Annotated, TypedDict
+from typing import Annotated, NotRequired, TypedDict
 
 from django.contrib.auth.models import AnonymousUser
 from drf_spectacular.types import OpenApiTypes
@@ -13,7 +14,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
 from sentry.api.helpers.creator import get_creator_reference
 from sentry.api.helpers.deprecation import deprecated
-from sentry.api.paginator import GenericOffsetPaginator
+from sentry.api.paginator import MAX_LIMIT, BadPaginationError, GenericOffsetPaginator
 from sentry.api.serializers import EventSerializer, SimpleEventSerializer, serialize
 from sentry.api.serializers.models.event import (
     FULL_PAYLOAD_MAX_PER_PAGE,
@@ -32,7 +33,15 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
 from sentry.constants import CELL_API_DEPRECATION_DATE
 from sentry.issues.endpoints.bases.group import GroupEndpoint
-from sentry.issues.merge_tracking import record_unmerge_request
+from sentry.issues.grouptype import GroupCategory
+from sentry.issues.merge_conflicts import (
+    OperationReceipt,
+    check_move_conflicts,
+    check_unmerge_selection,
+    merge_conflict_checks_enabled,
+    pending_fingerprints,
+)
+from sentry.issues.merge_tracking import create_unmerge_operation, uses_resumable_issue_operations
 from sentry.models.group import Group
 from sentry.models.grouphash import GroupHash
 from sentry.service_accounts.principal import ServiceAccountPrincipal
@@ -42,10 +51,19 @@ from sentry.tasks.unmerge import start_unmerge
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 from sentry.utils import metrics
+from sentry.utils.cursors import Cursor, CursorResult
 from sentry.utils.snuba import raw_query
+
+logger = logging.getLogger(__name__)
 
 
 class GroupHashesResult(TypedDict):
+    pendingOperation: NotRequired[
+        Annotated[
+            OperationReceipt,
+            ApiDescription("Unfinished move affecting this fingerprint on this issue"),
+        ]
+    ]
     id: Annotated[str, ApiDescription("Fingerprint hash")]
     latestEvent: Annotated[
         EventSerializerResponse | SimpleEventSerializerResponse | None,
@@ -60,6 +78,105 @@ class GroupHashesResult(TypedDict):
             "Distance between the hash's stack trace and the issue's when Seer merged them. Null when Seer didn't merge the hash"
         ),
     ]
+
+
+type HashRow = tuple[dict[str, str], GroupHash | None]
+
+
+class GroupHashesPaginator(GenericOffsetPaginator):
+    """Page through Snuba rows that still belong to the issue or have a pending move."""
+
+    MAX_SNUBA_QUERIES = 5
+
+    def __init__(self, group: Group, pending: dict[str, OperationReceipt] | None) -> None:
+        self.group = group
+        self.pending = pending
+        super().__init__(self.fetch_hashes)
+
+    def fetch_hashes(self, offset: int, limit: int) -> list[HashRow]:
+        rows = raw_query(
+            aggregations=[
+                ["argMax(event_id, timestamp)", None, "event_id"],
+                ["max", "timestamp", "latest_event_timestamp"],
+            ],
+            filter_keys={"project_id": [self.group.project_id], "group_id": [self.group.id]},
+            groupby=["primary_hash"],
+            referrer="api.group-hashes",
+            orderby=["-latest_event_timestamp", "primary_hash"],
+            tenant_ids={"organization_id": self.group.project.organization_id},
+            offset=offset,
+            limit=limit,
+        )["data"]
+        hashes = {
+            h.hash: h
+            for h in GroupHash.objects.filter(
+                project_id=self.group.project_id,
+                group_id=self.group.id,
+                hash__in=[row["primary_hash"] for row in rows],
+            ).select_related("_metadata")
+        }
+        return [(row, hashes.get(row["primary_hash"])) for row in rows]
+
+    def _fetch_visible_page(
+        self, offset: int, limit: int, *, backwards: bool
+    ) -> tuple[list[HashRow], int, bool]:
+        """Return visible rows in scan order, the next Snuba offset and whether more rows remain."""
+        assert self.pending is not None
+        visible: list[HashRow] = []
+        for query_number in range(1, self.MAX_SNUBA_QUERIES + 1):
+            # Usually one extra fingerprint is enough to tell if there's another page.
+            # When Snuba still lists moved fingerprints, scan larger batches to fill the page.
+            batch_size = limit + 1 if query_number == 1 else MAX_LIMIT
+            if backwards:
+                batch_size = min(offset, batch_size)
+                if not batch_size:
+                    return visible, offset, False
+                batch = self.fetch_hashes(offset - batch_size, batch_size)
+                batch.reverse()
+                has_more = len(batch) == batch_size and offset > batch_size
+            else:
+                # On the last query, ask for one extra row to tell whether Snuba has
+                # more fingerprints after this batch. If we process the whole batch,
+                # the next cursor points to that extra row.
+                snuba_limit = (
+                    batch_size + 1 if query_number == self.MAX_SNUBA_QUERIES else batch_size
+                )
+                batch = self.fetch_hashes(offset, snuba_limit)
+                has_more = len(batch) == snuba_limit
+
+            for row, group_hash in batch[:batch_size]:
+                if group_hash is not None or row["primary_hash"] in self.pending:
+                    if len(visible) == limit:
+                        return visible, offset, True
+                    visible.append((row, group_hash))
+                # The cursor counts every Snuba row, including fingerprints we skipped.
+                offset += -1 if backwards else 1
+
+            if not has_more:
+                return visible, offset, False
+
+        return visible, offset, True
+
+    def get_result(self, limit: int, cursor: Cursor | None = None) -> CursorResult[object]:
+        if self.pending is None:
+            return super().get_result(limit, cursor)
+
+        offset = cursor.offset if cursor is not None else 0
+        if offset < 0:
+            raise BadPaginationError("Pagination offset cannot be negative")
+        backwards = cursor is not None and cursor.is_prev
+        results, boundary, more = self._fetch_visible_page(offset, limit, backwards=backwards)
+        if backwards:
+            return CursorResult(
+                results[::-1],
+                prev=Cursor(0, boundary, True, more),
+                next=Cursor(0, offset, False, True),
+            )
+        return CursorResult(
+            results,
+            prev=Cursor(0, offset, True, offset > 0),
+            next=Cursor(0, boundary, False, more),
+        )
 
 
 @extend_schema(tags=["Events"])
@@ -119,27 +236,21 @@ class GroupHashesEndpoint(GroupEndpoint):
         """
         full = request.GET.get("full") not in ("0", "false")
 
-        data_fn = partial(
-            lambda *args, **kwargs: raw_query(*args, **kwargs)["data"],
-            aggregations=[
-                ("argMax(event_id, timestamp)", None, "event_id"),
-                ("max", "timestamp", "latest_event_timestamp"),
-            ],
-            filter_keys={"project_id": [group.project_id], "group_id": [group.id]},
-            groupby=["primary_hash"],
-            referrer="api.group-hashes",
-            orderby=["-latest_event_timestamp"],
-            tenant_ids={"organization_id": group.project.organization_id},
+        pending = (
+            pending_fingerprints(group.project_id, group.id)
+            if group.issue_category == GroupCategory.ERROR
+            and uses_resumable_issue_operations(group.project)
+            else None
         )
 
         handle_results = partial(
-            self.__handle_results, group.project_id, group.id, request.user, full
+            self.__handle_results, group.project_id, request.user, full, pending or {}
         )
 
         return self.paginate(
             request=request,
             on_results=handle_results,
-            paginator=GenericOffsetPaginator(data_fn=data_fn),
+            paginator=GroupHashesPaginator(group, pending),
         )
 
     @extend_schema(
@@ -155,16 +266,16 @@ class GroupHashesEndpoint(GroupEndpoint):
                 required=True,
                 many=True,
                 type=OpenApiTypes.STR,
-                description="The hashes to split off, from the `id` field of the issue's hashes. Hashes that aren't on the issue are ignored.",
+                description="The hashes to split off, from the `id` field of the issue's hashes. When conflict checks are enabled, every selected hash must be available on the source and at least one must remain.",
             ),
         ],
         responses={
-            202: OpenApiResponse(description="The unmerge has started."),
+            202: OpenApiResponse(description="The unmerge was accepted."),
             401: RESPONSE_UNAUTHORIZED,
             403: RESPONSE_FORBIDDEN,
             404: RESPONSE_NOT_FOUND,
             409: OpenApiResponse(
-                description="None of the given hashes can be unmerged: they aren't on the issue, or are already being unmerged."
+                description="The requested fingerprints are unavailable. With conflict checks enabled, this also covers a conflicting operation or a selection that would leave the source issue without a fingerprint."
             ),
         },
     )
@@ -186,15 +297,40 @@ class GroupHashesEndpoint(GroupEndpoint):
         if not grouphash_ids:
             return Response()
 
-        grouphashes = list(
-            GroupHash.objects.filter(
-                project_id=group.project_id, group=group.id, hash__in=grouphash_ids
-            )
-            .exclude(state=GroupHash.State.LOCKED_IN_MIGRATION)
-            .values_list("hash", flat=True)
+        use_resumable_worker = (
+            group.issue_category == GroupCategory.ERROR
+            and uses_resumable_issue_operations(group.project)
         )
-        if not grouphashes:
-            return Response({"detail": "Already being unmerged"}, status=409)
+        if use_resumable_worker and merge_conflict_checks_enabled(group.project):
+            check_move_conflicts(group.project_id, [group.id], unmerge_source=group.id)
+            hashes = set(grouphash_ids)
+            check_unmerge_selection(group.project_id, group.id, hashes)
+            grouphashes = sorted(hashes)
+        else:
+            grouphashes = list(
+                GroupHash.objects.filter(
+                    project_id=group.project_id, group=group.id, hash__in=grouphash_ids
+                )
+                .exclude(state=GroupHash.State.LOCKED_IN_MIGRATION)
+                .values_list("hash", flat=True)
+            )
+            if not grouphashes:
+                return Response({"detail": "Already being unmerged"}, status=409)
+
+        if use_resumable_worker:
+            operation = create_unmerge_operation(group, grouphashes, get_creator_reference(request))
+            try:
+                run_unmerge_operation.delay(group.project_id, operation.id)
+            except Exception:
+                # Maintenance retries queued operations if dispatch fails.
+                logger.exception(
+                    "issue_unmerge.dispatch_failed",
+                    extra={"project_id": group.project_id, "operation_id": operation.id},
+                )
+        else:
+            start_unmerge.delay(
+                group.project_id, group.id, None, grouphashes, acting_user_id(request.user)
+            )
 
         metrics.incr(
             "grouping.unmerge_issues",
@@ -203,48 +339,30 @@ class GroupHashesEndpoint(GroupEndpoint):
             tags={"platform": group.platform or "unknown", "sdk": group.sdk or "unknown"},
         )
 
-        operation = record_unmerge_request(group, grouphashes, get_creator_reference(request))
-        if operation is not None:
-            run_unmerge_operation.delay(group.project_id, operation.id)
-        else:
-            start_unmerge.delay(
-                group.project_id,
-                group.id,
-                None,
-                grouphashes,
-                acting_user_id(request.user),
-            )
-
         return Response(status=202)
 
     def __handle_results(
         self,
         project_id: int,
-        group_id: int,
         user: User | RpcUser | AnonymousUser | ServiceAccountPrincipal | None,
         full: str | bool,
-        results: Sequence[dict[str, str]],
+        pending: dict[str, OperationReceipt],
+        results: Sequence[HashRow],
     ) -> list[GroupHashesResult]:
-        primary_hashes = [result["primary_hash"] for result in results]
-        grouphashes = {
-            grouphash.hash: grouphash
-            for grouphash in GroupHash.objects.filter(
-                project_id=project_id, group_id=group_id, hash__in=primary_hashes
-            ).select_related("_metadata")
-        }
-
-        return [
-            self.__handle_result(
-                user, project_id, group_id, full, result, grouphashes.get(result["primary_hash"])
-            )
-            for result in results
+        rows = [
+            self.__handle_result(user, project_id, full, result, group_hash)
+            for result, group_hash in results
         ]
+
+        for row in rows:
+            if receipt := pending.get(row["id"]):
+                row["pendingOperation"] = receipt
+        return rows
 
     def __handle_result(
         self,
         user: User | RpcUser | AnonymousUser | ServiceAccountPrincipal | None,
         project_id: int,
-        group_id: int,
         full: str | bool,
         result: dict[str, str],
         grouphash: GroupHash | None = None,

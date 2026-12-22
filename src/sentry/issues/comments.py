@@ -19,12 +19,14 @@ from sentry.issues.action_log import (
 )
 from sentry.issues.action_log.types import CommentDeleteAction, CommentEditAction
 from sentry.models.activity import Activity
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
+from sentry.models.grouphistory import GroupHistoryStatus, record_group_history
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupsubscription import GroupSubscription
 from sentry.notifications.types import GroupSubscriptionReason
 from sentry.signals import comment_created, comment_deleted, comment_updated
 from sentry.types.activity import ActivityType
+from sentry.types.group import GroupSubStatus
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
 from sentry.utils.safe import safe_execute
@@ -78,6 +80,24 @@ def _sync_comment(note: Activity, user_id: int, *, created: bool) -> None:
         )
 
 
+def _move_new_issue_to_ongoing(group: Group) -> None:
+    if group.status != GroupStatus.UNRESOLVED or group.substatus != GroupSubStatus.NEW:
+        return
+
+    group.substatus = GroupSubStatus.ONGOING
+    issue = Group.objects.filter(id=group.id, project_id=group.project_id)
+    # Disable post_update because it would send the new substatus to search before commit.
+    # Saving the note increments num_comments and triggers the Group post_save handler.
+    # That handler schedules a fresh read after commit and indexes both fields together.
+    issue.with_post_update_signal(False).update(substatus=group.substatus)
+    _after_commit(partial(Group.objects.uncache_object, group.id))
+
+    Activity.objects.create_group_activity(
+        group=group, type=ActivityType.AUTO_SET_ONGOING, send_notification=False
+    )
+    record_group_history(group, GroupHistoryStatus.ONGOING)
+
+
 def create_comment(
     *,
     group: Group,
@@ -88,7 +108,7 @@ def create_comment(
     service_account_id: int | None = None,
 ) -> Activity | None:
     """
-    Create a comment, preserving the existing inbound-email policy.
+    Create a comment and move a New issue to Ongoing.
 
     Email deduplicates within the project without a time limit and skips subscriptions,
     integration sync, and the comment_created signal. Activity notifications still run.
@@ -129,6 +149,8 @@ def create_comment(
                 user_id=user.id if user is not None else None,
                 data=data,
             )
+            _move_new_issue_to_ongoing(group)
+
             for call in issue_activity_inbox_calls(note, group):
                 safe_execute(call.func, *call.args, **call.keywords)
             if user is not None and not from_email:
