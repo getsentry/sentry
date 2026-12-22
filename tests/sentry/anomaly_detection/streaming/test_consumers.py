@@ -42,15 +42,10 @@ def _event(
     event = {
         "project_id": project_id,
         "event_id": "a" * 32,
-        "group_id": 7,
         "datetime": "2026-12-18T12:00:00.000000Z",
         "data": {"received": 1797595200.0, "tags": tags or []},
     }
-    return KafkaPayload(
-        None,
-        orjson.dumps([2, message_type, event, {"is_new": True}]),
-        headers or [],
-    )
+    return KafkaPayload(None, orjson.dumps([2, message_type, event, {}]), headers or [])
 
 
 def _span(
@@ -76,6 +71,10 @@ SEGMENT = {
 }
 
 
+def _enabled_for(*project_ids: int) -> mock.Mock:
+    return mock.Mock(side_effect=lambda project_id: project_id in project_ids)
+
+
 def test_error_signals() -> None:
     enabled = _enabled_for(42)
     _, (with_release,) = extract_errors(_event(tags=[["sentry:release", "1.0"]]), enabled)
@@ -90,10 +89,6 @@ def test_spans_without_dim_feed_no_outbound_signal() -> None:
         _span({"sentry.category": AnyValue(string_value="db")}), _enabled_for(42)
     )
     assert signals(db) == []
-
-
-def _enabled_for(*project_ids: int) -> mock.Mock:
-    return mock.Mock(side_effect=lambda project_id: project_id in project_ids)
 
 
 def test_extract_errors_gates_on_header_before_decoding() -> None:

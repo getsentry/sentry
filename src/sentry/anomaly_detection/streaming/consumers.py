@@ -192,8 +192,7 @@ class ExtractionStats:
     def __init__(self, source: str, clock: Callable[[], float] = time.monotonic) -> None:
         self.source = source
         self._clock = clock
-        now = clock()
-        self._next_flush = now + FLUSH_INTERVAL_SECONDS
+        self._next_flush = clock() + FLUSH_INTERVAL_SECONDS
         self._messages: Counter[Outcome] = Counter()
         self._observations: Counter[Kind] = Counter()
         self._signals: Counter[str] = Counter()
@@ -206,10 +205,10 @@ class ExtractionStats:
 
         now = self._clock()
         if now >= self._next_flush:
-            self._flush_counts()
+            self._flush()
             self._next_flush = now + FLUSH_INTERVAL_SECONDS
 
-    def _flush_counts(self) -> None:
+    def _flush(self) -> None:
         for outcome, count in self._messages.items():
             metrics.incr(
                 "anomaly_detection.extractor.messages",
