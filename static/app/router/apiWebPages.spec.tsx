@@ -3,8 +3,7 @@ import {matchRoutes} from 'react-router';
 import * as constants from 'sentry/constants';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 
-import {SENTRY_WEB_PAGES} from '../../packages/api/lib/api-client/web-page-templates';
-
+import apiWebPages from './apiWebPages.json';
 import {buildRoutes} from './routes';
 
 jest.mock('sentry/constants', () => {
@@ -22,8 +21,9 @@ const PARAMETER = /\{\w+\}|:\w+/g;
 
 /**
  * `@sentry/api` publishes the paths of these pages, and clients such as the
- * Sentry CLI link to them. When this fails, update web-page-templates.ts, and
- * keep a redirect from the old path for the clients that are already released.
+ * Sentry CLI link to them. When this fails, update apiWebPages.json and the
+ * package's web-pages.ts, and keep a redirect from the old path for the clients
+ * that are already released.
  */
 describe('web pages in @sentry/api', () => {
   afterEach(() => {
@@ -38,7 +38,7 @@ describe('web pages in @sentry/api', () => {
         .mockReturnValue(customerDomain);
       const routes = buildRoutes();
 
-      for (const [page, template] of Object.entries(SENTRY_WEB_PAGES)) {
+      for (const [page, template] of Object.entries(apiWebPages)) {
         const path = customerDomain
           ? normalizeUrl(template, {forceCustomerDomain: true})
           : template;

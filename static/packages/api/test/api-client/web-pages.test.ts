@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   buildSentryWebPath,
@@ -20,6 +21,11 @@ const values = {
   trace_id,
   version: "app@1.0.0+build/7",
 };
+
+it("has the pages that the frontend checks against its routes", () => {
+  const pages = new URL("../../../../app/router/apiWebPages.json", import.meta.url);
+  expect(SENTRY_WEB_PAGES).toEqual(JSON.parse(readFileSync(pages, "utf8")));
+});
 
 describe("buildSentryWebPath", () => {
   it.each([
