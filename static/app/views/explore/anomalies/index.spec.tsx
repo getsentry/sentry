@@ -63,7 +63,7 @@ describe('Anomalies', () => {
       await screen.findByText('Endpoint latency increased · /api/checkout')
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('link', {name: 'Endpoint latency increased · /api/checkout'})
+      screen.getByRole('link', {name: /Endpoint latency increased · \/api\/checkout/})
     ).toHaveAttribute('href', `/organizations/${organization.slug}/explore/anomalies/1/`);
     expect(screen.getByRole('tab', {name: /Ongoing 1/})).toBeInTheDocument();
     expect(screen.getByRole('tab', {name: /Ruled out 1/})).toBeInTheDocument();
