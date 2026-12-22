@@ -318,7 +318,7 @@ class BuildMetricAlertChartTest(TestCase):
 
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
     @patch("sentry.incidents.charts.client.get")
-    def test_renders_standard_chart_without_higher_resolution_flag(
+    def test_renders_events_chart(
         self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
     ) -> None:
         mock_client_get.return_value.data = {"data": []}
@@ -338,52 +338,24 @@ class BuildMetricAlertChartTest(TestCase):
 
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
     @patch("sentry.incidents.charts.client.get")
-    def test_renders_higher_resolution_chart_with_flag(
-        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
-    ) -> None:
-        mock_client_get.return_value.data = {"data": []}
-
-        snuba_query = self.create_eap_snuba_query(
-            query="span.op:pageload",
-            aggregate="apdex(span.duration, 8000)",
-        )
-
-        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
-            build_metric_alert_chart(
-                self.organization,
-                alert_context=ALERT_CONTEXT,
-                snuba_query=snuba_query,
-            )
-
-        assert (
-            mock_generate_chart.call_args.args[0]
-            == ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS
-        )
-
-    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
-    @patch("sentry.incidents.charts.client.get")
-    def test_renders_higher_resolution_crash_free_chart_with_flag(
+    def test_renders_sessions_chart_for_crash_free_monitor(
         self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
     ) -> None:
         mock_client_get.return_value.data = {"groups": []}
 
         snuba_query = self.create_crash_free_snuba_query()
 
-        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
-            build_metric_alert_chart(
-                self.organization,
-                alert_context=ALERT_CONTEXT,
-                snuba_query=snuba_query,
-            )
-
-        assert (
-            mock_generate_chart.call_args.args[0]
-            == ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS
+        build_metric_alert_chart(
+            self.organization,
+            alert_context=ALERT_CONTEXT,
+            snuba_query=snuba_query,
         )
+
+        assert mock_generate_chart.call_args.args[0] == ChartType.SLACK_METRIC_DETECTOR_SESSIONS
 
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
     @patch("sentry.incidents.charts.client.get")
-    def test_sends_comparison_series_for_percent_change_monitor_with_flag(
+    def test_sends_comparison_series_for_percent_change_monitor(
         self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
     ) -> None:
         mock_client_get.return_value.data = {
@@ -395,12 +367,11 @@ class BuildMetricAlertChartTest(TestCase):
             aggregate="count(span.duration)",
         )
 
-        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
-            build_metric_alert_chart(
-                self.organization,
-                alert_context=PERCENT_CHANGE_ALERT_CONTEXT,
-                snuba_query=snuba_query,
-            )
+        build_metric_alert_chart(
+            self.organization,
+            alert_context=PERCENT_CHANGE_ALERT_CONTEXT,
+            snuba_query=snuba_query,
+        )
 
         chart_data = mock_generate_chart.call_args.args[1]
 
@@ -436,12 +407,11 @@ class BuildMetricAlertChartTest(TestCase):
             aggregate="count(span.duration)",
         )
 
-        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
-            url = build_metric_alert_chart(
-                self.organization,
-                alert_context=PERCENT_CHANGE_ALERT_CONTEXT,
-                snuba_query=snuba_query,
-            )
+        url = build_metric_alert_chart(
+            self.organization,
+            alert_context=PERCENT_CHANGE_ALERT_CONTEXT,
+            snuba_query=snuba_query,
+        )
 
         comparison_request, retried_request = mock_client_get.call_args_list[1:]
 
@@ -473,10 +443,7 @@ class BuildMetricAlertChartTest(TestCase):
             aggregate="count(span.duration)",
         )
 
-        with (
-            self.feature("organizations:higher-resolution-metric-monitor-chart"),
-            pytest.raises(ApiError),
-        ):
+        with pytest.raises(ApiError):
             build_metric_alert_chart(
                 self.organization,
                 alert_context=PERCENT_CHANGE_ALERT_CONTEXT,
@@ -488,9 +455,13 @@ class BuildMetricAlertChartTest(TestCase):
         mock_generate_chart.assert_not_called()
 
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
+    @patch("sentry.incidents.charts.get_anomaly_threshold_data_from_seer")
     @patch("sentry.incidents.charts.client.get")
-    def test_sends_no_comparison_series_for_percent_change_monitor_without_flag(
-        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
+    def test_sends_no_comparison_series_or_anomaly_thresholds_for_static_monitor(
+        self,
+        mock_client_get: MagicMock,
+        mock_get_anomaly_threshold_data_from_seer: MagicMock,
+        mock_generate_chart: MagicMock,
     ) -> None:
         mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
 
@@ -501,7 +472,7 @@ class BuildMetricAlertChartTest(TestCase):
 
         build_metric_alert_chart(
             self.organization,
-            alert_context=PERCENT_CHANGE_ALERT_CONTEXT,
+            alert_context=ALERT_CONTEXT,
             snuba_query=snuba_query,
         )
 
@@ -509,39 +480,18 @@ class BuildMetricAlertChartTest(TestCase):
 
         assert "comparisonDelta" not in mock_client_get.call_args[1]["params"]
 
+        mock_get_anomaly_threshold_data_from_seer.assert_not_called()
+
         assert chart_data["timeseriesData"][0]["data"] == [{"name": 1652731200000, "value": 12.0}]
 
         assert "comparisonTimeseriesData" not in chart_data
 
-    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
-    @patch("sentry.incidents.charts.client.get")
-    def test_sends_no_comparison_series_for_static_monitor_with_flag(
-        self, mock_client_get: MagicMock, mock_generate_chart: MagicMock
-    ) -> None:
-        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
-
-        snuba_query = self.create_eap_snuba_query(
-            query="span.op:pageload",
-            aggregate="count(span.duration)",
-        )
-
-        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
-            build_metric_alert_chart(
-                self.organization,
-                alert_context=ALERT_CONTEXT,
-                snuba_query=snuba_query,
-            )
-
-        chart_data = mock_generate_chart.call_args.args[1]
-
-        assert "comparisonDelta" not in mock_client_get.call_args[1]["params"]
-
-        assert "comparisonTimeseriesData" not in chart_data
+        assert "anomalyThresholds" not in chart_data
 
     @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
     @patch("sentry.incidents.charts.get_anomaly_threshold_data_from_seer")
     @patch("sentry.incidents.charts.client.get")
-    def test_sends_anomaly_thresholds_for_anomaly_detection_monitor_with_flag(
+    def test_sends_anomaly_thresholds_for_anomaly_detection_monitor(
         self,
         mock_client_get: MagicMock,
         mock_get_anomaly_threshold_data_from_seer: MagicMock,
@@ -566,14 +516,13 @@ class BuildMetricAlertChartTest(TestCase):
             aggregate="count(span.duration)",
         )
 
-        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
-            build_metric_alert_chart(
-                self.organization,
-                alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
-                snuba_query=snuba_query,
-                start="2022-05-16T18:00:00",
-                end="2022-05-16T20:00:00",
-            )
+        build_metric_alert_chart(
+            self.organization,
+            alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
+            snuba_query=snuba_query,
+            start="2022-05-16T18:00:00",
+            end="2022-05-16T20:00:00",
+        )
 
         chart_data = mock_generate_chart.call_args.args[1]
 
@@ -612,12 +561,11 @@ class BuildMetricAlertChartTest(TestCase):
             aggregate="count(span.duration)",
         )
 
-        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
-            build_metric_alert_chart(
-                self.organization,
-                alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
-                snuba_query=snuba_query,
-            )
+        build_metric_alert_chart(
+            self.organization,
+            alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
+            snuba_query=snuba_query,
+        )
 
         assert observed_viewer_contexts == [
             ViewerContext(
@@ -657,10 +605,7 @@ class BuildMetricAlertChartTest(TestCase):
             aggregate="count(span.duration)",
         )
 
-        with (
-            self.feature("organizations:higher-resolution-metric-monitor-chart"),
-            viewer_context_scope(user_viewer_context),
-        ):
+        with viewer_context_scope(user_viewer_context):
             build_metric_alert_chart(
                 self.organization,
                 alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
@@ -688,12 +633,11 @@ class BuildMetricAlertChartTest(TestCase):
             aggregate="count(span.duration)",
         )
 
-        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
-            url = build_metric_alert_chart(
-                self.organization,
-                alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
-                snuba_query=snuba_query,
-            )
+        url = build_metric_alert_chart(
+            self.organization,
+            alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
+            snuba_query=snuba_query,
+        )
 
         chart_data = mock_generate_chart.call_args.args[1]
 
@@ -717,33 +661,6 @@ class BuildMetricAlertChartTest(TestCase):
             aggregate="count(span.duration)",
         )
 
-        with self.feature("organizations:higher-resolution-metric-monitor-chart"):
-            build_metric_alert_chart(
-                self.organization,
-                alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
-                snuba_query=snuba_query,
-            )
-
-        chart_data = mock_generate_chart.call_args.args[1]
-
-        assert chart_data["anomalyThresholds"] == []
-
-    @patch("sentry.charts.backend.generate_chart", return_value="chart-url")
-    @patch("sentry.incidents.charts.get_anomaly_threshold_data_from_seer")
-    @patch("sentry.incidents.charts.client.get")
-    def test_never_calls_seer_for_anomaly_detection_monitor_without_flag(
-        self,
-        mock_client_get: MagicMock,
-        mock_get_anomaly_threshold_data_from_seer: MagicMock,
-        mock_generate_chart: MagicMock,
-    ) -> None:
-        mock_client_get.return_value.data = {"data": [[1652731200, [{"count": 12}]]]}
-
-        snuba_query = self.create_eap_snuba_query(
-            query="span.op:pageload",
-            aggregate="count(span.duration)",
-        )
-
         build_metric_alert_chart(
             self.organization,
             alert_context=ANOMALY_DETECTION_ALERT_CONTEXT,
@@ -752,9 +669,7 @@ class BuildMetricAlertChartTest(TestCase):
 
         chart_data = mock_generate_chart.call_args.args[1]
 
-        mock_get_anomaly_threshold_data_from_seer.assert_not_called()
-
-        assert "anomalyThresholds" not in chart_data
+        assert chart_data["anomalyThresholds"] == []
 
 
 class FetchOpenPeriodsTest(BaseMetricIssueTest):

@@ -7,7 +7,6 @@ from typing import Any, Literal, NotRequired, TypedDict
 from django.utils import timezone
 from rest_framework import status
 
-from sentry import features
 from sentry.api.base import logger
 from sentry.api.client import ApiError, client
 from sentry.api.utils import get_datetime_from_stats_period
@@ -47,11 +46,6 @@ SESSION_AGGREGATE_TO_FIELD = {
     CRASH_FREE_USERS: "count_unique(user)",
 }
 
-
-HIGHER_RESOLUTION_CHART_TYPES = {
-    ChartType.SLACK_METRIC_DETECTOR_EVENTS: ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS,
-    ChartType.SLACK_METRIC_DETECTOR_SESSIONS: ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS,
-}
 
 API_INTERVAL_POINTS_LIMIT = 10000
 API_INTERVAL_POINTS_MIN = 150
@@ -325,13 +319,6 @@ def build_metric_alert_chart(
         else ChartType.SLACK_METRIC_DETECTOR_EVENTS
     )
 
-    has_higher_resolution_chart = features.has(
-        "organizations:higher-resolution-metric-monitor-chart", organization
-    )
-
-    if has_higher_resolution_chart:
-        style = HIGHER_RESOLUTION_CHART_TYPES[style]
-
     if open_period_context:
         time_period = incident_date_range(
             snuba_query.time_window,
@@ -438,8 +425,7 @@ def build_metric_alert_chart(
             query_params["dataset"] = "discover"
 
         if (
-            has_higher_resolution_chart
-            and alert_context.detection_type == AlertRuleDetectionType.PERCENT
+            alert_context.detection_type == AlertRuleDetectionType.PERCENT
             and alert_context.comparison_delta
         ):
             chart_data.update(
@@ -461,10 +447,7 @@ def build_metric_alert_chart(
                 )
             )
 
-    if (
-        has_higher_resolution_chart
-        and alert_context.detection_type == AlertRuleDetectionType.DYNAMIC
-    ):
+    if alert_context.detection_type == AlertRuleDetectionType.DYNAMIC:
         chart_data["anomalyThresholds"] = fetch_anomaly_thresholds(chart_subscription, time_period)
 
     try:
