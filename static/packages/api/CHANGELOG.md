@@ -1,3 +1,9 @@
+## 4.6.0
+
+### New Features ✨
+
+- (attributes) Publish the trace item attribute details endpoint by @BYK with @sentry-junior in [#135641](https://github.com/getsentry/sentry/pull/135641)
+
 ## 4.5.0
 
 ### New Features ✨
