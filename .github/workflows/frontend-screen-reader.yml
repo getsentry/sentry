@@ -1,0 +1,66 @@
+name: 'frontend-screen-reader'
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/frontend-screen-reader.yml'
+      - 'static/packages/scraps/src/**'
+      - 'tests/js/package.json'
+      - 'tests/js/screen-reader/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  flows:
+    name: ${{ matrix.reader }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {reader: VoiceOver, os: macos-26, browser: webkit}
+          - {reader: NVDA, os: windows-2025, browser: firefox}
+          - {reader: Orca, os: ubuntu-26.04-arm, browser: firefox}
+    defaults:
+      run:
+        shell: bash
+        working-directory: tests/js
+    steps:
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-node-pnpm
+
+      - name: Set up the screen reader
+        run: |
+          npx -y @guidepup/setup@0.30.0 setup --ci
+          npx -y @guidepup/setup@0.30.0 install
+
+      - name: Install browser
+        env:
+          BROWSER: ${{ matrix.browser }}
+        run: pnpm exec playwright install --with-deps "$BROWSER"
+
+      - name: Build the page
+        run: pnpm exec rsbuild build --config screen-reader/rsbuild.config.ts
+
+      - name: Run flows
+        # Orca needs a display, and must share a session bus with the browser.
+        run: ${{ runner.os == 'Linux' && 'xvfb-run dbus-run-session --' || '' }} pnpm exec playwright test -c screen-reader/playwright.config.ts
+
+      # A flow with no transcript yet fails, and writes one to commit from here.
+      - name: Upload transcripts
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: transcripts-${{ matrix.reader }}
+          path: |
+            tests/js/screen-reader/transcripts
+            tests/js/screen-reader/test-results

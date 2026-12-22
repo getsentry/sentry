@@ -1,0 +1,14 @@
+[Tab] to the delete button
+  Delete project button
+
+[Enter] to open the dialog
+  Delete project? This removes all of its issues.. information. Delete button
+
+[Escape] to back out
+  main content. Delete project button
+
+[Enter] to open the dialog again
+  Delete project? This removes all of its issues.. information. Delete button
+
+[Enter] to confirm
+  main content. Delete project button

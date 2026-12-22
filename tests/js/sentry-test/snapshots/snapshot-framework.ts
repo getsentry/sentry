@@ -110,7 +110,7 @@ function snapshotTest(
         : details.fileSlug;
       const finalFileSlug = resolved ? `${fileSlug}-${resolved.label}` : fileSlug;
 
-      await takeSnapshot({
+      const violations = await takeSnapshot({
         fileSlug: finalFileSlug,
         displayName,
         renderFn: () => renderWithSnapshotTheme(scenario.theme, renderFn()),
@@ -122,6 +122,8 @@ function snapshotTest(
         viewportLabel: resolved?.label,
         interaction,
       });
+
+      expect(violations).toEqual([]);
     });
   }
 }
