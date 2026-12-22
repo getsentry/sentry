@@ -157,9 +157,12 @@ def _can_see_inbox_settings(user: User) -> bool:
 
 def copy_workflow_settings_to_inbox(user: User, *, type: str, scope_type: str) -> None:
     """
-    After a save of user-level issue workflow settings, copies them to the user's Inbox settings,
-    as 0022 and 0023 did, if the user can't see Inbox settings yet. Once a user can see their
-    Inbox settings, issue workflow saves stop changing them.
+    After a save of user-level issue workflow settings, copies them to the user's Inbox settings
+    if the user can't see Inbox settings yet: the email/Slack choices become their Inbox delivery
+    methods, and turning issue workflow off turns Inbox assignments off. This keeps up to date what
+    the notifications migrations 0022_backfill_inbox_delivery_methods and
+    0023_backfill_inbox_assignments_from_workflow copied once. Once a user can see their Inbox
+    settings, issue workflow saves stop changing them.
     """
     if (
         type != NotificationSettingEnum.WORKFLOW.value
