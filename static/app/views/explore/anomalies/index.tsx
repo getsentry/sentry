@@ -1,11 +1,8 @@
 import {Fragment, useState} from 'react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
-import {IconFire} from '@sentry/icons/fire';
-import {IconInfo} from '@sentry/icons/info';
 import {IconNot} from '@sentry/icons/not';
 import {IconSeer} from '@sentry/icons/seer';
 import {IconTimer} from '@sentry/icons/timer';
-import {IconWarning} from '@sentry/icons/warning';
 import {useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -42,11 +39,6 @@ const DAY = 24 * HOUR;
 const PERIOD_MS: Record<Period, number> = {'24h': DAY, '7d': 7 * DAY, '90d': 30 * DAY};
 
 const URGENCY_LABEL = {high: t('High'), medium: t('Medium'), low: t('Low')} as const;
-const URGENCY_ICON = {
-  high: <IconFire size="xs" />,
-  medium: <IconWarning size="xs" />,
-  low: <IconInfo size="xs" />,
-} as const;
 const URGENCY_VARIANT = {high: 'danger', medium: 'warning', low: 'muted'} as const;
 
 const REASON_LABEL: Record<string, string> = {
@@ -223,162 +215,60 @@ function Trend({
     }),
   });
 
-  return (
-    <Container borderColor="primary" background="primary" radius="md" padding="lg xl">
-      <Stack gap="md">
-        <Text bold size="sm" variant="muted">
-          {t('Anomalies detected')}
-        </Text>
-        <BarChart
-          stacked
-          height={160}
-          colors={theme => {
-            // Categorical orange and green are the softer chart hues.
-            const palette = theme.tokens.dataviz.categorical[6] ?? [];
-            return [
-              palette[4] ?? '',
-              palette[6] ?? '',
-              theme.tokens.graphics.neutral.muted + '66',
-            ];
-          }}
-          grid={{left: 8, right: 8, top: 24, bottom: 8}}
-          legend={{show: true, top: 0}}
-          xAxis={{type: 'category'}}
-          yAxis={{minInterval: 1}}
-          series={[
-            series(t('Real, ongoing'), rows.open),
-            series(t('Real, resolved'), rows.resolved),
-            series(t('Ruled out'), rows.ruled_out),
-          ]}
-        />
-      </Stack>
-    </Container>
-  );
-}
-
-function EventList({
-  rows,
-  empty,
-  note,
-  groupByDay,
-}: {
-  empty: string;
-  rows: AnomalyEvent[];
-  groupByDay?: boolean;
-  note?: string;
-}) {
-  if (!rows.length) {
-    return (
-      <Stack padding="3xl" align="center">
-        <Text variant="muted">{empty}</Text>
-      </Stack>
+  const rightRow =
+    ruledOut && event.reason ? (
+      <Text size="sm" variant="muted">
+        {REASON_LABEL[event.reason]}
+      </Text>
+    ) : event.investigationId ? (
+      <Tag variant="muted" icon={<IconSeer size="xs" />}>
+        {event.investigationId}
+      </Tag>
+    ) : (
+      <Text size="sm" variant="muted">
+        {t('No investigation')}
+      </Text>
     );
-  }
-  const groups = new Map<string, AnomalyEvent[]>();
-  for (const event of rows) {
-    const day = groupByDay ? new Date(event.startedAt).toDateString() : '';
-    groups.set(day, [...(groups.get(day) ?? []), event]);
-  }
   return (
-    <Stack gap="md" paddingTop="lg">
-      {note ? (
-        <Alert.Container>
-          <Alert variant="muted">{note}</Alert>
-        </Alert.Container>
-      ) : null}
-      {Array.from(groups.entries(), ([day, events]) => (
-        <Stack key={day} gap="md">
-          {day ? (
-            <Text bold size="sm" variant="muted">
-              {day}
+    <Link to={`${getAnomaliesPath(slug)}${event.id}/`}>
+      <Container borderColor="primary" background="primary" radius="md" padding="lg xl">
+        <Stack gap="sm">
+          <Flex justify="between" align="center" gap="xl">
+            <Flex align="center" gap="md" wrap="wrap">
+              {event.urgency ? (
+                <Tag variant={URGENCY_VARIANT[event.urgency]}>
+                  {URGENCY_LABEL[event.urgency]}
+                </Tag>
+              ) : null}
+              {ruledOut ? (
+                <Tag variant="muted" icon={<IconNot size="xs" />}>
+                  {t('Ruled out')}
+                </Tag>
+              ) : event.status === 'open' ? (
+                <Tag variant="promotion" icon={<IconTimer size="xs" />}>
+                  {t('Ongoing')}
+                </Tag>
+              ) : (
+                <Tag variant="success" icon={<IconCheckmark size="xs" />}>
+                  {t('Resolved')}
+                </Tag>
+              )}
+            </Flex>
+            <Text size="sm" variant="muted">
+              <DateTime date={event.startedAt} />
             </Text>
-          ) : null}
-          {events.map(event => (
-            <EventCard key={event.id} event={event} />
-          ))}
-        </Stack>
-      ))}
-    </Stack>
-  );
-}
-
-function describe(event: AnomalyEvent) {
-  const evidence = {
-    signal: event.signal,
-    metric: event.metric,
-    dimensionValue: event.dimensionValue,
-    changeType: event.changeType,
-    actual: event.actual,
-    expected: event.expected,
-  };
-  const values = comparison(evidence as Anomaly['evidence']);
-  return [
-    `${seriesName(evidence)}: ${changeLabel(evidence)}${values ? ` (${values})` : ''}`,
-    event.environment,
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
-
-function EventCard({event}: {event: AnomalyEvent}) {
-  const {slug} = useOrganization();
-  const ruledOut = event.status === 'ruled_out';
-  const target = event.dimensionValue ? ` · ${event.dimensionValue}` : '';
-  return (
-    <Container borderColor="primary" background="primary" radius="md" padding="lg xl">
-      <Flex justify="between" align="start" gap="xl">
-        <Stack gap="sm" minWidth={0}>
-          <Flex align="center" gap="md" wrap="wrap">
-            {event.urgency ? (
-              <Tag
-                variant={URGENCY_VARIANT[event.urgency]}
-                icon={URGENCY_ICON[event.urgency]}
-              >
-                {URGENCY_LABEL[event.urgency]}
-              </Tag>
-            ) : null}
-            {ruledOut ? (
-              <Tag variant="muted" icon={<IconNot size="xs" />}>
-                {t('Ruled out')}
-              </Tag>
-            ) : event.status === 'open' ? (
-              <Tag variant="promotion" icon={<IconTimer size="xs" />}>
-                {t('Ongoing')}
-              </Tag>
-            ) : (
-              <Tag variant="success" icon={<IconCheckmark size="xs" />}>
-                {t('Resolved')}
-              </Tag>
-            )}
           </Flex>
-          <Link to={`${getAnomaliesPath(slug)}${event.id}/`}>
-            <Text size="lg" bold>
-              {`${event.title}${target}`}
-            </Text>
-          </Link>
-          <Text size="sm" variant="muted" wordBreak="break-word">
-            {describe(event)}
+          <Text size="lg" bold>
+            {`${event.title}${target}`}
           </Text>
-        </Stack>
-        <Stack gap="sm" align="end" flexShrink={0}>
-          <Text size="sm" variant="muted">
-            <DateTime date={event.startedAt} />
-          </Text>
-          {ruledOut && event.reason ? (
-            <Text size="sm" variant="muted">
-              {REASON_LABEL[event.reason]}
+          <Flex justify="between" align="center" gap="xl">
+            <Text size="md" variant="muted" wordBreak="break-word">
+              {describe(event)}
             </Text>
-          ) : event.investigationId ? (
-            <Tag variant="muted" icon={<IconSeer size="xs" />}>
-              {event.investigationId}
-            </Tag>
-          ) : (
-            <Text size="sm" variant="muted">
-              {t('No investigation')}
-            </Text>
-          )}
+            <Flex flexShrink={0}>{rightRow}</Flex>
+          </Flex>
         </Stack>
-      </Flex>
-    </Container>
+      </Container>
+    </Link>
   );
 }
