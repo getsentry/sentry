@@ -8,7 +8,7 @@ from pathlib import Path
 
 import cow_metrics
 import pytest
-from cow_trial import report, summarize, trials, verify
+from cow_trial import REQUEST, report, summarize, trials, verify
 
 
 def test_report_limits_peak_to_tests_and_compares_outcomes(tmp_path: Path) -> None:
@@ -30,8 +30,7 @@ def test_report_limits_peak_to_tests_and_compares_outcomes(tmp_path: Path) -> No
     assert json.loads(report(directory))["sha256"] != first["sha256"]
 
 
-def test_summary_counts_parent_once_and_excludes_nested_setup(tmp_path: Path) -> None:
-    (tmp_path / "preload.json").write_text("2")
+def test_summary_excludes_nested_setup(tmp_path: Path) -> None:
     for name in ("controller", "gw0", "gw1"):
         phases = [
             "configure",
@@ -42,6 +41,8 @@ def test_summary_counts_parent_once_and_excludes_nested_setup(tmp_path: Path) ->
             "collection_start",
             "collection_end",
             "execution_start",
+            "database_start",
+            "database_ready",
             "execution_end",
             "finish",
         ]
@@ -50,14 +51,15 @@ def test_summary_counts_parent_once_and_excludes_nested_setup(tmp_path: Path) ->
             for i, p in enumerate(phases)
         ]
         (tmp_path / f"{name}-1.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
-    summarize(tmp_path, True)
+    summarize(tmp_path)
     result = json.loads((tmp_path / "phases.json").read_text())
     assert result["common_collection_imports"] == ["common"]
     cpu = result["cpu_s"]
-    assert cpu["initialization"] == 17
+    assert cpu["initialization"] == 15
     assert cpu["django_setup"] == 3
     assert cpu["sentry_excluding_django"] == 6
-    assert cpu["worker_collection"] == cpu["worker_execution"] == 2
+    assert cpu["worker_collection"] == cpu["worker_database"] == 2
+    assert cpu["worker_execution"] == 6
     assert cpu["test_calls"] == 1
 
 
@@ -97,14 +99,13 @@ def test_worker_metrics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
         assert first["cpu_s"] <= last["cpu_s"]
 
 
-def test_matched_arms() -> None:
-    matrix = trials("django-four-workers-five-pairs-v2")
-    assert len(matrix) == 10
-    for pair in range(1, 6):
-        assert [row["django"] for row in matrix if row["pair"] == pair] == [
-            pair % 2 == 0,
-            pair % 2 == 1,
-        ]
+def test_measures_one_full_and_one_selective_shard() -> None:
+    full, selective = trials(REQUEST)
+    assert (full["total"], full["selected"]) == (30, "")
+    assert selective["total"] == 10
+    root = Path(__file__).parents[3]
+    files = (root / str(selective["selected"])).read_text().split()
+    assert files and all((root / file).is_file() for file in files)
 
 
 @pytest.mark.parametrize(
@@ -132,12 +133,15 @@ def test_verify_requires_all_workers_and_executed_ids(tmp_path: Path) -> None:
     report = tmp_path / "pytest.json"
     passed = {"nodeid": "case", "outcome": "passed"}
     report.write_text(json.dumps({"exitcode": 0, "tests": [passed]}))
-    verify(directory, 1, expected)
+    verify(directory, 1)
     assert json.loads((directory / "outcomes.json").read_text()) == [["case", "passed"]]
     with pytest.raises(ValueError, match="worker"):
-        verify(directory, 2, expected)
-    with pytest.raises(ValueError, match="collection"):
-        verify(directory, 1, "different")
+        verify(directory, 2)
+    second = directory / "gw1-16.jsonl"
+    second.write_text(worker.read_text().replace(expected, "different"))
+    with pytest.raises(ValueError, match="collected different"):
+        verify(directory, 2)
+    second.unlink()
     report.write_text(json.dumps({"exitcode": 0, "tests": []}))
     with pytest.raises(ValueError, match="execution"):
-        verify(directory, 1, expected)
+        verify(directory, 1)

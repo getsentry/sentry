@@ -12,24 +12,22 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-EXPECTED = "ba23431e3bbfa8d4024ad82fdd70b307d8cb9b9b7c991cd3751261b9f0cdd65d"
+REQUEST = "stock-startup-ceiling-v1"
+SELECTED = ".github/workflows/scripts/cow-tests.txt"
 
 
 def trials(request: object) -> list[dict[str, object]]:
-    if request != "django-four-workers-five-pairs-v2":
-        raise ValueError("expected the fixed Django comparison")
+    if request != REQUEST:
+        raise ValueError("expected the fixed stock measurement")
     return [
-        {"pair": pair, "django": django}
-        for pair in range(1, 6)
-        for django in ((False, True) if pair % 2 else (True, False))
+        {"instance": 0, "total": 30, "selected": ""},
+        {"instance": 0, "total": 10, "selected": SELECTED},
     ]
 
 
-def summarize(directory: Path, prefork: bool) -> None:
+def summarize(directory: Path) -> None:
     cpu: dict[str, float] = defaultdict(float)
     shared: set[str] | None = None
-    if prefork:
-        cpu["preload"] = json.loads((directory / "preload.json").read_text())
     (controller,) = directory.glob("controller-*.jsonl")
     for file in [controller, *directory.glob("gw*-*.jsonl")]:
         rows = [json.loads(line) for line in file.read_text().splitlines()]
@@ -46,11 +44,12 @@ def summarize(directory: Path, prefork: bool) -> None:
         cpu["initialization"] += times["collection_start"]
         if file != controller:
             cpu["worker_collection"] += times["collection_end"] - times["collection_start"]
+            if "database_ready" in times:
+                cpu["worker_database"] += times["database_ready"] - times["database_start"]
             cpu["worker_execution"] += times["execution_end"] - times["execution_start"]
             cpu["test_calls"] += rows[-1]["call_s"]
             (imports,) = [set(row["imports"]) for row in rows if row["phase"] == "collection_end"]
             shared = imports if shared is None else shared & imports
-    cpu["initialization"] += cpu["preload"]
     summary = {"cpu_s": dict(cpu), "common_collection_imports": sorted(shared or ())}
     (directory / "phases.json").write_text(json.dumps(summary, indent=2))
 
@@ -78,23 +77,25 @@ def report(directory: Path) -> str:
     )
 
 
-def verify(directory: Path, workers: int, expected: str) -> None:
+def verify(directory: Path, workers: int) -> None:
     files = list(directory.glob("gw*-*.jsonl"))
     if len(files) != workers or {f.name.split("-")[0] for f in files} != {
         f"gw{i}" for i in range(workers)
     }:
         raise ValueError("missing or restarted worker")
+    collected = []
     for file in files:
         rows = [json.loads(line) for line in file.read_text().splitlines()]
-        if [r["sha256"] for r in rows if r["phase"] == "collected"] != [expected]:
-            raise ValueError(f"collection drift in {file}")
+        collected += [r["sha256"] for r in rows if r["phase"] == "collected"]
         if rows[-1]["phase"] != "finish" or rows[-1]["exitstatus"] != 0:
             raise ValueError(f"incomplete worker {file}")
+    if len(collected) != workers or len(set(collected)) != 1:
+        raise ValueError("workers collected different tests")
     report = json.loads((directory.parent / "pytest.json").read_text())
     outcomes = sorted((test["nodeid"], test["outcome"]) for test in report["tests"])
     digest = hashlib.sha256("".join(f"{node}\n" for node, _ in outcomes).encode()).hexdigest()
-    if report["exitcode"] or digest != expected:
-        raise ValueError("execution differs from the pinned collection")
+    if report["exitcode"] or digest != collected[0]:
+        raise ValueError("execution differs from the collection")
     temporary = directory / "outcomes.tmp"
     temporary.write_text(json.dumps(outcomes))
     temporary.replace(directory / "outcomes.json")
@@ -106,9 +107,10 @@ if __name__ == "__main__":
             request = json.loads(Path(__file__).with_name("cow-trial.json").read_text())
             print("trials=" + json.dumps({"include": trials(request)}))
         case ["run"]:
-            if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get(
-                "RUNNER_ENVIRONMENT"
-            ) != "github-hosted":
+            if (
+                os.environ.get("GITHUB_ACTIONS") != "true"
+                or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
+            ):
                 raise SystemExit("requires a disposable GitHub-hosted runner")
             start = time.monotonic()
             result = subprocess.run([".github/workflows/scripts/run-backend-tests.sh"])
@@ -121,8 +123,8 @@ if __name__ == "__main__":
             code = result.returncode
             sys.exit(code if code >= 0 else 128 - code)
         case ["verify"]:
-            verify(Path(".artifacts/cow"), int(os.environ["XDIST_WORKERS"]), EXPECTED)
-            summarize(Path(".artifacts/cow"), os.environ["PREFORK"] == "true")
+            verify(Path(".artifacts/cow"), int(os.environ["XDIST_WORKERS"]))
+            summarize(Path(".artifacts/cow"))
             result = report(Path(".artifacts/cow"))
             print(f"::notice title=Backend measurements::{result}")
             with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
