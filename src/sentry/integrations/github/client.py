@@ -13,6 +13,7 @@ import meteorjson as orjson
 import sentry_sdk
 from django.core.cache import cache
 from requests import PreparedRequest, Response
+from requests.exceptions import HTTPError
 from sentry_sdk import traces
 
 from sentry import options
@@ -1289,11 +1290,21 @@ class GitHubBaseClient(
         return self.get(f"/repos/{repo}/contents/{path}", params={"ref": ref} if ref else {})
 
     def check_file(self, repo: Repository, path: str, version: str | None) -> BaseApiResponse:
-        return self.head_cached(
-            path=f"/repos/{repo.name}/contents/{path}",
-            params={"ref": version},
-            api_request_type=GitHubApiRequestType.CHECK_FILE,
-        )
+        try:
+            return self.head_cached(
+                path=f"/repos/{repo.name}/contents/{path}",
+                params={"ref": version},
+                api_request_type=GitHubApiRequestType.CHECK_FILE,
+            )
+        except ApiForbiddenError as e:
+            # A HEAD response has no body, so only its headers can tell a rate limit from
+            # missing permissions.
+            response = e.__cause__.response if isinstance(e.__cause__, HTTPError) else None
+            if response is not None and (
+                is_rate_limit_response(response) or "Retry-After" in response.headers
+            ):
+                raise ApiRateLimitedError.from_response(response, url=e.url) from e
+            raise
 
     def get_file(
         self, repo: Repository, path: str, ref: str | None, codeowners: bool = False
