@@ -1303,7 +1303,7 @@ class OrganizationSeerWorkflowManualRunEndpoint(OrganizationEndpoint):
         },
     )
     def post(self, request: Request, organization: Organization) -> Response:
-        """Run a scheduled investigation now, on behalf of the caller.
+        """Run a scheduled investigation now, on behalf of the caller, even while it is paused.
 
         Like enabling, it requires access to every project the automation covers.
         """
@@ -1356,12 +1356,7 @@ class OrganizationSeerWorkflowManualRunEndpoint(OrganizationEndpoint):
             },
         )
         if result.outcome != "accepted" or result.run is None:
-            detail = (
-                "Enable the automation to run it."
-                if result.reason == "config_disabled"
-                else "Couldn't run the automation."
-            )
-            return Response({"detail": detail}, status=400)
+            return Response({"detail": "Couldn't run the automation."}, status=400)
         return Response(ManualRunResponse(runId=str(result.run.id)), status=201)
 
 
