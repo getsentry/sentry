@@ -1,3 +1,9 @@
+## 4.8.0
+
+### New Features ✨
+
+- (inbox) Include issue status in subject metadata by @malwilley in [#135829](https://github.com/getsentry/sentry/pull/135829)
+
 ## 4.7.1
 
 ### Internal Changes 🔧
