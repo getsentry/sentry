@@ -77,6 +77,20 @@ export const WidgetBuilderDatasetSelector = withForm({
       details: t('Mobile app size metrics'),
     });
 
+    // Existing widgets can still be on the deprecated transactions dataset. List
+    // it so the trigger shows the real value, but don't let anyone pick it.
+    if (state.dataset === WidgetType.TRANSACTIONS) {
+      datasetOptions.push({
+        value: WidgetType.TRANSACTIONS,
+        label: t('Transactions'),
+        details: t('Transactions from your application'),
+        disabled: true,
+        tooltip: t(
+          'The transactions dataset is deprecated. Use the Spans dataset instead.'
+        ),
+      });
+    }
+
     return (
       <Fragment>
         <StyledSectionHeader

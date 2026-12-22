@@ -7,6 +7,7 @@ import {
   screen,
   userEvent,
   waitFor,
+  within,
 } from 'sentry-test/reactTestingLibrary';
 
 import {toast} from '@sentry/scraps/toast';
@@ -1185,10 +1186,20 @@ describe('WidgetBuilderSlideout', () => {
     expect(addWidget).toBeEnabled();
     await userEvent.click(addWidget);
 
-    // The dataset picker has no Transactions option, so its trigger reads None.
-    expect(await screen.findByRole('button', {name: 'None'})).toBeInvalid();
+    const datasetPicker = await screen.findByRole('button', {name: 'Transactions'});
+    expect(datasetPicker).toBeInvalid();
     expect(validateRequest).not.toHaveBeenCalled();
     expect(onSave).not.toHaveBeenCalled();
+
+    await userEvent.click(datasetPicker);
+    const transactionsOption = await screen.findByRole('option', {name: 'Transactions'});
+    expect(transactionsOption).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.hover(within(transactionsOption).getByText('Transactions'));
+    expect(
+      await screen.findByText(
+        'The transactions dataset is deprecated. Use the Spans dataset instead.'
+      )
+    ).toBeInTheDocument();
   });
 
   it('stays in series mode after a dataset round-trip', async () => {
