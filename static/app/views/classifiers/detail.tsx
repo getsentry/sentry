@@ -16,7 +16,6 @@ import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {DatePageFilter} from 'sentry/components/pageFilters/date/datePageFilter';
 import {EnvironmentPageFilter} from 'sentry/components/pageFilters/environment/environmentPageFilter';
 import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
-import {Placeholder} from 'sentry/components/placeholder';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tn} from 'sentry/locale';
@@ -45,7 +44,6 @@ import {useCanEditClassifier} from './hooks/useCanEditClassifier';
 import {useClassifier, useUpdateClassifier} from './hooks/useClassifier';
 import {useClassifierOutput} from './hooks/useClassifierOutput';
 import {useClassifierPageFilters} from './hooks/useClassifierPageFilters';
-import {usePrebuiltClassifiers} from './hooks/usePrebuiltClassifiers';
 import {MATCHES} from './output/binary';
 import {
   ALL_RESULTS,
@@ -174,39 +172,17 @@ function ClassifierDetails({
   );
 }
 
-function ClassifierSidebarSkeleton() {
-  return (
-    <Stack gap="md">
-      <Placeholder width="80px" height="20px" />
-      <Stack gap="sm">
-        {Array.from({length: 8}, (_, index) => (
-          <Placeholder key={index} height="20px" />
-        ))}
-      </Stack>
-    </Stack>
-  );
-}
-
 function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
-  const prebuiltKey = classifier.prebuiltClassifierKey;
-  const {data: prebuiltClassifiers, isPending} = usePrebuiltClassifiers(
-    classifier.dataset,
-    {enabled: prebuiltKey !== null}
-  );
-  const prebuilt = prebuiltClassifiers?.find(({key}) => key === prebuiltKey);
   const description =
-    prebuilt?.description?.trim() || classifier.naturalLanguagePrompt?.trim();
-
-  if (prebuiltKey !== null && isPending) {
-    return <ClassifierSidebarSkeleton />;
-  }
+    classifier.prebuiltClassifierDescription?.trim() ||
+    classifier.naturalLanguagePrompt?.trim();
 
   return (
     <Stack gap="2xl">
       <ClassifierMonitors classifier={classifier} />
       <ClassifierDetails
         classifier={classifier}
-        typeLabel={prebuilt?.name ?? prebuiltKey ?? t('Custom')}
+        typeLabel={classifier.prebuiltClassifierName ?? t('Custom')}
         description={description}
       />
       <ClassifierFilters classifier={classifier} />

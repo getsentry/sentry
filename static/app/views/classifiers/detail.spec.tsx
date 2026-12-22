@@ -57,7 +57,6 @@ describe('ClassifierDetail', () => {
   const timeSeriesUrl = `/organizations/${organization.slug}/events-timeseries/`;
   const eventsUrl = `/organizations/${organization.slug}/events/`;
   const conversationsUrl = `/organizations/${organization.slug}/agents/conversations/`;
-  const prebuiltUrl = `/organizations/${organization.slug}/classifiers/prebuilt/`;
 
   function renderDetail(
     org: Organization = organization,
@@ -104,7 +103,6 @@ describe('ClassifierDetail', () => {
       url: `/organizations/${organization.slug}/trace-items/attributes/`,
       body: [],
     });
-    MockApiClient.addMockResponse({url: prebuiltUrl, body: []});
     MockApiClient.addMockResponse({url: monitorsUrl, body: []});
   });
 
@@ -162,19 +160,8 @@ describe('ClassifierDetail', () => {
   it('shows the prebuilt type and description', async () => {
     mockClassifier({
       name: 'Frustration on checkout',
-      prebuiltClassifierKey: 'user_frustration',
-    });
-    MockApiClient.addMockResponse({
-      url: prebuiltUrl,
-      body: [
-        {
-          key: 'user_frustration',
-          name: 'User frustration',
-          dataset: 'conversation',
-          description: 'When users express frustration.',
-          resultAttribute: 'user_frustration',
-        },
-      ],
+      prebuiltClassifierName: 'User frustration',
+      prebuiltClassifierDescription: 'When users express frustration.',
     });
 
     renderDetail();
@@ -191,6 +178,8 @@ describe('ClassifierDetail', () => {
   it('shows the prompt for a custom classifier', async () => {
     mockClassifier({
       prebuiltClassifierKey: null,
+      prebuiltClassifierName: null,
+      prebuiltClassifierDescription: null,
       naturalLanguagePrompt: 'Find repeated requests.',
     });
 
@@ -203,10 +192,9 @@ describe('ClassifierDetail', () => {
   });
 
   it('uses the prompt when the description is blank', async () => {
-    mockClassifier({naturalLanguagePrompt: 'Look for duplicate orders.'});
-    MockApiClient.addMockResponse({
-      url: prebuiltUrl,
-      body: [{key: 'user_frustration', name: 'User frustration', description: '   '}],
+    mockClassifier({
+      prebuiltClassifierDescription: '   ',
+      naturalLanguagePrompt: 'Look for duplicate orders.',
     });
 
     renderDetail();
