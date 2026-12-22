@@ -18,6 +18,7 @@ from sentry.anomaly_detection.streaming.consumers import (
     extract_errors,
     extract_spans,
     is_project_enabled,
+    signals,
 )
 from sentry.anomaly_detection.streaming.observation import Kind
 from sentry.models.project import Project
@@ -67,6 +68,22 @@ SEGMENT = {
     "sentry.segment_name": AnyValue(string_value="/checkout"),
     "sentry.environment": AnyValue(string_value="prod"),
 }
+
+
+def test_error_signals() -> None:
+    enabled = _enabled_for(42)
+    _, (with_release,) = extract_errors(_event(tags=[["sentry:release", "1.0"]]), enabled)
+    _, (without_release,) = extract_errors(_event(), enabled)
+
+    assert signals(with_release) == ["errors", "errors_by_release", "new_issue"]
+    assert signals(without_release) == ["errors", "new_issue"]
+
+
+def test_spans_without_dim_feed_no_outbound_signal() -> None:
+    _, (db,) = extract_spans(
+        _span({"sentry.category": AnyValue(string_value="db")}), _enabled_for(42)
+    )
+    assert signals(db) == []
 
 
 def _enabled_for(*project_ids: int) -> mock.Mock:
@@ -144,9 +161,13 @@ def _incrs(incr: mock.Mock) -> dict[tuple[str, tuple[tuple[str, str], ...]], int
 def test_stats_flush_counts_after_interval(incr: mock.Mock) -> None:
     now = 30.0
     stats = ExtractionStats("spans", clock=lambda: now)
-    _, observations = extract_spans(
-        _span({**SEGMENT, "sentry.op": AnyValue(string_value="http.client")}), _enabled_for(42)
-    )
+    attributes = {
+        **SEGMENT,
+        "sentry.op": AnyValue(string_value="http.client"),
+        "sentry.domain": AnyValue(string_value="api.example.com"),
+        "http.response.status_code": AnyValue(int_value=503),
+    }
+    _, observations = extract_spans(_span(attributes), _enabled_for(42))
 
     stats.record(Outcome.EXTRACTED, observations)
     stats.record(Outcome.NO_KIND, ())
@@ -163,9 +184,10 @@ def test_stats_flush_counts_after_interval(incr: mock.Mock) -> None:
         ("anomaly_detection.extractor.messages", (("outcome", "no_kind"), ("source", "spans"))): 2,
         ("anomaly_detection.extractor.observations", (("kind", "segment"),)): 1,
         ("anomaly_detection.extractor.observations", (("kind", "http_client_span"),)): 1,
-        ("anomaly_detection.extractor.fields", (("field", "env"), ("kind", "segment"))): 1,
-        ("anomaly_detection.extractor.fields", (("field", "dim"), ("kind", "segment"))): 1,
-        ("anomaly_detection.extractor.fields", (("field", "env"), ("kind", "http_client_span"))): 1,
+        ("anomaly_detection.extractor.signals", (("signal", "requests"),)): 1,
+        ("anomaly_detection.extractor.signals", (("signal", "failed_requests"),)): 1,
+        ("anomaly_detection.extractor.signals", (("signal", "endpoints"),)): 1,
+        ("anomaly_detection.extractor.signals", (("signal", "outbound_http"),)): 1,
     }
 
 

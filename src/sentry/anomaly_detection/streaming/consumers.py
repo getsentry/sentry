@@ -132,30 +132,27 @@ def extract_spans(
     return Outcome.EXTRACTED, observations
 
 
-def _fields(observation: Observation) -> list[str]:
-    """The optional facts an observation carries, which decide the series it feeds."""
-    fields = []
-    if observation.env:
-        fields.append("env")
-    if observation.dim:
-        fields.append("dim")
-    if observation.release:
-        fields.append("release")
-    if observation.user_hash is not None:
-        fields.append("user")
-    if observation.duration_ms is not None:
-        fields.append("duration")
-    if observation.failed_status:
-        fields.append("failed_status")
-    if observation.http_status is not None and observation.http_status >= 500:
-        fields.append("http_5xx")
-    if observation.group_id is not None:
-        fields.append("group")
-    if observation.is_new:
-        fields.append("is_new")
-    if observation.is_regression:
-        fields.append("is_regression")
-    return fields
+def signals(observation: Observation) -> list[str]:
+    """The AD2 signals an observation would feed, per the extraction spec."""
+    match observation.kind:
+        case Kind.ERROR:
+            result = ["errors"]
+            if observation.release:
+                result.append("errors_by_release")
+            if observation.group_id is not None:
+                result.append("new_issue")
+            return result
+        case Kind.SEGMENT:
+            result = ["requests"]
+            if observation.http_status is not None and observation.http_status >= 500:
+                result.append("failed_requests")
+            if observation.dim:
+                result.append("endpoints")
+            return result
+        case Kind.DB_SPAN:
+            return ["outbound_db"] if observation.dim else []
+        case Kind.HTTP_CLIENT_SPAN:
+            return ["outbound_http"] if observation.dim else []
 
 
 def _slice_dim(observation: Observation) -> str:
@@ -186,7 +183,7 @@ class ExtractionStats:
         self._next_flush = now + FLUSH_INTERVAL_SECONDS
         self._messages: Counter[Outcome] = Counter()
         self._observations: Counter[Kind] = Counter()
-        self._fields: Counter[tuple[Kind, str]] = Counter()
+        self._signals: Counter[str] = Counter()
         self._minute = int(now // 60)
         self._scopes: dict[Kind, set[tuple[int, str]]] = {}
         self._slices: dict[Kind, set[tuple[int, str, str]]] = {}
@@ -202,8 +199,7 @@ class ExtractionStats:
         for observation in observations:
             kind = observation.kind
             self._observations[kind] += 1
-            for field in _fields(observation):
-                self._fields[kind, field] += 1
+            self._signals.update(signals(observation))
             scopes = self._scopes.setdefault(kind, set())
             if len(scopes) < MAX_SLICES:
                 scopes.add((observation.project_id, observation.env))
@@ -230,16 +226,16 @@ class ExtractionStats:
                 tags={"kind": kind.name.lower()},
                 sample_rate=1.0,
             )
-        for (kind, field), count in self._fields.items():
+        for signal, count in self._signals.items():
             metrics.incr(
-                "anomaly_detection.extractor.fields",
+                "anomaly_detection.extractor.signals",
                 amount=count,
-                tags={"kind": kind.name.lower(), "field": field},
+                tags={"signal": signal},
                 sample_rate=1.0,
             )
         self._messages.clear()
         self._observations.clear()
-        self._fields.clear()
+        self._signals.clear()
 
     def _flush_slices(self) -> None:
         for level, by_kind in (("scope", self._scopes), ("slice", self._slices)):
