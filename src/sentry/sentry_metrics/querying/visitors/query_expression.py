@@ -79,16 +79,6 @@ class TimeseriesConditionInjectionVisitor(QueryExpressionVisitor[QueryExpression
         return timeseries
 
 
-class QueryValidationVisitor(QueryExpressionVisitor[QueryExpression]):
-    """
-    Visitor that recursively validates the `QueryExpression`.
-    """
-
-    def _visit_timeseries(self, timeseries: Timeseries) -> QueryExpression:
-        # This visitor has been kept in case we need future validations.
-        return timeseries
-
-
 class QueryValidationV2Visitor(QueryExpressionVisitor[QueryExpression]):
     """
     Visitor that recursively validates the `QueryExpression` of the new endpoint.
@@ -224,35 +214,6 @@ class QueryConditionsCompositeVisitor(QueryExpressionVisitor[QueryExpression]):
             visited_condition_group = visitor.visit_group(visited_condition_group)
 
         return visited_condition_group
-
-
-class QueriedMetricsVisitor(QueryExpressionVisitor[set[str]]):
-    """
-    Visitor that recursively computes all the metrics MRI of the `QueryExpression`.
-    """
-
-    def _visit_formula(self, formula: Formula) -> set[str]:
-        metrics: set[str] = set()
-
-        for parameter in formula.parameters:
-            metrics = metrics.union(self.visit(parameter))
-
-        return metrics
-
-    def _visit_timeseries(self, timeseries: Timeseries) -> set[str]:
-        if timeseries.metric.mri is None:
-            raise InvalidMetricsQueryError("Can't determine queried metrics without a MRI")
-
-        return {timeseries.metric.mri}
-
-    def _visit_int(self, int_number: float) -> set[str]:
-        return set()
-
-    def _visit_float(self, float_number: float) -> set[str]:
-        return set()
-
-    def _visit_string(self, string: str) -> set[str]:
-        return set()
 
 
 class UsedGroupBysVisitor(QueryExpressionVisitor[set[str]]):
