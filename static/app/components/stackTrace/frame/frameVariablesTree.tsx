@@ -20,8 +20,6 @@ import {getStructuredDataConfig} from './getStructuredDataConfig';
 
 interface Props {
   variables: readonly FrameVariable[];
-  /** Override automatic expansion with the top-level variable names to open. */
-  defaultExpanded?: readonly string[];
   platform?: PlatformKey;
 }
 
@@ -109,11 +107,7 @@ function getObjectSummary(
   return `{ ${preview} }`;
 }
 
-export function FrameVariablesTree({
-  variables,
-  defaultExpanded,
-  platform = 'native',
-}: Props) {
+export function FrameVariablesTree({variables, platform = 'native'}: Props) {
   return (
     <Stack aria-label={platform === 'native' ? t('Native variables') : t('Variables')}>
       {variables.map((variable, index) => (
@@ -121,13 +115,7 @@ export function FrameVariablesTree({
           key={variable.name}
           borderBottomColor={index < variables.length - 1 ? 'secondary' : undefined}
         >
-          <Variable
-            variable={variable}
-            platform={platform}
-            depth={0}
-            defaultExpanded={defaultExpanded?.includes(variable.name)}
-            autoExpand={defaultExpanded === undefined}
-          />
+          <Variable variable={variable} platform={platform} depth={0} autoExpand />
         </Container>
       ))}
     </Stack>
@@ -139,13 +127,11 @@ function Variable({
   platform,
   depth,
   autoExpand,
-  defaultExpanded,
 }: {
   autoExpand: boolean;
   depth: number;
   platform: PlatformKey;
   variable: FrameVariable;
-  defaultExpanded?: boolean;
 }) {
   const copyText = useMemo(
     () => getFrameVariableCopyText(variable, platform),
@@ -161,7 +147,7 @@ function Variable({
     hasChildren &&
     depth < AUTO_EXPAND_MAX_DEPTH &&
     totalCount <= AUTO_EXPAND_MAX_ITEMS;
-  const [expanded, setExpanded] = useState(defaultExpanded ?? shouldAutoExpand);
+  const [expanded, setExpanded] = useState(shouldAutoExpand);
   const truncatedCount = isCollection ? totalCount - variable.children.length : 0;
   const name =
     depth === 0 ? variable.name.replace(/^['"](.*)['"]$/, '$1') : variable.name;

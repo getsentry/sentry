@@ -1,4 +1,3 @@
-import type {HTMLAttributes} from 'react';
 import styled from '@emotion/styled';
 import {IconCircle} from '@sentry/icons/circle';
 import {IconCircleCheckmark} from '@sentry/icons/circleCheckmark';
@@ -15,24 +14,13 @@ export type ProgressMarkerStep =
   | 'quarter'
   | 'three-quarters';
 
-interface ProgressMarkerProps extends HTMLAttributes<HTMLSpanElement> {
+interface ProgressMarkerProps {
   step: ProgressMarkerStep;
 }
 
-export function ProgressMarker({
-  step,
-  'aria-label': ariaLabel,
-  ...props
-}: ProgressMarkerProps) {
+export function ProgressMarker({step}: ProgressMarkerProps) {
   return (
-    <ProgressIconFrame
-      aria-hidden={ariaLabel ? undefined : true}
-      aria-label={ariaLabel}
-      role={ariaLabel ? 'img' : undefined}
-      {...props}
-    >
-      {getProgressMarkerIcon(step, 'md')}
-    </ProgressIconFrame>
+    <ProgressIconFrame aria-hidden>{getProgressMarkerIcon(step, 'md')}</ProgressIconFrame>
   );
 }
 

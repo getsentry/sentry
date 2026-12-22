@@ -52,7 +52,6 @@ it('opens small collections two levels deep and keeps larger collections collaps
 it('expands nested variables with the keyboard and the item summary', async () => {
   render(
     <FrameVariablesTree
-      defaultExpanded={['player']}
       variables={[
         {
           name: 'player',
@@ -79,6 +78,7 @@ it('expands nested variables with the keyboard and the item summary', async () =
     'aria-expanded',
     'true'
   );
+  await userEvent.click(screen.getByRole('button', {name: 'Collapse position'}));
   expect(screen.queryByText('1.5')).not.toBeInTheDocument();
   await userEvent.click(screen.getByText('position'));
   await userEvent.click(screen.getByText('Vec3'));
@@ -102,7 +102,6 @@ it('expands nested variables with the keyboard and the item summary', async () =
 it('previews short scalar values next to their names within the summary budget', () => {
   render(
     <FrameVariablesTree
-      defaultExpanded={[]}
       variables={[
         {
           name: 'player',
@@ -142,10 +141,9 @@ it('previews short scalar values next to their names within the summary budget',
   ).toBeInTheDocument();
 });
 
-it('previews names without values that are long, redacted or trimmed', () => {
+it('previews names without values that are long, redacted or trimmed', async () => {
   render(
     <FrameVariablesTree
-      defaultExpanded={[]}
       platform="node"
       variables={getJsonFrameVariables(
         {
@@ -166,13 +164,13 @@ it('previews names without values that are long, redacted or trimmed', () => {
     />
   );
 
+  await userEvent.click(screen.getByRole('button', {name: 'Collapse request'}));
   expect(screen.getByText('{ id: 7, message, token, url }')).toBeInTheDocument();
 });
 
-it('counts unshown keys, including truncated object entries', () => {
+it('counts unshown keys, including truncated object entries', async () => {
   render(
     <FrameVariablesTree
-      defaultExpanded={[]}
       variables={getJsonFrameVariables(
         {
           position: {x: 1, y: 2, z: 3},
@@ -190,6 +188,7 @@ it('counts unshown keys, including truncated object entries', () => {
     />
   );
 
+  await userEvent.click(screen.getByRole('button', {name: 'Collapse position'}));
   expect(screen.getByText('{ x: 1, y: 2, z: 3, +2 more }')).toBeInTheDocument();
   expect(
     screen.getByText(
@@ -212,11 +211,11 @@ it('keeps empty objects and arrays static', () => {
 it('counts truncated children and hides the truncation note when collapsed', async () => {
   render(
     <FrameVariablesTree
-      defaultExpanded={[]}
       variables={getJsonFrameVariables({items: [42, 7]}, {items: {'': {len: 5}}})}
     />
   );
 
+  await userEvent.click(screen.getByRole('button', {name: 'Collapse items'}));
   expect(screen.getByText('[ 5 items ]')).toBeInTheDocument();
   expect(screen.queryByRole('note')).not.toBeInTheDocument();
   await userEvent.click(screen.getByText('[ 5 items ]'));
@@ -250,7 +249,6 @@ it('displays and copies native scalars exactly without expanding collections', a
   Object.assign(navigator, {clipboard: {writeText}});
   render(
     <FrameVariablesTree
-      defaultExpanded={[]}
       variables={[
         {name: 'unavailable', kind: 'unavailable'},
         {name: 'null_pointer', kind: 'null'},
@@ -286,6 +284,7 @@ it('displays and copies native scalars exactly without expanding collections', a
     />
   );
 
+  await userEvent.click(screen.getByRole('button', {name: 'Collapse items'}));
   for (const [name, value] of [
     ['null_pointer', 'nullptr'],
     ['zero', '0'],
@@ -316,7 +315,6 @@ it('copies available collection values while preserving displayed annotations', 
   Object.assign(navigator, {clipboard: {writeText}});
   render(
     <FrameVariablesTree
-      defaultExpanded={[]}
       platform="node"
       variables={getJsonFrameVariables(
         {
