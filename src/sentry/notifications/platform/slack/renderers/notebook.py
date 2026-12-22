@@ -26,7 +26,9 @@ from sentry.notifications.platform.types import (
 # A zero-width space: Slack still previews a link labelled with it, but shows no link text.
 INVISIBLE_LABEL = "\u200b"
 
-# The investigation shows below, so the lead leaves out its title.
+# The default template's subject names the investigation ("...as a participant to <title>").
+# In Slack, the preview, card or link under this line already shows the title, so this
+# text doesn't repeat it.
 PARTICIPANT_ADDED_TEXT = "You've been added as a participant to an investigation."
 
 
