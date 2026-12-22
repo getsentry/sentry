@@ -92,18 +92,14 @@ describe('useAnnotationListRows', () => {
 
     renderListRows({
       annotationKinds: ['release', 'flag'],
-      query: {
-        contextTypes: 'feature_flag_change',
-        contextSort: 'kind',
-        contextSortDir: 'asc',
-      },
+      query: {contextTypes: 'feature_flag_change', contextSortDir: 'asc'},
     });
 
     await waitFor(() => expect(request).toHaveBeenCalled());
     const {query} = request.mock.calls[0][1];
     expect(query).toMatchObject({
       annotationType: ['feature_flag_change'],
-      sort: 'annotationType',
+      sort: 'timestamp',
     });
   });
 
@@ -132,7 +128,7 @@ describe('useAnnotationListRows', () => {
     act(() => result.current.goToPage(1));
     await waitFor(() => expect(result.current.hasPrevious).toBe(true));
 
-    act(() => result.current.setSort('time', 'asc'));
+    act(() => result.current.setDirection('asc'));
 
     await waitFor(() => expect(router.location.query.contextSortDir).toBe('asc'));
     expect(result.current.hasPrevious).toBe(false);
@@ -140,7 +136,7 @@ describe('useAnnotationListRows', () => {
       expect(result.current.rows).toEqual([expect.objectContaining({id: 'flag:1'})])
     );
 
-    act(() => result.current.setSort('time', 'desc'));
+    act(() => result.current.setDirection('desc'));
 
     await waitFor(() => expect(router.location.query.contextSortDir).toBeUndefined());
     expect(result.current.hasPrevious).toBe(false);

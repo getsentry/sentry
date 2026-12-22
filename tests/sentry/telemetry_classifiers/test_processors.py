@@ -1,6 +1,10 @@
 from unittest.mock import patch
 
-from sentry.telemetry_classifiers.processors import messages, user_and_assistant_messages
+from sentry.telemetry_classifiers.processors import (
+    messages,
+    tool_calls,
+    user_and_assistant_messages,
+)
 from sentry.telemetry_classifiers.types import Event
 from sentry.utils import json
 
@@ -40,3 +44,31 @@ def test_messages_skips_blank_messages_and_cuts_long_ones() -> None:
 
 def test_user_and_assistant_messages_drops_other_roles() -> None:
     assert user_and_assistant_messages(SPANS) == [USER, ASSISTANT]
+
+
+def test_tool_calls_keeps_repeated_calls_and_drops_nested_ones() -> None:
+    call = {
+        "gen_ai.operation.type": "tool",
+        "gen_ai.tool.name": "run_query",
+        "span.status": "ok",
+        "gen_ai.tool.call.arguments": None,
+        "gen_ai.tool.call.result": "Error: timeout",
+    }
+    spans = [
+        {**SPANS[0], "span_id": "agent"},
+        {**call, "span_id": "first", "parent_span": "agent"},
+        {**call, "span_id": "nested", "parent_span": "first"},
+        {**call, "span_id": "second", "parent_span": "agent"},
+    ]
+
+    with patch("sentry.telemetry_classifiers.processors.MAX_TOOL_FIELD_CHARS", 9):
+        events = tool_calls(spans)
+
+    event = {
+        "type": "tool_call",
+        "tool": "run_query",
+        "status": "ok",
+        "arguments": "",
+        "result": "Error: ti",
+    }
+    assert events == [event, event]

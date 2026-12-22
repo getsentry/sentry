@@ -7,7 +7,7 @@ from sentry.eventstream.base import GroupState
 from sentry.models.activity import Activity
 from sentry.seer.models.workflow import SeerWorkflowRun, SeerWorkflowStrategy
 from sentry.seer.workflows.actions import SeerInvestigationActionHandler
-from sentry.seer.workflows.base import IssueTrigger, SelectedProjects
+from sentry.seer.workflows.base import IssueTrigger, SelectedMonitors
 from sentry.seer.workflows.scheduled import start_automation_prompt
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.services.eventstore.models import GroupEvent
@@ -36,7 +36,7 @@ class TriggeredAutomationTest(TestCase):
         self.workflow = SeerWorkflow(config_id=self.config.id, organization_id=self.organization.id)
         with self.workflow.update_config() as update:
             update.set_action_settings({"prompt": PROMPT})
-            update.set_scope(SelectedProjects((self.project.id,)))
+            update.set_scope(SelectedMonitors((self.detector.id,)))
             update.set_triggers(
                 [
                     IssueTrigger.ISSUE_CREATED,

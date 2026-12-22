@@ -5,82 +5,23 @@ import json
 import subprocess
 import sys
 from collections import Counter
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
-from tools.api_guidelines.entries import (
-    EXCEPTIONS_PATH,
-    describe_entry,
-    diff_entries,
-    merge_entries,
+from tools.api_guidelines import openapi_response
+from tools.api_guidelines.baseline import (
+    ApiEnforcementBaselineCoverage,
+    ApiEnforcementFileCoverage,
+    build_baseline_entries,
+    merge_covered_entries,
 )
-from tools.api_guidelines.owners import owner_for
-from tools.api_guidelines.rules import BASELINED_RULES
-from tools.api_guidelines.scan import collect_findings
-from tools.api_guidelines.signature import BaselineSignature
-from tools.flake8_plugin import ApiInputViolation, PublishStatus
+from tools.api_guidelines.check_new import Flake8ApiEnforcementTool
+from tools.api_guidelines.entries import EXCEPTIONS_PATH, describe_entry, diff_entries
+from tools.api_guidelines.rules import FLAKE8_BASELINED_RULES
 
 OWNER_MAP_PATH = Path(".artifacts/api-endpoint-owners.json")
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def _sort_key(signature: BaselineSignature) -> tuple[str, str, str, str]:
-    """A helper for organizing entries into exceptions.json's in sorted order: path, then scope, then rule, then key (key can be None)"""
-    return (signature.path, signature.scope, signature.rule, signature.key or "")
-
-
-def build_entries(
-    findings: list[tuple[str, ApiInputViolation]],
-    owner_map: dict[str, dict[str, str]],
-    today: str,
-) -> list[dict[str, object]]:
-    """One entry per signature (rule, path, scope, key), counted, with the imported defaults
-    `findings` a list of (path of the violation, ApiInputViolation) pairs
-    `owner_map` {path: {class name: owner}}, from `make api-owner-map`
-    `today` a string representing the date the entry was added to exceptions.json
-
-    Returns a list of entry dicts that are sorted by path, scope, rule, and key
-    """
-
-    # {signature: (how many times it appeared, the caller and publish status of its first violation)}
-    count_caller_signature: dict[BaselineSignature, tuple[int, str | None, PublishStatus]] = {}
-
-    for path, finding in findings:
-        new_signature = BaselineSignature(
-            rule=finding.rule, path=path, scope=finding.scope, key=finding.key
-        )
-
-        # check if the signature is already in the dict
-        if new_signature in count_caller_signature:
-            # add one to its count and keep the first violation's caller and publish status
-            count, first_caller, status = count_caller_signature[new_signature]
-            count_caller_signature[new_signature] = (count + 1, first_caller, status)
-
-        else:
-            count_caller_signature[new_signature] = (1, finding.caller, finding.publish_status)
-
-    # go through the signatures in sorted order: path, then scope, then rule, then key
-    entries: list[dict[str, object]] = []
-    for signature in sorted(count_caller_signature, key=_sort_key):
-        count, first_caller, publish_status = count_caller_signature[signature]
-
-        entries.append(
-            {
-                "rule": str(signature.rule),
-                "path": signature.path,
-                "scope": signature.scope,
-                "key": signature.key,
-                "count": count,
-                "owner": owner_for(signature.path, signature.scope, first_caller, owner_map),
-                "publish_status": publish_status,
-                # the safe default until the review issue sets the real status
-                "status": "debt-breaking",
-                "reason": f"legacy: predates {signature.rule}",
-                "first_seen": today,
-            }
-        )
-
-    return entries
 
 
 def write_exceptions(
@@ -184,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--update",
         action="store_true",
-        help="rescan every file and merge into the existing file, keeping each entry's status, reason and first_seen",
+        help="rescan every file and record the response check reports, if any, merging into the existing file and keeping each entry's status, reason and first_seen",
     )
     parser.add_argument(
         "--commit",
@@ -237,20 +178,25 @@ def main(argv: list[str] | None = None) -> int:
 
     rescan_paths: list[str] | None = None
     old_entries: list[dict[str, object]] = []
-    kept_entries: list[dict[str, object]] = []
 
     # {path of a file that's gone but wasn't in --files -> how many entries it had}
     unlisted_gone: Counter[str] = Counter()
 
     old_commit: str | None = None
+    flake8_old_entries: list[dict[str, object]] = []
     if merging:
         old_data = json.loads(args.output.read_text())
         old_entries = old_data["entries"]
         old_commit = old_data.get("commit")
+        # only these can be rescanned. The merge keeps other sources' entries, i.e the response
+        # check's, since the scan can't see them
+        for entry in old_entries:
+            if entry["rule"] in FLAKE8_BASELINED_RULES:
+                flake8_old_entries.append(entry)
 
     if args.files:
         paths_with_entries: set[object] = set()
-        for entry in old_entries:
+        for entry in flake8_old_entries:
             paths_with_entries.add(entry["path"])
 
         rescan_paths = []
@@ -275,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 1
 
-        for entry in old_entries:
+        for entry in flake8_old_entries:
             if entry["path"] in rescan_paths:
                 continue
             # a file that's gone has no findings left, i.e it was renamed and only its new path was
@@ -284,17 +230,12 @@ def main(argv: list[str] | None = None) -> int:
             path = str(entry["path"])
             if not (args.root / path).exists() and not (_REPO_ROOT / path).exists():
                 unlisted_gone[path] += 1
-                continue
-            kept_entries.append(entry)
 
-    # the scan returns every rule's findings, and only the rules with a baseline are kept. This
-    # happens before build_entries so the count check below still adds up
-    finding: list[tuple[str, ApiInputViolation]] = []
-    for path, scanned in collect_findings(args.root, rescan_paths):
-        if scanned.rule in BASELINED_RULES:
-            finding.append((path, scanned))
-
-    entries = build_entries(findings=finding, owner_map=owner_map, today=args.date)
+    scan_paths = tuple(rescan_paths) if rescan_paths is not None else None
+    repo = Flake8ApiEnforcementTool.for_repo(
+        root=args.root, paths=scan_paths, owner_map=owner_map
+    ).repo_findings()
+    entries = build_baseline_entries(repo.findings, today=args.date)
 
     # every finding should land in exactly one entry so stop before writing a wrong file
     counted = 0
@@ -303,16 +244,41 @@ def main(argv: list[str] | None = None) -> int:
         assert isinstance(count, int)
         counted += count
 
-    if counted != len(finding):
+    if counted != len(repo.findings):
         print(
-            f"bug: entries count {counted} findings but the scan found {len(finding)}",
+            f"bug: entries count {counted} findings but the scan found {len(repo.findings)}",
             file=sys.stderr,
         )
         return 1
 
     if merging:
-        entries = merge_entries(
-            new_entries=entries, old_entries=old_entries, kept_entries=kept_entries
+        coverage = repo.coverage
+        # the tool can't scan a file that's gone, so it can't cover it. Covering it here drops its
+        # entries
+        if isinstance(coverage, ApiEnforcementFileCoverage) and coverage.paths is not None:
+            coverage = replace(coverage, paths=coverage.paths | frozenset(unlisted_gone))
+        coverages: list[ApiEnforcementBaselineCoverage] = [coverage]
+
+        # the response check covers the endpoint methods its test run called rather than files,
+        # so only a full update records its reports
+        if args.update:
+            report_dir = _REPO_ROOT / openapi_response.REPORT_DIR
+            try:
+                reports = openapi_response.read_reports(report_dir)
+            except ValueError as error:
+                print(error, file=sys.stderr)
+                return 1
+            if reports:
+                # a report left from an earlier test run would be recorded too, so say which ones
+                print(f"Recording {len(reports)} response check reports from {report_dir}:")
+                for report_path in reports:
+                    print(f"    {report_path.relative_to(report_dir)}")
+                responses = openapi_response.repo_findings(tuple(reports.values()))
+                entries += build_baseline_entries(responses.findings, today=args.date)
+                coverages.append(responses.coverage)
+
+        entries = merge_covered_entries(
+            new_entries=entries, old_entries=old_entries, coverages=coverages
         )
 
     if args.commit:
@@ -328,7 +294,7 @@ def main(argv: list[str] | None = None) -> int:
         added, removed, changed = diff_entries(old_entries=old_entries, new_entries=entries)
         rescanned = f"{len(rescan_paths)} files" if rescan_paths is not None else "every file"
         print(
-            f"Rescanned {rescanned} ({len(finding)} findings). {args.output} now has {len(entries)} entries"
+            f"Rescanned {rescanned} ({len(repo.findings)} findings). {args.output} now has {len(entries)} entries"
         )
         print(f"    {len(added)} new, {len(removed)} fixed, {len(changed)} with a changed count")
         for entry in added:
@@ -354,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
     else:
-        print(f"Wrote {len(entries)} entries ({len(finding)} findings) to {args.output}")
+        print(f"Wrote {len(entries)} entries ({len(repo.findings)} findings) to {args.output}")
 
     # the per-owner totals cover the whole file so with `--files` they include the entries that weren't rescanned
     findings_per_owner: Counter[str] = Counter()
