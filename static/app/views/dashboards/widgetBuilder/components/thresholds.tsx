@@ -14,10 +14,15 @@ import {convertBuilderStateToWidget} from 'sentry/views/dashboards/widgetBuilder
 import {canScaleThresholds} from 'sentry/views/dashboards/widgetCard/canScaleThresholds';
 
 import {SectionHeader} from './common/sectionHeader';
+import type {WidgetSaveErrors} from './widgetBuilderForm';
 
-type ThresholdsSectionProps = {dataType?: string; dataUnit?: string};
+type ThresholdsSectionProps = {
+  dataType?: string;
+  dataUnit?: string;
+  errors?: WidgetSaveErrors['thresholds'];
+};
 
-export function ThresholdsSection({dataType, dataUnit}: ThresholdsSectionProps) {
+export function ThresholdsSection({dataType, dataUnit, errors}: ThresholdsSectionProps) {
   const {state, dispatch} = useWidgetBuilderContext();
   const isTimeSeriesWidget = Boolean(
     state.displayType && usesTimeSeriesData(state.displayType)
@@ -150,6 +155,7 @@ export function ThresholdsSection({dataType, dataUnit}: ThresholdsSectionProps) 
         }}
         dataType={dataType}
         dataUnit={dataUnit}
+        errors={errors}
       />
     </Fragment>
   );

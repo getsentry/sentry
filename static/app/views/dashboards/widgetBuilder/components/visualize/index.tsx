@@ -25,6 +25,7 @@ import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
 import {usesTimeSeriesData} from 'sentry/views/dashboards/utils';
 import {supportsWidgetTransformations} from 'sentry/views/dashboards/utils/transformations';
 import {correctDragOverlayOffset} from 'sentry/views/dashboards/widgetBuilder/components/common/draggableUtils';
+import {SectionError} from 'sentry/views/dashboards/widgetBuilder/components/common/sectionError';
 import {SectionHeader} from 'sentry/views/dashboards/widgetBuilder/components/common/sectionHeader';
 import {SortableVisualizeFieldWrapper} from 'sentry/views/dashboards/widgetBuilder/components/common/sortableFieldWrapper';
 import {ExploreArithmeticBuilder} from 'sentry/views/dashboards/widgetBuilder/components/exploreArithmeticBuilder';
@@ -110,10 +111,11 @@ function canDeleteField(
 }
 
 interface VisualizeProps {
+  error?: string;
   traceMetricsVisualizeMode?: TraceMetricsVisualizeModeState;
 }
 
-export function Visualize({traceMetricsVisualizeMode}: VisualizeProps) {
+export function Visualize({error, traceMetricsVisualizeMode}: VisualizeProps) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const organization = useOrganization();
   const theme = useTheme();
@@ -1167,6 +1169,11 @@ export function Visualize({traceMetricsVisualizeMode}: VisualizeProps) {
             </Flex>
           )}
         </Fragment>
+      )}
+      {error && (
+        <Container marginTop="sm">
+          <SectionError message={error} />
+        </Container>
       )}
     </Fragment>
   );

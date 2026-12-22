@@ -2,6 +2,7 @@ import type * as React from 'react';
 import {useEffect} from 'react';
 import {useParams} from 'react-router';
 import {useMutation} from '@tanstack/react-query';
+import isEqual from 'lodash/isEqual';
 import {z} from 'zod';
 
 import {
@@ -42,6 +43,61 @@ type WidgetBuilderFormValues = z.input<typeof widgetBuilderFormSchema>;
 const emptyValues: WidgetBuilderFormValues = {title: '', dataset: WidgetType.ERRORS};
 
 export const widgetBuilderFormOptions = formOptions({defaultValues: emptyValues});
+
+const errorMessageSchema = z
+  .union([z.string(), z.array(z.string()).transform(messages => messages[0])])
+  .optional()
+  .catch(undefined);
+
+/** The parts of the backend's validation response that map to a builder section. */
+const widgetErrorResponseSchema = z.object({
+  displayType: errorMessageSchema,
+  queries: z
+    .array(z.object({fields: errorMessageSchema, aggregates: errorMessageSchema}))
+    .catch([]),
+  thresholds: z.object({max1: errorMessageSchema, max2: errorMessageSchema}).catch({}),
+});
+
+export interface WidgetSaveErrors {
+  displayType?: string;
+  thresholds?: {max1?: string; max2?: string};
+  visualize?: string;
+}
+
+/**
+ * Maps a failed save to the sections that caused it. An error is dropped once
+ * its section no longer matches the widget that was rejected.
+ */
+function getWidgetSaveErrors(
+  error: Error | null,
+  rejected: Widget | undefined,
+  current: Widget
+): WidgetSaveErrors {
+  if (!(error instanceof RequestError) || !rejected) {
+    return {};
+  }
+  const response = widgetErrorResponseSchema.safeParse(error.responseJSON);
+  if (!response.success) {
+    return {};
+  }
+
+  const {displayType, queries, thresholds} = response.data;
+  const isSameType =
+    rejected.displayType === current.displayType &&
+    rejected.widgetType === current.widgetType;
+  const getVisualized = (widget: Widget) =>
+    widget.queries.map(({fields, aggregates}) => ({fields, aggregates}));
+  const queryError = queries.find(query => query.fields || query.aggregates);
+
+  return {
+    displayType: isSameType ? displayType : undefined,
+    visualize:
+      isSameType && isEqual(getVisualized(rejected), getVisualized(current))
+        ? (queryError?.fields ?? queryError?.aggregates)
+        : undefined,
+    thresholds: isEqual(rejected.thresholds, current.thresholds) ? thresholds : undefined,
+  };
+}
 
 type OnSaveWidget = (params: {index: number | undefined; widget: Widget}) => void;
 
@@ -112,13 +168,19 @@ function useWidgetBuilderForm({
     form.setFieldValue('dataset', values.dataset);
   }, [form, values.title, values.dataset]);
 
-  return form;
+  const saveErrors = getWidgetSaveErrors(
+    mutation.error,
+    mutation.variables,
+    convertBuilderStateToWidget(state)
+  );
+
+  return {form, saveErrors};
 }
 
-type WidgetBuilderFormApi = ReturnType<typeof useWidgetBuilderForm>;
+type WidgetBuilderFormApi = ReturnType<typeof useWidgetBuilderForm>['form'];
 
 interface WidgetBuilderFormProps {
-  children: (form: WidgetBuilderFormApi) => React.ReactNode;
+  children: (form: WidgetBuilderFormApi, saveErrors: WidgetSaveErrors) => React.ReactNode;
   isEditing: boolean;
   onSave: OnSaveWidget;
 }
@@ -128,7 +190,7 @@ interface WidgetBuilderFormProps {
  * switching widget templates starts a fresh form.
  */
 export function WidgetBuilderForm({children, isEditing, onSave}: WidgetBuilderFormProps) {
-  const form = useWidgetBuilderForm({isEditing, onSave});
+  const {form, saveErrors} = useWidgetBuilderForm({isEditing, onSave});
 
-  return <form.AppForm form={form}>{children(form)}</form.AppForm>;
+  return <form.AppForm form={form}>{children(form, saveErrors)}</form.AppForm>;
 }

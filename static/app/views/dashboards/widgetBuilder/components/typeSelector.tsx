@@ -26,6 +26,7 @@ import {
   canUseMetricsHeatMap,
 } from 'sentry/views/explore/metrics/metricsFlags';
 
+import {SectionError} from './common/sectionError';
 import {SectionHeader} from './common/sectionHeader';
 
 export const DISPLAY_TYPE_ICONS: Partial<Record<DisplayType, React.ReactNode>> = {
@@ -40,7 +41,7 @@ export const DISPLAY_TYPE_ICONS: Partial<Record<DisplayType, React.ReactNode>> =
   [DisplayType.TEXT]: <IconMarkdown key="text" />,
 };
 
-export function WidgetBuilderTypeSelector() {
+export function WidgetBuilderTypeSelector({error}: {error?: string}) {
   const {state, dispatch} = useWidgetBuilderContext();
   const config = getDatasetConfig(state.dataset);
   const source = useDashboardWidgetSource();
@@ -159,7 +160,7 @@ export function WidgetBuilderTypeSelector() {
         tooltipText={t('This is the type of visualization (ex. line chart)')}
         title={t('Type')}
       />
-      <Stack width="100%">
+      <Stack width="100%" gap="sm">
         <CompactSelect
           value={state.displayType}
           options={displayTypeOrder.map(({type, label, details}) => {
@@ -203,6 +204,7 @@ export function WidgetBuilderTypeSelector() {
             });
           }}
         />
+        <SectionError message={error} />
       </Stack>
     </Fragment>
   );

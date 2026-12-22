@@ -431,7 +431,7 @@ function WidgetBuilderSlideoutInner({
                 </Fragment>
               ) : (
                 <WidgetBuilderForm isEditing={isEditing} onSave={onSave}>
-                  {form => (
+                  {(form, saveErrors) => (
                     <Fragment>
                       <DisableTransactionWidget>
                         <Section>
@@ -445,7 +445,7 @@ function WidgetBuilderSlideoutInner({
                       )}
                       <DisableTransactionWidget>
                         <Section>
-                          <WidgetBuilderTypeSelector />
+                          <WidgetBuilderTypeSelector error={saveErrors.displayType} />
                           {isTimeSeriesWidget && <AxisRangeSection />}
                           {isTimeSeriesWidget && <LegendTypeSelector />}
                         </Section>
@@ -487,6 +487,7 @@ function WidgetBuilderSlideoutInner({
                         {showVisualizeSection && (
                           <Section>
                             <Visualize
+                              error={saveErrors.visualize}
                               traceMetricsVisualizeMode={traceMetricsVisualizeMode}
                             />
                           </Section>
@@ -501,6 +502,7 @@ function WidgetBuilderSlideoutInner({
                         {doesDisplayTypeSupportThresholds(state.displayType) && (
                           <Section>
                             <ThresholdsSection
+                              errors={saveErrors.thresholds}
                               dataType={thresholdMetaState?.dataType}
                               dataUnit={thresholdMetaState?.dataUnit}
                             />

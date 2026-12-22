@@ -314,6 +314,106 @@ describe('WidgetBuilderSlideout', () => {
     expect(screen.getByText('Custom Widget Builder')).toBeInTheDocument();
   });
 
+  describe('inline save errors', () => {
+    // The toast repeats the message, so silence it to assert on the inline error.
+    beforeEach(() => {
+      jest.spyOn(toast, 'error').mockImplementation(() => '');
+    });
+    afterEach(() => {
+      jest.mocked(toast.error).mockRestore();
+    });
+
+    function renderRejectedWidget(
+      responseJSON: Record<string, unknown>,
+      query: Record<string, string | string[]>
+    ) {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/widgets/',
+        method: 'POST',
+        statusCode: 400,
+        body: responseJSON,
+      });
+      const onSave = jest.fn();
+      render(
+        <WidgetBuilderProvider>
+          <WidgetBuilderSlideout
+            dashboard={DashboardFixture([])}
+            dashboardFilters={{release: undefined}}
+            onClose={jest.fn()}
+            onQueryConditionChange={jest.fn()}
+            onSave={onSave}
+            setIsPreviewDraggable={jest.fn()}
+            openWidgetTemplates={false}
+            setOpenWidgetTemplates={jest.fn()}
+          />
+        </WidgetBuilderProvider>,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {
+              pathname: '/dashboards/',
+              query: {title: 'My widget', dataset: WidgetType.ERRORS, ...query},
+            },
+          },
+        }
+      );
+      return onSave;
+    }
+
+    it('shows a threshold error until the thresholds change', async () => {
+      const message = 'Maximum value must be greater than minimum.';
+      const onSave = renderRejectedWidget(
+        {thresholds: {max2: message}},
+        {
+          displayType: DisplayType.BIG_NUMBER,
+          field: ['count()'],
+          thresholds: '{"max_values":{"max1":200,"max2":100},"unit":null}',
+        }
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(screen.getByLabelText('First Maximum')).toBeValid();
+      expect(screen.getByLabelText('Second Maximum')).toBeInvalid();
+      expect(onSave).not.toHaveBeenCalled();
+
+      await userEvent.type(screen.getByLabelText('Second Maximum'), '0');
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      expect(screen.getByLabelText('Second Maximum')).toBeValid();
+    });
+
+    it('shows a query field error until the fields change', async () => {
+      const message = 'Invalid fields: count() is not valid';
+      const onSave = renderRejectedWidget(
+        {queries: [{}, {fields: message}]},
+        {displayType: DisplayType.LINE, yAxis: ['count()', 'count_unique(user)']}
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(onSave).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getAllByRole('button', {name: 'Remove field'})[0]!);
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    });
+
+    it('shows a display type error until the type changes', async () => {
+      const message = "Display type 'line' is not supported for this dataset.";
+      const onSave = renderRejectedWidget(
+        {displayType: [message]},
+        {displayType: DisplayType.LINE, yAxis: ['count()']}
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(onSave).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Line'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Area'}));
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    });
+  });
+
   it('saves the widget when pressing Enter in the name field', async () => {
     const onSave = jest.fn();
     render(
