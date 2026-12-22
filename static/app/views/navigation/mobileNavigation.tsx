@@ -6,6 +6,7 @@ import {IconMenu} from '@sentry/icons/menu';
 import {Button} from '@sentry/scraps/button';
 import {Flex, type FlexProps, Stack} from '@sentry/scraps/layout';
 import {SizeProvider} from '@sentry/scraps/sizeContext';
+import {useMedia} from '@sentry/scraps/useMedia';
 import {useOnClickOutside} from '@sentry/scraps/useOnClickOutside';
 import {useScrollLock} from '@sentry/scraps/useScrollLock';
 
@@ -37,6 +38,9 @@ import {useSettingsNavigation} from './useSettingsNavigation';
 
 function MobileNavigationHeader(props: FlexProps<'header'>) {
   const theme = useTheme();
+  const isShortLandscape = useMedia(
+    `(orientation: landscape) and (max-height: ${theme.breakpoints.xs})`
+  );
   return (
     <Flex
       top={0}
@@ -51,7 +55,14 @@ function MobileNavigationHeader(props: FlexProps<'header'>) {
       position="sticky"
       overscrollBehavior="none"
       edgeGutter="lg"
-      style={{zIndex: theme.zIndex.sidebar}}
+      style={{
+        zIndex: theme.zIndex.sidebar,
+        // A folded iPhone Duo in landscape rounds the top right corner by about 60px but
+        // reports no safe area for it, so the last button needs a wider gutter there.
+        paddingRight: isShortLandscape
+          ? `max(${theme.space['3xl']}, var(--safe-area-right, 0px))`
+          : undefined,
+      }}
       {...props}
     />
   );
