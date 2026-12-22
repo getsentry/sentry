@@ -940,6 +940,7 @@ def test_apply_cuda_handles_a_decode_with_little_in_it() -> None:
         fault={"type": "Unknown Exception"},
         gpu_state={"api": "CUDA"},
         frames=[],
+        warnings=[{"code": "cuda_no_code_image", "message": "the dump has no code image"}],
     )
 
     out = apply_gpu_crash_symbolication(data, response)
@@ -959,6 +960,8 @@ def test_apply_cuda_handles_a_decode_with_little_in_it() -> None:
         "handler": "cuda",
         "sdk_version": "libcudacore@f4b99985",
         "decode_time_ms": 52,
+        # Why the decode is partial: the one place the event says it.
+        "warnings": [{"code": "cuda_no_code_image", "message": "the dump has no code image"}],
     }
 
 
