@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -104,30 +106,10 @@ class OrganizationSeerMonitoringIntegrationTokenEndpoint(SeerMonitoringProviderE
         """Refresh the access token of one of the org's monitoring integrations."""
         if not features.has("organizations:seer-infra-telemetry", organization):
             raise ResourceDoesNotExist
-        if "revision" in request.data:
-            from sentry.integrations.custom_mcp.client import FLAG
-            from sentry.integrations.services.integration import integration_service
-
-            revision = request.data["revision"]
-            url = request.data.get("url")
-            if (
-                not features.has(FLAG, organization)
-                or not isinstance(revision, str)
-                or not isinstance(url, str)
-            ):
-                raise ResourceDoesNotExist
-            headers = integration_service.get_custom_mcp_headers(
-                organization_id=organization.id,
-                integration_id=int(integration_id),
-                revision=revision,
-                url=url,
-                force_refresh=request.data.get("forceRefresh") is True,
-            )
-            if headers is None:
-                raise ResourceDoesNotExist
-            return Response({"encrypted_auth_headers": headers})
         return _refresh_response(
             refresh_monitoring_provider_integration_token(
-                organization_id=organization.id, integration_id=int(integration_id)
+                organization_id=organization.id,
+                integration_id=int(integration_id),
+                request_data=request.data if isinstance(request.data, Mapping) else None,
             )
         )

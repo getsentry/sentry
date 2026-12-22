@@ -394,7 +394,11 @@ class AwsOrgMonitoringProvider(OrgMonitoringProvider):
         ]
 
     def refresh_credentials(
-        self, organization_id: int, integration_id: int
+        self,
+        organization_id: int,
+        integration_id: int,
+        *,
+        request_data: Mapping[str, object] | None = None,
     ) -> (
         RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse
     ):
