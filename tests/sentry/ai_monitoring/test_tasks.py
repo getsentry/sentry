@@ -7,6 +7,7 @@ import pytest
 import responses
 from django.db import IntegrityError, router, transaction
 from django.test import override_settings
+from redis.exceptions import RedisError
 from requests.exceptions import HTTPError
 from sentry_conventions.attributes import ATTRIBUTE
 from sentry_protos.taskbroker.v1.taskbroker_pb2 import TaskActivation
@@ -180,6 +181,38 @@ class TitleHelpersTest(TestCase):
             == "How do I reset my password today?"
         )
 
+    @patch("sentry.ai_monitoring.conversation_titles.run_oneshot")
+    def test_generate_conversation_title_caches_by_org_and_message(
+        self, mock_run: MagicMock
+    ) -> None:
+        mock_run.side_effect = [{"title": "First"}, {"title": "Second"}, {"title": "Third"}]
+        other_org = self.create_organization()
+
+        assert generate_conversation_title("hello", self.organization) == "First"
+        assert generate_conversation_title("hello", self.organization) == "First"
+        assert generate_conversation_title("goodbye", self.organization) == "Second"
+        assert generate_conversation_title("hello", other_org) == "Third"
+        assert mock_run.call_count == 3
+
+    @patch("sentry.ai_monitoring.conversation_titles.run_oneshot")
+    def test_generate_conversation_title_does_not_cache_fallback(self, mock_run: MagicMock) -> None:
+        mock_run.side_effect = [RuntimeError("down"), {"title": "From Seer"}]
+
+        assert generate_conversation_title("hello there", self.organization) == "hello there"
+        assert generate_conversation_title("hello there", self.organization) == "From Seer"
+
+    @patch("sentry.ai_monitoring.conversation_titles.redis_clusters")
+    @patch(
+        "sentry.ai_monitoring.conversation_titles.run_oneshot", return_value={"title": "From Seer"}
+    )
+    def test_generate_conversation_title_survives_redis_failure(
+        self, mock_run: MagicMock, mock_clusters: MagicMock
+    ) -> None:
+        mock_clusters.get.return_value.get.side_effect = RedisError("down")
+        mock_clusters.get.return_value.set.side_effect = RedisError("down")
+
+        assert generate_conversation_title("hello", self.organization) == "From Seer"
+
 
 class GenerateAIConversationTitleTaskTest(TestCase):
     def setUp(self) -> None:
@@ -230,29 +263,6 @@ class GenerateAIConversationTitleTaskTest(TestCase):
         mock_generate.assert_called_once_with(
             "How do I reset my password?", self.project.organization
         )
-
-    @patch("sentry.ai_monitoring.tasks.metrics.incr")
-    @patch("sentry.ai_monitoring.tasks.generate_conversation_title", return_value="AI Title")
-    def test_records_whether_first_message_repeats_within_org(
-        self, mock_generate: MagicMock, mock_incr: MagicMock
-    ) -> None:
-        other_project = self.create_project(organization=self.create_organization())
-
-        generate_ai_conversation_title(**self._task_kwargs(conversation_id="conv-1"))
-        generate_ai_conversation_title(**self._task_kwargs(conversation_id="conv-2"))
-        generate_ai_conversation_title(
-            **self._task_kwargs(conversation_id="conv-3", first_user_message="Something else")
-        )
-        generate_ai_conversation_title(
-            **self._task_kwargs(project_id=other_project.id, conversation_id="conv-4")
-        )
-
-        repeats = [
-            call.kwargs["tags"]["repeat"]
-            for call in mock_incr.call_args_list
-            if call.args == ("ai_monitoring.conversation_title.first_message",)
-        ]
-        assert repeats == ["false", "true", "false", "false"]
 
     @patch("sentry.ai_monitoring.tasks.generate_conversation_title", return_value="AI Title")
     def test_stores_clamped_conversation_id_and_hashes_full(self, mock_generate: MagicMock) -> None:

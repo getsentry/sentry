@@ -1,5 +1,4 @@
 import contextlib
-import hashlib
 import logging
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
@@ -8,7 +7,6 @@ from typing import Any
 import sentry_sdk
 from django.conf import settings
 from django.db.models import Q
-from redis.exceptions import RedisError
 from taskbroker_client.retry import Retry
 
 from sentry.ai_monitoring.conversation_titles import (
@@ -27,7 +25,6 @@ from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import ai_agent_monitoring_tasks
 from sentry.utils import metrics
-from sentry.utils.redis import redis_clusters
 from sentry.viewer_context import (
     Actor,
     ActorType,
@@ -37,31 +34,8 @@ from sentry.viewer_context import (
 )
 
 CONVERSATION_TITLE_ROLLOUT_RATE_OPTION = "ai-monitoring.conversation-title-generation.rollout-rate"
-FIRST_MESSAGE_REPEAT_WINDOW_SECONDS = 24 * 60 * 60
 
 logger = logging.getLogger(__name__)
-
-
-def _record_first_message_repeat(organization_id: int, first_user_message: str) -> None:
-    """Count how often an org's first user message repeats, to size a title cache keyed on it."""
-    digest = hashlib.sha256(first_user_message.encode()).hexdigest()
-    key = f"ai-monitoring:conversation-title:first-message:{organization_id}:{digest}"
-    try:
-        is_new = redis_clusters.get("default").set(
-            key, 1, ex=FIRST_MESSAGE_REPEAT_WINDOW_SECONDS, nx=True
-        )
-    except RedisError:
-        # A failure here must not fail the task, because a retry would call Seer again.
-        logger.warning(
-            "ai_monitoring.conversation_title.repeat_check_failed",
-            extra={"organization_id": organization_id},
-            exc_info=True,
-        )
-        return
-    metrics.incr(
-        "ai_monitoring.conversation_title.first_message",
-        tags={"repeat": "false" if is_new else "true"},
-    )
 
 
 def _is_earliest(source_ts: datetime) -> Q:
@@ -117,7 +91,6 @@ def generate_ai_conversation_title(
         metrics.incr("ai_monitoring.conversation_title.skip", tags={"reason": "later_or_equal_ts"})
         return
 
-    _record_first_message_repeat(organization.id, first_user_message)
     title = generate_conversation_title(first_user_message, organization)
 
     _, created = AIConversationMetadata.objects.get_or_create(
