@@ -9,38 +9,13 @@ function findChart(chartType: ChartType) {
   return discoverCharts.find(chart => chart.key === chartType)!;
 }
 
-const STANDARD_AND_HIGHER_RESOLUTION_CHART_TYPES: Array<[ChartType, ChartType]> = [
-  [
-    ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
-    ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD,
-  ],
-  [
-    ChartType.SLACK_DISCOVER_TOTAL_DAILY,
-    ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_DAILY,
-  ],
-  [
-    ChartType.SLACK_DISCOVER_TOP5_PERIOD,
-    ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_PERIOD,
-  ],
-  [
-    ChartType.SLACK_DISCOVER_TOP5_PERIOD_LINE,
-    ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_PERIOD_LINE,
-  ],
-  [
-    ChartType.SLACK_DISCOVER_TOP5_DAILY,
-    ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_DAILY,
-  ],
-  [
-    ChartType.SLACK_DISCOVER_PREVIOUS_PERIOD,
-    ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_PREVIOUS_PERIOD,
-  ],
-];
-
-const CHART_TYPES = STANDARD_AND_HIGHER_RESOLUTION_CHART_TYPES.flat();
-
-const TOTAL_PERIOD_CHART_TYPES = [
+const CHART_TYPES = [
   ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
-  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD,
+  ChartType.SLACK_DISCOVER_TOTAL_DAILY,
+  ChartType.SLACK_DISCOVER_TOP5_PERIOD,
+  ChartType.SLACK_DISCOVER_TOP5_PERIOD_LINE,
+  ChartType.SLACK_DISCOVER_TOP5_DAILY,
+  ChartType.SLACK_DISCOVER_PREVIOUS_PERIOD,
 ];
 
 const singleSeriesChartData = {
@@ -112,21 +87,8 @@ describe('makeDiscoverCharts', () => {
     }
   );
 
-  it.each(STANDARD_AND_HIGHER_RESOLUTION_CHART_TYPES)(
-    'draws the same series in %s and %s',
-    (standardChartType, higherResolutionChartType) => {
-      const standardChart = findChart(standardChartType);
-
-      const higherResolutionChart = findChart(higherResolutionChartType);
-
-      expect(higherResolutionChart.getOption(multipleSeriesChartData).series).toEqual(
-        standardChart.getOption(multipleSeriesChartData).series
-      );
-    }
-  );
-
-  it.each(TOTAL_PERIOD_CHART_TYPES)('shades the anomaly period in %s', chartType => {
-    const totalPeriodChart = findChart(chartType);
+  it('shades the anomaly period in the total period chart', () => {
+    const totalPeriodChart = findChart(ChartType.SLACK_DISCOVER_TOTAL_PERIOD);
 
     expect(totalPeriodChart.getOption(anomalyPeriodChartData)).toMatchObject({
       series: [
@@ -138,41 +100,28 @@ describe('makeDiscoverCharts', () => {
     });
   });
 
-  it.each(TOTAL_PERIOD_CHART_TYPES)(
-    'shades nothing in %s without an anomaly period',
-    chartType => {
-      const totalPeriodChart = findChart(chartType);
+  it('shades nothing in the total period chart without an anomaly period', () => {
+    const totalPeriodChart = findChart(ChartType.SLACK_DISCOVER_TOTAL_PERIOD);
 
-      const {series} = totalPeriodChart.getOption(singleSeriesChartData);
+    const {series} = totalPeriodChart.getOption(singleSeriesChartData);
 
-      expect(series).toEqual([
-        expect.not.objectContaining({markArea: expect.anything()}),
-      ]);
-      expect(series).toEqual([
-        expect.not.objectContaining({markLine: expect.anything()}),
-      ]);
-    }
-  );
+    expect(series).toEqual([expect.not.objectContaining({markArea: expect.anything()})]);
+    expect(series).toEqual([expect.not.objectContaining({markLine: expect.anything()})]);
+  });
 
-  it.each(TOTAL_PERIOD_CHART_TYPES)(
-    'leaves room between the legend and the shading in %s',
-    chartType => {
-      const totalPeriodChart = findChart(chartType);
+  it('leaves room between the legend and the shading in the total period chart', () => {
+    const totalPeriodChart = findChart(ChartType.SLACK_DISCOVER_TOTAL_PERIOD);
 
-      expect(totalPeriodChart.getOption(anomalyPeriodChartData)).toMatchObject({
-        grid: {top: 30},
-      });
-    }
-  );
+    expect(totalPeriodChart.getOption(anomalyPeriodChartData)).toMatchObject({
+      grid: {top: 30},
+    });
+  });
 
-  it.each(TOTAL_PERIOD_CHART_TYPES)(
-    'keeps the plot where it is in %s without an anomaly period',
-    chartType => {
-      const totalPeriodChart = findChart(chartType);
+  it('keeps the plot of the total period chart where it is without an anomaly period', () => {
+    const totalPeriodChart = findChart(ChartType.SLACK_DISCOVER_TOTAL_PERIOD);
 
-      expect(totalPeriodChart.getOption(singleSeriesChartData)).toMatchObject({
-        grid: {top: 20},
-      });
-    }
-  );
+    expect(totalPeriodChart.getOption(singleSeriesChartData)).toMatchObject({
+      grid: {top: 20},
+    });
+  });
 });

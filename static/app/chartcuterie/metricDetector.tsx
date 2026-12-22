@@ -6,8 +6,8 @@ import type {AreaChartSeries} from 'sentry/components/charts/areaChart';
 import {createXAxisOptions} from 'sentry/components/charts/components/xAxis';
 import {createAreaSeries} from 'sentry/components/charts/series/areaSeries';
 import type {SessionApiResponse} from 'sentry/types/organization';
-import {getHigherResolutionMetricDetectorChartOption} from 'sentry/views/detectors/components/details/metric/charts/higherResolutionMetricDetectorChartOptions';
 import {
+  getMetricDetectorChartOption,
   transformSessionResponseToSeries,
   type MetricDetectorChartData,
 } from 'sentry/views/detectors/components/details/metric/charts/metricDetectorChartOptions';
@@ -19,16 +19,6 @@ import {
 } from './slack';
 import type {RenderDescriptor, RenderOption} from './types';
 import {ChartType} from './types';
-
-export const EVENTS_CHART_TYPES = [
-  ChartType.SLACK_METRIC_DETECTOR_EVENTS,
-  ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS,
-];
-
-export const SESSIONS_CHART_TYPES = [
-  ChartType.SLACK_METRIC_DETECTOR_SESSIONS,
-  ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_SESSIONS,
-];
 
 interface MetricDetectorSessionData extends Omit<
   MetricDetectorChartData,
@@ -73,7 +63,7 @@ function createMetricDetectorChartOption(
   theme: Theme
 ): RenderOption {
   const {series, additionalSeries, yAxis, additionalYAxes, xAxis, grid} =
-    getHigherResolutionMetricDetectorChartOption(data, theme);
+    getMetricDetectorChartOption(data, theme);
 
   const metricDetectorYaxis = createMetricDetectorYAxis(theme);
 
@@ -107,19 +97,18 @@ export function makeMetricDetectorCharts(
   theme: Theme
 ): Array<RenderDescriptor<ChartType>> {
   const eventsChart = {
+    key: ChartType.SLACK_METRIC_DETECTOR_EVENTS,
     getOption: (data: MetricDetectorChartData) =>
       createMetricDetectorChartOption(data, theme),
     ...higherResolutionSlackChartSize,
   };
 
   const sessionsChart = {
+    key: ChartType.SLACK_METRIC_DETECTOR_SESSIONS,
     getOption: (data: MetricDetectorSessionData) =>
       createMetricDetectorChartOption(transformSessionData(data), theme),
     ...higherResolutionSlackChartSize,
   };
 
-  return [
-    ...EVENTS_CHART_TYPES.map(key => ({key, ...eventsChart})),
-    ...SESSIONS_CHART_TYPES.map(key => ({key, ...sessionsChart})),
-  ];
+  return [eventsChart, sessionsChart];
 }

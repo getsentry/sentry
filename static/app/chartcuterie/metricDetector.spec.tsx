@@ -22,12 +22,8 @@ import {
   SessionsAggregate,
 } from 'sentry/views/alerts/rules/metric/types';
 
-import {
-  EVENTS_CHART_TYPES,
-  makeMetricDetectorCharts,
-  SESSIONS_CHART_TYPES,
-} from './metricDetector';
-import type {ChartType} from './types';
+import {makeMetricDetectorCharts} from './metricDetector';
+import {ChartType} from './types';
 
 const metricDetectorCharts = makeMetricDetectorCharts(ThemeFixture());
 
@@ -144,107 +140,98 @@ const sessionsChartData = {
 };
 
 describe('makeMetricDetectorCharts', () => {
-  it.each([...EVENTS_CHART_TYPES, ...SESSIONS_CHART_TYPES])(
-    'draws %s at the width Slack displays with twice the image pixels',
-    chartType => {
-      const {width, height, devicePixelRatio} = findChart(chartType);
+  it.each([
+    ChartType.SLACK_METRIC_DETECTOR_EVENTS,
+    ChartType.SLACK_METRIC_DETECTOR_SESSIONS,
+  ])('draws %s at the width Slack displays with twice the image pixels', chartType => {
+    const {width, height, devicePixelRatio} = findChart(chartType);
 
-      expect({width, height, devicePixelRatio}).toEqual({
-        width: 600,
-        height: 200,
-        devicePixelRatio: 2,
-      });
-    }
-  );
+    expect({width, height, devicePixelRatio}).toEqual({
+      width: 600,
+      height: 200,
+      devicePixelRatio: 2,
+    });
+  });
 
-  it.each(EVENTS_CHART_TYPES)('labels %s in Rubik', chartType => {
-    const chart = findChart(chartType);
+  it('labels the events chart in Rubik', () => {
+    const eventsChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
 
-    expect(chart.getOption(eventsChartData)).toMatchObject({
+    expect(eventsChart.getOption(eventsChartData)).toMatchObject({
       xAxis: {axisLabel: {fontFamily: 'Rubik'}},
       yAxis: [{axisLabel: {fontFamily: 'Rubik'}}],
     });
   });
 
-  it.each(EVENTS_CHART_TYPES)(
-    'uses no font other than Rubik anywhere in %s',
-    chartType => {
-      const chart = findChart(chartType);
+  it('uses no font other than Rubik anywhere in the events chart', () => {
+    const eventsChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
 
-      const chartOption = chart.getOption(eventsChartDataWithOpenPeriod);
+    const chartOption = eventsChart.getOption(eventsChartDataWithOpenPeriod);
 
-      const fontFamilies = new Set(collectFontFamilies(chartOption));
+    const fontFamilies = new Set(collectFontFamilies(chartOption));
 
-      expect(fontFamilies).toEqual(new Set(['Rubik']));
-    }
-  );
+    expect(fontFamilies).toEqual(new Set(['Rubik']));
+  });
 
-  it.each(EVENTS_CHART_TYPES)(
-    'keeps the x-axis line color when open periods move the axis down in %s',
-    chartType => {
-      const chart = findChart(chartType);
+  it('keeps the x-axis line color when open periods move the axis down', () => {
+    const eventsChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
 
-      const chartOption = chart.getOption(eventsChartDataWithOpenPeriod);
+    const chartOption = eventsChart.getOption(eventsChartDataWithOpenPeriod);
 
-      expect(chartOption).toMatchObject({
-        xAxis: {
-          offset: expect.any(Number),
-          axisLine: {onZero: false, lineStyle: {color: expect.any(String)}},
-        },
-      });
-    }
-  );
+    expect(chartOption).toMatchObject({
+      xAxis: {
+        offset: expect.any(Number),
+        axisLine: {onZero: false, lineStyle: {color: expect.any(String)}},
+      },
+    });
+  });
 
-  it.each(EVENTS_CHART_TYPES)('shades threshold bands in %s', chartType => {
-    const chart = findChart(chartType);
+  it('shades threshold bands in the events chart', () => {
+    const eventsChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
 
     const thresholdBand = expect.objectContaining({markArea: expect.anything()});
 
-    expect(chart.getOption(eventsChartData).series).toEqual(
+    expect(eventsChart.getOption(eventsChartData).series).toEqual(
       expect.arrayContaining([thresholdBand])
     );
   });
 
-  it.each(EVENTS_CHART_TYPES)('draws percent change thresholds in %s', chartType => {
-    const chart = findChart(chartType);
+  it('draws percent change thresholds in the events chart', () => {
+    const eventsChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
 
     const percentChangeThreshold = expect.objectContaining({
       name: '50% Higher Threshold',
     });
 
-    expect(chart.getOption(percentChangeChartData).series).toEqual(
+    expect(eventsChart.getOption(percentChangeChartData).series).toEqual(
       expect.arrayContaining([percentChangeThreshold])
     );
   });
 
-  it.each(EVENTS_CHART_TYPES)('draws anomaly bounds in %s', chartType => {
-    const chart = findChart(chartType);
+  it('draws anomaly bounds in the events chart', () => {
+    const eventsChart = findChart(ChartType.SLACK_METRIC_DETECTOR_EVENTS);
 
     const anomalyBound = expect.objectContaining({name: 'Upper Threshold'});
 
-    expect(chart.getOption(anomalyDetectionChartData).series).toEqual(
+    expect(eventsChart.getOption(anomalyDetectionChartData).series).toEqual(
       expect.arrayContaining([anomalyBound])
     );
   });
 
-  it.each(SESSIONS_CHART_TYPES)(
-    'draws the crash free rate at the end of each bucket in %s',
-    chartType => {
-      const chart = findChart(chartType);
+  it('draws the crash free rate at the end of each bucket in the sessions chart', () => {
+    const sessionsChart = findChart(ChartType.SLACK_METRIC_DETECTOR_SESSIONS);
 
-      const {series} = chart.getOption(sessionsChartData);
+    const {series} = sessionsChart.getOption(sessionsChartData);
 
-      expect(series).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            name: 'Crash Free Session Rate',
-            data: [
-              [Date.parse('2021-03-18T00:00:00Z'), 100],
-              [Date.parse('2021-03-19T00:00:00Z'), 100],
-            ],
-          }),
-        ])
-      );
-    }
-  );
+    expect(series).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: 'Crash Free Session Rate',
+          data: [
+            [Date.parse('2021-03-18T00:00:00Z'), 100],
+            [Date.parse('2021-03-19T00:00:00Z'), 100],
+          ],
+        }),
+      ])
+    );
+  });
 });
