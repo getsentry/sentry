@@ -21,7 +21,7 @@ import {
   INCIDENT_MARKER_Y_AXIS,
 } from 'sentry/views/detectors/utils/incidentMarkers';
 
-import {getHigherResolutionMetricDetectorChartOption} from './higherResolutionMetricDetectorChartOptions';
+import {getMetricDetectorChartOption} from './metricDetectorChartOptions';
 
 const theme = ThemeFixture();
 
@@ -170,12 +170,9 @@ const openPeriodBeforeChart = GroupOpenPeriodFixture({
 
 const openPeriodMarkerSeries = expect.objectContaining({id: INCIDENT_MARKER_SERIES_ID});
 
-describe('getHigherResolutionMetricDetectorChartOption', () => {
+describe('getMetricDetectorChartOption', () => {
   it('shifts data points to the end of their bucket', () => {
-    const chartOption = getHigherResolutionMetricDetectorChartOption(
-      {detector, timeseriesData},
-      theme
-    );
+    const chartOption = getMetricDetectorChartOption({detector, timeseriesData}, theme);
 
     const timestamps = chartOption.series[0]!.data.map(point => point.name);
 
@@ -186,10 +183,7 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
   });
 
   it('draws threshold lines and bands for static detectors', () => {
-    const chartOption = getHigherResolutionMetricDetectorChartOption(
-      {detector, timeseriesData},
-      theme
-    );
+    const chartOption = getMetricDetectorChartOption({detector, timeseriesData}, theme);
 
     expect(chartOption.additionalSeries).toEqual([
       expect.objectContaining({markLine: expect.objectContaining({data: [{yAxis: 10}]})}),
@@ -207,16 +201,13 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
   });
 
   it('raises the y-axis to the highest threshold when the metric stays below it', () => {
-    const chartOption = getHigherResolutionMetricDetectorChartOption(
-      {detector, timeseriesData},
-      theme
-    );
+    const chartOption = getMetricDetectorChartOption({detector, timeseriesData}, theme);
 
     expect(chartOption.yAxis.max).toBe(20);
   });
 
   it('draws percent change thresholds against the comparison series at bucket end', () => {
-    const chartOption = getHigherResolutionMetricDetectorChartOption(
+    const chartOption = getMetricDetectorChartOption(
       {detector: percentDetector, timeseriesData, comparisonTimeseriesData},
       theme
     );
@@ -244,7 +235,7 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
   });
 
   it('draws no percent change thresholds without a comparison series', () => {
-    const chartOption = getHigherResolutionMetricDetectorChartOption(
+    const chartOption = getMetricDetectorChartOption(
       {detector: percentDetector, timeseriesData},
       theme
     );
@@ -253,7 +244,7 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
   });
 
   it('draws the anomaly bound the detector alerts on, at bucket end', () => {
-    const chartOption = getHigherResolutionMetricDetectorChartOption(
+    const chartOption = getMetricDetectorChartOption(
       {detector: anomalyDetector, timeseriesData, anomalyThresholds},
       theme
     );
@@ -270,7 +261,7 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
   });
 
   it('draws no anomaly bounds without anomaly thresholds', () => {
-    const chartOption = getHigherResolutionMetricDetectorChartOption(
+    const chartOption = getMetricDetectorChartOption(
       {detector: anomalyDetector, timeseriesData},
       theme
     );
@@ -279,7 +270,7 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
   });
 
   it('draws open period markers below the chart on their own hidden axis, without the trigger interval', () => {
-    const chartOption = getHigherResolutionMetricDetectorChartOption(
+    const chartOption = getMetricDetectorChartOption(
       {detector, timeseriesData, openPeriods: [closedOpenPeriod]},
       theme
     );
@@ -308,7 +299,7 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
   });
 
   it('ends ongoing open periods at the last data point', () => {
-    const chartOption = getHigherResolutionMetricDetectorChartOption(
+    const chartOption = getMetricDetectorChartOption(
       {detector, timeseriesData, openPeriods: [ongoingOpenPeriod]},
       theme
     );
@@ -330,7 +321,7 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
   });
 
   it('leaves out open periods that ended before the first data point', () => {
-    const chartOption = getHigherResolutionMetricDetectorChartOption(
+    const chartOption = getMetricDetectorChartOption(
       {detector, timeseriesData, openPeriods: [openPeriodBeforeChart]},
       theme
     );
@@ -339,10 +330,7 @@ describe('getHigherResolutionMetricDetectorChartOption', () => {
   });
 
   it('leaves the axes alone when there are no open periods', () => {
-    const chartOption = getHigherResolutionMetricDetectorChartOption(
-      {detector, timeseriesData},
-      theme
-    );
+    const chartOption = getMetricDetectorChartOption({detector, timeseriesData}, theme);
 
     expect(chartOption.additionalSeries).not.toContainEqual(openPeriodMarkerSeries);
 

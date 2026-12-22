@@ -19,36 +19,6 @@ import {
 import type {RenderDescriptor} from './types';
 import {ChartType} from './types';
 
-const TOTAL_PERIOD_CHART_TYPES = [
-  ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
-  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD,
-];
-
-const TOTAL_DAILY_CHART_TYPES = [
-  ChartType.SLACK_DISCOVER_TOTAL_DAILY,
-  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_DAILY,
-];
-
-const TOP5_PERIOD_CHART_TYPES = [
-  ChartType.SLACK_DISCOVER_TOP5_PERIOD,
-  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_PERIOD,
-];
-
-const TOP5_PERIOD_LINE_CHART_TYPES = [
-  ChartType.SLACK_DISCOVER_TOP5_PERIOD_LINE,
-  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_PERIOD_LINE,
-];
-
-const TOP5_DAILY_CHART_TYPES = [
-  ChartType.SLACK_DISCOVER_TOP5_DAILY,
-  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOP5_DAILY,
-];
-
-const PREVIOUS_PERIOD_CHART_TYPES = [
-  ChartType.SLACK_DISCOVER_PREVIOUS_PERIOD,
-  ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_PREVIOUS_PERIOD,
-];
-
 export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartType>> {
   const discoverxAxis = createXAxisOptions({
     theme,
@@ -60,6 +30,7 @@ export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartTy
   const slackChartDefaults = makeSlackChartDefaults(theme, RUBIK_FONT_FAMILY);
 
   const totalPeriodChart = {
+    key: ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
     getOption: (
       data:
         | {seriesName: string; stats: EventsStats; anomalyPeriod?: AnomalyPeriod}
@@ -123,6 +94,7 @@ export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartTy
   };
 
   const totalDailyChart = {
+    key: ChartType.SLACK_DISCOVER_TOTAL_DAILY,
     getOption: (
       data:
         | {seriesName: string; stats: EventsStats}
@@ -180,6 +152,7 @@ export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartTy
   };
 
   const top5PeriodChart = {
+    key: ChartType.SLACK_DISCOVER_TOP5_PERIOD,
     getOption: (
       data:
         | {stats: Record<string, EventsStats>}
@@ -232,6 +205,7 @@ export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartTy
   };
 
   const top5PeriodLineChart = {
+    key: ChartType.SLACK_DISCOVER_TOP5_PERIOD_LINE,
     getOption: (
       data:
         | {stats: Record<string, EventsStats>}
@@ -282,6 +256,7 @@ export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartTy
   };
 
   const top5DailyChart = {
+    key: ChartType.SLACK_DISCOVER_TOP5_DAILY,
     getOption: (
       data:
         | {stats: Record<string, EventsStats>}
@@ -332,6 +307,7 @@ export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartTy
   };
 
   const previousPeriodChart = {
+    key: ChartType.SLACK_DISCOVER_PREVIOUS_PERIOD,
     getOption: (
       data:
         | {seriesName: string; stats: EventsStats}
@@ -432,11 +408,11 @@ export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartTy
   };
 
   return [
-    ...TOTAL_PERIOD_CHART_TYPES.map(key => ({key, ...totalPeriodChart})),
-    ...TOTAL_DAILY_CHART_TYPES.map(key => ({key, ...totalDailyChart})),
-    ...TOP5_PERIOD_CHART_TYPES.map(key => ({key, ...top5PeriodChart})),
-    ...TOP5_PERIOD_LINE_CHART_TYPES.map(key => ({key, ...top5PeriodLineChart})),
-    ...TOP5_DAILY_CHART_TYPES.map(key => ({key, ...top5DailyChart})),
-    ...PREVIOUS_PERIOD_CHART_TYPES.map(key => ({key, ...previousPeriodChart})),
+    totalPeriodChart,
+    totalDailyChart,
+    top5PeriodChart,
+    top5PeriodLineChart,
+    top5DailyChart,
+    previousPeriodChart,
   ];
 }
