@@ -62,12 +62,10 @@ def user_visible_messages(spans: Sequence[Event]) -> list[Event]:
 
     The agent reads those replies, but the user never does.
     """
-    tool_span_ids = {
-        span.get("span_id") for span in spans if span.get("gen_ai.operation.type") == "tool"
-    }
-    return user_and_assistant_messages(
-        [span for span in spans if span.get("parent_span") not in tool_span_ids]
-    )
+    # Spans that start in the same second can be out of order, so collect every tool ID first.
+    tool_ids = {span["span_id"] for span in spans if span.get("gen_ai.operation.type") == "tool"}
+    visible = [span for span in spans if span.get("parent_span") not in tool_ids]
+    return user_and_assistant_messages(visible)
 
 
 def tool_calls(spans: Sequence[Event]) -> list[Event]:
