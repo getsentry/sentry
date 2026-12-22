@@ -972,7 +972,7 @@ class RecordTest(TestCase):
             actor=SYSTEM_ACTOR,
         )
 
-        with patch("sentry.notifications.platform.inbox._send_notifications") as send:
+        with patch("sentry.notifications.platform.inbox.send_inbox_notifications.delay") as delay:
             for _ in range(2):
                 create_inbox_items(
                     event_type=ISSUE_USER_MENTIONED,
@@ -982,10 +982,11 @@ class RecordTest(TestCase):
                     actor=SYSTEM_ACTOR,
                 )
 
-        send.assert_called_once()
-        [event] = send.call_args.kwargs["events"]
-        assert event.inbox_item.user_id == other.id
-        assert event.id == InboxItemEvent.objects.get(inbox_item__user_id=other.id).id
+        delay.assert_called_once_with(
+            organization_id=self.organization.id,
+            event_type=ISSUE_USER_MENTIONED.event_type,
+            event_ids=[InboxItemEvent.objects.get(inbox_item__user_id=other.id).id],
+        )
 
     def test_rollback_does_not_count_processed_events(self) -> None:
         group, user = self.group, self.user

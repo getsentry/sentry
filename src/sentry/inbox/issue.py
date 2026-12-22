@@ -17,7 +17,7 @@ from sentry.inbox.registry import inbox_item_event_type_registry, inbox_item_typ
 from sentry.inbox.response_types import InboxIssueSubjectResponse
 from sentry.inbox.types import InboxEventType, InboxItemType, InboxNotifier, InboxSubject
 from sentry.models.activity import Activity, ActivityIntegration
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
@@ -67,8 +67,11 @@ class IssueItemType(InboxItemType[Group]):
     def load_subject(self, *, organization: Organization, subject_id: str) -> Group | None:
         if not subject_id.isdecimal():
             return None
-        return Group.objects.select_related("project").get_or_none(
-            id=int(subject_id), project__organization_id=organization.id
+        # A group being deleted is as good as gone: its link would lead nowhere.
+        return (
+            Group.objects.select_related("project")
+            .exclude(status__in=(GroupStatus.PENDING_DELETION, GroupStatus.DELETION_IN_PROGRESS))
+            .get_or_none(id=int(subject_id), project__organization_id=organization.id)
         )
 
     def get_subjects(
