@@ -85,9 +85,14 @@ RENAME_SYNC_PROVIDERS = frozenset({"github", "github_enterprise"})
 
 SYNC_BATCH_SIZE = 100
 
-# Final safety guard before auto-disabling a repo: if it has any commit, PR,
-# or code review event row in the last DISABLE_ACTIVITY_CUTOFF_DAYS days, we
-# skip the disable even if the provider isn't returning the repo right now.
+# Providers that list exactly the repos granted to our app, minus archived ones. A
+# repo missing from a complete list was revoked, deleted, or archived, however
+# recently it was active, so these skip the activity guard below.
+INSTALLATION_SCOPED_PROVIDERS = frozenset({"github", "github_enterprise"})
+
+# Final safety guard before auto-disabling a repo from any other provider: if it has
+# any commit, PR, or code review event row in the last DISABLE_ACTIVITY_CUTOFF_DAYS
+# days, we skip the disable even if the provider isn't returning the repo right now.
 DISABLE_ACTIVITY_CUTOFF_DAYS = 30
 
 
@@ -324,11 +329,11 @@ def _sync_repos_for_org(organization_integration_id: int, track_status: bool) ->
                 },
             )
 
-        # Filter out any repo with recent activity (commits, PRs, code review
-        # events) before disable.
+        # Unless the provider's list is authoritative, filter out any repo with recent
+        # activity (commits, PRs, code review events) before disable.
         removed_id_list = list(removed_ids)
         active_skipped: set[str] = set()
-        if removed_id_list:
+        if removed_id_list and provider_key not in INSTALLATION_SCOPED_PROVIDERS:
             active_skipped = set(
                 repository_service.find_recently_active_repo_external_ids(
                     organization_id=rpc_org.id,

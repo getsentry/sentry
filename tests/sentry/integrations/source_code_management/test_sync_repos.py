@@ -470,15 +470,11 @@ class SyncReposForOrgTestCase(IntegrationTestCase):
             assert repo.config == {"name": "getsentry/new-name"}
 
     @responses.activate
-    def test_skips_disable_for_repo_with_recent_activity(self, _: MagicMock) -> None:
-        # A repo that's missing from the provider's listing AND has a recent
-        # commit row should NOT be disabled — the activity says it's still
-        # live, so the provider listing is more likely wrong than the repo
-        # being deleted. Used as a final safety guard before disable.
+    def test_disables_removed_repo_with_recent_activity(self, _: MagicMock) -> None:
         with assume_test_silo_mode(SiloMode.CELL):
-            still_active_repo = Repository.objects.create(
+            revoked_repo = Repository.objects.create(
                 organization_id=self.organization.id,
-                name="getsentry/old-but-active-repo",
+                name="getsentry/revoked-repo",
                 external_id="99",
                 provider="integrations:github",
                 integration_id=self.integration.id,
@@ -486,19 +482,19 @@ class SyncReposForOrgTestCase(IntegrationTestCase):
             )
             Commit.objects.create(
                 organization_id=self.organization.id,
-                repository_id=still_active_repo.id,
+                repository_id=revoked_repo.id,
                 key="abc123",
             )
 
-        # Provider isn't returning the active repo
+        # The installation no longer has access to the repo
         self._add_repos_response([{"id": 1, "full_name": "getsentry/sentry", "name": "sentry"}])
 
         with self.tasks():
             sync_repos_for_org(self.oi.id)
 
         with assume_test_silo_mode(SiloMode.CELL):
-            still_active_repo.refresh_from_db()
-            assert still_active_repo.status == ObjectStatus.ACTIVE
+            revoked_repo.refresh_from_db()
+            assert revoked_repo.status == ObjectStatus.DISABLED
 
     @responses.activate
     def test_re_enables_restored_repos(self, _: MagicMock) -> None:
@@ -2319,3 +2315,32 @@ class SyncReposForOrgPerforceTestCase(TestCase):
             assert Repository.objects.filter(
                 organization_id=self.organization.id, external_id="//depot"
             ).exists()
+
+    @patch("sentry.integrations.perforce.client.PerforceClient.get_depots")
+    def test_skips_disable_for_depot_with_recent_activity(self, mock_get_depots: MagicMock) -> None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            active = Repository.objects.create(
+                organization_id=self.organization.id,
+                name="//active",
+                external_id="//active",
+                provider="integrations:perforce",
+                integration_id=self.integration.id,
+                status=ObjectStatus.ACTIVE,
+                config={"depot_path": "//active"},
+            )
+            Commit.objects.create(
+                organization_id=self.organization.id,
+                repository_id=active.id,
+                key="abc123",
+            )
+
+        mock_get_depots.return_value = [
+            {"name": "depot", "type": "local", "description": ""},
+        ]
+
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            active.refresh_from_db()
+            assert active.status == ObjectStatus.ACTIVE
