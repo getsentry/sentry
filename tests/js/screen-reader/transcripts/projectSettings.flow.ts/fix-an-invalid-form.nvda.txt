@@ -1,0 +1,14 @@
+[Tab] to the name field
+  main landmark. Name, edit, has auto complete, Shown in the sidebar, blank
+
+[Tab] to the alerts switch
+  Send alerts, check box, not checked
+
+[Space] to turn alerts on
+  checked
+
+[Tab] to the submit button
+  Save changes, button
+
+[Enter] to submit without a name
+  Name, edit, invalid entry, has auto complete, Shown in the sidebar, blank
