@@ -8,7 +8,7 @@ const VIEWBOX_SIZE = 16;
 const SLASH_PX = 1.5;
 const GAP_PX = 1.5;
 
-interface CrossedOutIconProps extends SVGIconProps {
+interface CrossedOutIconProps {
   icon: ComponentType<SVGIconProps>;
 }
 
@@ -17,11 +17,11 @@ interface CrossedOutIconProps extends SVGIconProps {
  * something that is turned off. The slash is cut out of the icon with a mask,
  * so the gap around it is transparent on any background.
  */
-export function CrossedOutIcon({icon: Icon, ...props}: CrossedOutIconProps) {
+export function CrossedOutIcon({icon: Icon}: CrossedOutIconProps) {
   // Mask ids are document-wide, so each icon needs its own. useId's colons
   // aren't valid in every url(#…) reference.
   const maskId = `crossed-out-${useId().replace(/[^\w-]/g, '')}`;
-  const {size = 'md', legacySize, variant} = useIconDefaults(props);
+  const {size = 'md', legacySize, variant} = useIconDefaults({});
 
   // The slash and gap keep their pixel widths at every icon size.
   const unitsPerPx =
@@ -35,7 +35,7 @@ export function CrossedOutIcon({icon: Icon, ...props}: CrossedOutIconProps) {
   const diagonal = `rotate(45 ${center} ${center})`;
 
   return (
-    <SvgIcon {...props}>
+    <SvgIcon>
       <defs>
         <mask
           id={maskId}

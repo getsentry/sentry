@@ -17,11 +17,7 @@ interface TraceEmbedStoryProps {
 
 export function TraceEmbedStory({name = 'trace'}: TraceEmbedStoryProps) {
   const {data, isError, isPending} = useQuery(
-    useTracesApiOptions({
-      datetime: {period: '7d', start: null, end: null, utc: null},
-      limit: 25,
-      sort: '-timestamp',
-    })
+    useTracesApiOptions({limit: 25, sort: '-timestamp'})
   );
   const trace = data?.data.find(candidate => candidate.numSpans > 0);
 

@@ -1,6 +1,7 @@
 import {Fragment} from 'react';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconPlay} from '@sentry/icons/play';
+import {IconDefaultsProvider} from '@sentry/icons/useIconDefaults';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
@@ -9,7 +10,13 @@ import {CrossedOutIcon} from './crossedOutIcon';
 describe('CrossedOutIcon', () => {
   it('cuts a 1.5px gap on each side of a 1.5px slash out of the icon', () => {
     // 12px icon in a 16 unit viewBox: 1.5px is 2 units.
-    render(<CrossedOutIcon icon={IconIssues} size="xs" data-test-id="icon" />);
+    render(
+      <div data-test-id="icon">
+        <IconDefaultsProvider size="xs">
+          <CrossedOutIcon icon={IconIssues} />
+        </IconDefaultsProvider>
+      </div>
+    );
     const icon = screen.getByTestId('icon');
 
     const slash = icon.querySelector('[data-test-id="cross-out"]')!;
@@ -27,8 +34,12 @@ describe('CrossedOutIcon', () => {
   it('gives each icon its own mask', () => {
     render(
       <Fragment>
-        <CrossedOutIcon icon={IconIssues} data-test-id="first" />
-        <CrossedOutIcon icon={IconPlay} data-test-id="second" />
+        <div data-test-id="first">
+          <CrossedOutIcon icon={IconIssues} />
+        </div>
+        <div data-test-id="second">
+          <CrossedOutIcon icon={IconPlay} />
+        </div>
       </Fragment>
     );
 

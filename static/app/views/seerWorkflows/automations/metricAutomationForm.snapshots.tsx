@@ -7,7 +7,6 @@ import {GroupStatus} from 'sentry/types/group';
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
 import {automationsApiOptions} from 'sentry/views/automations/hooks';
 import {detectorListApiOptions} from 'sentry/views/detectors/hooks';
-import type {SeerWorkflowConfigResponse} from 'sentry/views/seerWorkflows/types';
 
 import {MetricAutomationForm} from './metricAutomationForm';
 import {
@@ -64,7 +63,7 @@ const READ_SCOPES = [
   'team:read',
 ];
 
-function makeConfig(params: Partial<SeerWorkflowConfigResponse> = {}) {
+function makeConfig() {
   return SeerWorkflowConfigFixture({
     id: '7',
     strategy: 'breached_metric_investigation',
@@ -76,7 +75,6 @@ function makeConfig(params: Partial<SeerWorkflowConfigResponse> = {}) {
       projectIds: [1, 2, 3],
       scopes: READ_SCOPES,
     },
-    ...params,
   });
 }
 
@@ -106,15 +104,11 @@ function makeQueryClient(monitorIds: string[], monitors: 'loaded' | 'pending') {
 function renderEdit(
   width: number,
   {
-    config = makeConfig(),
     readOnly = true,
     monitors = 'loaded',
-  }: {
-    config?: SeerWorkflowConfigResponse;
-    monitors?: 'loaded' | 'pending';
-    readOnly?: boolean;
-  } = {}
+  }: {monitors?: 'loaded' | 'pending'; readOnly?: boolean} = {}
 ) {
+  const config = makeConfig();
   return (
     <AutomationSnapshotFrame
       width={width}

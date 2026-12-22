@@ -81,11 +81,7 @@ describe('useTraces', () => {
 
     const {result} = renderHookWithProviders(useTracesQuery, {
       ...context,
-      initialProps: {
-        datetime: {end: null, period: '3d', start: null, utc: null},
-        limit: 10,
-        query: 'foo:bar',
-      },
+      initialProps: {limit: 10, query: 'foo:bar'},
     });
 
     await waitFor(() => expect(result.current.data).toBeDefined());

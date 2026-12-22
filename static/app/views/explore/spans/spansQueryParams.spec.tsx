@@ -1,6 +1,7 @@
 import type {Location} from 'history';
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {Mode} from 'sentry/views/explore/queryParams/mode';
 import type {ReadableQueryParamsOptions} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
@@ -9,7 +10,9 @@ import {ChartType} from 'sentry/views/insights/common/components/chart';
 
 import {
   getReadableQueryParamsFromLocation,
+  getReadableSpansQueryParams,
   getTargetWithReadableQueryParams,
+  SPANS_QUERY_PARSERS,
 } from './spansQueryParams';
 
 function locationFixture(query: Location['query']): Location {
@@ -216,7 +219,10 @@ describe('getReadableQueryParamsFromLocation', () => {
       field: ['id', 'span.name', 'timestamp'],
       sort: ['gen_ai.response.model'],
     });
-    const queryParams = getReadableQueryParamsFromLocation(location, fields);
+    const queryParams = getReadableSpansQueryParams(
+      loadQueryParams(SPANS_QUERY_PARSERS, location.query),
+      fields
+    );
 
     expect(queryParams).toEqual(
       new ReadableQueryParams(

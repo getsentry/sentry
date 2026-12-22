@@ -106,24 +106,6 @@ describe('FoldSection', () => {
       expect(expandButton).toHaveAttribute('aria-expanded', 'true');
       expect(expandButton).toHaveAttribute('aria-label', 'Collapse Test Section Section');
     });
-
-    it('renders with additional identifier', () => {
-      render(
-        <FoldSection
-          title="Test Section"
-          sectionKey={SectionKey.HIGHLIGHTS}
-          additionalIdentifier="-extra"
-        >
-          <div>Test Content</div>
-        </FoldSection>,
-        {organization: OrganizationFixture()}
-      );
-
-      expect(screen.getByTestId('highlights-extra')).toHaveAttribute(
-        'id',
-        'highlights-extra'
-      );
-    });
   });
 
   describe('Collapse/Expand functionality', () => {
