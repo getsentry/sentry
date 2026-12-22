@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import abc
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import ClassVar
 
 from django.conf import settings
@@ -73,7 +73,11 @@ class OrgMonitoringProvider(abc.ABC):
         return True
 
     def refresh_credentials(
-        self, organization_id: int, integration_id: int
+        self,
+        organization_id: int,
+        integration_id: int,
+        *,
+        request_data: Mapping[str, object] | None = None,
     ) -> (
         RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse
     ):
@@ -95,7 +99,11 @@ class OAuthGrantOrgMonitoringProvider(OrgMonitoringProvider):
     supports_refresh = True
 
     def refresh_credentials(
-        self, organization_id: int, integration_id: int
+        self,
+        organization_id: int,
+        integration_id: int,
+        *,
+        request_data: Mapping[str, object] | None = None,
     ) -> (
         RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse
     ):
@@ -251,7 +259,7 @@ def get_monitoring_provider_connections(
 
 
 def refresh_monitoring_provider_integration_token(
-    *, organization_id: int, integration_id: int
+    *, organization_id: int, integration_id: int, request_data: Mapping[str, object] | None = None
 ) -> RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse:
     """Replace an org integration's rejected credentials without a user identity."""
     if not settings.SEER_GHE_ENCRYPT_KEY:
@@ -270,7 +278,7 @@ def refresh_monitoring_provider_integration_token(
     if not integrations:
         return RefreshMonitoringProviderTokenErrorResponse(error="integration_not_found")
     provider = org_monitoring_provider_registry.get(integrations[0].provider)()
-    return provider.refresh_credentials(organization_id, integration_id)
+    return provider.refresh_credentials(organization_id, integration_id, request_data=request_data)
 
 
 def refresh_monitoring_provider_identity_token(

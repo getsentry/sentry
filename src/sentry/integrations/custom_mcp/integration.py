@@ -9,6 +9,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from sentry import features
+from sentry.auth.principal import require_user
 from sentry.auth.superuser import superuser_has_permission
 from sentry.integrations.base import (
     FeatureDescription,
@@ -18,7 +19,13 @@ from sentry.integrations.base import (
     IntegrationMetadata,
     IntegrationProvider,
 )
-from sentry.integrations.custom_mcp.client import FLAG, installations, require_https, verify
+from sentry.integrations.custom_mcp.client import (
+    FLAG,
+    encrypted_headers,
+    installations,
+    require_https,
+    verify,
+)
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
@@ -30,7 +37,11 @@ from sentry.seer.agent.monitoring_providers import (
     OrgMonitoringProvider,
     org_monitoring_provider_registry,
 )
-from sentry.seer.sentry_data_models import CustomMcpConnectionData
+from sentry.seer.sentry_data_models import (
+    CustomMcpConnectionData,
+    RefreshMonitoringProviderTokenErrorResponse,
+    RefreshMonitoringProviderTokenSuccessResponse,
+)
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
 
 
@@ -53,14 +64,18 @@ class Credentials(serializers.Serializer):
     headers = serializers.ListField(child=Header(), max_length=32, default=list)
 
 
-def prepare(data: dict[str, Any], org_id: int) -> dict[str, Any]:
+def prepare(data: dict[str, Any], org_id: int, integration_id: int | None) -> dict[str, Any]:
     require_https(data["url"])
     if "?" in data["url"]:
         raise IntegrationConfigurationError("Use headers for credentials and remove the URL query.")
     old = {}
     external_id = uuid.uuid4().hex
-    if ident := data.pop("integrationId", None):
-        installed = installations(org_id, ident)
+    if data.pop("integrationId", integration_id) != integration_id:
+        raise IntegrationConfigurationError(
+            "The selected installation changed. Reopen the settings."
+        )
+    if integration_id is not None:
+        installed = installations(org_id, integration_id)
         if not installed:
             raise IntegrationConfigurationError("This installation no longer exists.")
         external_id = installed[0].external_id
@@ -121,14 +136,16 @@ class CredentialsStep:
             if not features.has(FLAG, pipeline.organization, actor=request.user):
                 return PipelineStepResult.error("Custom MCP servers are not enabled.")
             ctx = organization_service.get_organization_by_id(
-                id=pipeline.organization.id, user_id=request.user.id
+                id=pipeline.organization.id, user_id=require_user(request).id
             )
             if not ctx or (
                 (not ctx.member or "org:integrations" not in ctx.member.scopes)
                 and not superuser_has_permission(request, ["org:integrations"])
             ):
                 return PipelineStepResult.error("You need permission to manage integrations.")
-            config = prepare(validated_data, pipeline.organization.id)
+            config = prepare(
+                validated_data, pipeline.organization.id, pipeline.fetch_state("integrationId")
+            )
             result = verify(config)
             if result.get("error") == "auth":
                 raise IntegrationConfigurationError(
@@ -205,6 +222,43 @@ class CustomMcpIntegrationProvider(IntegrationProvider):
 @org_monitoring_provider_registry.register(IntegrationProviderSlug.CUSTOM_MCP.value)
 class CustomMcpOrgMonitoringProvider(OrgMonitoringProvider):
     provider_key = IntegrationProviderSlug.CUSTOM_MCP.value
+    supports_refresh = True
+
+    def refresh_credentials(
+        self,
+        organization_id: int,
+        integration_id: int,
+        *,
+        request_data: Mapping[str, object] | None = None,
+    ) -> (
+        RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse
+    ):
+        missing = RefreshMonitoringProviderTokenErrorResponse(error="integration_not_found")
+        if not request_data:
+            return missing
+        revision = request_data.get("revision")
+        url = request_data.get("url")
+        if not isinstance(revision, str) or not revision or not isinstance(url, str):
+            return missing
+        try:
+            organization = Organization.objects.get_from_cache(id=organization_id)
+        except Organization.DoesNotExist:
+            return missing
+        if not features.has(FLAG, organization):
+            return missing
+        active = installations(organization_id, integration_id)
+        if not active:
+            return missing
+        config = active[0].metadata
+        if config.get("revision") != revision or config.get("url") != url:
+            return missing
+        try:
+            headers = encrypted_headers(config)
+        except IntegrationConfigurationError:
+            return RefreshMonitoringProviderTokenErrorResponse(error="refresh_failed")
+        return RefreshMonitoringProviderTokenSuccessResponse(
+            encrypted_auth_headers=headers, expires=None
+        )
 
     def build_connection(self, organization: Organization) -> list[CustomMcpConnectionData]:
         if not features.has(FLAG, organization):
