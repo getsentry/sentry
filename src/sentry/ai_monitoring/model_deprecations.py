@@ -9,6 +9,7 @@ from sentry.http import safe_urlopen
 from sentry.utils.cache import cache
 
 CACHE_KEY = "ai-model-deprecations"
+LITELLM_URL = "https://models.litellm.ai/deprecated-models.json"
 
 # Hosts that go by several names. Any provider name containing one of these words means that host.
 # For example, LiteLLM lists Bedrock's retirements under `bedrock` and `bedrock_converse`, and the
@@ -62,23 +63,12 @@ class Deprecation:
             url=data["url"],
         )
 
-
-# Deprecations by (platform, model ID).
-Deprecations = dict[tuple[str, str], Deprecation]
-
-
-@dataclass(frozen=True)
-class LiteLLMEntry:
-    provider: str
-    provider_name: str | None
-    shutdown: date
-    keys: list[str]
-    replacement: str | None
-    notice_url: str | None
-
     @classmethod
-    def from_json(cls, data: Any) -> LiteLLMEntry:
-        """Raises ValueError when a required field is missing or has the wrong type."""
+    def from_litellm_entry(cls, data: Any) -> list[Deprecation]:
+        """
+        One deprecation per model ID a LiteLLM entry lists. Raises ValueError when a required
+        field is missing or has the wrong type.
+        """
         if not isinstance(data, dict):
             raise ValueError("Expected an object")
         provider = data.get("p")
@@ -91,99 +81,29 @@ class LiteLLMEntry:
 
         provider_name = data.get("pn")
         replacement = data.get("r")
-        notice_url = data.get("ref")
-        return cls(
-            provider=provider,
-            provider_name=provider_name if isinstance(provider_name, str) else None,
-            shutdown=date.fromisoformat(shutdown[:10]),
-            keys=keys,
-            replacement=replacement if isinstance(replacement, str) else None,
-            notice_url=notice_url
-            if isinstance(notice_url, str) and notice_url.startswith("https://")
-            else None,
-        )
+        url = data.get("ref")
+        if not isinstance(provider_name, str):
+            provider_name = None
+        # Replacements are LiteLLM keys too, like `azure_ai/gpt-6.1-terra`.
+        if isinstance(replacement, str):
+            replacement = _model_id(replacement) or None
+        else:
+            replacement = None
+        if not isinstance(url, str) or not url.startswith("https://"):
+            url = None
+        shutdown_date = date.fromisoformat(shutdown[:10])
 
-
-class LiteLLMSource:
-    URL = "https://models.litellm.ai/deprecated-models.json"
-
-    @classmethod
-    def fetch(cls) -> Deprecations:
-        """Fetch LiteLLM's deprecated models list and parse it.
-
-        Each entry is one model at one provider. `LiteLLMEntry` lists the fields parsing reads.
-
-        Example response:
-        [
-            {
-                "id": "gpt-live-1--openai--2027-06-01",
-                "n": "GPT Live 1",
-                "s": "gpt-live-1",
-                "p": "openai",
-                "pn": "OpenAI",
-                "d": "2027-06-01",
-                "dt": "Jun 1, 2027",
-                "ids": ["gpt-live-1"],
-                "observed": "2026-12-01",
-                "r": "gpt-live-1.1",
-                "ref": "https://developers.openai.com/api/docs/deprecations",
-                "rl": "developers.openai.com"
-            },
-            {
-                "id": "gpt-6-luna--azure--2028-03-11",
-                "n": "GPT-6 Luna",
-                "s": "gpt-6-luna",
-                "p": "azure",
-                "pn": "Azure OpenAI",
-                "d": "2028-03-11",
-                "dt": "Mar 11, 2028",
-                "ids": [
-                    "azure/eu/gpt-6-luna",
-                    "azure/gpt-6-luna",
-                    "azure/gpt-6-luna-2026-09-22",
-                    "azure/us/gpt-6-luna"
-                ],
-                "observed": "2026-10-31",
-                "r": "azure_ai/gpt-6.1-terra"
-            }
-        ]
-        """
-        response = safe_urlopen(cls.URL)
-        response.raise_for_status()
-        return cls.parse(response.json())
-
-    @classmethod
-    def parse(cls, data: Any) -> Deprecations:
-        if not isinstance(data, list):
-            raise ValueError("Invalid LiteLLM deprecations: expected a list of entries")
-
-        deprecations: Deprecations = {}
-        for item in data:
-            try:
-                entry = LiteLLMEntry.from_json(item)
-            except ValueError:
-                continue
-            for deprecation in cls._parse_entry(entry):
-                key = (deprecation.platform, deprecation.model_id)
-                existing = deprecations.get(key)
-                if existing is None or deprecation.shutdown < existing.shutdown:
-                    deprecations[key] = deprecation
-        return deprecations
-
-    @classmethod
-    def _parse_entry(cls, entry: LiteLLMEntry) -> list[Deprecation]:
-        replacement = cls._model_id(entry.replacement or "") or None
         # Government clouds, like `azure/us-gov/`, can retire models on their own dates, and the
         # span attributes we match on don't say which cloud served a call.
-        model_ids = {cls._model_id(key) for key in entry.keys if "/us-gov" not in key}
+        model_ids = {_model_id(key) for key in keys if "/us-gov" not in key}
         return [
-            Deprecation(
+            cls(
                 model_id=model_id,
-                provider=entry.provider_name or entry.provider,
-                platform=find_host(entry.provider) or entry.provider,
-                shutdown=entry.shutdown,
+                provider=provider_name or provider,
+                platform=find_host(provider) or provider,
+                shutdown=shutdown_date,
                 replacement=replacement,
-                url=entry.notice_url,
+                url=url,
             )
             for model_id in model_ids
             # Aliases like `codestral-latest` usually move to a newer model rather than shut
@@ -191,13 +111,81 @@ class LiteLLMSource:
             if model_id and not model_id.endswith("latest")
         ]
 
-    @staticmethod
-    def _model_id(key: str) -> str:
-        return key.rsplit("/", 1)[-1].strip().lower()
+
+def _model_id(key: str) -> str:
+    return key.rsplit("/", 1)[-1].strip().lower()
+
+
+# Deprecations by (platform, model ID).
+Deprecations = dict[tuple[str, str], Deprecation]
+
+
+def fetch_deprecations() -> Deprecations:
+    """Fetch LiteLLM's deprecated models list and parse it.
+
+    Each entry is one model at one provider. `Deprecation.from_litellm_entry` lists the fields
+    parsing reads.
+
+    Example response:
+    [
+        {
+            "id": "gpt-live-1--openai--2027-06-01",
+            "n": "GPT Live 1",
+            "s": "gpt-live-1",
+            "p": "openai",
+            "pn": "OpenAI",
+            "d": "2027-06-01",
+            "dt": "Jun 1, 2027",
+            "ids": ["gpt-live-1"],
+            "observed": "2026-12-01",
+            "r": "gpt-live-1.1",
+            "ref": "https://developers.openai.com/api/docs/deprecations",
+            "rl": "developers.openai.com"
+        },
+        {
+            "id": "gpt-6-luna--azure--2028-03-11",
+            "n": "GPT-6 Luna",
+            "s": "gpt-6-luna",
+            "p": "azure",
+            "pn": "Azure OpenAI",
+            "d": "2028-03-11",
+            "dt": "Mar 11, 2028",
+            "ids": [
+                "azure/eu/gpt-6-luna",
+                "azure/gpt-6-luna",
+                "azure/gpt-6-luna-2026-09-22",
+                "azure/us/gpt-6-luna"
+            ],
+            "observed": "2026-10-31",
+            "r": "azure_ai/gpt-6.1-terra"
+        }
+    ]
+    """
+    response = safe_urlopen(LITELLM_URL)
+    response.raise_for_status()
+    return parse_litellm_deprecations(response.json())
+
+
+def parse_litellm_deprecations(data: Any) -> Deprecations:
+    if not isinstance(data, list):
+        raise ValueError("Invalid LiteLLM deprecations: expected a list of entries")
+
+    deprecations: Deprecations = {}
+    for item in data:
+        try:
+            entry_deprecations = Deprecation.from_litellm_entry(item)
+        except ValueError:
+            continue
+        for deprecation in entry_deprecations:
+            key = (deprecation.platform, deprecation.model_id)
+            existing = deprecations.get(key)
+            if existing is None or deprecation.shutdown < existing.shutdown:
+                deprecations[key] = deprecation
+    return deprecations
 
 
 def refresh_deprecations(today: date) -> int:
-    deprecations = LiteLLMSource.fetch()
+    deprecations = fetch_deprecations()
     if deprecations:
         upcoming = [
             deprecation.serialize()

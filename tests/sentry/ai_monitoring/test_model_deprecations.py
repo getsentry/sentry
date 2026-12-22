@@ -5,9 +5,10 @@ import responses
 
 from sentry.ai_monitoring.model_deprecations import (
     CACHE_KEY,
+    LITELLM_URL,
     Deprecation,
-    LiteLLMSource,
     find_host,
+    parse_litellm_deprecations,
     refresh_deprecations,
 )
 from sentry.testutils.cases import TestCase
@@ -45,7 +46,9 @@ def test_parse_keeps_valid_rows() -> None:
         )
     ]
 
-    assert LiteLLMSource.parse(data) == {("openai", "gpt-4-0613"): _deprecation("gpt-4-0613")}
+    assert parse_litellm_deprecations(data) == {
+        ("openai", "gpt-4-0613"): _deprecation("gpt-4-0613")
+    }
 
 
 def test_parse_drops_invalid_entries() -> None:
@@ -59,13 +62,13 @@ def test_parse_drops_invalid_entries() -> None:
         "not a dict",
     ]
 
-    assert LiteLLMSource.parse(data) == {}
+    assert parse_litellm_deprecations(data) == {}
 
 
 def test_parse_drops_unsafe_urls() -> None:
     data = [_entry("openai", ["gpt-4-0613"], ref="javascript:alert(1)")]
 
-    assert LiteLLMSource.parse(data)[("openai", "gpt-4-0613")].url is None
+    assert parse_litellm_deprecations(data)[("openai", "gpt-4-0613")].url is None
 
 
 def test_parse_files_rows_under_their_host_or_provider() -> None:
@@ -76,7 +79,7 @@ def test_parse_files_rows_under_their_host_or_provider() -> None:
         _entry("dashscope", ["dashscope/deepseek-v4-flash"]),
     ]
 
-    deprecations = LiteLLMSource.parse(data)
+    deprecations = parse_litellm_deprecations(data)
 
     assert sorted(deprecations, key=str) == [
         ("azure", "gpt-4o"),
@@ -103,7 +106,7 @@ def test_parse_skips_latest_aliases() -> None:
         _entry("azure", ["azure/gpt-chat-latest", "azure/us/gpt-chat-latest"]),
     ]
 
-    deprecations = LiteLLMSource.parse(data)
+    deprecations = parse_litellm_deprecations(data)
 
     assert list(deprecations) == [("mistral", "mistral-medium-2604")]
     assert deprecations[("mistral", "mistral-medium-2604")].replacement == "mistral-medium-latest"
@@ -115,7 +118,7 @@ def test_parse_keeps_the_earliest_shutdown() -> None:
         _entry("openai", ["gpt-4o"], d="2024-06-01"),
     ]
 
-    assert LiteLLMSource.parse(data)[("openai", "gpt-4o")].shutdown == date(2024, 6, 1)
+    assert parse_litellm_deprecations(data)[("openai", "gpt-4o")].shutdown == date(2024, 6, 1)
 
 
 def test_parse_keeps_the_last_segment_of_each_key() -> None:
@@ -129,7 +132,7 @@ def test_parse_keeps_the_last_segment_of_each_key() -> None:
         _entry("together_ai", ["together_ai/openai/gpt-image-1.5"]),
     ]
 
-    deprecations = LiteLLMSource.parse(data)
+    deprecations = parse_litellm_deprecations(data)
 
     assert sorted(deprecations, key=str) == [
         ("azure", "gpt-6-luna"),
@@ -150,7 +153,7 @@ def test_parse_skips_government_clouds() -> None:
     ]
 
     assert {
-        key: deprecation.shutdown for key, deprecation in LiteLLMSource.parse(data).items()
+        key: deprecation.shutdown for key, deprecation in parse_litellm_deprecations(data).items()
     } == {("azure", "gpt-4o"): date(2024, 9, 1)}
 
 
@@ -168,7 +171,7 @@ def test_find_host_reads_the_host_inside_a_provider_name() -> None:
 
 def test_parse_rejects_non_list() -> None:
     with pytest.raises(ValueError):
-        LiteLLMSource.parse({"data": []})
+        parse_litellm_deprecations({"data": []})
 
 
 def test_deprecation_survives_serialization() -> None:
@@ -184,7 +187,7 @@ class RefreshDeprecationsTest(TestCase):
     def test_refresh_caches_the_parsed_shutdowns_within_the_horizon(self) -> None:
         responses.add(
             responses.GET,
-            LiteLLMSource.URL,
+            LITELLM_URL,
             json=[
                 _entry("openai", ["shut-down"], d="2024-04-30"),
                 _entry("azure", ["azure/eu/tomorrow"], d="2024-05-02", pn="Azure OpenAI"),

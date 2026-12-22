@@ -21,7 +21,11 @@ from sentry.ai_monitoring.conversation_titles import (
     generate_conversation_title,
     generate_title_with_seer,
 )
-from sentry.ai_monitoring.model_deprecations import CACHE_KEY, LiteLLMSource
+from sentry.ai_monitoring.model_deprecations import (
+    CACHE_KEY,
+    LITELLM_URL,
+    parse_litellm_deprecations,
+)
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.ai_monitoring.tasks import (
     CONVERSATION_TITLE_ROLLOUT_RATE_OPTION,
@@ -522,7 +526,7 @@ def _cached() -> list[tuple[str, str]]:
 
 
 def _cache_deprecations(today: date) -> None:
-    deprecations = LiteLLMSource.parse(_mock_deprecations(today))
+    deprecations = parse_litellm_deprecations(_mock_deprecations(today))
     cache.set(CACHE_KEY, [deprecations[key].serialize() for key in UPCOMING], 3600)
 
 
@@ -535,7 +539,7 @@ class FetchDeprecatedAIModelsTest(TestCase):
     @responses.activate
     @patch("sentry.ai_monitoring.tasks.sentry_sdk.capture_message")
     def test_reports_an_empty_list(self, mock_capture: MagicMock) -> None:
-        responses.add(responses.GET, LiteLLMSource.URL, json=[])
+        responses.add(responses.GET, LITELLM_URL, json=[])
 
         fetch_deprecated_ai_models()
 
@@ -548,7 +552,7 @@ class FetchDeprecatedAIModelsTest(TestCase):
 
     @responses.activate
     def test_raises_to_retry_when_the_fetch_fails(self) -> None:
-        responses.add(responses.GET, LiteLLMSource.URL, status=500)
+        responses.add(responses.GET, LITELLM_URL, status=500)
 
         with pytest.raises(HTTPError):
             fetch_deprecated_ai_models()
@@ -560,7 +564,7 @@ class FetchDeprecatedAIModelsTest(TestCase):
     def test_caches_an_empty_list_when_nothing_shuts_down_soon(self) -> None:
         cache.delete(CACHE_KEY)
         far_off = {"p": "openai", "d": _in_days(self.today, 200), "ids": ["gpt-4.1"]}
-        responses.add(responses.GET, LiteLLMSource.URL, json=[far_off])
+        responses.add(responses.GET, LITELLM_URL, json=[far_off])
 
         fetch_deprecated_ai_models()
 
