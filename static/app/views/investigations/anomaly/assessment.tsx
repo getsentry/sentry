@@ -1,10 +1,11 @@
+import {Fragment} from 'react';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {InfoTip} from '@sentry/scraps/info';
-import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -110,75 +111,114 @@ export function Assessment({
         : t('Reported as a real anomaly'),
     ],
   ];
+  const byLabel = new Map(parameters);
+  const pick = (labels: string[]): Array<[string, string]> =>
+    labels.flatMap(label => {
+      const value = byLabel.get(label);
+      return value && value !== t('Unavailable')
+        ? [[label, value] as [string, string]]
+        : [];
+    });
+  const groups = [
+    {
+      title: t('Detector'),
+      rows: pick([
+        t('Change type'),
+        t('Observed vs expected'),
+        t('Expected range'),
+        t('Confidence'),
+      ]),
+    },
+    {
+      title: t('Evaluator'),
+      rows: pick([
+        t('Evidence required'),
+        t('Evidence found'),
+        t('Independent signals'),
+        t('Evaluator outcome'),
+      ]),
+    },
+  ].filter(group => group.rows.length);
   return (
     <Stack gap="lg">
       <Heading as="h2" size="xl">
         {t('Is this a real anomaly?')}
       </Heading>
       <Stack borderColor="primary" radius="lg" padding="lg" gap="md">
-        <Flex justify="between" align="center" wrap="wrap" gap="sm">
-          {loading ? (
-            <Placeholder width="160px" height="16px" />
-          ) : (
-            <Text size="sm">
-              {checks.length
-                ? t('%s of %s minutes flagged in the replay', flagged, checks.length)
-                : evidence.changeType === 'change_point'
-                  ? t('This replay does not evaluate sustained shifts.')
-                  : evaluation
-                    ? t('No matching episode opening in this replay window.')
-                    : t('No replay checks available.')}
-            </Text>
-          )}
-          {review && (
-            <Tag variant={review === 'real' ? 'info' : 'muted'}>
-              {review === 'real' ? t('Real') : t('Noise')}
-            </Tag>
-          )}
-        </Flex>
-        {checks.length > 0 && (
-          <Flex gap="xs" align="center">
-            {checks.map(point => (
-              <Container
-                key={point.timestamp}
-                width="18px"
-                height="6px"
-                radius="full"
-                background={point.flagged ? 'accent.vibrant' : 'tertiary'}
-                borderColor={point.flagged ? undefined : 'neutral.moderate'}
-              />
-            ))}
-            <InfoTip
-              title={t(
-                'The replay needed %s flagged minutes in a %s-minute window to open this episode. This is not a verification verdict.',
-                evaluation?.quorumRequired,
-                evaluation?.quorumWindow
+        <Flex justify="between" align="start" gap="lg">
+          <Stack gap="md" minWidth={0}>
+            <Flex align="center" gap="sm" wrap="wrap">
+              {loading ? (
+                <Placeholder width="160px" height="16px" />
+              ) : (
+                <Text size="sm">
+                  {checks.length
+                    ? t('%s of %s minutes flagged in the replay', flagged, checks.length)
+                    : evidence.changeType === 'change_point'
+                      ? t('This replay does not evaluate sustained shifts.')
+                      : evaluation
+                        ? t('No matching episode opening in this replay window.')
+                        : t('No replay checks available.')}
+                </Text>
               )}
-            />
-          </Flex>
-        )}
-        <Disclosure>
-          <Disclosure.Title>{t('How this was determined')}</Disclosure.Title>
-          <Disclosure.Content>
-            <Stack gap="sm">
-              {parameters.map(([label, value]) => (
-                <Flex key={label} justify="between" gap="xl" align="start">
-                  <Text size="sm" variant="muted">
-                    {label}
-                  </Text>
-                  <Text size="sm" align="right" wordBreak="break-word">
-                    {value}
-                  </Text>
-                </Flex>
-              ))}
-            </Stack>
-          </Disclosure.Content>
-        </Disclosure>
-        <Flex>
+              {review && (
+                <Tag variant={review === 'real' ? 'info' : 'muted'}>
+                  {review === 'real' ? t('Real') : t('Noise')}
+                </Tag>
+              )}
+            </Flex>
+            {checks.length > 0 && (
+              <Flex gap="xs" align="center">
+                {checks.map(point => (
+                  <Container
+                    key={point.timestamp}
+                    width="18px"
+                    height="6px"
+                    radius="full"
+                    background={point.flagged ? 'accent.vibrant' : 'tertiary'}
+                    borderColor={point.flagged ? undefined : 'neutral.moderate'}
+                  />
+                ))}
+                <InfoTip
+                  title={t(
+                    'The replay needed %s flagged minutes in a %s-minute window to open this episode. This is not a verification verdict.',
+                    evaluation?.quorumRequired,
+                    evaluation?.quorumWindow
+                  )}
+                />
+              </Flex>
+            )}
+          </Stack>
           <Button size="sm" onClick={() => setReview(isReal ? 'noise' : 'real')}>
             {isReal ? t('Mark as noise') : t('Mark as real')}
           </Button>
         </Flex>
+        <Disclosure>
+          <Disclosure.Title>{t('How this was determined')}</Disclosure.Title>
+          <Disclosure.Content>
+            <Stack gap="xl">
+              {groups.map(group => (
+                <Stack key={group.title} gap="sm">
+                  <Text size="xs" bold variant="muted" uppercase>
+                    {group.title}
+                  </Text>
+                  <Grid columns="max-content minmax(0, 1fr)" columnGap="2xl" rowGap="sm">
+                    {group.rows.map(([label, value]) => (
+                      <Fragment key={label}>
+                        <Text size="sm" variant="muted">
+                          {label}
+                        </Text>
+                        <Text size="sm" wordBreak="break-word">
+                          {value}
+                        </Text>
+                      </Fragment>
+                    ))}
+                  </Grid>
+                </Stack>
+              ))}
+            </Stack>
+          </Disclosure.Content>
+        </Disclosure>
       </Stack>
     </Stack>
   );
