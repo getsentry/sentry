@@ -93,8 +93,7 @@ function getProjectIdFromProject(project: MinimalProject) {
 export function exceedsDatetimeLimits(
   {period, start, end}: PageFilterDatetime,
   maxPickableDays: number,
-  maxDateRange?: number,
-  now = Date.now()
+  maxDateRange?: number
 ) {
   if (period) {
     return parsePeriodToHours(period) > (maxDateRange ?? maxPickableDays) * 24;
@@ -111,7 +110,7 @@ export function exceedsDatetimeLimits(
 
   // Ranges taken from the window (a chart's first bucket, a shared link) drift out of
   // it as time passes, so give them a day of slack before calling them too old.
-  return startTime < now - (maxPickableDays + 1) * DAY_IN_MS;
+  return startTime < Date.now() - (maxPickableDays + 1) * DAY_IN_MS;
 }
 
 /**

@@ -1,13 +1,9 @@
 import type {CSSProperties, ReactNode} from 'react';
 import styled from '@emotion/styled';
-import {IconClose} from '@sentry/icons/close';
-import {SvgIcon} from '@sentry/icons/svgIcon';
 
-import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 
 import {Panel} from 'sentry/components/panels/panel';
-import {t} from 'sentry/locale';
 
 interface Props {
   description: ReactNode;
@@ -17,7 +13,6 @@ interface Props {
   title: ReactNode;
   button?: ReactNode;
   className?: string;
-  onDismiss?: () => void;
   style?: CSSProperties;
 }
 
@@ -28,20 +23,11 @@ export function PageBanner({
   heading,
   icon,
   image,
-  onDismiss,
   style,
   title,
 }: Props) {
   return (
     <Wrapper className={className} style={style}>
-      {onDismiss && (
-        <CloseButton
-          onClick={onDismiss}
-          icon={<IconClose />}
-          aria-label={t('Hide')}
-          size="xs"
-        />
-      )}
       <Background image={image} />
       <Stack justify="between" gap="md" maxWidth="50%">
         <TypeText>
@@ -65,17 +51,6 @@ const Wrapper = styled(Panel)`
   justify-content: space-between;
   align-items: center;
   margin: 0;
-`;
-
-const CloseButton = styled(Button)`
-  justify-content: center;
-  position: absolute;
-  top: -${p => p.theme.space.md};
-  right: -${p => p.theme.space.md};
-  border-radius: 50%;
-  height: ${() => SvgIcon.ICON_SIZES.lg};
-  width: ${() => SvgIcon.ICON_SIZES.lg};
-  z-index: 1;
 `;
 
 const Background = styled('div')<{image: any}>`

@@ -130,7 +130,6 @@ describe('Performance events table', () => {
         eventView={eventView}
         organization={organization}
         location={initialData.router.location}
-        setError={() => {}}
         columnTitles={transactionsListTitles}
         transactionName={transactionName}
       />
@@ -173,7 +172,6 @@ describe('Performance events table', () => {
         eventView={eventView}
         organization={organization}
         location={initialData.router.location}
-        setError={() => {}}
         columnTitles={transactionsListTitles}
         transactionName={transactionName}
       />
@@ -205,7 +203,6 @@ describe('Performance events table', () => {
         eventView={eventView}
         organization={organization}
         location={initialData.router.location}
-        setError={() => {}}
         columnTitles={transactionsListTitles}
         transactionName={transactionName}
       />
@@ -242,7 +239,6 @@ describe('Performance events table', () => {
         eventView={eventView}
         organization={organization}
         location={initialData.router.location}
-        setError={() => {}}
         columnTitles={transactionsListTitles}
         transactionName={transactionName}
       />
@@ -284,7 +280,6 @@ describe('Performance events table', () => {
         eventView={eventView}
         organization={organization}
         location={initialData.router.location}
-        setError={() => {}}
         columnTitles={transactionsListTitles}
         transactionName={transactionName}
       />
@@ -317,7 +312,6 @@ describe('Performance events table', () => {
         eventView={eventView}
         organization={organization}
         location={initialData.router.location}
-        setError={() => {}}
         columnTitles={transactionsListTitles}
         transactionName={transactionName}
       />

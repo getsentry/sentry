@@ -37,37 +37,6 @@ export default Storybook.story('PageBanner', story => {
     </Fragment>
   ));
 
-  story('Example with dismiss', () => {
-    const [isDismissed, setIsDismissed] = useState(false);
-
-    return (
-      <Fragment>
-        <p>
-          This example renders an X in the top-right corner. You can wire it up with
-          something like <InlineCode>useDismissAlert()</InlineCode>.
-        </p>
-        <p>
-          Is Dismissed? <var>{String(isDismissed)}</var>
-        </p>
-        {isDismissed ? (
-          <Button size="sm" onClick={() => setIsDismissed(false)}>
-            Show banner
-          </Button>
-        ) : (
-          <PageBanner
-            button={storiesButton}
-            description="Build new products faster by exploring reusable the UI components available inside Sentry."
-            heading="Introducing the UI Component Library"
-            icon={<IconBroadcast size="sm" />}
-            image={replaysDeadRageBackground}
-            title="UI Library Available"
-            onDismiss={() => setIsDismissed(true)}
-          />
-        )}
-      </Fragment>
-    );
-  });
-
   story('Resizable', () => {
     const [flexGrow, setFlexGrow] = useState(false);
     return (

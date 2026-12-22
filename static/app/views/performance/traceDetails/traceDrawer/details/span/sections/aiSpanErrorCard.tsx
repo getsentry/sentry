@@ -23,7 +23,7 @@ import {SpanErrorCard} from './spanErrorCard';
  * message.
  */
 function getAISpanError(node: AITraceSpanNode, attributes: TraceItemResponseAttribute[]) {
-  const attributeObject = ensureAttributeObject(node, undefined, attributes) ?? {};
+  const attributeObject = ensureAttributeObject(node, attributes) ?? {};
   const getString = (key: string): string | undefined => {
     const value = attributeObject[key];
     return value === undefined || value === '' ? undefined : String(value);

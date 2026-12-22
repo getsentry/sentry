@@ -34,14 +34,12 @@ export enum TransactionFilterOptions {
 
 export function generateTransactionSummaryRoute({
   organization,
-  subPath,
   view,
 }: {
   organization: Organization;
-  subPath?: string;
   view?: DomainView; // TODO - this should be mantatory once we release domain view
 }): string {
-  return `${getTransactionSummaryBaseUrl(organization, view)}/${subPath ? `${subPath}/` : ''}`;
+  return `${getTransactionSummaryBaseUrl(organization, view)}/`;
 }
 
 // normalizes search conditions by removing any redundant search conditions before presenting them in:

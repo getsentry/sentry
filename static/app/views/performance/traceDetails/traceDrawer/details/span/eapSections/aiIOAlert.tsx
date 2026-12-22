@@ -82,18 +82,8 @@ export function AIIOAlert({
     return null;
   }
 
-  const spanOrigin = getTraceNodeAttribute(
-    'origin',
-    node,
-    undefined,
-    attributes
-  )?.toString();
-  const sdkName = getTraceNodeAttribute(
-    'sdk.name',
-    node,
-    undefined,
-    attributes
-  )?.toString();
+  const spanOrigin = getTraceNodeAttribute('origin', node, attributes)?.toString();
+  const sdkName = getTraceNodeAttribute('sdk.name', node, attributes)?.toString();
 
   const sdkLanguage = getSDKLanguage(sdkName);
   const instrumentationType = getInstrumentationType(sdkLanguage, spanOrigin);

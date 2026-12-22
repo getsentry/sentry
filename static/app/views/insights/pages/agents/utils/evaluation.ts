@@ -298,7 +298,7 @@ export function isEvaluationNode(
   attributes?: TraceItemResponseAttribute[]
 ): boolean {
   return isEvaluationOperation(
-    getTraceNodeAttribute(SpanFields.GEN_AI_OPERATION_NAME, node, undefined, attributes)
+    getTraceNodeAttribute(SpanFields.GEN_AI_OPERATION_NAME, node, attributes)
   );
 }
 
@@ -328,13 +328,11 @@ export function getNodeEvaluation(
   const rawInput = getTraceNodeAttribute(
     SpanFields.GEN_AI_INPUT_MESSAGES,
     node,
-    undefined,
     attributes
   );
   const rawOutput = getTraceNodeAttribute(
     SpanFields.GEN_AI_OUTPUT_MESSAGES,
     node,
-    undefined,
     attributes
   );
   return {

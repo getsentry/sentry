@@ -48,7 +48,6 @@ export function isMemoryNode(
   const operationName = getTraceNodeAttribute(
     SpanFields.GEN_AI_OPERATION_NAME,
     node,
-    undefined,
     attributes
   );
   return typeof operationName === 'string' && isMemoryOperation(operationName);
@@ -118,14 +117,13 @@ export function getNodeMemory(
   }
 
   const str = (field: SpanFields): string | undefined => {
-    const value = getTraceNodeAttribute(field, node, undefined, attributes);
+    const value = getTraceNodeAttribute(field, node, attributes);
     return typeof value === 'string' ? value : undefined;
   };
 
   const recordCountValue = getTraceNodeAttribute(
     SpanFields.GEN_AI_MEMORY_RECORD_COUNT,
     node,
-    undefined,
     attributes
   );
   const recordCount =

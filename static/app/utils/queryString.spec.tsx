@@ -223,15 +223,6 @@ describe('decodeSorts', () => {
     expect(decodeSorts('')).toEqual([]);
     expect(decodeSorts([''])).toEqual([]);
   });
-
-  it('fallsback to a default value', () => {
-    expect(decodeSorts(null, '-startedAt')).toEqual([{kind: 'desc', field: 'startedAt'}]);
-    expect(decodeSorts(undefined, '-startedAt')).toEqual([
-      {kind: 'desc', field: 'startedAt'},
-    ]);
-    expect(decodeSorts('', '-startedAt')).toEqual([{kind: 'desc', field: 'startedAt'}]);
-    expect(decodeSorts([''], '-startedAt')).toEqual([{kind: 'desc', field: 'startedAt'}]);
-  });
 });
 
 describe('decodeBoolean', () => {
@@ -239,7 +230,5 @@ describe('decodeBoolean', () => {
     expect(decodeBoolean('true')).toBe(true);
     expect(decodeBoolean('false')).toBe(false);
     expect(decodeBoolean('foo')).toBeUndefined();
-    expect(decodeBoolean('foo', true)).toBe(true);
-    expect(decodeBoolean('foo', false)).toBe(false);
   });
 });

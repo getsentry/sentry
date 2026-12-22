@@ -53,7 +53,7 @@ export function isCodeModeNode(
   attributes?: TraceItemResponseAttribute[]
 ) {
   const name =
-    getTraceNodeAttribute('gen_ai.tool.name', node, undefined, attributes) ??
+    getTraceNodeAttribute('gen_ai.tool.name', node, attributes) ??
     getTraceNodeAttribute('gen_ai.tool.name', node);
   return typeof name === 'string' && CODE_MODE_TOOLS.has(name);
 }

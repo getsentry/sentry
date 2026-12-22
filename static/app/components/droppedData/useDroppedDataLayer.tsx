@@ -19,10 +19,6 @@ const SUPPORTED_DATASETS = new Set<DiscoverDatasets>([
   DiscoverDatasets.TRACEMETRICS,
 ]);
 
-interface UseDroppedDataLayerParams extends UseDroppedDataParams {
-  environments?: string[];
-}
-
 interface UseDroppedDataLayerOptions {
   source: DroppedDataAnalyticsSource;
   annotationKinds?: readonly AnnotationKind[];
@@ -33,7 +29,7 @@ interface UseDroppedDataLayerOptions {
 
 interface DroppedDataLayer {
   band: DroppedDataProps | undefined;
-  filterNote: Pick<DroppedDataFilterNoteProps, 'dataset' | 'environments'> | undefined;
+  filterNote: Pick<DroppedDataFilterNoteProps, 'dataset'> | undefined;
   isLoaded: boolean;
   isLoading: boolean;
   openContextDrawer: (target?: ChartContextDrawerTarget) => void;
@@ -43,7 +39,7 @@ interface DroppedDataLayer {
  * Everything a chart needs to show the dropped data band and its filter note.
  */
 export function useDroppedDataLayer(
-  {environments, ...params}: UseDroppedDataLayerParams,
+  params: UseDroppedDataParams,
   {
     source,
     annotationKinds,
@@ -74,7 +70,7 @@ export function useDroppedDataLayer(
       ? {dataset, droppedEvents, acceptedEvents, onClick: openDroppedDataTab}
       : undefined,
     openContextDrawer,
-    filterNote: isBandShown ? {dataset, environments} : undefined,
+    filterNote: isBandShown ? {dataset} : undefined,
     isLoaded: isEnabled && defined(droppedEvents),
     isLoading: isEnabled && !hidden && isLoading,
   };

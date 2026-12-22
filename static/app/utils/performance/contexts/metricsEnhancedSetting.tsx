@@ -18,10 +18,8 @@ const METRIC_SETTING_PARAM = 'metricSetting';
 export function MEPSettingProvider({
   children,
   location,
-  forceTransactions,
 }: {
   children: ReactNode;
-  forceTransactions?: boolean;
   location?: Location;
 }) {
   const organization = useOrganization();
@@ -34,11 +32,7 @@ export function MEPSettingProvider({
 
   const allowedStates = [MEPState.METRICS_ONLY, MEPState.TRANSACTIONS_ONLY];
   const _metricSettingFromParam = location ? metricSettingParam : MEPState.METRICS_ONLY;
-  let defaultMetricsState = MEPState.METRICS_ONLY;
-
-  if (forceTransactions) {
-    defaultMetricsState = MEPState.TRANSACTIONS_ONLY;
-  }
+  const defaultMetricsState = MEPState.METRICS_ONLY;
 
   const metricSettingFromParam =
     allowedStates.find(s => s === _metricSettingFromParam) ?? defaultMetricsState;

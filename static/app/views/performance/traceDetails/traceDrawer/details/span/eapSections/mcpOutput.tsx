@@ -19,7 +19,7 @@ export function MCPOutputSection({
   if (!getIsMCPNode(node)) {
     return null;
   }
-  const attributeDict = ensureAttributeObject(node, undefined, attributes);
+  const attributeDict = ensureAttributeObject(node, attributes);
 
   if (!attributeDict) {
     return null;
