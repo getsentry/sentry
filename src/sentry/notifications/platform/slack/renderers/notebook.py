@@ -9,7 +9,6 @@ from sentry.notifications.platform.renderer import NotificationRenderer
 from sentry.notifications.platform.slack.provider import SlackRenderable
 from sentry.notifications.platform.templates.notebook import (
     OPEN_LABEL,
-    PARTICIPANT_ADDED_TEXT,
     REPLY_LABEL,
     NotebookMentioned,
     NotebookNotificationData,
@@ -26,6 +25,9 @@ from sentry.notifications.platform.types import (
 
 # A zero-width space: Slack still previews a link labelled with it, but shows no link text.
 INVISIBLE_LABEL = "\u200b"
+
+# The investigation shows below, so the lead leaves out its title.
+PARTICIPANT_ADDED_TEXT = "You've been added as a participant to an investigation."
 
 
 @renderer_registry.register(
