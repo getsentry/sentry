@@ -230,10 +230,13 @@ class FromUserTest(AccessFactoryTestCase):
         request = self.make_request(user=user)
         results = [self.from_user(user, organization), self.from_request(request, organization)]
 
+        with assume_test_silo_mode_of(Organization):
+            expected_scopes = member.get_scopes()
+
         for result in results:
             assert result.sso_is_valid
             assert not result.requires_sso
-            assert result.scopes == member.get_scopes()
+            assert result.scopes == expected_scopes
             assert result.has_team_access(team)
             assert result.has_team_scope(team, "project:read")
             assert result.has_project_access(project)
@@ -257,10 +260,13 @@ class FromUserTest(AccessFactoryTestCase):
         request = self.make_request(user=user)
         results = [self.from_user(user, organization), self.from_request(request, organization)]
 
+        with assume_test_silo_mode_of(Organization):
+            expected_scopes = member.get_scopes()
+
         for result in results:
             assert result.sso_is_valid
             assert not result.requires_sso
-            assert result.scopes == member.get_scopes()
+            assert result.scopes == expected_scopes
             assert not result.has_team_access(team)
             assert not result.has_team_scope(team, "project:read")
             assert not result.has_project_access(project)
@@ -281,10 +287,13 @@ class FromUserTest(AccessFactoryTestCase):
         request = self.make_request(user=user)
         results = [self.from_user(user, organization), self.from_request(request, organization)]
 
+        with assume_test_silo_mode_of(Organization):
+            expected_scopes = member.get_scopes()
+
         for result in results:
             assert result.sso_is_valid
             assert not result.requires_sso
-            assert result.scopes == member.get_scopes()
+            assert result.scopes == expected_scopes
             assert result.has_team_access(team)
             assert result.has_team_scope(team, "project:read")
             assert result.has_project_access(project)
@@ -304,10 +313,13 @@ class FromUserTest(AccessFactoryTestCase):
         request = self.make_request(user=user)
         results = [self.from_user(user, organization), self.from_request(request, organization)]
 
+        with assume_test_silo_mode_of(Organization):
+            expected_scopes = member.get_scopes()
+
         for result in results:
             assert result.sso_is_valid
             assert not result.requires_sso
-            assert result.scopes == member.get_scopes()
+            assert result.scopes == expected_scopes
             assert result.has_team_access(team)
             assert result.has_team_scope(team, "project:read")
             assert result.has_project_access(project)
@@ -690,14 +702,17 @@ class FromRequestTest(AccessFactoryTestCase):
         # If superuser is a member of the organization, it should have both
         # the member scopes and the superuser scopes
         result = self.from_request(request, self.org)
-        assert result.scopes == set(member.get_scopes()).union(SUPERUSER_READONLY_SCOPES)
+        with assume_test_silo_mode_of(Organization):
+            expected_scopes = member.get_scopes()
+        assert result.scopes == set(expected_scopes).union(SUPERUSER_READONLY_SCOPES)
 
         # readonly scopes does not override owner scopes if passed in
         with assume_test_silo_mode(SiloMode.CELL):
             member.update(role="owner")
+            expected_scopes = member.get_scopes()
 
-        result = self.from_request(request, self.org, scopes=member.get_scopes())
-        assert result.scopes == set(member.get_scopes()).union(SUPERUSER_READONLY_SCOPES)
+        result = self.from_request(request, self.org, scopes=expected_scopes)
+        assert result.scopes == set(expected_scopes).union(SUPERUSER_READONLY_SCOPES)
 
     @override_options({"superuser.read-write.ga-rollout": True})
     @override_settings(SENTRY_SELF_HOSTED=False)

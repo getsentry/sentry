@@ -1,10 +1,10 @@
 import type {NavigateOptions, Path} from 'react-router';
+import {createLoader} from 'nuqs';
 
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
 import * as qs from 'sentry/utils/url/qs';
-import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 
 import {widgetCanUseTimeSeriesVisualization} from './utils/widgetCanUseTimeSeriesVisualization';
 import {DisplayType, type DashboardDetails, type Widget} from './types';
@@ -26,7 +26,7 @@ const WIDGET_ID_DELIMITER = ':';
 
 const SERIES_NAME_DELIMITER = '|~|';
 
-const legendQueryParsers = {unselectedSeries: parseAsStringArray};
+const loadLegend = createLoader({unselectedSeries: parseAsStringArray});
 
 export class WidgetLegendSelectionState {
   dashboard: DashboardDetails | null;
@@ -43,11 +43,7 @@ export class WidgetLegendSelectionState {
 
   // Updates legend param when a legend selection has been changed
   setWidgetSelectionState(selected: LegendSelection, widget: Widget) {
-    const [dashboard, location, navigate] = [
-      this.dashboard,
-      this.location,
-      this.navigate,
-    ];
+    const {dashboard, location, navigate} = this;
     const widgets = dashboard ? dashboard.widgets : [];
     const currentUnselectedSeries = this.getUnselectedSeries();
     const navigateWithUnselectedSeries = (unselectedSeries: string[]) =>
@@ -57,8 +53,7 @@ export class WidgetLegendSelectionState {
           hash: location.hash,
           search: qs.stringifySearch({
             ...qs.parse(location.search),
-            unselectedSeries:
-              legendQueryParsers.unselectedSeries.serialize(unselectedSeries),
+            unselectedSeries: parseAsStringArray.serialize(unselectedSeries),
           }),
         },
         {replace: true, preventScrollReset: true}
@@ -218,7 +213,6 @@ export class WidgetLegendSelectionState {
   }
 
   getUnselectedSeries() {
-    return loadQueryParams(legendQueryParsers, qs.parse(this.location.search))
-      .unselectedSeries;
+    return loadLegend(this.location.search).unselectedSeries;
   }
 }

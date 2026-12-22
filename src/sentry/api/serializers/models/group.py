@@ -30,7 +30,10 @@ from sentry.api.serializers.models.activity_response_schemas import group_activi
 from sentry.api.serializers.models.actor import ActorSerializer, ActorSerializerResponse
 from sentry.api.serializers.models.commit import CommitSerializerResponseWithReleases
 from sentry.api.serializers.models.event import SharedEventSerializerResponse
-from sentry.api.serializers.models.event_metadata import EventMetadataResponse
+from sentry.api.serializers.models.event_metadata import (
+    EventMetadataResponse,
+    serialize_event_metadata,
+)
 from sentry.api.serializers.models.project import SharedProjectSerializerResponse
 from sentry.apidocs.descriptions import ApiDescription, ApiSchema
 from sentry.apidocs.formats import NumericId, Slug, Url, absolute_url, numeric_id, slug
@@ -630,7 +633,7 @@ class GroupSerializerBase(Serializer, ABC):
             "platform": obj.platform,
             "project": _make_group_project_response(obj.project),
             "type": obj.get_event_type(),
-            "metadata": cast(EventMetadataResponse, obj.get_event_metadata()),
+            "metadata": serialize_event_metadata(obj.get_event_metadata()),
             "numComments": obj.num_comments,
             "assignedTo": serialize(attrs["assigned_to"], user, ActorSerializer()),
             "isBookmarked": attrs["is_bookmarked"],
@@ -1510,7 +1513,7 @@ class SimpleGroupSerializer(Serializer[SimpleGroupSerializerResponse]):
             type=obj.get_event_type(),
             issueType=obj.issue_type.slug,
             issueCategory=issue_category,
-            metadata=cast(EventMetadataResponse, obj.get_event_metadata()),
+            metadata=serialize_event_metadata(obj.get_event_metadata()),
             numComments=obj.num_comments,
             firstSeen=obj.first_seen,
             lastSeen=obj.last_seen,

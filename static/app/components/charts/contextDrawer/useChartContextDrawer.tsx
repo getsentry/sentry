@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useRef} from 'react';
+import {useLocation} from 'react-router';
 import isEqual from 'lodash/isEqual';
 import {createLoader, parseAsString, useQueryStates} from 'nuqs';
 
@@ -15,7 +16,6 @@ import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAna
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasetToUrlParam} from 'sentry/utils/discover/types';
 import {isSeerExplorerEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
@@ -127,7 +127,6 @@ export function useChartContextDrawer(
               droppedData: null,
               contextTab: null,
               contextTypes: null,
-              contextSort: null,
               contextSortDir: null,
               contextStart: null,
               contextEnd: null,

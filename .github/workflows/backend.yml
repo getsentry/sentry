@@ -453,13 +453,14 @@ jobs:
             .artifacts/resource-usage-summary.json
           retention-days: 30
 
-      # `make api-response-baseline` records these in tests/apidocs/openapi-response-baseline.json
+      # the baseline bot records these in api_exceptions/exceptions.json. The v2 is REPORT_VERSION
+      # in openapi_responses.py, so the bot can skip runs from before a report shape change
       - name: Upload OpenAPI response check reports
         if: ${{ !cancelled() && hashFiles('.artifacts/openapi-response-check/report-*.json') != '' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: openapi-response-check-${{ github.run_id }}-${{ matrix.instance }}
+          name: openapi-response-check-v2-${{ github.run_id }}-${{ matrix.instance }}
           path: .artifacts/openapi-response-check/report-*.json
           retention-days: 30
 

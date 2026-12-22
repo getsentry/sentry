@@ -10,6 +10,8 @@ from rest_framework.request import Request
 from sentry import audit_log
 from sentry.auth.access import RpcBackedAccess
 from sentry.auth.services.auth import AuthenticatedToken
+from sentry.models.apidevicecode import ApiDeviceCode, DeviceCodeStatus
+from sentry.models.apigrant import ApiGrant
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.seer.agent_token import AGENT_TOKEN_KIND
 from sentry.service_accounts.auth import SERVICE_ACCOUNT_TOKEN_KIND
@@ -104,6 +106,19 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
             "dateCreated": newer.date_added,
             "dateLastUsed": None,
             "dateExpires": None,
+            "application": None,
+        }
+
+    def test_list_includes_oauth_tokens(self) -> None:
+        application = self.create_api_application(name="Sentry MCP")
+        self.create_token(name="Sentry MCP", application=application)
+
+        response = self.get_success_response(self.organization.slug, self.service_account.id)
+
+        assert response.data[0]["application"] == {
+            "id": str(application.id),
+            "clientId": application.client_id,
+            "name": "Sentry MCP",
         }
 
     def test_member_can_list(self) -> None:
@@ -147,6 +162,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
             "dateCreated": token.date_added,
             "dateLastUsed": None,
             "dateExpires": token.date_expires,
+            "application": None,
             "token": plaintext,
         }
 
@@ -506,6 +522,41 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
             "service_account_id": self.service_account.id,
             "service_account_name": "ci",
         }
+
+    def test_revoke_oauth_token_drops_unexchanged_approvals(self) -> None:
+        application = self.create_api_application()
+        token = self.create_token(name="Sentry MCP", application=application)
+        grant = ApiGrant.objects.create(
+            user=self.user,
+            application=application,
+            redirect_uri="https://example.com",
+            organization_id=self.organization.id,
+            service_account_id=self.service_account.id,
+        )
+        device_code = ApiDeviceCode.objects.create(
+            application=application,
+            status=DeviceCodeStatus.APPROVED,
+            user=self.user,
+            organization_id=self.organization.id,
+            service_account_id=self.service_account.id,
+        )
+        # The approver's own approval for the same application isn't the account's.
+        own_grant = ApiGrant.objects.create(
+            user=self.user,
+            application=application,
+            redirect_uri="https://example.com",
+            organization_id=self.organization.id,
+        )
+
+        self.get_success_response(
+            self.organization.slug, self.service_account.id, token.id, status_code=204
+        )
+
+        token.refresh_from_db()
+        assert token.date_deactivated is not None
+        assert not ApiGrant.objects.filter(id=grant.id).exists()
+        assert not ApiDeviceCode.objects.filter(id=device_code.id).exists()
+        assert ApiGrant.objects.filter(id=own_grant.id).exists()
 
     def test_revoke_succeeds_when_outbox_flush_fails(self) -> None:
         with (

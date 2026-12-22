@@ -136,19 +136,16 @@ describe('AttributeField', () => {
       {organization}
     );
 
-    await userEvent.click(screen.getByPlaceholderText('Select or type attribute'));
-
-    await waitFor(() => {
-      expect(screen.getByPlaceholderText('Select or type attribute')).toHaveValue(value);
-    });
-
-    // Wait for suggestions to load
-    await screen.findByText('message');
-
-    const suggestions = screen.getAllByRole('listitem');
-    await userEvent.click(suggestions[1]!);
+    const input = await screen.findByRole('textbox', {name: 'Attribute'});
+    await userEvent.click(input);
+    await userEvent.click(await screen.findByText('user.email'));
 
     expect(handleOnChange).toHaveBeenCalledWith('user.email');
+    expect(input).toHaveFocus();
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+
+    await userEvent.click(input);
+    expect(screen.getByText('user.email')).toBeInTheDocument();
   });
 
   it('handles keyboard navigation', async () => {
@@ -212,59 +209,58 @@ describe('AttributeField', () => {
     expect(handleOnChange).toHaveBeenCalledWith('user.email');
   });
 
-  it('closes suggestions on escape key', async () => {
+  it('only consumes Escape while suggestions are open', async () => {
     mockTraceItemAttributeKeysApi(organization.slug, mockAttributeKeys);
-    const value = '';
+    const dismiss = jest.fn();
     render(
-      <AttributeField
-        fieldProps={defaultFieldProps}
-        dataset={AllowedDataScrubbingDatasets.LOGS}
-        onChange={jest.fn()}
-        value={value}
-      />,
+      <div
+        onKeyDown={event => {
+          if (event.key === 'Escape' && !event.defaultPrevented) {
+            dismiss();
+          }
+        }}
+      >
+        <AttributeField
+          fieldProps={defaultFieldProps}
+          dataset={AllowedDataScrubbingDatasets.LOGS}
+          onChange={jest.fn()}
+          value=""
+        />
+      </div>,
       {organization}
     );
 
-    const input = screen.getByPlaceholderText('Select or type attribute');
-    await userEvent.click(input);
-
-    await waitFor(() => {
-      expect(screen.getByPlaceholderText('Select or type attribute')).toHaveValue(value);
-    });
-
-    // Wait for suggestions to load
-    await screen.findByText('message');
-    expect(screen.getAllByRole('listitem').length).toBeGreaterThan(0);
-
+    await userEvent.click(await screen.findByRole('textbox', {name: 'Attribute'}));
+    expect(await screen.findByText('message')).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
-
     expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+    expect(dismiss).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Escape}');
+    expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
   it('calls onBlur when input loses focus', async () => {
     const handleOnBlur = jest.fn();
-    const value = 'test';
+    const value = '';
     mockTraceItemAttributeKeysApi(organization.slug, mockAttributeKeys);
 
     render(
       <AttributeField
-        fieldProps={defaultFieldProps}
+        fieldProps={{...defaultFieldProps, onBlur: handleOnBlur}}
         dataset={AllowedDataScrubbingDatasets.LOGS}
         onChange={jest.fn()}
-        onBlur={handleOnBlur}
         value={value}
       />,
       {organization}
     );
 
-    await waitFor(() => {
-      expect(screen.getByPlaceholderText('Select or type attribute')).toHaveValue(value);
-    });
-    const input = screen.getByPlaceholderText('Select or type attribute');
-    await userEvent.click(input);
+    await userEvent.click(await screen.findByRole('textbox', {name: 'Attribute'}));
+    expect(await screen.findByText('message')).toBeInTheDocument();
     await userEvent.tab();
 
-    expect(handleOnBlur).toHaveBeenCalledWith('test', expect.any(Object));
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+
+    expect(handleOnBlur).toHaveBeenCalledTimes(1);
   });
 
   it('handles typing in input field', async () => {

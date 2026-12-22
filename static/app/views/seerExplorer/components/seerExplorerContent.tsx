@@ -89,6 +89,9 @@ export const INPUT_STORAGE_KEY_PREFIX = 'seer-explorer-draft';
 
 const EMPTY_INPUT: ComposerValue = {text: '', mentions: []};
 
+// Pressing only these, or Enter, doesn't show that the user is working in the composer.
+const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift']);
+
 /**
  * Wraps the shared header content with the surface's chrome. The drawer passes
  * a `<DrawerHeader>` wrapper; when omitted, the sidebar shell is used (a plain
@@ -235,6 +238,7 @@ export function SeerExplorerContent({
   const {
     runId,
     sessionData,
+    hasLoadedSession,
     featureId,
     billingFeature,
     ownerOnly,
@@ -299,8 +303,28 @@ export function SeerExplorerContent({
     }
   }, [requestError, setInputValue]);
 
-  const {chatPrompt, pendingRestart} = useSeerExplorerChatState();
+  const {chatPrompt, draftQuery, linkPromptChatId, newChatId, pendingRestart} =
+    useSeerExplorerChatState();
+  // Whether the user has engaged with the link prompt now in the composer. Reset for each
+  // prompt a link fills in, since a new chat can take more than one.
+  const isLinkPromptTouchedRef = useRef(false);
   const chatDispatch = useSeerExplorerChatDispatch();
+
+  // Show forwarded text in the new chat's composer for the user to review and send. It goes
+  // above anything they already typed, so it stays in view while they review it.
+  useEffect(() => {
+    if (draftQuery === null || runId !== null) {
+      return;
+    }
+    setInputValue(current => {
+      // Backwards compatibility for drafts saved as a string in sessionStorage.
+      const typed = (typeof current === 'string' ? current : current.text).trim();
+      return {text: typed ? `${draftQuery}\n\n${typed}` : draftQuery, mentions: []};
+    });
+    isLinkPromptTouchedRef.current = false;
+    chatDispatch({type: 'set draft query', payload: null});
+    focusInput();
+  }, [draftQuery, runId, setInputValue, chatDispatch, focusInput]);
 
   // Put back the question a failed reply answered, on every failure. The error only exists
   // for the run on screen, and this panel only exists while Explorer is showing.
@@ -314,7 +338,15 @@ export function SeerExplorerContent({
     sessionData?.owner_user_id !== undefined &&
     sessionData.owner_user_id !== null &&
     sessionData.owner_user_id.toString() !== user.id;
-  const readOnly = ownedByOther && ownerOnly;
+  const isLegacyBillingRun =
+    !isHarnessV2Chat && runId !== null && hasLoadedSession && !billingFeature;
+  // An existing run stays locked until its billing attribution loads. While that
+  // state is unloaded, non-null session data is the optimistic session from a run
+  // this client just created, so a failed first GET must not lock its composer.
+  const isBillingStatePending =
+    !isHarnessV2Chat && runId !== null && !hasLoadedSession && sessionData === null;
+  const readOnly =
+    (ownedByOther && ownerOnly) || isBillingStatePending || isLegacyBillingRun;
 
   const blocks = useMemo(() => sessionData?.blocks || [], [sessionData?.blocks]);
   const canRetry =
@@ -443,11 +475,11 @@ export function SeerExplorerContent({
   // A question can't be answered in a run that won't take a reply (someone else's, or one
   // that failed to load), so it moves to a new chat instead of being lost.
   useEffect(() => {
-    if (chatPrompt && (ownedByOther || showLoadError)) {
+    if (chatPrompt && (ownedByOther || isLegacyBillingRun || showLoadError)) {
       chatDispatch({type: 'set run id', payload: null});
       chatDispatch({type: 'set chat prompt', payload: chatPrompt});
     }
-  }, [chatPrompt, ownedByOther, showLoadError, chatDispatch]);
+  }, [chatPrompt, ownedByOther, isLegacyBillingRun, showLoadError, chatDispatch]);
 
   // Whether the org has an active Slack integration installed. Slack is an
   // org-level integration, so this reflects the organization, not the user.
@@ -489,6 +521,12 @@ export function SeerExplorerContent({
     if (!isEmptyState && !appendInitialQuery) {
       return;
     }
+    // Do not decide where to send an appended query until the existing run's
+    // billing attribution has loaded. A failed load is handled below by
+    // starting a fresh run.
+    if (isBillingStatePending && !showLoadError) {
+      return;
+    }
     // The panel opens with the check in flight; sending before it answers would skip it.
     if (!hasCheckedSinceMount) {
       return;
@@ -503,9 +541,9 @@ export function SeerExplorerContent({
       );
       return;
     }
-    if (showLoadError) {
-      // The open run failed to load, so appending to it would post into a dead run.
-      // A forwarded query still deserves an answer: start it in a fresh one.
+    if (readOnly || showLoadError) {
+      // A read-only or failed run cannot accept the forwarded query. Start a
+      // fresh run rather than bypassing the same gate used by the composer.
       sendMessage(query, undefined, null);
       return;
     }
@@ -514,8 +552,10 @@ export function SeerExplorerContent({
     initialQuery,
     appendInitialQuery,
     isEmptyState,
+    isBillingStatePending,
     hasCheckedSinceMount,
     hasEnoughCredits,
+    readOnly,
     showLoadError,
     sendMessage,
     setInputValue,
@@ -716,16 +756,29 @@ export function SeerExplorerContent({
     onUse,
   ]);
 
+  // Until the prompt is sent or cleared: the user needs to read all of it first. Hidden
+  // while a send is underway, since a follow-up typed then is the user's own.
+  const isLinkPrompt =
+    runId === null &&
+    !isBusy &&
+    linkPromptChatId === newChatId &&
+    !!inputValue.text.trim();
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented || e.nativeEvent.isComposing) {
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      // Enter only sends a link prompt once the user has clicked in the composer or
+      // pressed another key, so it can't go out before they've engaged with it.
+      if (!isLinkPrompt || isLinkPromptTouchedRef.current) {
+        handleSend();
+      }
     } else if (e.key === 'Escape') {
       e.preventDefault();
       handleClose();
+    } else if (e.key !== 'Enter' && !MODIFIER_KEYS.has(e.key)) {
+      isLinkPromptTouchedRef.current = true;
     }
   };
 
@@ -734,10 +787,14 @@ export function SeerExplorerContent({
       onUse?.();
     }
     setInputValue(value);
+    if (linkPromptChatId !== null && !value.text.trim()) {
+      chatDispatch({type: 'clear link prompt'});
+    }
     composerRef.current?.focus();
   };
 
   const handleInputClick = () => {
+    isLinkPromptTouchedRef.current = true;
     focusInput();
     closeMenu();
   };
@@ -902,6 +959,7 @@ export function SeerExplorerContent({
           readOnly,
         }),
     isComposerShown,
+    isLinkPrompt,
     isOutOfCredits: showOutOfCreditsNotice,
     isAutofixOutOfCredits: isAutofixOutOfCredits && hasCheckedSinceMount,
     isRestartPending: !!pendingRestart,
@@ -972,6 +1030,8 @@ export function SeerExplorerContent({
           ) : (
             <Fragment>
               <SeerExplorerTranscript
+                // Responses keep state such as their start time, so each chat needs its own.
+                key={newChatId}
                 blocks={blocks}
                 runId={runId}
                 getPageReferrer={getPageReferrer}
@@ -1001,6 +1061,7 @@ export function SeerExplorerContent({
           }
           pendingUserInput={{
             ownedByOther,
+            readOnly,
             pendingUserInputState,
             respondToUserInput,
             runId,
@@ -1016,7 +1077,11 @@ export function SeerExplorerContent({
         <InputSection
           enabled={!readOnly && !showLoadError}
           disabledPlaceholder={
-            showLoadError ? t('Start a new chat to keep talking to Seer') : undefined
+            showLoadError || isLegacyBillingRun
+              ? t('Start a new chat to keep talking to Seer')
+              : isBillingStatePending
+                ? t('Loading conversation…')
+                : undefined
           }
           inputValue={inputValue}
           canSendMessage={canSendMessage}

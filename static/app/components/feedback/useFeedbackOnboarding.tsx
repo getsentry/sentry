@@ -1,11 +1,11 @@
 import {useCallback, useEffect} from 'react';
+import {useLocation} from 'react-router';
 
 import {
   OnboardingDrawerKey,
   OnboardingDrawerStore,
 } from 'sentry/stores/onboardingDrawerStore';
 import {useSelectedProjectsHaveField} from 'sentry/utils/project/useSelectedProjectsHaveField';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 export const CRASH_REPORT_HASH = '#crashreport-sidequest';

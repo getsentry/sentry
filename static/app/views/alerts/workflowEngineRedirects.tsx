@@ -32,9 +32,6 @@ import {getMetricMonitorUrl} from 'sentry/views/insights/common/utils/getMetricM
 import {Dataset, EventTypes} from './rules/metric/types';
 import {AlertWizardRuleTemplates, type MetricAlertType} from './wizard/options';
 
-const DISABLE_LEGACY_ALERT_RULE_REDIRECTS_FEATURE =
-  'workflow-engine-disable-legacy-alert-rule-redirects';
-
 export function MonitorsListRedirect() {
   const organization = useOrganization();
 
@@ -100,28 +97,18 @@ interface RedirectByIdProps extends RedirectProps {
 function RuleRedirect({children, makeRedirectPath}: RedirectByIdProps) {
   const organization = useOrganization();
   const {ruleId} = useParams();
-  const redirectsDisabled = organization.features.includes(
-    DISABLE_LEGACY_ALERT_RULE_REDIRECTS_FEATURE
-  );
 
   const {data: alertRuleWorkflow, isPending} = useQuery({
     ...apiOptions.as<AlertRuleWorkflow>()(
       '/organizations/$organizationIdOrSlug/alert-rule-workflow/',
       {
-        path:
-          ruleId && !redirectsDisabled
-            ? {organizationIdOrSlug: organization.slug}
-            : skipToken,
+        path: ruleId ? {organizationIdOrSlug: organization.slug} : skipToken,
         query: {rule_id: ruleId},
         staleTime: 0,
       }
     ),
     retry: false,
   });
-
-  if (redirectsDisabled) {
-    return <Redirect to={makeAutomationBasePathname(organization.slug)} />;
-  }
 
   if (isPending) {
     return <LoadingIndicator />;
@@ -153,16 +140,9 @@ export function DetectorDetailsRedirect({children}: RedirectProps) {
   const organization = useOrganization();
   const {ruleId, detectorId} = useParams();
   const [alertId] = useQueryState('alert');
-  const redirectsDisabled = organization.features.includes(
-    DISABLE_LEGACY_ALERT_RULE_REDIRECTS_FEATURE
-  );
 
   if (alertId) {
     return <RedirectToIssue alertId={alertId}>{children}</RedirectToIssue>;
-  }
-
-  if (redirectsDisabled) {
-    return <Redirect to={makeMonitorBasePathname(organization.slug)} />;
   }
 
   if (detectorId) {
@@ -255,28 +235,19 @@ function RedirectToDetector({
 export function DetectorEditRedirect({children}: RedirectProps) {
   const organization = useOrganization();
   const {ruleId, detectorId} = useParams();
-  const redirectsDisabled = organization.features.includes(
-    DISABLE_LEGACY_ALERT_RULE_REDIRECTS_FEATURE
-  );
 
   const {data: alertRuleDetector, isPending} = useQuery({
     ...apiOptions.as<AlertRuleDetector>()(
       '/organizations/$organizationIdOrSlug/alert-rule-detector/',
       {
         path:
-          ruleId && !detectorId && !redirectsDisabled
-            ? {organizationIdOrSlug: organization.slug}
-            : skipToken,
+          ruleId && !detectorId ? {organizationIdOrSlug: organization.slug} : skipToken,
         query: {alert_rule_id: ruleId},
         staleTime: 0,
       }
     ),
     retry: false,
   });
-
-  if (redirectsDisabled) {
-    return <Redirect to={makeMonitorBasePathname(organization.slug)} />;
-  }
 
   if (detectorId) {
     return <Redirect to={makeMonitorEditPathname(organization.slug, detectorId)} />;
@@ -302,15 +273,12 @@ function CronMonitorRedirect({
 }) {
   const organization = useOrganization();
   const {projectId, monitorSlug} = useParams<{monitorSlug: string; projectId: string}>();
-  const redirectsDisabled = organization.features.includes(
-    DISABLE_LEGACY_ALERT_RULE_REDIRECTS_FEATURE
-  );
 
   const {data: monitorDetector, isPending} = useQuery({
     ...apiOptions.as<MonitorDetector>()(
       '/organizations/$organizationIdOrSlug/monitor-detector/',
       {
-        path: redirectsDisabled ? skipToken : {organizationIdOrSlug: organization.slug},
+        path: {organizationIdOrSlug: organization.slug},
         query: {project: projectId, monitor_slug: monitorSlug},
         staleTime: 0,
       }
@@ -323,9 +291,6 @@ function CronMonitorRedirect({
     'monitor_check_in_failure'
   );
 
-  if (redirectsDisabled) {
-    return <Redirect to={cronMonitorsListPath} />;
-  }
   if (isPending) {
     return <LoadingIndicator />;
   }

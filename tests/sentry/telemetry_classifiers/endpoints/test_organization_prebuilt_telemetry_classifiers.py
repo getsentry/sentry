@@ -40,6 +40,8 @@ class OrganizationPrebuiltTelemetryClassifiersTest(APITestCase):
             "conversation_refusal",
             "conversation_jailbreak",
             "conversation_user_praise",
+            "conversation_frustrated_user",
+            "conversation_tool_failures",
         ]
         assert trace_spans.data == []
 

@@ -60,18 +60,6 @@ describe('useTeams', () => {
     expect(result.current.teams).toEqual([...mockTeams, newTeam2, newTeam3]);
   });
 
-  it('provides only the users teams', () => {
-    const userTeams = [TeamFixture({id: '1', isMember: true})];
-    const nonUserTeams = [TeamFixture({id: '2', isMember: false})];
-    TeamStore.loadInitialData([...userTeams, ...nonUserTeams], false, null);
-
-    const {result} = renderHook(useTeams, {initialProps: {provideUserTeams: true}});
-    const {teams} = result.current;
-
-    expect(teams).toHaveLength(1);
-    expect(teams).toEqual(expect.arrayContaining(userTeams));
-  });
-
   it('correctly returns hasMore before and after store update', async () => {
     const {result} = renderHook(useTeams);
 

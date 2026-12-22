@@ -51,3 +51,10 @@ export const PIXELS_PER_BUCKET = 5;
  * the heat map would fire a request per pixel.
  */
 export const HEATMAP_RESIZE_DEBOUNCE_MS = 500;
+
+/**
+ * IDs of the series that mark low confidence data: the columns behind the
+ * cells, and the marks over the cells themselves
+ */
+export const LOW_CONFIDENCE_COLUMNS_NAME = '__low_confidence_columns__';
+export const LOW_CONFIDENCE_CELLS_NAME = '__low_confidence_cells__';
