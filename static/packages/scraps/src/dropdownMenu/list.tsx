@@ -56,6 +56,7 @@ import {
   countMenuItems,
   filterMenuItems,
   getDisabledKeys,
+  getMenuItemSelection,
   isMenuSection,
   removeHiddenItemsAndSetHref,
 } from './utils';
@@ -66,6 +67,7 @@ export interface DropdownMenuListProps
   extends
     Omit<
       AriaMenuOptions<MenuItemProps> & TreeProps<MenuItemProps>,
+      | 'selectionMode'
       | 'selectedKeys'
       | 'defaultSelectedKeys'
       | 'onSelectionChange'
@@ -110,6 +112,7 @@ export interface DropdownMenuListProps
     onChange: (value: string) => void;
     value: string;
   };
+  selectionMode?: 'single' | 'multiple';
   size?: MenuItemProps['size'];
   /**
    * Number of items, counting the items inside sections, above which only the
@@ -369,7 +372,9 @@ function DropdownMenuList({
     [items, state.disabledKeys]
   );
   const hasLeadingItems = items.some(
-    node => node.value?.leadingItems || node.value?.isSelected !== undefined
+    node =>
+      node.value?.leadingItems ||
+      getMenuItemSelection(node.value, selectionMode === 'multiple').showIndicator
   );
 
   // Implement focus states, keyboard navigation, aria-label,...
@@ -748,13 +753,13 @@ function DropdownSubmenu({
               closeOnSelect={closeOnSelect}
               disableTextSelection={disableTextSelection}
               menuTitle={options.title}
-              selectionMode={options.selectionMode}
               emptyMessage={options.emptyMessage}
               maxHeight={options.maxHeight}
               maxWidth={options.maxWidth}
               search={options.search}
               size={size}
               {...submenuMenuProps}
+              selectionMode={options.selectionMode}
               menuLevel={{
                 type: 'submenu',
                 level: submenuLevel,

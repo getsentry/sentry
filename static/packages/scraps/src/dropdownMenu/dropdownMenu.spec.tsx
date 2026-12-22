@@ -467,7 +467,7 @@ describe('DropdownMenu', () => {
         closeOnSelect={false}
         items={[
           {key: 'status', label: 'Status', isSelected: true},
-          {key: 'reset', label: 'Reset', onAction},
+          {key: 'reset', label: 'Reset', selectable: false, onAction},
         ]}
       />,
       {wrapper: ThemeWrapper}
@@ -478,6 +478,38 @@ describe('DropdownMenu', () => {
     expect(onAction).toHaveBeenCalledTimes(1);
     expect(onSelectionChange).not.toHaveBeenCalled();
     expect(screen.getByRole('menuitemcheckbox', {name: 'Status'})).toBeChecked();
+  });
+
+  it('defaults to unchecked checkboxes except for links and submenu triggers', async () => {
+    render(
+      <DropdownMenu
+        triggerLabel="Columns"
+        selectionMode="multiple"
+        items={[
+          {key: 'status', label: 'Status'},
+          {key: 'owner', label: 'Owner', isSelected: false},
+          {key: 'settings', label: 'Settings', to: '/settings'},
+          {key: 'docs', label: 'Docs', externalHref: 'https://example.com'},
+          {
+            key: 'dates',
+            label: 'Dates',
+            disabled: true,
+            submenu: true,
+            isSelected: true,
+            children: [{key: 'date', label: 'Date'}],
+          },
+        ]}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Columns'}));
+    expect(screen.getByRole('menuitemcheckbox', {name: 'Status'})).not.toBeChecked();
+    expect(screen.getByRole('menuitemcheckbox', {name: 'Owner'})).not.toBeChecked();
+    for (const name of ['Settings', 'Docs', 'Dates']) {
+      const item = screen.getByRole('menuitem', {name});
+      expect(item.ariaChecked).toBeNull();
+    }
   });
 
   it('allows multiple selections in the root menu without changing the submenu default', async () => {
@@ -527,7 +559,12 @@ describe('DropdownMenu', () => {
                   isSelected: showStatus,
                   onAction: () => setShowStatus(value => !value),
                 },
-                {key: 'reset', label: 'Reset', onAction: () => setShowStatus(false)},
+                {
+                  key: 'reset',
+                  label: 'Reset',
+                  selectable: false,
+                  onAction: () => setShowStatus(false),
+                },
               ],
             },
           ]}

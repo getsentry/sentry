@@ -300,7 +300,8 @@ function SubmenuNavigationDemo() {
 
 Set `selectionMode="multiple"` to let users select more than one item. For submenus, set `selectionMode` on the `submenu` object.
 
-Use `isSelected` and `onAction` to control each item's selection state.
+Use `isSelected` and `onAction` to control each checkbox. Omitting `isSelected` leaves the checkbox unchecked.
+Set `selectable: false` for actions like Reset. Links and submenu triggers never show checkboxes.
 
 Set `closeOnSelect={false}` to keep the menu open between selections.
 

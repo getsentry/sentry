@@ -136,6 +136,7 @@ export type DropdownMenuProps = BaseDropdownMenuProps & DropdownMenuTriggerProps
 export function DropdownMenu({
   items,
   disabledKeys,
+  selectionMode,
   trigger,
   triggerLabel,
   disabled: disabledProp,
@@ -214,6 +215,7 @@ export function DropdownMenu({
       <DropdownMenuContent
         {...props}
         {...resolvedMenuProps}
+        selectionMode={selectionMode}
         size={size}
         disabledKeys={disabledKeys}
         maxHeight={maxMenuHeight}
