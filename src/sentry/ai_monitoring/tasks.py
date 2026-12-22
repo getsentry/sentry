@@ -200,6 +200,6 @@ def fetch_deprecated_ai_models() -> None:
     count = refresh_deprecations(datetime.now(UTC).date())
     if not count:
         # Retrying soon rarely helps, and the cached list lasts until tomorrow's fetch.
-        sentry_sdk.capture_message("LiteLLM's deprecated models list is empty", level="error")
+        sentry_sdk.capture_message("LiteLLM's deprecated models list is empty", level="warning")
         return
     logger.info("ai_model_deprecations.fetch", extra={"result": "success", "count": count})
