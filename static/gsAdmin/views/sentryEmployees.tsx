@@ -7,7 +7,7 @@ import {openConfirmModal} from '@sentry/scraps/confirm';
 import {Link} from '@sentry/scraps/link';
 import {useModal} from '@sentry/scraps/modal';
 import {Table} from '@sentry/scraps/table';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {UserBadge} from 'sentry/components/idBadge/userBadge';
@@ -48,7 +48,7 @@ export function SentryEmployees() {
 
   const confirmFullSync = () =>
     openConfirmModal({
-      header: <Heading as="h2">Full Privilege Sync</Heading>,
+      title: 'Full Privilege Sync',
       message: (
         <Text as="p">
           Every member of the {SUPERUSER_ORG_SLUG} organization gets exactly the staff,
