@@ -623,13 +623,6 @@ class DashboardDetail extends Component<Props, State> {
     );
   };
 
-  handleAddCustomWidget = (widget: Widget) => {
-    const {dashboard} = this.props;
-    const {modifiedDashboard} = this.state;
-    const newModifiedDashboard = modifiedDashboard || dashboard;
-    this.handleUpdateEditStateWidgets([...newModifiedDashboard.widgets, widget]);
-  };
-
   handleScrollToNewWidgetComplete = () => {
     this.setState({newlyAddedWidget: undefined});
   };
@@ -1147,12 +1140,10 @@ class DashboardDetail extends Component<Props, State> {
                         this.isEditingDashboard
                       }
                       isPreview={this.isPreview}
-                      onAddWidget={this.onAddWidget}
                       onDashboardFilterChange={this.handleChangeFilter}
                       shouldBusySaveButton={this.state.isSavingDashboardFilters}
                       prebuiltDashboardId={dashboard.prebuiltId}
                       storageNamespace={this.props.storageNamespace}
-                      widgetLimitReached={widgetLimitReached}
                       onDashboardQueryPrioritySaved={this.handleQueryPrioritySaved}
                       onCancel={() => {
                         resetPageFilters(dashboard, search =>
@@ -1251,7 +1242,6 @@ class DashboardDetail extends Component<Props, State> {
                           widgetLimitReached={widgetLimitReached}
                           onUpdate={this.handleUpdateEditStateWidgets}
                           handleUpdateWidgetList={this.handleUpdateWidgetList}
-                          handleAddCustomWidget={this.handleAddCustomWidget}
                           onAddWidget={this.onAddWidget}
                           isEmbedded={this.isEmbedded}
                           isPreview={this.isPreview}

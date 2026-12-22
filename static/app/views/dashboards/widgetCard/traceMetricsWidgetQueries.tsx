@@ -17,10 +17,8 @@ type TableResult = EventsTableData;
 type TraceMetricsWidgetQueriesProps = {
   children: (props: GenericWidgetQueriesResult) => React.JSX.Element;
   widget: Widget;
-  cursor?: string;
   dashboardFilters?: DashboardFilters;
   limit?: number;
-  onBestEffortDataFetched?: () => void;
   onDataFetchStart?: () => void;
   onDataFetched?: (results: OnDataFetchedProps) => void;
   // Optional selection override for widget viewer modal zoom functionality
@@ -34,7 +32,6 @@ type TraceMetricsWidgetQueriesProps = {
 export function TraceMetricsWidgetQueries({
   children,
   widget,
-  cursor,
   limit,
   dashboardFilters,
   onDataFetched,
@@ -46,7 +43,6 @@ export function TraceMetricsWidgetQueries({
   const props = useGenericWidgetQueries<SeriesResult, TableResult>({
     config: TraceMetricsConfig,
     widget,
-    cursor,
     limit,
     dashboardFilters,
     onDataFetched,

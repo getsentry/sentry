@@ -17,10 +17,8 @@ type TableResult = TableData | EventsTableData;
 type SpansWidgetQueriesProps = {
   children: (props: GenericWidgetQueriesResult) => React.JSX.Element;
   widget: Widget;
-  cursor?: string;
   dashboardFilters?: DashboardFilters;
   limit?: number;
-  onBestEffortDataFetched?: () => void;
   onDataFetchStart?: () => void;
   onDataFetched?: (results: OnDataFetchedProps) => void;
   // Optional selection override for widget viewer modal zoom functionality
@@ -31,7 +29,6 @@ type SpansWidgetQueriesProps = {
 export function SpansWidgetQueries({
   children,
   widget,
-  cursor,
   limit,
   dashboardFilters,
   onDataFetched,
@@ -42,7 +39,6 @@ export function SpansWidgetQueries({
   const props = useGenericWidgetQueries<SeriesResult, TableResult>({
     config: SpansConfig,
     widget,
-    cursor,
     limit,
     dashboardFilters,
     onDataFetched,

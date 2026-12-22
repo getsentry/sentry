@@ -86,12 +86,6 @@ export function WidgetBuilderSortBySelector() {
 
   const displayType = state.displayType ?? DisplayType.TABLE;
 
-  const isTimeseriesChart = [
-    DisplayType.LINE,
-    DisplayType.BAR,
-    DisplayType.AREA,
-  ].includes(displayType);
-
   let maxLimit: number;
   switch (displayType) {
     case DisplayType.LINE:
@@ -167,7 +161,6 @@ export function WidgetBuilderSortBySelector() {
             <SortBySelectors
               displayType={displayType}
               widgetType={state.dataset ?? WidgetType.ERRORS}
-              hasGroupBy={isTimeseriesChart && !!widget.queries[0]!.columns.length}
               disableSortReason={disableSortReason}
               disableSort={disableSort}
               disableSortDirection={disableSortDirection}

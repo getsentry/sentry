@@ -25,7 +25,6 @@ interface ReleasesSelectControlProps {
   sortBy: ReleasesSortOption;
   className?: string;
   handleChangeFilter?: (activeFilters: DashboardFilters) => void;
-  id?: string;
   isDisabled?: boolean;
 }
 
@@ -45,7 +44,6 @@ export function ReleasesSelectControl({
   sortBy,
   className,
   isDisabled,
-  id,
 }: ReleasesSelectControlProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [pendingReleases, setPendingReleases] = useState<string[] | null>(null);
@@ -81,7 +79,6 @@ export function ReleasesSelectControl({
       multiple
       clearable
       search={{onChange: searchDebouncer.maybeExecute}}
-      id={id}
       disabled={isDisabled}
       loading={loading}
       menuTitle={<MenuTitleWrapper>{t('Filter Releases')}</MenuTitleWrapper>}

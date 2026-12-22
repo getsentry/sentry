@@ -168,7 +168,6 @@ describe('Dashboards > Dashboard', () => {
         dashboard={mockDashboard}
         onUpdate={() => {}}
         handleUpdateWidgetList={() => {}}
-        handleAddCustomWidget={() => {}}
         widgetLimitReached={false}
         isEditingDashboard={false}
         widgetLegendState={widgetLegendState}
@@ -192,7 +191,6 @@ describe('Dashboards > Dashboard', () => {
         isEditingDashboard={false}
         onUpdate={mockOnUpdate}
         handleUpdateWidgetList={mockHandleUpdateWidgetList}
-        handleAddCustomWidget={() => {}}
         widgetLimitReached={false}
         widgetLegendState={widgetLegendState}
       />,
@@ -242,7 +240,6 @@ describe('Dashboards > Dashboard', () => {
         isEditingDashboard={false}
         onUpdate={() => {}}
         handleUpdateWidgetList={() => {}}
-        handleAddCustomWidget={() => {}}
         widgetLimitReached={false}
         isEmbedded
         widgetLegendState={widgetLegendState}
@@ -276,7 +273,6 @@ describe('Dashboards > Dashboard', () => {
           isEditingDashboard={false}
           onUpdate={() => {}}
           handleUpdateWidgetList={() => {}}
-          handleAddCustomWidget={() => {}}
           widgetLimitReached={false}
           widgetLegendState={widgetLegendState}
         />,
@@ -395,7 +391,6 @@ describe('Dashboards > Dashboard', () => {
             isEditingDashboard={false}
             onUpdate={() => {}}
             handleUpdateWidgetList={() => {}}
-            handleAddCustomWidget={() => {}}
             widgetLimitReached={false}
             widgetLegendState={widgetLegendState}
             widgetInterval={widgetInterval}
@@ -604,7 +599,6 @@ describe('Dashboards > Dashboard', () => {
             widgets.splice(0, widgets.length, ...newWidgets);
           }}
           handleUpdateWidgetList={() => {}}
-          handleAddCustomWidget={() => {}}
           widgetLimitReached={false}
           isPreview={isPreview}
           onEditWidget={onEditWidget}
@@ -722,7 +716,6 @@ describe('Dashboards > Dashboard', () => {
         isEditingDashboard={false}
         onUpdate={() => {}}
         handleUpdateWidgetList={() => {}}
-        handleAddCustomWidget={() => {}}
         widgetLimitReached={false}
         widgetLegendState={widgetLegendState}
       />,
@@ -757,7 +750,6 @@ describe('Dashboards > Dashboard', () => {
           dashboard={{...mockDashboard, title: 'LLM Test Dashboard'}}
           onUpdate={() => {}}
           handleUpdateWidgetList={() => {}}
-          handleAddCustomWidget={() => {}}
           widgetLimitReached={false}
           isEditingDashboard={false}
           widgetLegendState={widgetLegendState}
@@ -822,7 +814,6 @@ describe('Dashboards > Dashboard', () => {
             dashboard={dashboardWithWidgets}
             onUpdate={() => {}}
             handleUpdateWidgetList={() => {}}
-            handleAddCustomWidget={() => {}}
             widgetLimitReached={false}
             isEditingDashboard={false}
             widgetLegendState={widgetLegendState}

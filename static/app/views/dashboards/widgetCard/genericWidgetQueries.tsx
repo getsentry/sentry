@@ -90,7 +90,6 @@ type UseGenericWidgetQueriesProps<SeriesResponse, TableResponse> = {
   cursor?: string;
   dashboardFilters?: DashboardFilters;
   limit?: number;
-  loading?: boolean;
   onDataFetchStart?: () => void;
   onDataFetched?: ({
     tableResults,
@@ -153,7 +152,6 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
     cursor,
     dashboardFilters,
     limit,
-    loading: propsLoading,
     onDataFetchStart,
     onDataFetched,
     samplingMode,
@@ -166,8 +164,7 @@ export function useGenericWidgetQueries<SeriesResponse, TableResponse>(
   const organization = useOrganization();
   const hookPageFilters = usePageFilters();
   const dashboardSamplingMode = useDashboardSamplingMode(samplingMode);
-  const isInViewport = useIsWidgetInViewport();
-  const canFetch = !propsLoading && isInViewport;
+  const canFetch = useIsWidgetInViewport();
 
   // Use override selection if provided (for modal zoom), otherwise use hook
   const selection = propsSelection ?? hookPageFilters.selection;

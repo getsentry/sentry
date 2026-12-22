@@ -17,10 +17,8 @@ type TableResult = TableData | EventsTableData;
 type LogsWidgetQueriesProps = {
   children: (props: GenericWidgetQueriesResult) => React.JSX.Element;
   widget: Widget;
-  cursor?: string;
   dashboardFilters?: DashboardFilters;
   limit?: number;
-  onBestEffortDataFetched?: () => void;
   onDataFetchStart?: () => void;
   onDataFetched?: (results: OnDataFetchedProps) => void;
   selection?: PageFilters;
@@ -30,7 +28,6 @@ type LogsWidgetQueriesProps = {
 export function LogsWidgetQueries({
   children,
   widget,
-  cursor,
   limit,
   dashboardFilters,
   onDataFetched,
@@ -41,7 +38,6 @@ export function LogsWidgetQueries({
   const props = useGenericWidgetQueries<SeriesResult, TableResult>({
     config: LogsConfig,
     widget,
-    cursor,
     limit,
     dashboardFilters,
     onDataFetched,

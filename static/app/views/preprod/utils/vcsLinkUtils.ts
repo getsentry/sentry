@@ -1,10 +1,6 @@
 interface VcsInfo {
-  base_ref?: string | null;
   base_repo_name?: string | null;
-  base_sha?: string | null;
-  head_ref?: string | null;
   head_repo_name?: string | null;
-  head_sha?: string | null;
   pr_number?: number | null;
   provider?: string | null;
 }

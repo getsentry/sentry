@@ -48,7 +48,6 @@ interface Props {
   disableSort?: boolean;
   disableSortDirection?: boolean;
   disableSortReason?: string;
-  hasGroupBy?: boolean;
 }
 
 // Lock the sort by parameter option when the value is `count(span.duration)`
