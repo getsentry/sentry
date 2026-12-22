@@ -157,14 +157,16 @@ def extract_spans(
 
 
 def signals(observation: Observation) -> list[str]:
-    """The AD2 signals an observation would feed, per the extraction spec."""
+    """The AD2 signals an observation would feed, per the extraction spec.
+
+    new_issue is left out: which groups are still new takes state extraction
+    doesn't keep.
+    """
     match observation.kind:
         case Kind.ERROR:
             result = ["errors"]
             if observation.release:
                 result.append("errors_by_release")
-            if observation.group_id is not None:
-                result.append("new_issue")
             return result
         case Kind.SEGMENT:
             result = ["requests"]

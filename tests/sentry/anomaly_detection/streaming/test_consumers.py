@@ -47,7 +47,9 @@ def _event(
         "data": {"received": 1797595200.0, "tags": tags or []},
     }
     return KafkaPayload(
-        None, orjson.dumps([2, message_type, event, {"is_new": True}]), headers or []
+        None,
+        orjson.dumps([2, message_type, event, {"is_new": True}]),
+        headers or [],
     )
 
 
@@ -79,8 +81,8 @@ def test_error_signals() -> None:
     _, (with_release,) = extract_errors(_event(tags=[["sentry:release", "1.0"]]), enabled)
     _, (without_release,) = extract_errors(_event(), enabled)
 
-    assert signals(with_release) == ["errors", "errors_by_release", "new_issue"]
-    assert signals(without_release) == ["errors", "new_issue"]
+    assert signals(with_release) == ["errors", "errors_by_release"]
+    assert signals(without_release) == ["errors"]
 
 
 def test_spans_without_dim_feed_no_outbound_signal() -> None:
