@@ -13,7 +13,7 @@ from sentry.issues.auto_source_code_config.code_mapping import (
     convert_stacktrace_frame_path_to_source_path,
 )
 from sentry.models.repository import Repository
-from sentry.shared_integrations.exceptions import ApiError
+from sentry.shared_integrations.exceptions import ApiError, ApiRateLimitedError
 from sentry.utils.event_frames import EventFrame
 
 if TYPE_CHECKING:
@@ -98,6 +98,14 @@ def get_stacktrace_config(
     configs: Sequence[RepositoryProjectPathConfig],
     ctx: StacktraceLinkContext,
 ) -> StacktraceLinkOutcome:
+    """
+    Try each code mapping until one links to a file that exists.
+
+    Raises `ApiRateLimitedError` if there's no link and a provider was rate limiting us, since
+    the file may exist in a repository we couldn't check.
+    """
+    rate_limited_integrations: set[int] = set()
+    rate_limit_error: ApiRateLimitedError | None = None
     result: StacktraceLinkOutcome = {
         "source_url": None,
         "error": None,
@@ -121,16 +129,25 @@ def get_stacktrace_config(
             continue
 
         org_integration_id = config.organization_integration_id
+        # The limit is on the integration, so its other code mappings would hit it too.
+        if org_integration_id in rate_limited_integrations:
+            continue
+
         if org_integration_id not in installations:
             installations[org_integration_id] = get_installation(config)
 
-        outcome = get_link(
-            config,
-            installations[org_integration_id],
-            src_path,
-            ctx["commit_id"],
-        )
         result["iteration_count"] += 1
+        try:
+            outcome = get_link(
+                config,
+                installations[org_integration_id],
+                src_path,
+                ctx["commit_id"],
+            )
+        except ApiRateLimitedError as e:
+            rate_limited_integrations.add(org_integration_id)
+            rate_limit_error = e
+            continue
 
         repository = config.project_repository.repository
         result["current_config"] = {
@@ -143,5 +160,8 @@ def get_stacktrace_config(
         if outcome.get("sourceUrl") and outcome["sourceUrl"]:
             result["source_url"] = outcome["sourceUrl"]
             return result
+
+    if rate_limit_error is not None:
+        raise rate_limit_error
 
     return result
