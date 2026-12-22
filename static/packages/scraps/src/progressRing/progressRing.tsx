@@ -1,11 +1,12 @@
+import type * as React from 'react';
 import type {SerializedStyles, Theme} from '@emotion/react';
 import {useTheme, css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {AnimatePresence, motion} from 'motion/react';
 
-type TextProps = {percent: number; theme: Theme; textCss?: Props['textCss']};
+type TextProps = {percent: number; theme: Theme; textCss?: ProgressRingProps['textCss']};
 
-type Props = React.HTMLAttributes<SVGSVGElement> & {
+export type ProgressRingProps = React.HTMLAttributes<SVGSVGElement> & {
   value: number;
   /**
    * Enables subtle animations for both the text value change and the progress ring update.
@@ -72,7 +73,7 @@ export function ProgressRing({
   animate = false,
   progressEndcaps,
   ...p
-}: Props) {
+}: ProgressRingProps) {
   const theme = useTheme();
   const progressColor = p.progressColor ?? theme.colors.green400;
   const backgroundColor = p.backgroundColor ?? theme.colors.gray200;
