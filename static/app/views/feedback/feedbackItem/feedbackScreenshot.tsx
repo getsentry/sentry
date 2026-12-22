@@ -130,7 +130,7 @@ export function ScreenshotPreview({
         </Stack>
       ) : onOpen ? (
         <ImageButton
-          type="button"
+          variant="link"
           disabled={status === 'loading'}
           aria-label={t('Open screenshot %s', name)}
           onClick={onOpen}
@@ -180,18 +180,18 @@ const Preview = styled(ImageViewer)<{fit: 'contain' | 'crop' | 'scroll'}>`
     `}
 `;
 
-const ImageButton = styled('button')`
-  display: block;
+const ImageButton = styled(Button)`
   width: 100%;
   height: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
   cursor: zoom-in;
-  &:disabled {
-    cursor: default;
+
+  && > [data-button-label] {
+    width: 100%;
   }
+
+  /* Frame clips the default focus ring */
   &:focus-visible {
+    box-shadow: none;
     outline: 2px solid ${p => p.theme.tokens.focus.default};
     outline-offset: -2px;
   }
