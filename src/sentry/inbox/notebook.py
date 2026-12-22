@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal, TypedDict
 
 from sentry.inbox.event_data import (
     InboxEventData,
@@ -142,14 +142,26 @@ class NotebookParticipantAddedEventType(InboxEventType[Notebook, NotebookPartici
         return "Added you to the investigation"
 
 
-def _get_common_fields(
-    *, subject: Notebook, url: str, target: NotificationTarget
-) -> dict[str, Any]:
+class NotebookCommonFields(TypedDict):
+    """The fields every notebook notification shares, for its `NotebookNotificationData`."""
+
+    organization_id: int
+    notebook_title: str
+    url: str
+    settings_url: str
+    summary: str | None
+    status: str
+    participants: list[str]
+    chart_url: str | None
+    chart_alt_text: str
+
+
+def _get_common_fields(*, subject: Notebook, url: str) -> NotebookCommonFields:
     organization = Organization.objects.get_from_cache(id=subject.organization_id)
     # Everything the notification shows is gathered here, in the send task, so rendering needs
     # no lookups. The chart is cached, so recipients after the first reuse it.
     card = get_investigation_card_fields(subject)
-    fields: dict[str, Any] = {
+    return {
         "organization_id": subject.organization_id,
         "notebook_title": subject.title,
         "url": url,
@@ -160,7 +172,6 @@ def _get_common_fields(
         "chart_url": card.chart_url,
         "chart_alt_text": card.chart_alt_text,
     }
-    return fields
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -186,7 +197,7 @@ class NotebookMentionedNotifier(InboxNotifier[Notebook, NotebookMentionedData]):
             else None
         )
         return NotebookMentioned(
-            **_get_common_fields(subject=subject, url=url, target=target),
+            **_get_common_fields(subject=subject, url=url),
             actor_name=author.get_display_name() if author is not None else None,
             team_mention=self.recipient == "team",
             comment_text=comment.body,
@@ -202,9 +213,7 @@ class NotebookParticipantAddedNotifier(InboxNotifier[Notebook, NotebookParticipa
         url: str,
         target: NotificationTarget,
     ) -> NotificationData:
-        return NotebookParticipantAdded(
-            **_get_common_fields(subject=subject, url=url, target=target)
-        )
+        return NotebookParticipantAdded(**_get_common_fields(subject=subject, url=url))
 
 
 NOTEBOOK = NotebookItemType()
