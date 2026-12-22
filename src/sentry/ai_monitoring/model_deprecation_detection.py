@@ -32,6 +32,10 @@ MAX_MODEL_CALL_ROWS = 1000
 SHUTDOWN_SOON = timedelta(days=30)
 SHUTDOWN_IMMINENT = timedelta(days=7)
 
+PROVIDER_ALIASES = {
+    "google_genai": "gemini",
+}
+
 
 def find_deprecation(
     model: str, provider: str | None, deprecations: Deprecations
@@ -40,6 +44,7 @@ def find_deprecation(
     provider = (provider or "").strip().lower()
     if not model_id or not provider:
         return None
+    provider = PROVIDER_ALIASES.get(provider, provider)
 
     if host := find_host(provider):
         return deprecations.get((host, model_id))

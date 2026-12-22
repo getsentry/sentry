@@ -67,6 +67,7 @@ def test_find_deprecation_matches_the_provider_inside_the_sdk_value() -> None:
     assert find_deprecation("codestral-2508", "mistral", deprecations) == mistral
     assert find_deprecation("codestral-2508", "mistralai-chat", deprecations) == mistral
     assert find_deprecation("gemini-2.0-flash", "gcp.gemini", deprecations) == gemini
+    assert find_deprecation("gemini-2.0-flash", "google_genai", deprecations) == gemini
     assert find_deprecation("deepseek-v4-flash", "dashscope", deprecations) == dashscope
     assert find_deprecation("deepseek-v4-flash", "deepseek", deprecations) is None
 
