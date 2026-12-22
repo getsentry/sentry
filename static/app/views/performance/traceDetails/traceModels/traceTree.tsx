@@ -50,7 +50,6 @@ import {
   applyClockDriftCorrection,
   getRecordedSubtreeSpace,
   hasClockDriftCorrectionFeature,
-  needsClockDriftCorrection,
   removeClockDriftCorrection,
 } from './clockDriftCorrection';
 import {makeExampleTraceData} from './makeExampleTraceData';
@@ -339,11 +338,6 @@ export class TraceTree extends TraceTreeEventDispatcher {
    * The number of server spans moved to correct for clock drift, along with their subtrees.
    */
   clock_drift_correction_count = 0;
-  /**
-   * Whether the clocks in the trace disagree enough to be corrected, even if the correction is
-   * disabled and no spans were moved.
-   */
-  needs_clock_drift_correction = false;
   projects = new Map<number, TraceTree.Project>();
 
   type: 'loading' | 'empty' | 'error' | 'trace' = 'trace';
@@ -535,9 +529,6 @@ export class TraceTree extends TraceTreeEventDispatcher {
       hasClockDriftCorrectionFeature(options.organization)
     ) {
       tree.clock_drift_correction_count = applyClockDriftCorrection(tree.root);
-      tree.needs_clock_drift_correction = tree.clock_drift_correction_count > 0;
-    } else {
-      tree.needs_clock_drift_correction = needsClockDriftCorrection(tree.root);
     }
 
     // At this point, the tree is built, we need  iterate over it again to collect all of the
@@ -713,7 +704,6 @@ export class TraceTree extends TraceTreeEventDispatcher {
     }
 
     this.clock_drift_correction_count += tree.clock_drift_correction_count;
-    this.needs_clock_drift_correction ||= tree.needs_clock_drift_correction;
 
     for (const [node, vitals] of tree.vitals) {
       this.vitals.set(node, vitals);

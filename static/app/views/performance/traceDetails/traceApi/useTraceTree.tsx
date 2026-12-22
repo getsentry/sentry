@@ -56,14 +56,19 @@ export function useTraceTree({
         webVitalMetrics: webVitalMetrics?.data,
       });
 
+      const clockDriftCorrectionEnabled =
+        traceState.preferences.clock_drift_correction &&
+        hasClockDriftCorrectionFeature(organization);
+
       Sentry.metrics.count('ui.trace.load', 1, {
         attributes: {
           // The metric's own trace is the one of the Sentry UI, not the one being viewed
           viewed_trace_id: traceSlug,
-          needs_clock_drift_correction: newTree.needs_clock_drift_correction,
-          clock_drift_correction_enabled:
-            traceState.preferences.clock_drift_correction &&
-            hasClockDriftCorrectionFeature(organization),
+          clock_drift_correction_enabled: clockDriftCorrectionEnabled,
+          // Drift is only detected while the correction is enabled, so leave this out otherwise
+          needs_clock_drift_correction: clockDriftCorrectionEnabled
+            ? newTree.clock_drift_correction_count > 0
+            : undefined,
         },
       });
 
