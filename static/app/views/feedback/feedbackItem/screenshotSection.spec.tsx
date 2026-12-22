@@ -113,6 +113,10 @@ describe('ScreenshotSection', () => {
     fireEvent.load(preview);
     await userEvent.click(modal.getByRole('button', {name: 'View actual size'}));
     expect(modal.getByRole('button', {name: 'Fit to window'})).toBeEnabled();
+    // Arrow keys pan the zoomed image instead of leaving it.
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(modal.getByText('1 of 2')).toBeVisible();
+    await userEvent.click(modal.getByRole('button', {name: 'Fit to window'}));
     await userEvent.keyboard('{ArrowLeft}');
     expect(modal.getByRole('heading', {name: 'phone.png'})).toBeVisible();
     expect(modal.getByText('2 of 2')).toBeVisible();

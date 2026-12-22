@@ -1,4 +1,5 @@
 import {useLayoutEffect, useRef, useState, type MouseEvent} from 'react';
+import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 
@@ -19,6 +20,12 @@ import {
 import {t} from 'sentry/locale';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {useDimensions} from 'sentry/utils/useDimensions';
+
+import {DelayedLoading} from './delayedLoading';
+
+// Taller than any phone screen, so likely a full page capture. Fitting one of
+// these to the available height shrinks it to an unreadable sliver.
+const LONG_ASPECT_RATIO = 3;
 
 export function getDownloadUrl(props: ViewerProps) {
   return resolveHostname(`/api/0${getAttachmentUrl(props)}?download=1`);
@@ -68,15 +75,17 @@ export function FeedbackScreenshot({onOpen, onDelete, ...props}: Props) {
 
 export function ScreenshotPreview({
   onOpen,
+  onZoomChange,
   ...props
-}: ViewerProps & {onOpen?: () => void}) {
+}: ViewerProps & {onOpen?: () => void; onZoomChange?: (zoomed: boolean) => void}) {
   // Attachment MIME types are unreliable. Let the browser try decoding each file.
   const [image, setImage] = useState<
     'loading' | 'error' | {height: number; width: number}
   >('loading');
   const {ref, width, height} = useDimensions();
   const ready = typeof image === 'object';
-  const canZoom = ready && (image.width > width || image.height > height);
+  const isLong = ready && image.height / image.width > LONG_ASPECT_RATIO;
+  const canZoom = ready && (image.width > width || (!isLong && image.height > height));
   const [zoom, setZoom] = useState<{x: number; y: number} | null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const name = props.attachment.name;
@@ -91,6 +100,7 @@ export function ScreenshotPreview({
   }, [zoom]);
 
   function toggleZoom(event: MouseEvent<HTMLButtonElement>) {
+    onZoomChange?.(!zoom);
     if (zoom) {
       setZoom(null);
     } else if (event.target instanceof HTMLImageElement) {
@@ -105,6 +115,13 @@ export function ScreenshotPreview({
     }
   }
 
+  const display: Display = zoom
+    ? 'actual'
+    : isLong
+      ? onOpen
+        ? 'crop'
+        : 'scroll'
+      : 'fit';
   const zoomLabel = zoom ? t('Fit to window') : t('View actual size');
 
   return (
@@ -119,7 +136,7 @@ export function ScreenshotPreview({
         background="secondary"
         borderColor="secondary"
         radius="md"
-        overflow={zoom ? 'auto' : 'hidden'}
+        overflow={zoom || (isLong && !onOpen) ? 'auto' : 'hidden'}
         position="relative"
         width="100%"
         minHeight="144px"
@@ -159,11 +176,12 @@ export function ScreenshotPreview({
               onOpen ? t('Open screenshot %s', name) : canZoom || zoom ? zoomLabel : name
             }
             onClick={onOpen ?? toggleZoom}
-            zoomed={!!zoom}
+            display={display}
           >
             <Preview
               {...props}
-              zoomed={!!zoom}
+              display={display}
+              naturalWidth={ready ? image.width : undefined}
               onLoad={({currentTarget}) =>
                 setImage({
                   width: currentTarget.naturalWidth,
@@ -184,22 +202,17 @@ export function ScreenshotPreview({
             inset="0"
             background="secondary"
           >
-            <Flex align="center" height="24px">
-              <Spinner size={18} />
-            </Flex>
-            <Text size="sm" variant="muted">
-              {t('Loading preview…')}
-            </Text>
+            <DelayedLoading>
+              <Flex align="center" height="24px">
+                <Spinner size={18} />
+              </Flex>
+              <Text size="sm" variant="muted">
+                {t('Loading preview…')}
+              </Text>
+            </DelayedLoading>
           </Flex>
         )}
       </Frame>
-      {!onOpen && (canZoom || zoom) && (
-        <Container position="absolute" bottom="0" right="0" padding="lg">
-          <Button size="xs" tooltipProps={{title: zoomLabel}} onClick={toggleZoom}>
-            {zoom ? t('Fit') : '100%'}
-          </Button>
-        </Container>
-      )}
     </Container>
   );
 }
@@ -208,25 +221,46 @@ const Frame = styled(Container)`
   aspect-ratio: 16 / 9;
 `;
 
-const Preview = styled(ImageViewer)<{zoomed: boolean}>`
+/**
+ * - fit: the whole image, scaled down to the frame
+ * - crop: the top of a long image, for thumbnails
+ * - scroll: a long image scaled to the frame's width
+ * - actual: original dimensions
+ */
+type Display = 'fit' | 'crop' | 'scroll' | 'actual';
+
+const Preview = styled(ImageViewer, {
+  shouldForwardProp: prop => prop !== 'display' && prop !== 'naturalWidth',
+})<{display: Display; naturalWidth?: number}>`
   && {
-    max-width: ${p => (p.zoomed ? 'none' : '100%')};
-    max-height: 100%;
+    max-width: ${p => (p.display === 'actual' ? 'none' : '100%')};
+    max-height: ${p => (p.display === 'fit' ? '100%' : 'none')};
+    ${p =>
+      p.display === 'crop' &&
+      css`
+        width: ${p.naturalWidth}px;
+        height: 100%;
+        object-fit: cover;
+        object-position: top;
+      `}
   }
 `;
 
-const ImageButton = styled('button')<{zoomed: boolean}>`
+const ImageButton = styled('button', {shouldForwardProp: prop => prop !== 'display'})<{
+  display: Display;
+}>`
   display: block;
   text-align: center;
-  width: ${p => (p.zoomed ? 'max-content' : '100%')};
-  height: ${p => (p.zoomed ? 'max-content' : '100%')};
+  width: ${p => (p.display === 'actual' ? 'max-content' : '100%')};
+  height: ${p =>
+    p.display === 'actual' || p.display === 'scroll' ? 'max-content' : '100%'};
   min-width: 100%;
   min-height: 100%;
   padding: 0;
   border: 0;
   background: transparent;
   line-height: 0;
-  cursor: ${p => (p.zoomed ? 'zoom-out' : 'zoom-in')};
+  cursor: ${p => (p.display === 'actual' ? 'zoom-out' : 'zoom-in')};
   &:disabled {
     cursor: default;
   }

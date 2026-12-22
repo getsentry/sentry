@@ -1,4 +1,3 @@
-import {useEffect, useState} from 'react';
 import {IconImage} from '@sentry/icons/image';
 
 import {Button} from '@sentry/scraps/button';
@@ -18,6 +17,7 @@ import type {EventAttachment} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import {useProjectFromSlug} from 'sentry/utils/useProjectFromSlug';
 
+import {DelayedLoading} from './delayedLoading';
 import {FeedbackScreenshot} from './feedbackScreenshot';
 import {modalCss, ScreenshotsModal} from './screenshotsModal';
 
@@ -45,7 +45,10 @@ export function ScreenshotSection({event, organization, projectSlug}: Props) {
   function confirmDelete(screenshot: EventAttachment) {
     openConfirmModal({
       title: t('Delete screenshot?'),
-      message: t('This action cannot be undone.'),
+      message: t(
+        '%s will be permanently deleted. This action cannot be undone.',
+        screenshot.name
+      ),
       confirmText: t('Delete screenshot'),
       onConfirm: () =>
         deleteAttachment({
@@ -59,7 +62,17 @@ export function ScreenshotSection({event, organization, projectSlug}: Props) {
   }
 
   if (isLoading) {
-    return <LoadingAttachments />;
+    // Most reports have no attachments, so this usually resolves to nothing.
+    return (
+      <DelayedLoading>
+        <Flex role="status" align="center" gap="sm">
+          <IconImage variant="muted" size="sm" />
+          <Text size="sm" variant="muted">
+            {t('Loading attachments…')}
+          </Text>
+        </Flex>
+      </DelayedLoading>
+    );
   }
 
   if (isError && !screenshots) {
@@ -113,22 +126,4 @@ export function ScreenshotSection({event, organization, projectSlug}: Props) {
       ))}
     </Grid>
   );
-}
-
-// Most reports have no attachments. Don't flash a gallery while checking for them.
-function LoadingAttachments() {
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(true), 300);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  return visible ? (
-    <Flex role="status" align="center" gap="sm">
-      <IconImage variant="muted" size="sm" />
-      <Text size="sm" variant="muted">
-        {t('Loading attachments…')}
-      </Text>
-    </Flex>
-  ) : null;
 }

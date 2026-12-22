@@ -1,15 +1,15 @@
 import {Fragment, useState} from 'react';
 import type {Theme} from '@emotion/react';
+import {IconChevron} from '@sentry/icons/chevron';
 import {IconClose} from '@sentry/icons/close';
 import {IconDownload} from '@sentry/icons/download';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {useHotkeys} from '@sentry/scraps/hotkey';
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Heading, Text} from '@sentry/scraps/text';
 
-import {ScreenshotPagination} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/screenshotPagination';
 import {t} from 'sentry/locale';
 import type {EventAttachment} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
@@ -40,13 +40,23 @@ export function ScreenshotsModal({
     projectSlug,
     eventId: screenshot.event_id,
   };
-  const previous = () => setIndex(i => (i + screenshots.length - 1) % screenshots.length);
-  const next = () => setIndex(i => (i + 1) % screenshots.length);
+  const [zoomed, setZoomed] = useState(false);
 
-  useHotkeys([
-    {hotkey: 'ArrowLeft', callback: previous},
-    {hotkey: 'ArrowRight', callback: next},
-  ]);
+  function navigate(offset: number) {
+    setIndex((index + offset + screenshots.length) % screenshots.length);
+    setZoomed(false);
+  }
+  const previous = () => navigate(-1);
+  const next = () => navigate(1);
+
+  useHotkeys(
+    [
+      {hotkey: 'ArrowLeft', callback: previous},
+      {hotkey: 'ArrowRight', callback: next},
+    ],
+    // Leave the arrow keys to scrolling while zoomed in.
+    {enabled: screenshots.length > 1 && !zoomed}
+  );
 
   return (
     <Fragment>
@@ -73,22 +83,28 @@ export function ScreenshotsModal({
         </Flex>
       </Flex>
       <Body>
-        <ScreenshotPreview key={screenshot.id} {...viewerProps} />
+        <ScreenshotPreview
+          key={screenshot.id}
+          {...viewerProps}
+          onZoomChange={setZoomed}
+        />
       </Body>
       {screenshots.length > 1 && (
-        <Flex justify="center" paddingTop="lg">
-          <ScreenshotPagination
-            nextDisabled={false}
-            previousDisabled={false}
-            onNext={next}
-            onPrevious={previous}
-            headerText={
-              <Container padding="0 md">
-                <Text size="sm" wrap="nowrap" aria-live="polite">
-                  {t('%s of %s', index + 1, screenshots.length)}
-                </Text>
-              </Container>
-            }
+        <Flex justify="center" align="center" gap="md" paddingTop="lg">
+          <Button
+            size="xs"
+            icon={<IconChevron direction="left" />}
+            aria-label={t('Previous')}
+            onClick={previous}
+          />
+          <Text size="sm" wrap="nowrap" tabular aria-live="polite">
+            {t('%s of %s', index + 1, screenshots.length)}
+          </Text>
+          <Button
+            size="xs"
+            icon={<IconChevron direction="right" />}
+            aria-label={t('Next')}
+            onClick={next}
           />
         </Flex>
       )}
