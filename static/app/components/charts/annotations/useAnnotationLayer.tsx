@@ -38,8 +38,8 @@ export function useAnnotationLayer({
   return {
     isEnabled,
     isLoading: isShown && isLoading,
-    annotationCounts: isShown ? stats?.counts : undefined,
-    pinnedAnnotations: isShown && stats?.pinned.length ? stats.pinned : undefined,
+    counts: isShown ? stats?.counts : undefined,
+    pinned: isShown && stats?.pinned.length ? stats.pinned : undefined,
   };
 }
 

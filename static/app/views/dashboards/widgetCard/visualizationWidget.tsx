@@ -9,11 +9,7 @@ import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import type {
-  AnnotationClickHandler,
-  AnnotationCount,
-  AnnotationItem,
-} from 'sentry/components/charts/annotations/types';
+import type {ChartAnnotations} from 'sentry/components/charts/annotations/types';
 import {
   ChartLayersControl,
   type ChartLayersControlProps,
@@ -93,16 +89,14 @@ import {WidgetCardDataLoader} from './widgetCardDataLoader';
 interface VisualizationWidgetProps {
   selection: PageFilters;
   widget: TWidget;
-  annotationCounts?: AnnotationCount[];
+  annotations?: ChartAnnotations;
   dashboardFilters?: DashboardFilters;
   droppedData?: DroppedDataProps;
   droppedDataFilterNote?: DroppedDataFilterNoteProps;
-  isAnnotationsLoading?: boolean;
   isDroppedDataLoading?: boolean;
   isFullScreen?: boolean;
   layerControl?: ChartLayersControlProps;
   legendSelection?: LegendSelection;
-  onAnnotationClick?: AnnotationClickHandler;
   onDataFetchStart?: () => void;
   onDataFetched?: (results: {
     breakdownTotal?: number | null;
@@ -112,7 +106,6 @@ interface VisualizationWidgetProps {
   }) => void;
   onLegendSelectionChange?: (selection: LegendSelection) => void;
   onZoom?: EChartDataZoomHandler;
-  pinnedAnnotations?: AnnotationItem[];
   showConfidence?: boolean;
   showConfidenceWarning?: boolean;
   showReleases?: boolean;
@@ -135,11 +128,8 @@ function VisualizationWidgetComponent({
   isFullScreen,
   droppedData,
   droppedDataFilterNote,
-  isAnnotationsLoading,
   isDroppedDataLoading,
-  annotationCounts,
-  pinnedAnnotations,
-  onAnnotationClick,
+  annotations,
   layerControl,
   showConfidence,
   showReleases = true,
@@ -216,11 +206,8 @@ function VisualizationWidgetComponent({
             isFullScreen={isFullScreen}
             droppedData={droppedData}
             droppedDataFilterNote={droppedDataFilterNote}
-            isAnnotationsLoading={isAnnotationsLoading}
             isDroppedDataLoading={isDroppedDataLoading}
-            annotationCounts={annotationCounts}
-            pinnedAnnotations={pinnedAnnotations}
-            onAnnotationClick={onAnnotationClick}
+            annotations={annotations}
             layerControl={layerControl}
             widgetInterval={timeseriesInterval ?? widgetInterval}
           />
@@ -254,7 +241,7 @@ interface VisualizationWidgetContentProps {
   showReleaseAs: LoadableChartWidgetProps['showReleaseAs'];
   timeseriesResults: WidgetTimeSeries[];
   widget: TWidget;
-  annotationCounts?: AnnotationCount[];
+  annotations?: ChartAnnotations;
   confidence?: Confidence;
   dashboardFilters?: DashboardFilters;
   dataScanned?: 'full' | 'partial';
@@ -262,16 +249,13 @@ interface VisualizationWidgetContentProps {
   droppedDataFilterNote?: DroppedDataFilterNoteProps;
   errorMessage?: string;
   ingestion?: IngestionMeta;
-  isAnnotationsLoading?: boolean;
   isDroppedDataLoading?: boolean;
   isFullScreen?: boolean;
   isSampled?: boolean | null;
   layerControl?: ChartLayersControlProps;
   legendSelection?: LegendSelection;
-  onAnnotationClick?: AnnotationClickHandler;
   onLegendSelectionChange?: (selection: LegendSelection) => void;
   onZoom?: EChartDataZoomHandler;
-  pinnedAnnotations?: AnnotationItem[];
   sampleCount?: number;
   showConfidence?: boolean;
   showConfidenceWarning?: boolean;
@@ -301,11 +285,8 @@ function VisualizationWidgetContent({
   isFullScreen,
   droppedData,
   droppedDataFilterNote,
-  isAnnotationsLoading,
   isDroppedDataLoading,
-  annotationCounts,
-  pinnedAnnotations,
-  onAnnotationClick,
+  annotations,
   layerControl,
   widgetInterval,
 }: VisualizationWidgetContentProps) {
@@ -569,10 +550,7 @@ function VisualizationWidgetContent({
             onLegendSelectionChange={onLegendSelectionChange}
             renderTooltipSeriesDetails={renderTooltipSeriesDetails}
             droppedData={droppedData}
-            annotationCounts={annotationCounts}
-            pinnedAnnotations={pinnedAnnotations}
-            isAnnotationsLoading={isAnnotationsLoading}
-            onAnnotationClick={onAnnotationClick}
+            annotations={annotations}
             showConfidence={showConfidence}
             legendActions={legendActions}
           />
@@ -622,10 +600,7 @@ function VisualizationWidgetContent({
           onLegendSelectionChange={onLegendSelectionChange}
           renderTooltipSeriesDetails={renderTooltipSeriesDetails}
           droppedData={droppedData}
-          annotationCounts={annotationCounts}
-          pinnedAnnotations={pinnedAnnotations}
-          isAnnotationsLoading={isAnnotationsLoading}
-          onAnnotationClick={onAnnotationClick}
+          annotations={annotations}
           showConfidence={showConfidence}
           legendActions={legendActions}
         />

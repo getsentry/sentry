@@ -10,6 +10,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 import {hasLowConfidencePlottables} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 
+import type {ChartAnnotations} from './annotations/types';
 import {useAnnotationClick, useAnnotationLayer} from './annotations/useAnnotationLayer';
 import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
 
@@ -51,7 +52,7 @@ export function useChartLayers({
   hidden = false,
 }: UseChartLayersParams) {
   const organization = useOrganization();
-  const annotations = useAnnotationLayer({dataset, interval, enabled, hidden});
+  const annotationLayer = useAnnotationLayer({dataset, interval, enabled, hidden});
 
   const isConfidenceEnabled =
     enabled &&
@@ -68,7 +69,7 @@ export function useChartLayers({
 
   const droppedData = useDroppedDataLayer(
     {dataset, interval},
-    {source, enabled, hidden, showAnnotationTabs: annotations.isEnabled}
+    {source, enabled, hidden, showAnnotationTabs: annotationLayer.isEnabled}
   );
 
   const confidenceLayer: ChartLayer | undefined = isConfidenceEnabled
@@ -112,13 +113,19 @@ export function useChartLayers({
 
   const onAnnotationClick = useAnnotationClick(droppedData.openContextDrawer);
 
+  const annotations: ChartAnnotations | undefined = annotationLayer.isEnabled
+    ? {
+        counts: annotationLayer.counts,
+        isLoading: annotationLayer.isLoading,
+        onClick: onAnnotationClick,
+        pinned: annotationLayer.pinned,
+      }
+    : undefined;
+
   return {
+    annotations,
     droppedData,
-    annotationCounts: annotations.annotationCounts,
-    isAnnotationsLoading: annotations.isLoading,
-    pinnedAnnotations: annotations.pinnedAnnotations,
     layerControl,
-    onAnnotationClick,
     showAnomalies: canShowAnomalies && isAnomaliesLayerOn,
     showConfidence: isConfidenceEnabled && isConfidenceLayerSelected,
   };

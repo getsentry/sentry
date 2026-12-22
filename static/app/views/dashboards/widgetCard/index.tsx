@@ -447,10 +447,7 @@ function WidgetCard(props: Props) {
               showConfidence={chartLayers.showConfidence}
               droppedData={chartLayers.droppedData.band}
               isDroppedDataLoading={chartLayers.droppedData.isLoading}
-              annotationCounts={chartLayers.annotationCounts}
-              pinnedAnnotations={chartLayers.pinnedAnnotations}
-              isAnnotationsLoading={chartLayers.isAnnotationsLoading}
-              onAnnotationClick={chartLayers.onAnnotationClick}
+              annotations={chartLayers.annotations}
             />
           </WidgetFrame>
         </VisuallyCompleteWithData>
