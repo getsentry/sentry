@@ -79,6 +79,7 @@ WATCH_RULES = (
     WatchRule(Signal.ENDPOINTS, Metric.FAILURE_RATE, "up", ChangeType.SPIKE, is_sliced=True),
     WatchRule(Signal.OUTBOUND_HTTP, Metric.FAILURE_RATE, "up", ChangeType.SPIKE, is_sliced=True),
     WatchRule(Signal.AI_MODELS, Metric.FAILURE_RATE, "up", ChangeType.SPIKE, is_sliced=True),
+    WatchRule(Signal.AI_CALLS, Metric.COST, "up", ChangeType.SPIKE),
 )
 
 
@@ -95,6 +96,7 @@ class DeviationTrackerConfig:
     min_samples_per_minute: float = 20.0
     min_excess_events: float = 5.0
     min_excess_latency_ms: float = 20.0
+    min_excess_cost_usd: float = 1.0
     ratio_prior_events: float = 1.0
     count_window_minutes: tuple[int, ...] = (5, 15, 60, 240)
     window_open_max_p: float = 3.2e-5
@@ -559,6 +561,8 @@ class DeviationTracker:
                 has_min_samples,
                 has_min_samples and actual - expected >= config.min_excess_latency_ms,
             )
+        if key.metric == Metric.COST:
+            return MinuteSupport(True, actual - expected >= config.min_excess_cost_usd)
         return MinuteSupport(True, actual - expected >= config.min_excess_events)
 
     def _open_episode(

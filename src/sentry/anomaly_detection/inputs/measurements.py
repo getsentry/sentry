@@ -117,6 +117,7 @@ AGGREGATES = {
     Metric.COUNT_UNIQUE_USER: "count_unique(user)",
     Metric.P95_DURATION: "p95(span.duration)",
     Metric.FAILURE_RATE: "failure_rate()",
+    Metric.COST: "sum(gen_ai.cost.total_tokens)",
 }
 # Metrics derived from sampled spans: unknown in a bucket without samples.
 _SAMPLED_METRICS = (Metric.P95_DURATION, Metric.FAILURE_RATE)
@@ -501,6 +502,9 @@ class SpanSignal:
 
 REQUESTS = SpanSignal(Signal.REQUESTS, REQUEST_QUERY, "", SPAN_COUNTS)
 FAILED_REQUESTS = SpanSignal(Signal.FAILED_REQUESTS, FAILED_QUERY, "", SPAN_COUNTS)
+AI_CALLS = SpanSignal(
+    Signal.AI_CALLS, "gen_ai.operation.type:ai_client", "", (*SPAN_COUNTS, Metric.COST)
+)
 # Sliced signals measure the environments of REQUEST_QUERY, or discover their own.
 SPAN_SLICES = (
     SpanSignal(
@@ -546,7 +550,8 @@ class FiringSeries(SeriesQuery, total=False):
 
 
 _SPAN_SIGNALS = {
-    signal.name: signal for signal in (REQUESTS, FAILED_REQUESTS, *SPAN_SLICES, *AI_SLICES)
+    signal.name: signal
+    for signal in (REQUESTS, FAILED_REQUESTS, AI_CALLS, *SPAN_SLICES, *AI_SLICES)
 }
 _ERROR_SLICES = {Signal.ERRORS_BY_RELEASE: "release", Signal.NEW_ISSUE: "issue.id"}
 
@@ -634,6 +639,8 @@ class SpanCollector[T: datetime]:
             try:
                 for signal in AI_SLICES:
                     yield from self._series(signal, self._slices(signal))
+                ai_envs = _span_environments(self.window.with_lookback(), AI_CALLS.query)
+                yield from self._series(AI_CALLS, [self._slice(AI_CALLS, env) for env in ai_envs])
             except (SnubaError, IncompleteCollection):
                 logger.exception("anomaly_detection.ai_collection_failed")
 
@@ -717,7 +724,7 @@ class SpanCollector[T: datetime]:
                 if (timestamp, group) in present or not query.counts_zero(timestamp, group):
                     continue
                 for metric in query.signal.metrics:
-                    value = 0.0 if metric.is_count else None
+                    value = None if metric in _SAMPLED_METRICS else 0.0
                     yield SeriesRow(timestamp, group.series(metric), value)
 
     def _fetch_points(
