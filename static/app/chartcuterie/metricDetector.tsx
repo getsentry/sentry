@@ -12,11 +12,7 @@ import {
   type MetricDetectorChartData,
 } from 'sentry/views/detectors/components/details/metric/charts/metricDetectorChartOptions';
 
-import {
-  higherResolutionSlackChartSize,
-  makeSlackChartDefaults,
-  RUBIK_FONT_FAMILY,
-} from './slack';
+import {makeSlackChartDefaults, RUBIK_FONT_FAMILY, slackChartSize} from './slack';
 import type {RenderDescriptor, RenderOption} from './types';
 import {ChartType} from './types';
 
@@ -100,14 +96,14 @@ export function makeMetricDetectorCharts(
     key: ChartType.SLACK_METRIC_DETECTOR_EVENTS,
     getOption: (data: MetricDetectorChartData) =>
       createMetricDetectorChartOption(data, theme),
-    ...higherResolutionSlackChartSize,
+    ...slackChartSize,
   };
 
   const sessionsChart = {
     key: ChartType.SLACK_METRIC_DETECTOR_SESSIONS,
     getOption: (data: MetricDetectorSessionData) =>
       createMetricDetectorChartOption(transformSessionData(data), theme),
-    ...higherResolutionSlackChartSize,
+    ...slackChartSize,
   };
 
   return [eventsChart, sessionsChart];
