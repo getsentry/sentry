@@ -134,7 +134,7 @@ RULES: dict[ApiRule, RuleConfig] = {
         "a response field is removed without being deprecated first",
         source=RuleSource.SCHEMA_DIFF,
         title="Response field removed without a deprecation",
-        fix="Put the field back, then deprecate it with `@sentry_schema_serializer(deprecate={...: DeprecatedField(...)})` on the response TypedDict that declares it, naming its `replacement` or why there's none. Remove the field once its brownouts are done.",
+        fix="Put the field back and mark it with `deprecate=` in `@sentry_schema_serializer` on its response TypedDict. Set a `date` to schedule its brownouts, and remove it after they're done. If a request change removed this response shape, deprecate that request field instead.",
         docs_url=DEPRECATION_DOCS,
     ),
 }
