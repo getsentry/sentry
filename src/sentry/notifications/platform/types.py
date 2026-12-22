@@ -184,7 +184,6 @@ NOTIFICATION_SOURCE_MAP: dict[NotificationCategory, list[NotificationSource]] = 
         NotificationSource.ACTIVITY_UNASSIGNED,
     ],
     NotificationCategory.NOTEBOOK: [
-        NotificationSource.NOTEBOOK,
         NotificationSource.NOTEBOOK_MENTIONED,
         NotificationSource.NOTEBOOK_PARTICIPANT_ADDED,
     ],
