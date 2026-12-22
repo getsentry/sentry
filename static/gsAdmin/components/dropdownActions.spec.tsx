@@ -17,11 +17,13 @@ describe('DropdownActions', () => {
         actions={[{disabled: false, key: 'first', name: 'Option', onAction: cb}]}
       />
     );
+    renderGlobalModal();
 
     await userEvent.click(screen.getByRole('button', {name: 'Trigger'}));
     const option = screen.getByRole('option', {name: 'Option'});
     await userEvent.click(option);
     expect(cb).toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('confirming an action calls onConfirm', async () => {

@@ -18,9 +18,9 @@ import {useParams} from 'sentry/utils/useParams';
 
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
-import type {ActionItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
 import {DocIntegrationModal} from 'admin/components/docIntegrationModal';
+import type {ActionItem} from 'admin/components/dropdownActions';
 
 export function DocIntegrationDetails() {
   const {openModal} = useModal();

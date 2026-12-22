@@ -4,8 +4,59 @@ import {CompactSelect, type SelectOption} from '@sentry/scraps/compactSelect';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
+import type {
+  AdminConfirmOptions,
+  AdminConfirmParams,
+} from 'admin/components/adminConfirmationModal';
 import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
-import type {ActionItem} from 'admin/components/detailsPage';
+
+type BaseActionItem = {
+  key: string;
+  /**
+   * Name of the action
+   */
+  name: string;
+  /**
+   * Is the action disabled?
+   */
+  disabled?: boolean;
+  /**
+   * The reason that the action is disabled
+   */
+  disabledReason?: string;
+  /**
+   * Help text under the action
+   */
+  help?: string;
+  /**
+   * If set to false will hide the item from the menu
+   */
+  visible?: boolean;
+};
+
+export type ActionItem = BaseActionItem &
+  (
+    | {
+        /**
+         * Runs as soon as the action is selected
+         */
+        onAction: () => void;
+        confirmModalOpts?: never;
+        onConfirm?: never;
+      }
+    | {
+        /**
+         * Runs after the action is confirmed in the admin confirm modal, which
+         * defaults to the action's name and help
+         */
+        onConfirm: (params: AdminConfirmParams) => void;
+        /**
+         * Overrides for the admin confirm modal
+         */
+        confirmModalOpts?: Omit<AdminConfirmOptions, 'onConfirm'>;
+        onAction?: never;
+      }
+  );
 
 type Props = {actions: ActionItem[]; label: string};
 

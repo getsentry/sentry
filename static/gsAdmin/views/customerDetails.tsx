@@ -51,8 +51,9 @@ import {useCustomerStatsDataType} from 'admin/components/customers/customerStats
 import {OrganizationStatus} from 'admin/components/customers/organizationStatus';
 import {PendingChanges} from 'admin/components/customers/pendingChanges';
 import {openUpdateRetentionSettingsModal} from 'admin/components/customers/updateRetentionSettingsModal';
-import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
+import type {BadgeItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
+import type {ActionItem} from 'admin/components/dropdownActions';
 import {ForkCustomerAction} from 'admin/components/forkCustomer';
 import {triggerGrantLedgerCreditModal} from 'admin/components/grantLedgerCreditAction';
 import {ManualPausesTable} from 'admin/components/manualPausesTable';

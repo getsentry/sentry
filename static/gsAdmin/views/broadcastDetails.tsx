@@ -16,8 +16,9 @@ import {useParams} from 'sentry/utils/useParams';
 
 import {BroadcastEditForm} from 'admin/components/broadcastEditForm';
 import {DetailLabel} from 'admin/components/detailLabel';
-import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
+import type {BadgeItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
+import type {ActionItem} from 'admin/components/dropdownActions';
 import type {BroadcastDetailsData} from 'admin/types';
 import {
   ALL_PLANCHOICES,
