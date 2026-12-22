@@ -132,12 +132,15 @@ export function MeshChanges({
         key={anomaly.investigationId ?? anomaly.eventId}
         anomaly={anomaly}
         calls={calls}
+        isShown={(node, call) =>
+          Boolean(call?.shown) || extra.some(card => card.key === node.id)
+        }
         onSelect={select}
       />
       <Stack gap="lg">
         <Flex align="center" gap="sm" wrap="wrap">
           <Heading as="h3" size="md">
-            {t('What changed')}
+            {t('Affected metrics')}
           </Heading>
           <InfoTip
             title={t(

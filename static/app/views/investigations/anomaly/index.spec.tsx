@@ -348,6 +348,6 @@ describe('Anomaly detail', () => {
     expect(
       await screen.findByText(/No events found for the lead issue/)
     ).toBeInTheDocument();
-    expect(screen.getByRole('heading', {name: 'What changed'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Affected metrics'})).toBeInTheDocument();
   });
 });

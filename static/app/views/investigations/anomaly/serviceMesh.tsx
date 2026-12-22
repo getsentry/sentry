@@ -1,5 +1,6 @@
 import {useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {useResizeObserver} from '@react-aria/utils';
+import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconWarning} from '@sentry/icons/warning';
 
 import {Button} from '@sentry/scraps/button';
@@ -41,10 +42,12 @@ function matchingCall(node: ServiceNode, calls: OutboundCalls) {
 export function ServiceMesh({
   anomaly,
   calls,
+  isShown,
   onSelect,
 }: {
   anomaly: Anomaly;
   calls: OutboundCalls;
+  isShown: (node: ServiceNode, call: OutboundCall | undefined) => boolean;
   onSelect: (node: ServiceNode, call: OutboundCall | undefined, isRoot: boolean) => void;
 }) {
   const {mesh, failed, loading} = useServiceMesh(anomaly);
@@ -63,22 +66,22 @@ export function ServiceMesh({
       </Flex>
     ) : null;
   }
-  return <MeshDiagram mesh={mesh} calls={calls} onSelect={onSelect} />;
+  return <MeshDiagram mesh={mesh} calls={calls} isShown={isShown} onSelect={onSelect} />;
 }
 
 function MeshDiagram({
   mesh,
   calls,
+  isShown,
   onSelect,
 }: {
   calls: OutboundCalls;
+  isShown: (node: ServiceNode, call: OutboundCall | undefined) => boolean;
   mesh: ServiceMeshData;
   onSelect: (node: ServiceNode, call: OutboundCall | undefined, isRoot: boolean) => void;
 }) {
   const {nodes, columns, root, traceCount} = mesh;
   const [selection, setSelection] = useState<string>();
-  const selected = nodes.get(selection ?? root) ?? nodes.get(root)!;
-  const selectedCall = matchingCall(selected, calls);
   const theme = useResolvedTheme();
   const container = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -118,7 +121,7 @@ function MeshDiagram({
         const y2 = b.top - top + b.height / 2 + offset;
         const bend = peer ? (offset < 0 ? 25 : 46) : (x2 - x1) / 2;
         const direction = peer ? -1 : sign;
-        const active = selection && (selected.id === node.id || selected.id === target);
+        const active = selection && (selection === node.id || selection === target);
         const color = active
           ? theme.tokens.content.accent
           : theme.tokens.content.secondary;
@@ -140,8 +143,6 @@ function MeshDiagram({
   useResizeObserver({ref: container, onResize: draw});
   useLayoutEffect(draw);
 
-  const names = (ids: Set<string>) =>
-    Array.from(ids, id => nodes.get(id)!.name).join(', ');
   return (
     <Stack gap="md" minWidth={0}>
       <Flex align="center" gap="sm" wrap="wrap">
@@ -194,41 +195,31 @@ function MeshDiagram({
                       ? t('Affected service')
                       : call?.origin
                         ? t('Trigger')
-                        : call
-                          ? t('Concurrent')
-                          : undefined;
+                        : undefined;
                   const service = node.environment
                     ? `${node.name}/${node.environment}`
                     : node.name;
-                  const detail = call ? `${call.dimension} · ${call.label}` : undefined;
+                  const detail = call?.origin
+                    ? `${call.dimension} · ${call.label}`
+                    : undefined;
                   return (
                     <Stack
                       key={node.id}
                       data-service={node.id}
                       width="148px"
                       borderColor={
-                        selection === node.id
+                        selection === node.id || node.id === root
                           ? 'accent.vibrant'
                           : call?.origin
                             ? 'danger.moderate'
-                            : call
-                              ? 'warning.moderate'
-                              : 'none'
+                            : 'none'
                       }
-                      background={
-                        call?.origin
-                          ? 'transparent.danger.muted'
-                          : call
-                            ? 'transparent.warning.muted'
-                            : node.id === root
-                              ? 'transparent.accent.muted'
-                              : undefined
-                      }
+                      background={call?.origin ? 'transparent.danger.muted' : undefined}
                       radius="md"
                     >
                       <Button
                         size="sm"
-                        variant={node.id === root ? 'primary' : 'secondary'}
+                        variant="secondary"
                         aria-pressed={selection === node.id}
                         aria-description={detail ? `${status} · ${detail}` : status}
                         onClick={() => {
@@ -242,11 +233,16 @@ function MeshDiagram({
                           title: detail ? `${service} · ${detail}` : service,
                         }}
                       >
-                        <Container maxWidth="116px">
-                          <Text size="sm" variant="inherit" ellipsis>
-                            {node.name}
-                          </Text>
-                        </Container>
+                        <Flex align="center" gap="xs">
+                          <Container maxWidth={isShown(node, call) ? '96px' : '116px'}>
+                            <Text size="sm" variant="inherit" ellipsis>
+                              {node.name}
+                            </Text>
+                          </Container>
+                          {isShown(node, call) && (
+                            <IconCheckmark size="xs" variant="accent" />
+                          )}
+                        </Flex>
                       </Button>
                       {status && (
                         <Flex
@@ -280,32 +276,6 @@ function MeshDiagram({
             ))}
           </Grid>
         </Container>
-        <Stack gap="xs" background="secondary" borderTopColor="primary" padding="md">
-          <Flex align="center" justify="between" gap="sm" wrap="wrap">
-            <Text size="sm" bold wordBreak="break-word">
-              {selected.name}
-              {selected.environment && ` / ${selected.environment}`}
-              {selected.id === root && ` · ${t('Affected service')}`}
-              {selectedCall &&
-                ` · ${selectedCall.origin ? t('Trigger') : t('Concurrent')}`}
-            </Text>
-          </Flex>
-          {selectedCall && (
-            <Text size="sm" wordBreak="break-word">
-              {t('Calls to %s: %s', selectedCall.dimension, selectedCall.label)}
-            </Text>
-          )}
-          {selected.callers.size > 0 && (
-            <Text size="sm" wordBreak="break-word">
-              {t('Called by: %s', names(selected.callers))}
-            </Text>
-          )}
-          {selected.calls.size > 0 && (
-            <Text size="sm" wordBreak="break-word">
-              {t('Calls: %s', names(selected.calls))}
-            </Text>
-          )}
-        </Stack>
       </Stack>
       {mesh.truncated && (
         <Text size="sm" variant="muted">

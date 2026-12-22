@@ -80,15 +80,12 @@ describe('Service mesh', () => {
       body: {data: [cache, payment, root]},
     });
     render(<MeshChanges {...props} />);
-    expect(await screen.findByText('Calls: payments')).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'payments'})).toBeInTheDocument();
     // The trigger chart is shown by default, below the mesh.
     expect(screen.getByRole('img', {name: /Calls to payments/})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'View trace'})).not.toBeInTheDocument();
     expect(screen.queryByText('Outbound dependencies')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'payments'}));
-    expect(screen.getByText('Called by: checkout')).toBeInTheDocument();
-    expect(screen.getByText('Calls: cache')).toBeInTheDocument();
-    expect(screen.getByText(/payments \/ production · Trigger/)).toBeInTheDocument();
     // Selecting a service that already has a chart does not add a duplicate.
     expect(screen.getAllByRole('img', {name: /Calls to payments/})).toHaveLength(1);
   });
@@ -137,9 +134,6 @@ describe('Service mesh', () => {
         name: /Calls to delivery.example.com.*At detection: 360/,
       })
     ).toBeInTheDocument();
-    expect(
-      screen.getByText('Calls to delivery.example.com: Latency increased')
-    ).toBeInTheDocument();
     const unrelated = screen.getByRole('button', {name: 'cache'});
     await userEvent.click(unrelated);
     expect(unrelated).toHaveAttribute('aria-pressed', 'true');
@@ -147,17 +141,14 @@ describe('Service mesh', () => {
     // Charts for services clicked earlier stay on the page.
     expect(screen.getByRole('img', {name: /Calls to delivery/})).toBeInTheDocument();
     expect(unrelated).not.toHaveAttribute('aria-description');
-    expect(courier).toHaveAttribute(
-      'aria-description',
-      'Concurrent · delivery.example.com · Latency increased'
-    );
+    expect(courier).not.toHaveAttribute('aria-description');
     expect(screen.getByRole('button', {name: 'payments'})).toHaveAttribute(
       'aria-description',
       'Trigger · payments.example.com · 4× slower'
     );
     const mesh = within(screen.getByRole('group', {name: 'Services'}));
     expect(mesh.getByText('Trigger')).toBeInTheDocument();
-    expect(mesh.getByText('Concurrent')).toBeInTheDocument();
+    expect(mesh.queryByText('Concurrent')).not.toBeInTheDocument();
     await userEvent.click(courier);
     expect(screen.getAllByRole('img', {name: /Calls to delivery/})).toHaveLength(1);
     expect(replay).toHaveBeenCalledTimes(1);
@@ -218,6 +209,6 @@ describe('Service mesh', () => {
       body: {data: [root, payment]},
     });
     await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
-    expect(await screen.findByText('Calls: payments')).toBeInTheDocument();
+    expect(await screen.findByRole('button', {name: 'payments'})).toBeInTheDocument();
   });
 });
