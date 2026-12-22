@@ -1,7 +1,6 @@
 import {useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {useResizeObserver} from '@react-aria/utils';
 import {IconCheckmark} from '@sentry/icons/checkmark';
-import {IconWarning} from '@sentry/icons/warning';
 
 import {Button} from '@sentry/scraps/button';
 import {InfoTip} from '@sentry/scraps/info';
@@ -208,14 +207,16 @@ function MeshDiagram({
                       data-service={node.id}
                       width="148px"
                       borderColor={
-                        selection === node.id || node.id === root
-                          ? 'accent.vibrant'
-                          : call?.origin
-                            ? 'danger.moderate'
+                        call?.origin
+                          ? 'danger.vibrant'
+                          : selection === node.id || node.id === root
+                            ? 'accent.vibrant'
                             : 'none'
                       }
-                      background={call?.origin ? 'transparent.danger.muted' : undefined}
                       radius="md"
+                      style={
+                        node.id === root || call?.origin ? {borderWidth: 2} : undefined
+                      }
                     >
                       <Button
                         size="sm"
@@ -233,42 +234,20 @@ function MeshDiagram({
                           title: detail ? `${service} · ${detail}` : service,
                         }}
                       >
-                        <Flex align="center" gap="xs">
-                          <Container maxWidth={isShown(node, call) ? '96px' : '116px'}>
+                        <Flex align="center" justify="between" gap="xs" width="116px">
+                          <Container width="12px" />
+                          <Container minWidth={0}>
                             <Text size="sm" variant="inherit" ellipsis>
                               {node.name}
                             </Text>
                           </Container>
-                          {isShown(node, call) && (
-                            <IconCheckmark size="xs" variant="accent" />
-                          )}
+                          <Container width="12px">
+                            {isShown(node, call) && (
+                              <IconCheckmark size="xs" variant="accent" />
+                            )}
+                          </Container>
                         </Flex>
                       </Button>
-                      {status && (
-                        <Flex
-                          align="center"
-                          justify="center"
-                          gap="xs"
-                          padding="2xs xs"
-                          aria-hidden
-                        >
-                          {call && (
-                            <IconWarning
-                              size="xs"
-                              variant={call.origin ? 'danger' : 'warning'}
-                            />
-                          )}
-                          <Text
-                            size="xs"
-                            bold
-                            variant={
-                              call ? (call.origin ? 'danger' : 'warning') : 'accent'
-                            }
-                          >
-                            {status}
-                          </Text>
-                        </Flex>
-                      )}
                     </Stack>
                   );
                 })}

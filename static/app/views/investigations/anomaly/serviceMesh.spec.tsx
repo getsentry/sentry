@@ -147,7 +147,7 @@ describe('Service mesh', () => {
       'Trigger · payments.example.com · 4× slower'
     );
     const mesh = within(screen.getByRole('group', {name: 'Services'}));
-    expect(mesh.getByText('Trigger')).toBeInTheDocument();
+    expect(mesh.queryByText('Trigger')).not.toBeInTheDocument();
     expect(mesh.queryByText('Concurrent')).not.toBeInTheDocument();
     await userEvent.click(courier);
     expect(screen.getAllByRole('img', {name: /Calls to delivery/})).toHaveLength(1);
