@@ -1,5 +1,3 @@
-import {useMemo} from 'react';
-
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {t} from 'sentry/locale';
@@ -25,13 +23,11 @@ export function AggregateSelector({
   field,
   index,
   onFieldChange,
-  disabledAggregates,
 }: {
   disabled: boolean;
   field: QueryFieldValue;
   index: number;
   traceMetric: TraceMetric;
-  disabledAggregates?: Record<string, string>;
   onFieldChange?: (field: QueryFieldValue) => void;
 }) {
   const {state, dispatch} = useWidgetBuilderContext();
@@ -43,15 +39,7 @@ export function AggregateSelector({
   );
   const actionType = getTraceMetricAggregateActionType(state.displayType);
 
-  const aggregateOptions = useMemo(
-    () =>
-      (OPTIONS_BY_TYPE[traceMetric?.type ?? ''] ?? []).map(option =>
-        disabledAggregates?.[option.value]
-          ? {...option, disabled: true, tooltip: disabledAggregates[option.value]}
-          : option
-      ),
-    [traceMetric?.type, disabledAggregates]
-  );
+  const aggregateOptions = OPTIONS_BY_TYPE[traceMetric?.type ?? ''] ?? [];
 
   // Hidden rows are not in the builder state, so read the column prop.
   // Visible rows read the state like before.

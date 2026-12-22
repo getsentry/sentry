@@ -5,10 +5,7 @@ import type {BarSeriesOption, LineSeriesOption} from 'echarts';
 import {createBarSeries} from 'sentry/components/charts/series/barSeries';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {formatXAxisValue} from 'sentry/views/dashboards/widgets/categoricalSeriesWidget/formatters/formatXAxisValue';
-import type {
-  CategoricalItem,
-  CategoricalSeries,
-} from 'sentry/views/dashboards/widgets/common/types';
+import type {CategoricalSeries} from 'sentry/views/dashboards/widgets/common/types';
 
 import {
   CategoricalDataSeries,
@@ -17,36 +14,20 @@ import {
 } from './categoricalDataSeries';
 import type {CategoricalPlottable} from './plottable';
 
-interface BarsConfig extends CategoricalDataSeriesConfig {
-  /**
-   * Called when a bar is clicked.
-   */
-  onClick?: (item: CategoricalItem, dataIndex: number) => void;
-  /**
-   * Stack name. If provided, bar plottables with the same stack will be stacked visually.
-   */
-  stack?: string;
-}
-
 /**
  * A plottable that renders a categorical bar series.
  */
-export class Bars
-  extends CategoricalDataSeries<BarsConfig>
-  implements CategoricalPlottable
-{
-  constructor(categoricalSeries: CategoricalSeries, config: BarsConfig = {}) {
+export class Bars extends CategoricalDataSeries implements CategoricalPlottable {
+  constructor(
+    categoricalSeries: CategoricalSeries,
+    config: CategoricalDataSeriesConfig = {}
+  ) {
     super(categoricalSeries, config);
   }
 
   handleChartRef?: (ref: ReactEchartsRef) => void;
 
-  onClick(dataIndex: number): void {
-    const item = this.categoricalSeries.values[dataIndex];
-    if (item && this.config?.onClick) {
-      this.config.onClick(item, dataIndex);
-    }
-  }
+  onClick(_dataIndex: number): void {}
 
   onHighlight(dataIndex: number): void {
     const item = this.categoricalSeries.values[dataIndex];
@@ -66,7 +47,6 @@ export class Bars
     return [
       createBarSeries({
         name: this.name,
-        stack: this.config?.stack,
         yAxisIndex: 0,
         xAxisIndex: 0,
         color: colorOption,

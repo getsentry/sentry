@@ -83,15 +83,6 @@ describe('Bars', () => {
   });
 
   describe('Event Handlers', () => {
-    it('calls onClick handler with correct item', () => {
-      const onClickMock = jest.fn();
-      const bar = new Bars(sampleCountCategoricalData, {onClick: onClickMock});
-
-      bar.onClick(0);
-
-      expect(onClickMock).toHaveBeenCalledWith({category: 'Chrome', value: 1250}, 0);
-    });
-
     it('calls onHighlight handler with correct item', () => {
       const onHighlightMock = jest.fn();
       const bar = new Bars(sampleCountCategoricalData, {onHighlight: onHighlightMock});

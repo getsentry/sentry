@@ -1,4 +1,4 @@
-import {Fragment, useState} from 'react';
+import {Fragment} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
@@ -6,7 +6,6 @@ import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {Heading} from '@sentry/scraps/text';
 
 import * as Storybook from 'sentry/stories';
-import type {LegendSelection} from 'sentry/views/dashboards/widgets/common/types';
 
 import {sampleCommonAffixData} from './fixtures/commonAffixCategorical';
 import {sampleCountCategoricalData} from './fixtures/countCategorical';
@@ -106,48 +105,6 @@ export default Storybook.story('CategoricalSeriesWidgetVisualization', story => 
             />
           </MediumWidget>
         </div>
-      </Fragment>
-    );
-  });
-
-  story('Stacking', () => {
-    return (
-      <Fragment>
-        <p>
-          <code>Bars</code> plottables support stacking via the <code>stack</code>{' '}
-          configuration option. Bars with the same stack name will be stacked together.
-        </p>
-
-        <CodeBlock language="jsx">
-          {`
-<CategoricalSeriesWidgetVisualization
-  plottables={[
-    new Bars(successSeries, {stack: 'all'}),
-    new Bars(errorSeries, {stack: 'all'})
-  ]}
-/>`}
-        </CodeBlock>
-
-        <Storybook.SideBySide>
-          <MediumWidget>
-            <Heading as="h3">Unstacked</Heading>
-            <CategoricalSeriesWidgetVisualization
-              plottables={[
-                new Bars(sampleStackedCategoricalData[0]),
-                new Bars(sampleStackedCategoricalData[1]),
-              ]}
-            />
-          </MediumWidget>
-          <MediumWidget>
-            <Heading as="h3">Stacked</Heading>
-            <CategoricalSeriesWidgetVisualization
-              plottables={[
-                new Bars(sampleStackedCategoricalData[0], {stack: 'all'}),
-                new Bars(sampleStackedCategoricalData[1], {stack: 'all'}),
-              ]}
-            />
-          </MediumWidget>
-        </Storybook.SideBySide>
       </Fragment>
     );
   });
@@ -320,11 +277,9 @@ export default Storybook.story('CategoricalSeriesWidgetVisualization', story => 
             <CategoricalSeriesWidgetVisualization
               plottables={[
                 new Bars(sampleStackedCategoricalData[0], {
-                  stack: 'all',
                   color: theme.tokens.content.success,
                 }),
                 new Bars(sampleStackedCategoricalData[1], {
-                  stack: 'all',
                   color: theme.tokens.content.danger,
                 }),
               ]}
@@ -336,8 +291,6 @@ export default Storybook.story('CategoricalSeriesWidgetVisualization', story => 
   });
 
   story('Legends', () => {
-    const [legendSelection, setLegendSelection] = useState<LegendSelection>({});
-
     return (
       <Fragment>
         <p>
@@ -357,13 +310,6 @@ export default Storybook.story('CategoricalSeriesWidgetVisualization', story => 
           </li>
         </ul>
 
-        <p>
-          Use <code>legendSelection</code> and <code>onLegendSelectionChange</code> to
-          control which series are visible:
-        </p>
-
-        <code>{JSON.stringify(legendSelection)}</code>
-
         <Storybook.SideBySide>
           <MediumWidget>
             <CategoricalSeriesWidgetVisualization
@@ -371,8 +317,6 @@ export default Storybook.story('CategoricalSeriesWidgetVisualization', story => 
                 new Bars(sampleStackedCategoricalData[0], {alias: 'Success'}),
                 new Bars(sampleStackedCategoricalData[1], {alias: 'Error'}),
               ]}
-              legendSelection={legendSelection}
-              onLegendSelectionChange={setLegendSelection}
             />
           </MediumWidget>
           <MediumWidget>
@@ -384,33 +328,6 @@ export default Storybook.story('CategoricalSeriesWidgetVisualization', story => 
             />
           </MediumWidget>
         </Storybook.SideBySide>
-      </Fragment>
-    );
-  });
-
-  story('Click Events', () => {
-    const [clickedItem, setClickedItem] = useState<string | null>(null);
-
-    return (
-      <Fragment>
-        <p>
-          You can respond to bar click events by passing the <code>onClick</code>{' '}
-          configuration option to the <code>Bar</code> plottable:
-        </p>
-
-        <MediumWidget>
-          <CategoricalSeriesWidgetVisualization
-            plottables={[
-              new Bars(sampleCountCategoricalData, {
-                onClick: item => {
-                  setClickedItem(`${item.category}: ${item.value}`);
-                },
-              }),
-            ]}
-          />
-
-          <p>Clicked: {clickedItem ?? 'None'}</p>
-        </MediumWidget>
       </Fragment>
     );
   });
@@ -467,16 +384,6 @@ export default Storybook.story('CategoricalSeriesWidgetVisualization', story => 
         <LargeWidget>
           <CategoricalSeriesWidgetVisualization
             plottables={sampleMultiSeriesData.map(series => new Bars(series))}
-          />
-        </LargeWidget>
-
-        <p>Stacked version with many series:</p>
-
-        <LargeWidget>
-          <CategoricalSeriesWidgetVisualization
-            plottables={sampleMultiSeriesData.map(
-              series => new Bars(series, {stack: 'browsers'})
-            )}
           />
         </LargeWidget>
       </Fragment>

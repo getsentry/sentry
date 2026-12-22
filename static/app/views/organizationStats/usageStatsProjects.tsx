@@ -52,7 +52,6 @@ enum SortBy {
   PROJECT = 'project',
   TOTAL = 'total',
   ACCEPTED = 'accepted',
-  ACCEPTED_STORED = 'accepted_stored',
   FILTERED = 'filtered',
   INVALID = 'invalid',
   RATE_LIMITED = 'rate_limited',
@@ -221,7 +220,6 @@ export function UsageStatsProjects({
       const baseStat: Partial<TableStat> = {
         [SortBy.TOTAL]: 0,
         [SortBy.ACCEPTED]: 0,
-        [SortBy.ACCEPTED_STORED]: 0,
         [SortBy.FILTERED]: 0,
         [SortBy.INVALID]: 0,
         [SortBy.RATE_LIMITED]: 0,
@@ -234,8 +232,7 @@ export function UsageStatsProjects({
         const {outcome, category, project: projectId} = group.by;
         // Backend enum is singlar. Frontend enum is plural.
 
-        if (category === 'span_indexed' && outcome !== Outcome.ACCEPTED) {
-          // we need `span_indexed` data for `accepted_stored` only
+        if (category === 'span_indexed') {
           return;
         }
 
@@ -247,13 +244,8 @@ export function UsageStatsProjects({
           stats[projectId!] = {...baseStat};
         }
 
-        if (outcome !== Outcome.CLIENT_DISCARD && category !== 'span_indexed') {
+        if (outcome !== Outcome.CLIENT_DISCARD) {
           stats[projectId!]!.total += group.totals['sum(quantity)']!;
-        }
-
-        if (category === 'span_indexed' && outcome === Outcome.ACCEPTED) {
-          stats[projectId!]!.accepted_stored += group.totals['sum(quantity)']!;
-          return;
         }
 
         if (

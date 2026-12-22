@@ -3,7 +3,6 @@ import 'echarts/lib/chart/heatmap';
 import {Fragment, useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
-import {IconWarning} from '@sentry/icons/warning';
 import type {ECharts} from 'echarts';
 import * as echarts from 'echarts/core';
 import type {
@@ -37,16 +36,12 @@ import type {HeatMapSeries} from 'sentry/views/dashboards/widgets/common/types';
 import {WidgetLoadingPanel} from 'sentry/views/dashboards/widgets/common/widgetLoadingPanel';
 import {WidgetNoDataPanel} from 'sentry/views/dashboards/widgets/common/widgetNoDataPanel';
 import {plottablesCanBeVisualized} from 'sentry/views/dashboards/widgets/plottablesCanBeVisualized';
-import {
-  HatchAreas,
-  lowConfidenceAreaColors,
-} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/hatchAreas';
 import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 
 import {formatTooltipYAxisValue} from './formatters/formatTooltipYAxisValue';
 import {formatTooltipZAxisValue} from './formatters/formatTooltipZAxisValue';
 import {formatYAxisValue} from './formatters/formatYAxisValue';
-import {HeatMap, isLowConfidenceHeatMapItem} from './plottables/heatMap';
+import {HeatMap} from './plottables/heatMap';
 import type {HeatMapPlottable} from './plottables/heatMapPlottable';
 import {
   HIDDEN_CATEGORY_AXIS,
@@ -58,7 +53,6 @@ import {
   HEATMAP_OVERLAY_LINE_COLOR,
   HEATMAP_OVERLAY_LINE_SHADOW_COLOR,
   LOW_CONFIDENCE_CELLS_NAME,
-  LOW_CONFIDENCE_COLUMNS_NAME,
 } from './settings';
 
 interface HeatMapWidgetVisualizationProps {
@@ -84,44 +78,13 @@ interface HeatMapWidgetVisualizationProps {
    */
   renderSelectionMenu?: (params: HeatMapSelectionMenuParams) => ReactNode;
   /**
-   * Renders extra content in a cell's tooltip. Because ECharts renders the
-   * tooltip to an HTML string (no live React handlers), the visualization
-   * routes clicks for you: use `data-traces-link="<url>"` for navigations, and
-   * `data-tooltip-action="<id>"` with `data-tooltip-action-value="<value>"` for
-   * actions. The matching `tooltipActionHandlers[id]` is called with the value.
-   */
-  renderTooltipActions?: (context: HeatMapTooltipContext) => ReactNode;
-  /**
-   * Marks low confidence buckets on the plot and in the tooltip, as
-   * `TimeSeriesWidgetVisualization` does: a hatched column behind each, and
-   * its colored cells striped.
-   *
-   * Default: `false`
-   */
-  showConfidence?: boolean;
-  /**
    * Shows vertical and horizontal lines that follow the cursor.
    */
   showCursor?: boolean;
-  /**
-   * Handlers for caller-rendered tooltip actions, keyed by the button's
-   * `data-tooltip-action` id. Clicking such a button calls the matching handler
-   * with its `data-tooltip-action-value`.
-   */
-  tooltipActionHandlers?: Record<string, (value: string) => void>;
 }
 
 export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProps) {
-  const {
-    plottables,
-    tooltipActionHandlers,
-    renderTooltipActions,
-    renderSelectionMenu,
-    onZoom,
-    overlayLines,
-    showConfidence,
-    showCursor,
-  } = props;
+  const {plottables, renderSelectionMenu, onZoom, overlayLines, showCursor} = props;
   const theme = useResolvedTheme();
   const renderToString = useRenderToString();
   const navigate = useNavigate();
@@ -155,12 +118,6 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
 
       const openInNewTab = e.metaKey || e.ctrlKey;
 
-      if (actionTarget) {
-        const actionId = actionTarget.getAttribute('data-tooltip-action');
-        const handler = actionId ? tooltipActionHandlers?.[actionId] : undefined;
-        handler?.(actionTarget.getAttribute('data-tooltip-action-value') ?? '');
-      }
-
       if (tracesLinkTarget) {
         const tracesUrl = tracesLinkTarget.getAttribute('data-traces-link');
         if (tracesUrl) {
@@ -172,7 +129,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
         }
       }
     },
-    [navigate, tooltipActionHandlers]
+    [navigate]
   );
 
   useEffect(() => {
@@ -325,24 +282,7 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
 
   const heatMapPlottable = plottables[0];
 
-  const lowConfidenceColumns = showConfidence
-    ? new HatchAreas(heatMapPlottable.lowConfidenceRanges, {
-        name: LOW_CONFIDENCE_COLUMNS_NAME,
-        ...lowConfidenceAreaColors(theme),
-        dataType: heatMapPlottable.yAxisValueType,
-      })
-    : null;
-
-  const series = [
-    ...plottables.flatMap(plottable => plottable.toSeries({theme, showConfidence})),
-    // The columns run in time, so they go on the overlay axes rather than the
-    // category axes that position the cells
-    ...(lowConfidenceColumns && !lowConfidenceColumns.isEmpty
-      ? lowConfidenceColumns
-          .toSeries()
-          .map(columns => ({...columns, xAxisIndex: 1, yAxisIndex: 1}))
-      : []),
-  ];
+  const series = plottables.flatMap(plottable => plottable.toSeries({theme}));
 
   const yAxisDataType = heatMapPlottable.yAxisValueType;
   const yAxisDataUnit = heatMapPlottable.yAxisValueUnit;
@@ -390,13 +330,6 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
       return '';
     }
 
-    const lowConfidence =
-      showConfidence &&
-      filteredParams.some(param => {
-        const item = heatMapPlottable.heatMapSeries.values[param.dataIndex];
-        return defined(item) && isLowConfidenceHeatMapItem(item);
-      });
-
     let formattedXValue = ECHARTS_MISSING_DATA_VALUE;
 
     const xAxisBucketSize = heatMapPlottable.heatMapSeries.meta.xAxis.bucketSize;
@@ -406,25 +339,8 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
     const yAxisLabel = t('value');
     const zAxisLabel = truncationFormatter(meta.zAxis.name || 'count()', true, false);
 
-    // The header is a direct child of the ECharts tooltip, so its top corners
-    // can inherit the tooltip's radius
     return renderToString(
       <Fragment>
-        {lowConfidence ? (
-          <Flex
-            className="tooltip-header"
-            align="center"
-            gap="sm"
-            background="secondary"
-            borderBottomColor="secondary"
-            padding="md xl"
-          >
-            <IconWarning size="xs" variant="muted" aria-hidden />
-            <Text size="sm" variant="muted">
-              {t('Low confidence')}
-            </Text>
-          </Flex>
-        ) : null}
         <Container padding="lg">
           {filteredParams.map(param => {
             let rawXValue: number | undefined;
@@ -472,16 +388,6 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
             // re-calculating it using the palette.
             const cellColor = typeof param.color === 'string' ? param.color : undefined;
 
-            let tooltipActions: ReactNode = null;
-            if (defined(rawXValue) && defined(rawYValue) && renderTooltipActions) {
-              tooltipActions = renderTooltipActions({
-                valueMin: rawYValue,
-                valueMax: rawYValue + yAxisBucketSize,
-                timestampStart: rawXValue,
-                timestampEnd: rawXValue + xAxisBucketSize * 1000,
-              });
-            }
-
             return (
               <Stack gap="sm" key={param.seriesIndex}>
                 <Flex justify="between" gap="xl">
@@ -512,8 +418,6 @@ export function HeatMapWidgetVisualization(props: HeatMapWidgetVisualizationProp
                     {formattedZValue}
                   </Text>
                 </Flex>
-
-                {tooltipActions}
               </Stack>
             );
           })}
@@ -815,12 +719,6 @@ interface HeatMapBucketBounds {
   valueMax: number;
   valueMin: number;
 }
-
-/**
- * Context for the hovered heat map cell, handed to `renderTooltipActions` so the
- * caller can build its own tooltip actions (e.g., link into Explore).
- */
-type HeatMapTooltipContext = HeatMapBucketBounds;
 
 /**
  * Context for a drag-selected region, handed to `onZoom`.

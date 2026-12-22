@@ -37,7 +37,6 @@ type Props = {
 
 export type TableStat = {
   accepted: number;
-  accepted_stored: number;
   filtered: number;
   invalid: number;
   project: Project;

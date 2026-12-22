@@ -129,10 +129,6 @@ interface TableWidgetVisualizationProps {
     dataRow: TabularRow
   ) => void;
   /**
-   * If true, will allow table columns to be resized, otherwise no resizing. By default this is true
-   */
-  resizable?: boolean;
-  /**
    * If true, the table will scroll on overflow. Note that the table headers will also be sticky
    */
   scrollable?: boolean;
@@ -199,7 +195,6 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
     onChangeSort,
     sort,
     onResizeColumn,
-    resizable = true,
     onTriggerCellAction,
     allowedCellActions = ALLOWED_CELL_ACTIONS,
   } = props;
@@ -236,7 +231,7 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
     widths = columns.map(column =>
       defined(column.width) ? column.width : COL_WIDTH_UNDEFINED
     );
-  } else if (resizable && locationWidths.length === numColumns) {
+  } else if (locationWidths.length === numColumns) {
     widths = locationWidths.map(width => {
       const val = parseInt(width, 10);
       return isNaN(val) ? COL_WIDTH_UNDEFINED : val;
@@ -369,7 +364,6 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
       stickyHeader={scrollable}
       height={scrollable ? '100%' : undefined}
       bodyStyle={frameless ? FRAMELESS_STYLES : {}}
-      resizable={resizable}
     />
   );
 }

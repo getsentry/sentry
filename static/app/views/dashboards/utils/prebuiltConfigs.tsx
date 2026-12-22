@@ -207,10 +207,9 @@ export const PREBUILT_DASHBOARD_VARIANTS: Partial<
  */
 export function getPrebuiltDashboardConfig(
   prebuiltId: PrebuiltDashboardId,
-  organization: Organization,
-  variants: typeof PREBUILT_DASHBOARD_VARIANTS = PREBUILT_DASHBOARD_VARIANTS
+  organization: Organization
 ): PrebuiltDashboard {
-  const variant = variants[prebuiltId];
+  const variant = PREBUILT_DASHBOARD_VARIANTS[prebuiltId];
   if (variant && organization.features.includes(variant.feature)) {
     return variant.config;
   }

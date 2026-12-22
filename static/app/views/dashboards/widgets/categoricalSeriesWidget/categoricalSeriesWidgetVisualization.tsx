@@ -25,7 +25,6 @@ import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
 import {trimCommonAffixes} from 'sentry/utils/string/trimCommonAffixes';
 import {ECHARTS_MISSING_DATA_VALUE} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';
 import {NO_PLOTTABLE_VALUES} from 'sentry/views/dashboards/widgets/common/settings';
-import type {LegendSelection} from 'sentry/views/dashboards/widgets/common/types';
 import {WidgetLoadingPanel} from 'sentry/views/dashboards/widgets/common/widgetLoadingPanel';
 import {WidgetNoDataPanel} from 'sentry/views/dashboards/widgets/common/widgetNoDataPanel';
 import {plottablesCanBeVisualized} from 'sentry/views/dashboards/widgets/plottablesCanBeVisualized';
@@ -46,14 +45,6 @@ interface CategoricalSeriesWidgetVisualizationProps {
    * An array of `CategoricalPlottable` objects to render on the chart.
    */
   plottables: CategoricalPlottable[];
-  /**
-   * A mapping of series name to boolean. If the value is `false`, the series is hidden.
-   */
-  legendSelection?: LegendSelection;
-  /**
-   * Callback that returns an updated `LegendSelection` after user manipulation.
-   */
-  onLegendSelectionChange?: (selection: LegendSelection) => void;
   /**
    * React ref for the chart.
    */
@@ -363,13 +354,9 @@ export function CategoricalSeriesWidgetVisualization(
                   false
                 );
               },
-              selected: props.legendSelection,
             }
           : undefined
       }
-      onLegendSelectChanged={event => {
-        props?.onLegendSelectionChange?.(event.selected);
-      }}
       tooltip={{
         appendToBody: true,
         trigger: 'axis',

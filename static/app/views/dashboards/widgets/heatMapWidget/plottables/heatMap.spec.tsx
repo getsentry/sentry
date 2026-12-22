@@ -1,13 +1,6 @@
-import type {
-  CustomSeriesOption,
-  CustomSeriesRenderItemAPI,
-  CustomSeriesRenderItemParams,
-} from 'echarts';
 import {ThemeFixture} from 'sentry-fixture/theme';
 
 import type {HeatMapSeries} from 'sentry/views/dashboards/widgets/common/types';
-import {LOW_CONFIDENCE_CELLS_NAME} from 'sentry/views/dashboards/widgets/heatMapWidget/settings';
-import {markLineColor} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/markLineColor';
 
 import {HeatMap} from './heatMap';
 
@@ -47,59 +40,7 @@ function heatMapSeries(bucketCount: number): HeatMapSeries {
 describe('HeatMap', () => {
   const theme = ThemeFixture();
 
-  function lowConfidenceCells(heatMap: HeatMap) {
-    return heatMap
-      .toSeries({theme, showConfidence: true})
-      .find(({id}) => id === LOW_CONFIDENCE_CELLS_NAME) as CustomSeriesOption | undefined;
-  }
-
-  function renderItem(series: CustomSeriesOption | undefined, colorPosition: number) {
-    const values = [0, 0, colorPosition];
-    const visuals: Record<string, string> = {color: '#7553ff'};
-    return series!.renderItem!(
-      {dataIndex: 0} as unknown as CustomSeriesRenderItemParams,
-      {
-        value: (dimension: number) => values[dimension],
-        coord: () => [100, 50],
-        size: () => [10, 20],
-        visual: (visualType: string) => visuals[visualType],
-      } as unknown as CustomSeriesRenderItemAPI
-    );
-  }
-
-  it('merges touching low confidence buckets into ranges', () => {
-    expect(new HeatMap(heatMapSeries(5)).lowConfidenceRanges).toEqual([
-      {start: HOUR, end: 3 * HOUR},
-      {start: 4 * HOUR, end: 5 * HOUR},
-    ]);
-  });
-
-  it('marks only colored low confidence cells', () => {
-    const series = lowConfidenceCells(new HeatMap(heatMapSeries(5)));
-
-    expect(series?.data).toEqual([
-      [HOUR, 0, 2 / 3],
-      [2 * HOUR, 0, 1 / 3],
-    ]);
-  });
-
-  it('leaves the cells alone without showConfidence', () => {
+  it('returns only the heat map series', () => {
     expect(new HeatMap(heatMapSeries(5)).toSeries({theme})).toHaveLength(1);
-  });
-
-  it('stripes low confidence cells in a shade of their color', () => {
-    expect(renderItem(lowConfidenceCells(new HeatMap(heatMapSeries(5))), 1)).toEqual(
-      expect.objectContaining({
-        type: 'rect',
-        shape: {x: 94.75, y: 39.75, width: 10.5, height: 20.5},
-        style: {
-          fill: 'transparent',
-          decal: expect.objectContaining({
-            dashArrayY: [1, 5],
-            color: markLineColor('#7553ff'),
-          }),
-        },
-      })
-    );
   });
 });

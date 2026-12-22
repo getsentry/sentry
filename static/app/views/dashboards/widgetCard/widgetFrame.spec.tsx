@@ -51,29 +51,6 @@ describe('WidgetFrame', () => {
     });
   });
 
-  describe('Badge', () => {
-    it('Shows a single badge', () => {
-      const {rerender} = render(<WidgetFrame title="count()" />);
-
-      expect(screen.queryByText('Sampled')).not.toBeInTheDocument();
-
-      rerender(<WidgetFrame title="count()" badgeProps="Sampled" />);
-
-      expect(screen.getByText('Sampled')).toBeInTheDocument();
-    });
-
-    it('Shows multiple badges', () => {
-      const {rerender} = render(<WidgetFrame title="count()" />);
-
-      expect(screen.queryByText('Sampled')).not.toBeInTheDocument();
-
-      rerender(<WidgetFrame title="count()" badgeProps={['Sampled', 'Extracted']} />);
-
-      expect(screen.getByText('Sampled')).toBeInTheDocument();
-      expect(screen.getByText('Extracted')).toBeInTheDocument();
-    });
-  });
-
   describe('Action Menu', () => {
     it('Renders a single action as a button', async () => {
       const onAction = jest.fn();

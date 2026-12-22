@@ -1,5 +1,6 @@
 import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
 import * as Storybook from 'sentry/stories';
 
@@ -33,6 +34,33 @@ function base(overrides: Partial<DashboardDetails> = {}): DashboardDetails {
     projects: [],
     ...overrides,
   };
+}
+
+class BaseSnapshotQueryClient extends QueryClient {
+  baseSnapshot: DashboardDetails;
+
+  constructor(baseSnapshot: DashboardDetails) {
+    super({defaultOptions: {queries: {retry: false}}});
+    this.baseSnapshot = baseSnapshot;
+  }
+
+  override defaultQueryOptions: QueryClient['defaultQueryOptions'] = options => {
+    const defaulted = super.defaultQueryOptions(options);
+    const queryFn = () => Promise.resolve({json: this.baseSnapshot, headers: {}});
+    return {...defaulted, queryFn: queryFn as never};
+  };
+}
+
+function BaseSnapshotProvider({
+  baseSnapshot,
+  children,
+}: {
+  baseSnapshot: DashboardDetails;
+  children: React.ReactNode;
+}) {
+  const [queryClient] = useState(() => new BaseSnapshotQueryClient(baseSnapshot));
+
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 
 export default Storybook.story('RevisionListItem', story => {
@@ -121,18 +149,19 @@ export default Storybook.story('RevisionListItem', story => {
     });
     return (
       <ItemContainer>
-        <RevisionListItem
-          isCurrentVersion
-          isSelected={selected}
-          onSelect={() => setSelected(s => !s)}
-          revisionSource="edit"
-          createdBy={ALICE}
-          dateCreated={null}
-          dashboardId={DASHBOARD_ID}
-          baseRevisionId="prev"
-          snapshotOverride={snapshot}
-          baseSnapshotOverride={prevSnapshot}
-        />
+        <BaseSnapshotProvider baseSnapshot={prevSnapshot}>
+          <RevisionListItem
+            isCurrentVersion
+            isSelected={selected}
+            onSelect={() => setSelected(s => !s)}
+            revisionSource="edit"
+            createdBy={ALICE}
+            dateCreated={null}
+            dashboardId={DASHBOARD_ID}
+            baseRevisionId="prev"
+            snapshotOverride={snapshot}
+          />
+        </BaseSnapshotProvider>
       </ItemContainer>
     );
   });
@@ -143,18 +172,19 @@ export default Storybook.story('RevisionListItem', story => {
     const prevSnapshot = base({title: 'Old Title'});
     return (
       <ItemContainer>
-        <RevisionListItem
-          isSelected={selected}
-          onSelect={() => setSelected(s => !s)}
-          revisionSource="edit"
-          createdBy={CAROL}
-          dateCreated={DATE}
-          dashboardId={DASHBOARD_ID}
-          baseRevisionId="prev"
-          revisionId="rev-avatar"
-          snapshotOverride={snapshot}
-          baseSnapshotOverride={prevSnapshot}
-        />
+        <BaseSnapshotProvider baseSnapshot={prevSnapshot}>
+          <RevisionListItem
+            isSelected={selected}
+            onSelect={() => setSelected(s => !s)}
+            revisionSource="edit"
+            createdBy={CAROL}
+            dateCreated={DATE}
+            dashboardId={DASHBOARD_ID}
+            baseRevisionId="prev"
+            revisionId="rev-avatar"
+            snapshotOverride={snapshot}
+          />
+        </BaseSnapshotProvider>
       </ItemContainer>
     );
   });
@@ -241,18 +271,19 @@ export default Storybook.story('RevisionListItem', story => {
     });
     return (
       <ItemContainer>
-        <RevisionListItem
-          isSelected={selected}
-          onSelect={() => setSelected(s => !s)}
-          revisionSource="edit"
-          createdBy={BOB}
-          dateCreated={DATE}
-          dashboardId={DASHBOARD_ID}
-          baseRevisionId="prev"
-          revisionId="rev1"
-          snapshotOverride={snapshot}
-          baseSnapshotOverride={prevSnapshot}
-        />
+        <BaseSnapshotProvider baseSnapshot={prevSnapshot}>
+          <RevisionListItem
+            isSelected={selected}
+            onSelect={() => setSelected(s => !s)}
+            revisionSource="edit"
+            createdBy={BOB}
+            dateCreated={DATE}
+            dashboardId={DASHBOARD_ID}
+            baseRevisionId="prev"
+            revisionId="rev1"
+            snapshotOverride={snapshot}
+          />
+        </BaseSnapshotProvider>
       </ItemContainer>
     );
   });
@@ -275,18 +306,19 @@ export default Storybook.story('RevisionListItem', story => {
     });
     return (
       <ItemContainer>
-        <RevisionListItem
-          isSelected={selected}
-          onSelect={() => setSelected(s => !s)}
-          revisionSource="edit"
-          createdBy={ALICE}
-          dateCreated={DATE}
-          dashboardId={DASHBOARD_ID}
-          baseRevisionId="prev"
-          revisionId="rev2"
-          snapshotOverride={snapshot}
-          baseSnapshotOverride={prevSnapshot}
-        />
+        <BaseSnapshotProvider baseSnapshot={prevSnapshot}>
+          <RevisionListItem
+            isSelected={selected}
+            onSelect={() => setSelected(s => !s)}
+            revisionSource="edit"
+            createdBy={ALICE}
+            dateCreated={DATE}
+            dashboardId={DASHBOARD_ID}
+            baseRevisionId="prev"
+            revisionId="rev2"
+            snapshotOverride={snapshot}
+          />
+        </BaseSnapshotProvider>
       </ItemContainer>
     );
   });
@@ -358,18 +390,19 @@ export default Storybook.story('RevisionListItem', story => {
     const prevSnapshot = base();
     return (
       <ItemContainer>
-        <RevisionListItem
-          isSelected={selected}
-          onSelect={() => setSelected(s => !s)}
-          revisionSource="edit-with-agent"
-          createdBy={ALICE}
-          dateCreated={DATE}
-          dashboardId={DASHBOARD_ID}
-          baseRevisionId="prev"
-          revisionId="rev3"
-          snapshotOverride={snapshot}
-          baseSnapshotOverride={prevSnapshot}
-        />
+        <BaseSnapshotProvider baseSnapshot={prevSnapshot}>
+          <RevisionListItem
+            isSelected={selected}
+            onSelect={() => setSelected(s => !s)}
+            revisionSource="edit-with-agent"
+            createdBy={ALICE}
+            dateCreated={DATE}
+            dashboardId={DASHBOARD_ID}
+            baseRevisionId="prev"
+            revisionId="rev3"
+            snapshotOverride={snapshot}
+          />
+        </BaseSnapshotProvider>
       </ItemContainer>
     );
   });
@@ -405,18 +438,19 @@ export default Storybook.story('RevisionListItem', story => {
     const prevSnapshot = base();
     return (
       <ItemContainer>
-        <RevisionListItem
-          isSelected={selected}
-          onSelect={() => setSelected(s => !s)}
-          revisionSource="edit-with-mcp"
-          createdBy={ALICE}
-          dateCreated={DATE}
-          dashboardId={DASHBOARD_ID}
-          baseRevisionId="prev"
-          revisionId="rev-mcp"
-          snapshotOverride={snapshot}
-          baseSnapshotOverride={prevSnapshot}
-        />
+        <BaseSnapshotProvider baseSnapshot={prevSnapshot}>
+          <RevisionListItem
+            isSelected={selected}
+            onSelect={() => setSelected(s => !s)}
+            revisionSource="edit-with-mcp"
+            createdBy={ALICE}
+            dateCreated={DATE}
+            dashboardId={DASHBOARD_ID}
+            baseRevisionId="prev"
+            revisionId="rev-mcp"
+            snapshotOverride={snapshot}
+          />
+        </BaseSnapshotProvider>
       </ItemContainer>
     );
   });
@@ -443,18 +477,19 @@ export default Storybook.story('RevisionListItem', story => {
     });
     return (
       <ItemContainer>
-        <RevisionListItem
-          isSelected={selected}
-          onSelect={() => setSelected(s => !s)}
-          revisionSource="pre-restore"
-          createdBy={BOB}
-          dateCreated={DATE}
-          dashboardId={DASHBOARD_ID}
-          baseRevisionId="prev"
-          revisionId="rev4"
-          snapshotOverride={snapshot}
-          baseSnapshotOverride={prevSnapshot}
-        />
+        <BaseSnapshotProvider baseSnapshot={prevSnapshot}>
+          <RevisionListItem
+            isSelected={selected}
+            onSelect={() => setSelected(s => !s)}
+            revisionSource="pre-restore"
+            createdBy={BOB}
+            dateCreated={DATE}
+            dashboardId={DASHBOARD_ID}
+            baseRevisionId="prev"
+            revisionId="rev4"
+            snapshotOverride={snapshot}
+          />
+        </BaseSnapshotProvider>
       </ItemContainer>
     );
   });

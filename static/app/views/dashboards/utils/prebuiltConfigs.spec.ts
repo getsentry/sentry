@@ -4,6 +4,7 @@ import {NUM_DESKTOP_COLS} from 'sentry/views/dashboards/constants';
 
 import {
   getPrebuiltDashboardConfig,
+  PREBUILT_DASHBOARD_VARIANTS,
   PREBUILT_DASHBOARDS,
   PrebuiltDashboardId,
 } from './prebuiltConfigs';
@@ -48,29 +49,29 @@ describe('PREBUILT_DASHBOARDS', () => {
 
 describe('getPrebuiltDashboardConfig', () => {
   const defaultConfig = PREBUILT_DASHBOARDS[PrebuiltDashboardId.WEB_VITALS];
-  const variantConfig = {...defaultConfig, title: 'Web Vitals (variant)'};
-  const variants = {
-    [PrebuiltDashboardId.WEB_VITALS]: {feature: 'some-feature', config: variantConfig},
-  };
+  const variant = PREBUILT_DASHBOARD_VARIANTS[PrebuiltDashboardId.WEB_VITALS]!;
 
   it('returns the default config when there is no variant', () => {
-    const organization = OrganizationFixture({features: ['some-feature']});
-    expect(
-      getPrebuiltDashboardConfig(PrebuiltDashboardId.HTTP, organization, variants)
-    ).toBe(PREBUILT_DASHBOARDS[PrebuiltDashboardId.HTTP]);
+    const organization = OrganizationFixture({features: [variant.feature]});
+    expect(getPrebuiltDashboardConfig(PrebuiltDashboardId.HTTP, organization)).toBe(
+      PREBUILT_DASHBOARDS[PrebuiltDashboardId.HTTP]
+    );
   });
 
   it('returns the default config when the organization lacks the feature', () => {
     const organization = OrganizationFixture({features: []});
-    expect(
-      getPrebuiltDashboardConfig(PrebuiltDashboardId.WEB_VITALS, organization, variants)
-    ).toBe(defaultConfig);
+    expect(getPrebuiltDashboardConfig(PrebuiltDashboardId.WEB_VITALS, organization)).toBe(
+      defaultConfig
+    );
   });
 
   it('returns the variant when the organization has the feature', () => {
-    const organization = OrganizationFixture({features: ['some-feature']});
-    expect(
-      getPrebuiltDashboardConfig(PrebuiltDashboardId.WEB_VITALS, organization, variants)
-    ).toBe(variantConfig);
+    const organization = OrganizationFixture({features: [variant.feature]});
+    const config = getPrebuiltDashboardConfig(
+      PrebuiltDashboardId.WEB_VITALS,
+      organization
+    );
+    expect(config).toBe(variant.config);
+    expect(config).not.toBe(defaultConfig);
   });
 });
