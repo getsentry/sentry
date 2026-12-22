@@ -630,7 +630,26 @@ describe('clock drift correction', () => {
       );
 
       expect(tree.clock_drift_correction_count).toBe(0);
+      expect(findSpan(tree, 'server-1').space[0]).toBeCloseTo(T * 1e3 - 121_056.4);
+      expect(findSpan(tree, 'server-1').clockDriftOffsetMs).toBe(0);
     });
+
+    it.each([true, false])(
+      'detects whether the trace needs the correction if enabled is %s',
+      enabled => {
+        const request = {
+          id: '1',
+          clientStart: 0,
+          clientDuration: 400,
+          serverDuration: 200,
+        };
+        const drifting = makePageload([makeRequest({...request, serverStartGap: -1000})]);
+        const aligned = makePageload([makeRequest({...request, serverStartGap: 100})]);
+
+        expect(build(drifting, enabled).needs_clock_drift_correction).toBe(true);
+        expect(build(aligned, enabled).needs_clock_drift_correction).toBe(false);
+      }
+    );
 
     it('restores the recorded spaces when removed, and can be applied again', () => {
       const tree = build(

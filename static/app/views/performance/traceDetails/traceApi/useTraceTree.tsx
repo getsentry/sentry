@@ -56,20 +56,16 @@ export function useTraceTree({
         webVitalMetrics: webVitalMetrics?.data,
       });
 
-      // Without the correction, a trace never has corrected spans, so it can't tell whether the
-      // trace needed it
-      if (
-        traceState.preferences.clock_drift_correction &&
-        hasClockDriftCorrectionFeature(organization)
-      ) {
-        Sentry.metrics.count('ui.trace.clock-drift-correction', 1, {
-          attributes: {
-            corrected: newTree.clock_drift_correction_count > 0,
-            // The metric's own trace is the one of the Sentry UI, not the one being viewed
-            viewed_trace_id: traceSlug,
-          },
-        });
-      }
+      Sentry.metrics.count('ui.trace.load', 1, {
+        attributes: {
+          // The metric's own trace is the one of the Sentry UI, not the one being viewed
+          viewed_trace_id: traceSlug,
+          needs_clock_drift_correction: newTree.needs_clock_drift_correction,
+          clock_drift_correction_enabled:
+            traceState.preferences.clock_drift_correction &&
+            hasClockDriftCorrectionFeature(organization),
+        },
+      });
 
       setTree(newTree);
       newTree.build();

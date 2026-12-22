@@ -243,15 +243,13 @@ function shiftSubtree(server: BaseNode, offsetMs: number): void {
 const CANCELLED_SHIFT_MS = 0.005;
 
 /**
- * Moves server subtrees into the client spans that made the requests, if the clocks of both
- * sides disagree. Only node spaces change, the original timestamps stay intact.
+ * Finds the server spans whose clock disagrees with the client spans that made the requests, and
+ * the shift that corrects each of them along with its subtree. Does not move any nodes.
  *
- * Must run before autogrouping and missing instrumentation detection, as these derive their
- * spaces from the spans.
- *
- * Returns the number of server subtrees that were moved.
+ * Shifts are relative to the client span. Moving a client span moves the server spans below it by
+ * the same amount, so the shifts do not depend on each other.
  */
-export function applyClockDriftCorrection(root: BaseNode): number {
+function findClockDriftShifts(root: BaseNode): Map<BaseNode, number> {
   // Requests are grouped by the segment they were made from. A segment always runs in a single
   // process, so all its requests share one clock. A project or SDK does not: NextJS projects run
   // on clients and server for example, each with its own clock.
@@ -267,11 +265,8 @@ export function applyClockDriftCorrection(root: BaseNode): number {
     }
   }
 
-  const correctedRoots: BaseNode[] = [];
+  const shiftsByServer = new Map<BaseNode, number>();
 
-  // Groups are ordered by their first pair in depth-first order, so a client further up the tree
-  // is corrected before the services it calls. Ranges are computed per group, after the groups
-  // before it were shifted.
   for (const pairs of groups.values()) {
     const ranges = pairs.map(({client, server}) =>
       getAlignmentRange(client.space, server.space)
@@ -280,19 +275,45 @@ export function applyClockDriftCorrection(root: BaseNode): number {
 
     for (const [index, {server}] of pairs.entries()) {
       const shift = shifts[index] ?? 0;
-      if (Math.abs(shift) < MIN_CLOCK_DRIFT_CORRECTION_MS) {
-        continue;
+      if (Math.abs(shift) >= MIN_CLOCK_DRIFT_CORRECTION_MS) {
+        shiftsByServer.set(server, shift);
       }
-      shiftSubtree(server, shift);
-      correctedRoots.push(server);
     }
+  }
+
+  return shiftsByServer;
+}
+
+/**
+ * Whether {@link applyClockDriftCorrection} would move any spans. Does not move them, so it can be
+ * used while the correction is disabled.
+ */
+export function needsClockDriftCorrection(root: BaseNode): boolean {
+  // Shifts can cancel each other further down the tree, but never the one furthest up, so any
+  // shift means that a span would be moved
+  return findClockDriftShifts(root).size > 0;
+}
+
+/**
+ * Moves server subtrees into the client spans that made the requests, if the clocks of both
+ * sides disagree. Only node spaces change, the original timestamps stay intact.
+ *
+ * Must run before autogrouping and missing instrumentation detection, as these derive their
+ * spaces from the spans.
+ *
+ * Returns the number of server subtrees that were moved.
+ */
+export function applyClockDriftCorrection(root: BaseNode): number {
+  const shifts = findClockDriftShifts(root);
+  for (const [server, shift] of shifts) {
+    shiftSubtree(server, shift);
   }
 
   // A service can be shifted back by the amount its caller was shifted, e.g. a service with a
   // synced clock called by a service with a drifting clock. It ends up where it was recorded, so
   // it should not be shown or counted as shifted.
   let correctedCount = 0;
-  for (const server of correctedRoots) {
+  for (const server of shifts.keys()) {
     if (Math.abs(server.clockDriftOffsetMs) < CANCELLED_SHIFT_MS) {
       shiftSubtree(server, -server.clockDriftOffsetMs);
     } else {
