@@ -1,5 +1,4 @@
 import logging
-import re
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from concurrent.futures import Future
@@ -26,7 +25,11 @@ from sentry.search.eap import constants
 from sentry.search.eap.resolver import SearchResolver
 from sentry.search.eap.rpc_utils import anyvalue_to_python, or_trace_item_filters
 from sentry.search.eap.types import ColumnType, SearchResolverConfig, SupportedTraceItemType
-from sentry.search.eap.utils import INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS, TRACE_ITEM_TYPE_DEFINITIONS
+from sentry.search.eap.utils import (
+    INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS,
+    TRACE_ITEM_TYPE_DEFINITIONS,
+    escape_like,
+)
 from sentry.search.events.types import SnubaParams
 from sentry.snuba.ourlogs import OurLogs
 from sentry.snuba.referrer import Referrer
@@ -139,10 +142,6 @@ def _exists_filter(keys: Sequence[AttributeKey]) -> TraceItemFilter | None:
     )
 
 
-def _escape_like(name: str) -> str:
-    return re.sub(r"([\\%_])", r"\\\1", name)
-
-
 def _query_last_seen_from_table(
     dataset: str, keys: Sequence[AttributeKey], resolver: SearchResolver
 ) -> datetime | None:
@@ -189,7 +188,7 @@ def query_last_seen(
                     meta=meta,
                     limit=limit,
                     type=key.type,
-                    value_substring_match=_escape_like(key.name),
+                    value_substring_match=escape_like(key.name),
                     order_by=TraceItemAttributeNamesRequest.OrderBy(
                         column=TraceItemAttributeNamesRequest.OrderBy.COLUMN_LAST_SEEN,
                         descending=True,
