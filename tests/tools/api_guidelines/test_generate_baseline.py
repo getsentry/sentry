@@ -917,6 +917,24 @@ def test_update_records_every_shards_reports(
     assert "openapi-response-check-v2-1-1/report-gw0.json" in capsys.readouterr().out
 
 
+def test_update_records_only_flake8_when_the_check_couldnt_run(
+    fake_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run_main(fake_repo) == 0
+    _write_report(
+        fake_repo, ["ExampleEndpoint.get"], [_response_finding("ExampleEndpoint.get", "status:402")]
+    )
+    # another shard's schema didn't build, so the run's reports don't cover every response
+    (fake_repo / openapi_response.REPORT_DIR / "report-gw1.json").write_text(
+        json.dumps({"version": openapi_response.REPORT_VERSION, "error": "spectacular failed"})
+    )
+
+    assert _run_main(fake_repo, "--update") == 0
+
+    assert _response_keys(fake_repo / "out.json") == []
+    assert "Only the flake8 rules were recorded" in capsys.readouterr().out
+
+
 def test_files_leaves_the_response_check_reports_alone(fake_repo: Path) -> None:
     assert _run_main(fake_repo) == 0
     _write_report(

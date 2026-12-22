@@ -73,6 +73,21 @@ const SPEC_FINDING = {
   title: 'Response field removed without a deprecation',
 };
 
+// a response check finding, on an experimental endpoint since those can get one too
+const RESPONSE_FINDING = {
+  ...FINDING,
+  signature: signature({
+    rule: 'S036',
+    path: 'src/sentry/api/endpoints/example.py',
+    scope: 'ExampleEndpoint.get',
+    key: 'status:402',
+  }),
+  key: 'status:402',
+  rule: 'S036',
+  title: "Response status that isn't in the schema",
+  publish_status: 'experimental',
+};
+
 const marked = {id: 99, body: '<!-- NEW_API_FINDINGS -->\nold'};
 const FIXED_MARKER = '<!-- NEW_API_FINDINGS_FIXED -->';
 const HAD_FINDINGS_MARKER = '<!-- NEW_API_FINDINGS_HAD_FINDINGS -->';
@@ -87,7 +102,11 @@ function sectionStates(body: string): Record<string, string> {
   return states;
 }
 
-const ALL_CLEAN = {[Tool.FLAKE8]: 'clean', [Tool.SCHEMA_DIFF]: 'clean'};
+const ALL_CLEAN = {
+  [Tool.FLAKE8]: 'clean',
+  [Tool.SCHEMA_DIFF]: 'clean',
+  [Tool.OPENAPI_RESPONSE]: 'clean',
+};
 
 function writeFindings(findings: unknown): string {
   const findingsPath = join(mkdtempSync(join(tmpdir(), 'api-findings-')), 'out.json');
@@ -242,7 +261,9 @@ describe('syncNewApiFindingsComment', () => {
       ])
     );
 
-    assert.ok(calls.create[0]!.body!.includes('#L15) (public experimental)'));
+    assert.ok(
+      calls.create[0]!.body!.includes('#L15) · `query:id` (public experimental)')
+    );
   });
 
   it('explains why private endpoints count only when there is one', async () => {
@@ -365,10 +386,15 @@ describe('syncNewApiFindingsComment', () => {
       toolsDone: [],
     });
 
-    const calls = await run(writeFindings([]), {
-      comments: [running],
+    const schemaDiffClean = await afterRun(writeFindings([]), running, {
       sha: 'cafef00d',
       tool: Tool.SCHEMA_DIFF,
+    });
+
+    const calls = await run(writeFindings([]), {
+      comments: [schemaDiffClean],
+      sha: 'cafef00d',
+      tool: Tool.OPENAPI_RESPONSE,
     });
 
     assert.deepEqual(calls, {create: [], update: [], hide: [], delete: [99]});
@@ -624,6 +650,16 @@ describe('syncNewApiFindingsComment', () => {
     assert.equal(sectionStates(calls.create[0]!.body!)[Tool.SCHEMA_DIFF], 'running');
   });
 
+  it('lists the undocumented status of a response finding', async () => {
+    const calls = await run(writeFindings([RESPONSE_FINDING]), {
+      tool: Tool.OPENAPI_RESPONSE,
+    });
+    const body = calls.create[0]!.body!;
+
+    assert.equal(sectionStates(body)[Tool.OPENAPI_RESPONSE], 'findings');
+    assert.ok(body.includes('#L12) · `status:402` (experimental)'));
+  });
+
   it('shows a tool that found nothing before the comment existed as clean', async () => {
     const calls = await run(writeFindings([FINDING]), {toolsDone: [Tool.SCHEMA_DIFF]});
 
@@ -640,10 +676,18 @@ describe('syncNewApiFindingsComment', () => {
       sha: 'cafef00d',
       tool: Tool.SCHEMA_DIFF,
     });
+    const schemaDiffBody = schemaDiffClean.update[0]!.body!;
+    const responseClean = await run(writeFindings([]), {
+      comments: [{id: 99, body: schemaDiffBody}],
+      sha: 'cafef00d',
+      tool: Tool.OPENAPI_RESPONSE,
+    });
 
     assert.equal(sectionStates(flake8Fixed.body)[Tool.SCHEMA_DIFF], 'running');
     assert.equal(flake8Fixed.body.includes(FIXED_MARKER), false);
-    assert.ok(schemaDiffClean.update[0]!.body!.includes(FIXED_MARKER));
+    assert.equal(sectionStates(schemaDiffBody)[Tool.OPENAPI_RESPONSE], 'running');
+    assert.equal(schemaDiffBody.includes(FIXED_MARKER), false);
+    assert.ok(responseClean.update[0]!.body!.includes(FIXED_MARKER));
   });
 
   it("pings Junior once with every tool's new findings after the last one reports", async () => {

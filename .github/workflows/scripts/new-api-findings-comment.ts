@@ -12,9 +12,9 @@
  */
 import {readFileSync} from 'node:fs';
 
-// the PublishStatus values check_new writes. Keep in sync with PublishStatus in
-// tools/flake8_plugin.py, a literal union since node only runs erasable TS
-type PublishStatus = 'public' | 'public_experimental' | 'private';
+// mirrors PublishStatus in tools/flake8_plugin.py, which every tool writes. A literal union
+// since node only runs erasable TS
+type PublishStatus = 'private' | 'experimental' | 'public_experimental' | 'public';
 
 // the row every tool writes. Keep in sync with ApiEnforcementFindingRow in tools/api_guidelines/findings.py
 interface Finding {
@@ -36,7 +36,11 @@ interface Finding {
 // const objects rather than enums, since node runs this file by stripping types and that can't
 // strip enum syntax
 // the tools that write findings, in the order their sections show
-export const Tool = {FLAKE8: 'flake8', SCHEMA_DIFF: 'schema-diff'} as const;
+export const Tool = {
+  FLAKE8: 'flake8',
+  SCHEMA_DIFF: 'schema-diff',
+  OPENAPI_RESPONSE: 'openapi-response',
+} as const;
 export type Tool = (typeof Tool)[keyof typeof Tool];
 const TOOLS = Object.values(Tool);
 
@@ -163,6 +167,7 @@ const SECTION_PATTERN = new RegExp(
 const TOOL_LABELS: Record<Tool, string> = {
   [Tool.FLAKE8]: 'Undeclared inputs',
   [Tool.SCHEMA_DIFF]: 'Removed response fields',
+  [Tool.OPENAPI_RESPONSE]: 'Undocumented responses',
 };
 // why each tool's findings matter, collapsed under its findings since the table is what
 // the author acts on
@@ -171,6 +176,8 @@ const TOOL_WHY: Record<Tool, string> = {
     "The docs won't match what the endpoint accepts, and changes can break clients unnoticed. Doesn't block merge.",
   [Tool.SCHEMA_DIFF]:
     "Removing a response field breaks clients that read it. Doesn't block merge.",
+  [Tool.OPENAPI_RESPONSE]:
+    "A test got a response the schema doesn't describe, so clients built from the docs won't expect it. Doesn't block merge.",
 };
 // how to mark a tool's finding intentional, or null when the tool has no way to. Kept out
 // of the tool's section in one block at the end, since it's how an author opts out of the check
@@ -180,6 +187,9 @@ const TOOL_EXCEPTION_NOTES: Record<Tool, string | null> = {
 Every read is listed when the PR didn't add any of them, i.e. it made the endpoint public or removed a declaration.`,
   // removed fields have no inline exception to mark them with
   [Tool.SCHEMA_DIFF]: null,
+  // a response has no line of its own to mark, so its exception lives in exceptions.json
+  [Tool.OPENAPI_RESPONSE]:
+    'Run the test with `SENTRY_OPENAPI_RESPONSE_CHECK=report`, then `make api-baseline ARGS="--update"`, and set the finding\'s `status` in `api_exceptions/exceptions.json`.',
 };
 
 /**
@@ -439,10 +449,16 @@ function header(signatures: Set<string> | null, hadFindings: boolean): string {
  * when it has no key
  */
 function plainLocation(finding: Finding): string {
-  if (finding.key === null) {
-    return `\`${finding.scope}\``;
-  }
-  return `\`${finding.scope}\` · \`${finding.key}\``;
+  return `\`${finding.scope}\`${keyTag(finding)}`;
+}
+
+/**
+ * What a finding is about within its scope, i.e the param or status, after its location
+ * `finding` the finding
+ * Returns " · `query:id`", or nothing when the scope is enough
+ */
+function keyTag(finding: Finding): string {
+  return finding.key === null ? '' : ` · \`${finding.key}\``;
 }
 
 /**
@@ -479,7 +495,7 @@ function whereTable(findings: Finding[], blobUrl: string): string {
     const where =
       finding.line === null
         ? plainLocation(finding)
-        : `[${finding.path.split('/').pop()}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`;
+        : `[${finding.path.split('/').pop()}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})${keyTag(finding)}`;
     rows.push(
       `| \`${finding.rule}\` ${cell(finding.title)} | ${cell(where)}${statusTag(finding)} | ${cell(finding.fix)} [Docs](${finding.docs_url}) |`
     );
@@ -516,6 +532,7 @@ function fieldTables(findings: Finding[]): string {
 const TOOL_TABLES: Record<Tool, (findings: Finding[], blobUrl: string) => string> = {
   [Tool.FLAKE8]: whereTable,
   [Tool.SCHEMA_DIFF]: fieldTables,
+  [Tool.OPENAPI_RESPONSE]: whereTable,
 };
 
 /**
@@ -632,7 +649,7 @@ function pingLines(findings: Finding[], blobUrl: string): string {
         continue;
       }
       sections.push(
-        `- [${finding.path}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`
+        `- [${finding.path}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})${keyTag(finding)}`
       );
     }
     sections.push('');
