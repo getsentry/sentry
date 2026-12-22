@@ -14,11 +14,13 @@ import {isEmptyTrace} from './utils';
 type UseTraceTreeParams = {
   replay: HydratedReplayRecord | null;
   trace: Pick<UseQueryResult<TraceTree.EAPTrace | undefined>, 'status' | 'data'>;
+  traceSlug: string | undefined;
   webVitalMetrics?: {data: WebVitalMetricRow[] | undefined; isPending: boolean};
 };
 
 export function useTraceTree({
   trace,
+  traceSlug,
   replay,
   webVitalMetrics,
 }: UseTraceTreeParams): TraceTree {
@@ -61,7 +63,11 @@ export function useTraceTree({
         hasClockDriftCorrectionFeature(organization)
       ) {
         Sentry.metrics.count('ui.trace.clock-drift-correction', 1, {
-          attributes: {corrected: newTree.clock_drift_correction_count > 0},
+          attributes: {
+            corrected: newTree.clock_drift_correction_count > 0,
+            // The metric's own trace is the one of the Sentry UI, not the one being viewed
+            viewed_trace_id: traceSlug,
+          },
         });
       }
 
@@ -75,6 +81,7 @@ export function useTraceTree({
     replay,
     trace.status,
     trace.data,
+    traceSlug,
     webVitalMetrics?.isPending,
     webVitalMetrics?.data,
   ]);
