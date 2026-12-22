@@ -1,8 +1,16 @@
 import {Fragment, useState} from 'react';
+import {IconCheckmark} from '@sentry/icons/checkmark';
+import {IconFire} from '@sentry/icons/fire';
+import {IconInfo} from '@sentry/icons/info';
+import {IconNot} from '@sentry/icons/not';
+import {IconSeer} from '@sentry/icons/seer';
+import {IconTimer} from '@sentry/icons/timer';
+import {IconWarning} from '@sentry/icons/warning';
 import {useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Tag} from '@sentry/scraps/badge';
+import {DateTime} from '@sentry/scraps/dateTime';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
@@ -33,6 +41,12 @@ const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 const PERIOD_MS: Record<Period, number> = {'24h': DAY, '7d': 7 * DAY, '90d': 30 * DAY};
 
+const URGENCY_LABEL = {high: t('High'), medium: t('Medium'), low: t('Low')} as const;
+const URGENCY_ICON = {
+  high: <IconFire size="xs" />,
+  medium: <IconWarning size="xs" />,
+  low: <IconInfo size="xs" />,
+} as const;
 const URGENCY_VARIANT = {high: 'danger', medium: 'warning', low: 'muted'} as const;
 
 const REASON_LABEL: Record<string, string> = {
@@ -310,26 +324,32 @@ function EventCard({event}: {event: AnomalyEvent}) {
   const {slug} = useOrganization();
   const ruledOut = event.status === 'ruled_out';
   const target = event.dimensionValue ? ` · ${event.dimensionValue}` : '';
-  const started = new Date(event.startedAt);
   return (
     <Container borderColor="primary" background="primary" radius="md" padding="lg xl">
       <Flex justify="between" align="start" gap="xl">
         <Stack gap="sm" minWidth={0}>
           <Flex align="center" gap="md" wrap="wrap">
             {event.urgency ? (
-              <Tag variant={URGENCY_VARIANT[event.urgency]}>{event.urgency}</Tag>
+              <Tag
+                variant={URGENCY_VARIANT[event.urgency]}
+                icon={URGENCY_ICON[event.urgency]}
+              >
+                {URGENCY_LABEL[event.urgency]}
+              </Tag>
             ) : null}
-            <Tag
-              variant={
-                ruledOut ? 'muted' : event.status === 'open' ? 'warning' : 'success'
-              }
-            >
-              {ruledOut
-                ? t('Ruled out')
-                : event.status === 'open'
-                  ? t('Ongoing')
-                  : t('Resolved')}
-            </Tag>
+            {ruledOut ? (
+              <Tag variant="muted" icon={<IconNot size="xs" />}>
+                {t('Ruled out')}
+              </Tag>
+            ) : event.status === 'open' ? (
+              <Tag variant="promotion" icon={<IconTimer size="xs" />}>
+                {t('Ongoing')}
+              </Tag>
+            ) : (
+              <Tag variant="success" icon={<IconCheckmark size="xs" />}>
+                {t('Resolved')}
+              </Tag>
+            )}
           </Flex>
           <Link to={`${getAnomaliesPath(slug)}${event.id}/`}>
             <Text size="lg" bold>
@@ -340,20 +360,23 @@ function EventCard({event}: {event: AnomalyEvent}) {
             {describe(event)}
           </Text>
         </Stack>
-        <Stack gap="xs" align="end" flexShrink={0}>
-          <Text size="sm">{started.toLocaleString()}</Text>
+        <Stack gap="sm" align="end" flexShrink={0}>
           <Text size="sm" variant="muted">
-            {event.resolvedAt
-              ? `${t('Ended')} ${new Date(event.resolvedAt).toLocaleTimeString()}`
-              : t('Started %s', started.toLocaleDateString())}
+            <DateTime date={event.startedAt} />
           </Text>
-          <Text size="sm" variant="muted">
-            {ruledOut && event.reason
-              ? REASON_LABEL[event.reason]
-              : event.investigationId
-                ? t('Investigation #%s', event.investigationId)
-                : t('No investigation')}
-          </Text>
+          {ruledOut && event.reason ? (
+            <Text size="sm" variant="muted">
+              {REASON_LABEL[event.reason]}
+            </Text>
+          ) : event.investigationId ? (
+            <Tag variant="muted" icon={<IconSeer size="xs" />}>
+              {event.investigationId}
+            </Tag>
+          ) : (
+            <Text size="sm" variant="muted">
+              {t('No investigation')}
+            </Text>
+          )}
         </Stack>
       </Flex>
     </Container>
