@@ -1,3 +1,9 @@
+## 4.7.1
+
+### Internal Changes 🔧
+
+- (deps) Bump tsrs to 7.1.0 and add it to the pnpm catalog by @scttcper with @sentry-junior in [#135811](https://github.com/getsentry/sentry/pull/135811)
+
 ## 4.7.0
 
 ### Bug Fixes 🐛
