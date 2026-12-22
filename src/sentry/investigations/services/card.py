@@ -29,6 +29,7 @@ from sentry.incidents.typings.metric_detector import AlertContext, OpenPeriodCon
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.investigations.models import WorkflowRun
 from sentry.investigations.services.workflow_report import get_participants
+from sentry.investigations.types import InvestigationParticipant
 from sentry.models.environment import Environment
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
@@ -301,22 +302,32 @@ class InvestigationCardFields:
     title: str
     summary: str | None
     status: str
-    participants: list[str]
+    participants: list[InvestigationParticipant]
     chart_url: str | None
     chart_alt_text: str
+    last_modified: datetime
+    next_step: str | None
+    """Only gathered when asked for, since it costs a query."""
 
 
-def get_investigation_card_fields(notebook: Notebook) -> InvestigationCardFields:
+def get_investigation_card_fields(
+    notebook: Notebook, *, include_next_step: bool = False
+) -> InvestigationCardFields:
     """
-    What the investigation's Slack card shows, for notifications that show the investigation
-    outside Slack, such as email. Keep in step with `build_investigation_entity`.
+    What an investigation's card shows: the Slack card (`build_investigation_entity`) and
+    notifications that show the investigation outside Slack, such as email.
     """
-    _, run = get_latest_workflow(notebook)
+    binding, run = get_latest_workflow(notebook)
+    next_step = get_next_step(binding=binding) if include_next_step else None
     return InvestigationCardFields(
         title=notebook.title,
         summary=notebook.summary or None,
         status=get_status(notebook=notebook, run=run),
-        participants=[person["name"] for person in get_participants(run)],
+        participants=get_participants(run),
         chart_url=get_investigation_chart(notebook),
         chart_alt_text=get_trigger_name(notebook) or "Breached metric",
+        last_modified=max(notebook.date_updated, run.date_updated)
+        if run
+        else notebook.date_updated,
+        next_step=next_step.title if next_step else None,
     )

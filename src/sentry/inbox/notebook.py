@@ -168,7 +168,7 @@ def _get_common_fields(*, subject: Notebook, url: str) -> NotebookCommonFields:
         "settings_url": organization.absolute_url("settings/account/notifications/inbox/"),
         "summary": card.summary,
         "status": card.status,
-        "participants": card.participants,
+        "participants": [person["name"] for person in card.participants],
         "chart_url": card.chart_url,
         "chart_alt_text": card.chart_alt_text,
     }
