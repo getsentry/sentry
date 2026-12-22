@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from sentry import roles
+from sentry.api.serializers.models.group import GroupStatusStr, get_group_status_label
 from sentry.constants import ObjectStatus
 from sentry.inbox.event_data import (
     InboxEventData,
@@ -30,12 +31,14 @@ from sentry.notifications.platform.types import NotificationSource
 from sentry.notifications.types import NotificationSettingEnum
 
 if TYPE_CHECKING:
+    from sentry.models.project import Project
     from sentry.notifications.platform.types import NotificationData, NotificationTarget
 
 
 @dataclass(frozen=True, kw_only=True)
 class IssueSubject(InboxSubject):
     short_id: str
+    status: GroupStatusStr
     project_id: int
     project_slug: str
 
@@ -46,6 +49,7 @@ class IssueSubject(InboxSubject):
             "title": self.title,
             "metadata": {
                 "shortId": self.short_id,
+                "status": self.status,
                 "project": {"id": str(self.project_id), "slug": self.project_slug},
             },
         }
@@ -60,6 +64,9 @@ class IssueItemType(InboxItemType[Group]):
     def get_organization_id(self, subject: Group) -> int:
         return subject.project.organization_id
 
+    def get_project(self, subject: Group) -> Project:
+        return subject.project
+
     def get_subjects(
         self, *, organization: Organization, subject_ids: Sequence[str]
     ) -> dict[str, IssueSubject]:
@@ -72,6 +79,7 @@ class IssueItemType(InboxItemType[Group]):
                 id=group.id,
                 title=group.title,
                 short_id=group.qualified_short_id or "",
+                status=get_group_status_label(group.status),
                 project_id=group.project_id,
                 project_slug=group.project.slug,
             )

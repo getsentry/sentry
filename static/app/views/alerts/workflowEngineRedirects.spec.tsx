@@ -15,7 +15,6 @@ import {
   makeAutomationEditPathname,
 } from 'sentry/utils/url/automationPathnames';
 import {
-  makeMonitorBasePathname,
   makeMonitorCreatePathname,
   makeMonitorDetailsPathname,
   makeMonitorEditPathname,
@@ -71,36 +70,6 @@ describe('workflowEngineRedirects', () => {
           makeAutomationDetailsPathname(organization.slug, 'workflow-1')
         );
       });
-    });
-
-    it('redirects to the automations list without looking up the workflow when redirects are disabled', async () => {
-      const organization = OrganizationFixture({
-        slug: 'org-slug',
-        features: ['workflow-engine-disable-legacy-alert-rule-redirects'],
-      });
-      const workflowRequest = MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/alert-rule-workflow/`,
-        body: {alertRuleId: '1', ruleId: '1', workflowId: 'workflow-1'},
-      });
-
-      const initialRouterConfig: RouterConfig = {
-        route: '/organizations/:orgId/alerts/rules/:ruleId/',
-        location: {pathname: `/organizations/${organization.slug}/alerts/rules/1/`},
-      };
-
-      const {router} = render(
-        <AutomationDetailsRedirect>
-          <TestComponent />
-        </AutomationDetailsRedirect>,
-        {organization, initialRouterConfig}
-      );
-
-      await waitFor(() => {
-        expect(router.location.pathname).toBe(
-          makeAutomationBasePathname(organization.slug)
-        );
-      });
-      expect(workflowRequest).not.toHaveBeenCalled();
     });
 
     it('renders its children when the rule has no workflow', async () => {
@@ -255,30 +224,6 @@ describe('workflowEngineRedirects', () => {
         expect(router.location.pathname).toBe(cronMonitorsListPath);
       });
     });
-
-    it('redirects to the cron monitors list without fetching when redirects are disabled', async () => {
-      const monitorDetectorRequest = MockApiClient.addMockResponse({
-        url: monitorDetectorUrl,
-        body: {
-          detectorId: 'det-1',
-          monitorSlug: 'my-monitor',
-          projectSlug: 'project-slug',
-        },
-      });
-
-      const {router} = render(<Component />, {
-        organization: OrganizationFixture({
-          slug: 'org-slug',
-          features: ['workflow-engine-disable-legacy-alert-rule-redirects'],
-        }),
-        initialRouterConfig,
-      });
-
-      await waitFor(() => {
-        expect(router.location.pathname).toBe(cronMonitorsListPath);
-      });
-      expect(monitorDetectorRequest).not.toHaveBeenCalled();
-    });
   });
 
   describe('DetectorEditRedirect', () => {
@@ -330,34 +275,6 @@ describe('workflowEngineRedirects', () => {
           makeMonitorEditPathname(organization.slug, 'det-2')
         );
       });
-    });
-
-    it('redirects to the monitors list without looking up the detector when redirects are disabled', async () => {
-      const organization = OrganizationFixture({
-        slug: 'org-slug',
-        features: ['workflow-engine-disable-legacy-alert-rule-redirects'],
-      });
-      const detectorRequest = MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/alert-rule-detector/`,
-        body: {alertRuleId: '1', detectorId: 'det-2', ruleId: '1'},
-      });
-
-      const initialRouterConfig: RouterConfig = {
-        route: '/organizations/:orgId/alerts/rules/:ruleId/',
-        location: {pathname: `/organizations/${organization.slug}/alerts/rules/1/`},
-      };
-
-      const {router} = render(
-        <DetectorEditRedirect>
-          <TestComponent />
-        </DetectorEditRedirect>,
-        {organization, initialRouterConfig}
-      );
-
-      await waitFor(() => {
-        expect(router.location.pathname).toBe(makeMonitorBasePathname(organization.slug));
-      });
-      expect(detectorRequest).not.toHaveBeenCalled();
     });
 
     it('renders its children when the alert rule has no detector', async () => {
@@ -442,29 +359,6 @@ describe('workflowEngineRedirects', () => {
         );
       });
       expect(detectorRequest).not.toHaveBeenCalled();
-    });
-
-    it('redirects to the monitors list when legacy redirects are disabled', async () => {
-      const organization = OrganizationFixture({
-        slug: 'org-slug',
-        features: ['workflow-engine-disable-legacy-alert-rule-redirects'],
-      });
-
-      const initialRouterConfig: RouterConfig = {
-        route: '/organizations/:orgId/alerts/:ruleId/:detectorId/',
-        location: {pathname: `/organizations/${organization.slug}/alerts/1/detector-3/`},
-      };
-
-      const {router} = render(
-        <DetectorDetailsRedirect>
-          <TestComponent />
-        </DetectorDetailsRedirect>,
-        {organization, initialRouterConfig}
-      );
-
-      await waitFor(() => {
-        expect(router.location.pathname).toBe(makeMonitorBasePathname(organization.slug));
-      });
     });
 
     it('redirects to issue details page when alert and notification UUID query params are present', async () => {

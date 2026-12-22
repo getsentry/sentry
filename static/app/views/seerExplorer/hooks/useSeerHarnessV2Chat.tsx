@@ -441,6 +441,7 @@ export function useSeerHarnessV2Chat(): ReturnType<typeof useSeerExplorer> {
 
   return {
     sessionData,
+    hasLoadedSession: conversationId === null || data !== undefined,
     // Historically we read these from the harness v1 run state.
     // So far harness v2 leaves billing to the agent definition in Seer
     // so the UI does not have the billingFeature or featureId directly

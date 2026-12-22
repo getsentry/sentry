@@ -11,17 +11,13 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationListRow} from 'sentry/components/charts/annotations/timeseriesAnnotation';
-import type {
-  AnnotationItem,
-  AnnotationKind,
-} from 'sentry/components/charts/annotations/types';
-import {ANNOTATION_BAND_SERIES_ID} from 'sentry/components/charts/bands/useAnnotationBand';
+import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {BaseChart} from 'sentry/components/charts/baseChart';
-import {ANNOTATION_MARKERS_SERIES_ID} from 'sentry/components/charts/markers/useAnnotationMarkers';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import * as useDimensionsModule from 'sentry/utils/useDimensions';
 
 import {AnnotationsPanel} from './annotationsPanel';
 
@@ -30,11 +26,9 @@ jest.mock('sentry/components/charts/baseChart', () => ({BaseChart: jest.fn(() =>
 
 const organization = OrganizationFixture();
 const LIST_URL = `/organizations/${organization.slug}/timeseries-annotations/`;
-const ALL_KINDS: AnnotationKind[] = ['release', 'flag', 'timeseriesAnnotation'];
 
 const release: AnnotationItem = {
   id: 'release:frontend@1.2.0',
-  kind: 'release',
   category: 'release',
   start: 0,
   title: 'frontend@1.2.0',
@@ -42,7 +36,7 @@ const release: AnnotationItem = {
 };
 
 function change(id: string, start = 0, pinned = false): AnnotationItem {
-  return {id, kind: 'timeseriesAnnotation', category: 'custom', start, title: id, pinned};
+  return {id, category: 'custom', start, title: id, pinned};
 }
 
 function listRow(item: AnnotationItem): AnnotationListRow {
@@ -69,7 +63,7 @@ function listRow(item: AnnotationItem): AnnotationListRow {
   } as AnnotationListRow;
 }
 
-function mockList(items: AnnotationItem[], query?: Record<string, string>) {
+function mockList(items: AnnotationItem[], query?: Record<string, string | string[]>) {
   return MockApiClient.addMockResponse({
     url: LIST_URL,
     ...(query ? {match: [MockApiClient.matchQuery(query)]} : {}),
@@ -79,11 +73,7 @@ function mockList(items: AnnotationItem[], query?: Record<string, string>) {
 
 function annotations(items: AnnotationItem[]) {
   mockList(items);
-  return {
-    annotationKinds: ALL_KINDS,
-    counts: items.map(({category, start}) => ({category, start, count: 1})),
-    pinned: items.filter(item => item.pinned),
-  };
+  return {counts: items.map(({category, start}) => ({category, start, count: 1}))};
 }
 
 function setSixHourRange() {
@@ -112,6 +102,10 @@ describe('AnnotationsPanel', () => {
     PageFiltersStore.reset();
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it('lists the title and description of every annotation under a count', async () => {
     render(
       <AnnotationsPanel
@@ -122,7 +116,6 @@ describe('AnnotationsPanel', () => {
           release,
           {
             id: 'flag:1',
-            kind: 'flag',
             category: 'feature_flag_change',
             start: 0,
             title: 'new-checkout updated',
@@ -262,7 +255,7 @@ describe('AnnotationsPanel', () => {
     expect(await screen.findByText('first page')).toBeInTheDocument();
   });
 
-  it('labels the type and sort controls', () => {
+  it('labels the type and sort direction controls', () => {
     render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
@@ -275,7 +268,7 @@ describe('AnnotationsPanel', () => {
     expect(screen.getByRole('button', {name: 'Annotation types'})).toHaveTextContent(
       'All'
     );
-    expect(screen.getByRole('button', {name: /^Sort By/})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Sort ascending'})).toBeInTheDocument();
   });
 
   it('selects only the clicked type', async () => {
@@ -316,10 +309,89 @@ describe('AnnotationsPanel', () => {
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Annotation types'}));
-    await userEvent.click(screen.getByRole('checkbox', {name: 'Select Custom'}));
+    await userEvent.click(
+      screen.getByRole('checkbox', {name: 'Select Custom annotations'})
+    );
     await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
 
     expect(router.location.query.contextTypes).toBe('release,custom');
+  });
+
+  it('hides a type from the chart, list and type menu with its legend item', async () => {
+    // Wide enough for every legend item, which jsdom gives no width
+    jest
+      .spyOn(useDimensionsModule, 'useDimensions')
+      .mockReturnValue({ref: jest.fn(), width: 1000, height: 24});
+    const props = annotations([release, change('deploy')]);
+    mockList([release], {annotationType: ['releases']});
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        {...props}
+      />
+    );
+
+    await userEvent.click(
+      screen.getByRole('button', {name: 'Toggle Custom annotations'})
+    );
+
+    expect(router.location.query.contextTypes).toBe('release');
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'explore.chart_context.annotation_types_changed',
+      expect.objectContaining({categories: ['release']})
+    );
+    expect(screen.getByRole('checkbox', {name: 'Custom annotations'})).not.toBeChecked();
+    expect(screen.getByRole('button', {name: 'Annotation types'})).toHaveTextContent(
+      'Releases'
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('table', {name: 'Annotations'})).queryByRole('row', {
+          name: /deploy/,
+        })
+      ).not.toBeInTheDocument()
+    );
+    expect(screen.getByRole('row', {name: /frontend@1\.2\.0/})).toBeInTheDocument();
+    const series = [jest.mocked(BaseChart).mock.calls.at(-1)![0].series].flat();
+    expect(series.map(({name}: any) => name)).not.toContain('Custom annotations');
+  });
+
+  it('shows no types once the last legend item is unchecked', async () => {
+    jest
+      .spyOn(useDimensionsModule, 'useDimensions')
+      .mockReturnValue({ref: jest.fn(), width: 1000, height: 24});
+
+    const {router} = render(
+      <AnnotationsPanel
+        dataset={DiscoverDatasets.SPANS}
+        interval="1h"
+        source="explore"
+        {...annotations([release])}
+      />
+    );
+
+    expect(await screen.findByText('frontend@1.2.0')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Toggle Releases'}));
+
+    expect(router.location.query.contextTypes).toBe('');
+    expect(screen.getByRole('checkbox', {name: 'Releases'})).not.toBeChecked();
+    expect(screen.getByRole('button', {name: 'Annotation types'})).toHaveTextContent(
+      'None'
+    );
+    // Once above the empty chart, once above the empty list
+    expect(screen.getAllByText('No annotation types selected.')).toHaveLength(2);
+    expect(screen.getByRole('table', {name: 'Annotations'})).toHaveAttribute(
+      'aria-busy',
+      'false'
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Show all types'}));
+
+    expect(router.location.query.contextTypes).toBeUndefined();
+    expect(await screen.findByText('frontend@1.2.0')).toBeInTheDocument();
   });
 
   it('resets a type filter with no annotations in range', async () => {
@@ -350,7 +422,14 @@ describe('AnnotationsPanel', () => {
         source="explore"
         {...props}
       />,
-      {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}}}
+      {
+        organization: OrganizationFixture({
+          features: ['timeseries-annotations-usecase-feature-flag-change'],
+        }),
+        initialRouterConfig: {
+          location: {pathname: '/', query: {contextTypes: 'feature_flag_change'}},
+        },
+      }
     );
 
     expect(
@@ -370,7 +449,6 @@ describe('AnnotationsPanel', () => {
         interval="1h"
         source="explore"
         {...annotations([release])}
-        annotationKinds={['release']}
       />,
       {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}}}
     );
@@ -443,7 +521,7 @@ describe('AnnotationsPanel', () => {
 
     const series = [jest.mocked(BaseChart).mock.calls.at(-1)![0].series].flat();
     expect(series.map(({id}: any) => id)).toContain('focus');
-    const custom: any = series.find(({name}: any) => name === 'Custom');
+    const custom: any = series.find(({name}: any) => name === 'Custom annotations');
     expect(custom.data.filter(({value: [, count]}: any) => count > 0)).toHaveLength(2);
   });
 
@@ -502,25 +580,6 @@ describe('AnnotationsPanel', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('draws a marker for pinned annotations in the chart, without a band', () => {
-    render(
-      <AnnotationsPanel
-        dataset={DiscoverDatasets.SPANS}
-        interval="1h"
-        source="explore"
-        {...annotations([
-          change('outage', Date.now() - 60 * 60 * 1000, true),
-          change('deploy'),
-        ])}
-      />
-    );
-
-    const {series} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
-    const seriesIds = [series].flat().map(({id}: any) => id);
-    expect(seriesIds).toContain(ANNOTATION_MARKERS_SERIES_ID);
-    expect(seriesIds).not.toContain(ANNOTATION_BAND_SERIES_ID);
-  });
-
   it('colors each type the same in the chart and the list, with a readable inbound filter icon', async () => {
     render(
       <AnnotationsPanel
@@ -539,19 +598,19 @@ describe('AnnotationsPanel', () => {
     const colorBySeries = Object.fromEntries(
       [series].flat().map(({name, color}: any) => [name, color])
     );
-    expect(within(table).getByRole('img', {name: 'Feature flags'})).toHaveStyle({
+    expect(within(table).getByRole('img', {name: 'Feature flag'})).toHaveStyle({
       color: colorBySeries['Feature flags'],
     });
     expect(
       within(table).getByRole('img', {name: 'Inbound filter change'})
-    ).not.toHaveStyle({color: colorBySeries['Inbound filter change']});
+    ).not.toHaveStyle({color: colorBySeries['Inbound filters']});
   });
 
-  it('sorts annotations by kind and flips the direction', async () => {
+  it('flips the time sort direction', async () => {
     const deploy = change('deploy', 2);
     const props = annotations([deploy, release]);
-    mockList([release, deploy], {sort: '-annotationType'});
-    mockList([deploy, release], {sort: 'annotationType'});
+    mockList([deploy, release], {sort: '-timestamp'});
+    mockList([release, deploy], {sort: 'timestamp'});
 
     const {router} = render(
       <AnnotationsPanel
@@ -562,24 +621,20 @@ describe('AnnotationsPanel', () => {
       />
     );
 
-    await userEvent.click(screen.getByRole('button', {name: /Sort By/}));
-    await userEvent.click(screen.getByRole('option', {name: 'Kind'}));
-
-    expect(router.location.query.contextSort).toBe('kind');
     const table = await screen.findByRole('table', {name: 'Annotations'});
     await waitFor(() =>
-      expect(within(table).getAllByRole('row')[0]).toHaveTextContent('frontend@1.2.0')
+      expect(within(table).getAllByRole('row')[0]).toHaveTextContent('deploy')
     );
 
     await userEvent.click(screen.getByRole('button', {name: 'Sort ascending'}));
 
     expect(router.location.query.contextSortDir).toBe('asc');
     await waitFor(() =>
-      expect(within(table).getAllByRole('row')[0]).toHaveTextContent('deploy')
+      expect(within(table).getAllByRole('row')[0]).toHaveTextContent('frontend@1.2.0')
     );
     expect(trackAnalytics).toHaveBeenLastCalledWith(
       'explore.chart_context.annotation_sort_changed',
-      expect.objectContaining({sort: 'kind', direction: 'asc'})
+      expect.objectContaining({direction: 'asc'})
     );
   });
 
@@ -603,7 +658,9 @@ describe('AnnotationsPanel', () => {
 
     expect(await screen.findByText('outside')).toBeInTheDocument();
     const {series, onClick} = jest.mocked(BaseChart).mock.calls.at(-1)![0];
-    const seriesIndex = [series].flat().findIndex(({name}: any) => name === 'Custom');
+    const seriesIndex = [series]
+      .flat()
+      .findIndex(({name}: any) => name === 'Custom annotations');
     act(() => onClick?.({seriesIndex, dataIndex: 2} as any, {} as any));
 
     await waitFor(() => expect(screen.queryByText('outside')).not.toBeInTheDocument());
@@ -762,16 +819,19 @@ describe('AnnotationsPanel', () => {
     expect(onRetry).toHaveBeenCalled();
   });
 
-  it('says when there are no annotations', () => {
+  it('says when there are no annotations, without requesting the list', () => {
+    const listRequest = mockList([]);
+
     render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        {...annotations([])}
+        counts={[]}
       />
     );
 
     expect(screen.getByText('No annotations')).toBeInTheDocument();
+    expect(listRequest).not.toHaveBeenCalled();
   });
 });

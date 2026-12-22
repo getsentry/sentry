@@ -134,7 +134,6 @@ export function useScmProjectCreation({
             platform,
             team: firstAdminTeam?.slug,
             alertRuleConfig: {defaultRules: true},
-            getIntegrationAction: () => {},
           })
           .catch(error => {
             toast.error(t('Failed to create project'));

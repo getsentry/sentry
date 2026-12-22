@@ -1,4 +1,8 @@
+from dataclasses import replace
+from unittest.mock import patch
+
 from sentry.telemetry_classifiers.prebuilt import PREBUILT_CLASSIFIERS
+from sentry.telemetry_classifiers.types import PrebuiltClassifierAvailability
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import cell_silo_test
 
@@ -30,6 +34,17 @@ class OrganizationPrebuiltTelemetryClassifiersTest(APITestCase):
             "resultAttribute": "agent_not_helpful",
         }
 
+    def test_hides_unavailable_prebuilt_classifiers(self) -> None:
+        key = "conversation_refusal"
+        experimental = replace(
+            PREBUILT_CLASSIFIERS[key], availability=PrebuiltClassifierAvailability.EXPERIMENTAL
+        )
+
+        with patch.dict(PREBUILT_CLASSIFIERS, {key: experimental}), self.feature(self.features):
+            response = self.get_success_response(self.organization.slug)
+
+        assert [c["key"] for c in response.data] == [k for k in PREBUILT_CLASSIFIERS if k != key]
+
     def test_filters_by_dataset(self) -> None:
         with self.feature(self.features):
             conversation = self.get_success_response(self.organization.slug, dataset="conversation")
@@ -40,6 +55,8 @@ class OrganizationPrebuiltTelemetryClassifiersTest(APITestCase):
             "conversation_refusal",
             "conversation_jailbreak",
             "conversation_user_praise",
+            "conversation_frustrated_user",
+            "conversation_tool_failures",
         ]
         assert trace_spans.data == []
 

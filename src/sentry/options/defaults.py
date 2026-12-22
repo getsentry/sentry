@@ -1446,13 +1446,6 @@ register(
 # killswitch, which is checked before calling Seer when potentially creating a  new group as part of
 # ingestion.
 register(
-    "seer.post-process-issue-summary-killswitch.enabled",
-    default=False,
-    type=Bool,
-    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
-)
-
-register(
     "seer.similarity-killswitch.enabled",
     default=False,
     type=Bool,
@@ -4406,6 +4399,24 @@ register(
     "secret-scanning.public.requests-per-minute",
     type=Int,
     default=60,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
+# Hands the tokens GitHub's secret scanning reports to the shared revocation
+# pipeline.
+register(
+    "secret-scanning.github.pipeline-enabled",
+    type=Bool,
+    default=False,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+# While set, GitHub findings are recorded but no token is revoked, and the
+# endpoint keeps emailing the owners itself. Once off, the pipeline revokes and
+# notifies instead, including for findings recorded during the dry run.
+register(
+    "secret-scanning.github.dry-run",
+    type=Bool,
+    default=True,
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 

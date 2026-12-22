@@ -1,4 +1,5 @@
 import {useLayoutEffect, useMemo, useState} from 'react';
+import * as Sentry from '@sentry/react';
 
 import {
   asyncSanitizedMarked,
@@ -51,7 +52,7 @@ export function MarkedText<T extends React.ElementType = typeof defaultElement>(
   // This could use react 19's "use" hook with suspsense but currently throws act warnings in tests
   // https://github.com/testing-library/react-testing-library/issues/1375
   const markedHtmlPromise = useMemo(
-    () => asyncSanitizedMarked(text, inline),
+    () => asyncSanitizedMarked(text, inline, Sentry.logger),
     [text, inline]
   );
 

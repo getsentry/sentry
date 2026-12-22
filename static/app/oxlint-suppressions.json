@@ -212,9 +212,6 @@
   "components/core/form/field/rangeField.spec.tsx": {
     "@sentry/prefer-fake-timers": {"count": 1}
   },
-  "components/core/markdown/__stories__/components.tsx": {
-    "@sentry/scraps/no-raw-values": {"count": 1}
-  },
   "components/createAlertButton.spec.tsx": {"app-boundaries/no-views": {"count": 1}},
   "components/createAlertButton.tsx": {"app-boundaries/no-views": {"count": 3}},
   "components/customIgnoreDurationModal.tsx": {
@@ -865,7 +862,7 @@
   },
   "components/onboarding/stepper.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "components/onboarding/useCreateProjectAndRules.ts": {
-    "app-boundaries/no-views": {"count": 2}
+    "app-boundaries/no-views": {"count": 1}
   },
   "components/onboarding/useCreateProjectWorkflow.ts": {
     "app-boundaries/no-views": {"count": 3}
@@ -900,10 +897,6 @@
   "components/panels/panel.tsx": {"@sentry/scraps/no-legacy-colors": {"count": 1}},
   "components/panels/panelFooter.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "components/panels/panelHeader.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
-  "components/passwordStrength.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 5},
-    "@sentry/scraps/no-raw-values": {"count": 2}
-  },
   "components/performance/searchBar.tsx": {"app-boundaries/no-views": {"count": 1}},
   "components/performance/spanSearchQueryBuilder.tsx": {
     "app-boundaries/no-views": {"count": 5}
@@ -1047,7 +1040,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/progressRing.tsx": {"@sentry/scraps/no-legacy-colors": {"count": 2}},
   "components/projectList.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1},
     "@sentry/scraps/no-dom-coupling": {"count": 1},
@@ -1904,7 +1896,7 @@
     "app-boundaries/no-components": {"count": 1}
   },
   "utils/integrations/useAddIntegration.tsx": {
-    "app-boundaries/no-components": {"count": 3}
+    "app-boundaries/no-components": {"count": 2}
   },
   "utils/integrations/useAutoOpenPermissionsModal.tsx": {
     "app-boundaries/no-components": {"count": 1},
@@ -1937,7 +1929,6 @@
   "utils/issueTypeConfig/replayConfig.tsx": {"app-boundaries/no-views": {"count": 1}},
   "utils/issueTypeConfig/types.tsx": {"app-boundaries/no-views": {"count": 1}},
   "utils/issueTypeConfig/uptimeConfig.tsx": {"app-boundaries/no-views": {"count": 1}},
-  "utils/marked/markedText.tsx": {"app-boundaries/no-components": {"count": 1}},
   "utils/membersAndTeams/useAssignedSearchValues.tsx": {
     "app-boundaries/no-components": {"count": 2}
   },
@@ -2300,9 +2291,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
   "views/automations/components/stepComponents.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "views/classifiers/components/classifiedConversationsTable.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/classifiers/components/classifierInstancesChart.tsx": {
