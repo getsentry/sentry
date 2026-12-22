@@ -1944,7 +1944,6 @@
   "utils/monitor/cron.spec.ts": {"app-boundaries/no-views": {"count": 2}},
   "utils/monitor/cron.ts": {"app-boundaries/no-views": {"count": 1}},
   "utils/number/formatNumber.ts": {"app-boundaries/no-views": {"count": 1}},
-  "utils/onDemandMetrics/index.tsx": {"app-boundaries/no-components": {"count": 2}},
   "utils/organization/getOrganizationItemProps.tsx": {
     "app-boundaries/no-components": {"count": 1}
   },
