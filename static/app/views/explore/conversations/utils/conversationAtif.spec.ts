@@ -41,7 +41,7 @@ function exportSpans(spans: ConversationApiSpan[]): any[] {
     .map(line => JSON.parse(line));
 }
 
-function getSteps(records: any[], trajectoryId = CONVERSATION_ID): any[] {
+function getSteps(records: any[], trajectoryId: string): any[] {
   return records
     .filter(record => record.type === 'step' && record.trajectory_id === trajectoryId)
     .map(record => record.step);
@@ -131,7 +131,7 @@ describe('conversationToAtif', () => {
       },
     });
 
-    const steps = getSteps(records);
+    const steps = getSteps(records, `${CONVERSATION_ID}#fixer`);
     expect(steps.map(step => step.source)).toEqual(['user', 'agent', 'agent']);
     expect(steps[1]).toMatchObject({
       step_id: 2,
@@ -189,16 +189,18 @@ describe('conversationToAtif', () => {
       trajectory_id: 'sub-agent',
       trajectory: {
         agent: {name: 'researcher'},
-        parent_trajectory_id: CONVERSATION_ID,
+        parent_trajectory_id: `${CONVERSATION_ID}#unknown`,
         parent_reason: 'subagent',
         parent_action_id: 'tool-1',
         parent_step_id: 1,
-        ancestor_trajectory_ids: [CONVERSATION_ID],
+        ancestor_trajectory_ids: [`${CONVERSATION_ID}#unknown`],
         trajectory_depth: 1,
         start_time: '1970-01-01T00:00:05.000Z',
       },
     });
-    expect(getSteps(records)[0].actions[0].canonical).toEqual({
+    expect(
+      getSteps(records, `${CONVERSATION_ID}#unknown`)[0].actions[0].canonical
+    ).toEqual({
       type: 'subagent',
       subagent: {trajectory_id: 'sub-agent', agent_name: 'researcher'},
     });
@@ -206,6 +208,51 @@ describe('conversationToAtif', () => {
     expect(getSteps(records, 'sub-agent').map(step => step.content[0].text)).toEqual([
       'Find the bug',
       'Found it',
+    ]);
+  });
+
+  it('keeps the runs of different agents apart when the main agent span is missing', () => {
+    const records = exportSpans([
+      spanFixture({span_id: 'llm-1', 'gen_ai.agent.name': 'fixer'}, 1, 2),
+      spanFixture(
+        {
+          span_id: 'tool-1',
+          'gen_ai.operation.type': 'tool',
+          'gen_ai.tool.name': 'delegate',
+        },
+        3,
+        8
+      ),
+      spanFixture(
+        {
+          span_id: 'sub-agent',
+          parent_span: 'tool-1',
+          'gen_ai.operation.type': 'agent',
+          'gen_ai.agent.name': 'reviewer',
+        },
+        4,
+        7
+      ),
+      spanFixture(
+        {span_id: 'sub-llm', parent_span: 'sub-agent', 'gen_ai.agent.name': 'fixer'},
+        5,
+        6
+      ),
+      spanFixture({span_id: 'title-llm', 'gen_ai.agent.name': 'title-writer'}, 9, 10),
+    ]);
+
+    expect(
+      records
+        .filter(record => record.type === 'trajectory')
+        .map(({trajectory_id, trajectory}) => [
+          trajectory_id,
+          trajectory.agent.name,
+          trajectory.parent_action_id,
+        ])
+    ).toEqual([
+      ['conv-1#fixer', 'fixer', undefined],
+      ['sub-agent', 'reviewer', 'tool-1'],
+      ['conv-1#title-writer', 'title-writer', undefined],
     ]);
   });
 
@@ -232,9 +279,10 @@ describe('conversationToAtif', () => {
         6
       ),
       spanFixture({span_id: 'embed', 'gen_ai.operation.name': 'embeddings'}, 7, 8),
+      spanFixture({span_id: 'rerank', 'gen_ai.operation.name': 'rerank'}, 9, 10),
     ]);
 
-    const [userStep, , lastStep] = getSteps(records);
+    const [userStep, , lastStep] = getSteps(records, `${CONVERSATION_ID}#unknown`);
     expect(userStep.content[0].modified_fields).toEqual({
       text: {redactions: [{strategy: 'masked'}]},
     });
@@ -245,6 +293,6 @@ describe('conversationToAtif', () => {
     });
     // One LLM call has no cost, so a total would be wrong.
     expect(records[1].session.final_metrics).not.toHaveProperty('total_cost_usd');
-    expect(records[0].meta.extensions).toEqual({'io.sentry': {omitted_span_count: 1}});
+    expect(records[0].meta.extensions).toEqual({'io.sentry': {omitted_span_count: 2}});
   });
 });

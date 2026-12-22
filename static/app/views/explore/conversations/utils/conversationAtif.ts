@@ -28,6 +28,7 @@ import {
 
 const FILTERED = '[Filtered]';
 const EXTENSION_NAMESPACE = 'io.sentry';
+const UNKNOWN_NAME = 'unknown';
 
 type Extensions = Record<string, Record<string, unknown>>;
 type ModifiedFields = Record<
@@ -89,7 +90,6 @@ interface AtifStep {
   start_time: string;
   step_id: number;
   actions?: AtifAction[];
-  agent_name?: string;
   content?: AtifContentPart[];
   extensions?: Extensions;
   metrics?: AtifStepMetrics;
@@ -133,8 +133,6 @@ interface Placement {
   agentId: string | null;
   /** The nearest tool span between it and that agent. */
   toolId: string | null;
-  /** The sub-agent whose trajectory it belongs to, or null for the main one. */
-  trajectoryAgentId: string | null;
 }
 
 /** A step before it is numbered, with the spans needed to place tool calls. */
@@ -148,22 +146,23 @@ interface DraftStep {
 }
 
 interface DraftTrajectory {
+  agentName: string;
   ancestorIds: string[];
   childIds: string[];
   id: string;
   nodes: AITraceSpanNode[];
   steps: DraftStep[];
-  /** The span of a sub-agent. The main trajectory has none. */
-  agent?: AITraceSpanNode;
+  /** Only sub-agents have one. */
+  parent?: {agent: AITraceSpanNode; trajectory: DraftTrajectory};
 }
 
 /**
  * Converts a conversation to an ATIF v2.0 "trajectories" document, one JSON
  * record per line. See https://atif.harborframework.com/spec/v2.0.
  *
- * The conversation is the session. Its top-level agent runs share one
- * trajectory and every nested agent gets its own. Each LLM call is a step that
- * holds the tool calls it made.
+ * The conversation is the session. The top-level runs of an agent, usually one
+ * per user message, share a trajectory. Every run of a sub-agent gets its own.
+ * Each LLM call is a step that holds the tool calls it made.
  *
  * This reads the spans rather than the rendered transcript, which shows tool
  * calls on the turn after the LLM call that made them and drops token usage.
@@ -182,25 +181,44 @@ export function conversationToAtif({
   );
   const enrichedById = new Map(enrichAgentMessages(nodes).map(node => [node.id, node]));
 
-  const trajectories = new Map<string | null, DraftTrajectory>([
-    [null, {id: conversationId, ancestorIds: [], childIds: [], nodes: [], steps: []}],
-  ]);
+  const trajectories = new Map<string, DraftTrajectory>();
+  const trajectoryByNodeId = new Map<string, DraftTrajectory>();
+  let lastRoot: DraftTrajectory | undefined;
   // Depth-first, so a parent trajectory always comes before its children.
-  for (const {node} of tree.list) {
-    const {agentId, trajectoryAgentId} = placements.get(node.id)!;
-    let trajectory = trajectories.get(trajectoryAgentId)!;
-    if (isAgent(node) && agentId) {
+  for (const {node, parent} of tree.list) {
+    const {agentId, toolId} = placements.get(node.id)!;
+    let trajectory = parent && trajectoryByNodeId.get(parent.node.id);
+    // The calling agent's span can be missing: it is only sent when the run ends.
+    if (trajectory && isAgent(node) && (agentId || toolId)) {
       trajectory.childIds.push(node.id);
       trajectory = {
         id: node.id,
-        agent: node,
+        agentName: getAgentName(node) ?? UNKNOWN_NAME,
         ancestorIds: [...trajectory.ancestorIds, trajectory.id],
+        childIds: [],
+        nodes: [],
+        parent: {agent: node, trajectory},
+        steps: [],
+      };
+      trajectories.set(trajectory.id, trajectory);
+    } else if (!trajectory) {
+      const name = getAgentName(node);
+      // Not every SDK names the agent on its tool calls.
+      trajectory = !name && isTool(node) ? lastRoot : undefined;
+      const agentName = name ?? UNKNOWN_NAME;
+      const id = `${conversationId}#${agentName}`;
+      trajectory ??= trajectories.get(id) ?? {
+        id,
+        agentName,
+        ancestorIds: [],
         childIds: [],
         nodes: [],
         steps: [],
       };
-      trajectories.set(node.id, trajectory);
+      trajectories.set(trajectory.id, trajectory);
+      lastRoot = trajectory;
     }
+    trajectoryByNodeId.set(node.id, trajectory);
     trajectory.nodes.push(enrichedById.get(node.id)!);
   }
 
@@ -212,7 +230,9 @@ export function conversationToAtif({
   const actionsById = new Map<string, AtifAction>();
   let exportedSpanCount = 0;
   for (const trajectory of trajectories.values()) {
-    const {generationSpans, toolSpans} = partitionSpansByType(trajectory.nodes);
+    const {generationSpans, toolSpans} = partitionSpansByType(
+      trajectory.nodes.filter(node => !isRerank(node))
+    );
     exportedSpanCount += generationSpans.length + toolSpans.length;
     trajectory.steps = buildGenerationSteps(generationSpans);
 
@@ -249,16 +269,15 @@ export function conversationToAtif({
     trajectory.steps.sort((a, b) => a.start - b.start);
   }
 
-  const records = Array.from(trajectories.values(), draft => {
-    const agentSpan = draft.agent;
-    const agentName =
-      (agentSpan && getAgentName(agentSpan)) ??
-      draft.nodes.map(getAgentName).find(Boolean) ??
-      'unknown';
+  const exported = [...trajectories.values()].filter(
+    ({steps, childIds, parent}) => steps.length > 0 || childIds.length > 0 || parent
+  );
+  const records = exported.map(draft => {
+    const {agentName} = draft;
     const model = draft.steps.map(getStepModel).find(Boolean);
     const systemPrompt = getConversationSystemPrompt(draft.nodes)?.prompt;
     const steps = draft.steps.map((step, index) =>
-      toStep(step, index + 1, {agentName, model, spanExtension})
+      toStep(step, index + 1, {model, spanExtension})
     );
     const {start, end} = getTimeRange(draft.steps);
 
@@ -283,9 +302,9 @@ export function conversationToAtif({
       final_metrics: sumMetrics(steps, start, end),
     };
 
-    if (agentSpan) {
-      const {trajectoryAgentId, toolId} = placements.get(agentSpan.id)!;
-      const parent = trajectories.get(trajectoryAgentId)!;
+    if (draft.parent) {
+      const {agent: agentSpan, trajectory: parent} = draft.parent;
+      const {toolId} = placements.get(agentSpan.id)!;
       const spawnAction = toolId ? actionsById.get(toolId) : undefined;
       const spawnStep =
         (spawnAction && stepByActionId.get(spawnAction.action_id)) ??
@@ -310,7 +329,7 @@ export function conversationToAtif({
     return {draft, steps, trajectory};
   });
 
-  const allSteps = [...trajectories.values()].flatMap(({steps}) => steps);
+  const allSteps = exported.flatMap(({steps}) => steps);
   const {start: sessionStart, end: sessionEnd} = getTimeRange(allSteps);
   const sessionRecord = {
     type: 'session',
@@ -354,7 +373,7 @@ export function conversationToAtif({
             });
           }),
         },
-        // Embeddings, evaluations, extractions, memory operations and handoffs.
+        // Embeddings, reranks, evaluations, extractions, memory operations and handoffs.
         ...(omittedSpanCount > 0 && {
           extensions: {[EXTENSION_NAMESPACE]: {omitted_span_count: omittedSpanCount}},
         }),
@@ -379,26 +398,13 @@ function getPlacement(treeNode: AiSpanTreeNode): Placement {
   let toolId: string | null = null;
   for (let parent = treeNode.parent; parent; parent = parent.parent) {
     if (isAgent(parent.node)) {
-      return {
-        agentId: parent.node.id,
-        toolId,
-        trajectoryAgentId: hasAgentAncestor(parent) ? parent.node.id : null,
-      };
+      return {agentId: parent.node.id, toolId};
     }
-    if (getStringAttr(parent.node, SpanFields.GEN_AI_OPERATION_TYPE) === 'tool') {
+    if (isTool(parent.node)) {
       toolId ??= parent.node.id;
     }
   }
-  return {agentId: null, toolId, trajectoryAgentId: null};
-}
-
-function hasAgentAncestor(treeNode: AiSpanTreeNode): boolean {
-  for (let parent = treeNode.parent; parent; parent = parent.parent) {
-    if (isAgent(parent.node)) {
-      return true;
-    }
-  }
-  return false;
+  return {agentId: null, toolId};
 }
 
 /** One agent step per LLM call, after a user step when it has a new user message. */
@@ -443,16 +449,10 @@ function toStep(
   {source, start, end, content = [], actions, generation}: DraftStep,
   stepId: number,
   {
-    agentName,
     model,
     spanExtension,
-  }: {
-    agentName: string;
-    model: string | undefined;
-    spanExtension: (node: AITraceSpanNode) => Extensions;
-  }
+  }: {model: string | undefined; spanExtension: (node: AITraceSpanNode) => Extensions}
 ): AtifStep {
-  const stepAgentName = generation && getAgentName(generation);
   const stepModel = generation && getModelName(generation);
   // Nested tool calls were made by the enclosing tool, not by the LLM.
   const actionParts: AtifContentPart[] = actions
@@ -465,7 +465,6 @@ function toStep(
     source,
     start_time: toTimestamp(start),
     end_time: toTimestamp(end),
-    ...(stepAgentName && stepAgentName !== agentName && {agent_name: stepAgentName}),
     ...(stepModel && stepModel !== model && {model: {name: stepModel}}),
     ...(parts.length > 0 && {content: parts}),
     ...(actions.length > 0 && {actions}),
@@ -492,7 +491,9 @@ function toAction(
     ...(parentToolId && {parent_action_id: parentToolId}),
     type: 'tool',
     name:
-      getStringAttr(tool, SpanFields.GEN_AI_TOOL_NAME) || tool.description || 'unknown',
+      getStringAttr(tool, SpanFields.GEN_AI_TOOL_NAME) ||
+      tool.description ||
+      UNKNOWN_NAME,
     start_time: toTimestamp(getNodeStartTimestamp(tool)),
     end_time: toTimestamp(getNodeTimestamp(tool)),
     ...(rawArguments === FILTERED
@@ -600,6 +601,15 @@ function sumMetrics(steps: AtifStep[], start: number, end: number): AtifFinalMet
 
 function isAgent(node: AITraceSpanNode): boolean {
   return getStringAttr(node, SpanFields.GEN_AI_OPERATION_TYPE) === 'agent';
+}
+
+function isTool(node: AITraceSpanNode): boolean {
+  return getStringAttr(node, SpanFields.GEN_AI_OPERATION_TYPE) === 'tool';
+}
+
+// Reranks report the same operation type as LLM calls.
+function isRerank(node: AITraceSpanNode): boolean {
+  return getStringAttr(node, SpanFields.GEN_AI_OPERATION_NAME) === 'rerank';
 }
 
 function getAgentName(node: AITraceSpanNode): string | undefined {
