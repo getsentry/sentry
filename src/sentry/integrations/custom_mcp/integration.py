@@ -11,7 +11,9 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework import serializers
 
 from sentry import features
+from sentry.auth.principal import require_user
 from sentry.auth.superuser import superuser_has_permission
+from sentry.constants import ObjectStatus
 from sentry.integrations.base import (
     FeatureDescription,
     IntegrationData,
@@ -21,7 +23,13 @@ from sentry.integrations.base import (
     IntegrationProvider,
 )
 from sentry.integrations.custom_mcp import oauth
-from sentry.integrations.custom_mcp.client import FLAG, installations, require_https, verify
+from sentry.integrations.custom_mcp.client import (
+    FLAG,
+    current_config,
+    installations,
+    require_https,
+    verify,
+)
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
@@ -33,8 +41,13 @@ from sentry.seer.agent.monitoring_providers import (
     OrgMonitoringProvider,
     org_monitoring_provider_registry,
 )
-from sentry.seer.sentry_data_models import CustomMcpConnectionData
+from sentry.seer.sentry_data_models import (
+    CustomMcpConnectionData,
+    RefreshMonitoringProviderTokenErrorResponse,
+    RefreshMonitoringProviderTokenSuccessResponse,
+)
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
+from sentry.utils.locking import UnableToAcquireLock
 
 
 class Header(serializers.Serializer):
@@ -63,20 +76,26 @@ class Credentials(serializers.Serializer):
     headers = serializers.ListField(child=Header(), max_length=32, default=list)
 
 
-def prepare(data: dict[str, Any], org_id: int) -> dict[str, Any]:
+def prepare(data: dict[str, Any], org_id: int, integration_id: int | None) -> dict[str, Any]:
     require_https(data["url"])
     if "?" in data["url"]:
         raise IntegrationConfigurationError("Use headers for credentials and remove the URL query.")
     old = {}
     external_id = uuid.uuid4().hex
     previous_revision = None
-    if ident := data.pop("integrationId", None):
-        installed = installations(org_id, ident)
+    if data.pop("integrationId", integration_id) != integration_id:
+        raise IntegrationConfigurationError(
+            "The selected installation changed. Reopen the settings."
+        )
+    if integration_id is not None:
+        installed = installations(org_id, integration_id)
         if not installed:
             raise IntegrationConfigurationError("This installation no longer exists.")
         external_id = installed[0].external_id
         config = installed[0].metadata
         previous_revision = config["revision"]
+        if installed[0].status == ObjectStatus.DISABLED:
+            data["reconnect"] = True
         if config.get("url") == data["url"]:
             old = config
         # Keep the Code Mode namespace stable even if the display name changes.
@@ -126,10 +145,45 @@ def prepare(data: dict[str, Any], org_id: int) -> dict[str, Any]:
     }
 
 
+def verify_settings(
+    config: dict[str, Any], org_id: int, integration_id: int | None
+) -> dict[str, Any]:
+    """Try an installed grant once before asking the admin to authorize again."""
+    if config["auth"] not in ("oauth", "client_credentials"):
+        return verify(config)
+    if not config.get("token"):
+        return {"error": "auth"}
+
+    result = verify(config)
+    if (
+        result.get("error") != "auth"
+        or integration_id is None
+        or not config.get("refresh_token")
+        or config["auth"] != "oauth"
+    ):
+        return result
+    try:
+        refreshed = current_config(
+            org_id, integration_id, config["previous_revision"], config["url"], force=True
+        )
+    except oauth.GrantRejected:
+        return result
+    except UnableToAcquireLock as exc:
+        raise IntegrationConfigurationError(
+            "The connection is being refreshed. Try again."
+        ) from exc
+    if refreshed is None:
+        raise IntegrationConfigurationError("This installation has changed. Reopen the settings.")
+    for key in ("token", "refresh_token", "expires", "refreshed"):
+        if key in refreshed:
+            config[key] = refreshed[key]
+    return verify(config)
+
+
 class Callback(serializers.Serializer):
     code = serializers.CharField(max_length=8192)
     state = serializers.CharField(max_length=128)
-    iss = serializers.CharField(required=False, max_length=2048)
+    iss = serializers.CharField(max_length=2048, trim_whitespace=False)
 
 
 class InitialData(serializers.Serializer):
@@ -159,7 +213,7 @@ class CredentialsStep:
             if not features.has(FLAG, pipeline.organization, actor=request.user):
                 return PipelineStepResult.error("Custom MCP servers are not enabled.")
             ctx = organization_service.get_organization_by_id(
-                id=pipeline.organization.id, user_id=request.user.id
+                id=pipeline.organization.id, user_id=require_user(request).id
             )
             if not ctx or (
                 (not ctx.member or "org:integrations" not in ctx.member.scopes)
@@ -180,7 +234,7 @@ class CredentialsStep:
                     or not secrets.compare_digest(
                         pending.pop("state").encode(), answer["state"].encode()
                     )
-                    or answer.get("iss", pending["issuer"]) != pending["issuer"]
+                    or answer["iss"] != pending["issuer"]
                 ):
                     raise IntegrationConfigurationError(
                         "Authorization expired or invalid. Start again."
@@ -191,12 +245,9 @@ class CredentialsStep:
             else:
                 form = Credentials(data=validated_data)
                 form.is_valid(raise_exception=True)
-                config = prepare(form.validated_data, pipeline.organization.id)
-                result = (
-                    verify(config)
-                    if config["auth"] not in ("oauth", "client_credentials") or config.get("token")
-                    else {"error": "auth"}
-                )
+                integration_id = pipeline.fetch_state("integrationId")
+                config = prepare(form.validated_data, pipeline.organization.id, integration_id)
+                result = verify_settings(config, pipeline.organization.id, integration_id)
                 if result.get("error") == "auth" and config["auth"] in (
                     "auto",
                     "oauth",
@@ -218,7 +269,9 @@ class CredentialsStep:
                 if not any(
                     item.external_id == config["external_id"]
                     and item.metadata.get("revision") == previous
-                    for item in installations(pipeline.organization.id)
+                    for item in installations(
+                        pipeline.organization.id, pipeline.fetch_state("integrationId")
+                    )
                 ):
                     raise IntegrationConfigurationError(
                         "This installation has changed. Reopen the settings and try again."
@@ -255,6 +308,7 @@ class CustomMcpIntegration(IntegrationInstallation):
                 if k in config
             },
             "headerKeys": list(config.get("headers", {})),
+            "needsReauth": self.model.status == ObjectStatus.DISABLED,
         }
 
     def update_organization_config(self, data: MutableMapping[str, Any]) -> None:
@@ -304,6 +358,42 @@ class CustomMcpIntegrationProvider(IntegrationProvider):
 @org_monitoring_provider_registry.register(IntegrationProviderSlug.CUSTOM_MCP.value)
 class CustomMcpOrgMonitoringProvider(OrgMonitoringProvider):
     provider_key = IntegrationProviderSlug.CUSTOM_MCP.value
+    supports_refresh = True
+
+    def refresh_credentials(
+        self,
+        organization_id: int,
+        integration_id: int,
+        *,
+        request_data: Mapping[str, object] | None = None,
+    ) -> (
+        RefreshMonitoringProviderTokenSuccessResponse | RefreshMonitoringProviderTokenErrorResponse
+    ):
+        missing = RefreshMonitoringProviderTokenErrorResponse(error="integration_not_found")
+        if not request_data:
+            return missing
+        revision = request_data.get("revision")
+        url = request_data.get("url")
+        if not isinstance(revision, str) or not revision or not isinstance(url, str):
+            return missing
+        try:
+            organization = Organization.objects.get_from_cache(id=organization_id)
+        except Organization.DoesNotExist:
+            return missing
+        if not features.has(FLAG, organization):
+            return missing
+        headers = integration_service.get_custom_mcp_headers(
+            organization_id=organization_id,
+            integration_id=integration_id,
+            revision=revision,
+            url=url,
+            force_refresh=request_data.get("forceRefresh") is True,
+        )
+        if headers is None:
+            return missing
+        return RefreshMonitoringProviderTokenSuccessResponse(
+            encrypted_auth_headers=headers, expires=None
+        )
 
     def build_connection(self, organization: Organization) -> list[CustomMcpConnectionData]:
         if not features.has(FLAG, organization):

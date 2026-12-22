@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 import responses
 
@@ -48,3 +50,35 @@ class CustomMcpOAuthTest(TestCase):
                 },
                 None,
             )
+
+    def test_public_client_endpoints_are_bound_to_issuer_before_registration(self) -> None:
+        issuer = "https://login.example.org"
+        metadata = {
+            "issuer": issuer,
+            "authorization_endpoint": issuer + "/authorize",
+            "registration_endpoint": issuer + "/register",
+            "token_endpoint": issuer + "/token",
+            "code_challenge_methods_supported": ["S256"],
+        }
+        for key in ("authorization_endpoint", "registration_endpoint", "token_endpoint"):
+            with (
+                self.subTest(key=key),
+                patch(
+                    "sentry.integrations.custom_mcp.oauth.discover",
+                    return_value=({**metadata, key: issuer + ":8443/other"}, ""),
+                ),
+                patch("sentry.integrations.custom_mcp.oauth.request_json") as register,
+            ):
+                with pytest.raises(IntegrationConfigurationError, match="issuer"):
+                    begin(
+                        {
+                            "url": "https://docs.example.org/mcp",
+                            "auth": "oauth",
+                            "issuer": "",
+                            "clientId": "",
+                            "clientSecret": "",
+                            "scope": "",
+                        },
+                        None,
+                    )
+                register.assert_not_called()
