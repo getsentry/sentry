@@ -215,6 +215,107 @@ function Trend({
     }),
   });
 
+  return (
+    <Container borderColor="primary" background="primary" radius="md" padding="lg xl">
+      <Stack gap="md">
+        <Text bold size="sm" variant="muted">
+          {t('Anomalies detected')}
+        </Text>
+        <BarChart
+          stacked
+          height={160}
+          colors={theme => {
+            // Categorical orange and green are the softer chart hues.
+            const palette = theme.tokens.dataviz.categorical[6] ?? [];
+            return [
+              palette[4] ?? '',
+              palette[6] ?? '',
+              theme.tokens.graphics.neutral.muted + '66',
+            ];
+          }}
+          grid={{left: 8, right: 8, top: 24, bottom: 8}}
+          legend={{show: true, top: 0}}
+          xAxis={{type: 'category'}}
+          yAxis={{minInterval: 1}}
+          series={[
+            series(t('Real, ongoing'), rows.open),
+            series(t('Real, resolved'), rows.resolved),
+            series(t('Ruled out'), rows.ruled_out),
+          ]}
+        />
+      </Stack>
+    </Container>
+  );
+}
+
+function EventList({
+  rows,
+  empty,
+  note,
+  groupByDay,
+}: {
+  empty: string;
+  rows: AnomalyEvent[];
+  groupByDay?: boolean;
+  note?: string;
+}) {
+  if (!rows.length) {
+    return (
+      <Stack padding="3xl" align="center">
+        <Text variant="muted">{empty}</Text>
+      </Stack>
+    );
+  }
+  const groups = new Map<string, AnomalyEvent[]>();
+  for (const event of rows) {
+    const day = groupByDay ? new Date(event.startedAt).toDateString() : '';
+    groups.set(day, [...(groups.get(day) ?? []), event]);
+  }
+  return (
+    <Stack gap="md" paddingTop="lg">
+      {note ? (
+        <Alert.Container>
+          <Alert variant="muted">{note}</Alert>
+        </Alert.Container>
+      ) : null}
+      {Array.from(groups.entries(), ([day, events]) => (
+        <Stack key={day} gap="md">
+          {day ? (
+            <Text bold size="sm" variant="muted">
+              {day}
+            </Text>
+          ) : null}
+          {events.map(event => (
+            <EventCard key={event.id} event={event} />
+          ))}
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
+function describe(event: AnomalyEvent) {
+  const evidence = {
+    signal: event.signal,
+    metric: event.metric,
+    dimensionValue: event.dimensionValue,
+    changeType: event.changeType,
+    actual: event.actual,
+    expected: event.expected,
+  };
+  const values = comparison(evidence as Anomaly['evidence']);
+  return [
+    `${seriesName(evidence)}: ${changeLabel(evidence)}${values ? ` (${values})` : ''}`,
+    event.environment,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+function EventCard({event}: {event: AnomalyEvent}) {
+  const {slug} = useOrganization();
+  const ruledOut = event.status === 'ruled_out';
+  const target = event.dimensionValue ? ` · ${event.dimensionValue}` : '';
   const rightRow =
     ruledOut && event.reason ? (
       <Text size="sm" variant="muted">
