@@ -10,20 +10,11 @@ export const DEFAULT_FONT_FAMILY = 'sans-serif';
 export const RUBIK_FONT_FAMILY = 'Rubik';
 
 /**
- * Size configuration for SLACK_* type charts
- */
-export const slackChartSize = {height: 150, width: 450};
-
-/**
  * Slack displays an image at most 600 points wide
  * By setting the devicePixelRatio to 2, the generated image will be 1200 x 400 and then scaled down
  * This ensures the image stays sharp
  */
-export const higherResolutionSlackChartSize = {
-  height: 200,
-  width: 600,
-  devicePixelRatio: 2,
-};
+export const slackChartSize = {height: 200, width: 600, devicePixelRatio: 2};
 
 /**
  * Default echarts option config for slack charts

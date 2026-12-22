@@ -11,11 +11,7 @@ import type {EventsStats} from 'sentry/types/organization';
 
 import type {AnomalyPeriod} from './anomalyPeriod';
 import {makeAnomalyPeriodGrid, makeAnomalyPeriodMarkers} from './anomalyPeriod';
-import {
-  higherResolutionSlackChartSize,
-  makeSlackChartDefaults,
-  RUBIK_FONT_FAMILY,
-} from './slack';
+import {makeSlackChartDefaults, RUBIK_FONT_FAMILY, slackChartSize} from './slack';
 import type {RenderDescriptor} from './types';
 import {ChartType} from './types';
 
@@ -90,7 +86,7 @@ export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartTy
 
       return {...slackChartDefaults, xAxis: discoverxAxis, useUTC: true, color, series};
     },
-    ...higherResolutionSlackChartSize,
+    ...slackChartSize,
   };
 
   const totalDailyChart = {
@@ -148,7 +144,7 @@ export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartTy
 
       return {...slackChartDefaults, xAxis: discoverxAxis, useUTC: true, color, series};
     },
-    ...higherResolutionSlackChartSize,
+    ...slackChartSize,
   };
 
   const top5PeriodChart = {
@@ -201,7 +197,7 @@ export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartTy
 
       return {...slackChartDefaults, xAxis: discoverxAxis, useUTC: true, color, series};
     },
-    ...higherResolutionSlackChartSize,
+    ...slackChartSize,
   };
 
   const top5PeriodLineChart = {
@@ -252,7 +248,7 @@ export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartTy
 
       return {...slackChartDefaults, xAxis: discoverxAxis, useUTC: true, color, series};
     },
-    ...higherResolutionSlackChartSize,
+    ...slackChartSize,
   };
 
   const top5DailyChart = {
@@ -303,7 +299,7 @@ export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartTy
 
       return {...slackChartDefaults, xAxis: discoverxAxis, useUTC: true, color, series};
     },
-    ...higherResolutionSlackChartSize,
+    ...slackChartSize,
   };
 
   const previousPeriodChart = {
@@ -404,7 +400,7 @@ export function makeDiscoverCharts(theme: Theme): Array<RenderDescriptor<ChartTy
         series: [...areaSeries, ...lineSeries],
       };
     },
-    ...higherResolutionSlackChartSize,
+    ...slackChartSize,
   };
 
   return [
