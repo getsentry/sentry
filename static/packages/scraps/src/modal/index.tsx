@@ -223,7 +223,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                     <Surface variant="overlay" elevation="high">
                       {p => (
                         <Container
-                          role="document"
+                          data-modal-content
                           position="relative"
                           pointerEvents="auto"
                           padding={{zero: '3xl 2xl', '3xl': '3xl'}}

@@ -25,7 +25,7 @@ export function openAlertsMonitorsShowcase({organization}: {organization: Organi
     modalCss: (theme: Theme) => css`
       width: 560px;
 
-      [role='document'] {
+      [data-modal-content] {
         padding: ${theme.space['2xl']};
         padding-top: ${theme.space.lg};
       }

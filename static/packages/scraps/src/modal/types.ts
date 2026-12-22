@@ -36,7 +36,7 @@ export type ModalOptions = {
   getReturnFocus?: () => HTMLElement | null | undefined;
   /**
    * Additional CSS which will be applied to the modals `role="dialog"`
-   * component. You may use the `[role="document"]` selector to target the
+   * component. You may use the `[data-modal-content]` selector to target the
    * actual modal content to style the visual element of the modal.
    */
   modalCss?: Interpolation<Theme>;

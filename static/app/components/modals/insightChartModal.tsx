@@ -76,7 +76,7 @@ export const fullscreenModalCss = css`
   max-width: calc(100vw - 80px);
   max-height: calc(100vh - 80px);
 
-  [role='document'] {
+  [data-modal-content] {
     height: 100%;
     display: flex;
     flex-direction: column;

@@ -105,7 +105,7 @@ export function CommandPalette({
   const openForm = useFeedbackForm();
 
   const getDocEl = useCallback(
-    () => state.input.current?.closest('[role="document"]') as HTMLElement | null,
+    () => state.input.current?.closest('[data-modal-content]') as HTMLElement | null,
     // The dependency is the ref object while React Compiler infers the `.current`
     // read inside the callback. Refs are stable, so the memoization already holds.
     [state.input]
@@ -1271,7 +1271,7 @@ const ResultsList = styled(Flex)`
 
 export const modalCss = (theme: Theme) => {
   return css`
-    [role='document'] {
+    [data-modal-content] {
       padding: ${theme.space.xs};
 
       background-color: ${theme.tokens.background.primary};
