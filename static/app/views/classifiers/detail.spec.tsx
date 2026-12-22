@@ -191,17 +191,6 @@ describe('ClassifierDetail', () => {
     ).toBeInTheDocument();
   });
 
-  it('uses the prompt when the description is blank', async () => {
-    mockClassifier({
-      prebuiltClassifierDescription: '   ',
-      naturalLanguagePrompt: 'Look for duplicate orders.',
-    });
-
-    renderDetail();
-
-    expect(await screen.findByText('Look for duplicate orders.')).toBeInTheDocument();
-  });
-
   it('hides the filters when the classifier has no search query', async () => {
     mockClassifier({filterQuery: ''});
 

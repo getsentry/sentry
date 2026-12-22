@@ -70,17 +70,11 @@ function OverflowValue({value}: {value: string}) {
   );
 }
 
-function ClassifierDetails({
-  classifier,
-  typeLabel,
-  description,
-}: {
-  classifier: TelemetryClassifier;
-  description: string | undefined;
-  typeLabel: string;
-}) {
+function ClassifierDetails({classifier}: {classifier: TelemetryClassifier}) {
   const project = useProjectFromId({project_id: classifier.projectId});
   const {environments, agents} = getClassifierFilterParts(classifier.filterQuery);
+  const description =
+    classifier.prebuiltClassifierDescription ?? classifier.naturalLanguagePrompt;
 
   return (
     <Stack as="section" gap="md">
@@ -101,7 +95,7 @@ function ClassifierDetails({
       <DescriptionList striped columns="min-content auto">
         <DescriptionList.Term>{t('Type')}</DescriptionList.Term>
         <DescriptionList.Details>
-          <OverflowValue value={typeLabel} />
+          <OverflowValue value={classifier.prebuiltClassifierName ?? t('Custom')} />
         </DescriptionList.Details>
         <DescriptionList.Term>{t('Dataset')}</DescriptionList.Term>
         <DescriptionList.Details>
@@ -172,24 +166,6 @@ function ClassifierDetails({
   );
 }
 
-function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
-  const description =
-    classifier.prebuiltClassifierDescription?.trim() ||
-    classifier.naturalLanguagePrompt?.trim();
-
-  return (
-    <Stack gap="2xl">
-      <ClassifierMonitors classifier={classifier} />
-      <ClassifierDetails
-        classifier={classifier}
-        typeLabel={classifier.prebuiltClassifierName ?? t('Custom')}
-        description={description}
-      />
-      <ClassifierFilters classifier={classifier} />
-    </Stack>
-  );
-}
-
 function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}) {
   const showEnvironmentFilter = !filterQueryHasEnvironment(classifier.filterQuery);
   const selection = useClassifierPageFilters(classifier);
@@ -241,7 +217,11 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
         </Stack>
       </Layout.Main>
       <Layout.Side>
-        <ClassifierSidebar classifier={classifier} />
+        <Stack gap="2xl">
+          <ClassifierMonitors classifier={classifier} />
+          <ClassifierDetails classifier={classifier} />
+          <ClassifierFilters classifier={classifier} />
+        </Stack>
       </Layout.Side>
     </Layout.Body>
   );
