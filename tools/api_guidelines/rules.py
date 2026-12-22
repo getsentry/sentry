@@ -118,11 +118,17 @@ RULES: dict[ApiRule, RuleConfig] = {
         "a test got a status code the schema's responses don't document",
         source=RuleSource.OPENAPI_RESPONSE,
         baselined=True,
+        title="Response status that isn't in the schema",
+        fix="Add the status to `responses` in `@extend_schema`.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
     ApiRule.S037: RuleConfig(
         "a test got a response body that doesn't match the schema",
         source=RuleSource.OPENAPI_RESPONSE,
         baselined=True,
+        title="Response body that doesn't match the schema",
+        fix="Fix the response serializer in `@extend_schema`, or the endpoint.",
+        docs_url=METHOD_DECORATOR_DOCS,
     ),
     ApiRule.S039: RuleConfig(
         "a response field is removed without being deprecated first",
