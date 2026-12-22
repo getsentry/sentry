@@ -17,12 +17,10 @@ export type ProgressMarkerStep =
 
 interface ProgressMarkerProps extends HTMLAttributes<HTMLSpanElement> {
   step: ProgressMarkerStep;
-  size?: IconSize;
 }
 
 export function ProgressMarker({
   step,
-  size = 'md',
   'aria-label': ariaLabel,
   ...props
 }: ProgressMarkerProps) {
@@ -33,7 +31,7 @@ export function ProgressMarker({
       role={ariaLabel ? 'img' : undefined}
       {...props}
     >
-      {getProgressMarkerIcon(step, size)}
+      {getProgressMarkerIcon(step, 'md')}
     </ProgressIconFrame>
   );
 }

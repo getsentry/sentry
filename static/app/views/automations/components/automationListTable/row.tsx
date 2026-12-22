@@ -52,7 +52,7 @@ export function AutomationListRow({
         <TimeAgoCell date={lastTriggered} />
       </Table.RowCell>
       <Table.RowCell>
-        <ActionCell actions={actions} disabled={!enabled} />
+        <ActionCell actions={actions} />
       </Table.RowCell>
       <Table.RowCell>
         <ProjectsCell automation={automation} />

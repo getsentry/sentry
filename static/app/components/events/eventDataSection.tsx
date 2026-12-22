@@ -11,10 +11,6 @@ interface EventDataSectionProps {
    * Used as the `id` of the section for hash navigation.
    */
   type: string;
-  /**
-   * Actions that appear to the far right of the title
-   */
-  actions?: React.ReactNode;
   className?: string;
   ref?: React.Ref<HTMLDivElement>;
 }
@@ -44,7 +40,6 @@ export function EventDataSection({
   className,
   type,
   title,
-  actions,
   ...props
 }: EventDataSectionProps) {
   return (
@@ -55,11 +50,6 @@ export function EventDataSection({
             <Heading as="h3" size="lg" variant="primary">
               {title}
             </Heading>
-          </Container>
-        )}
-        {actions && (
-          <Container flexShrink={0} maxWidth="100%">
-            {actions}
           </Container>
         )}
       </Flex>

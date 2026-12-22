@@ -18,7 +18,6 @@ import {DiffTimestampPicker} from 'sentry/components/replays/diff/picker/diffTim
 import {ReplayDiffChooser} from 'sentry/components/replays/diff/replayDiffChooser';
 import {t, tct} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
-import type {Organization} from 'sentry/types/organization';
 import type {ReplayReader} from 'sentry/utils/replays/replayReader';
 import {isHydrateCrumb, type HydrationErrorFrame} from 'sentry/utils/replays/types';
 
@@ -26,7 +25,6 @@ interface Props extends ModalRenderProps {
   frameOrEvent: HydrationErrorFrame | Event;
   initialLeftOffsetMs: number;
   initialRightOffsetMs: number;
-  organization: Organization;
   replay: ReplayReader;
 }
 

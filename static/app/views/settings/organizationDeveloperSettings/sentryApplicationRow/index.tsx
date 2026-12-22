@@ -36,7 +36,6 @@ export function SentryApplicationRow({
   const handlePublish = () =>
     openModal(deps => (
       <SentryAppPublishRequestModal
-        organization={organization}
         app={app}
         onPublishSubmission={onPublishSubmission}
         {...deps}

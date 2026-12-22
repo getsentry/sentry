@@ -62,7 +62,6 @@ export function OpenReplayComparisonButton({
             >
               <LazyComparisonModal
                 replay={replay}
-                organization={organization}
                 frameOrEvent={frameOrEvent}
                 initialLeftOffsetMs={initialLeftOffsetMs}
                 initialRightOffsetMs={initialRightOffsetMs}

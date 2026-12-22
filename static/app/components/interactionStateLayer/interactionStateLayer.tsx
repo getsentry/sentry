@@ -17,7 +17,6 @@ interface StateLayerProps extends React.HTMLAttributes<HTMLSpanElement> {
    * @default true
    */
   hasSelectedBackground?: boolean;
-  higherOpacity?: boolean;
   isHovered?: boolean;
   isPressed?: boolean;
 }
@@ -66,12 +65,12 @@ export const InteractionStateLayer = styled(
     defined(p.isHovered)
       ? p.isHovered &&
         css`
-          opacity: ${p.higherOpacity ? 0.085 : 0.06};
+          opacity: 0.06;
         `
       : // If isHovered is undefined, then fallback to a default hover selector
         css`
           *:hover:not(:focus-visible) > & {
-            opacity: ${p.higherOpacity ? 0.085 : 0.06};
+            opacity: 0.06;
           }
         `}
 
@@ -80,20 +79,20 @@ export const InteractionStateLayer = styled(
       ? p.isPressed &&
         css`
           &&& {
-            opacity: ${p.higherOpacity ? 0.12 : 0.09};
+            opacity: 0.09;
           }
         `
       : // If isPressed is undefined, then fallback to default press selectors
         css`
           *:active > && {
-            opacity: ${p.higherOpacity ? 0.12 : 0.09};
+            opacity: 0.09;
           }
           ${
             (p.hasSelectedBackground ?? defaultProps.hasSelectedBackground) &&
             css`
               *[aria-expanded='true'] > &&,
               *[aria-selected='true'] > && {
-                opacity: ${p.higherOpacity ? 0.12 : 0.09};
+                opacity: 0.09;
               }
             `
           }

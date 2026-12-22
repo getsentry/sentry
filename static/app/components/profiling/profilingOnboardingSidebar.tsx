@@ -237,7 +237,6 @@ function SidebarContent() {
         </div>
         {currentProject && currentPlatform ? (
           <ProfilingOnboardingContent
-            activeProductSelection={PROFILING_ONBOARDING_STEPS}
             organization={organization}
             platform={currentPlatform}
             project={currentProject}
@@ -249,7 +248,6 @@ function SidebarContent() {
 }
 
 interface ProfilingOnboardingContentProps {
-  activeProductSelection: ProductSolution[];
   organization: Organization;
   platform: PlatformIntegration;
   project: Project;
