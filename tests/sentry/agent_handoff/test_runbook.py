@@ -1,8 +1,11 @@
+import re
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from pydantic import ValidationError
 
+import sentry.agent_handoff
 from sentry.agent_handoff.codes import (
     AddFeatureContext,
     AddFeatureProduct,
@@ -213,3 +216,25 @@ def test_add_feature_context_serializer_validates_project_access() -> None:
         product=AddFeatureProduct.TRACING, project_id=99
     )
     check.assert_called_once_with(organization_id=2, user_id=1, project_id=99)
+
+
+_PACKAGE = Path(sentry.agent_handoff.__file__).parent
+_TEMPLATES = _PACKAGE.parent / "templates" / "sentry" / "agent_handoff"
+
+
+@pytest.mark.parametrize("template", sorted(_TEMPLATES.glob("*.md")), ids=lambda path: path.name)
+def test_template_docs_links_are_absolute(template: Path) -> None:
+    # The agent fetches these pages. A relative path leaves it guessing the base URL.
+    paths = re.findall(r"[^\s()\[\]<>]+\.md\b", template.read_text())
+    assert [path for path in paths if not path.startswith("https://")] == []
+
+
+def test_handoff_markdown_has_one_jinja_environment() -> None:
+    # Every runbook renders through MARKDOWN_JINJA_ENV; a copy drifts in escaping and
+    # undefined handling.
+    defining = sorted(
+        path.relative_to(_PACKAGE).as_posix()
+        for path in _PACKAGE.rglob("*.py")
+        if "Environment(" in path.read_text()
+    )
+    assert defining == ["runbook.py"]

@@ -36,7 +36,9 @@ _PATH_PARAM = re.compile(r"\{[^}]+\}")
 class BaselineKind(StrEnum):
     """Where openapi-diff.sh baseline got the base spec, which it writes to DIR/kind"""
 
-    # the openapi workflow's artifact for the merge base
+    # built from the merge base's code
+    BUILD = "build"
+    # the openapi workflow's artifact for the merge base or a master commit before it
     ARTIFACT = "artifact"
     # the newest api@ release, which can be newer than the merge base
     RELEASE = "release"
@@ -224,7 +226,8 @@ class SchemaDiffApiEnforcementTool(ApiEnforcementTool):
 def main(argv: Sequence[str] | None = None) -> int:
     """Diffs the base spec against the head spec and writes the removed fields for the comment step
     `argv` the base spec, the head spec, the file to write the rows to, and --kind-file
-    Returns 1 when the base spec isn't the merge base's, so the comment shows the check as failed.
+    Returns 1 when the base spec wasn't built from the merge base, so the comment shows the check
+    as failed.
     A spec that can't be read raises, which fails the step the same way
     """
     parser = argparse.ArgumentParser(description=__doc__)
@@ -235,13 +238,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--kind-file",
         type=Path,
         required=True,
-        help="the baseline's kind, i.e artifact or release, from openapi-diff.sh baseline",
+        help="the baseline's kind, i.e build, artifact or release, from openapi-diff.sh baseline",
     )
     args = parser.parse_args(argv)
 
     # a release can be newer than the merge base, so fields master added since would read as
-    # removed by this PR
-    if BaselineKind(args.kind_file.read_text().strip()) is not BaselineKind.ARTIFACT:
+    # removed by this PR. An artifact can be from below a stack this PR sits on, which would
+    # blame this PR for what the stack removed
+    if BaselineKind(args.kind_file.read_text().strip()) is not BaselineKind.BUILD:
         print("::error::No merge-base spec to compare with, so no response fields were checked")
         return 1
 

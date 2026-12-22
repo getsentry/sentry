@@ -1,10 +1,12 @@
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ThemeFixture} from 'sentry-fixture/theme';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {EapSpanNode} from 'sentry/views/performance/traceDetails/traceModels/traceTreeNode/eapSpanNode';
 import {makeEAPSpan} from 'sentry/views/performance/traceDetails/traceModels/traceTreeTestUtils';
@@ -39,6 +41,67 @@ describe('AttributesContent', () => {
       </TraceStateProvider>
     );
   }
+
+  it('keeps the selected projects and environments on the trace attribute link', () => {
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({
+        projects: [1, 2],
+        environments: ['test', 'prod'],
+        datetime: {period: '7d', start: null, end: null, utc: null},
+      })
+    );
+    renderAttributes([{name: 'trace', type: 'str', value: 'trace-id'}]);
+
+    const link = screen.getByRole<HTMLAnchorElement>('link', {name: 'trace-id'});
+    const {searchParams} = new URL(link.href);
+    expect(searchParams.getAll('project')).toEqual(['1', '2']);
+    expect(searchParams.getAll('environment')).toEqual(['test', 'prod']);
+    expect(searchParams.get('statsPeriod')).toBe('7d');
+    expect(searchParams.get('node')).toBe('span-span-id');
+  });
+
+  it('keeps the range of the open trace when it differs from the page filters', () => {
+    const pageStart = '2026-01-01T00:00:00.000';
+    const pageEnd = '2026-01-02T00:00:00.000';
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({datetime: {period: '7d', start: null, end: null, utc: null}})
+    );
+    render(
+      <TraceStateProvider initialPreferences={DEFAULT_TRACE_VIEW_PREFERENCES}>
+        <AttributesContent
+          node={new EapSpanNode(null, makeEAPSpan({event_id: 'span-id'}), {organization})}
+          attributes={[{name: 'trace', type: 'str', value: 'trace-id'}]}
+          theme={theme}
+          location={LocationFixture({
+            query: {
+              pageStart,
+              pageEnd,
+              project: ['1', '2'],
+              environment: ['prod', 'test'],
+            },
+          })}
+          organization={organization}
+          project={project}
+        />
+      </TraceStateProvider>
+    );
+    const link = screen.getByRole<HTMLAnchorElement>('link', {name: 'trace-id'});
+    const {searchParams} = new URL(link.href);
+    expect(searchParams.get('pageStart')).toBe(pageStart);
+    expect(searchParams.get('pageEnd')).toBe(pageEnd);
+    expect(searchParams.has('statsPeriod')).toBe(false);
+    expect(searchParams.getAll('project')).toEqual(['1', '2']);
+    expect(searchParams.getAll('environment')).toEqual(['prod', 'test']);
+  });
+
+  it('links the conversation ID to the conversation, focused on the span', () => {
+    renderAttributes([{name: 'gen_ai.conversation.id', type: 'str', value: 'conv/1'}]);
+
+    expect(screen.getByRole('link', {name: 'conv/1'})).toHaveAttribute(
+      'href',
+      expect.stringContaining('/conversations/conv%2F1/?spanId=span-id')
+    );
+  });
 
   it.each(['precise.start_ts', 'precise.finish_ts'])(
     'keeps the raw %s value visible with a human-readable card on hover',

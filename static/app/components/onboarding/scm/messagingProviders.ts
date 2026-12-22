@@ -4,3 +4,5 @@
  * on-call providers are out of scope.
  */
 export const SCM_MESSAGING_PROVIDER_KEYS = ['slack', 'discord', 'msteams'] as const;
+
+export type ScmMessagingProviderKey = (typeof SCM_MESSAGING_PROVIDER_KEYS)[number];

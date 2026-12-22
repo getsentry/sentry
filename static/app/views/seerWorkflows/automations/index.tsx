@@ -207,6 +207,7 @@ function AutomationCard({
             <Tooltip
               skipWrapper
               disabled={!monitorsById || config.monitorIds.length === 0}
+              aria-label={t('Monitors')}
               title={
                 <Text as="div" align="left">
                   <Stack gap="xs" align="start">

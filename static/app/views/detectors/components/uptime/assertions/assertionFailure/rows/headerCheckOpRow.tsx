@@ -53,6 +53,7 @@ export function HeaderCheckOpRow({node}: {node: HeaderCheckOpTreeNode}) {
 
   return (
     <InfoText
+      aria-label={t('Header check')}
       title={<Text variant="muted">{content}</Text>}
       mode="overflowOnly"
       variant="muted"

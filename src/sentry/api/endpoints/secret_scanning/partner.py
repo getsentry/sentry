@@ -10,7 +10,6 @@ from django.http.response import HttpResponseBase
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from django.views.generic.base import View
-from sentry_sdk.types import Event, Hint
 
 from sentry import options, ratelimits
 from sentry.security.secret_scanning.findings import (
@@ -20,6 +19,7 @@ from sentry.security.secret_scanning.findings import (
     save_findings,
 )
 from sentry.security.secret_scanning.partners import PARTNERS, PartnerConfig
+from sentry.security.secret_scanning.scrub import scrub_tokens_from_event
 from sentry.security.secret_scanning.signatures import (
     KeysUnavailable,
     SignatureVerificationError,
@@ -49,7 +49,7 @@ class SecretScanningPartnerEndpoint(View):
             return HttpResponse(status=405)
         # The body and the frames' local variables hold plaintext tokens, so keep
         # both out of any event sent while handling the request.
-        sentry_sdk.get_current_scope().add_event_processor(_scrub_event)
+        sentry_sdk.get_current_scope().add_event_processor(scrub_tokens_from_event)
 
         config = PARTNERS.get(kwargs.get("partner", ""))
         response = self._handle(request, config) if config else HttpResponse(status=404)
@@ -122,14 +122,3 @@ class SecretScanningPartnerEndpoint(View):
                 )
 
         return HttpResponse(status=202)
-
-
-def _scrub_event(event: Event, hint: Hint) -> Event:
-    request = event.get("request")
-    if request is not None:
-        request.pop("data", None)
-    for interface in (event.get("exception"), event.get("threads")):
-        for value in (interface or {}).get("values") or []:
-            for frame in (value.get("stacktrace") or {}).get("frames") or []:
-                frame.pop("vars", None)
-    return event

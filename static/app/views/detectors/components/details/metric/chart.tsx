@@ -1,4 +1,5 @@
 import {Fragment, useCallback, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {IconInfo} from '@sentry/icons/info';
 import {IconWarning} from '@sentry/icons/warning';
 import type {YAXisComponentOption} from 'echarts';
@@ -24,7 +25,6 @@ import {axisLabelFormatterUsingAggregateOutputType} from 'sentry/utils/discover/
 import {decodeScalar} from 'sentry/utils/queryString';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {EventTypes} from 'sentry/views/alerts/rules/metric/types';
 import {SampledDataStatus} from 'sentry/views/detectors/components/sampledDataStatus';
@@ -172,22 +172,31 @@ export function useMetricQueryChart({
     () => shiftSeriesToBucketEnd(series, snubaQuery.timeWindow),
     [series, snubaQuery.timeWindow]
   );
+
+  const chartComparisonSeries = useMemo(
+    () => shiftSeriesToBucketEnd(comparisonSeries, snubaQuery.timeWindow),
+    [comparisonSeries, snubaQuery.timeWindow]
+  );
+
   const metricTimestamps = useMetricTimestamps(series);
+
+  const chartMetricTimestamps = useMetricTimestamps(chartSeries);
 
   const {maxValue: thresholdMaxValue, additionalSeries: thresholdAdditionalSeries} =
     useMetricDetectorThresholdSeries({
       aggregate,
       conditions: detector?.conditionGroup?.conditions,
       detectionType,
-      comparisonSeries,
+      comparisonSeries: chartComparisonSeries,
     });
 
   const {anomalyThresholdSeries} = useMetricDetectorAnomalyThresholds({
     detectorId: detector?.id ?? '',
     detectionType,
     startTimestamp: metricTimestamps.start,
-    endTimestamp: metricTimestamps.end,
-    series,
+    endTimestamp: chartMetricTimestamps.end,
+    series: chartSeries,
+    bucketEndIntervalSeconds: snubaQuery.timeWindow,
   });
 
   const filteredAnomalyThresholdSeries = useFilteredAnomalyThresholdSeries({
@@ -485,6 +494,7 @@ function OpenInButton({detector}: OpenInButtonProps) {
   }
 
   const destination = getDetectorOpenInDestination({
+    classifierId: detector.config.classifierId,
     detectorName: detector.name,
     organization,
     projectId: detector.projectId,
@@ -579,6 +589,7 @@ export function MetricDetectorDetailsChart({detector}: MetricDetectorDetailsChar
   const destination =
     snubaQuery &&
     getDetectorOpenInDestination({
+      classifierId: detector.config.classifierId,
       detectorName: detector.name,
       organization,
       projectId: detector.projectId,

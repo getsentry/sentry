@@ -3,24 +3,62 @@ import {IconNot} from '@sentry/icons/not';
 import {CompactSelect, type SelectOption} from '@sentry/scraps/compactSelect';
 import {Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {Heading} from '@sentry/scraps/text';
 
+import type {
+  AdminConfirmOptions,
+  AdminConfirmParams,
+} from 'admin/components/adminConfirmationModal';
 import {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
 
-type Props = {
-  actions: Array<{
-    key: string;
-    name: string;
-    onAction: (params: any) => void;
-    confirmModalOpts?: any;
-    disabled?: boolean;
-    disabledReason?: string;
-    help?: string;
-    skipConfirmModal?: boolean;
-    visible?: boolean;
-  }>;
-  label: string;
+type BaseActionItem = {
+  key: string;
+  /**
+   * Name of the action
+   */
+  name: string;
+  /**
+   * Is the action disabled?
+   */
+  disabled?: boolean;
+  /**
+   * The reason that the action is disabled
+   */
+  disabledReason?: string;
+  /**
+   * Help text under the action
+   */
+  help?: string;
+  /**
+   * If set to false will hide the item from the menu
+   */
+  visible?: boolean;
 };
+
+export type ActionItem = BaseActionItem &
+  (
+    | {
+        /**
+         * Runs as soon as the action is selected
+         */
+        onAction: () => void;
+        confirmModalOpts?: never;
+        onConfirm?: never;
+      }
+    | {
+        /**
+         * Runs after the action is confirmed in the admin confirm modal, which
+         * defaults to the action's name and help
+         */
+        onConfirm: (params: AdminConfirmParams) => void;
+        /**
+         * Overrides for the admin confirm modal
+         */
+        confirmModalOpts?: Omit<AdminConfirmOptions, 'onConfirm'>;
+        onAction?: never;
+      }
+  );
+
+type Props = {actions: ActionItem[]; label: string};
 
 /**
  * Map actions to a format that can be used by the CompactSelect component. This exists
@@ -67,23 +105,16 @@ export function DropdownActions({actions, label}: Props) {
           return;
         }
 
-        if (action.skipConfirmModal) {
-          action.onAction({});
-          return;
+        if (action.onConfirm) {
+          openAdminConfirmModal({
+            header: action.name,
+            modalSpecificContent: action.help,
+            ...action.confirmModalOpts,
+            onConfirm: action.onConfirm,
+          });
+        } else {
+          action.onAction();
         }
-
-        const {confirmModalOpts} = action;
-        const {header, modalSpecificContent, showAuditFields} = confirmModalOpts ?? {};
-
-        // We provide some defaults for the openAdminConfirmModal call. But
-        // those defaults may be overridden
-        openAdminConfirmModal({
-          ...confirmModalOpts,
-          header: header ?? <Heading as="h4">{action.name}</Heading>,
-          modalSpecificContent: modalSpecificContent ?? action.help,
-          showAuditFields: showAuditFields ?? true,
-          onConfirm: action.onAction,
-        });
       }}
       trigger={triggerProps => (
         <OverlayTrigger.Button {...triggerProps} data-test-id="detail-actions">

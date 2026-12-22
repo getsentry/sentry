@@ -15,6 +15,18 @@ from sentry.ai_monitoring.endpoints.organization_ai_conversations import (
     OrganizationAIConversationsEndpoint,
 )
 from sentry.ai_monitoring.endpoints.project_code_explanation import ProjectCodeExplanationEndpoint
+from sentry.anomaly_detection.endpoints.organization_anomaly_detection_open_anomalies import (
+    OrganizationAnomalyDetectionOpenAnomaliesEndpoint,
+)
+from sentry.anomaly_detection.endpoints.organization_investigation_anomaly import (
+    OrganizationInvestigationAnomalyEndpoint,
+)
+from sentry.anomaly_detection.endpoints.project_anomaly_detection_series_evaluation import (
+    ProjectAnomalyDetectionSeriesEvaluationEndpoint,
+)
+from sentry.anomaly_detection.endpoints.project_anomaly_detection_series_state import (
+    ProjectAnomalyDetectionSeriesStateEndpoint,
+)
 from sentry.api.endpoints.dsn_lookup import DsnLookupEndpoint
 from sentry.api.endpoints.oauth_authorize import OAuthAuthorizeEndpoint
 from sentry.api.endpoints.oauth_authorize_context import OAuthAuthorizeContextEndpoint
@@ -89,6 +101,7 @@ from sentry.api.endpoints.release_thresholds.release_threshold_status_index impo
 )
 from sentry.api.endpoints.secret_scanning.github import SecretScanningGitHubEndpoint
 from sentry.api.endpoints.secret_scanning.partner import SecretScanningPartnerEndpoint
+from sentry.api.endpoints.secret_scanning.revoke import SecretScanningRevokeEndpoint
 from sentry.api.endpoints.source_map_debug import SourceMapDebugEndpoint
 from sentry.auth_v2.urls import AUTH_V2_URLS
 from sentry.conduit.endpoints.organization_conduit_demo import OrganizationConduitDemoEndpoint
@@ -308,9 +321,6 @@ from sentry.integrations.api.endpoints.organization_repository_settings import (
 )
 from sentry.investigations.endpoints.organization_investigation_candidates import (
     OrganizationInvestigationCandidatesEndpoint,
-)
-from sentry.investigations.endpoints.organization_investigation_orchestration import (
-    OrganizationInvestigationOrchestrationEndpoint,
 )
 from sentry.investigations.endpoints.organization_investigation_start import (
     OrganizationInvestigationStartEndpoint,
@@ -737,8 +747,6 @@ from sentry.service_accounts.endpoints.organization_service_accounts import (
     OrganizationServiceAccountDetailsEndpoint,
     OrganizationServiceAccountIndexEndpoint,
 )
-from sentry.synapse.endpoints.org_cell_mappings import OrgCellMappingsEndpoint
-from sentry.synapse.endpoints.project_key_cell_mappings import ProjectKeyCellMappingsEndpoint
 from sentry.telemetry_classifiers.endpoints.organization_prebuilt_telemetry_classifiers import (
     OrganizationPrebuiltTelemetryClassifiersEndpoint,
 )
@@ -901,6 +909,7 @@ from .endpoints.organization_projects_sent_first_event import (
 )
 from .endpoints.organization_recent_searches import OrganizationRecentSearchesEndpoint
 from .endpoints.organization_relay_usage import OrganizationRelayUsage
+from .endpoints.organization_sdk_defaults import OrganizationSdkDefaultsEndpoint
 from .endpoints.organization_sdk_deprecations import OrganizationSdkDeprecationsEndpoint
 from .endpoints.organization_sdk_updates import (
     OrganizationSdksEndpoint,
@@ -971,6 +980,7 @@ from .endpoints.relay import (
     RelayRegisterChallengeEndpoint,
     RelayRegisterResponseEndpoint,
 )
+from .endpoints.scope_bundles import ScopeBundlesEndpoint
 from .endpoints.seer_models import SeerModelsEndpoint
 from .endpoints.setup_wizard import SetupWizard, SetupWizardSession
 from .endpoints.system_health import SystemHealthEndpoint
@@ -1792,6 +1802,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-sampling-effective-sample-rate",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/sdk-defaults/$",
+        OrganizationSdkDefaultsEndpoint.as_view(),
+        name="sentry-api-0-organization-sdk-defaults",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/sdk-updates/$",
         OrganizationSdkUpdatesEndpoint.as_view(),
         name="sentry-api-0-organization-sdk-updates",
@@ -2477,6 +2492,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-inbox-item-events",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/anomaly-detection/open-anomalies/$",
+        OrganizationAnomalyDetectionOpenAnomaliesEndpoint.as_view(),
+        name="sentry-api-0-organization-anomaly-detection-open-anomalies",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/investigations/$",
         OrganizationInvestigationStartEndpoint.as_view(),
         name="sentry-api-0-organization-investigations",
@@ -2487,9 +2507,9 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-investigation-candidates",
     ),
     re_path(
-        r"^(?P<organization_id_or_slug>[^/]+)/investigations/(?P<notebook_id>[^/]+)/orchestration/$",
-        OrganizationInvestigationOrchestrationEndpoint.as_view(),
-        name="sentry-api-0-organization-investigation-orchestration",
+        r"^(?P<organization_id_or_slug>[^/]+)/investigations/(?P<notebook_id>[^/]+)/anomaly/$",
+        OrganizationInvestigationAnomalyEndpoint.as_view(),
+        name="sentry-api-0-organization-investigation-anomaly",
     ),
     re_path(
         rf"^(?P<organization_id_or_slug>[^/]+)/investigation-workflows/storage/(?P<key>{UUIDConverter.regex})/$",
@@ -3649,6 +3669,16 @@ PROJECT_URLS: list[URLPattern | URLResolver] = [
         TempestCredentialsDetailsEndpoint.as_view(),
         name="sentry-api-0-project-tempest-credentials-details",
     ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/anomaly-detection/series/state/$",
+        ProjectAnomalyDetectionSeriesStateEndpoint.as_view(),
+        name="sentry-api-0-project-anomaly-detection-series-state",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/anomaly-detection/series/evaluation/$",
+        ProjectAnomalyDetectionSeriesEvaluationEndpoint.as_view(),
+        name="sentry-api-0-project-anomaly-detection-series-evaluation",
+    ),
     # Seer
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/seer/settings/$",
@@ -3927,17 +3957,6 @@ INTERNAL_URLS = [
         EmailCaptureEndpoint.as_view(),
         name="sentry-demo-mode-email-capture",
     ),
-    # Cell routing endpoints
-    re_path(
-        r"^org-cell-mappings/$",
-        OrgCellMappingsEndpoint.as_view(),
-        name="sentry-api-0-org-cell-mappings",
-    ),
-    re_path(
-        r"^projectkey-cell-mappings/$",
-        ProjectKeyCellMappingsEndpoint.as_view(),
-        name="sentry-api-0-projectkey-cell-mappings",
-    ),
     *preprod_urls.preprod_internal_urlpatterns,
     *notification_platform_urls.internal_urlpatterns,
     re_path(
@@ -4062,6 +4081,11 @@ urlpatterns = [
         name="sentry-api-0-api-token-details",
     ),
     re_path(
+        r"^scope-bundles/$",
+        ScopeBundlesEndpoint.as_view(),
+        name="sentry-api-0-scope-bundles",
+    ),
+    re_path(
         r"^seer/models/$",
         SeerModelsEndpoint.as_view(),
         name="sentry-api-0-seer-models",
@@ -4164,6 +4188,12 @@ urlpatterns = [
         r"^secret-scanning/github/$",
         SecretScanningGitHubEndpoint.as_view(),
         name="sentry-api-0-secret-scanning-github",
+    ),
+    # Registered before the partner catch-all so "revoke" isn't read as a partner slug.
+    re_path(
+        r"^secret-scanning/revoke/$",
+        SecretScanningRevokeEndpoint.as_view(),
+        name="sentry-api-0-secret-scanning-revoke",
     ),
     re_path(
         r"^secret-scanning/(?P<partner>[\w-]+)/$",

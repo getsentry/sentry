@@ -25,23 +25,33 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
+import {ConversationsTable} from 'sentry/views/explore/conversations/components/conversationsTable';
+import {useConversations} from 'sentry/views/explore/conversations/hooks/useConversations';
 import {TableUrlParams} from 'sentry/views/insights/pages/agents/utils/urlParams';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
-import {ClassifiedConversationsTable} from './components/classifiedConversationsTable';
 import {ClassifierFilters} from './components/classifierFilters';
 import {ClassifierInstancesChart} from './components/classifierInstancesChart';
+import {ClassifierMonitors} from './components/classifierMonitors';
 import {ClassifierResultFilterSelect} from './components/classifierResultFilterSelect';
 import {
   ClassifierDisabledAlert,
   ClassifierStatusToggle,
 } from './components/classifierStatus';
+import {ConversationSearch} from './components/conversationSearch';
 import {DeleteClassifierButton} from './components/deleteClassifierButton';
 import {ResultAttributeName} from './components/resultAttributeName';
 import {useCanEditClassifier} from './hooks/useCanEditClassifier';
 import {useClassifier, useUpdateClassifier} from './hooks/useClassifier';
+import {useClassifierOutput} from './hooks/useClassifierOutput';
+import {useClassifierPageFilters} from './hooks/useClassifierPageFilters';
 import {usePrebuiltClassifiers} from './hooks/usePrebuiltClassifiers';
-import {CLASSIFIER_DETAIL_DEFAULT_SELECTION} from './constants';
+import {MATCHES} from './output/binary';
+import {
+  ALL_RESULTS,
+  CLASSIFIER_DETAIL_DEFAULT_SELECTION,
+  CLASSIFIER_MAX_PICKABLE_DAYS,
+} from './constants';
 import type {TelemetryClassifier} from './types';
 import {
   getClassifiersPath,
@@ -49,6 +59,7 @@ import {
   getClassifierFilterParts,
   getDatasetLabel,
   getOutputTypeLabel,
+  getResultAttributeKey,
 } from './utils';
 
 const RESET_PARAMS_ON_CHANGE = [TableUrlParams.CURSOR];
@@ -192,6 +203,7 @@ function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
 
   return (
     <Stack gap="2xl">
+      <ClassifierMonitors classifier={classifier} />
       <ClassifierDetails
         classifier={classifier}
         typeLabel={prebuilt?.name ?? prebuiltKey ?? t('Custom')}
@@ -204,6 +216,17 @@ function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
 
 function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}) {
   const showEnvironmentFilter = !filterQueryHasEnvironment(classifier.filterQuery);
+  const selection = useClassifierPageFilters(classifier);
+  const {filter} = useClassifierOutput(classifier);
+  const resultKey = getResultAttributeKey(classifier.resultAttribute);
+  const conversations = useConversations({
+    baseQuery:
+      filter === ALL_RESULTS
+        ? `(${resultKey}:true OR ${resultKey}:false)`
+        : `${resultKey}:${filter === MATCHES}`,
+    pageFilters: {...selection, projects: [Number(classifier.projectId)]},
+    perPage: 20,
+  });
 
   return (
     <Layout.Body gap="2xl">
@@ -215,7 +238,10 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
                 {showEnvironmentFilter && (
                   <EnvironmentPageFilter resetParamsOnChange={RESET_PARAMS_ON_CHANGE} />
                 )}
-                <DatePageFilter resetParamsOnChange={RESET_PARAMS_ON_CHANGE} />
+                <DatePageFilter
+                  maxPickableDays={CLASSIFIER_MAX_PICKABLE_DAYS}
+                  resetParamsOnChange={RESET_PARAMS_ON_CHANGE}
+                />
               </PageFilterBar>
               <ClassifierResultFilterSelect classifier={classifier} />
             </Flex>
@@ -230,7 +256,11 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
             <Heading as="h3" size="md">
               {t('Classification results')}
             </Heading>
-            <ClassifiedConversationsTable classifier={classifier} />
+            <ConversationSearch />
+            <ConversationsTable
+              conversations={conversations}
+              columns={['conversation', 'age']}
+            />
           </Stack>
         </Stack>
       </Layout.Main>
@@ -254,6 +284,7 @@ function ClassifierDetailPageFilters({
       shouldForceProject
       forceProject={project}
       defaultSelection={CLASSIFIER_DETAIL_DEFAULT_SELECTION}
+      maxPickableDays={CLASSIFIER_MAX_PICKABLE_DAYS}
     >
       {children}
     </PageFiltersContainer>

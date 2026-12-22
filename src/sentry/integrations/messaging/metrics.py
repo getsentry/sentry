@@ -23,6 +23,7 @@ class MessagingInteractionType(StrEnum):
     UNLINK_TEAM = "UNLINK_TEAM"
     SET_DEFAULT_ORG = "SET_DEFAULT_ORG"
     UNSET_DEFAULT_ORG = "UNSET_DEFAULT_ORG"
+    SEER_CHAT_MODEL = "SEER_CHAT_MODEL"
 
     # Interactions on Issues
     STATUS = "STATUS"
@@ -110,6 +111,11 @@ class MessageCommandHaltReason(StrEnum):
     # Setting a default organization
     MISSING_ORG_SLUG = "missing_org_slug"
     ORG_NOT_FOUND = "org_not_found"
+
+    # Picking the Seer chat model
+    NO_SEER_ORG = "no_seer_org"
+    MODEL_SELECTION_UNAVAILABLE = "model_selection_unavailable"
+    INVALID_MODEL_SELECTION = "invalid_model_selection"
 
 
 class MessageCommandFailureReason(StrEnum):

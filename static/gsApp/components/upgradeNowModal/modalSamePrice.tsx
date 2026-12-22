@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import * as Sentry from '@sentry/react';
@@ -15,7 +16,7 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import type {Plan, Subscription} from 'getsentry/types';
@@ -35,6 +36,7 @@ type Props = ModalRenderProps & {
 };
 
 export function UpgradeNowModal({
+  Header,
   onComplete,
   organization,
   plan,
@@ -81,10 +83,12 @@ export function UpgradeNowModal({
     } catch (err) {
       Sentry.captureException(err);
       navigate(
-        normalizeUrl({
-          pathname: `/checkout/${organization.slug}/`,
-          query: {referrer: 'replay_same_price_modal-update_plan-error'},
-        }),
+        {
+          pathname: normalizeUrl(`/checkout/${organization.slug}/`),
+          search: qs.stringifySearch({
+            referrer: 'replay_same_price_modal-update_plan-error',
+          }),
+        },
         {replace: true}
       );
       toast.error(
@@ -97,8 +101,9 @@ export function UpgradeNowModal({
 
   return (
     <UpsellContent>
+      <Header aria-label={t('Get to the root cause of an error faster')} />
       <Subheader>{t('Enable Session Replays Now')}</Subheader>
-      <Header>{t('Get to the root cause of an error faster')}</Header>
+      <Headline>{t('Get to the root cause of an error faster')}</Headline>
       <p>
         {t(
           'Enable video-like reproduction of your user sessions so you can see what happened before, during and after an error or performance issue occurred.'
@@ -146,7 +151,7 @@ const Subheader = styled('h2')`
   text-transform: uppercase;
 `;
 
-const Header = styled('h1')`
+const Headline = styled('h1')`
   font-size: ${p => p.theme.font.size.xl};
   font-weight: bold;
   margin: ${p => p.theme.space.lg} 0;

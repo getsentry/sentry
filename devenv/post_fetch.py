@@ -12,7 +12,7 @@ from devenv import constants
 LINUX = shutil.which("dpkg") is not None
 
 # these are the subset of requirements from the Brewfile that are necessary on linux
-REQUIRED_APT_PKGS = ["watchman", "chromium-chromedriver"]
+REQUIRED_APT_PKGS = ["watchman"]
 
 
 def dpkg_is_installed(pkg: str) -> bool:

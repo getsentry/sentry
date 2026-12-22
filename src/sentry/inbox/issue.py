@@ -30,6 +30,7 @@ from sentry.notifications.platform.types import NotificationSource
 from sentry.notifications.types import NotificationSettingEnum
 
 if TYPE_CHECKING:
+    from sentry.models.project import Project
     from sentry.notifications.platform.types import NotificationData, NotificationTarget
 
 
@@ -59,6 +60,9 @@ class IssueItemType(InboxItemType[Group]):
 
     def get_organization_id(self, subject: Group) -> int:
         return subject.project.organization_id
+
+    def get_project(self, subject: Group) -> Project:
+        return subject.project
 
     def get_subjects(
         self, *, organization: Organization, subject_ids: Sequence[str]

@@ -71,18 +71,6 @@ class GenericBase:
         not_supported()
 
 
-class BooleanScalar(GenericBase):
-    """Boolean scalar condition class."""
-
-    @staticmethod
-    def visit_eq(expression: Expression, value: bool) -> Condition:
-        return Condition(expression, Op.EQ, value)
-
-    @staticmethod
-    def visit_neq(expression: Expression, value: bool) -> Condition:
-        return Condition(expression, Op.NEQ, value)
-
-
 class IntegerScalar(GenericBase):
     """Integer scalar condition class."""
 
@@ -283,10 +271,6 @@ class GenericArray(GenericBase):
     @staticmethod
     def visit_not_in(expression: Expression, value: list[Any]) -> Condition:
         return Condition(Function("hasAny", parameters=[expression, value]), Op.EQ, 0)
-
-
-class IntegerArray(GenericArray):
-    """Integer array condition class."""
 
 
 class StringArray(GenericArray):

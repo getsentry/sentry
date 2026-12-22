@@ -42,22 +42,20 @@ export function useGroupByFields({
       traceItemType,
       extraColumns: groupBys.filter(column => !DISALLOWED_GROUP_BY_FIELDS.has(column)),
       extraColumnKind: FieldKind.TAG,
-    })
-      .filter(option => {
-        if (seen.has(option.value)) {
-          return false;
-        }
-        seen.add(option.value);
-        return true;
-      })
-      .toSorted((a, b) => sortKnownAttributes(a, b, traceItemType));
+    }).filter(option => {
+      if (seen.has(option.value)) {
+        return false;
+      }
+      seen.add(option.value);
+      return true;
+    });
 
     return [
       // hard code in an empty option
       ...(hideEmptyOption
         ? []
         : [{label: <Disabled>{t('—')}</Disabled>, value: UNGROUPED, textValue: t('—')}]),
-      ...options,
+      ...sortKnownAttributes(options, traceItemType),
     ];
   }, [booleanTags, groupBys, hideEmptyOption, numberTags, stringTags, traceItemType]);
 }

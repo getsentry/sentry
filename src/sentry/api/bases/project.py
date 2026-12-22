@@ -23,7 +23,7 @@ from sentry.service_accounts.auth import is_service_account_auth
 from sentry.utils.sdk import Scope, bind_organization_context
 from sentry.viewer_context import set_viewer_context_project
 
-from .organization import OrganizationPermission
+from .organization import OrganizationPermission, TraceItemTypePermission
 
 
 class ProjectDoesNotExist(ResourceDoesNotExist):
@@ -125,10 +125,35 @@ class StrictProjectPermission(ProjectPermission):
 
 class ProjectReleasePermission(ProjectPermission):
     """
+    For release, commit and deploy endpoints. release:read reads them, and release:write
+    creates, updates and deletes them. Build artifacts, such as release files and source
+    maps, use the artifact permissions instead.
+
     Includes org:ci so CI org-auth-tokens (e.g. sentry-cli) can manage releases.
     Use only for release endpoints. Do not reuse an org:ci permission for endpoints
     exposing data a CI token should not read.
     """
+
+    scope_map = {
+        "GET": [
+            "project:read",
+            "project:write",
+            "project:admin",
+            "project:releases",
+            "org:ci",
+            "release:read",
+        ],
+        "POST": ["project:write", "project:admin", "project:releases", "org:ci", "release:write"],
+        "PUT": ["project:write", "project:admin", "project:releases", "org:ci", "release:write"],
+        "DELETE": ["project:admin", "project:releases", "release:write"],
+    }
+
+
+class ProjectArtifactPermission(ProjectPermission):
+    """For build artifact endpoints: release files, source maps, debug files, artifact
+    bundles and preprod builds. They hold source code and builds, so release scopes don't
+    reach them. Downloads and debug file deletes keep their own checks. Includes org:ci so
+    CI org auth tokens (e.g. sentry-cli) can upload artifacts."""
 
     scope_map = {
         "GET": ["project:read", "project:write", "project:admin", "project:releases", "org:ci"],
@@ -168,6 +193,30 @@ class ProjectTelemetryPermission(ProjectPermission):
     scope_map = {
         "GET": ["project:read", "project:write", "project:admin", "telemetry:read"],
     }
+
+
+class ProjectTraceItemPermission(TraceItemTypePermission, ProjectPermission):
+    item_type_params = ("item_type",)
+    broad_scopes = frozenset({"project:read", "project:write", "project:admin"})
+    scope_map = {
+        "GET": [
+            "project:read",
+            "project:write",
+            "project:admin",
+            "attachment:read",
+            "replay:read",
+            "telemetry:read",
+        ],
+    }
+
+    def has_object_permission(self, request: Request, view: APIView, project: Project) -> bool:  # type: ignore[override]  # XXX: inheritance-for-convenience
+        if not super().has_object_permission(request, view, project):
+            return False
+        return self.reads_item_types(
+            request,
+            project.organization,
+            lambda scope: request.access.has_project_scope(project, scope),
+        )
 
 
 class ProjectSettingPermission(ProjectPermission):

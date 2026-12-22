@@ -7,7 +7,7 @@ from datetime import timedelta
 from typing import Any, TypedDict
 from urllib.parse import ParseResult, parse_qs, urlparse
 
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 
 from sentry.utils import metrics
 from sentry.utils.http import is_valid_ip
@@ -123,18 +123,18 @@ VERSION_NUMBER_REGEX = re.compile(r"v[0-9]+(?:\.[0-9]+)*")
 ASSET_HASH_REGEX = re.compile(r"[a-f0-9]{16,64}", re.I)
 
 RESPONSE_SIZE_KEYS = [
-    ATTRIBUTE_NAMES.HTTP_RESPONSE_SIZE,
-    ATTRIBUTE_NAMES.HTTP_RESPONSE_TRANSFER_SIZE,
+    ATTRIBUTE.HTTP_RESPONSE_SIZE,
+    ATTRIBUTE.HTTP_RESPONSE_TRANSFER_SIZE,
     "Transfer Size",
 ]
 RESPONSE_BODY_SIZE_KEYS = [
-    ATTRIBUTE_NAMES.HTTP_RESPONSE_BODY_SIZE,
-    ATTRIBUTE_NAMES.HTTP_RESPONSE_CONTENT_LENGTH,
+    ATTRIBUTE.HTTP_RESPONSE_BODY_SIZE,
+    ATTRIBUTE.HTTP_RESPONSE_CONTENT_LENGTH,
     "Encoded Body Size",
 ]
 RESPONSE_BODY_DECODED_SIZE_KEYS = [
-    ATTRIBUTE_NAMES.HTTP_RESPONSE_BODY_DECODED_SIZE,
-    ATTRIBUTE_NAMES.HTTP_DECODED_RESPONSE_CONTENT_LENGTH,
+    ATTRIBUTE.HTTP_RESPONSE_BODY_DECODED_SIZE,
+    ATTRIBUTE.HTTP_DECODED_RESPONSE_CONTENT_LENGTH,
     "Decoded Body Size",
 ]
 
@@ -316,9 +316,40 @@ def parameterize_url(url: str) -> str:
     return parameterize_url_with_result(url).get("url", "")
 
 
-def fingerprint_http_spans(spans: list[Span]) -> str:
+# Span attributes that name the operation a request runs, as (name attribute, type attribute). Many
+# operations can share one URL, such as GraphQL queries against `/graphql`, so the path alone does
+# not tell them apart.
+_HTTP_SPAN_OPERATION_ATTRIBUTES: tuple[tuple[str, str | None], ...] = (
+    (ATTRIBUTE.GRAPHQL_OPERATION_NAME, ATTRIBUTE.GRAPHQL_OPERATION_TYPE),
+)
+
+
+def _get_span_operation(span: Span) -> str | None:
     """
-    Fingerprints http spans based on their paramaterized paths, assumes all spans are http spans
+    Returns the operation of the first matching row of `_HTTP_SPAN_OPERATION_ATTRIBUTES` as
+    `<type> <name>`, or only `<name>` when the type is unknown, such as for GraphQL persisted
+    queries. Returns None when the span has no operation name.
+    """
+    data = span.get("data") or {}
+    for name_attribute, type_attribute in _HTTP_SPAN_OPERATION_ATTRIBUTES:
+        name = data.get(name_attribute)
+        if not isinstance(name, str) or not name:
+            continue
+
+        operation_type = data.get(type_attribute) if type_attribute else None
+        if isinstance(operation_type, str) and operation_type:
+            return f"{operation_type} {name}"
+        return name
+    return None
+
+
+def fingerprint_http_spans(spans: list[Span], *, include_operation: bool = False) -> str:
+    """
+    Fingerprints http spans based on their paramaterized paths, assumes all spans are http spans.
+
+    With `include_operation`, spans that carry an operation name, such as a GraphQL operation, add
+    it to their path, so chains of different operations against one endpoint fingerprint
+    differently. Spans without an operation name fingerprint the same as without the flag.
     """
 
     url_paths = []
@@ -327,6 +358,10 @@ def fingerprint_http_spans(spans: list[Span]) -> str:
         if url:
             parametrized_url = parameterize_url(url)
             path = safer_urlparse(parametrized_url).path
+            if include_operation:
+                operation = _get_span_operation(http_span)
+                if operation:
+                    path = f"{path} ({operation})"
             if path not in url_paths:
                 url_paths.append(path)
     url_paths.sort()
@@ -396,7 +431,7 @@ def get_url_from_span(span: Span) -> str:
     # Prefer the older "url" to "url.full" because if both are present, "url" is the one sent by the
     # SDK, whereas "url.full" is reconstructed by Relay. Newer SDKs send "url.full" directly and
     # "url" is left unset.
-    url_data = data.get(ATTRIBUTE_NAMES.URL) or data.get(ATTRIBUTE_NAMES.URL_FULL)
+    url_data = data.get(ATTRIBUTE.URL) or data.get(ATTRIBUTE.URL_FULL)
 
     if type(url_data) is dict:
         # Some transactions mysteriously provide the URL as a dict that looks
@@ -411,7 +446,7 @@ def get_url_from_span(span: Span) -> str:
         # format going forward. Otherwise, if `http.query` is absent, `url`
         # contains the query.
         url = url_data
-        query_data = data.get(ATTRIBUTE_NAMES.URL_QUERY) or data.get(ATTRIBUTE_NAMES.HTTP_QUERY)
+        query_data = data.get(ATTRIBUTE.URL_QUERY) or data.get(ATTRIBUTE.HTTP_QUERY)
         if type(query_data) is str and len(query_data) > 0:
             # Only append the query string if the URL doesn't already contain one
             if "?" not in url:

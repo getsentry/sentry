@@ -1,7 +1,7 @@
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {makeClosableHeader, type ModalRenderProps} from '@sentry/scraps/modal';
 
 import {TraceItemDataset} from 'sentry/types/traceItem';
 
@@ -20,10 +20,9 @@ describe('SaveQueryModal', () => {
     const saveQuery = jest.fn();
     render(
       <SaveQueryModal
-        Header={stubEl}
+        Header={makeClosableHeader(jest.fn())}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         saveQuery={saveQuery}
@@ -42,10 +41,9 @@ describe('SaveQueryModal', () => {
     const saveQuery = jest.fn();
     render(
       <SaveQueryModal
-        Header={stubEl}
+        Header={makeClosableHeader(jest.fn())}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         saveQuery={saveQuery}
@@ -71,10 +69,9 @@ describe('SaveQueryModal', () => {
     const saveQuery = jest.fn();
     render(
       <SaveQueryModal
-        Header={stubEl}
+        Header={makeClosableHeader(jest.fn())}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         saveQuery={saveQuery}
@@ -92,10 +89,9 @@ describe('SaveQueryModal', () => {
     const saveQuery = jest.fn();
     render(
       <SaveQueryModal
-        Header={stubEl}
+        Header={makeClosableHeader(jest.fn())}
         Footer={stubEl as ModalRenderProps['Footer']}
         Body={stubEl as ModalRenderProps['Body']}
-        CloseButton={stubEl}
         closeModal={() => {}}
         organization={initialData.organization}
         saveQuery={saveQuery}

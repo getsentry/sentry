@@ -18,6 +18,7 @@ class ApiEnforcementToolName(StrEnum):
 
     FLAKE8 = "flake8"
     SCHEMA_DIFF = "schema-diff"
+    OPENAPI_RESPONSE = "openapi-response"
 
 
 class ApiEnforcementFindingRow(TypedDict):

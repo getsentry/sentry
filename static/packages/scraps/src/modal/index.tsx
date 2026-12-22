@@ -1,9 +1,16 @@
 import type * as React from 'react';
-import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {css, useTheme} from '@emotion/react';
 import {Overlay, UNSAFE_PortalProvider} from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
-import {useOverlayTriggerState} from '@react-stately/overlays';
 import {AnimatePresence, motion, useIsPresent} from 'motion/react';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
@@ -17,7 +24,6 @@ import {
   type FlexProps,
 } from '@sentry/scraps/layout';
 import {useOverlayContext} from '@sentry/scraps/overlayContext';
-import {Heading} from '@sentry/scraps/text';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
@@ -25,7 +31,7 @@ import {useRegisterOverlayHost} from '../overlayHosts';
 import {useModalOverlay} from '../useModalOverlay';
 import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 
-import {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
+import {makeClosableHeader, ModalBody, ModalFooter} from './components';
 import {DefaultModalBoundary} from './errorBoundary';
 import {getModalPortal} from './portal';
 import {
@@ -114,32 +120,27 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
   const backdrop = options.backdrop ?? true;
 
   const allowBackdropClickClose =
-    closeEvents === 'all' || closeEvents === 'backdrop-click';
+    backdrop && (closeEvents === 'all' || closeEvents === 'backdrop-click');
+  const allowEscape = closeEvents === 'all' || closeEvents === 'escape-key';
 
+  const panelRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const setContainerRef = useCallback((element: HTMLDivElement | null) => {
     containerRef.current = element;
     setContainer(element);
   }, []);
-  const clickClose = (e: React.MouseEvent) =>
-    containerRef.current === e.target &&
-    allowBackdropClickClose &&
-    closeModal('backdrop-click');
 
   const onCloseButtonClick = useCallback(() => closeModal('close-button'), [closeModal]);
 
-  const CloseButton = useMemo(
-    () => makeCloseButton(onCloseButtonClick),
-    [onCloseButtonClick]
-  );
+  const titleId = useId();
+  const descriptionId = useId();
   const Header = useMemo(
-    () => makeClosableHeader(onCloseButtonClick),
-    [onCloseButtonClick]
+    () => makeClosableHeader(onCloseButtonClick, titleId, descriptionId),
+    [onCloseButtonClick, titleId, descriptionId]
   );
 
   const renderProps: ModalRenderProps = {
-    CloseButton,
     Header,
     Body: ModalBody,
     Footer: ModalFooter,
@@ -160,8 +161,11 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
             )}
             <ModalUnderlay
               restoreFocus={restoreFocus}
-              onEscape={() => closeModal('escape-key')}
-              dismissOnEscape={closeEvents === 'all' || closeEvents === 'escape-key'}
+              panelRef={panelRef}
+              onEscape={allowEscape ? () => closeModal('escape-key') : undefined}
+              onBackdropClick={
+                allowBackdropClickClose ? () => closeModal('backdrop-click') : undefined
+              }
               data-test-id="modal-backdrop"
               ref={setContainerRef}
               position="fixed"
@@ -172,10 +176,10 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
               justify="center"
               align="start"
               overflowY="auto"
+              // oxlint-disable-next-line react/todo
               css={css`
                 z-index: ${theme.zIndex.modal};
               `}
-              onClick={backdrop ? clickClose : undefined}
             >
               {/* Keep nested React Aria overlays, such as BottomSheet, inside the
                   modal's focus scope. */}
@@ -185,14 +189,18 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                 <TooltipContext value={{container}}>
                   {/* Let clicks on the transparent padding reach the backdrop. */}
                   <MotionContainer
+                    ref={panelRef}
                     role="dialog"
                     aria-modal
+                    aria-labelledby={titleId}
+                    aria-describedby={descriptionId}
                     tabIndex={-1}
                     width="640px"
                     maxWidth="100%"
                     pointerEvents="none"
                     padding={{zero: 'xl lg', '3xl': '3xl xl'}}
                     css={[
+                      // oxlint-disable-next-line react/todo
                       css`
                         outline: none;
                         margin-top: 64px;
@@ -223,11 +231,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                           <Boundary
                             resetKey={modalId}
                             onDismiss={onCloseButtonClick}
-                            header={
-                              <Header>
-                                <Heading as="h4">{t('Something went wrong')}</Heading>
-                              </Header>
-                            }
+                            header={<Header title={t('Something went wrong')} />}
                           >
                             <ModalContent renderer={renderer} renderProps={renderProps} />
                           </Boundary>
@@ -250,6 +254,27 @@ function ModalOverlay({
   portal,
 }: React.PropsWithChildren<{portal: HTMLDivElement}>) {
   const isPresent = useIsPresent();
+  const theme = useTheme();
+
+  // The portal is a query container with no height of its own. Safari before 18.4
+  // makes a query container the containing block of its fixed descendants, which
+  // sizes the backdrop and dialog to the empty portal. While the overlay is mounted
+  // (through its exit animation), give the portal the viewport's box.
+  useLayoutEffect(() => {
+    const viewportBox = {
+      position: 'fixed',
+      inset: '0',
+      'z-index': `${theme.zIndex.modal}`,
+    };
+    for (const [property, value] of Object.entries(viewportBox)) {
+      portal.style.setProperty(property, value);
+    }
+    return () => {
+      for (const property of Object.keys(viewportBox)) {
+        portal.style.removeProperty(property);
+      }
+    };
+  }, [portal, theme.zIndex.modal]);
 
   return (
     <Overlay portalContainer={portal} isExiting={!isPresent}>
@@ -259,32 +284,27 @@ function ModalOverlay({
 }
 
 function ModalUnderlay({
-  dismissOnEscape,
+  panelRef,
+  onBackdropClick,
   onEscape,
   ref,
   restoreFocus,
   ...props
 }: FlexProps & {
-  dismissOnEscape: boolean;
-  onEscape: () => void;
+  panelRef: React.RefObject<HTMLDivElement | null>;
   restoreFocus: () => void;
+  onBackdropClick?: () => void;
+  onEscape?: () => void;
 }) {
   const isPresent = useIsPresent();
   const underlayRef = useRef<HTMLDivElement>(null);
   const mergedRef = useMemo(() => mergeRefs(underlayRef, ref), [ref]);
-  const state = useOverlayTriggerState({
-    isOpen: isPresent,
-    onOpenChange: open => {
-      if (!open) {
-        onEscape();
-      }
-    },
+  const {modalProps} = useModalOverlay({
+    panelRef,
+    underlayRef,
+    onBackdropClick,
+    onEscape,
   });
-  const {modalProps} = useModalOverlay(
-    {isKeyboardDismissDisabled: !isPresent || !dismissOnEscape},
-    state,
-    underlayRef
-  );
 
   useOverlayInitialFocus(underlayRef, {target: 'first-tabbable-or-focusable'});
 
@@ -295,18 +315,7 @@ function ModalUnderlay({
   }, [isPresent, restoreFocus]);
 
   return (
-    <Flex
-      {...props}
-      {...modalProps}
-      ref={mergedRef}
-      tabIndex={-1}
-      inert={!isPresent}
-      onKeyDown={event => {
-        if (!event.defaultPrevented) {
-          modalProps.onKeyDown?.(event);
-        }
-      }}
-    />
+    <Flex {...props} {...modalProps} ref={mergedRef} tabIndex={-1} inert={!isPresent} />
   );
 }
 
@@ -318,7 +327,7 @@ function ModalUnderlay({
  *
  * openModal(({Header, Body, Footer, closeModal}) => (
  *   <Fragment>
- *     <Header closeButton>Title</Header>
+ *     <Header title="Title" />
  *     <Body>Content</Body>
  *     <Footer>
  *       <Button onClick={closeModal}>Done</Button>
@@ -349,4 +358,4 @@ export type {
 } from './types';
 
 /** @internal only used in tests & stories */
-export {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
+export {makeClosableHeader, ModalBody, ModalFooter} from './components';

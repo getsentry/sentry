@@ -181,6 +181,22 @@ class InboxNotificationsTest(TestCase):
         assert _sent(notify_async) == [(NotificationSource.ACTIVITY_NOTE, "recipient@example.com")]
 
     @with_feature(INBOX_FEATURES)
+    def test_mention_uses_project_email(self, notify_async: MagicMock) -> None:
+        self.create_useremail(user=self.recipient, email="project-specific@example.com")
+        self.create_user_option(
+            user=self.recipient,
+            project_id=self.group.project_id,
+            key="mail:email",
+            value="project-specific@example.com",
+        )
+
+        self._mention()
+
+        assert _sent(notify_async) == [
+            (NotificationSource.ACTIVITY_NOTE, "project-specific@example.com")
+        ]
+
+    @with_feature(INBOX_FEATURES)
     def test_notifies_after_commit(self, notify_async: MagicMock) -> None:
         note = self.create_group_activity(type=ActivityType.NOTE.value, data={"text": "hi"})
 

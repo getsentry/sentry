@@ -116,8 +116,13 @@ jobs:
     name: api client
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
+    permissions:
+      contents: read
+      # The openapi workflow's artifacts on master hold the base commit's API spec.
+      actions: read
     env:
       SENTRY_API_TARBALL: ${{ github.workspace }}/.artifacts/sentry-api.tgz
+      SENTRY_API_BASELINE_TARBALL: ${{ github.workspace }}/.artifacts/sentry-api-baseline.tgz
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -153,8 +158,19 @@ jobs:
       - name: Pack
         run: pnpm --filter @sentry/api pack --out "$SENTRY_API_TARBALL"
 
-      - name: Check for exports removed since the latest release
-        run: node static/packages/api/test/consumers/exports.mjs "$SENTRY_API_TARBALL"
+      - name: Pack the base commit's package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # The PR's checkout is its merge into the base branch, so compare with the base
+          # branch's commit, not the older commit the PR branched from.
+          BASELINE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: .github/workflows/scripts/pack-api-baseline.sh "$SENTRY_API_BASELINE_TARBALL"
+
+      - name: Check for exports removed since the base commit
+        run: |
+          baseline=()
+          if [[ -f "$SENTRY_API_BASELINE_TARBALL" ]]; then baseline=("$SENTRY_API_BASELINE_TARBALL"); fi
+          node static/packages/api/test/consumers/exports.mjs "$SENTRY_API_TARBALL" "${baseline[@]}"
 
       - uses: actions/setup-node@1e60f620b9541d16bece96c5465dc8ee9832be0b # v4.0.3
         with:
@@ -437,13 +453,14 @@ jobs:
             .artifacts/resource-usage-summary.json
           retention-days: 30
 
-      # `make api-response-baseline` records these in tests/apidocs/openapi-response-baseline.json
+      # the baseline bot records these in api_exceptions/exceptions.json. The v2 is REPORT_VERSION
+      # in openapi_responses.py, so the bot can skip runs from before a report shape change
       - name: Upload OpenAPI response check reports
         if: ${{ !cancelled() && hashFiles('.artifacts/openapi-response-check/report-*.json') != '' }}
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: openapi-response-check-${{ github.run_id }}-${{ matrix.instance }}
+          name: openapi-response-check-v2-${{ github.run_id }}-${{ matrix.instance }}
           path: .artifacts/openapi-response-check/report-*.json
           retention-days: 30
 
@@ -462,6 +479,118 @@ jobs:
       - name: Inspect failure
         if: failure()
         run: .github/workflows/scripts/inspect-failure.sh
+
+  # Flags the S036/S037 findings this PR's tests got that its merge base's exceptions.json
+  # doesn't list, for the job below to comment. It only reads, so it runs the PR's code without
+  # a write token. A PR with no backend tests has no reports, which reads as no findings
+  api-findings-openapi-response:
+    name: API findings in test responses (report-only)
+    needs: backend-test
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # used to find and download master's response check reports
+    outputs:
+      outcome: ${{ steps.check.outcome }}
+    steps:
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          sparse-checkout: |
+            tools
+            .github/workflows/scripts
+            api_exceptions
+          persist-credentials: false
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version-file: '.python-version'
+
+      # a pattern that matches nothing downloads nothing, i.e when no backend tests ran. Each
+      # shard's reports go in their own folder, since every shard names them report-gw0.json and on
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: openapi-response-check-v2-${{ github.run_id }}-*
+          path: .artifacts/openapi-response-check
+
+      # findings already on master aren't the PR's, even when exceptions.json doesn't have them
+      # yet. Some reports are enough, since a missing shard only means fewer are left out
+      - name: Find master's latest response check reports
+        id: master-reports
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const {setLatestResponseCheckRun} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/latest-response-check-run.ts`
+            );
+            await setLatestResponseCheckRun({github, context, core, requireComplete: false});
+
+      # without them the check still runs, and says so in a notice
+      - name: Download master's response check reports
+        if: steps.master-reports.outputs.run-id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: openapi-response-check-v2-*
+          path: .artifacts/openapi-response-check-master
+          run-id: ${{ steps.master-reports.outputs.run-id }}
+          github-token: ${{ github.token }}
+
+      - name: Find the PR's merge base
+        id: merge-base
+        # the check fails without it, which the PR comment reports
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const {setMergeBase} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/merge-base.ts`
+            );
+            await setMergeBase({github, context, core});
+
+      # the check reads the merge base's exceptions.json with git show
+      - name: Fetch the merge base
+        if: steps.merge-base.outputs.sha != ''
+        continue-on-error: true
+        env:
+          MERGE_BASE: ${{ steps.merge-base.outputs.sha }}
+        run: timeout 300 git fetch --quiet --no-tags --depth=1 origin "$MERGE_BASE"
+
+      - name: Flag new API findings in test responses
+        id: check
+        continue-on-error: true
+        env:
+          MERGE_BASE: ${{ steps.merge-base.outputs.sha }}
+        run: python -m tools.api_guidelines.openapi_response
+
+      # api-findings-comment looks the rows up as api-findings-openapi-response
+      - name: Upload the new API findings
+        if: steps.check.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: api-findings-openapi-response
+          path: .artifacts/api-findings-openapi-response.json
+          include-hidden-files: true
+          # the check doesn't write the file when no backend tests ran
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Writes the openapi-response section of the API findings comment, in its own job so the job
+  # that runs the PR's code has no comment access. It runs after every PR's tests, or their
+  # absence, so the section never stays running
+  api-findings-openapi-response-comment:
+    needs: api-findings-openapi-response
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    permissions:
+      contents: read
+      pull-requests: write # used to comment new API findings
+      checks: read # used to tell a tool that found nothing apart from one still running
+    uses: $/.github/workflows/api-findings-comment.yml
+    with:
+      tool: openapi-response
+      check-failed: ${{ needs.api-findings-openapi-response.result != 'success' || needs.api-findings-openapi-response.outputs.outcome == 'failure' }}
 
   backend-migration-tests:
     if: >-
