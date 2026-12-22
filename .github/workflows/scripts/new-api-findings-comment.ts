@@ -13,9 +13,9 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
-// the PublishStatus values check_new writes. Keep in sync with PublishStatus in
-// tools/flake8_plugin.py, a literal union since node only runs erasable TS
-type PublishStatus = 'public' | 'public_experimental' | 'private';
+// mirrors PublishStatus in tools/flake8_plugin.py, which every tool writes. A literal union
+// since node only runs erasable TS
+type PublishStatus = 'private' | 'experimental' | 'public_experimental' | 'public';
 
 // the row every tool writes. Keep in sync with ApiEnforcementFindingRow in tools/api_guidelines/findings.py
 interface Finding {
@@ -39,7 +39,11 @@ interface Finding {
 // const objects rather than enums, since node runs this file by stripping types and that can't
 // strip enum syntax
 // the tools that write findings, in the order their sections show
-export const Tool = {FLAKE8: 'flake8', SCHEMA_DIFF: 'schema-diff'} as const;
+export const Tool = {
+  FLAKE8: 'flake8',
+  SCHEMA_DIFF: 'schema-diff',
+  OPENAPI_RESPONSE: 'openapi-response',
+} as const;
 export type Tool = (typeof Tool)[keyof typeof Tool];
 const TOOLS = Object.values(Tool);
 
@@ -110,6 +114,11 @@ interface SyncArgs {
           comment_id: number;
           body: string;
         }) => Promise<unknown>;
+        deleteComment: (params: {
+          owner: string;
+          repo: string;
+          comment_id: number;
+        }) => Promise<unknown>;
       };
       checks: {listForRef: unknown};
     };
@@ -139,6 +148,9 @@ const NEW_API_FINDINGS_FAILED_MARKER = '<!-- NEW_API_FINDINGS_FAILED -->';
 // the signatures already handled on this PR, carried forward by every body so a failed or
 // resolved run doesn't make old findings look new
 const SIGNATURES_MARKER_PREFIX = '<!-- NEW_API_FINDINGS_SIGNATURES: ';
+// carried by every body once a section has shown findings, so a clean run can tell the PR fixed
+// them, even ones a push's running rewrite dropped before they were recorded as handled
+const HAD_FINDINGS_MARKER = '<!-- NEW_API_FINDINGS_HAD_FINDINGS -->';
 const MARKER_SUFFIX = ' -->';
 // the jr automation only answers comments with this marker, and the cap counts them
 const PING_MARKER = '<!-- NEW_API_FINDINGS_PING -->';
@@ -158,6 +170,7 @@ const SECTION_PATTERN = new RegExp(
 const TOOL_LABELS: Record<Tool, string> = {
   [Tool.FLAKE8]: 'Undeclared inputs',
   [Tool.SCHEMA_DIFF]: 'Removed response fields',
+  [Tool.OPENAPI_RESPONSE]: 'Undocumented responses',
 };
 // why each tool's findings matter, collapsed under its findings since the table is what
 // the author acts on
@@ -166,6 +179,8 @@ const TOOL_WHY: Record<Tool, string> = {
     "The docs won't match what the endpoint accepts, and changes can break clients unnoticed. Doesn't block merge.",
   [Tool.SCHEMA_DIFF]:
     "Removing a response field breaks clients that read it. Doesn't block merge.",
+  [Tool.OPENAPI_RESPONSE]:
+    "A test got a response the schema doesn't describe, so clients built from the docs won't expect it. Doesn't block merge.",
 };
 // how to mark a tool's finding intentional, or null when the tool has no way to. Kept out
 // of the tool's section in one block at the end, since it's how an author opts out of the check
@@ -175,6 +190,9 @@ const TOOL_EXCEPTION_NOTES: Record<Tool, string | null> = {
 Every read is listed when the PR didn't add any of them, i.e. it made the endpoint public or removed a declaration.`,
   // removed fields have no inline exception to mark them with
   [Tool.SCHEMA_DIFF]: null,
+  // a response has no line of its own to mark, so its exception lives in exceptions.json
+  [Tool.OPENAPI_RESPONSE]:
+    'Run the test with `SENTRY_OPENAPI_RESPONSE_CHECK=report`, then `make api-baseline ARGS="--update"`, and set the finding\'s `status` in `api_exceptions/exceptions.json`.',
 };
 
 /**
@@ -414,14 +432,17 @@ function groupByRule(findings: Finding[]): Map<string, Finding[]> {
  * The marker lines every body starts with
  * `signatures` the signatures to carry forward, or null to leave them out
  */
-function header(signatures: Set<string> | null): string {
-  if (signatures === null) {
-    return NEW_API_FINDINGS_MARKER;
+function header(signatures: Set<string> | null, hadFindings: boolean): string {
+  const lines = [NEW_API_FINDINGS_MARKER];
+  if (signatures !== null) {
+    // sorted, so an unchanged set gives the same body and the comment isn't re-edited
+    const sorted = [...signatures].sort();
+    lines.push(`${SIGNATURES_MARKER_PREFIX}${markerJson(sorted)}${MARKER_SUFFIX}`);
   }
-  // sorted, so an unchanged set gives the same body and the comment isn't re-edited
-  const sorted = [...signatures].sort();
-  return `${NEW_API_FINDINGS_MARKER}
-${SIGNATURES_MARKER_PREFIX}${markerJson(sorted)}${MARKER_SUFFIX}`;
+  if (hadFindings) {
+    lines.push(HAD_FINDINGS_MARKER);
+  }
+  return lines.join('\n');
 }
 
 /**
@@ -431,10 +452,16 @@ ${SIGNATURES_MARKER_PREFIX}${markerJson(sorted)}${MARKER_SUFFIX}`;
  * when it has no key
  */
 function plainLocation(finding: Finding): string {
-  if (finding.key === null) {
-    return `\`${finding.scope}\``;
-  }
-  return `\`${finding.scope}\` · \`${finding.key}\``;
+  return `\`${finding.scope}\`${keyTag(finding)}`;
+}
+
+/**
+ * What a finding is about within its scope, i.e the param or status, after its location
+ * `finding` the finding
+ * Returns " · `query:id`", or nothing when the scope is enough
+ */
+function keyTag(finding: Finding): string {
+  return finding.key === null ? '' : ` · \`${finding.key}\``;
 }
 
 /**
@@ -492,7 +519,7 @@ function whereTable(findings: Finding[], {blobUrl}: FindingLinks): string {
     const where =
       finding.line === null
         ? plainLocation(finding)
-        : `[${finding.path.split('/').pop()}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`;
+        : `[${finding.path.split('/').pop()}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})${keyTag(finding)}`;
     rows.push(
       `| \`${finding.rule}\` ${cell(finding.title)} | ${cell(where)}${statusTag(finding)} | ${cell(finding.fix)} [Docs](${finding.docs_url}) |`
     );
@@ -583,6 +610,7 @@ function fieldTables(findings: Finding[], {filesUrl}: FindingLinks): string {
 const TOOL_TABLES: Record<Tool, (findings: Finding[], links: FindingLinks) => string> = {
   [Tool.FLAKE8]: whereTable,
   [Tool.SCHEMA_DIFF]: fieldTables,
+  [Tool.OPENAPI_RESPONSE]: whereTable,
 };
 
 /**
@@ -639,6 +667,7 @@ function failedContent(tool: Tool, runUrl: string): string {
 function commentBody(
   sections: Map<Tool, Section>,
   signatures: Set<string> | null,
+  hadFindings: boolean,
   stateMarker: string | null,
   footer: string
 ): string {
@@ -667,7 +696,7 @@ function commentBody(
   }
   const marker = stateMarker === null ? '' : `\n${stateMarker}`;
   // a blank line between sections, so each one's status line renders as its own paragraph
-  return `${header(signatures)}${marker}
+  return `${header(signatures, hadFindings)}${marker}
 ## New API findings
 
 ${blocks.join('\n\n')}
@@ -698,7 +727,7 @@ function pingLines(findings: Finding[], blobUrl: string): string {
         continue;
       }
       sections.push(
-        `- [${finding.path}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`
+        `- [${finding.path}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})${keyTag(finding)}`
       );
     }
     sections.push('');
@@ -952,21 +981,44 @@ export async function syncNewApiFindingsComment({
   // a pre-marker comment stays unmarked until a run actually has findings to record
   const carried = previous === null && handled.size === 0 ? null : handled;
 
+  // handled covers a comment written before HAD_FINDINGS_MARKER existed
+  const hadFindings =
+    anyFindings ||
+    handled.size > 0 ||
+    (existing?.body?.includes(HAD_FINDINGS_MARKER) ?? false);
+
   let body: string;
   if (anyFindings) {
     // a failed section still shows next to the findings, inside its own section
-    body = commentBody(sections, carried, null, FINDINGS_FOOTER);
+    body = commentBody(sections, carried, hadFindings, null, FINDINGS_FOOTER);
   } else if (anyFailed) {
-    body = commentBody(sections, carried, NEW_API_FINDINGS_FAILED_MARKER, CONTACT_LINE);
+    body = commentBody(
+      sections,
+      carried,
+      hadFindings,
+      NEW_API_FINDINGS_FAILED_MARKER,
+      CONTACT_LINE
+    );
   } else if (anyRunning) {
     // not resolved until every section reports, so it can't flip back to findings
-    body = commentBody(sections, carried, null, CONTACT_LINE);
+    body = commentBody(sections, carried, hadFindings, null, CONTACT_LINE);
+  } else if (hadFindings) {
+    body = commentBody(
+      sections,
+      carried,
+      hadFindings,
+      NEW_API_FINDINGS_FIXED_MARKER,
+      RESOLVED_FOOTER
+    );
   } else {
-    // a clean run after a failed one has nothing it fixed
-    // a run with no comment and nothing to say returned at the top, so there is one here
-    const fixed = !existing!.body?.includes(NEW_API_FINDINGS_FAILED_MARKER);
-    const marker = fixed ? NEW_API_FINDINGS_FIXED_MARKER : NEW_API_FINDINGS_FAILED_MARKER;
-    body = commentBody(sections, carried, marker, RESOLVED_FOOTER);
+    // a PR that never had findings only has a comment because a run couldn't check it, so
+    // there's nothing left to say. A later run that can't check posts a new one. A run with no
+    // comment and nothing to say returned at the top, so there is one here
+    await github.rest.issues.deleteComment({owner, repo, comment_id: existing!.id});
+    core.info(
+      `Removed the new API findings comment on #${pr.number}, it never had findings.`
+    );
+    return;
   }
 
   // a rerun on the same commit would otherwise re-edit the comment

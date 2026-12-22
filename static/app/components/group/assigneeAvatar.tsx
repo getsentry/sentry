@@ -6,6 +6,7 @@ import {
   ASSIGNEE_TOOLTIP_MAX_WIDTH,
   AssigneeTooltip,
 } from 'sentry/components/assigneeTooltip';
+import {t} from 'sentry/locale';
 import type {Actor} from 'sentry/types/core';
 
 const AVATAR_SIZE = 24;
@@ -18,6 +19,7 @@ const AVATAR_SIZE = 24;
 export function AssigneeAvatar({assignedTo}: {assignedTo: Actor | null}) {
   return (
     <Tooltip
+      aria-label={t('Issue assignment')}
       title={<AssigneeTooltip assignedTo={assignedTo} />}
       maxWidth={ASSIGNEE_TOOLTIP_MAX_WIDTH}
       skipWrapper

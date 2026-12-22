@@ -332,7 +332,13 @@ describe('TraceAiConversations', () => {
     await userEvent.click(screen.getByText('model-b answer'));
     expect(screen.getByRole('button', {name: 'Show full conversation'})).toHaveAttribute(
       'href',
-      expect.stringContaining('spanId=span-b')
+      expect.stringMatching(
+        /(?=.*spanId=span-b)(?=.*message=assistant)(?=.*detailTab=output)/
+      )
+    );
+    expect(await screen.findByRole('tab', {name: 'Output'})).toHaveAttribute(
+      'aria-selected',
+      'true'
     );
 
     await userEvent.click(screen.getByRole('tab', {name: 'Timeline'}));

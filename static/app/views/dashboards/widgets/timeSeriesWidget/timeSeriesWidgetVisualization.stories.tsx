@@ -900,6 +900,24 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
     // 47 of 49 points, just over 95% of the chart
     const mostlyLowConfidence: LowConfidenceInterval[] = [[2, 48]];
 
+    // A low confidence stretch with no height, stacked on an area that reaches
+    // the top of the Y axis
+    const fullValues = [100, 200, 200, 200, 100];
+    const fullThroughput: TimeSeries = {
+      ...sampleThroughputTimeSeries,
+      values: sampleThroughputTimeSeries.values
+        .slice(0, fullValues.length)
+        .map((item, index) => ({...item, value: fullValues[index] ?? 0})),
+    };
+    const zeroThroughput = withLowConfidenceIntervals(
+      {
+        ...fullThroughput,
+        yAxis: 'eps(zero)',
+        values: fullThroughput.values.map(item => ({...item, value: 0})),
+      },
+      [[2, 2]]
+    );
+
     return (
       <Fragment>
         <p>
@@ -975,6 +993,22 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
             )}
           />
         </LargeWidget>
+
+        <Heading as="h3" size="md">
+          Stacked areas, low confidence data with no height
+        </Heading>
+        <p>
+          The columns rise a little above the plot, so they still show where an opaque
+          area covers the whole plot.
+        </p>
+        <Storybook.Grid columns={3}>
+          <GridWidget>
+            <TimeSeriesWidgetVisualization
+              showConfidence
+              plottables={[new Area(fullThroughput), new Area(zeroThroughput)]}
+            />
+          </GridWidget>
+        </Storybook.Grid>
 
         <Heading as="h3" size="md">
           Multiple bars, more than 95% low confidence

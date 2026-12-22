@@ -2,12 +2,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 
 import DataConsentModal from 'getsentry/components/dataConsentModal';
 
@@ -20,7 +15,6 @@ describe('Data Consent Modal', () => {
       <DataConsentModal
         closeModal={closeModal}
         Body={ModalBody}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
       />
@@ -42,7 +36,6 @@ describe('Data Consent Modal', () => {
       <DataConsentModal
         closeModal={closeModal}
         Body={ModalBody}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
       />
@@ -60,7 +53,6 @@ describe('Data Consent Modal', () => {
       <DataConsentModal
         closeModal={closeModal}
         Body={ModalBody}
-        CloseButton={makeCloseButton(jest.fn())}
         Header={makeClosableHeader(jest.fn())}
         Footer={ModalFooter}
       />

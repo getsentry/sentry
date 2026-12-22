@@ -130,8 +130,7 @@ export function MetricPanel({
   const setAggregateFields = useSetMetricAggregateFields();
 
   const isHeatmap = visualize.chartType === ChartType.HEATMAP;
-  const showTransformationControls =
-    !isHeatmap && organization.features.includes('explore-interpolation-and-smoothing');
+  const showTransformationControls = !isHeatmap;
 
   const [chartInterval, setChartInterval, intervalOptions] = useChartInterval({
     unspecifiedStrategy: ChartIntervalUnspecifiedStrategy.USE_SMALLEST,

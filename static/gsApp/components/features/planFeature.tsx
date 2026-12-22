@@ -40,7 +40,6 @@ const UPSELL_MINIMUM_PLAN_TYPE: Record<string, PlanType> = {
   'discover-query': 'team',
   'extended-data-retention': 'team',
   incidents: 'team',
-  'integrations-scm-multi-org': 'business',
   'integrations-ticket-rules': 'business',
   'issue-views': 'team',
   'rate-limits': 'business',

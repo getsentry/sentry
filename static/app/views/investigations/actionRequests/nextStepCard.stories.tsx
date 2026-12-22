@@ -12,12 +12,8 @@ import {getInvestigationDetailQueryOptions} from 'sentry/views/investigations/ap
 import {
   InvestigationActionRequestFixture,
   InvestigationDetailFixture,
-  InvestigationOrchestrationFixture,
 } from 'sentry/views/investigations/fixtures';
-import type {
-  InvestigationActionRequest,
-  InvestigationOrchestration,
-} from 'sentry/views/investigations/types';
+import type {InvestigationActionRequest} from 'sentry/views/investigations/types';
 
 import {NextStepCard} from './nextStepCard';
 
@@ -29,22 +25,6 @@ const intervalChange = InvestigationActionRequestFixture({
     'Last 30 days with these settings: 1 issue instead of 15, and the Sep 12 slowdown still caught.',
 });
 
-const completedRun = InvestigationOrchestrationFixture({
-  phase: 'completed',
-  status: 'completed',
-});
-
-function runWith(
-  status: 'generating' | 'failed',
-  overrides: Partial<InvestigationOrchestration> = {}
-) {
-  return InvestigationOrchestrationFixture({
-    ...completedRun,
-    ...overrides,
-    report: {...completedRun.report, nextStep: {status, error: null}},
-  });
-}
-
 function investigationWith(id: string, actionRequests: InvestigationActionRequest[]) {
   return InvestigationDetailFixture({id, actionRequests});
 }
@@ -53,12 +33,12 @@ function CardStory({
   actionRequests,
   dryRunErrors,
   id,
-  orchestration = completedRun,
+  workflowNextStepStatus,
 }: {
   actionRequests: InvestigationActionRequest[];
   id: string;
   dryRunErrors?: ComponentProps<typeof InvestigationFixtureApi>['dryRunErrors'];
-  orchestration?: InvestigationOrchestration;
+  workflowNextStepStatus?: string;
 }) {
   return (
     <InvestigationFixtureApi
@@ -67,7 +47,10 @@ function CardStory({
       dryRunErrors={dryRunErrors}
     >
       <Container maxWidth="768px">
-        <FixtureCard investigationId={id} orchestration={orchestration} />
+        <FixtureCard
+          investigationId={id}
+          workflowNextStepStatus={workflowNextStepStatus}
+        />
       </Container>
     </InvestigationFixtureApi>
   );
@@ -75,10 +58,10 @@ function CardStory({
 
 function FixtureCard({
   investigationId,
-  orchestration,
+  workflowNextStepStatus,
 }: {
   investigationId: string;
-  orchestration: InvestigationOrchestration;
+  workflowNextStepStatus?: string;
 }) {
   const organization = useOrganization();
   const {data: investigation} = useQuery(
@@ -88,7 +71,7 @@ function FixtureCard({
     <NextStepCard
       actionRequests={investigation?.actionRequests}
       investigationId={investigationId}
-      orchestration={orchestration}
+      workflowNextStepStatus={workflowNextStepStatus}
     />
   );
 }
@@ -296,14 +279,10 @@ export default Storybook.story('Investigations — Recommended Action', story =>
   ));
 
   story('Generating', () => (
-    <CardStory
-      id="generating"
-      actionRequests={[]}
-      orchestration={runWith('generating', {phase: 'metadata', status: 'processing'})}
-    />
+    <CardStory id="generating" actionRequests={[]} workflowNextStepStatus="running" />
   ));
 
   story('Failed', () => (
-    <CardStory id="failed" actionRequests={[]} orchestration={runWith('failed')} />
+    <CardStory id="failed" actionRequests={[]} workflowNextStepStatus="failed" />
   ));
 });

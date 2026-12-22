@@ -1,7 +1,10 @@
+import type {IssueTrigger} from './automations/issueTriggers';
+
 export type WorkflowStrategy =
   | 'agentic_triage'
   | 'breached_metric_investigation'
   | 'duplicate_monitors'
+  | 'triggered_investigation'
   | 'scheduled_investigation';
 
 type SeerWorkflowError = {code: string; message: string};
@@ -58,6 +61,15 @@ type MonitorTrigger = {
   groupShortId?: string | null;
 };
 
+type IssueRunTrigger = {
+  groupExists: boolean;
+  groupId: string;
+  groupShortId: string | null;
+  projectId: string;
+  trigger: IssueTrigger;
+  type: 'issue';
+};
+
 /**
  * A scheduled run
  */
@@ -77,7 +89,7 @@ type ManualTrigger = {
 /**
  * What started a run. Discriminated by `type`; add new trigger variants to this union.
  */
-type WorkflowTrigger = MonitorTrigger | CronTrigger | ManualTrigger;
+type WorkflowTrigger = MonitorTrigger | IssueRunTrigger | CronTrigger | ManualTrigger;
 
 type SeerAutomationRunBase = {
   configId: string;
@@ -138,7 +150,13 @@ type SeerWorkflowSlackChannelRequest = {integrationId: string} & (
   | {channelName: string; channelId?: string}
 );
 
+type SeerWorkflowActionSettings =
+  | {prompt: string}
+  | {skill: 'agentic_triage'}
+  | Record<string, never>;
+
 export type SeerWorkflowConfigResponse = {
+  actionSettings: SeerWorkflowActionSettings;
   /**
    * When a scheduled automation runs. Null when it has no saved schedules
    */
@@ -167,6 +185,7 @@ export type SeerWorkflowConfigResponse = {
   serviceAccount: SeerServiceAccountResponse | null;
   slackChannel: SeerWorkflowSlackChannel | null;
   strategy: string;
+  triggers: IssueTrigger[] | null;
   version: number;
   /**
    * ID of the user who created the config. Omitted if unset
@@ -202,7 +221,7 @@ type SeerServiceAccountRequest = {
 /**
  * When a scheduled automation runs
  */
-export type WorkflowCronSchedule = {
+type WorkflowCronSchedule = {
   /**
    * Five field crontab expression, e.g. `0 0 * * *`
    */
@@ -213,45 +232,74 @@ export type WorkflowCronSchedule = {
   timezone: string;
 };
 
-export type SeerWorkflowConfigCreateRequest = {
+type SeerWorkflowConfigCreateFields = {
   serviceAccount: SeerServiceAccountRequest;
-  strategy: WorkflowStrategy;
-  cronSchedules?: WorkflowCronSchedule[];
   enabled?: boolean;
   /**
    * Empty means all environments
    */
   environments?: string[];
-  /**
-   * Metric automations only; their projects come from the connected monitors
-   */
-  monitorIds?: number[];
   name?: string | null;
-  /**
-   * [-1] for all projects, otherwise selected project IDs. Omitted means none
-   */
-  projectIds?: number[];
   slackChannel?: SeerWorkflowSlackChannelRequest | null;
 };
 
-/**
- * Body of a PUT to a workflow config. Send at most one of projectIds or monitorIds
- */
-export type SeerWorkflowConfigUpdateRequest = {
-  cronSchedules?: WorkflowCronSchedule[];
+export type SeerWorkflowConfigCreateRequest = SeerWorkflowConfigCreateFields &
+  (
+    | {
+        cronSchedules: WorkflowCronSchedule[];
+        strategy: 'scheduled_investigation';
+        actionSettings?: SeerWorkflowActionSettings;
+        /**
+         * [-1] for all projects, otherwise selected project IDs. Omitted means none
+         */
+        projectIds?: number[];
+      }
+    | {
+        actionSettings: {prompt: string};
+        strategy: 'triggered_investigation';
+        triggers: IssueTrigger[];
+        projectIds?: number[];
+      }
+    | {
+        strategy: 'breached_metric_investigation';
+        /**
+         * Their projects come from the connected monitors
+         */
+        monitorIds?: number[];
+      }
+  );
+
+type SeerWorkflowConfigUpdateFields = {
   enabled?: boolean;
   /**
    * Empty means all environments
    */
   environments?: string[];
-  monitorIds?: number[];
   name?: string;
-  /**
-   * [-1] for all projects, otherwise selected project IDs
-   */
-  projectIds?: number[];
   serviceAccount?: SeerServiceAccountRequest;
   slackChannel?: SeerWorkflowSlackChannelRequest | null;
 };
+
+// A PUT body has no strategy to key on, so each side rules out the other's fields
+export type SeerWorkflowConfigUpdateRequest = SeerWorkflowConfigUpdateFields &
+  (
+    | {
+        actionSettings?: SeerWorkflowActionSettings;
+        cronSchedules?: WorkflowCronSchedule[];
+        monitorIds?: never;
+        /**
+         * [-1] for all projects, otherwise selected project IDs
+         */
+        projectIds?: number[];
+        triggers?: IssueTrigger[];
+      }
+    | {
+        actionSettings?: never;
+        cronSchedules?: never;
+        monitorIds?: number[];
+        projectIds?: never;
+        triggers?: never;
+      }
+  );
 
 export type SeerWorkflowConfigsResponse = {configs: SeerWorkflowConfigResponse[]};

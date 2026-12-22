@@ -47,14 +47,14 @@ export function summarizeAnnotation(item: AnnotationItem): AnnotationSummary {
     case 'timeseriesAnnotation': {
       const severity = item.severity ? SEVERITY_TAGS[item.severity] : undefined;
       return {
-        heading: ANNOTATION_CATEGORIES[item.category].label,
+        heading: ANNOTATION_CATEGORIES[item.category].itemLabel,
         description: item.title,
         tag: severity ? <Tag variant={severity.variant}>{severity.label}</Tag> : null,
       };
     }
     case 'release':
       return {
-        heading: ANNOTATION_CATEGORIES[item.category].label,
+        heading: ANNOTATION_CATEGORIES[item.category].itemLabel,
         description: item.title,
       };
     case 'flag':

@@ -37,25 +37,6 @@ function ExampleMetricsQueryEmbed({
 }
 
 describe('metrics query embed', () => {
-  it('warns without fetching a chart when metric transformations are unavailable', async () => {
-    const timeseries = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/events-timeseries/',
-      body: {timeSeries: TIME_SERIES},
-    });
-
-    render(
-      <ExampleMetricsQueryEmbed
-        data={{...METRIC, mode: 'aggregate', transformations: [['smooth(sma,3)']]}}
-      />,
-      {organization: OrganizationFixture({features: []})}
-    );
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Chart transformations are not available for this organization'
-    );
-    expect(timeseries).not.toHaveBeenCalled();
-  });
-
   it.each([
     {
       mode: 'aggregate',
@@ -97,11 +78,7 @@ describe('metrics query embed', () => {
             statsPeriod: '24h',
           }}
         />,
-        {
-          organization: OrganizationFixture({
-            features: ['explore-interpolation-and-smoothing'],
-          }),
-        }
+        {organization: OrganizationFixture({})}
       );
       expect(await screen.findByTestId('seer-chart-content')).toBeInTheDocument();
       expect(table).toHaveBeenCalledWith(

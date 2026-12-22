@@ -1,3 +1,4 @@
+from datetime import date
 from django.db.migrations.state import StateApps
 
 from sentry.models.options.project_option import ProjectOption
@@ -6,6 +7,7 @@ from sentry.testutils.cases import TestMigrations
 
 class DeleteTargetSampleRateProjectOptionsTest(TestMigrations):
     app = "sentry"
+    run_until = date(2026, 12, 30)
     migrate_from = "1290_deploy_new_environment_id_not_null"
     migrate_to = "1291_delete_target_sample_rate_project_options"
 

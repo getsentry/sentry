@@ -38,7 +38,11 @@ export function DisabledAlert({automation}: DisabledAlertProps) {
       <Alert
         variant="muted"
         trailingItems={
-          <Tooltip title={disabledReason} disabled={canEdit}>
+          <Tooltip
+            aria-label={t('Alert permissions')}
+            title={disabledReason}
+            disabled={canEdit}
+          >
             <Button
               size="xs"
               icon={<IconPlay />}

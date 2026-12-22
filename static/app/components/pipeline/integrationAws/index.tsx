@@ -1,4 +1,4 @@
-import {useEffect} from 'react';
+import {useEffect, useLayoutEffect} from 'react';
 import {useMutation} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -58,6 +58,16 @@ function AwsRoleStep({
     validators: {onDynamic: awsAccountSchema},
     onSubmit: ({value}) => advance(awsAccountSchema.parse(value)),
   });
+
+  // The form stops applying new default values once any field is touched, so an account
+  // ID typed while the configuration loads would leave the region blank and hide the
+  // stack link. Setting it before paint keeps the download fallback from flashing.
+  const defaultRegion = stepData?.regions[0];
+  useLayoutEffect(() => {
+    if (defaultRegion && !form.getFieldValue('region')) {
+      form.setFieldValue('region', defaultRegion, {dontUpdateMeta: true});
+    }
+  }, [defaultRegion, form]);
 
   useEffect(() => {
     if (advanceError) {
@@ -126,12 +136,17 @@ function AwsRoleStep({
                         {t('Download template instead')}
                       </Button>
                     </Flex>
+                    <Text variant="muted" size="sm">
+                      {t(
+                        'If you download the template instead, uploading it also needs permission to create S3 buckets and to list, read and write their contents.'
+                      )}
+                    </Text>
                   </Stack>
                 ) : (
                   <Stack gap="sm">
                     <Text>
                       {t(
-                        'Download the CloudFormation template and create a stack with it in the AWS account you want to connect. Its parameters are pre-filled for your organization. Acknowledge IAM resource creation, then wait for the stack to finish.'
+                        'Download the CloudFormation template and create a stack with it in the AWS account you want to connect. Its parameters are pre-filled for your organization. Acknowledge IAM resource creation, then wait for the stack to finish. Uploading the template file also needs permission to create S3 buckets and to list, read and write their contents.'
                       )}
                     </Text>
                     <Flex gap="md">
@@ -157,6 +172,11 @@ function AwsRoleStep({
                 )}
               </Text>
             )}
+            <Text variant="muted" size="sm">
+              {t(
+                'AWS accounts on the free plan can’t be connected: they block access from other AWS accounts.'
+              )}
+            </Text>
           </li>
           <li>
             <form.AppField name="accountId">

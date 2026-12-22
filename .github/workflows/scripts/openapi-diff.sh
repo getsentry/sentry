@@ -15,9 +15,9 @@
 #            merge-base, or for the closest earlier master commit that has one;
 #         3. the newest `api@` GitHub release.
 #       With BASE_SHA and HEAD_SHA set (CI), the merge-base comes from the
-#       GitHub API. Otherwise it is `git merge-base origin/master HEAD`. A
-#       baseline built from the merge-base also writes its sha to
-#       DIR/merge_base.
+#       GitHub API. Otherwise it is `git merge-base origin/master HEAD`.
+#       BASELINE_SHA names the commit to use in its place. A baseline built
+#       from the merge-base also writes its sha to DIR/merge_base.
 #   openapi-diff.sh pr-diff DIR
 #       Write the .py diff since DIR/merge_base to DIR/pr_py.diff. Nothing
 #       when the baseline wasn't built.
@@ -29,7 +29,8 @@
 #       Fail on RPC method schema changes that break callers.
 #
 # Environment: GH_TOKEN (or a logged-in gh), GITHUB_REPOSITORY (defaults to
-# getsentry/sentry), BASE_SHA and HEAD_SHA (optional), BUILD_BASELINE (optional).
+# getsentry/sentry), BASE_SHA and HEAD_SHA (optional), BASELINE_SHA (optional),
+# BUILD_BASELINE (optional).
 set -eu
 
 repo=${GITHUB_REPOSITORY:-getsentry/sentry}
@@ -48,7 +49,9 @@ max_commits=30
 max_summary_bytes=900000
 
 merge_base() {
-  if [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
+  if [ -n "${BASELINE_SHA:-}" ]; then
+    printf '%s\n' "$BASELINE_SHA"
+  elif [ -n "${BASE_SHA:-}" ] && [ -n "${HEAD_SHA:-}" ]; then
     timeout 60 gh api "repos/$repo/compare/$BASE_SHA...$HEAD_SHA" --jq .merge_base_commit.sha
   else
     git merge-base origin/master HEAD

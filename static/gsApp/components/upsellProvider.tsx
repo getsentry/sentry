@@ -172,7 +172,7 @@ export function UpsellProvider({
             )}
           </TrialStarter>
         )}
-        header={<h4>{t('Your trial is about to start')}</h4>}
+        title={t('Your trial is about to start')}
       >
         {({open}) =>
           children({

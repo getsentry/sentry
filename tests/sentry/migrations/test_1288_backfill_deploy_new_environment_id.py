@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 import importlib
 from unittest import mock
@@ -13,6 +14,7 @@ migration = importlib.import_module("sentry.migrations.1288_backfill_deploy_new_
 
 class BackfillDeployNewEnvironmentIdTest(TestMigrations):
     app = "sentry"
+    run_until = date(2026, 12, 29)
     migrate_from = "1287_add_issue_operation_failure_reason"
     migrate_to = "1288_backfill_deploy_new_environment_id"
 
