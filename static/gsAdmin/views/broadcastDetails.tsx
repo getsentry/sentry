@@ -16,8 +16,9 @@ import {useParams} from 'sentry/utils/useParams';
 
 import {BroadcastEditForm} from 'admin/components/broadcastEditForm';
 import {DetailLabel} from 'admin/components/detailLabel';
-import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
+import type {BadgeItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
+import type {ActionItem} from 'admin/components/dropdownActions';
 import type {BroadcastDetailsData} from 'admin/types';
 import {
   ALL_PLANCHOICES,
@@ -76,7 +77,6 @@ export function BroadcastDetails() {
         ? 'Edit broadcast content. Saving will lock this broadcast from future changelog syncs.'
         : 'Edit broadcast content.',
       visible: isAdmin && !isEditing,
-      skipConfirmModal: true,
       onAction: () => setIsEditing(true),
     },
     {
@@ -86,14 +86,14 @@ export function BroadcastDetails() {
         ? 'Hide this broadcast from users.'
         : "Show this broadcast to users (if it hasn't expired).",
       visible: isAdmin,
-      onAction: () => updateMutation.mutate({isActive: !data.isActive}),
+      onConfirm: () => updateMutation.mutate({isActive: !data.isActive}),
     },
     {
       key: 'unlock-sync',
       name: 'Re-enable changelog sync',
       help: 'Allow the hourly changelog job to refresh this broadcast again. Your manual edits will be overwritten on the next sync.',
       visible: isAdmin && fromChangelog && data.syncLocked && !isEditing,
-      onAction: () => updateMutation.mutate({syncLocked: false}),
+      onConfirm: () => updateMutation.mutate({syncLocked: false}),
     },
   ];
 

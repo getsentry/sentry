@@ -188,9 +188,9 @@ class TestCapture(TestCase):
             return users_spike(self.project, fetch_start, run_end)
 
         def footprint(
-            lookup: TraceLookup, episode: Episode, observation_end: datetime
+            lookup: TraceLookup, episode: Episode, detected_at: datetime, observation_end: datetime
         ) -> FootprintResult:
-            key = footprint_key(episode, observation_end)
+            key = footprint_key(episode, detected_at, observation_end)
             if key is not None:
                 asked[-1].add(key)
             return None
@@ -233,8 +233,8 @@ class TestCapture(TestCase):
         deferred = Episode(
             users_key(self.project, "staging"), ChangeType.SPIKE, START, 200, 10, 0.9
         )
-        found_key = footprint_key(found, observation_end)
-        deferred_key = footprint_key(deferred, observation_end)
+        found_key = footprint_key(found, START, observation_end)
+        deferred_key = footprint_key(deferred, START, observation_end)
         assert found_key is not None and deferred_key is not None
         recorded = [
             capture.CapturedFootprint(found_key, footprint, deferred=False),
@@ -244,18 +244,16 @@ class TestCapture(TestCase):
             capture.CapturedRun(START, START, START + timedelta(minutes=1), [], [], recorded)
         )
 
-        assert lookup.footprint(found, observation_end) == footprint
+        assert lookup.footprint(found, START, observation_end) == footprint
         # Fields outside the lookup key don't matter.
-        assert lookup.footprint(found.replace(confidence=0.5), observation_end) == footprint
-        assert lookup.footprint(deferred, observation_end) is FOOTPRINT_DEFERRED
+        assert lookup.footprint(found.replace(confidence=0.5), START, observation_end) == footprint
+        assert lookup.footprint(deferred, START, observation_end) is FOOTPRINT_DEFERRED
         # An episode the real lookup wouldn't sample needs no recorded answer.
         dropped = Episode(users_key(self.project), ChangeType.DROP, START, 1, 10, 0.9)
-        assert lookup.footprint(dropped, observation_end) is None
+        assert lookup.footprint(dropped, START, observation_end) is None
         # A later detection samples a window the run never looked up.
         with pytest.raises(ValueError, match="no footprint lookup"):
-            lookup.footprint(
-                found.replace(detected_at=START + timedelta(minutes=6)), observation_end
-            )
+            lookup.footprint(found, START + timedelta(minutes=6), observation_end)
 
     def test_replay_makes_the_decisions_made_during_capture(self) -> None:
         footprint = TraceFootprint(
