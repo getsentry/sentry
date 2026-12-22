@@ -56,6 +56,16 @@ function getDatasetCategory(
 }
 
 /**
+ * Self-serve plans include a volume of some categories, such as logs, but sell no reserve.
+ */
+function hasReservedVolume(subscription: Subscription, category: DataCategory) {
+  const reserved = subscription.categories[category]?.reserved ?? 0;
+  const buckets = subscription.planDetails.planCategories[category] ?? [];
+  // A managed contract can reserve more than its plan sells.
+  return buckets.length > 1 || reserved > (buckets[0]?.events ?? 0);
+}
+
+/**
  * Some categories, such as logs, are sold with one included volume and no larger tier.
  */
 function canIncreaseReservedVolume(subscription: Subscription, category: DataCategory) {
@@ -143,15 +153,22 @@ function useQuotaExceededAlertMessage(
     );
   }
 
-  return hasBudget
-    ? tct(
-        'You’ve exceeded your [budgetType] budget during this date range and results will be skewed. We can’t collect more [datasetType] until [periodRenewalDate]. [suggestion]',
-        {budgetType, periodRenewalDate, datasetType: traceItemDataset, suggestion}
-      )
-    : tct(
-        'You’ve exceeded your reserved volumes during this date range and results will be skewed. We can’t collect more [datasetType] until [periodRenewalDate]. [suggestion]',
-        {periodRenewalDate, datasetType: traceItemDataset, suggestion}
-      );
+  if (hasBudget) {
+    return tct(
+      'You’ve exceeded your [budgetType] budget during this date range and results will be skewed. We can’t collect more [datasetType] until [periodRenewalDate]. [suggestion]',
+      {budgetType, periodRenewalDate, datasetType: traceItemDataset, suggestion}
+    );
+  }
+  if (hasReservedVolume(subscription, category)) {
+    return tct(
+      'You’ve exceeded your reserved volumes during this date range and results will be skewed. We can’t collect more [datasetType] until [periodRenewalDate]. [suggestion]',
+      {periodRenewalDate, datasetType: traceItemDataset, suggestion}
+    );
+  }
+  return tct(
+    'You’ve exceeded your included volume during this date range and results will be skewed. We can’t collect more [datasetType] until [periodRenewalDate]. [suggestion]',
+    {periodRenewalDate, datasetType: traceItemDataset, suggestion}
+  );
 }
 
 type TraceItemDatasetGS = 'logs' | 'spans';

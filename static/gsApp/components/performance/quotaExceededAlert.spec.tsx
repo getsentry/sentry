@@ -144,12 +144,27 @@ describe('QuotaExceededAlert', () => {
   });
 
   it.each([
-    {plan: 'am3_team', category: 'logBytes', link: 'set a pay-as-you-go budget'},
-    {plan: 'am3_f', category: 'logBytes', link: 'upgrade your plan'},
-    {plan: 'am3_team', category: 'spans', link: 'increase your reserved volumes'},
+    {
+      plan: 'am3_team',
+      category: 'logBytes',
+      link: 'set a pay-as-you-go budget',
+      volume: 'included volume',
+    },
+    {
+      plan: 'am3_f',
+      category: 'logBytes',
+      link: 'upgrade your plan',
+      volume: 'included volume',
+    },
+    {
+      plan: 'am3_team',
+      category: 'spans',
+      link: 'increase your reserved volumes',
+      volume: 'reserved volumes',
+    },
   ] as const)(
     'suggests to $link for $category on $plan without a budget',
-    async ({plan, category, link}) => {
+    async ({plan, category, link, volume}) => {
       if (category === 'logBytes') {
         mockLogDrops();
       } else {
@@ -186,7 +201,7 @@ describe('QuotaExceededAlert', () => {
       );
 
       expect(await screen.findByRole('link', {name: link})).toBeInTheDocument();
-      expect(screen.getByText(/exceeded your reserved volumes/)).toBeInTheDocument();
+      expect(screen.getByText(new RegExp(`exceeded your ${volume}`))).toBeInTheDocument();
     }
   );
 
