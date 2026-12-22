@@ -11,6 +11,7 @@ import {
 
 import {toast} from '@sentry/scraps/toast';
 
+import {DatasetSource} from 'sentry/utils/discover/types';
 import {useCustomMeasurements} from 'sentry/utils/useCustomMeasurements';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
 import {WidgetBuilderProvider} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
@@ -671,6 +672,50 @@ describe('WidgetBuilderSlideout', () => {
 
     await waitFor(() =>
       expect(onSave).toHaveBeenCalledWith({index: undefined, widget: expect.any(Object)})
+    );
+  });
+
+  it('saves spans widgets with a user dataset source', async () => {
+    const onSave = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={onSave}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {
+        organization: OrganizationFixture({features: ['visibility-explore-view']}),
+        initialRouterConfig: {
+          location: {
+            pathname: '/dashboards/',
+            query: {
+              title: 'My widget',
+              dataset: WidgetType.SPANS,
+              displayType: DisplayType.LINE,
+              yAxis: ['count(span.duration)'],
+            },
+          },
+        },
+      }
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        index: undefined,
+        widget: expect.objectContaining({
+          widgetType: WidgetType.SPANS,
+          datasetSource: DatasetSource.USER,
+        }),
+      })
     );
   });
 
