@@ -1,17 +1,11 @@
-import type {
-  CustomSeriesOption,
-  CustomSeriesRenderItemAPI,
-  CustomSeriesRenderItemReturn,
-  SeriesOption,
-} from 'echarts';
+import type {SeriesOption} from 'echarts';
 import uniq from 'lodash/uniq';
 
 import {isTokenFunction} from 'sentry/components/arithmeticBuilder/token';
 import {tokenizeExpression} from 'sentry/components/arithmeticBuilder/tokenizer';
-import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
 import {isEquation, stripEquationPrefix} from 'sentry/utils/discover/fields';
-import {DataTimeline, type TimeRangeWithData} from 'sentry/utils/timeSeries/dataTimeline';
+import {DataTimeline} from 'sentry/utils/timeSeries/dataTimeline';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import type {TimeSeriesSegmentField} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
 import {
@@ -28,13 +22,9 @@ import type {
 import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesLabel';
 import {formatTimeSeriesName} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesName';
 import {formatTimeSeriesTransformations} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesTransformations';
-import {
-  FALLBACK_TYPE,
-  LINE_SERIES_Z,
-} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
+import {FALLBACK_TYPE} from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
 import {parseConditionalAggregate} from 'sentry/views/explore/utils/parseConditionalAggregate';
 
-import {lineTimeline, type LineItem} from './lineTimeline';
 import type {PlottableConfidence, PlottableTimeSeriesValueType} from './plottable';
 
 export type ContinuousTimeSeriesConfig = {
@@ -82,6 +72,15 @@ export type ContinuousTimeSeriesPlottingOptions = {
    * Which item properties get their own visual treatment (e.g., incomplete or low-confidence buckets). Defaults to `['completeness']`
    */
   segmentBy?: readonly TimeSeriesSegmentField[];
+};
+
+/**
+ * An item on a line, with the items that the line connects it to
+ */
+export type LineItem = {
+  item: TimeSeriesItem;
+  next?: TimeSeriesItem;
+  previous?: TimeSeriesItem;
 };
 
 /**
@@ -164,7 +163,7 @@ export abstract class ContinuousTimeSeries<
    * `confidence`
    */
   get lowConfidenceTimeline(): DataTimeline<TimeSeriesItem> {
-    return DataTimeline.fromTimeSeries(this.timeSeries, isMarkedLowConfidence);
+    return this.#timelineOf(this.timeSeries.values.filter(isMarkedLowConfidence));
   }
 
   /**
@@ -173,7 +172,65 @@ export abstract class ContinuousTimeSeries<
    * don't count, as in `confidence`
    */
   get completeTimeline(): DataTimeline<TimeSeriesItem> {
-    return DataTimeline.fromTimeSeries(this.timeSeries, datum => !datum.incomplete);
+    return this.#timelineOf(this.timeSeries.values.filter(datum => !datum.incomplete));
+  }
+
+  #timelineOf(items: TimeSeriesItem[]): DataTimeline<TimeSeriesItem> {
+    return DataTimeline.fromTimeSeriesItems(items, {
+      interval: this.timeSeries.meta.interval,
+      alignment: 'center',
+      bounds: {start: this.start, end: this.end},
+    });
+  }
+
+  /**
+   * The low confidence parts of the line that ECharts draws through the series,
+   * in `unit`. Use it to draw over a line or an area, and
+   * `lowConfidenceTimeline` to mark whole buckets.
+   *
+   * The two differ next to a missing value, because ECharts breaks the line
+   * there. For example, in this hourly series:
+   *
+   *     01:00   10
+   *     02:00   20, low confidence
+   *     03:00   missing
+   *
+   * `lowConfidenceTimeline` covers the whole 02:00 bucket, from 01:30 to 02:30.
+   * This timeline covers 01:30 to 02:00, because the line ends at 02:00. If
+   * 01:00 were missing too, there would be no line to draw over, so this
+   * timeline would be empty.
+   *
+   * The line crosses 01:30 on its way from the 01:00 item, which isn't in the
+   * time range. Finding its height there takes both items, so each item comes
+   * with the ones next to it
+   */
+  protected lowConfidenceLineTimeline(unit: TimeSeriesValueUnit): DataTimeline<LineItem> {
+    const {
+      meta: {interval},
+      values,
+    } = this.scaleToUnit(unit);
+
+    return new DataTimeline(
+      values.flatMap((item, index) => {
+        const previous = withValue(values[index - 1]);
+        const next = withValue(values[index + 1]);
+        if (!isMarkedLowConfidence(item) || (!previous && !next)) {
+          return [];
+        }
+
+        // Halfway to the items on either side, or half an interval if they're
+        // further away than that
+        const {timestamp} = item;
+        const start = previous
+          ? Math.max(timestamp - interval / 2, (previous.timestamp + timestamp) / 2)
+          : timestamp;
+        const end = next
+          ? Math.min(timestamp + interval / 2, (timestamp + next.timestamp) / 2)
+          : timestamp;
+
+        return [{start, end, data: [{item, previous, next}]}];
+      })
+    );
   }
 
   get needsColor(): boolean {
@@ -215,47 +272,6 @@ export abstract class ContinuousTimeSeries<
   }
 
   /**
-   * A custom series that draws a mark over each low confidence time range of
-   * the series, such as a highlight over a line or stripes over an area.
-   * Drawing the marks separately keeps the series itself a single line series,
-   * instead of splitting it into segments
-   *
-   * @param renderMark Draws the mark over one time range of the series' line
-   */
-  protected lowConfidenceSeries(
-    {unit, yAxisPosition}: ContinuousTimeSeriesPlottingOptions,
-    renderMark: (
-      timeRange: TimeRangeWithData<LineItem>,
-      api: CustomSeriesRenderItemAPI,
-      coordSys: CartesianCoordSys
-    ) => CustomSeriesRenderItemReturn
-  ): CustomSeriesOption {
-    const {timeRanges} = lineTimeline(this.scaleToUnit(unit), isMarkedLowConfidence);
-
-    return {
-      // The series' own name, so hiding the series from the legend hides its marks
-      name: this.name,
-      type: 'custom',
-      yAxisIndex: yAxisPosition === 'left' ? 0 : 1,
-      data: timeRanges.map(({start, end}) => [start, end]),
-      // Mapping only `x` keeps the timestamps out of the Y axis extent
-      encode: {x: [0, 1]},
-      renderItem: (params, api) => {
-        const timeRange = timeRanges[params.dataIndex];
-        return timeRange
-          ? renderMark(timeRange, api, params.coordSys as CartesianCoordSys)
-          : null;
-      },
-      z: LINE_SERIES_Z,
-      clip: true,
-      silent: true,
-      animation: false,
-      legendHoverLink: false,
-      tooltip: {show: false},
-    };
-  }
-
-  /**
    * Converts an item to an ECharts data point. Confidence, and any fields the plottable segments by, ride along on the point, so the tooltip can read them for whichever point is hovered
    */
   protected toDataPoint(
@@ -292,6 +308,10 @@ export function isLowConfidenceDataPoint(data: unknown): boolean {
     data.confidence === 'low' &&
     !('completeness' in data && data.completeness === 'incomplete')
   );
+}
+
+function withValue(item: TimeSeriesItem | undefined): TimeSeriesItem | undefined {
+  return item?.value === null ? undefined : item;
 }
 
 function getCompleteness(

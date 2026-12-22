@@ -1,7 +1,7 @@
 import {DataTimeline} from './dataTimeline';
 
-function timeSeriesAt(...timestamps: number[]) {
-  return {meta: {interval: 10}, values: timestamps.map(timestamp => ({timestamp}))};
+function itemsAt(...timestamps: number[]) {
+  return timestamps.map(timestamp => ({timestamp}));
 }
 
 describe('DataTimeline', () => {
@@ -19,6 +19,23 @@ describe('DataTimeline', () => {
     ]);
   });
 
+  it('holds time ranges without data', () => {
+    expect(
+      new DataTimeline([
+        {start: 0, end: 10},
+        {start: 5, end: 20},
+      ]).timeRanges
+    ).toEqual([{start: 0, end: 20, data: []}]);
+  });
+
+  it('is empty without time ranges', () => {
+    const timeline = new DataTimeline([]);
+
+    expect(timeline.isEmpty).toBe(true);
+    expect(timeline.start).toBeNull();
+    expect(timeline.end).toBeNull();
+  });
+
   it('does not change the time ranges it was given', () => {
     const timeRanges = [
       {start: 0, end: 10, data: ['a']},
@@ -32,38 +49,50 @@ describe('DataTimeline', () => {
     ]);
   });
 
-  describe('fromTimeSeries', () => {
-    it('centers buckets on their timestamps, within the time series', () => {
-      expect(DataTimeline.fromTimeSeries(timeSeriesAt(0, 10, 30)).timeRanges).toEqual([
-        {start: 0, end: 15, data: [{timestamp: 0}, {timestamp: 10}]},
-        {start: 25, end: 30, data: [{timestamp: 30}]},
+  describe('fromTimeSeriesItems', () => {
+    it.each([
+      {alignment: 'start' as const, expected: {start: 10, end: 20}},
+      {alignment: 'center' as const, expected: {start: 5, end: 15}},
+    ])('aligns buckets to the $alignment', ({alignment, expected}) => {
+      expect(
+        DataTimeline.fromTimeSeriesItems(itemsAt(10), {interval: 10, alignment})
+          .timeRanges
+      ).toEqual([{...expected, data: [{timestamp: 10}]}]);
+    });
+
+    it('merges the buckets of consecutive items', () => {
+      expect(
+        DataTimeline.fromTimeSeriesItems(itemsAt(0, 10, 30), {
+          interval: 10,
+          alignment: 'center',
+        }).timeRanges
+      ).toEqual([
+        {start: -5, end: 15, data: [{timestamp: 0}, {timestamp: 10}]},
+        {start: 25, end: 35, data: [{timestamp: 30}]},
       ]);
     });
 
-    it('covers only the included buckets, but stops at the whole time series', () => {
+    it('cuts buckets off at the bounds', () => {
       expect(
-        DataTimeline.fromTimeSeries(
-          timeSeriesAt(0, 10, 20),
-          ({timestamp}) => timestamp !== 10
-        ).timeRanges
+        DataTimeline.fromTimeSeriesItems(itemsAt(0, 20), {
+          interval: 10,
+          alignment: 'center',
+          bounds: {start: 0, end: 20},
+        }).timeRanges
       ).toEqual([
         {start: 0, end: 5, data: [{timestamp: 0}]},
         {start: 15, end: 20, data: [{timestamp: 20}]},
       ]);
     });
 
-    it('keeps the full width of a lone bucket', () => {
-      expect(DataTimeline.fromTimeSeries(timeSeriesAt(10)).timeRanges).toEqual([
-        {start: 5, end: 15, data: [{timestamp: 10}]},
-      ]);
-    });
-
-    it('is empty without buckets', () => {
-      const timeline = DataTimeline.fromTimeSeries(timeSeriesAt());
-
-      expect(timeline.isEmpty).toBe(true);
-      expect(timeline.start).toBeNull();
-      expect(timeline.end).toBeNull();
+    it('keeps the full width of the only bucket in a series', () => {
+      expect(
+        DataTimeline.fromTimeSeriesItems(itemsAt(10), {
+          interval: 10,
+          alignment: 'center',
+          bounds: {start: 10, end: 10},
+        }).timeRanges
+      ).toEqual([{start: 5, end: 15, data: [{timestamp: 10}]}]);
     });
   });
 
@@ -86,11 +115,11 @@ describe('DataTimeline', () => {
 
   it('compares the time it covers to another timeline', () => {
     const part = new DataTimeline([
-      {start: 0, end: 10, data: []},
-      {start: 20, end: 25, data: []},
+      {start: 0, end: 10},
+      {start: 20, end: 25},
     ]);
 
-    expect(part.shareOf(new DataTimeline([{start: 0, end: 60, data: []}]))).toBe(0.25);
+    expect(part.shareOf(new DataTimeline([{start: 0, end: 60}]))).toBe(0.25);
     expect(part.shareOf(new DataTimeline([]))).toBe(0);
   });
 

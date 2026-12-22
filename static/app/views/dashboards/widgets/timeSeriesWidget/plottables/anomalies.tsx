@@ -83,14 +83,9 @@ export class Anomalies implements Plottable {
   constructor(buckets: readonly Bucket[], config: AnomaliesConfig) {
     this.buckets = buckets.toSorted((a, b) => a.timestamp - b.timestamp);
     this.config = config;
-    this.anomalyTimeline = new DataTimeline(
-      this.buckets
-        .filter(bucket => bucket.isAnomaly)
-        .map(bucket => ({
-          start: bucket.timestamp,
-          end: bucket.timestamp + config.interval,
-          data: [bucket],
-        }))
+    this.anomalyTimeline = DataTimeline.fromTimeSeriesItems(
+      this.buckets.filter(bucket => bucket.isAnomaly),
+      {interval: config.interval, alignment: 'start'}
     );
     this.indexByTimestamp = new Map(
       this.buckets.map((bucket, index) => [bucket.timestamp, index])
@@ -157,11 +152,15 @@ export class Anomalies implements Plottable {
       animation: false,
     };
 
-    // Each value is drawn at its bucket's start, so the areas are centered on
-    // the values rather than on the buckets in `anomalyTimeline`
-    const areasTimeline = DataTimeline.fromTimeSeries(
-      {meta: {interval: this.config.interval}, values: this.buckets},
-      bucket => bucket.isAnomaly
+    // The chart draws each value at its bucket's start, so the areas are
+    // centered there, unlike the buckets in `anomalyTimeline`
+    const centeredAnomalyTimeline = DataTimeline.fromTimeSeriesItems(
+      this.buckets.filter(bucket => bucket.isAnomaly),
+      {
+        interval: this.config.interval,
+        alignment: 'center',
+        bounds: {start: this.start, end: this.end},
+      }
     );
 
     const renderAnomalyArea: CustomSeriesRenderItem = (params, api) => {
@@ -201,7 +200,7 @@ export class Anomalies implements Plottable {
         id: `${this.name}-areas`,
         name: `${this.name}-areas`,
         type: 'custom',
-        data: areasTimeline.timeRanges.map(({start, end}) => [start, end]),
+        data: centeredAnomalyTimeline.timeRanges.map(({start, end}) => [start, end]),
         // Mapping only `x` keeps the timestamps out of the Y axis extent
         encode: {x: [0, 1]},
         renderItem: renderAnomalyArea,

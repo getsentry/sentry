@@ -17,7 +17,7 @@ describe('HatchAreas', () => {
   };
 
   function timelineOf(...timeRanges: TimeRange[]) {
-    return new DataTimeline(timeRanges.map(timeRange => ({...timeRange, data: []})));
+    return new DataTimeline(timeRanges);
   }
 
   it('merges the low confidence timelines of its plottables', () => {

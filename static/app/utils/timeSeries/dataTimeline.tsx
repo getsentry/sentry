@@ -4,27 +4,52 @@ export interface TimeRange {
 }
 
 /**
- * A time range, with the data that falls in it
+ * A time range, with the items whose timestamps fall in it, such as the data
+ * points of a time series. `data` is always an array, so that two time ranges
+ * can merge by joining their arrays. Holding anything else would need a way to
+ * say how to merge it
  */
 export interface TimeRangeWithData<T> extends TimeRange {
   data: readonly T[];
 }
 
+interface BucketOptions {
+  /**
+   * Where an item's bucket sits. `start` runs from the item's timestamp to one
+   * interval after it. `center` runs from half an interval before the timestamp
+   * to half an interval after, the slot that a bar fills
+   */
+  alignment: 'start' | 'center';
+  /**
+   * Width of a bucket, in milliseconds
+   */
+  interval: number;
+  /**
+   * Cuts buckets off at these timestamps. Pass the first and last timestamps of
+   * the whole series, because a time range past them grows the chart's X axis.
+   * If both are the same, the series has only one bucket, which keeps its width
+   */
+  bounds?: {end: number | null; start: number | null};
+}
+
 /**
  * The time that some data covers, such as a series' low confidence buckets. It
- * holds sorted time ranges that don't overlap or touch, each with its own data
+ * holds sorted time ranges that don't overlap or touch, each with its own data.
+ * The data is optional, for when only the time matters
  */
 export class DataTimeline<T> {
   readonly timeRanges: ReadonlyArray<TimeRangeWithData<T>>;
 
   /**
    * @param timeRanges Time ranges in any order. Those that overlap or touch
-   * merge into one, along with their data
+   * merge into one, along with their data. A time range without `data` gets an
+   * empty array
    */
-  constructor(timeRanges: ReadonlyArray<TimeRangeWithData<T>>) {
+  constructor(timeRanges: ReadonlyArray<TimeRange & {data?: readonly T[]}>) {
     const merged: Array<TimeRange & {data: T[]}> = [];
 
-    for (const {start, end, data} of timeRanges.toSorted((a, b) => a.start - b.start)) {
+    const sorted = timeRanges.toSorted((a, b) => a.start - b.start);
+    for (const {start, end, data = []} of sorted) {
       const previous = merged.at(-1);
       if (previous && start <= previous.end) {
         previous.end = Math.max(previous.end, end);
@@ -40,39 +65,25 @@ export class DataTimeline<T> {
   }
 
   /**
-   * The time covered by a time series' buckets, or only by those that pass
-   * `isIncluded`. A bucket spans half an interval either side of its timestamp,
-   * the slot a bar fills.
-   *
-   * Buckets stop at the time series' first and last timestamps, because a time
-   * range past the data grows the chart's X axis. A lone bucket has no span to
-   * stop at, so it keeps its width
+   * The time covered by the buckets of some time series items
    */
-  static fromTimeSeries<T extends {timestamp: number}>(
-    timeSeries: {meta: {interval: number}; values: readonly T[]},
-    isIncluded: (item: T) => boolean = () => true
+  static fromTimeSeriesItems<T extends {timestamp: number}>(
+    items: readonly T[],
+    {interval, alignment, bounds}: BucketOptions
   ): DataTimeline<T> {
-    const {
-      meta: {interval},
-      values,
-    } = timeSeries;
-
-    let first = Infinity;
-    let last = -Infinity;
-    for (const {timestamp} of values) {
-      first = Math.min(first, timestamp);
-      last = Math.max(last, timestamp);
-    }
-    const isLoneBucket = first === last;
+    const offset = alignment === 'center' ? interval / 2 : 0;
+    const min = bounds?.start ?? -Infinity;
+    const max = bounds?.end ?? Infinity;
+    const hasWidth = min < max;
 
     return new DataTimeline(
-      values.filter(isIncluded).map(item => {
-        const start = item.timestamp - interval / 2;
-        const end = item.timestamp + interval / 2;
+      items.map(item => {
+        const start = item.timestamp - offset;
+        const end = start + interval;
 
         return {
-          start: isLoneBucket ? start : Math.max(start, first),
-          end: isLoneBucket ? end : Math.min(end, last),
+          start: hasWidth ? Math.max(start, min) : start,
+          end: hasWidth ? Math.min(end, max) : end,
           data: [item],
         };
       })
