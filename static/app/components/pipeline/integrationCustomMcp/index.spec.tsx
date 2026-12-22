@@ -60,3 +60,70 @@ it('keeps the form on failed discovery and reports the verified tool count on re
   await waitFor(() => expect(onComplete).toHaveBeenCalledTimes(1));
   expect(init).toHaveBeenCalledTimes(1);
 });
+
+it('lets an admin reconnect a disabled installation without resubmitting its ID or secrets', async () => {
+  const organization = OrganizationFixture();
+  const url = `/organizations/${organization.slug}/pipeline/integration_pipeline/`;
+  const endpoint = 'https://docs.example.org/mcp';
+  const initialData = {integrationId: '42'};
+  MockApiClient.addMockResponse({
+    url,
+    method: 'POST',
+    match: [
+      MockApiClient.matchData({
+        action: 'initialize',
+        provider: 'custom-mcp',
+        initialData,
+      }),
+    ],
+    body: {
+      step: 'custom_mcp_credentials',
+      stepIndex: 0,
+      totalSteps: 1,
+      provider: 'custom-mcp',
+      data: {
+        initial: {
+          ...initialData,
+          name: 'Docs',
+          url: endpoint,
+          auth: 'oauth',
+          needsReauth: true,
+          headerKeys: ['X-Region'],
+        },
+      },
+    },
+  });
+  const reconnect = MockApiClient.addMockResponse({
+    url,
+    method: 'POST',
+    match: [MockApiClient.matchData({url: endpoint, auth: 'oauth', reconnect: true})],
+    body: {
+      status: 'complete',
+      data: {...OrganizationIntegrationsFixture(), configData: {toolCount: 3}},
+    },
+  });
+  renderGlobalModal({organization});
+  act(() =>
+    openPipelineModal({
+      type: 'integration',
+      provider: 'custom-mcp',
+      initialData,
+      onComplete: jest.fn(),
+    })
+  );
+  expect(
+    await screen.findByText(
+      'Authorization failed. Reconnect this server to use its tools again.'
+    )
+  ).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', {name: 'Reconnect'}));
+  expect(await screen.findByText('Connected. Found 3 tools.')).toBeInTheDocument();
+  const submitted = reconnect.mock.calls[0]![1].data;
+  expect(submitted).not.toHaveProperty('integrationId');
+  expect(submitted).not.toHaveProperty('needsReauth');
+  expect(submitted).toMatchObject({
+    clientSecret: '',
+    token: '',
+    headers: [{key: 'X-Region', value: ''}],
+  });
+});

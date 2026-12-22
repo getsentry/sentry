@@ -6,12 +6,7 @@ import {z} from 'zod';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Disclosure} from '@sentry/scraps/disclosure';
-import {
-  defaultFormOptions,
-  setFieldErrors,
-  useScrapsForm,
-  withForm,
-} from '@sentry/scraps/form';
+import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
@@ -45,44 +40,70 @@ const schema = z.object({
   clientId: z.string(),
   clientSecret: z.string(),
   scope: z.string(),
-  integrationId: z.string().optional(),
 });
 type Values = z.infer<typeof schema>;
-type StepData = {initial?: Partial<Values> & {headerKeys?: string[]}; oauthUrl?: string};
+type StepData = {
+  initial?: Partial<Values> & {headerKeys?: string[]; needsReauth?: boolean};
+  oauthUrl?: string;
+};
 
-const ServerField = withForm({
-  defaultValues: {} as Values,
-  props: {} as {
-    label: string;
-    name: Exclude<keyof Values, 'headers' | 'auth' | 'integrationId'>;
-    placeholder?: string;
-  },
-  render: function ServerField({form, name, label, placeholder}) {
-    const secret = ['password', 'token', 'clientSecret'].includes(name);
-    return (
-      <form.AppField name={name}>
-        {field => (
-          <field.Layout.Stack label={label} required={name === 'name' || name === 'url'}>
-            {secret ? (
-              <field.Password
-                autoComplete="new-password"
-                value={field.state.value}
-                onChange={field.handleChange}
-              />
-            ) : (
-              <field.Input
-                value={field.state.value}
-                onChange={field.handleChange}
+function useServerForm(
+  initial: StepData['initial'],
+  advance: PipelineStepProps<StepData>['advance']
+) {
+  const defaultValues: Values = {
+    name: initial?.name ?? '',
+    description: initial?.description ?? '',
+    url: initial?.url ?? '',
+    auth: initial?.auth ?? 'auto',
+    token: '',
+    username: initial?.username ?? '',
+    password: '',
+    issuer: initial?.issuer ?? '',
+    clientId: initial?.clientId ?? '',
+    clientSecret: '',
+    scope: initial?.scope ?? '',
+    headers: initial?.headerKeys?.map(key => ({key, value: ''})) ?? [],
+  };
+  return useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues,
+    validators: {onDynamic: schema},
+    onSubmit: ({value}) => advance(schema.parse(value)),
+  });
+}
 
-                placeholder={placeholder}
-              />
-            )}
-          </field.Layout.Stack>
-        )}
-      </form.AppField>
-    );
-  },
-});
+interface ServerFieldProps {
+  form: ReturnType<typeof useServerForm>;
+  label: string;
+  name: Exclude<keyof Values, 'headers' | 'auth'>;
+  placeholder?: string;
+}
+
+function ServerField({form, name, label, placeholder}: ServerFieldProps) {
+  const secret = ['password', 'token', 'clientSecret'].includes(name);
+  return (
+    <form.AppField name={name}>
+      {field => (
+        <field.Layout.Stack label={label} required={name === 'name' || name === 'url'}>
+          {secret ? (
+            <field.Password
+              autoComplete="new-password"
+              value={field.state.value}
+              onChange={field.handleChange}
+            />
+          ) : (
+            <field.Input
+              value={field.state.value}
+              onChange={field.handleChange}
+              placeholder={placeholder}
+            />
+          )}
+        </field.Layout.Stack>
+      )}
+    </form.AppField>
+  );
+}
 
 function CredentialsStep({
   stepData,
@@ -93,26 +114,7 @@ function CredentialsStep({
 }: PipelineStepProps<StepData>) {
   const [dismissed, setDismissed] = useState<string>();
   const initial = stepData?.initial;
-  const form = useScrapsForm({
-    ...defaultFormOptions,
-    defaultValues: {
-      name: '',
-      description: '',
-      url: '',
-      auth: 'auto',
-      token: '',
-      username: '',
-      password: '',
-      issuer: '',
-      clientId: '',
-      clientSecret: '',
-      scope: '',
-      ...initial,
-      headers: initial?.headerKeys?.map(key => ({key, value: ''})) ?? [],
-    } as Values,
-    validators: {onDynamic: schema},
-    onSubmit: ({value}) => advance(schema.parse(value)),
-  });
+  const form = useServerForm(initial, advance);
   useEffect(() => {
     if (advanceError) {
       setFieldErrors(form, requestErrorToFieldErrors(advanceError, form.state.values));
@@ -145,6 +147,11 @@ function CredentialsStep({
             'Only connect servers you trust. Seer can run tools for your organization without asking unless the server marks them as changing or deleting data.'
           )}
         </Text>
+        {initial?.needsReauth && (
+          <Alert variant="warning">
+            {t('Authorization failed. Reconnect this server to use its tools again.')}
+          </Alert>
+        )}
         <ServerField
           form={form}
           name="name"
