@@ -202,7 +202,7 @@ export function Assessment({
                   <Text size="xs" bold variant="muted" uppercase>
                     {group.title}
                   </Text>
-                  <Grid columns="max-content minmax(0, 1fr)" columnGap="2xl" rowGap="sm">
+                  <Grid columns="max-content minmax(0, 1fr)" gap="sm 2xl">
                     {group.rows.map(([label, value]) => (
                       <Fragment key={label}>
                         <Text size="sm" variant="muted">
