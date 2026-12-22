@@ -14,6 +14,11 @@ from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
 from sentry.deletions.tasks.scheduled import run_scheduled_deletions
 from sentry.grouping.grouptype import ErrorGroupType
 from sentry.incidents.grouptype import MetricIssue
+from sentry.models.organizationonboardingtask import (
+    OnboardingTask,
+    OnboardingTaskStatus,
+    OrganizationOnboardingTask,
+)
 from sentry.seer import agent_token
 from sentry.testutils.asserts import assert_org_audit_log_exists
 from sentry.testutils.cases import APITestCase
@@ -1007,6 +1012,47 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
 
         assert Workflow.objects.get(id=response.data["id"]).type == WorkflowType.ALERT
 
+    def test_create_completes_alert_onboarding_task(self) -> None:
+        detector = self.create_detector(project=self.project)
+
+        self.get_success_response(
+            self.organization.slug,
+            raw_data={**self.valid_workflow, "detectorIds": [detector.id]},
+        )
+
+        task = OrganizationOnboardingTask.objects.get(
+            organization=self.organization, task=OnboardingTask.ALERT_RULE
+        )
+        assert task.status == OnboardingTaskStatus.COMPLETE
+        assert task.user_id == self.user.id
+        assert task.project_id == self.project.id
+
+    def test_create_with_multiple_projects_completes_alert_onboarding_task(self) -> None:
+        detectors = [
+            self.create_detector(project=self.project),
+            self.create_detector(project=self.create_project(organization=self.organization)),
+        ]
+
+        self.get_success_response(
+            self.organization.slug,
+            raw_data={**self.valid_workflow, "detectorIds": [d.id for d in detectors]},
+        )
+
+        task = OrganizationOnboardingTask.objects.get(
+            organization=self.organization, task=OnboardingTask.ALERT_RULE
+        )
+        assert task.status == OnboardingTaskStatus.COMPLETE
+        assert task.project_id is None
+
+    def test_create_detached_completes_alert_onboarding_task(self) -> None:
+        self.get_success_response(self.organization.slug, raw_data=self.valid_workflow)
+
+        task = OrganizationOnboardingTask.objects.get(
+            organization=self.organization, task=OnboardingTask.ALERT_RULE
+        )
+        assert task.status == OnboardingTaskStatus.COMPLETE
+        assert task.project_id is None
+
     def test_create_rejects_type_closed_for_post(self) -> None:
         with assert_querysets_unchanged(workflows=Workflow.objects.all()):
             response = self.get_error_response(
@@ -1038,6 +1084,9 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
         assert response.data["type"] == "inbox"
 
         assert Workflow.objects.get(id=response.data["id"]).type == WorkflowType.INBOX
+        assert not OrganizationOnboardingTask.objects.filter(
+            organization=self.organization, task=OnboardingTask.ALERT_RULE
+        ).exists()
 
     def test_create_is_rejected_when_post_feature_gate_is_off(self) -> None:
         with (

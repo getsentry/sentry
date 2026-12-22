@@ -338,6 +338,7 @@ class OrganizationOnboardingTaskTest(TestCase):
     def test_alert_added(self) -> None:
         alert_rule_created.send(
             rule_id=Rule(id=1).id,
+            organization=self.project.organization,
             project=self.project,
             user=self.user,
             rule_type="issue",
@@ -870,6 +871,25 @@ class OrganizationOnboardingTaskTest(TestCase):
         )
         assert task is not None
 
+    def test_issue_alert_received_through_project_creation(self) -> None:
+        first_organization = self.create_organization(owner=self.user)
+        first_project = self.create_project(organization=first_organization)
+        project_created.send(project=first_project, user=self.user, sender=None)
+        assert OrganizationOnboardingTask.objects.filter(
+            organization=first_organization,
+            task=OnboardingTask.ALERT_RULE,
+            status=OnboardingTaskStatus.COMPLETE,
+        ).exists()
+
+        second_organization = self.create_organization(owner=self.user)
+        second_project = self.create_project(organization=second_organization)
+        project_created.send(
+            project=second_project, user=self.user, sender=None, default_rules=False
+        )
+        assert not OrganizationOnboardingTask.objects.filter(
+            organization=second_organization, task=OnboardingTask.ALERT_RULE
+        ).exists()
+
     @patch("sentry.analytics.record", wraps=record)
     def test_new_onboarding_complete(self, record_analytics: MagicMock) -> None:
         """
@@ -953,6 +973,7 @@ class OrganizationOnboardingTaskTest(TestCase):
         # Configure an issue alert
         alert_rule_created.send(
             rule_id=Rule(id=1).id,
+            organization=project.organization,
             project=project,
             user=self.user,
             rule_type="issue",
@@ -1178,16 +1199,6 @@ class OrganizationOnboardingTaskTest(TestCase):
         project = self.create_project(platform="javascript")
         project_created.send(project=project, user=self.user, sender=None)
 
-        # project creation no longer creates a default alert, so create one explicitly
-        alert_rule_created.send(
-            rule_id=Rule(id=1).id,
-            project=project,
-            user=self.user,
-            rule_type="issue",
-            sender=None,
-            is_api_token=False,
-        )
-
         # Capture first transaction + release
         transaction_event = load_data("transaction")
         transaction_event.update({"release": "my-first-release", "tags": []})
@@ -1348,16 +1359,6 @@ class OrganizationOnboardingTaskTest(TestCase):
 
         project = self.create_project(platform="python")
         project_created.send(project=project, user=self.user, default_rules=True, sender=None)
-
-        # project creation no longer creates a default alert, so create one explicitly
-        alert_rule_created.send(
-            rule_id=Rule(id=1).id,
-            project=project,
-            user=self.user,
-            rule_type="issue",
-            sender=None,
-            is_api_token=False,
-        )
 
         transaction_event = load_data("transaction")
         transaction_event.update({"user": None, "release": "my-first-release", "tags": []})
