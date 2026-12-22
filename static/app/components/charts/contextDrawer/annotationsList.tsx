@@ -109,13 +109,13 @@ interface AnnotationTextProps {
 }
 
 function AnnotationText({
-  item: {kind, title, description},
+  item: {category, title, description},
   onReleaseClick,
 }: AnnotationTextProps) {
   return (
     <Stack gap="2xs">
       <Text wordBreak="break-word">
-        {kind === 'release' ? (
+        {category === 'release' ? (
           <ReleaseLink version={title} onClick={onReleaseClick} />
         ) : (
           title

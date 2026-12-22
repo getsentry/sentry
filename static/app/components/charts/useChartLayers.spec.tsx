@@ -154,7 +154,6 @@ describe('useChartLayers', () => {
     };
     const changeAnnotation: AnnotationItem = {
       id: 'timeseriesAnnotation:7',
-      kind: 'timeseriesAnnotation',
       start: new Date('2026-11-03T14:00:00Z').getTime(),
       end: 'ongoing',
       title: 'localhost updated',
@@ -257,7 +256,7 @@ describe('useChartLayers', () => {
 
       await waitFor(() =>
         expect(result.current.pinnedAnnotations).toEqual([
-          expect.objectContaining({id: 'flag:1', kind: 'flag', pinned: true}),
+          expect.objectContaining({id: 'flag:1', pinned: true}),
           changeAnnotation,
         ])
       );

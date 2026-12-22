@@ -5,11 +5,8 @@ import type {
   TimeseriesAnnotationType,
 } from './timeseriesAnnotation';
 
-export type AnnotationKind = 'release' | 'flag' | 'timeseriesAnnotation';
-
 /**
- * What an annotation is, more specific than its kind: each timeseries
- * annotation type is its own category.
+ * What an annotation is: a release, or one of the timeseries annotation types.
  */
 export type AnnotationCategory = 'release' | TimeseriesAnnotationType;
 
@@ -20,7 +17,6 @@ export type AnnotationCategory = 'release' | TimeseriesAnnotationType;
 export interface AnnotationItem {
   category: AnnotationCategory;
   id: string;
-  kind: AnnotationKind;
   start: number;
   title: string;
   description?: string;

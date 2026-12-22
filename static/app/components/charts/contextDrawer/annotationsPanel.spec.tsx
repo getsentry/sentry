@@ -11,10 +11,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import type {AnnotationListRow} from 'sentry/components/charts/annotations/timeseriesAnnotation';
-import type {
-  AnnotationItem,
-  AnnotationKind,
-} from 'sentry/components/charts/annotations/types';
+import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -29,11 +26,9 @@ jest.mock('sentry/components/charts/baseChart', () => ({BaseChart: jest.fn(() =>
 
 const organization = OrganizationFixture();
 const LIST_URL = `/organizations/${organization.slug}/timeseries-annotations/`;
-const ALL_KINDS: AnnotationKind[] = ['release', 'flag', 'timeseriesAnnotation'];
 
 const release: AnnotationItem = {
   id: 'release:frontend@1.2.0',
-  kind: 'release',
   category: 'release',
   start: 0,
   title: 'frontend@1.2.0',
@@ -41,7 +36,7 @@ const release: AnnotationItem = {
 };
 
 function change(id: string, start = 0, pinned = false): AnnotationItem {
-  return {id, kind: 'timeseriesAnnotation', category: 'custom', start, title: id, pinned};
+  return {id, category: 'custom', start, title: id, pinned};
 }
 
 function listRow(item: AnnotationItem): AnnotationListRow {
@@ -78,10 +73,7 @@ function mockList(items: AnnotationItem[], query?: Record<string, string | strin
 
 function annotations(items: AnnotationItem[]) {
   mockList(items);
-  return {
-    annotationKinds: ALL_KINDS,
-    counts: items.map(({category, start}) => ({category, start, count: 1})),
-  };
+  return {counts: items.map(({category, start}) => ({category, start, count: 1}))};
 }
 
 function setSixHourRange() {
@@ -124,7 +116,6 @@ describe('AnnotationsPanel', () => {
           release,
           {
             id: 'flag:1',
-            kind: 'flag',
             category: 'feature_flag_change',
             start: 0,
             title: 'new-checkout updated',
@@ -431,7 +422,14 @@ describe('AnnotationsPanel', () => {
         source="explore"
         {...props}
       />,
-      {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}}}
+      {
+        organization: OrganizationFixture({
+          features: ['timeseries-annotations-usecase-feature-flag-change'],
+        }),
+        initialRouterConfig: {
+          location: {pathname: '/', query: {contextTypes: 'feature_flag_change'}},
+        },
+      }
     );
 
     expect(
@@ -451,7 +449,6 @@ describe('AnnotationsPanel', () => {
         interval="1h"
         source="explore"
         {...annotations([release])}
-        annotationKinds={['release']}
       />,
       {initialRouterConfig: {location: {pathname: '/', query: {contextTypes: 'custom'}}}}
     );
@@ -822,16 +819,19 @@ describe('AnnotationsPanel', () => {
     expect(onRetry).toHaveBeenCalled();
   });
 
-  it('says when there are no annotations', () => {
+  it('says when there are no annotations, without requesting the list', () => {
+    const listRequest = mockList([]);
+
     render(
       <AnnotationsPanel
         dataset={DiscoverDatasets.SPANS}
         interval="1h"
         source="explore"
-        {...annotations([])}
+        counts={[]}
       />
     );
 
     expect(screen.getByText('No annotations')).toBeInTheDocument();
+    expect(listRequest).not.toHaveBeenCalled();
   });
 });
