@@ -80,14 +80,17 @@ describe('OnboardingContextProvider', () => {
     // An optimistic repo (empty id) persisted mid-resolution can never fetch
     // detection. Dropping it must also clear the repo-derived platform and
     // features so the platform step doesn't show a platform with no repo.
+    sessionStorage.setItem(
+      'onboarding',
+      JSON.stringify({
+        selectedRepository: RepositoryFixture({id: ''}),
+        selectedPlatform: platform,
+        selectedFeatures: [ProductSolution.ERROR_MONITORING],
+      })
+    );
+
     render(
-      <OnboardingContextProvider
-        initialValue={{
-          selectedRepository: RepositoryFixture({id: ''}),
-          selectedPlatform: platform,
-          selectedFeatures: [ProductSolution.ERROR_MONITORING],
-        }}
-      >
+      <OnboardingContextProvider>
         <StateConsumer />
       </OnboardingContextProvider>
     );
@@ -98,14 +101,17 @@ describe('OnboardingContextProvider', () => {
   });
 
   it('keeps a resolved repository and its derived state on load', () => {
+    sessionStorage.setItem(
+      'onboarding',
+      JSON.stringify({
+        selectedRepository: RepositoryFixture({id: '42'}),
+        selectedPlatform: platform,
+        selectedFeatures: [ProductSolution.ERROR_MONITORING],
+      })
+    );
+
     render(
-      <OnboardingContextProvider
-        initialValue={{
-          selectedRepository: RepositoryFixture({id: '42'}),
-          selectedPlatform: platform,
-          selectedFeatures: [ProductSolution.ERROR_MONITORING],
-        }}
-      >
+      <OnboardingContextProvider>
         <StateConsumer />
       </OnboardingContextProvider>
     );
@@ -208,13 +214,16 @@ describe('OnboardingContextProvider session semantics', () => {
   });
 
   it('keeps the rest of the session when clearing the selected platform', async () => {
+    sessionStorage.setItem(
+      'onboarding',
+      JSON.stringify({
+        selectedRepository: RepositoryFixture({id: '42'}),
+        selectedPlatform: platform,
+      })
+    );
+
     render(
-      <OnboardingContextProvider
-        initialValue={{
-          selectedRepository: RepositoryFixture({id: '42'}),
-          selectedPlatform: platform,
-        }}
-      >
+      <OnboardingContextProvider>
         <StateConsumer />
       </OnboardingContextProvider>
     );
@@ -232,10 +241,6 @@ describe('OnboardingContextProvider session semantics', () => {
   });
 
   it('clears persisted session state on resetOnboarding', async () => {
-    // Seeded through sessionStorage rather than the initialValue prop:
-    // useSessionStorage's removeItem resets in-memory state back to
-    // initialValue, so a seeded prop would be restored rather than cleared.
-    // The real provider passes no initialValue, so removal is total there.
     sessionStorage.setItem(
       'onboarding',
       JSON.stringify({

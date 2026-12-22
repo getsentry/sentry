@@ -9,7 +9,6 @@ import {Body, Hovercard} from 'sentry/components/hovercard';
 import {Version} from 'sentry/components/version';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
-import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {EventData, EventView} from 'sentry/utils/discover/eventView';
 import {getShortEventId} from 'sentry/utils/events';
@@ -128,20 +127,12 @@ interface ContextProps extends ComponentProps<typeof Hovercard> {
   dataRow: EventData;
   organization: Organization;
   eventView?: EventView;
-  projects?: Project[];
 }
 
 export function QuickContextHovercard(props: ContextProps) {
   const location = useLocation();
-  const {
-    children,
-    dataRow,
-    contextType,
-    organization,
-    projects,
-    eventView,
-    ...hovercardProps
-  } = props;
+  const {children, dataRow, contextType, organization, eventView, ...hovercardProps} =
+    props;
 
   return (
     <StyledHovercard

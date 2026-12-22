@@ -63,16 +63,4 @@ describe('AvatarButton', () => {
     expect(button).toBeInTheDocument();
     expect(button).toHaveTextContent('TU');
   });
-
-  it('accepts a round shape override', () => {
-    render(
-      <AvatarButton
-        aria-label="Open profile"
-        round
-        avatar={{type: 'letter_avatar', identifier: 'test-id', name: 'Test User'}}
-      />
-    );
-
-    expect(screen.getByRole('button', {name: 'Open profile'})).toBeInTheDocument();
-  });
 });

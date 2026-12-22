@@ -24,19 +24,12 @@ interface AvatarButtonProps extends Omit<
   'aria-label': string;
   /** Omit to render an empty/unassigned placeholder. */
   avatar?: BaseAvatarProps;
-  /** Circular (e.g. users) vs squircle (e.g. teams) shape. Defaults to `avatar.round`. */
-  round?: boolean;
   size?: AvatarButtonSize;
 }
 
-export function AvatarButton({
-  avatar,
-  round: explicitRound,
-  size: explicitSize,
-  ...props
-}: AvatarButtonProps) {
+export function AvatarButton({avatar, size: explicitSize, ...props}: AvatarButtonProps) {
   const theme = useTheme();
-  const round = explicitRound ?? avatar?.round ?? false;
+  const round = avatar?.round ?? false;
   const isSuggested = !!avatar?.suggested;
 
   const avatarDefinition = useAvatar({

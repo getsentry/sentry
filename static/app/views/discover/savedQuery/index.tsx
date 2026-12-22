@@ -7,7 +7,7 @@ import {Feature} from 'sentry/components/acl/feature';
 import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
 import {Hovercard} from 'sentry/components/hovercard';
 import {t} from 'sentry/locale';
-import type {Organization, SavedQuery} from 'sentry/types/organization';
+import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getDiscoverQueriesUrl} from 'sentry/utils/discover/urls';
 
@@ -26,12 +26,7 @@ const renderDisabled = (p: any) => (
   </Hovercard>
 );
 
-type Props = {
-  organization: Organization;
-  queryDataLoading: boolean;
-  disabled?: boolean;
-  homepageQuery?: SavedQuery;
-};
+type Props = {organization: Organization; disabled?: boolean};
 
 export function SavedQueryButtonGroup({disabled = false, organization}: Props) {
   return (

@@ -8,11 +8,7 @@ import {SavedQueryButtonGroup} from 'sentry/views/discover/savedQuery';
 
 function mount(organization: Organization, disabled = false) {
   return render(
-    <SavedQueryButtonGroup
-      organization={organization}
-      disabled={disabled}
-      queryDataLoading={false}
-    />
+    <SavedQueryButtonGroup organization={organization} disabled={disabled} />
   );
 }
 

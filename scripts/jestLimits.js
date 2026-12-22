@@ -31,17 +31,9 @@ export function getLocalWorkerLimit({cores, memory}) {
  * become 75 workers. A whole number at the front overrides any others.
  *
  * @param {string[]} args
- * @param {{cores?: number, fallback?: string, local?: boolean, memory?: number}} [options]
+ * @param {{fallback?: string}} [options]
  */
-export async function limitWorkers(
-  args,
-  {
-    cores = os.availableParallelism(),
-    fallback,
-    local = isLocalRun,
-    memory = os.totalmem(),
-  } = {}
-) {
+export async function limitWorkers(args, {fallback} = {}) {
   const parsed = await buildArgv(args).catch(() => null);
   // Jest reports invalid options more clearly when it runs.
   if (!parsed) {
@@ -53,17 +45,18 @@ export async function limitWorkers(
   if (runInBand) {
     return args;
   }
-  if (!local) {
+  if (!isLocalRun) {
     return maxWorkers || !fallback ? args : [`--maxWorkers=${fallback}`, ...args];
   }
 
   const watchDefault = watch || watchAll ? '50%' : undefined;
   const requested = String([maxWorkers || fallback || watchDefault].flat().at(-1) ?? '');
   const amount = Number.parseInt(requested, 10);
+  const cores = os.availableParallelism();
   const workers = requested.trim().endsWith('%')
     ? Math.floor((amount / 100) * cores)
     : amount;
-  const limit = getLocalWorkerLimit({cores, memory});
+  const limit = getLocalWorkerLimit({cores, memory: os.totalmem()});
   return [
     `--maxWorkers=${Number.isNaN(workers) ? limit : Math.min(Math.max(workers, 1), limit)}`,
     ...args,
@@ -74,8 +67,8 @@ export async function limitWorkers(
  * V8 rarely collects garbage until it nears its heap limit, so each worker grows to
  * whatever limit it's given. `.envrc` sets a large one for builds.
  */
-export function limitHeap(nodeOptions = '', local = isLocalRun) {
-  if (!local) {
+export function limitHeap(nodeOptions = '') {
+  if (!isLocalRun) {
     return nodeOptions;
   }
   return `${nodeOptions} --max-old-space-size=${WORKER_HEAP_MB}`.trim();

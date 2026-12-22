@@ -659,12 +659,10 @@ class ResultsContent extends Component<Props, State> {
       <SentryDocumentTitle title={title} orgSlug={organization.slug}>
         <Stack flex={1}>
           <ResultsHeader
-            setSavedQuery={setSavedQuery}
             errorCode={errorCode}
             organization={organization}
             location={location}
             eventView={eventView}
-            yAxis={yAxisArray}
             isHomepage={isHomepage}
           />
           <Layout.Body flexGrow={0} padding={{xl: '0 lg', '3xl': '0 xl'}}>
