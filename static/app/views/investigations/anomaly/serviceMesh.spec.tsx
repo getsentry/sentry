@@ -1,6 +1,6 @@
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
-import {Spread, type Change} from './changes';
+import {MeshChanges, type Change} from './changes';
 import {anomalyFixture, evaluationFixture, rootSeries} from './fixtures';
 import {buildMesh} from './serviceMeshData';
 
@@ -19,7 +19,6 @@ const deliverySeries = {...rootSeries, dimensionValue: 'delivery.example.com'};
 const deliveryOpen = {...evaluationFixture().opens[1]!, series: deliverySeries};
 const props = {
   anomaly: anomalyFixture,
-  service: 'checkout',
   changes: [trigger],
   additionalOpens: [deliveryOpen],
 };
@@ -80,28 +79,18 @@ describe('Service mesh', () => {
       match: [MockApiClient.matchQuery({project: -1, query: `trace:[${trace}]`})],
       body: {data: [cache, payment, root]},
     });
-    render(<Spread {...props} />);
+    render(<MeshChanges {...props} />);
     expect(await screen.findByText('Calls: payments')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('img', {name: /Calls to payments/})
-    ).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', {name: 'checkout'}));
+    // The trigger chart is shown by default, below the mesh.
     expect(screen.getByRole('img', {name: /Calls to payments/})).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', {name: 'checkout'}));
-    expect(
-      screen.queryByRole('img', {name: /Calls to payments/})
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'View trace'})).not.toBeInTheDocument();
+    expect(screen.queryByText('Outbound dependencies')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', {name: 'payments'}));
-    expect(screen.getByRole('img', {name: /Calls to payments/})).toBeInTheDocument();
     expect(screen.getByText('Called by: checkout')).toBeInTheDocument();
     expect(screen.getByText('Calls: cache')).toBeInTheDocument();
     expect(screen.getByText(/payments \/ production · Trigger/)).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'View trace'})).toHaveAttribute(
-      'href',
-      expect.stringContaining(`/trace/${trace}/`)
-    );
-    await userEvent.click(screen.getByRole('button', {name: 'Outbound metrics'}));
-    expect(screen.getByText('Outbound dependencies')).toBeInTheDocument();
+    // Selecting a service that already has a chart does not add a duplicate.
+    expect(screen.getAllByRole('img', {name: /Calls to payments/})).toHaveLength(1);
   });
 
   it('keeps trigger and concurrent calls marked when selecting an unrelated service', async () => {
@@ -139,7 +128,7 @@ describe('Service mesh', () => {
       ],
       body: evaluationFixture(deliverySeries, 360, 2),
     });
-    render(<Spread {...props} />);
+    render(<MeshChanges {...props} />);
     const courier = await screen.findByRole('button', {name: 'courier'});
     expect(replay).not.toHaveBeenCalled();
     await userEvent.click(courier);
@@ -155,9 +144,8 @@ describe('Service mesh', () => {
     await userEvent.click(unrelated);
     expect(unrelated).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText(/No matching anomaly data/)).toBeInTheDocument();
-    expect(
-      screen.queryByRole('img', {name: /Calls to delivery/})
-    ).not.toBeInTheDocument();
+    // Charts for services clicked earlier stay on the page.
+    expect(screen.getByRole('img', {name: /Calls to delivery/})).toBeInTheDocument();
     expect(unrelated).not.toHaveAttribute('aria-description');
     expect(courier).toHaveAttribute(
       'aria-description',
@@ -170,9 +158,8 @@ describe('Service mesh', () => {
     const mesh = within(screen.getByRole('group', {name: 'Services'}));
     expect(mesh.getByText('Trigger')).toBeInTheDocument();
     expect(mesh.getByText('Concurrent')).toBeInTheDocument();
-    expect(screen.queryByText(/Calls to delivery.example.com:/)).not.toBeInTheDocument();
     await userEvent.click(courier);
-    expect(screen.getByRole('img', {name: /Calls to delivery/})).toBeInTheDocument();
+    expect(screen.getAllByRole('img', {name: /Calls to delivery/})).toHaveLength(1);
     expect(replay).toHaveBeenCalledTimes(1);
   });
 
@@ -221,11 +208,10 @@ describe('Service mesh', () => {
       match: [MockApiClient.matchQuery({query: `trace:[${trace}]`})],
       statusCode: 503,
     });
-    render(<Spread {...props} />);
+    render(<MeshChanges {...props} />);
     expect(
       await screen.findByText('Could not load the service mesh.')
     ).toBeInTheDocument();
-    expect(screen.getByText('Outbound dependencies')).toBeInTheDocument();
     MockApiClient.addMockResponse({
       url,
       match: [MockApiClient.matchQuery({query: `trace:[${trace}]`})],

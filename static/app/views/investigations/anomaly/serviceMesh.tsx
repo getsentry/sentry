@@ -2,8 +2,7 @@ import {useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {useResizeObserver} from '@react-aria/utils';
 import {IconWarning} from '@sentry/icons/warning';
 
-import {Button, LinkButton} from '@sentry/scraps/button';
-import {Disclosure} from '@sentry/scraps/disclosure';
+import {Button} from '@sentry/scraps/button';
 import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -11,8 +10,6 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {t, tn} from 'sentry/locale';
-import {useOrganization} from 'sentry/utils/useOrganization';
-import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
 
 import {useServiceMesh, type ServiceMeshData, type ServiceNode} from './serviceMeshData';
 import type {Anomaly} from './types';
@@ -22,6 +19,7 @@ export type OutboundCall = {
   dimension: string;
   label: string;
   origin: boolean;
+  shown?: boolean;
 };
 type OutboundCalls = ReadonlyMap<string, OutboundCall>;
 
@@ -43,64 +41,40 @@ function matchingCall(node: ServiceNode, calls: OutboundCalls) {
 export function ServiceMesh({
   anomaly,
   calls,
-  children,
-  rootChart,
+  onSelect,
 }: {
   anomaly: Anomaly;
   calls: OutboundCalls;
-  rootChart: ReactNode;
-  children?: ReactNode;
+  onSelect: (node: ServiceNode, call: OutboundCall | undefined, isRoot: boolean) => void;
 }) {
   const {mesh, failed, loading} = useServiceMesh(anomaly);
   if (loading) {
     return <Placeholder height="150px" />;
   }
   if (!mesh) {
-    if (!failed) {
-      return children;
-    }
-    return (
-      <Stack gap="sm">
-        <Flex align="center" gap="sm">
-          <Text variant="muted" size="sm">
-            {t('Could not load the service mesh.')}
-          </Text>
-          <Button size="xs" onClick={() => failed.refetch()}>
-            {t('Retry')}
-          </Button>
-        </Flex>
-        {children}
-      </Stack>
-    );
+    return failed ? (
+      <Flex align="center" gap="sm">
+        <Text variant="muted" size="sm">
+          {t('Could not load the service mesh.')}
+        </Text>
+        <Button size="xs" onClick={() => failed.refetch()}>
+          {t('Retry')}
+        </Button>
+      </Flex>
+    ) : null;
   }
-  return (
-    <Stack gap="md" minWidth={0}>
-      <MeshDiagram
-        key={anomaly.investigationId ?? anomaly.eventId}
-        mesh={mesh}
-        calls={calls}
-        rootChart={rootChart}
-      />
-      {children && (
-        <Disclosure size="sm">
-          <Disclosure.Title>{t('Outbound metrics')}</Disclosure.Title>
-          <Disclosure.Content>{children}</Disclosure.Content>
-        </Disclosure>
-      )}
-    </Stack>
-  );
+  return <MeshDiagram mesh={mesh} calls={calls} onSelect={onSelect} />;
 }
 
 function MeshDiagram({
   mesh,
   calls,
-  rootChart,
+  onSelect,
 }: {
   calls: OutboundCalls;
   mesh: ServiceMeshData;
-  rootChart: ReactNode;
+  onSelect: (node: ServiceNode, call: OutboundCall | undefined, isRoot: boolean) => void;
 }) {
-  const organization = useOrganization();
   const {nodes, columns, root, traceCount} = mesh;
   const [selection, setSelection] = useState<string>();
   const selected = nodes.get(selection ?? root) ?? nodes.get(root)!;
@@ -257,9 +231,13 @@ function MeshDiagram({
                         variant={node.id === root ? 'primary' : 'secondary'}
                         aria-pressed={selection === node.id}
                         aria-description={detail ? `${status} · ${detail}` : status}
-                        onClick={() =>
-                          setSelection(selection === node.id ? undefined : node.id)
-                        }
+                        onClick={() => {
+                          const next = selection === node.id ? undefined : node.id;
+                          setSelection(next);
+                          if (next) {
+                            onSelect(node, call, node.id === root);
+                          }
+                        }}
                         tooltipProps={{
                           title: detail ? `${service} · ${detail}` : service,
                         }}
@@ -311,17 +289,6 @@ function MeshDiagram({
               {selectedCall &&
                 ` · ${selectedCall.origin ? t('Trigger') : t('Concurrent')}`}
             </Text>
-            <LinkButton
-              size="xs"
-              to={getTraceDetailsUrl({
-                organization,
-                location: {pathname: '', query: {project: '-1'}},
-                traceSlug: selected.trace,
-                timestamp: selected.timestamp,
-              })}
-            >
-              {t('View trace')}
-            </LinkButton>
           </Flex>
           {selectedCall && (
             <Text size="sm" wordBreak="break-word">
@@ -339,26 +306,6 @@ function MeshDiagram({
             </Text>
           )}
         </Stack>
-        {selection === selected.id && (
-          <Stack
-            key={selection}
-            gap="md"
-            minWidth={0}
-            padding="md"
-            borderTopColor="primary"
-            aria-live="polite"
-          >
-            {selected.id === root ? (
-              rootChart
-            ) : selectedCall ? (
-              selectedCall.chart
-            ) : (
-              <Text size="sm" variant="muted">
-                {t('No matching anomaly data for this service in the replay window.')}
-              </Text>
-            )}
-          </Stack>
-        )}
       </Stack>
       {mesh.truncated && (
         <Text size="sm" variant="muted">

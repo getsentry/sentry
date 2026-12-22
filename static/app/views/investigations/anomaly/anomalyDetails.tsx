@@ -13,9 +13,8 @@ import type {Project} from 'sentry/types/project';
 
 import {Assessment, NextSteps} from './assessment';
 import {AnomalyBadges} from './badges';
-import {Changes, InvestigationTimeline, Spread, type Change} from './changes';
+import {InvestigationTimeline, MeshChanges, type Change} from './changes';
 import {anomalyTitle, changeLabel, describeEvidence, seriesName} from './format';
-import {AffectedUsers} from './issues';
 import type {Anomaly, EpisodeOpen, Evaluation, Series} from './types';
 
 interface Props {
@@ -103,7 +102,6 @@ export function AnomalyDetails({
   project,
   refreshFailed,
   retry,
-  series,
 }: Props) {
   const {evidence, urgency, environment, isOpen, detectedAt} = anomaly;
   const startedAt = evidence.startedAt;
@@ -221,22 +219,12 @@ export function AnomalyDetails({
               </Text>
             </Container>
           )}
-          <Spread
+          <MeshChanges
+            key={anomaly.investigationId ?? anomaly.eventId}
             anomaly={anomaly}
             changes={changes}
-            service={service}
             additionalOpens={additionalOpens}
           />
-          {evidence.signal === 'new_issue' ? (
-            <AffectedUsers anomaly={anomaly} />
-          ) : (
-            <Changes
-              key={anomaly.investigationId ?? anomaly.eventId}
-              changes={changes}
-              projectId={anomaly.projectId}
-              series={series}
-            />
-          )}
           <InvestigationTimeline changes={changes} anomaly={anomaly} service={service} />
         </Stack>
         <Stack gap="3xl" minWidth={0} area="actions">

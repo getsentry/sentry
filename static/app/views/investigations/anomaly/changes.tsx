@@ -1,12 +1,11 @@
 import {Fragment, useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 
-import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {InfoTip} from '@sentry/scraps/info';
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 
 import {LazyRender} from 'sentry/components/lazyRender';
@@ -19,9 +18,9 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {evaluationOptions, replayRetry} from './evaluation';
 import {seriesName} from './format';
 import {AffectedUsers} from './issues';
-import {ChartLegend, LiveChart, ReplayChart} from './replayChart';
+import {ChartLegend, ReplayChart} from './replayChart';
 import {ServiceMesh, type OutboundCall} from './serviceMesh';
-import type {Anomaly, EpisodeOpen, Evaluation, Series} from './types';
+import type {Anomaly, EpisodeOpen, Evaluation} from './types';
 
 export type Change = {
   detectedAt: string | null;
@@ -35,17 +34,18 @@ export type Change = {
   retry?: () => void;
 };
 
-export function Spread({
+type Card = {content: React.ReactNode; key: string; title?: string};
+
+export function MeshChanges({
   anomaly,
   changes,
-  service,
   additionalOpens = [],
 }: {
   anomaly: Anomaly;
   changes: Change[];
-  service: string;
   additionalOpens?: EpisodeOpen[];
 }) {
+  const [extra, setExtra] = useState<Card[]>([]);
   // Only outbound spans establish a call. Multiple metrics can flag the same dependency.
   const calls = new Map<string, OutboundCall>();
   function addCall(
@@ -53,14 +53,15 @@ export function Spread({
     dimension: string | null,
     label: string,
     origin: boolean,
-    chart: React.ReactNode
+    chart: React.ReactNode,
+    shown: boolean
   ) {
     if (!dimension || (signal !== 'outbound_http' && signal !== 'outbound_db')) {
       return;
     }
     const key = `${signal}:${dimension}`;
     if (!calls.has(key)) {
-      calls.set(key, {dimension, label, origin, chart});
+      calls.set(key, {dimension, label, origin, chart, shown});
     }
   }
   for (const change of changes) {
@@ -69,7 +70,8 @@ export function Spread({
       change.dimension,
       change.label,
       change === changes[0],
-      <Chart change={change} standalone />
+      <Chart change={change} standalone />,
+      true
     );
   }
   for (const open of additionalOpens) {
@@ -79,109 +81,106 @@ export function Spread({
       series.dimensionValue,
       series.metric === 'p95' ? t('Latency increased') : t('Failure rate increased'),
       false,
-      <SelectedReplay anomaly={anomaly} open={open} />
+      <SelectedReplay anomaly={anomaly} open={open} />,
+      false
     );
   }
+  const isNewIssue = anomaly.evidence.signal === 'new_issue';
+  const defaults: Card[] = isNewIssue
+    ? [{key: 'root', content: <AffectedUsers anomaly={anomaly} />}]
+    : changes.map(change => ({
+        key: `${change.signal}:${change.name}:${change.detectedAt}`,
+        title: `${change.name} · ${
+          change.evaluation?.series.metric === 'p95' ? t('p95 latency · ') : ''
+        }${change.label}`,
+        content: <Chart change={change} />,
+      }));
+  const cards = [...defaults, ...extra];
+  const replay = changes[0]?.evaluation;
+
+  function select(
+    node: {id: string; name: string},
+    call: OutboundCall | undefined,
+    isRoot: boolean
+  ) {
+    if (call?.shown || (isRoot && !isNewIssue)) {
+      return;
+    }
+    setExtra(current =>
+      current.some(card => card.key === node.id)
+        ? current
+        : [
+            ...current,
+            {
+              key: node.id,
+              title: call ? undefined : node.name,
+              content: call ? (
+                call.chart
+              ) : (
+                <Text size="sm" variant="muted">
+                  {t('No matching anomaly data for this service in the replay window.')}
+                </Text>
+              ),
+            },
+          ]
+    );
+  }
+
   return (
-    <ServiceMesh
-      anomaly={anomaly}
-      calls={calls}
-      rootChart={
-        anomaly.evidence.signal === 'new_issue' ? (
-          <AffectedUsers anomaly={anomaly} />
-        ) : (
-          changes[0] && <Chart change={changes[0]} standalone />
-        )
-      }
-    >
-      {calls.size > 0 && (
-        <Stack gap="lg">
+    <Stack gap="xl" minWidth={0}>
+      <ServiceMesh
+        key={anomaly.investigationId ?? anomaly.eventId}
+        anomaly={anomaly}
+        calls={calls}
+        onSelect={select}
+      />
+      <Stack gap="lg">
+        <Flex align="center" gap="sm" wrap="wrap">
           <Heading as="h3" size="md">
-            {t('Outbound dependencies')}
+            {t('What changed')}
           </Heading>
-          <Grid
-            columns={{
-              zero: 'minmax(0, 1fr) 32px minmax(0, 1.25fr)',
-              sm: 'minmax(0, 1fr) minmax(32px, 0.8fr) minmax(0, 1fr)',
-            }}
-            align="center"
-          >
-            <Stack
-              gap="2xs"
-              borderColor="primary"
-              radius="md"
-              background="secondary"
-              padding="sm md"
-              minWidth={0}
-              row="1"
-            >
-              <Text bold size="sm" wordBreak="break-word">
-                {service}
-              </Text>
-              <Text variant="muted" size="xs">
-                {t('Outbound calls')}
-              </Text>
+          <InfoTip
+            title={t(
+              'Replays use current data and may differ from the original detection. Click a service in the mesh to add its chart.'
+            )}
+          />
+        </Flex>
+        {replay && Date.parse(replay.replayedTo) < Date.parse(replay.displayEnd) && (
+          <Text size="sm" variant="muted">
+            {t('Replayed up to')} <DateTime date={replay.replayedTo} />
+          </Text>
+        )}
+        <Grid
+          columns={{zero: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))'}}
+          gap="2xl lg"
+        >
+          {cards.map(card => (
+            <Stack key={card.key} gap="md" minWidth={0}>
+              {card.title && (
+                <Text bold size="sm" wordBreak="break-word">
+                  {card.title}
+                </Text>
+              )}
+              {card.content}
             </Stack>
-            {Array.from(calls, ([key, {dimension, label, origin}], index) => {
-              return (
-                <Fragment key={key}>
-                  <Grid
-                    column="2"
-                    row={String(index + 1)}
-                    columns="1fr 1fr"
-                    alignSelf="stretch"
-                    rows="1fr 1fr"
-                  >
-                    {index === 0 && (
-                      <Container row="2" column="1" borderTopColor="primary" />
-                    )}
-                    <Container
-                      row="1"
-                      column="2"
-                      borderLeftColor={index > 0 ? 'primary' : 'none'}
-                      borderBottomColor="primary"
-                    />
-                    {index < calls.size - 1 && (
-                      <Container row="2" column="2" borderLeftColor="primary" />
-                    )}
-                  </Grid>
-                  <Container column="3" row={String(index + 1)} padding="sm 0">
-                    <Flex
-                      align="center"
-                      justify="between"
-                      wrap="wrap"
-                      gap="xs"
-                      radius="md"
-                      padding="sm md"
-                      borderColor={origin ? 'warning.vibrant' : 'primary'}
-                      background={origin ? 'transparent.warning.muted' : 'secondary'}
-                    >
-                      <Stack minWidth={0} gap="2xs">
-                        <Text bold size="sm" wordBreak="break-word">
-                          {dimension}
-                        </Text>
-                        <Text size="xs" variant="muted">
-                          {label}
-                        </Text>
-                      </Stack>
-                      <Tag variant={origin ? 'warning' : 'muted'}>
-                        {origin ? t('Trigger') : t('Concurrent')}
-                      </Tag>
-                    </Flex>
-                  </Container>
-                </Fragment>
-              );
-            })}
-          </Grid>
-          <Flex align="center" gap="sm">
-            <Container width="16px" borderTopColor="primary" />
-            <Text size="sm" variant="muted">
-              {t('Calls')}
-            </Text>
-          </Flex>
-        </Stack>
-      )}
-    </ServiceMesh>
+          ))}
+        </Grid>
+        {changes.some(change =>
+          change.evaluation?.minutes.some(point => point.actual !== null)
+        ) && (
+          <ChartLegend
+            hasEpisode={changes.some(change =>
+              change.evaluation?.minutes.some(point => point.episodeOpen)
+            )}
+          />
+        )}
+        {changes[0]?.evaluation?.shapesAvailable === false && (
+          <Text variant="muted" size="sm">
+            {t('Seasonal data was unavailable for this replay.')}
+          </Text>
+        )}
+      </Stack>
+    </Stack>
   );
 }
 
@@ -263,87 +262,6 @@ function Chart({
         />
       )}
     </Fragment>
-  );
-}
-
-export function Changes({
-  changes,
-  projectId,
-  series,
-}: {
-  changes: Change[];
-  projectId: string;
-  series: Series | null;
-}) {
-  const [showLive, setShowLive] = useState(false);
-  const replay = changes[0]?.evaluation;
-  return (
-    <Stack gap="lg">
-      <Flex align="center" gap="sm" wrap="wrap">
-        <Heading as="h3" size="md">
-          {t('What changed')}
-        </Heading>
-        <InfoTip
-          title={t(
-            'Replays use current data and may differ from the original detection. Other metrics changed around the same time, but may have unrelated causes.'
-          )}
-        />
-        {replay && (
-          <Text size="sm" variant="muted">
-            {t('Replay window')} · <DateTime date={replay.displayStart} /> –{' '}
-            <DateTime date={replay.displayEnd} />
-          </Text>
-        )}
-        {series && (
-          <Button
-            size="xs"
-            aria-expanded={showLive}
-            onClick={() => setShowLive(!showLive)}
-          >
-            {showLive ? t('Hide live chart') : t('View live')}
-          </Button>
-        )}
-      </Flex>
-      {series && showLive && <LiveChart projectId={projectId} series={series} />}
-      {replay && Date.parse(replay.replayedTo) < Date.parse(replay.displayEnd) && (
-        <Text size="sm" variant="muted">
-          {t('Replayed up to')} <DateTime date={replay.replayedTo} />
-        </Text>
-      )}
-      <Grid
-        columns={{zero: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))'}}
-        gap="2xl lg"
-      >
-        {changes.map(change => (
-          <Stack
-            key={`${change.signal}:${change.name}:${change.detectedAt}`}
-            gap="md"
-            minWidth={0}
-          >
-            <Text bold size="sm" wordBreak="break-word">
-              {change.name} ·{' '}
-              {change.evaluation?.series.metric === 'p95' && t('p95 latency · ')}
-              {change.label}
-            </Text>
-            <Chart change={change} />
-          </Stack>
-        ))}
-      </Grid>
-      {changes.some(change =>
-        change.evaluation?.minutes.some(point => point.actual !== null)
-      ) && (
-        <ChartLegend
-          hasEpisode={changes.some(change =>
-            change.evaluation?.minutes.some(point => point.episodeOpen)
-          )}
-        />
-      )}
-      {changes[0]?.evaluation?.shapesAvailable === false && (
-        <Text variant="muted" size="sm">
-          {t('Seasonal data was unavailable for this replay.')}
-        </Text>
-      )}
-    </Stack>
   );
 }
 

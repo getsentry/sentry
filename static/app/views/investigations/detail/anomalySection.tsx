@@ -13,7 +13,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {nearbyChanges} from 'sentry/views/investigations/anomaly';
 import {buildChanges} from 'sentry/views/investigations/anomaly/anomalyDetails';
-import {Changes, Spread} from 'sentry/views/investigations/anomaly/changes';
+import {MeshChanges} from 'sentry/views/investigations/anomaly/changes';
 import {
   evaluationOptions,
   replayRetry,
@@ -202,15 +202,7 @@ function AnomalyBody({
           {values && ` (${values})`}
         </Text>
       </Stack>
-      <Spread anomaly={anomaly} changes={changes} service={service} />
-      {evidence.signal !== 'new_issue' && (
-        <Changes
-          key={investigation.id}
-          changes={changes}
-          projectId={anomaly.projectId}
-          series={series}
-        />
-      )}
+      <MeshChanges anomaly={anomaly} changes={changes} />
       <Stack gap="lg">
         <Heading as="h2" size="xl">
           {t('Timeline')}

@@ -92,11 +92,6 @@ describe('Anomaly detail', () => {
     expect(
       screen.getByText(/6 other metrics changed within five minutes/)
     ).toBeInTheDocument();
-    expect(screen.getByText('inventory.example.com')).toBeInTheDocument();
-    expect(screen.getByText('delivery.example.com')).toBeInTheDocument();
-    expect(screen.getByText('tax.example.com')).toBeInTheDocument();
-    expect(screen.getAllByText('payments.example.com')).toHaveLength(1);
-    expect(screen.getAllByText('Concurrent')).toHaveLength(4);
     expect(replay).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', {name: 'View investigation'})).toHaveAttribute(
       'href',
@@ -136,15 +131,6 @@ describe('Anomaly detail', () => {
     ).toHaveAccessibleName(expect.stringContaining(windowLabel));
     expect(screen.getByText(/Replayed up to/)).toBeInTheDocument();
     expect(current).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', {name: 'View live'}));
-    expect(
-      await screen.findByText('Live: Calls to payments.example.com')
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('img', {name: /Calls to payments.*At detection/})
-    ).toHaveAccessibleName(expect.stringContaining(windowLabel));
-    await userEvent.click(screen.getByRole('button', {name: 'Hide live chart'}));
-    expect(screen.queryByText(/Live: Calls/)).not.toBeInTheDocument();
     first.unmount();
 
     MockApiClient.addMockResponse({
@@ -156,7 +142,7 @@ describe('Anomaly detail', () => {
       await screen.findByRole('img', {name: /Calls to payments/})
     ).toHaveAccessibleName(expect.stringContaining(windowLabel));
     expect(screen.queryByText(/Replayed up to/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'View live'})).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'View live'})).not.toBeInTheDocument();
   });
 
   describe('refreshing measurements', () => {
@@ -179,7 +165,6 @@ describe('Anomaly detail', () => {
     });
 
     it('shows current measurements without a replay and clears them when the series disappears', async () => {
-      const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
       MockApiClient.addMockResponse({url: `${base}series/evaluate/`, statusCode: 404});
       const {minutes, replayedTo} = evaluationFixture();
       MockApiClient.addMockResponse({
@@ -190,14 +175,6 @@ describe('Anomaly detail', () => {
       expect(
         await screen.findByText('No measurements available for this time range.')
       ).toBeInTheDocument();
-      await user.click(screen.getByRole('button', {name: 'View live'}));
-      expect(await screen.findByText(/Live: Calls to payments/)).toBeInTheDocument();
-      MockApiClient.addMockResponse({url: `${base}series/current/`, statusCode: 404});
-      await act(() => jest.advanceTimersByTimeAsync(60_000));
-      expect(
-        await screen.findByText('No live measurements available.')
-      ).toBeInTheDocument();
-      expect(screen.queryByText(/Live: Calls to payments/)).not.toBeInTheDocument();
     });
 
     it('retains the last replay and stops polling after a terminal refresh failure', async () => {
@@ -371,6 +348,6 @@ describe('Anomaly detail', () => {
     expect(
       await screen.findByText(/No events found for the lead issue/)
     ).toBeInTheDocument();
-    expect(screen.queryByRole('heading', {name: 'What changed'})).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'What changed'})).toBeInTheDocument();
   });
 });
