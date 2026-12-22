@@ -64,17 +64,20 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}/.github/workflows/scripts
           PYTEST_PLUGINS: ${{ matrix.django && 'cow_metrics,cow_django' || 'cow_metrics' }}
         run: python3 .github/workflows/scripts/cow_trial.py run
+      - if: always()
+        run: python3 .github/workflows/scripts/monitor-resources.py --stop
       - run: python3 .github/workflows/scripts/cow_trial.py verify
         env:
           PREFORK: ${{ matrix.django }}
-      - if: always()
-        run: python3 .github/workflows/scripts/monitor-resources.py --stop
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: cow-${{ github.run_attempt }}-${{ matrix.pair }}-${{ matrix.django }}
           path: |
-            .artifacts/cow/
-            .artifacts/resource-usage*.json*
+            .artifacts/cow/*.json
+            .artifacts/cow/*.jsonl
+            .artifacts/resource-usage.jsonl
+            .artifacts/resource-usage-summary.json
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 7

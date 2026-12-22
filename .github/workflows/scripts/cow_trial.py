@@ -9,14 +9,14 @@ import os
 import subprocess
 import sys
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 EXPECTED = "ba23431e3bbfa8d4024ad82fdd70b307d8cb9b9b7c991cd3751261b9f0cdd65d"
 
 
 def trials(request: object) -> list[dict[str, object]]:
-    if request != "django-four-workers-five-pairs":
+    if request != "django-four-workers-five-pairs-v2":
         raise ValueError("expected the fixed Django comparison")
     return [
         {"pair": pair, "django": django}
@@ -53,6 +53,29 @@ def summarize(directory: Path, prefork: bool) -> None:
     cpu["initialization"] += cpu["preload"]
     summary = {"cpu_s": dict(cpu), "common_collection_imports": sorted(shared or ())}
     (directory / "phases.json").write_text(json.dumps(summary, indent=2))
+
+
+def report(directory: Path) -> str:
+    command = json.loads((directory / "command.json").read_text())
+    phases = json.loads((directory / "phases.json").read_text())
+    outcomes = (directory / "outcomes.json").read_bytes()
+    samples = directory.parent / "resource-usage.jsonl"
+    with samples.open() as stream:
+        peak = max(
+            sample["mem_used_pct"]
+            for sample in map(json.loads, stream)
+            if sample.get("phase") == "tests" and "mem_used_pct" in sample
+        )
+    return json.dumps(
+        {
+            **command,
+            "phases_s": phases["cpu_s"],
+            "common_imports": len(phases["common_collection_imports"]),
+            "peak_used_pct": peak,
+            "outcomes": Counter(result for _, result in json.loads(outcomes)),
+            "sha256": hashlib.sha256(outcomes).hexdigest(),
+        }
+    )
 
 
 def verify(directory: Path, workers: int, expected: str) -> None:
@@ -100,5 +123,9 @@ if __name__ == "__main__":
         case ["verify"]:
             verify(Path(".artifacts/cow"), int(os.environ["XDIST_WORKERS"]), EXPECTED)
             summarize(Path(".artifacts/cow"), os.environ["PREFORK"] == "true")
+            result = report(Path(".artifacts/cow"))
+            print(f"::notice title=Backend measurements::{result}")
+            with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
+                print(f"```json\n{result}\n```", file=summary)
         case _:
             raise SystemExit("expected select, run or verify")

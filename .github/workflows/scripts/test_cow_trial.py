@@ -8,7 +8,26 @@ from pathlib import Path
 
 import cow_metrics
 import pytest
-from cow_trial import summarize, trials, verify
+from cow_trial import report, summarize, trials, verify
+
+
+def test_report_limits_peak_to_tests_and_compares_outcomes(tmp_path: Path) -> None:
+    directory = tmp_path / "cow"
+    directory.mkdir()
+    (directory / "command.json").write_text('{"wall_s": 3, "cpu_s": 7}')
+    (directory / "phases.json").write_text('{"cpu_s": {}, "common_collection_imports": ["x"]}')
+    (directory / "outcomes.json").write_text('[["case", "passed"]]')
+    (tmp_path / "resource-usage.jsonl").write_text(
+        '{"phase":"setup","mem_used_pct":90}\n'
+        '{"phase":"tests","mem_used_pct":44}\n'
+        '{"phase":"tests","mem_used_pct":39}\n'
+    )
+    first = json.loads(report(directory))
+    assert first["peak_used_pct"] == 44
+    assert first["outcomes"] == {"passed": 1}
+    assert first["common_imports"] == 1
+    (directory / "outcomes.json").write_text('[["case", "skipped"]]')
+    assert json.loads(report(directory))["sha256"] != first["sha256"]
 
 
 def test_summary_counts_parent_once_and_excludes_nested_setup(tmp_path: Path) -> None:
@@ -79,7 +98,7 @@ def test_worker_metrics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def test_matched_arms() -> None:
-    matrix = trials("django-four-workers-five-pairs")
+    matrix = trials("django-four-workers-five-pairs-v2")
     assert len(matrix) == 10
     for pair in range(1, 6):
         assert [row["django"] for row in matrix if row["pair"] == pair] == [
