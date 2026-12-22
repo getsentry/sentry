@@ -163,6 +163,24 @@ def test_apply_gpu_crash_symbolication_shape() -> None:
     }
 
 
+def test_apply_marks_a_frame_symbolicated_only_when_it_has_a_function() -> None:
+    # The frames of an Aftermath decode go through the code that CUDA frames do.
+    data = _relay_gpu_event()
+    response = _completed_response(
+        frames=[
+            {"function": "Vertex", "module": "shader_abc123"},
+            {"module": "shader_def456", "instruction_addr": "0x10"},
+        ],
+    )
+
+    apply_gpu_crash_symbolication(data, response)
+
+    frames = data["exception"]["values"][0]["stacktrace"]["frames"]
+    assert frames[0]["data"]["symbolicator_status"] == "symbolicated"
+    assert "symbolicator_status" not in frames[1].get("data", {})
+    assert [f["in_app"] for f in frames] == [True, True]
+
+
 def test_apply_fingerprint_fallback() -> None:
     """A response without a fingerprint still groups deterministically."""
     data = _relay_gpu_event()
