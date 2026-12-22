@@ -748,6 +748,22 @@ class DatabaseBackedIntegrationService(IntegrationService):
 
         return serialize_integration(integration)
 
+    def get_custom_mcp_headers(
+        self,
+        *,
+        integration_id: int,
+        organization_id: int,
+        revision: str,
+        url: str,
+        force_refresh: bool,
+    ) -> dict[str, str] | None:
+        from sentry.integrations.custom_mcp.client import current_headers
+
+        try:
+            return current_headers(organization_id, integration_id, revision, url, force_refresh)
+        except (UnableToAcquireLock, IntegrationConfigurationError):
+            return None
+
     def get_access_token(
         self, *, integration_id: int, organization_id: int, force_refresh: bool = False
     ) -> RpcAccessToken | None:

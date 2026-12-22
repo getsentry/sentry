@@ -46,6 +46,10 @@ def _public(address: str) -> bool:
     )
 
 
+class GrantRejected(IntegrationConfigurationError):
+    """The authorization server has permanently rejected this grant."""
+
+
 def request_json(url: str, *, optional: bool = False, **kwargs: Any) -> dict[str, Any]:
     require_https(url)
     # The adapter validates the IP it connects to. Disable proxy, netrc and redirects
@@ -63,10 +67,6 @@ def request_json(url: str, *, optional: bool = False, **kwargs: Any) -> dict[str
             ) as response:
                 if optional and response.status_code in (404, 405):
                     return {}
-                if response.status_code not in (200, 201):
-                    raise IntegrationConfigurationError(
-                        "OAuth request rejected. Check the client, scopes and authorization."
-                    )
                 body = bytearray()
                 for chunk in response.iter_content(16384):
                     body.extend(chunk)
@@ -74,7 +74,18 @@ def request_json(url: str, *, optional: bool = False, **kwargs: Any) -> dict[str
                         raise IntegrationConfigurationError(INVALID)
                 result = orjson.loads(bytes(body))
                 if isinstance(result, dict):
-                    return result
+                    if response.status_code in (200, 201):
+                        return result
+                    if response.status_code in (400, 401) and result.get("error") in (
+                        "invalid_grant",
+                        "invalid_client",
+                    ):
+                        raise GrantRejected(
+                            "OAuth credentials were rejected. Reconnect this server."
+                        )
+                    raise IntegrationConfigurationError(
+                        "OAuth request rejected. Check the client, scopes and authorization."
+                    )
     except (RestrictedIPAddress, RequestException, ValueError, OSError):
         pass
     raise IntegrationConfigurationError(
@@ -136,13 +147,23 @@ def discover(url: str, metadata_url: str | None, issuer: str) -> tuple[dict[str,
     )
 
 
+def _issuer_endpoint(issuer_url: str, url: str) -> str:
+    """Only trust endpoints on the discovered issuer's HTTPS origin."""
+    require_https(issuer_url)
+    require_https(url)
+    issuer = urlsplit(issuer_url)
+    endpoint = urlsplit(url)
+    if (endpoint.hostname, endpoint.port or 443) != (issuer.hostname, issuer.port or 443):
+        raise IntegrationConfigurationError("OAuth endpoint does not match the issuer origin.")
+    return url
+
+
 def begin(config: dict[str, Any], metadata_url: str | None) -> str | None:
     server, scopes = discover(config["url"], metadata_url, config["issuer"])
     machine = config["auth"] == "client_credentials"
     config["auth"] = "client_credentials" if machine else "oauth"
     config["scope"] = config["scope"] or scopes
-    token_url = _text(server, "token_endpoint")
-    require_https(token_url)
+    token_url = _issuer_endpoint(server["issuer"], _text(server, "token_endpoint"))
     config["token_url"] = token_url
     if config["clientSecret"]:
         expected = urlsplit(config["issuer"] or config["url"]).netloc
@@ -161,8 +182,7 @@ def begin(config: dict[str, Any], metadata_url: str | None) -> str | None:
         exchange(config, "client_credentials")
         return None
 
-    endpoint = _text(server, "authorization_endpoint")
-    require_https(endpoint)
+    endpoint = _issuer_endpoint(server["issuer"], _text(server, "authorization_endpoint"))
     pkce = server.get("code_challenge_methods_supported")
     if not isinstance(pkce, list) or "S256" not in pkce:
         raise IntegrationConfigurationError("The authorization server must support S256 PKCE.")
@@ -174,7 +194,8 @@ def begin(config: dict[str, Any], metadata_url: str | None) -> str | None:
             require_https(config["clientId"])
         elif server.get("registration_endpoint"):
             registration = request_json(
-                _text(server, "registration_endpoint"), json=client_metadata()
+                _issuer_endpoint(server["issuer"], _text(server, "registration_endpoint")),
+                json=client_metadata(),
             )
             config["clientId"] = _text(registration, "client_id")
             if registration.get("token_endpoint_auth_method", "none") != "none":
@@ -224,7 +245,9 @@ def exchange(config: dict[str, Any], grant: str, code: str = "") -> None:
         form["refresh_token"] = config["refresh_token"]
     elif config["scope"]:
         form["scope"] = config["scope"]
-    token = request_json(config["token_url"], data=form, headers=headers)
+    # Recheck stored endpoints on refresh, including installations created before this policy.
+    token_url = _issuer_endpoint(_text(config, "issuer"), _text(config, "token_url"))
+    token = request_json(token_url, data=form, headers=headers)
     if str(token.get("token_type", "bearer")).lower() != "bearer":
         raise IntegrationConfigurationError("The authorization server must return a bearer token.")
     config["token"] = _text(token, "access_token")

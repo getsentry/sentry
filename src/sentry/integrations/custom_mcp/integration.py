@@ -13,6 +13,7 @@ from rest_framework import serializers
 from sentry import features
 from sentry.auth.principal import require_user
 from sentry.auth.superuser import superuser_has_permission
+from sentry.constants import ObjectStatus
 from sentry.integrations.base import (
     FeatureDescription,
     IntegrationData,
@@ -24,6 +25,7 @@ from sentry.integrations.base import (
 from sentry.integrations.custom_mcp import oauth
 from sentry.integrations.custom_mcp.client import (
     FLAG,
+    current_config,
     encrypted_headers,
     installations,
     require_https,
@@ -46,6 +48,7 @@ from sentry.seer.sentry_data_models import (
     RefreshMonitoringProviderTokenSuccessResponse,
 )
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
+from sentry.utils.locking import UnableToAcquireLock
 
 
 class Header(serializers.Serializer):
@@ -92,6 +95,8 @@ def prepare(data: dict[str, Any], org_id: int, integration_id: int | None) -> di
         external_id = installed[0].external_id
         config = installed[0].metadata
         previous_revision = config["revision"]
+        if installed[0].status == ObjectStatus.DISABLED:
+            data["reconnect"] = True
         if config.get("url") == data["url"]:
             old = config
         # Keep the Code Mode namespace stable even if the display name changes.
@@ -141,10 +146,45 @@ def prepare(data: dict[str, Any], org_id: int, integration_id: int | None) -> di
     }
 
 
+def verify_settings(
+    config: dict[str, Any], org_id: int, integration_id: int | None
+) -> dict[str, Any]:
+    """Try an installed grant once before asking the admin to authorize again."""
+    if config["auth"] not in ("oauth", "client_credentials"):
+        return verify(config)
+    if not config.get("token"):
+        return {"error": "auth"}
+
+    result = verify(config)
+    if (
+        result.get("error") != "auth"
+        or integration_id is None
+        or not config.get("refresh_token")
+        or config["auth"] != "oauth"
+    ):
+        return result
+    try:
+        refreshed = current_config(
+            org_id, integration_id, config["previous_revision"], config["url"], force=True
+        )
+    except oauth.GrantRejected:
+        return result
+    except UnableToAcquireLock as exc:
+        raise IntegrationConfigurationError(
+            "The connection is being refreshed. Try again."
+        ) from exc
+    if refreshed is None:
+        raise IntegrationConfigurationError("This installation has changed. Reopen the settings.")
+    for key in ("token", "refresh_token", "expires", "refreshed"):
+        if key in refreshed:
+            config[key] = refreshed[key]
+    return verify(config)
+
+
 class Callback(serializers.Serializer):
     code = serializers.CharField(max_length=8192)
     state = serializers.CharField(max_length=128)
-    iss = serializers.CharField(required=False, max_length=2048)
+    iss = serializers.CharField(max_length=2048, trim_whitespace=False)
 
 
 class InitialData(serializers.Serializer):
@@ -195,7 +235,7 @@ class CredentialsStep:
                     or not secrets.compare_digest(
                         pending.pop("state").encode(), answer["state"].encode()
                     )
-                    or answer.get("iss", pending["issuer"]) != pending["issuer"]
+                    or answer["iss"] != pending["issuer"]
                 ):
                     raise IntegrationConfigurationError(
                         "Authorization expired or invalid. Start again."
@@ -206,16 +246,9 @@ class CredentialsStep:
             else:
                 form = Credentials(data=validated_data)
                 form.is_valid(raise_exception=True)
-                config = prepare(
-                    form.validated_data,
-                    pipeline.organization.id,
-                    pipeline.fetch_state("integrationId"),
-                )
-                result = (
-                    verify(config)
-                    if config["auth"] not in ("oauth", "client_credentials") or config.get("token")
-                    else {"error": "auth"}
-                )
+                integration_id = pipeline.fetch_state("integrationId")
+                config = prepare(form.validated_data, pipeline.organization.id, integration_id)
+                result = verify_settings(config, pipeline.organization.id, integration_id)
                 if result.get("error") == "auth" and config["auth"] in (
                     "auto",
                     "oauth",
@@ -237,7 +270,9 @@ class CredentialsStep:
                 if not any(
                     item.external_id == config["external_id"]
                     and item.metadata.get("revision") == previous
-                    for item in installations(pipeline.organization.id)
+                    for item in installations(
+                        pipeline.organization.id, pipeline.fetch_state("integrationId")
+                    )
                 ):
                     raise IntegrationConfigurationError(
                         "This installation has changed. Reopen the settings and try again."
@@ -274,6 +309,7 @@ class CustomMcpIntegration(IntegrationInstallation):
                 if k in config
             },
             "headerKeys": list(config.get("headers", {})),
+            "needsReauth": self.model.status == ObjectStatus.DISABLED,
         }
 
     def update_organization_config(self, data: MutableMapping[str, Any]) -> None:
@@ -348,7 +384,7 @@ class CustomMcpOrgMonitoringProvider(OrgMonitoringProvider):
         if not features.has(FLAG, organization):
             return missing
         active = installations(organization_id, integration_id)
-        if not active:
+        if not active or active[0].status != ObjectStatus.ACTIVE:
             return missing
         config = active[0].metadata
         if config.get("revision") != revision or config.get("url") != url:
