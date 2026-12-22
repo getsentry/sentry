@@ -226,11 +226,13 @@ type ConversationsTableSource = Pick<
 
 interface ConversationsTableProps {
   conversations: ConversationsTableSource;
+  columns?: ColumnKey[];
   hidePagination?: boolean;
 }
 
 export function ConversationsTable({
   conversations,
+  columns = COLUMN_ORDER,
   hidePagination = false,
 }: ConversationsTableProps) {
   const organization = useOrganization();
@@ -253,14 +255,14 @@ export function ConversationsTable({
   const classifiersEnabled = useClassifiersEnabled();
   const columnOrder = useMemo<Array<GridColumnOrder<ColumnKey>>>(
     () =>
-      COLUMN_ORDER.filter(key => key !== 'classifiers' || classifiersEnabled).map(
-        key => ({
+      columns
+        .filter(key => key !== 'classifiers' || classifiersEnabled)
+        .map(key => ({
           key,
           name: COLUMN_DEFAULTS[key].name,
           width: columnWidths[key] ?? COLUMN_DEFAULTS[key].width,
-        })
-      ),
-    [classifiersEnabled, columnWidths]
+        })),
+    [classifiersEnabled, columns, columnWidths]
   );
 
   const handleResizeColumn = useCallback(
@@ -575,7 +577,7 @@ function getConversationTitle(
   return plainText.length > 0 ? plainText : null;
 }
 
-export function ConversationCell({conversation}: {conversation: Conversation}) {
+function ConversationCell({conversation}: {conversation: Conversation}) {
   // Flattening markdown to plain text renders HTML + parses it, so memoize on
   // the inputs to avoid recomputing on unrelated re-renders (hover, resize).
   const title = useMemo(

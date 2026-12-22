@@ -150,14 +150,23 @@ describe('Container', () => {
     });
 
     it('render prop signature limits children to (props: {className: string}) => React.ReactNode | undefined', () => {
-      const props: ContainerPropsWithRenderFunction<any> = {children: () => {}};
+      const props: ContainerPropsWithRenderFunction = {children: () => {}};
       expectTypeOf(props.children).toEqualTypeOf<
         (props: {className: string}) => React.ReactNode | undefined
       >();
     });
 
+    it('allows wrapper callbacks but rejects DOM handlers with a render prop', () => {
+      type WrapperProps = ContainerPropsWithRenderFunction & {onCustom: () => void};
+      const props: WrapperProps = {children: () => null, onCustom: () => {}};
+      const withClick = {...props, onClick: props.onCustom};
+
+      expectTypeOf(props).toMatchTypeOf<React.ComponentProps<typeof Container>>();
+      expectTypeOf(withClick).not.toMatchTypeOf<React.ComponentProps<typeof Container>>();
+    });
+
     it('forbids declaring a query container with a render prop', () => {
-      const withContainerType: ContainerPropsWithRenderFunction<any> = {
+      const withContainerType: ContainerPropsWithRenderFunction = {
         children: () => null,
         // @ts-expect-error - containerType is not allowed with a render prop
         containerType: 'inline-size',

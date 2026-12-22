@@ -40,6 +40,7 @@ const CONFIGS: Record<string, SeerWorkflowConfigResponse> = {
   'scheduled-active': SeerWorkflowConfigFixture({
     id: '7',
     projects: [-1],
+    projectIds: [-1],
     dateLastRun: minutesAgo(90),
   }),
   'scheduled-paused-never-run': SeerWorkflowConfigFixture({
@@ -47,6 +48,7 @@ const CONFIGS: Record<string, SeerWorkflowConfigResponse> = {
     enabled: false,
     nextFireAt: null,
     projects: [1, 2, 3],
+    projectIds: [1, 2, 3],
   }),
   'metric-active-updated-by-user': SeerWorkflowConfigFixture({
     id: '7',

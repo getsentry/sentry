@@ -19,7 +19,10 @@ from sentry.integrations.messaging.commands import (
 )
 from sentry.integrations.messaging.metrics import MessageCommandHaltReason
 from sentry.integrations.messaging.spec import MessagingIntegrationSpec
-from sentry.integrations.slack.message_builder.help import SlackHelpMessageBuilder
+from sentry.integrations.slack.message_builder.help import (
+    SlackHelpMessageBuilder,
+    get_slash_command,
+)
 from sentry.integrations.slack.requests.base import SlackDMRequest, SlackRequestError
 from sentry.integrations.slack.spec import SlackMessagingSpec
 from sentry.integrations.types import EventLifecycleOutcome, IntegrationResponse
@@ -276,8 +279,12 @@ class SlackCommandDispatcher(MessagingIntegrationCommandDispatcher[Response]):
             LINK_USER_FIRST_MESSAGE: MessageCommandHaltReason.LINK_USER_FIRST,
             SEER_MODEL_NO_ORG_MESSAGE: MessageCommandHaltReason.NO_SEER_ORG,
             SEER_MODEL_UNAVAILABLE_MESSAGE: MessageCommandHaltReason.MODEL_SELECTION_UNAVAILABLE,
-            SEER_MODEL_INVALID_MESSAGE: MessageCommandHaltReason.INVALID_MODEL_SELECTION,
-            SEER_MODEL_INVALID_EFFORT_MESSAGE: MessageCommandHaltReason.INVALID_MODEL_SELECTION,
+            SEER_MODEL_INVALID_MESSAGE.format(
+                slash_command=get_slash_command(self.request.is_staging_request())
+            ): MessageCommandHaltReason.INVALID_MODEL_SELECTION,
+            SEER_MODEL_INVALID_EFFORT_MESSAGE.format(
+                slash_command=get_slash_command(self.request.is_staging_request())
+            ): MessageCommandHaltReason.INVALID_MODEL_SELECTION,
             SEER_MODEL_AMBIGUOUS_PREFIX: MessageCommandHaltReason.INVALID_MODEL_SELECTION,
         }
 

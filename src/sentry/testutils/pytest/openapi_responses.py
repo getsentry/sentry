@@ -457,11 +457,18 @@ class Plugin:
         return result
 
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
-        if self.checker is None:
-            return
         workerinput = getattr(session.config, "workerinput", None)
         worker = workerinput["workerid"] if workerinput else "main"
-        report = self.checker.report() | {"spec_seconds": self.spec_seconds}
+        if self.checker is not None:
+            report = self.checker.report() | {"spec_seconds": self.spec_seconds}
+        else:
+            # without a report, a run whose schema didn't build would read as having no findings
+            error = self.error
+            if error is None and GENERATION_FAILED.exists():
+                error = GENERATION_FAILED.read_text()
+            if error is None:
+                return
+            report = {"version": REPORT_VERSION, "error": error}
         REPORT_DIR.mkdir(parents=True, exist_ok=True)
         (REPORT_DIR / f"report-{worker}.json").write_bytes(orjson.dumps(report))
 
@@ -474,7 +481,16 @@ class Plugin:
                 f"skipped, no schema: {self.error or GENERATION_FAILED.read_text()}"
             )
             return
-        reports = [orjson.loads(p.read_bytes()) for p in sorted(REPORT_DIR.glob("report-*.json"))]
+        reports: list[dict[str, Any]] = []
+        for path in sorted(REPORT_DIR.glob("report-*.json")):
+            report = orjson.loads(path.read_bytes())
+            # a worker that timed out waiting for the schema has nothing to add up
+            if "error" in report:
+                terminalreporter.write_line(
+                    f"{path.stem} couldn't run the check: {report['error']}"
+                )
+                continue
+            reports.append(report)
         findings: dict[tuple[str, ...], dict[str, Any]] = {}
         for report in reports:
             for f in report["findings"]:

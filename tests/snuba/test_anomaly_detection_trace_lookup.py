@@ -106,7 +106,7 @@ class TestAnomalyDetectionTraceLookup(TestCase, SnubaTestCase, SpanTestCase):
         observation_end = onset + timedelta(minutes=4)
         with mock.patch.object(trace_lookup, "_TRACE_SAMPLE_SIZE", 1):
             lookup = trace_lookup.TraceLookup(self.organization, [self.project, backend])
-            footprint = lookup.footprint(episode, observation_end)
+            footprint = lookup.footprint(episode, onset, observation_end)
 
         assert isinstance(footprint, TraceFootprint)
         frontend = Service(self.project.id, "production")
