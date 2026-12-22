@@ -346,6 +346,9 @@ class RepositoryIntegration(
         }
         try:
             source_url = self._check_file(repo, filepath, branch)
+        except ApiRateLimitedError:
+            metrics.incr(CHECK_FILE_METRIC, tags={**metric_tags, "result": "rate_limited"})
+            raise
         except Exception:
             metrics.incr(CHECK_FILE_METRIC, tags={**metric_tags, "result": "error"})
             raise
