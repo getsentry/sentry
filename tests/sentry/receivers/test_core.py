@@ -18,7 +18,9 @@ class CreateDefaultProjectsTest(TestCase):
     @override_settings(SENTRY_PROJECT=1)
     def test_simple(self) -> None:
         with assume_test_silo_mode_of(User):
-            user, _ = User.objects.get_or_create(is_superuser=True, defaults={"username": "test"})
+            user, _ = User.objects.get_or_create(
+                is_superuser=True, defaults={"username": "test", "email": "test@example.com"}
+            )
         Organization.objects.all().delete()
 
         with (
