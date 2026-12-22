@@ -228,7 +228,7 @@ function Trend({
             // Categorical orange and green are the softer chart hues.
             const palette = theme.tokens.dataviz.categorical[6] ?? [];
             return [
-              palette[4] ?? '',
+              theme.tokens.graphics.accent.vibrant,
               palette[6] ?? '',
               theme.tokens.graphics.neutral.muted + '66',
             ];
@@ -238,8 +238,8 @@ function Trend({
           xAxis={{type: 'category'}}
           yAxis={{minInterval: 1}}
           series={[
-            series(t('Real, ongoing'), rows.open),
-            series(t('Real, resolved'), rows.resolved),
+            series(t('Ongoing'), rows.open),
+            series(t('Resolved'), rows.resolved),
             series(t('Ruled out'), rows.ruled_out),
           ]}
         />
@@ -346,7 +346,7 @@ function EventCard({event}: {event: AnomalyEvent}) {
                   {t('Ruled out')}
                 </Tag>
               ) : event.status === 'open' ? (
-                <Tag variant="promotion" icon={<IconTimer size="xs" />}>
+                <Tag variant="info" icon={<IconTimer size="xs" />}>
                   {t('Ongoing')}
                 </Tag>
               ) : (
