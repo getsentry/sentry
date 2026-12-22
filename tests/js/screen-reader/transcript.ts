@@ -7,7 +7,7 @@ const KEY_ECHO = /^(?:(?:tab|return|escape|space)(?:\. |$))+/;
 // VoiceOver explains how to use a control after a pause, so the explanation can
 // land in the next step or not at all.
 const VOICEOVER_HINT =
-  /(?:\. )?You are currently on an? [^.]+\. To [^.]+\.(?: Press [^.]+\.)?(?:\. )?/g;
+  /\s*(?:\. )?(?:You are currently on an? [^.]+\. To [^.]+\.(?: Press [^.]+\.)?|To exit this group, press [^.]+\.)(?:\. )?/g;
 
 interface Transcript {
   /** Presses a key and records everything the screen reader says in response. */

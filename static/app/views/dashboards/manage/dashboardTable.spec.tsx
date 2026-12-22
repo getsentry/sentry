@@ -194,13 +194,9 @@ describe('Dashboards - DashboardTable', () => {
     expect(deleteMock).not.toHaveBeenCalled();
 
     const dialog = screen.getByRole('dialog');
-    expect(
-      within(dialog).getByText(
-        (_, element) =>
-          element?.textContent ===
-          'Are you sure you want to delete the Dashboard 2 dashboard?'
-      )
-    ).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      'Are you sure you want to delete the Dashboard 2 dashboard?'
+    );
 
     await userEvent.click(within(dialog).getByRole('button', {name: /confirm/i}));
 
