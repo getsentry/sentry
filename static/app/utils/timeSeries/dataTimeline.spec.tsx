@@ -1,13 +1,13 @@
-import {Timeline} from './timeline';
+import {DataTimeline} from './dataTimeline';
 
 function timeSeriesAt(...timestamps: number[]) {
   return {meta: {interval: 10}, values: timestamps.map(timestamp => ({timestamp}))};
 }
 
-describe('Timeline', () => {
+describe('DataTimeline', () => {
   it('sorts time ranges, and merges those that overlap or touch with their data', () => {
     expect(
-      new Timeline([
+      new DataTimeline([
         {start: 50, end: 60, data: ['d']},
         {start: 10, end: 20, data: ['a']},
         {start: 20, end: 30, data: ['b']},
@@ -25,7 +25,7 @@ describe('Timeline', () => {
       {start: 5, end: 20, data: ['b']},
     ];
 
-    expect(new Timeline(timeRanges).timeRanges).toHaveLength(1);
+    expect(new DataTimeline(timeRanges).timeRanges).toHaveLength(1);
     expect(timeRanges).toEqual([
       {start: 0, end: 10, data: ['a']},
       {start: 5, end: 20, data: ['b']},
@@ -34,7 +34,7 @@ describe('Timeline', () => {
 
   describe('fromTimeSeries', () => {
     it('centers buckets on their timestamps, within the time series', () => {
-      expect(Timeline.fromTimeSeries(timeSeriesAt(0, 10, 30)).timeRanges).toEqual([
+      expect(DataTimeline.fromTimeSeries(timeSeriesAt(0, 10, 30)).timeRanges).toEqual([
         {start: 0, end: 15, data: [{timestamp: 0}, {timestamp: 10}]},
         {start: 25, end: 30, data: [{timestamp: 30}]},
       ]);
@@ -42,7 +42,7 @@ describe('Timeline', () => {
 
     it('covers only the included buckets, but stops at the whole time series', () => {
       expect(
-        Timeline.fromTimeSeries(
+        DataTimeline.fromTimeSeries(
           timeSeriesAt(0, 10, 20),
           ({timestamp}) => timestamp !== 10
         ).timeRanges
@@ -53,13 +53,13 @@ describe('Timeline', () => {
     });
 
     it('keeps the full width of a lone bucket', () => {
-      expect(Timeline.fromTimeSeries(timeSeriesAt(10)).timeRanges).toEqual([
+      expect(DataTimeline.fromTimeSeries(timeSeriesAt(10)).timeRanges).toEqual([
         {start: 5, end: 15, data: [{timestamp: 10}]},
       ]);
     });
 
     it('is empty without buckets', () => {
-      const timeline = Timeline.fromTimeSeries(timeSeriesAt());
+      const timeline = DataTimeline.fromTimeSeries(timeSeriesAt());
 
       expect(timeline.isEmpty).toBe(true);
       expect(timeline.start).toBeNull();
@@ -68,9 +68,9 @@ describe('Timeline', () => {
   });
 
   it('unions timelines and their data', () => {
-    const timeline = Timeline.union([
-      new Timeline([{start: 5, end: 15, data: ['b']}]),
-      new Timeline([
+    const timeline = DataTimeline.union([
+      new DataTimeline([{start: 5, end: 15, data: ['b']}]),
+      new DataTimeline([
         {start: 0, end: 10, data: ['a']},
         {start: 20, end: 30, data: ['c']},
       ]),
@@ -85,17 +85,17 @@ describe('Timeline', () => {
   });
 
   it('compares the time it covers to another timeline', () => {
-    const part = new Timeline([
+    const part = new DataTimeline([
       {start: 0, end: 10, data: []},
       {start: 20, end: 25, data: []},
     ]);
 
-    expect(part.shareOf(new Timeline([{start: 0, end: 60, data: []}]))).toBe(0.25);
-    expect(part.shareOf(new Timeline([]))).toBe(0);
+    expect(part.shareOf(new DataTimeline([{start: 0, end: 60, data: []}]))).toBe(0.25);
+    expect(part.shareOf(new DataTimeline([]))).toBe(0);
   });
 
   it('finds the time range at a timestamp, including its start but not its end', () => {
-    const timeline = new Timeline([{start: 10, end: 20, data: ['a']}]);
+    const timeline = new DataTimeline([{start: 10, end: 20, data: ['a']}]);
 
     expect(timeline.at(10)).toEqual({start: 10, end: 20, data: ['a']});
     expect(timeline.at(20)).toBeUndefined();

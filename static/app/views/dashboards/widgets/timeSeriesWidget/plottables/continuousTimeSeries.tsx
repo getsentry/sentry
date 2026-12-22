@@ -11,9 +11,9 @@ import {tokenizeExpression} from 'sentry/components/arithmeticBuilder/tokenizer'
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
 import {isEquation, stripEquationPrefix} from 'sentry/utils/discover/fields';
+import {DataTimeline, type TimeRangeWithData} from 'sentry/utils/timeSeries/dataTimeline';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import type {TimeSeriesSegmentField} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
-import {Timeline, type TimeRangeWithData} from 'sentry/utils/timeSeries/timeline';
 import {
   isExtrapolatedTimeSeriesItem,
   isLowConfidenceTimeSeriesItem,
@@ -163,8 +163,8 @@ export abstract class ContinuousTimeSeries<
    * The low confidence buckets. Incomplete buckets don't count, as in
    * `confidence`
    */
-  get lowConfidenceTimeline(): Timeline<TimeSeriesItem> {
-    return Timeline.fromTimeSeries(this.timeSeries, isMarkedLowConfidence);
+  get lowConfidenceTimeline(): DataTimeline<TimeSeriesItem> {
+    return DataTimeline.fromTimeSeries(this.timeSeries, isMarkedLowConfidence);
   }
 
   /**
@@ -172,8 +172,8 @@ export abstract class ContinuousTimeSeries<
    * few low confidence buckets look like most of the chart. Incomplete buckets
    * don't count, as in `confidence`
    */
-  get completeTimeline(): Timeline<TimeSeriesItem> {
-    return Timeline.fromTimeSeries(this.timeSeries, datum => !datum.incomplete);
+  get completeTimeline(): DataTimeline<TimeSeriesItem> {
+    return DataTimeline.fromTimeSeries(this.timeSeries, datum => !datum.incomplete);
   }
 
   get needsColor(): boolean {

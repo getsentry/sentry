@@ -1,4 +1,4 @@
-import {Timeline} from 'sentry/utils/timeSeries/timeline';
+import {DataTimeline} from 'sentry/utils/timeSeries/dataTimeline';
 
 import {ContinuousTimeSeries} from './timeSeriesWidget/plottables/continuousTimeSeries';
 import type {Plottable} from './timeSeriesWidget/plottables/plottable';
@@ -16,10 +16,10 @@ export function plottablesAreMostlyLowConfidence(
     plottable => plottable instanceof ContinuousTimeSeries
   );
 
-  const complete = Timeline.union(
+  const complete = DataTimeline.union(
     timeSeries.map(plottable => plottable.completeTimeline)
   );
-  const lowConfidence = Timeline.union(
+  const lowConfidence = DataTimeline.union(
     timeSeries.map(plottable => plottable.lowConfidenceTimeline)
   );
 

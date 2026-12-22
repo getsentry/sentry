@@ -2,7 +2,7 @@ import type {CustomSeriesRenderItemAPI} from 'echarts';
 
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
-import type {TimeRangeWithData} from 'sentry/utils/timeSeries/timeline';
+import type {TimeRangeWithData} from 'sentry/utils/timeSeries/dataTimeline';
 import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
 
 import {linePoints} from './linePoints';

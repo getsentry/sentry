@@ -4,7 +4,7 @@ import clamp from 'lodash/clamp';
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
 import {interpolateLinearly} from 'sentry/utils/number/interpolateLinearly';
-import type {TimeRangeWithData} from 'sentry/utils/timeSeries/timeline';
+import type {TimeRangeWithData} from 'sentry/utils/timeSeries/dataTimeline';
 import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
 
 import type {LineItem} from './lineTimeline';

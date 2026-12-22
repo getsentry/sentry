@@ -1,7 +1,7 @@
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
-import type {Timeline} from 'sentry/utils/timeSeries/timeline';
+import type {DataTimeline} from 'sentry/utils/timeSeries/dataTimeline';
 import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
 
 import {ContinuousTimeSeries} from './continuousTimeSeries';
@@ -216,7 +216,7 @@ describe('ContinuousTimeSeries', () => {
   describe('timelines', () => {
     const interval = 1_000;
 
-    function timesOf({timeRanges}: Timeline<unknown>) {
+    function timesOf({timeRanges}: DataTimeline<unknown>) {
       return timeRanges.map(({start, end}) => ({start, end}));
     }
 

@@ -1,4 +1,4 @@
-import {Timeline} from 'sentry/utils/timeSeries/timeline';
+import {DataTimeline} from 'sentry/utils/timeSeries/dataTimeline';
 import type {
   TimeSeries,
   TimeSeriesItem,
@@ -18,7 +18,7 @@ export type LineItem = {
  * `isIncluded`. An item's share of the line runs from halfway to the previous
  * item to halfway to the next, and at most half an interval either side.
  *
- * This differs from `Timeline.fromTimeSeries` next to a missing value. ECharts
+ * This differs from `DataTimeline.fromTimeSeries` next to a missing value. ECharts
  * breaks the line there, so the time range stops at the item instead of
  * covering its whole bucket. An item between two missing values draws no line,
  * so it covers no time
@@ -26,13 +26,13 @@ export type LineItem = {
 export function lineTimeline(
   timeSeries: TimeSeries,
   isIncluded: (item: TimeSeriesItem) => boolean
-): Timeline<LineItem> {
+): DataTimeline<LineItem> {
   const {
     meta: {interval},
     values,
   } = timeSeries;
 
-  return new Timeline(
+  return new DataTimeline(
     values.flatMap((item, index) => {
       const previous = withValue(values[index - 1]);
       const next = withValue(values[index + 1]);

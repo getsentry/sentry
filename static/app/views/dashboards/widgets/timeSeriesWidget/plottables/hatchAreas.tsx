@@ -4,7 +4,7 @@ import type {Theme} from '@sentry/scraps/theme';
 
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
-import {Timeline} from 'sentry/utils/timeSeries/timeline';
+import {DataTimeline} from 'sentry/utils/timeSeries/dataTimeline';
 import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/hatchLinesDecal';
 
 import type {
@@ -66,7 +66,7 @@ export function lowConfidenceAreaColors(
  * up a Y axis, a legend item, or a tooltip row.
  */
 export class HatchAreas implements Plottable {
-  timeline: Timeline<unknown>;
+  timeline: DataTimeline<unknown>;
   config: Readonly<HatchAreasConfig>;
 
   // Required by `Plottable`. The areas have no data, so none of it is extrapolated
@@ -74,7 +74,7 @@ export class HatchAreas implements Plottable {
   dataUnit = null;
   needsColor = false;
 
-  constructor(timeline: Timeline<unknown>, config: HatchAreasConfig) {
+  constructor(timeline: DataTimeline<unknown>, config: HatchAreasConfig) {
     this.timeline = timeline;
     this.config = config;
   }
@@ -83,11 +83,11 @@ export class HatchAreas implements Plottable {
    * Hatch areas over the time that any of `plottables` has low confidence data
    */
   static fromPlottables(
-    plottables: ReadonlyArray<{lowConfidenceTimeline: Timeline<unknown>}>,
+    plottables: ReadonlyArray<{lowConfidenceTimeline: DataTimeline<unknown>}>,
     config: HatchAreasConfig
   ): HatchAreas {
     return new HatchAreas(
-      Timeline.union(plottables.map(plottable => plottable.lowConfidenceTimeline)),
+      DataTimeline.union(plottables.map(plottable => plottable.lowConfidenceTimeline)),
       config
     );
   }

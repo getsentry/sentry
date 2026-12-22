@@ -9,7 +9,7 @@ import {
   ANOMALY_HIGHLIGHTED_AREA_OPACITY,
   ANOMALY_THRESHOLD_AREA_OPACITY,
 } from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
-import {Timeline, type TimeRange} from 'sentry/utils/timeSeries/timeline';
+import {DataTimeline, type TimeRange} from 'sentry/utils/timeSeries/dataTimeline';
 
 import type {
   Plottable,
@@ -71,7 +71,7 @@ export class Anomalies implements Plottable {
   /**
    * The anomalous buckets, each from its start to its end
    */
-  anomalyTimeline: Timeline<Bucket>;
+  anomalyTimeline: DataTimeline<Bucket>;
   private indexByTimestamp: Map<number, number>;
 
   // Required by `Plottable`. Anomaly detection runs on the plotted data, so
@@ -83,7 +83,7 @@ export class Anomalies implements Plottable {
   constructor(buckets: readonly Bucket[], config: AnomaliesConfig) {
     this.buckets = buckets.toSorted((a, b) => a.timestamp - b.timestamp);
     this.config = config;
-    this.anomalyTimeline = new Timeline(
+    this.anomalyTimeline = new DataTimeline(
       this.buckets
         .filter(bucket => bucket.isAnomaly)
         .map(bucket => ({
@@ -159,7 +159,7 @@ export class Anomalies implements Plottable {
 
     // Each value is drawn at its bucket's start, so the areas are centered on
     // the values rather than on the buckets in `anomalyTimeline`
-    const areasTimeline = Timeline.fromTimeSeries(
+    const areasTimeline = DataTimeline.fromTimeSeries(
       {meta: {interval: this.config.interval}, values: this.buckets},
       bucket => bucket.isAnomaly
     );

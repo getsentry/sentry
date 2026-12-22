@@ -14,7 +14,7 @@ export interface TimeRangeWithData<T> extends TimeRange {
  * The time that some data covers, such as a series' low confidence buckets. It
  * holds sorted time ranges that don't overlap or touch, each with its own data
  */
-export class Timeline<T> {
+export class DataTimeline<T> {
   readonly timeRanges: ReadonlyArray<TimeRangeWithData<T>>;
 
   /**
@@ -51,7 +51,7 @@ export class Timeline<T> {
   static fromTimeSeries<T extends {timestamp: number}>(
     timeSeries: {meta: {interval: number}; values: readonly T[]},
     isIncluded: (item: T) => boolean = () => true
-  ): Timeline<T> {
+  ): DataTimeline<T> {
     const {
       meta: {interval},
       values,
@@ -65,7 +65,7 @@ export class Timeline<T> {
     }
     const isLoneBucket = first === last;
 
-    return new Timeline(
+    return new DataTimeline(
       values.filter(isIncluded).map(item => {
         const start = item.timestamp - interval / 2;
         const end = item.timestamp + interval / 2;
@@ -82,8 +82,8 @@ export class Timeline<T> {
   /**
    * The time covered by any of `timelines`, with the data of all of them
    */
-  static union<T>(timelines: ReadonlyArray<Timeline<T>>): Timeline<T> {
-    return new Timeline(timelines.flatMap(({timeRanges}) => timeRanges));
+  static union<T>(timelines: ReadonlyArray<DataTimeline<T>>): DataTimeline<T> {
+    return new DataTimeline(timelines.flatMap(({timeRanges}) => timeRanges));
   }
 
   get isEmpty(): boolean {
@@ -109,7 +109,7 @@ export class Timeline<T> {
    * How much time this timeline covers, as a share of the time `whole` covers.
    * 0 if `whole` covers no time
    */
-  shareOf(whole: Timeline<unknown>): number {
+  shareOf(whole: DataTimeline<unknown>): number {
     return whole.duration === 0 ? 0 : this.duration / whole.duration;
   }
 

@@ -4,7 +4,7 @@ import type {
   CustomSeriesRenderItemParams,
 } from 'echarts';
 
-import {Timeline, type TimeRange} from 'sentry/utils/timeSeries/timeline';
+import {DataTimeline, type TimeRange} from 'sentry/utils/timeSeries/dataTimeline';
 
 import {HatchAreas} from './hatchAreas';
 
@@ -17,7 +17,7 @@ describe('HatchAreas', () => {
   };
 
   function timelineOf(...timeRanges: TimeRange[]) {
-    return new Timeline(timeRanges.map(timeRange => ({...timeRange, data: []})));
+    return new DataTimeline(timeRanges.map(timeRange => ({...timeRange, data: []})));
   }
 
   it('merges the low confidence timelines of its plottables', () => {
