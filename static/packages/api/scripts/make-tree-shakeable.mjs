@@ -24,6 +24,7 @@ import {
   isVariableStatement,
 } from "tsrs/ast";
 import { edit, parseSource, replaceOnce, update, variables } from "../lib/generated-source.mjs";
+import { describeValibotSchemas } from "../lib/valibot-descriptions.mjs";
 
 const PURE = "/* @__PURE__ */ ";
 
@@ -39,13 +40,23 @@ function rootIdentifier(expression) {
   return isIdentifier(expression) ? expression.text : undefined;
 }
 
-function annotateSchemaCalls(namespace) {
+/**
+ * Annotate the calls on `namespace`, the validator's import. `patch` returns
+ * other `edits` to make to the parsed file, and the nodes they have `replaced`.
+ */
+function annotateSchemaCalls(namespace, patch = () => ({ edits: [], replaced: new Map() })) {
   return (source, name) => {
     const file = parseSource(name, source);
+    const { edits, replaced } = patch(file);
     const positions = new Set();
     const schemas = new Set(variables(file).flatMap(({ name }) => isIdentifier(name) ? [name.text] : []));
 
     const visit = node => {
+      if (replaced.has(node)) {
+        const replacement = replaced.get(node);
+        if (replacement) visit(replacement);
+        return;
+      }
       // Calls inside callbacks do not run at import time; leave them alone.
       if (isFunctionLike(node)) return;
       if (isNewExpression(node)) {
@@ -77,12 +88,13 @@ function annotateSchemaCalls(namespace) {
       throw new Error(`${name}: found no \`${namespace}.*\` schema calls to annotate`);
     }
 
-    return edit(source, [...positions].map(position => ({ start: position, end: position, text: PURE })));
+    // An annotation goes before a replacement that starts at the same position.
+    return edit(source, [...edits, ...[...positions].map(position => ({ start: position, end: position, text: PURE }))]);
   };
 }
 
 export function emit() {
-  update("valibot.gen.ts", annotateSchemaCalls("v"));
+  update("valibot.gen.ts", annotateSchemaCalls("v", describeValibotSchemas));
   update("zod.gen.ts", annotateSchemaCalls("z"));
 
   update("client.gen.ts", source => {

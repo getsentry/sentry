@@ -33,10 +33,17 @@ export function update(name, transform) {
   writeFileSync(path, transform(readFileSync(path, "utf8"), name));
 }
 
+// Several steps read the same files, and the largest are megabytes. Keep each
+// file's last parse and use it again until its text changes.
+const parsed = new Map();
+
 /** Parse `text` as the TypeScript or JavaScript file `name`, which need not exist. */
 export function parseSource(name, text) {
+  const last = parsed.get(name);
+  if (last?.text === text) return last.source;
   // Nodes stay readable after the lease; only the compiler's copy is released.
   using lease = api.createSourceFile(name, text);
+  parsed.set(name, { text, source: lease.sourceFile });
   return lease.sourceFile;
 }
 

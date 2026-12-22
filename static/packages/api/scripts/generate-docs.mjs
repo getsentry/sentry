@@ -1,5 +1,5 @@
 /** Generate the standalone API reference data from the same release inputs. */
-import { copyFileSync, readFileSync } from "node:fs";
+import { copyFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { NodeFlags, SyntaxKind } from "tsrs/ast";
 import * as f from "tsrs/ast/factory";
@@ -16,7 +16,6 @@ import {
   typeReference,
   writeSource,
 } from "../lib/generated-source.mjs";
-import { extractDocs } from "../lib/docs-catalog.mjs";
 
 /** `object.property` */
 const propertyAccess = (object, property) =>
@@ -26,10 +25,7 @@ const propertyAccess = (object, property) =>
 const exportDocsProperty = (name, property, description) =>
   documented(exportConstant(name, propertyAccess("docs", property)), description);
 
-export function emit() {
-  // build.mjs has made sourceSpec's paths relative already, and extractDocs
-  // does that itself, so read the spec as Sentry publishes it.
-  const spec = JSON.parse(readFileSync("./spec/openapi-derefed.json", "utf8"));
+export function emit({ docs }) {
   for (const name of ["docs-types.ts", "docs-catalog.mjs", "api-base-path.mjs", "http-methods.mjs"]) {
     copyFileSync(fileURLToPath(new URL(`../lib/${name}`, import.meta.url)), srcPath(name));
   }
@@ -49,7 +45,7 @@ export function emit() {
     // compiler from inferring a type for megabytes of data.
     constant(
       "docs",
-      f.createCallExpression(propertyAccess("JSON", "parse"), undefined, undefined, [string(JSON.stringify(extractDocs(spec)))], NodeFlags.None),
+      f.createCallExpression(propertyAccess("JSON", "parse"), undefined, undefined, [string(JSON.stringify(docs))], NodeFlags.None),
       { type: typeReference("ApiDocs") },
     ),
     exportDocsProperty("API_BASE_PATH", "apiBasePath", "The path every operation path is relative to, from the spec's server URL."),

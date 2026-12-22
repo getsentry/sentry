@@ -1,6 +1,7 @@
 import { build } from "esbuild";
 import { cpSync, appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { splitApiBasePath } from "./lib/api-base-path.mjs";
+import { extractDocs } from "./lib/docs-catalog.mjs";
 import { generateClient } from "./lib/hey-api.mjs";
 import { normalizeSpec } from "./lib/normalize-spec.mjs";
 import { specFiles } from "./lib/spec-files.mjs";
@@ -42,6 +43,8 @@ cpSync("lib/api-client", "src/api-client", { recursive: true });
 //    The generators are post-processors, not Hey API plugins, because the
 //    plugin API is documented as in-development and unstable.
 const sourceSpec = JSON.parse(readFileSync("./spec/openapi-derefed.json", "utf8"));
+// extractDocs reads the spec as Sentry publishes it, before its paths change.
+const docs = extractDocs(sourceSpec);
 const apiBasePath = splitApiBasePath(sourceSpec);
 const steps = [
   // Export the base path, and send every operation under it.
@@ -71,15 +74,14 @@ const steps = [
   "generate-operations",
   // API reference data (tags, parameters, bodies, responses) for docs sites.
   "generate-docs",
-  // Use Valibot's description action for the descriptions, which getDescription reads.
-  "describe-valibot-schemas",
   // Annotate schema constructors as pure and defer the default client so bundlers
-  // can drop unused exports and importing the package does no eager work.
+  // can drop unused exports and importing the package does no eager work. Also
+  // use Valibot's description action, which getDescription reads.
   "make-tree-shakeable",
 ];
 for (const name of steps) {
   const { emit } = await import(`./scripts/${name}.mjs`);
-  emit({ normalizedSpec, sourceSpec, apiBasePath });
+  emit({ normalizedSpec, sourceSpec, apiBasePath, docs });
 }
 
 // 4. Append re-exports to the generated index.ts so the pagination
