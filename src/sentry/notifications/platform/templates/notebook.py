@@ -58,9 +58,6 @@ class NotebookParticipantAdded(NotebookNotificationData):
     source: NotificationSource = NotificationSource.NOTEBOOK_PARTICIPANT_ADDED
 
 
-PARTICIPANT_ADDED_TEXT = "You've been added as a participant to an investigation."
-
-
 def get_mention_lead(data: NotebookMentioned) -> str:
     """'Jane Doe mentioned you', without punctuation, so callers can add the comment."""
     actor = data.actor_name or "Someone"
