@@ -192,7 +192,7 @@ def main() -> None:
         "obj": {},
         "max_content_width": 100,
     }
-    # This variable is *only* set as part of direnv/.envrc, thus, we cannot affect production
+    # Only .env.defaults sets this, and only development loads that file, so production is unaffected
     if os.environ.get("SENTRY_DEVSERVICES_DSN"):
         import sentry_sdk
 
