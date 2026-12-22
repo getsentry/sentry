@@ -10,13 +10,9 @@ idiomatic_version_file_enable_tools = ["node", "pnpm"]
 uv = "0.13.7"
 
 [env]
-_.file = ".env"
-PYTHONUNBUFFERED = "1"
+# Later files win: .env holds local overrides and is gitignored.
+_.file = [".env.defaults", ".env"]
 PYTHONPATH = false
-NODE_OPTIONS = "--max-old-space-size=5120"
-SENTRY_UI_HOT_RELOAD = "1"
-# Development environment errors are reported to Sentry.io. Set SENTRY_DEVENV_NO_REPORT to opt out.
-SENTRY_DEVSERVICES_DSN = "{% if env.SENTRY_DEVENV_NO_REPORT is undefined %}https://23670f54c6254bfd9b7de106637808e9@o1.ingest.sentry.io/1492057{% endif %}"
 
 # Environment variables that change what setup does, when set to any value:
 # SENTRY_SETUP_CI: for CI and other machines without a VM, credentials, or a TTY.

@@ -145,6 +145,10 @@ class RequestsLegacyDatasetTest(TestCase):
         assert self.check({"dataset": "transactions"}) is True
         assert self.check({"dataset": "events"}) is True
 
+    def test_legacy_metrics_datasets(self) -> None:
+        assert self.check({"dataset": "metrics"}) is True
+        assert self.check({"dataset": "metricsEnhanced"}) is True
+
     def test_missing_dataset_defaults_to_discover(self) -> None:
         assert self.check({}) is True
 

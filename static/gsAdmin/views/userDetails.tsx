@@ -252,7 +252,6 @@ export function UserDetails() {
           key: 'edit-permissions',
           name: 'Edit Permissions',
           help: 'Configure _admin permissions.',
-          skipConfirmModal: true,
           disabled: !ConfigStore.get('user').permissions.has('users.admin'),
           onAction: () => {
             openModal(deps => (
@@ -275,7 +274,6 @@ export function UserDetails() {
           name: 'Merge Accounts',
           help: 'Merge two or more user accounts',
           visible: user.isActive,
-          skipConfirmModal: true,
           onAction: () =>
             openModal(deps => (
               <MergeAccountsModal {...deps} userId={user.id} onAction={onMergeAccounts} />
@@ -286,7 +284,7 @@ export function UserDetails() {
           name: 'Reactivate Account',
           help: 'Restores this account allowing the user to login.',
           visible: !user.isActive && !user.isSuspended,
-          onAction: () => onUpdateMutation.mutate({isActive: 1}),
+          onConfirm: () => onUpdateMutation.mutate({isActive: 1}),
         },
         {
           key: 'suspend',
@@ -294,14 +292,14 @@ export function UserDetails() {
           help: 'Prevent this user from logging in. Account and data are preserved.',
           visible: user.isActive && !user.isSuspended,
           confirmModalOpts: {variant: 'danger', confirmText: 'Suspend Account'},
-          onAction: params => suspendMutation.mutate({...params, action: 'suspend'}),
+          onConfirm: params => suspendMutation.mutate({...params, action: 'suspend'}),
         },
         {
           key: 'unsuspend',
           name: 'Unsuspend Account',
           help: 'Allow this user to log in again.',
           visible: user.isSuspended,
-          onAction: params => suspendMutation.mutate({...params, action: 'unsuspend'}),
+          onConfirm: params => suspendMutation.mutate({...params, action: 'unsuspend'}),
         },
       ]}
       sections={[

@@ -74,6 +74,7 @@ function OnboardingItem({
               <OnboardingProgressRing
                 isMobile={isMobile}
                 animate
+                // oxlint-disable-next-line react/todo
                 textCss={() => css`
                   font-size: ${theme.font.size.sm};
                   font-weight: ${theme.font.weight.sans.medium};

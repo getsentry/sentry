@@ -384,25 +384,17 @@ function Chart({
     yAxisCount: visualizes.length,
   });
 
-  const {
-    droppedData,
-    annotationCounts,
-    pinnedAnnotations,
-    isAnnotationsLoading,
-    layerControl,
-    onAnnotationClick,
-    showAnomalies,
-    showConfidence,
-  } = useChartLayers({
-    anomalies: hasAnomalyDetection
-      ? {disabledReason: anomalyWindow.disabledReason}
-      : undefined,
-    dataset,
-    interval: chartInterval,
-    plottables,
-    source: 'explore',
-    enabled: !isHeatMap,
-  });
+  const {droppedData, annotations, layerControl, showAnomalies, showConfidence} =
+    useChartLayers({
+      anomalies: hasAnomalyDetection
+        ? {disabledReason: anomalyWindow.disabledReason}
+        : undefined,
+      dataset,
+      interval: chartInterval,
+      plottables,
+      source: 'explore',
+      enabled: !isHeatMap,
+    });
 
   const anomaliesResult = useAnomalies({
     // Wait for the final result, so a faster, less accurate one isn't sent to Seer
@@ -447,10 +439,17 @@ function Chart({
     />
   );
 
-  const samplingWarnings = chartInfos.flatMap(info => {
-    const reason = getSamplingWarningReason(info.yAxis, info.series, info.dataScanned);
-    return reason ? [{yAxis: info.yAxis, reason}] : [];
-  });
+  // The confidence flag replaces sampling warnings with `LowConfidenceTimeSeriesBadge`
+  const samplingWarnings = hasExtrapolationConfidenceFooter
+    ? []
+    : chartInfos.flatMap(info => {
+        const reason = getSamplingWarningReason(
+          info.yAxis,
+          info.series,
+          info.dataScanned
+        );
+        return reason ? [{yAxis: info.yAxis, reason}] : [];
+      });
   const appliedOutlierCutoff =
     outlierCutoff === OUTLIERS_OFF ||
     heatMapOutlierBound.isPending ||
@@ -644,10 +643,7 @@ function Chart({
               tooltipLimit={MAX_TOOLTIP_SERIES}
               droppedData={droppedData.band}
               isDroppedDataLoading={droppedData.isLoading}
-              annotationCounts={annotationCounts}
-              pinnedAnnotations={pinnedAnnotations}
-              isAnnotationsLoading={isAnnotationsLoading}
-              onAnnotationClick={onAnnotationClick}
+              annotations={annotations}
               showConfidence={showConfidence}
               chartXRangeSelection={
                 isAttributeBreakdown

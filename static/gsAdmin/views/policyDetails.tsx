@@ -113,7 +113,6 @@ export function PolicyDetails() {
           key: 'add-revision',
           name: 'Add Revision',
           help: 'Add a new version of this policy.',
-          skipConfirmModal: true,
           disabled: !ConfigStore.get('user').permissions.has('policies.admin'),
           onAction: () => {
             openModal(deps => (

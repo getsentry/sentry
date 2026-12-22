@@ -1,4 +1,5 @@
 import {useCallback} from 'react';
+import {useNavigate} from 'react-router';
 import moment from 'moment-timezone';
 
 import {toast} from '@sentry/scraps/toast';
@@ -10,7 +11,6 @@ import {parseStatsPeriod} from 'sentry/components/timeRangeSelector/utils';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import type {Project} from 'sentry/types/project';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useStartManualInvestigationMutation} from 'sentry/views/investigations/api';

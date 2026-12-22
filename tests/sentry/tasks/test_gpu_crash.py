@@ -273,7 +273,6 @@ def test_preprocess_routes_gpu_event_to_dedicated_task(default_project: Project)
         _do_preprocess_event(
             data=data,
             start_time=None,
-            event_id="e" * 32,
             from_reprocessing=False,
             project=default_project,
             has_attachments=True,
@@ -300,7 +299,6 @@ def test_preprocess_not_routed_on_reprocessing(default_project: Project) -> None
         _do_preprocess_event(
             data=data,
             start_time=None,
-            event_id="e" * 32,
             from_reprocessing=True,
             project=default_project,
             has_attachments=False,
@@ -323,7 +321,6 @@ def test_preprocess_ignores_non_gpu_event(default_project: Project) -> None:
         _do_preprocess_event(
             data=data,
             start_time=None,
-            event_id="e" * 32,
             from_reprocessing=False,
             project=default_project,
             has_attachments=False,
@@ -347,7 +344,6 @@ def test_preprocess_not_routed_without_feature_flag(default_project: Project) ->
         _do_preprocess_event(
             data=data,
             start_time=None,
-            event_id="e" * 32,
             from_reprocessing=False,
             project=default_project,
             has_attachments=True,
@@ -374,7 +370,6 @@ def test_preprocess_sheds_gpu_event_when_killswitch_matches(default_project: Pro
         _do_preprocess_event(
             data=data,
             start_time=None,
-            event_id="e" * 32,
             from_reprocessing=False,
             project=default_project,
             has_attachments=True,

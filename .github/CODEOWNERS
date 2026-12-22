@@ -106,7 +106,6 @@
 /tests/sentry/sentry_metrics/test_*indexer*.py           @getsentry/owners-snuba
 /src/sentry/snuba/metrics/                               @getsentry/owners-snuba
 /src/sentry/snuba/metrics/query.py                       @getsentry/owners-snuba @getsentry/telemetry-experience
-/src/sentry/snuba/metrics/extraction.py                  @getsentry/owners-snuba @getsentry/telemetry-experience
 /src/sentry/snuba/metrics_layer/                         @getsentry/owners-snuba
 /tests/snuba/test_snql_snuba.py                          @getsentry/owners-snuba
 /tests/snuba/test_snuba.py                               @getsentry/owners-snuba
@@ -182,6 +181,7 @@ Makefile                                                 @getsentry/owners-sentr
 /mise.toml                                               @getsentry/owners-sentry-dev @getsentry/dev-infra
 /mise.lock                                               @getsentry/owners-sentry-dev @getsentry/dev-infra
 /mise-tasks/                                             @getsentry/owners-sentry-dev @getsentry/dev-infra
+.env.defaults                                            @getsentry/owners-sentry-dev @getsentry/dev-infra
 .pre-commit-config.yaml                                  @getsentry/owners-sentry-dev @getsentry/dev-infra
 .git-blame-ignore-revs                                   @getsentry/owners-sentry-dev
 /AGENTS.md                                               @getsentry/dev-infra

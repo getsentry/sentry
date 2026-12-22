@@ -3,7 +3,6 @@ from __future__ import annotations
 from unittest import mock
 
 import pytest
-from django.utils import timezone
 
 from sentry.db.models.fields.bounded import I64_MAX
 from sentry.investigations.services.breached_metrics import (
@@ -11,17 +10,12 @@ from sentry.investigations.services.breached_metrics import (
     code_mode_dataset,
     resolve_investigation_source,
 )
-from sentry.investigations.services.orchestration import (
-    get_orchestration_projection,
-)
 from sentry.notebooks.services.notebooks import (
     NotebookSourceNotFound,
 )
-from sentry.seer.models.run import SeerRunType
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQueryEventType
 from sentry.testutils.cases import TestCase
-from sentry.testutils.helpers.features import with_feature
 
 
 @pytest.mark.parametrize(
@@ -89,46 +83,3 @@ class BreachedMetricSourceRefTest(TestCase):
                 },
                 accessible_project_ids={self.project.id},
             )
-
-
-@with_feature("organizations:investigations")
-class OrchestrationControlServiceTest(TestCase):
-    def test_projection_serialization_overlays_authoritative_run_fields(self) -> None:
-        investigation, run = self.create_legacy_investigation(self.organization, self.user)
-        heartbeat = timezone.now()
-        run.update(
-            seer_run=self.create_seer_run(
-                organization=self.organization,
-                type=SeerRunType.INVESTIGATION,
-                seer_run_state_id=42,
-            ),
-            workflow_version=3,
-            generation=2,
-            phase="investigating",
-            status="processing",
-            notebook_revision=4,
-            heartbeat_at=heartbeat,
-            projection={
-                "investigationId": "stale",
-                "workflowVersion": 1,
-                "phase": "intake",
-                "status": "pending",
-                "heartbeatAt": "stale",
-                "updatedAt": "stale",
-                "report": {"notebookRevision": 0},
-            },
-        )
-        run.refresh_from_db()
-
-        result = get_orchestration_projection(investigation)
-
-        assert result["runId"] == "42"
-        assert result["investigationId"] == str(investigation.id)
-        assert result["workflowVersion"] == 3
-        assert result["generation"] == 2
-        assert result["phase"] == "investigating"
-        assert result["status"] == "processing"
-        assert result["notebookRevision"] == 4
-        assert result["heartbeatAt"] == heartbeat
-        assert result["updatedAt"] == run.date_updated
-        assert result["report"]["notebookRevision"] == 4

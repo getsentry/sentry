@@ -33,14 +33,6 @@ jobs:
           # This job pushes, so it must not restore a cache a pull request could have written.
           cache: 'false'
 
-      - uses: getsentry/action-setup-venv@5a80476d175edf56cb205b08bc58986fa99d1725 # v3.2.0
-        with:
-          cache-dependency-path: uv.lock
-          install-cmd: echo
-
-      - name: Install pyyaml
-        run: .github/workflows/scripts/install-pyyaml.sh
-
       - name: React to product-owners.yml changes
         env:
           GITHUB_TOKEN: ${{ steps.getsentry.outputs.token }}

@@ -1313,7 +1313,6 @@ const SECTIONS: TSection[] = [
         name: 'Print',
         defaultProps: {},
       },
-
       {
         id: 'mobile',
         groups: ['device'],
@@ -1830,6 +1829,7 @@ function IconCard(props: IconCardProps) {
 
   return (
     <Tooltip
+      aria-label="Icon details"
       maxWidth={640}
       title={
         <Stack gap="md">

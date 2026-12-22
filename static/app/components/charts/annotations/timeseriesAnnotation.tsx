@@ -4,7 +4,7 @@ import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
-import {ANNOTATION_CATEGORIES} from './kinds';
+import {ANNOTATION_CATEGORY_ORDER} from './kinds';
 import type {AnnotationCategory, AnnotationItem} from './types';
 
 export type TimeseriesAnnotationType =
@@ -36,7 +36,7 @@ function isTimeseriesAnnotationTypeEnabled(
 export function enabledAnnotationCategories(
   organization: Organization
 ): AnnotationCategory[] {
-  return (Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[]).filter(
+  return ANNOTATION_CATEGORY_ORDER.filter(
     category =>
       category === 'release' || isTimeseriesAnnotationTypeEnabled(category, organization)
   );
@@ -171,11 +171,10 @@ export function timeseriesAnnotationToItem(
 
   switch (annotation.annotationType) {
     case 'releases':
-      return {id: `release:${id}`, kind: 'release', category: 'release', start, ...text};
+      return {id: `release:${id}`, category: 'release', start, ...text};
     case 'feature_flag_change':
       return {
         id: `flag:${id}`,
-        kind: 'flag',
         category: annotation.annotationType,
         start,
         ...text,
@@ -184,7 +183,6 @@ export function timeseriesAnnotationToItem(
     default:
       return {
         id: `timeseriesAnnotation:${id}`,
-        kind: 'timeseriesAnnotation',
         category: annotation.annotationType,
         start,
         end: timeseriesAnnotationEnd(annotation),

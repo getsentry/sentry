@@ -1078,6 +1078,18 @@ class OrganizationWorkflowCreateTest(OrganizationWorkflowAPITestCase, BaseWorkfl
         assert "is not a valid workflow_trigger condition" in str(response.data)
         assert response.data["code"] == "invalid_trigger_condition"
 
+    def test_create_workflow__rejects_frequency_trigger(self) -> None:
+        self.valid_workflow["triggers"] = {
+            "logicType": "any-short",
+            "conditions": [
+                {"type": "event_frequency_count", "comparison": {"interval": "1h", "value": 10}}
+            ],
+        }
+        response = self.get_error_response(
+            self.organization.slug, raw_data=self.valid_workflow, status_code=400
+        )
+        assert response.data["code"] == "invalid_trigger_condition"
+
     def test_create_workflow__rejects_operator_condition_in_triggers(self) -> None:
         self.valid_workflow["triggers"] = {
             "logicType": "any-short",

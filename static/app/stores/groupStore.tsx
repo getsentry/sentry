@@ -6,7 +6,8 @@ import {t} from 'sentry/locale';
 import type {BaseGroup, Group, GroupStats} from 'sentry/types/group';
 import {toArray} from 'sentry/utils/array/toArray';
 import {parseApiError} from 'sentry/utils/parseApiError';
-import type {RequestError} from 'sentry/utils/requestError/requestError';
+import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 
 function showAlert(msg: string, type: 'error' | 'success') {
   toast[type](msg, {duration: 4000});
@@ -287,11 +288,16 @@ export const GroupStore = {
     GroupStore.updateItems();
   },
 
-  onMergeError(_changeId: string, itemIds: ItemIds, _response: any): void {
+  onMergeError(_changeId: string, itemIds: ItemIds, error: unknown): void {
     const ids = GroupStore.itemIdsOrAll(itemIds);
 
     ids.forEach(itemId => GroupStore.clearStatus(itemId, 'merge'));
-    showAlert(t('Unable to merge events. Please try again.'), 'error');
+    const fallback = t('Unable to merge events. Please try again.');
+    const message =
+      error instanceof RequestError && error.status === 409
+        ? getRequestErrorUserMessage(error, fallback)
+        : fallback;
+    showAlert(message, 'error');
     GroupStore.updateItems();
   },
 

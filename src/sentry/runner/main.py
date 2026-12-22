@@ -1,6 +1,5 @@
 import importlib
 import importlib.util
-import logging
 import os
 import pkgutil
 import shutil
@@ -186,30 +185,4 @@ def _get_prog() -> str:
 
 
 def main() -> None:
-    func = cli
-    kwargs = {
-        "prog_name": _get_prog(),
-        "obj": {},
-        "max_content_width": 100,
-    }
-    # This variable is *only* set by mise.toml's [env], thus, we cannot affect production
-    if os.environ.get("SENTRY_DEVSERVICES_DSN"):
-        import sentry_sdk
-
-        # We do this here because `configure_structlog` executes later
-        logging.basicConfig(format="%(levelname)s:%(message)s", level=logging.INFO)
-        logger = logging.getLogger(__name__)
-
-        try:
-            func(**kwargs)
-        except Exception as e:
-            # This reports errors sentry-devservices
-            with sentry_sdk.new_scope() as scope:
-                scope.set_client(sentry_sdk.Client(dsn=os.environ["SENTRY_DEVSERVICES_DSN"]))
-                if os.environ.get("USER"):
-                    sentry_sdk.set_user({"username": os.environ.get("USER")})
-                sentry_sdk.capture_exception(e)
-                logger.info("We have reported the error below to Sentry")
-            raise
-    else:
-        func(**kwargs)
+    cli(prog_name=_get_prog(), obj={}, max_content_width=100)

@@ -1,9 +1,9 @@
 import {Stack} from '@sentry/scraps/layout';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Heading} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 
-import {formatInvestigationSummary} from './sentence';
+import {InvestigationSummaryFindings} from './investigationSummaryFindings';
 
 type InvestigationSummaryCardProps = {
   summary: string | null;
@@ -13,8 +13,8 @@ type InvestigationSummaryCardProps = {
 };
 
 /**
- * The investigation's conclusion: the summary as the first sentence, followed
- * by the description, in one paragraph.
+ * The investigation's conclusion: the summary sentence, followed by the
+ * description's labeled facts.
  */
 export function InvestigationSummaryCard({
   className,
@@ -25,8 +25,6 @@ export function InvestigationSummaryCard({
   if (!summary || !summaryDescription) {
     return null;
   }
-
-  const paragraph = formatInvestigationSummary(summary, summaryDescription);
 
   return (
     <Stack
@@ -39,9 +37,10 @@ export function InvestigationSummaryCard({
       <Heading as="h2" size="lg">
         {t('Summary')}
       </Heading>
-      <Text as="p" size="md" density="comfortable" tabular>
-        {paragraph}
-      </Text>
+      <InvestigationSummaryFindings
+        summary={summary}
+        summaryDescription={summaryDescription}
+      />
     </Stack>
   );
 }
