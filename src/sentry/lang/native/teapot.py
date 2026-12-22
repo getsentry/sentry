@@ -122,7 +122,7 @@ def _redact_urls(text: str) -> str:
 
 
 def _redact(text: str, secrets: Sequence[str]) -> str:
-    """Presigned URL tokens and the given secrets (the sources' tokens) removed."""
+    """Presigned URL tokens and the given secrets (the sources' tokens and headers) removed."""
     for secret in secrets:
         text = text.replace(secret, "<redacted>")
     return _redact_urls(text)
@@ -180,10 +180,17 @@ class TeapotClient:
         }
         secrets: list[str] = []
         if sources:
-            # Carries the system token; never log the body.
+            # Carries the system token and the custom sources' credentials; never log the body.
             body["sources"] = list(sources)
             secrets = [
                 s["token"] for s in sources if isinstance(s.get("token"), str) and s["token"]
+            ]
+            # Every header but the ids normalize_user_source adds, which are not secret.
+            secrets += [
+                value
+                for s in sources
+                for name, value in (s.get("headers") or {}).items()
+                if isinstance(value, str) and value and not name.lower().startswith("x-sentry-")
             ]
         data = orjson.dumps(body)
         headers = {
