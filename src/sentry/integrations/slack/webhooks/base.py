@@ -270,6 +270,7 @@ class SlackCommandDispatcher(MessagingIntegrationCommandDispatcher[Response]):
             SEER_MODEL_UNAVAILABLE_MESSAGE,
         )
         from sentry.seer.agent.slack_model_picker import (
+            SEER_MODEL_AMBIGUOUS_PREFIX,
             SEER_MODEL_INVALID_EFFORT_MESSAGE,
             SEER_MODEL_INVALID_MESSAGE,
         )
@@ -284,6 +285,7 @@ class SlackCommandDispatcher(MessagingIntegrationCommandDispatcher[Response]):
             SEER_MODEL_INVALID_EFFORT_MESSAGE.format(
                 slash_command=get_slash_command(self.request.is_staging_request())
             ): MessageCommandHaltReason.INVALID_MODEL_SELECTION,
+            SEER_MODEL_AMBIGUOUS_PREFIX: MessageCommandHaltReason.INVALID_MODEL_SELECTION,
         }
 
     def seer_chat_model_handler(self, input: CommandInput) -> IntegrationResponse[Response]:

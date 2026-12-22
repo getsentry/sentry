@@ -15,6 +15,7 @@ from sentry.seer.agent.model_selection import (
     set_last_chat_model_selection,
 )
 from sentry.seer.agent.slack_model_picker import (
+    SEER_MODEL_AMBIGUOUS_MESSAGE,
     SEER_MODEL_INVALID_EFFORT_MESSAGE,
     SEER_MODEL_INVALID_MESSAGE,
 )
@@ -64,6 +65,67 @@ class SlackCommandsSeerChatModelTest(SlackCommandsTest):
             selection = get_last_chat_model_selection(self.organization.id, self.user.id)
 
         assert selection == {"model": "opus-6", "reasoning_effort": "high"}
+
+    @with_feature(PICK_MODEL_FEATURES)
+    def test_saves_only_model_matching_partial_name(
+        self, mock_record: MagicMock, _: MagicMock
+    ) -> None:
+        self.link_user()
+
+        data = self.send_slack_message("model sonnet high")
+
+        assert SEER_MODEL_SAVED_MESSAGE.format(
+            slug=self.organization.slug, current="*Sonnet 5.5* at high effort"
+        ) in get_response_text(data)
+        assert get_last_chat_model_selection(self.organization.id, self.user.id) == {
+            "model": "sonnet-5.5",
+            "reasoning_effort": "high",
+        }
+        assert_slo_metric(mock_record, EventLifecycleOutcome.SUCCESS)
+
+    @with_feature(PICK_MODEL_FEATURES)
+    def test_exact_alias_wins_over_partial_matches(
+        self, mock_record: MagicMock, _: MagicMock
+    ) -> None:
+        self.link_user()
+        models = [
+            {"alias": alias, "label": alias, "efforts": ["low"], "default_effort": "low"}
+            for alias in ("opus", "opus-6")
+        ]
+
+        with override_options({"seer.chat.models": models}):
+            self.send_slack_message("model opus")
+            selection = get_last_chat_model_selection(self.organization.id, self.user.id)
+
+        assert selection == {"model": "opus", "reasoning_effort": "low"}
+
+    @with_feature(PICK_MODEL_FEATURES)
+    def test_halts_on_partial_name_matching_several_models(
+        self, mock_record: MagicMock, _: MagicMock
+    ) -> None:
+        self.link_user()
+
+        data = self.send_slack_message("model 5.5")
+
+        assert SEER_MODEL_AMBIGUOUS_MESSAGE.format(
+            aliases="`opus-5.5`, `sonnet-5.5`, `haiku-5.5`"
+        ) in get_response_text(data)
+        assert get_last_chat_model_selection(self.organization.id, self.user.id) is None
+        assert_halt_metric(mock_record, MessageCommandHaltReason.INVALID_MODEL_SELECTION)
+
+    @with_feature(PICK_MODEL_FEATURES)
+    def test_halts_on_unsupported_effort_for_partial_name(
+        self, mock_record: MagicMock, _: MagicMock
+    ) -> None:
+        self.link_user()
+
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
+            data = self.send_slack_message("model opus low")
+
+        assert SEER_MODEL_INVALID_EFFORT_MESSAGE.format(
+            slash_command="/sentry"
+        ) in get_response_text(data)
+        assert_halt_metric(mock_record, MessageCommandHaltReason.INVALID_MODEL_SELECTION)
 
     @with_feature(PICK_MODEL_FEATURES)
     def test_default_clears_pick(self, mock_record: MagicMock, _: MagicMock) -> None:
