@@ -45,17 +45,31 @@ def mapping(values: dict[str, Any]) -> dict[str, Any]:
     return {"type": "object", "additionalProperties": values}
 
 
+def query(name: str, *, deprecated: bool = False) -> dict[str, Any]:
+    parameter: dict[str, Any] = {"in": "query", "name": name, "schema": string()}
+    if deprecated:
+        parameter["deprecated"] = True
+    return parameter
+
+
 def spec(
     schema: dict[str, Any],
     *,
     path: str = ORG,
     status: str = "200",
     deprecated: bool = False,
+    parameters: list[dict[str, Any]] | None = None,
+    request: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """A spec with one GET whose `status` response returns `schema`"""
+    """A spec with one GET whose `status` response returns `schema`, taking `parameters` and a
+    `request` JSON body
+    """
     operation: dict[str, Any] = {
-        "responses": {status: {"content": {"application/json": {"schema": schema}}}}
+        "responses": {status: {"content": {"application/json": {"schema": schema}}}},
+        "parameters": parameters or [],
     }
+    if request is not None:
+        operation["requestBody"] = {"content": {"application/json": {"schema": request}}}
     if deprecated:
         operation["deprecated"] = True
     return {"paths": {path: {"get": operation}}}
@@ -227,6 +241,48 @@ TEAM_ROLES = array(obj(teamSlug=string(), role=string()))
             spec(any_of(obj(slug=string()), mapping(string()))),
             ["S040 200:(name)"],
             id="object_with_no_properties_isnt_a_shape",
+        ),
+        pytest.param(
+            spec(
+                any_of(obj(slug=string()), obj(name=string())),
+                parameters=[query("expand", deprecated=True)],
+            ),
+            spec(obj(slug=string())),
+            [],
+            id="removing_a_deprecated_query_param_and_its_shape_passes",
+        ),
+        pytest.param(
+            spec(
+                any_of(obj(slug=string()), obj(name=string())),
+                request=obj(dataset=string(deprecated=True)),
+            ),
+            spec(obj(slug=string()), request=obj()),
+            [],
+            id="removing_a_deprecated_body_field_and_its_shape_passes",
+        ),
+        pytest.param(
+            spec(any_of(obj(slug=string()), obj(name=string())), request=obj(dataset=string())),
+            spec(obj(slug=string()), request=obj()),
+            ["S040 200:(name)"],
+            id="removing_a_body_field_not_deprecated_and_its_shape_fires",
+        ),
+        pytest.param(
+            spec(
+                any_of(obj(slug=string()), obj(name=string())),
+                request=obj(dataset=string(deprecated=True)),
+            ),
+            spec(obj(slug=string()), request=obj(dataset=string(deprecated=True))),
+            ["S040 200:(name)"],
+            id="removing_a_shape_while_keeping_its_deprecated_body_field_fires",
+        ),
+        pytest.param(
+            spec(
+                obj(role=string(), teams=array(any_of(obj(slug=string()), obj(name=string())))),
+                parameters=[query("expand", deprecated=True)],
+            ),
+            spec(obj(teams=array(obj(slug=string())))),
+            ["S039 200:role"],
+            id="removing_a_deprecated_query_param_still_reports_other_fields",
         ),
     ],
 )
