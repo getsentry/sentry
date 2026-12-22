@@ -40,16 +40,10 @@ import {TraceDrawerComponents} from 'sentry/views/performance/traceDetails/trace
  * content is clipped behind "Show More" by default so it doesn't push the
  * questions and answers out of view.
  */
-export function EvaluatedContent({
-  state,
-  clip = true,
-}: {
-  state: EvaluatedMessage[];
-  clip?: boolean;
-}) {
+export function EvaluatedContent({state}: {state: EvaluatedMessage[]}) {
   const [firstMessage] = state;
   if (firstMessage && state.length === 1) {
-    return <MessageParts parts={firstMessage.parts} clip={clip} />;
+    return <MessageParts parts={firstMessage.parts} />;
   }
   return (
     <Stack gap="md">
@@ -60,20 +54,20 @@ export function EvaluatedContent({
               {message.role}
             </Text>
           ) : null}
-          <MessageParts parts={message.parts} clip={clip} />
+          <MessageParts parts={message.parts} />
         </Stack>
       ))}
     </Stack>
   );
 }
 
-function MessageParts({parts, clip}: {clip: boolean; parts: EvaluatedContentPart[]}) {
+function MessageParts({parts}: {parts: EvaluatedContentPart[]}) {
   return (
     <MessagePartsStack gap="sm">
       {parts.map((part, index) => {
         if (part.kind === 'text') {
           return (
-            <TraceDrawerComponents.MultilineText key={index} mode="pretty" clip={clip}>
+            <TraceDrawerComponents.MultilineText key={index} mode="pretty" clip>
               {part.text}
             </TraceDrawerComponents.MultilineText>
           );
@@ -85,7 +79,7 @@ function MessageParts({parts, clip}: {clip: boolean; parts: EvaluatedContentPart
           <TraceDrawerComponents.MultilineJSON
             key={index}
             value={part.value}
-            clip={clip}
+            clip
             mode="pretty"
           />
         );

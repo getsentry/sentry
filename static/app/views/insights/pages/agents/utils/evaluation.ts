@@ -322,22 +322,21 @@ export interface Evaluation {
  */
 export function getNodeEvaluation(
   node: AITraceSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ): Evaluation | null {
-  if (!isEvaluationNode(node, attributes, event)) {
+  if (!isEvaluationNode(node, attributes)) {
     return null;
   }
   const rawInput = getTraceNodeAttribute(
     SpanFields.GEN_AI_INPUT_MESSAGES,
     node,
-    event,
+    undefined,
     attributes
   );
   const rawOutput = getTraceNodeAttribute(
     SpanFields.GEN_AI_OUTPUT_MESSAGES,
     node,
-    event,
+    undefined,
     attributes
   );
   return {

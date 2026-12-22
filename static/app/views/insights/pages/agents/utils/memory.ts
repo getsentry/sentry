@@ -113,22 +113,21 @@ function parseMemoryRecords(raw: unknown): MemoryRecord[] | null {
  */
 export function getNodeMemory(
   node: AITraceSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ): Memory | null {
-  if (!isMemoryNode(node, attributes, event)) {
+  if (!isMemoryNode(node, attributes)) {
     return null;
   }
 
   const str = (field: SpanFields): string | undefined => {
-    const value = getTraceNodeAttribute(field, node, event, attributes);
+    const value = getTraceNodeAttribute(field, node, undefined, attributes);
     return typeof value === 'string' ? value : undefined;
   };
 
   const recordCountValue = getTraceNodeAttribute(
     SpanFields.GEN_AI_MEMORY_RECORD_COUNT,
     node,
-    event,
+    undefined,
     attributes
   );
   const recordCount =

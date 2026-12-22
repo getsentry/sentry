@@ -15,7 +15,6 @@ import {
 } from 'sentry/components/timeRangeSelector';
 import {DATA_CATEGORY_INFO, DEFAULT_RELATIVE_PERIODS} from 'sentry/constants';
 import {DataCategoryExact} from 'sentry/types/core';
-import type {Organization} from 'sentry/types/organization';
 
 import {useCustomerStatsDates} from 'admin/components/customers/customerStatsQuery';
 import {billingCalendarDateToTimestamp} from 'getsentry/utils/billingCalendarDate';
@@ -25,7 +24,6 @@ const ON_DEMAND_PERIOD_KEY = 'onDemand';
 type Props = {
   dataType: DataCategoryExact;
   onChange: (dataType: DataCategoryExact) => void;
-  organization: Organization;
   onDemandPeriodEnd?: string;
   onDemandPeriodStart?: string;
 };

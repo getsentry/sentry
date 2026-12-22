@@ -1,5 +1,4 @@
 import moment from 'moment-timezone';
-import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
@@ -15,7 +14,6 @@ it('preserves on-demand calendar dates when the viewer is west of UTC', () => {
       <CustomerStatsFilters
         dataType={DataCategoryExact.ERROR}
         onChange={() => {}}
-        organization={OrganizationFixture()}
         onDemandPeriodStart="2018-09-25"
         onDemandPeriodEnd="2018-10-25"
       />
@@ -33,7 +31,6 @@ it('starts absolute billing periods at local midnight', async () => {
       <CustomerStatsFilters
         dataType={DataCategoryExact.ERROR}
         onChange={() => {}}
-        organization={OrganizationFixture()}
         onDemandPeriodStart="2018-09-25"
         onDemandPeriodEnd="2018-10-25"
       />
@@ -49,11 +46,7 @@ it('starts absolute billing periods at local midnight', async () => {
 
 it('keeps other filters when changing the period and restores the previous period on Back', async () => {
   const {router} = render(
-    <CustomerStatsFilters
-      dataType={DataCategoryExact.ERROR}
-      onChange={() => {}}
-      organization={OrganizationFixture()}
-    />,
+    <CustomerStatsFilters dataType={DataCategoryExact.ERROR} onChange={() => {}} />,
     {
       initialRouterConfig: {
         location: {

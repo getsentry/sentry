@@ -30,12 +30,7 @@ import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageH
 import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {RESERVED_BUDGET_QUOTA, UNLIMITED, UNLIMITED_ONDEMAND} from 'getsentry/constants';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
-import type {
-  BillingHistory,
-  BillingMetricHistory,
-  Plan,
-  Subscription,
-} from 'getsentry/types';
+import type {BillingHistory, BillingMetricHistory, Plan} from 'getsentry/types';
 import {OnDemandBudgetMode} from 'getsentry/types';
 import {
   convertUsageToReservedUnit,
@@ -117,7 +112,7 @@ export default function UsageHistory() {
         <Fragment>
           <Container background="primary" borderColor="primary" radius="md">
             {data.json.map(row => (
-              <UsageHistoryRow key={row.id} history={row} subscription={subscription} />
+              <UsageHistoryRow key={row.id} history={row} />
             ))}
           </Container>
           {usageListPageLinks && (
@@ -131,7 +126,7 @@ export default function UsageHistory() {
   );
 }
 
-type RowProps = {history: BillingHistory; subscription: Subscription};
+type RowProps = {history: BillingHistory};
 
 function OnDemandUsage({
   history,
