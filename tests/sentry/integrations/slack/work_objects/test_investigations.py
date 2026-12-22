@@ -9,7 +9,6 @@ from sentry.charts.types import ChartType
 from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.integrations.slack.work_objects.investigations import (
-    DETAIL_CHART_SIZE,
     RUN_STATUSES,
     STATUS_COLORS,
     _anomaly_chart,
@@ -375,13 +374,47 @@ class BuildInvestigationEntityTest(TestCase):
         assert params.date_range == end - start
         assert render.call_args.args[1]["stats"]["data"][0] == (start.timestamp(), [{"count": 0}])
         assert render.call_args.args[0] == ChartType.SLACK_DISCOVER_TOTAL_PERIOD
-        assert render.call_args.kwargs["size"] == {"width": 600, "height": 130}
-        assert "anomalyPeriod" not in render.call_args.args[1]
+        assert render.call_args.kwargs["size"] == {"width": 600, "height": 200}
+        render.assert_called_once()
+
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.charts.is_enabled", return_value=True
+    )
+    @patch(
+        "sentry.integrations.slack.work_objects.investigations.charts.generate_chart",
+        return_value=CHART_URL,
+    )
+    @patch("sentry.integrations.slack.work_objects.investigations.Spans.run_timeseries_query")
+    def test_detector_highlight_without_data_has_no_chart(
+        self, get: MagicMock, render: MagicMock, enabled: MagicMock
+    ) -> None:
+        end = timezone.now().replace(second=0, microsecond=0)
+        start = end - timedelta(hours=1)
+        self.notebook.evidence_project_links.create(project=self.project)
+        self.notebook.update(
+            source={
+                "highlightQuery": {
+                    "projectId": str(self.project.id),
+                    "title": "Failed requests",
+                    "start": start.isoformat(),
+                    "end": end.isoformat(),
+                    "snubaQuery": {
+                        "dataset": Dataset.EventsAnalyticsPlatform.value,
+                        "query": "is_transaction:true",
+                        "aggregate": "count()",
+                        "timeWindow": 60,
+                        "environment": "",
+                    },
+                }
+            }
+        )
         get.return_value = SnubaTSResult(
             {"data": [{"time": start.timestamp(), "count()": None}]}, start, end, 60
         )
-        assert get_investigation_chart(self.notebook, size=DETAIL_CHART_SIZE) is None
-        render.assert_called_once()
+
+        assert get_investigation_chart(self.notebook) is None
+
+        render.assert_not_called()
 
     @patch(
         "sentry.integrations.slack.work_objects.investigations.charts.generate_chart",
@@ -406,24 +439,14 @@ class BuildInvestigationEntityTest(TestCase):
                 "environment": "",
             },
         }
-        assert (
-            _anomaly_chart(
-                self.notebook, query, ChartType.SLACK_DISCOVER_TOTAL_PERIOD, DETAIL_CHART_SIZE
-            )
-            is None
-        )
+        assert _anomaly_chart(self.notebook, query) is None
         fetch.assert_not_called()
 
         self.notebook.evidence_project_links.create(project=self.project)
         fetch.return_value = [
             {"data": [{"events.time": start.isoformat(), "count_unique_user": 3}], "meta": []}
         ]
-        assert (
-            _anomaly_chart(
-                self.notebook, query, ChartType.SLACK_DISCOVER_TOTAL_PERIOD, DETAIL_CHART_SIZE
-            )
-            == CHART_URL
-        )
+        assert _anomaly_chart(self.notebook, query) == CHART_URL
         fetch.assert_called_once()
         assert render.call_args.args[1]["stats"]["data"][0] == (start.timestamp(), [{"count": 3}])
 
@@ -435,8 +458,7 @@ class BuildInvestigationEntityTest(TestCase):
         return_value=CHART_URL,
     )
     @patch("sentry.integrations.slack.work_objects.investigations.Spans.run_timeseries_query")
-    @with_feature("organizations:higher-resolution-discover-charts")
-    def test_higher_resolution_anomaly_chart_has_one_size_on_the_card_and_in_the_details(
+    def test_anomaly_chart_has_one_size_on_the_card_and_in_the_details(
         self, get: MagicMock, render: MagicMock, enabled: MagicMock
     ) -> None:
         end = timezone.now().replace(second=0, microsecond=0)
@@ -463,11 +485,18 @@ class BuildInvestigationEntityTest(TestCase):
             {"data": [{"time": start.timestamp(), "count()": 0}]}, start, end, 60
         )
 
-        assert get_investigation_chart(self.notebook) == CHART_URL
-        assert get_investigation_chart(self.notebook, size=DETAIL_CHART_SIZE) == CHART_URL
+        card_fields = {field["key"]: field for field in self.payload()["custom_fields"]}
 
+        details = build_alert_details(notebook=self.notebook, integration=self.integration)
+
+        details_fields = {
+            field["key"]: field for field in details.to_dict()["entity_payload"]["custom_fields"]
+        }
+
+        assert card_fields["chart"]["image_url"] == CHART_URL
+        assert details_fields["trigger_chart"]["image_url"] == CHART_URL
         render.assert_called_once()
-        assert render.call_args.args[0] == ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD
+        assert render.call_args.args[0] == ChartType.SLACK_DISCOVER_TOTAL_PERIOD
         assert render.call_args.kwargs["size"] == {"width": 600, "height": 200}
         assert "anomalyPeriod" not in render.call_args.args[1]
 
@@ -479,8 +508,7 @@ class BuildInvestigationEntityTest(TestCase):
         return_value=CHART_URL,
     )
     @patch("sentry.integrations.slack.work_objects.investigations.Spans.run_timeseries_query")
-    @with_feature("organizations:higher-resolution-discover-charts")
-    def test_higher_resolution_anomaly_chart_shades_the_anomaly_period(
+    def test_anomaly_chart_shades_the_anomaly_period(
         self, get: MagicMock, render: MagicMock, enabled: MagicMock
     ) -> None:
         end = timezone.now().replace(second=0, microsecond=0)
@@ -538,7 +566,7 @@ class BuildInvestigationEntityTest(TestCase):
         }
         assert payload["display_order"] == ["summary", "chart", "status"]
         kwargs = mock_chart.call_args.kwargs
-        assert kwargs["size"] == {"width": 600, "height": 130}
+        assert kwargs["size"] == {"width": 600, "height": 200}
         assert kwargs["snuba_query"] == subscription.snuba_query
         assert kwargs["subscription"] == subscription
         assert kwargs["open_period_context"].id == int(self.notebook.source["ref"]["openPeriodId"])
@@ -558,23 +586,18 @@ class BuildInvestigationEntityTest(TestCase):
         self.payload()
         assert mock_chart.call_count == 1
 
-        # The flexpane renders a bigger chart, so it doesn't reuse the unfurl's.
-        build_investigation_details(notebook=self.notebook, integration=self.integration)
-        assert mock_chart.call_count == 2
-
         GroupOpenPeriod.objects.filter(id=self.notebook.source["ref"]["openPeriodId"]).update(
             date_ended=timezone.now()
         )
         self.payload()
-        assert mock_chart.call_count == 3
+        assert mock_chart.call_count == 2
 
     @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
     @patch(
         "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
         return_value=CHART_URL,
     )
-    @with_feature("organizations:higher-resolution-metric-monitor-chart")
-    def test_higher_resolution_breached_metric_chart_has_one_size_on_the_card_and_in_the_details(
+    def test_breached_metric_chart_has_one_size_on_the_card_and_in_the_details(
         self, mock_chart: MagicMock, mock_enabled: MagicMock
     ) -> None:
         mock_enabled.return_value = True
@@ -818,8 +841,7 @@ class BuildInvestigationDetailsTest(TestCase):
             "source",
             "date_created",
         ]
-        # Larger than the unfurl card's chart.
-        assert mock_chart.call_args.kwargs["size"] == {"width": 1200, "height": 400}
+        assert mock_chart.call_args.kwargs["size"] == {"width": 600, "height": 200}
 
     @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
     @patch(
@@ -1112,7 +1134,7 @@ class BuildAlertDetailsTest(TestCase):
         assert custom["monitor"]["value"] == get_monitor_link(self.notebook)
         assert f"/monitors/{detector_id}/" in custom["monitor"]["value"]
         assert payload["display_order"] == ["summary", "trigger", "trigger_chart", "monitor"]
-        assert mock_chart.call_args.kwargs["size"] == {"width": 1200, "height": 400}
+        assert mock_chart.call_args.kwargs["size"] == {"width": 600, "height": 200}
 
 
 @cell_silo_test

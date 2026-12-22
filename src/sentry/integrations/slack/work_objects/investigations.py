@@ -15,7 +15,6 @@ from slack_sdk.models.metadata import (
     IncidentEntityFields,
 )
 
-from sentry import features
 from sentry.api.helpers.error_upsampling import (
     are_any_projects_error_upsampled,
     transform_query_columns_for_error_upsampling,
@@ -79,15 +78,15 @@ RUN_STATUSES = {
     "failed": "Failed",
     "cancelled": "Cancelled",
 }
-# Wide and short, so the chart doesn't take over the card.
-CHART_SIZE: ChartSize = {"width": 600, "height": 130}
+
+# Though the chart size is 600 by 200, the output image is 1200 by 400 because of
+# the devicePixelRatio set on the frontend chartcuterie config.
+# This is necessary to ensure a high-resolution image.
+# If you only change the height and width, the axes get longer but the chart
+# would take up less of the image, making it harder to read.
+CHART_SIZE: ChartSize = {"width": 600, "height": 200}
 OPEN_CHART_TTL = 60 * 5
 CLOSED_CHART_TTL = 60 * 60 * 24
-# The flexpane has room for the size other Slack unfurls render their charts at.
-DETAIL_CHART_SIZE: ChartSize = {"width": 1200, "height": 400}
-# Higher resolution charts have one size, the one metric alerts use, on the card and in the
-# flexpane. They are drawn at twice the pixel density, so the image is 1200 by 400.
-HIGHER_RESOLUTION_CHART_SIZE: ChartSize = {"width": 600, "height": 200}
 THRESHOLD_SYMBOLS = {"gt": ">", "gte": "≥", "lt": "<", "lte": "≤"}
 ENTITY_TYPE = "slack#/entities/incident"
 DISPLAY_TYPE = "Investigation"
@@ -177,14 +176,6 @@ def get_trigger_name(notebook: Notebook) -> str | None:
     return (notebook.source.get("highlightQuery") or {}).get("title") or monitor.get("name")
 
 
-def get_anomaly_chart_style_and_size(
-    organization: Organization, size: ChartSize
-) -> tuple[ChartType, ChartSize]:
-    if features.has("organizations:higher-resolution-discover-charts", organization):
-        return ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD, HIGHER_RESOLUTION_CHART_SIZE
-    return ChartType.SLACK_DISCOVER_TOTAL_PERIOD, size
-
-
 class AnomalyPeriod(TypedDict):
     start: int
     end: int
@@ -197,9 +188,7 @@ def get_anomaly_period(incident_start: str, end: datetime) -> AnomalyPeriod:
     }
 
 
-def _anomaly_chart(
-    notebook: Notebook, highlight: dict[str, Any], style: ChartType, size: ChartSize
-) -> str | None:
+def _anomaly_chart(notebook: Notebook, highlight: dict[str, Any]) -> str | None:
     organization = notebook.organization
     project = Project.objects.get_or_none(
         id=highlight["projectId"],
@@ -264,22 +253,20 @@ def _anomaly_chart(
     stats = SnubaTSResultSerializer(organization, None, None).serialize(result, column)
     chart_data: dict[str, Any] = {"seriesName": highlight["title"], "stats": stats}
     incident_start = highlight.get("incidentStart")
-    # Sent with the higher resolution style only, so the standard chart stays as it is.
-    if incident_start and style == ChartType.SLACK_DISCOVER_HIGHER_RESOLUTION_TOTAL_PERIOD:
+    if incident_start:
         chart_data["anomalyPeriod"] = get_anomaly_period(incident_start, end)
-    return charts.generate_chart(style, chart_data, size=size)
+    return charts.generate_chart(ChartType.SLACK_DISCOVER_TOTAL_PERIOD, chart_data, size=CHART_SIZE)
 
 
-def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) -> str | None:
+def get_investigation_chart(notebook: Notebook) -> str | None:
     if not charts.is_enabled():
         return None
     try:
         if notebook.source_type != NotebookSourceType.METRIC_OPEN_PERIOD:
             if highlight := notebook.source.get("highlightQuery"):
-                style, size = get_anomaly_chart_style_and_size(notebook.organization, size)
                 chart_url = cache.get_or_set(
-                    f"slack-work-object:anomaly-chart:{notebook.id}:{size['width']}x{size['height']}",
-                    lambda: _anomaly_chart(notebook, highlight, style, size),
+                    f"slack-work-object:anomaly-chart:{notebook.id}:{CHART_SIZE['width']}x{CHART_SIZE['height']}",
+                    lambda: _anomaly_chart(notebook, highlight),
                     OPEN_CHART_TTL,
                 )
                 logger.info(
@@ -298,15 +285,12 @@ def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) ->
         )
         if open_period is None:
             return None
-        # build_metric_alert_chart draws the higher resolution chart behind the same flag.
-        if features.has("organizations:higher-resolution-metric-monitor-chart", organization):
-            size = HIGHER_RESOLUTION_CHART_SIZE
         # Renders run inside Slack's webhook timeout, so repeat shares and retries reuse the chart.
         # A closed period's chart won't change; an open one's is refreshed after a short TTL.
         ended = open_period.date_ended.timestamp() if open_period.date_ended else "open"
         cache_key = (
             f"slack-work-object:investigation-chart:{notebook.id}:{open_period.id}:{ended}"
-            f":{size['width']}x{size['height']}"
+            f":{CHART_SIZE['width']}x{CHART_SIZE['height']}"
         )
         chart_url = cache.get(cache_key)
         if chart_url is not None:
@@ -349,7 +333,7 @@ def get_investigation_chart(notebook: Notebook, size: ChartSize = CHART_SIZE) ->
             ),
             subscription=subscription,
             detector_serialized_response=get_detector_serializer(detector),
-            size=size,
+            size=CHART_SIZE,
         )
         cache.set(
             cache_key,
@@ -580,7 +564,7 @@ def build_investigation_details(
     status = get_status(notebook=notebook, run=run)
     report = notebook_report(notebook)
     description = notebook.summary or notebook.summary_description
-    chart_url = get_investigation_chart(notebook, size=DETAIL_CHART_SIZE)
+    chart_url = get_investigation_chart(notebook)
 
     # Only the hypotheses Seer supported; the rest are left to the investigation page.
     supported = [
@@ -674,7 +658,7 @@ def build_alert_details(
     binding, run = _latest_workflow(notebook)
     summary = notebook.summary_description or notebook.summary
     next_steps = get_next_steps(binding=binding)
-    chart_url = get_investigation_chart(notebook, size=DETAIL_CHART_SIZE)
+    chart_url = get_investigation_chart(notebook)
     return build_entity(
         organization=notebook.organization,
         object_id=str(notebook.id),

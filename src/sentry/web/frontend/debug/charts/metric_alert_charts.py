@@ -12,7 +12,7 @@ from sentry.web.frontend.debug.charts.metric_detector_examples import (
 )
 from sentry.web.frontend.debug.mail import MailPreview
 
-HIGHER_RESOLUTION_SLACK_CHART_WIDTH = 600
+METRIC_DETECTOR_CHART_WIDTH = 600
 
 incident = {
     "id": "5903779",
@@ -515,13 +515,11 @@ crash_free_metric_alert = {
 }
 
 
-def render_higher_resolution_chart(title: str, chart_data: dict[str, Any]) -> dict[str, str | int]:
+def render_metric_detector_chart(title: str, chart_data: dict[str, Any]) -> dict[str, str | int]:
     return {
-        "chart": charts.generate_chart(
-            ChartType.SLACK_METRIC_DETECTOR_HIGHER_RESOLUTION_EVENTS, chart_data
-        ),
+        "chart": charts.generate_chart(ChartType.SLACK_METRIC_DETECTOR_EVENTS, chart_data),
         "title": title,
-        "width": HIGHER_RESOLUTION_SLACK_CHART_WIDTH,
+        "width": METRIC_DETECTOR_CHART_WIDTH,
     }
 
 
@@ -530,15 +528,10 @@ class DebugMetricAlertChartRendererView(View):
     def get(self, request: HttpRequest) -> HttpResponse:
         production_charts: list[dict[str, str | int]] = []
         production_charts.append(
-            {
-                "chart": charts.generate_chart(
-                    ChartType.SLACK_METRIC_DETECTOR_EVENTS, open_periods
-                ),
-                "title": "Slack open period events",
-            }
+            render_metric_detector_chart("Slack open period events", open_periods)
         )
         production_charts.extend(
-            render_higher_resolution_chart(title, chart_data)
+            render_metric_detector_chart(title, chart_data)
             for title, chart_data in METRIC_DETECTOR_EXAMPLES_BY_TITLE.items()
         )
 
