@@ -1,11 +1,14 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import meteorjson as orjson
 import pytest
+import responses
 from django.db import IntegrityError, router, transaction
 from django.test import override_settings
+from redis.exceptions import RedisError
+from requests.exceptions import HTTPError
 from sentry_conventions.attributes import ATTRIBUTE
 from sentry_protos.taskbroker.v1.taskbroker_pb2 import TaskActivation
 from urllib3.response import HTTPResponse
@@ -19,9 +22,15 @@ from sentry.ai_monitoring.conversation_titles import (
     generate_conversation_title,
     generate_title_with_seer,
 )
+from sentry.ai_monitoring.model_deprecations import (
+    CACHE_KEY,
+    LITELLM_URL,
+    parse_litellm_deprecations,
+)
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.ai_monitoring.tasks import (
     CONVERSATION_TITLE_ROLLOUT_RATE_OPTION,
+    fetch_deprecated_ai_models,
     generate_ai_conversation_title,
     spawn_conversation_title_generation,
 )
@@ -29,6 +38,7 @@ from sentry.taskworker.adapters import ViewerContextHook
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.options import override_options
 from sentry.utils import json
+from sentry.utils.cache import cache
 from sentry.viewer_context import (
     Actor,
     ActorType,
@@ -170,6 +180,38 @@ class TitleHelpersTest(TestCase):
             generate_conversation_title("How do I reset my password today?", self.organization)
             == "How do I reset my password today?"
         )
+
+    @patch("sentry.ai_monitoring.conversation_titles.run_oneshot")
+    def test_generate_conversation_title_caches_by_org_and_message(
+        self, mock_run: MagicMock
+    ) -> None:
+        mock_run.side_effect = [{"title": "First"}, {"title": "Second"}, {"title": "Third"}]
+        other_org = self.create_organization()
+
+        assert generate_conversation_title("hello", self.organization) == "First"
+        assert generate_conversation_title("hello", self.organization) == "First"
+        assert generate_conversation_title("goodbye", self.organization) == "Second"
+        assert generate_conversation_title("hello", other_org) == "Third"
+        assert mock_run.call_count == 3
+
+    @patch("sentry.ai_monitoring.conversation_titles.run_oneshot")
+    def test_generate_conversation_title_does_not_cache_fallback(self, mock_run: MagicMock) -> None:
+        mock_run.side_effect = [RuntimeError("down"), {"title": "From Seer"}]
+
+        assert generate_conversation_title("hello there", self.organization) == "hello there"
+        assert generate_conversation_title("hello there", self.organization) == "From Seer"
+
+    @patch("sentry.ai_monitoring.conversation_titles.redis_clusters")
+    @patch(
+        "sentry.ai_monitoring.conversation_titles.run_oneshot", return_value={"title": "From Seer"}
+    )
+    def test_generate_conversation_title_survives_redis_failure(
+        self, mock_run: MagicMock, mock_clusters: MagicMock
+    ) -> None:
+        mock_clusters.get.return_value.get.side_effect = RedisError("down")
+        mock_clusters.get.return_value.set.side_effect = RedisError("down")
+
+        assert generate_conversation_title("hello", self.organization) == "From Seer"
 
 
 class GenerateAIConversationTitleTaskTest(TestCase):
@@ -480,3 +522,92 @@ class SpawnConversationTitleGenerationTest(TestCase):
         )
         assert mock_extract.call_count == 1
         mock_delay.assert_called_once()
+
+
+def _in_days(today: date, days: int) -> str:
+    return (today + timedelta(days=days)).isoformat()
+
+
+def _mock_deprecations(today: date) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": "gpt-4-0613--openai",
+            "n": "GPT-4",
+            "s": "gpt-4-0613",
+            "p": "openai",
+            "pn": "OpenAI",
+            "d": _in_days(today, 5),
+            "ids": ["gpt-4-0613"],
+            "observed": "2024-01-02",
+            "r": "gpt-4o",
+            "ref": "https://example.com/deprecations",
+            "rl": "example.com",
+        },
+        {"p": "azure", "pn": "Azure OpenAI", "d": _in_days(today, 60), "ids": ["azure/gpt-5.2"]},
+        # Outside the horizon: already shut down, shutting down today, and too far off.
+        {"p": "openai", "pn": "OpenAI", "d": _in_days(today, -30), "ids": ["gpt-3.5-turbo-0301"]},
+        {"p": "openai", "pn": "OpenAI", "d": _in_days(today, 0), "ids": ["gpt-4-0314"]},
+        {"p": "openai", "pn": "OpenAI", "d": _in_days(today, 91), "ids": ["gpt-4.1"]},
+    ]
+
+
+UPCOMING = [("azure", "gpt-5.2"), ("openai", "gpt-4-0613")]
+
+
+def _cached() -> list[tuple[str, str]]:
+    return sorted((item["platform"], item["model_id"]) for item in cache.get(CACHE_KEY))
+
+
+def _cache_deprecations(today: date) -> None:
+    deprecations = parse_litellm_deprecations(_mock_deprecations(today))
+    cache.set(CACHE_KEY, [deprecations[key].serialize() for key in UPCOMING], 3600)
+
+
+class FetchDeprecatedAIModelsTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.today = datetime.now(UTC).date()
+        _cache_deprecations(self.today)
+
+    @responses.activate
+    @patch("sentry.ai_monitoring.tasks.sentry_sdk.capture_message")
+    def test_reports_an_empty_list(self, mock_capture: MagicMock) -> None:
+        responses.add(responses.GET, LITELLM_URL, json=[])
+
+        fetch_deprecated_ai_models()
+
+        mock_capture.assert_called_once_with(
+            "LiteLLM's deprecated models list is empty", level="warning"
+        )
+
+        # Detection keeps the last good copy meanwhile.
+        assert _cached() == UPCOMING
+
+    @responses.activate
+    def test_raises_to_retry_when_the_fetch_fails(self) -> None:
+        responses.add(responses.GET, LITELLM_URL, status=500)
+
+        with pytest.raises(HTTPError):
+            fetch_deprecated_ai_models()
+
+        # Detection keeps the last good copy meanwhile.
+        assert _cached() == UPCOMING
+
+    @responses.activate
+    def test_caches_an_empty_list_when_nothing_shuts_down_soon(self) -> None:
+        cache.delete(CACHE_KEY)
+        far_off = {"p": "openai", "d": _in_days(self.today, 200), "ids": ["gpt-4.1"]}
+        responses.add(responses.GET, LITELLM_URL, json=[far_off])
+
+        fetch_deprecated_ai_models()
+
+        assert cache.get(CACHE_KEY) == []
+
+    @responses.activate
+    @override_settings(SENTRY_AIR_GAP=True)
+    def test_does_nothing_when_air_gapped(self) -> None:
+        cache.delete(CACHE_KEY)
+
+        fetch_deprecated_ai_models()
+
+        assert len(responses.calls) == 0

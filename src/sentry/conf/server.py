@@ -850,20 +850,6 @@ SENTRY_FALLBACK_CELL: str = "--monolith--"
 SENTRY_SUBNET_SECRET = os.environ.get("SENTRY_SUBNET_SECRET", None)
 
 
-# We prefer using crontab, as the time for timedelta will reset on each deployment.
-TIMEDELTA_ALLOW_LIST = {
-    "cadence-tick",
-    "outage-detector-detect",
-    "deliver-from-outbox-control",
-    "deliver-webhooks-control",
-    "flush-buffers",
-    "flush-delayed-workflows",
-    "sync-options",
-    "sync-options-control",
-    "schedule-digests",
-    "snuba-broken-subscription-recheck",
-}
-
 BGTASKS: dict[str, BgTaskConfig] = {
     "sentry.bgtasks.clean_dsymcache:clean_dsymcache": {
         "interval": 5 * 60,
@@ -1346,6 +1332,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "fetch-ai-model-metadata": {
         "task": "ai_agent_monitoring:sentry.tasks.ai_agent_monitoring.fetch_ai_model_metadata",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
+    },
+    "fetch-deprecated-ai-models": {
+        "task": "ai_agent_monitoring:sentry.ai_monitoring.tasks.fetch_deprecated_ai_models",
+        "schedule": crontab("45", "3", "*", "*", "*"),
     },
     "preprod-detect-expired-artifacts": {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",

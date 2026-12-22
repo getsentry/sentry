@@ -207,11 +207,16 @@ def test_subject_response_schema() -> None:
     )
 
     validator = OAS30Validator(schema)
+    metadata = {
+        "shortId": "WEB-1",
+        "status": "unresolved",
+        "project": {"id": "2", "slug": "web"},
+    }
     issue = {
         "id": "1",
         "type": "issue",
         "title": "Issue",
-        "metadata": {"shortId": "WEB-1", "project": {"id": "2", "slug": "web"}},
+        "metadata": metadata,
     }
     notebook = {"id": "1", "type": "notebook", "title": "Notebook", "metadata": {}}
 
@@ -220,10 +225,9 @@ def test_subject_response_schema() -> None:
     assert not validator.is_valid({**issue, "metadata": {}})
     assert not validator.is_valid({**notebook, "type": "unknown"})
     assert not validator.is_valid({**issue, "title": None})
-    assert not validator.is_valid({**issue, "metadata": {"shortId": "WEB-1"}})
-    assert not validator.is_valid(
-        {**issue, "metadata": {"shortId": None, "project": {"id": "2", "slug": "web"}}}
-    )
+    assert not validator.is_valid({**issue, "metadata": {"shortId": "WEB-1", "status": "resolved"}})
+    assert not validator.is_valid({**issue, "metadata": {**metadata, "shortId": None}})
+    assert not validator.is_valid({**issue, "metadata": {**metadata, "status": "invalid"}})
     assert not validator.is_valid({**notebook, "metadata": issue["metadata"]})
 
 
@@ -972,7 +976,7 @@ class RecordTest(TestCase):
             actor=SYSTEM_ACTOR,
         )
 
-        with patch("sentry.notifications.platform.inbox._send_notifications") as send:
+        with patch("sentry.notifications.platform.inbox.send_inbox_notifications.delay") as delay:
             for _ in range(2):
                 create_inbox_items(
                     event_type=ISSUE_USER_MENTIONED,
@@ -982,10 +986,11 @@ class RecordTest(TestCase):
                     actor=SYSTEM_ACTOR,
                 )
 
-        send.assert_called_once()
-        [event] = send.call_args.kwargs["events"]
-        assert event.inbox_item.user_id == other.id
-        assert event.id == InboxItemEvent.objects.get(inbox_item__user_id=other.id).id
+        delay.assert_called_once_with(
+            organization_id=self.organization.id,
+            event_type=ISSUE_USER_MENTIONED.event_type,
+            event_ids=[InboxItemEvent.objects.get(inbox_item__user_id=other.id).id],
+        )
 
     def test_rollback_does_not_count_processed_events(self) -> None:
         group, user = self.group, self.user

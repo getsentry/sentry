@@ -11,7 +11,13 @@ export const CONVERSATIONS_DETAIL_SUB_PATH = 'conversations';
  * last span timestamps. Build the same path from those instead.
  */
 export function getConversationHref(
-  data: {id: string; end?: string; projects?: Array<string | number>; start?: string},
+  data: {
+    id: string;
+    end?: string;
+    projects?: Array<string | number>;
+    spanId?: string;
+    start?: string;
+  },
   organizationSlug: string,
   referrer = 'seer-conversation-embed'
 ): string {
@@ -26,6 +32,9 @@ export function getConversationHref(
   }
   for (const project of data.projects ?? []) {
     params.append('project', String(project));
+  }
+  if (data.spanId) {
+    params.set('spanId', data.spanId);
   }
   params.set('referrer', referrer);
 

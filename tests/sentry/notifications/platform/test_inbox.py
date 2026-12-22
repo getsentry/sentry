@@ -15,7 +15,7 @@ from sentry.inbox.issue import (
 from sentry.inbox.registry import inbox_item_event_type_registry
 from sentry.inbox.types import SYSTEM_ACTOR, InboxActor, InboxEventType
 from sentry.models.activity import Activity
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupemailthread import GroupEmailThread
 from sentry.models.groupowner import GroupOwnerType
@@ -333,9 +333,13 @@ class InboxNotificationsTest(TestCase):
             inbox_item_event_type_registry.registrations,
             {without_notifier.event_type: without_notifier},
         ):
-            self._mention(without_notifier)
+            with patch(
+                "sentry.notifications.platform.inbox.send_inbox_notifications.delay"
+            ) as delay:
+                self._mention(without_notifier)
 
         assert InboxItemEvent.objects.filter(inbox_item__user_id=self.recipient.id).exists()
+        delay.assert_not_called()
         assert _sent(notify_async) == []
 
     @with_feature(INBOX_FEATURES)
@@ -373,6 +377,44 @@ class InboxNotificationsTest(TestCase):
             self._mention()
         event = InboxItemEvent.objects.get(inbox_item__user_id=self.recipient.id)
         self.group.delete()
+
+        send_inbox_notifications(
+            organization_id=self.organization.id,
+            event_type=ISSUE_USER_MENTIONED.event_type,
+            event_ids=[event.id],
+        )
+
+        assert _sent(notify_async) == []
+
+    @with_feature(INBOX_FEATURES)
+    def test_events_about_a_group_pending_deletion_notify_no_one(
+        self, notify_async: MagicMock
+    ) -> None:
+        with patch("sentry.notifications.platform.inbox.send_inbox_notifications.delay"):
+            self._mention()
+        event = InboxItemEvent.objects.get(inbox_item__user_id=self.recipient.id)
+        self.group.update(status=GroupStatus.PENDING_DELETION)
+
+        send_inbox_notifications(
+            organization_id=self.organization.id,
+            event_type=ISSUE_USER_MENTIONED.event_type,
+            event_ids=[event.id],
+        )
+
+        assert _sent(notify_async) == []
+
+    @with_feature(INBOX_FEATURES)
+    def test_recipient_who_lost_project_access_is_not_notified(
+        self, notify_async: MagicMock
+    ) -> None:
+        with patch("sentry.notifications.platform.inbox.send_inbox_notifications.delay"):
+            self._mention()
+        event = InboxItemEvent.objects.get(inbox_item__user_id=self.recipient.id)
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        OrganizationMemberTeam.objects.filter(
+            organizationmember__user_id=self.recipient.id
+        ).delete()
 
         send_inbox_notifications(
             organization_id=self.organization.id,

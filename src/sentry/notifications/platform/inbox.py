@@ -67,7 +67,11 @@ def create_inbox_items[SubjectT, DataT: InboxEventData](
     events = event_type.record(
         subject=subject, data=data, recipient_user_ids=recipient_user_ids, actor=actor
     )
-    if events and features.has("organizations:universal-inbox-notifications", organization):
+    if (
+        events
+        and event_type.notifier is not None
+        and features.has("organizations:universal-inbox-notifications", organization)
+    ):
         # Building a notification can look things up slowly, such as rendering a chart, so it
         # runs in a task rather than in the request or task that recorded the events. Failing to
         # queue it must not fail the recording, which callers such as the Inbox action retry.
@@ -86,6 +90,7 @@ def create_inbox_items[SubjectT, DataT: InboxEventData](
 @instrumented_task(
     name="sentry.notifications.platform.inbox.send_inbox_notifications",
     namespace=notifications_tasks,
+    processing_deadline_duration=30,
     silo_mode=SiloMode.CELL,
 )
 def send_inbox_notifications(
@@ -93,7 +98,8 @@ def send_inbox_notifications(
 ) -> None:
     """
     Notifies the recipients of new inbox events, all of one type and about one subject, per
-    their settings. Events whose subject is gone since are dropped.
+    their settings. Events whose subject is gone since, or whose recipient is no longer allowed
+    to see it, are dropped.
     """
     inbox_event_type = inbox_item_event_type_registry.get(event_type)
     events = list(
@@ -108,6 +114,16 @@ def send_inbox_notifications(
         organization=organization, subject_id=events[0].inbox_item.subject_id
     )
     if subject is None:
+        return
+    # A recipient may have lost access to the subject, such as by leaving its project's team,
+    # since the events were recorded.
+    allowed_user_ids = set(
+        inbox_event_type.item_type.filter_recipients(
+            subject=subject, user_ids=[event.inbox_item.user_id for event in events]
+        )
+    )
+    events = [event for event in events if event.inbox_item.user_id in allowed_user_ids]
+    if not events:
         return
     _send_notifications(
         organization=organization,

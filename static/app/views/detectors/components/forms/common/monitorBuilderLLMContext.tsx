@@ -12,7 +12,48 @@ const CONTEXT_HINT =
   'configuration from these values, not from a fetched copy of the monitor. Only fields this ' +
   'monitor type actually has are present; a field being absent does not mean it is blank.';
 
-function MonitorBuilderNodeInner({detector}: {detector: Detector}) {
+type UnsavedValues = Partial<{
+  description: string | null;
+  environment: string;
+  name: string;
+  owner: string;
+  projectId: string;
+  query: string;
+  workflowIds: string[];
+}>;
+
+function MonitorBuilderNodeInner({
+  detector,
+  unsavedValues,
+}: {
+  detector: Detector;
+  unsavedValues: UnsavedValues;
+}) {
+  useLLMContext({
+    // Outranks the page nodes beneath it, so a monitor being edited wins.
+    priority: 1,
+    contextHint: CONTEXT_HINT,
+    mode: 'editing',
+    id: detector.id,
+    type: detector.type,
+    unsavedValues,
+  });
+
+  return null;
+}
+
+/**
+ * Reports the monitor being edited. Renders nothing.
+ */
+const MonitorBuilderNode = registerLLMContext('monitor-builder', MonitorBuilderNodeInner);
+
+/**
+ * {@link MonitorBuilderNode} for forms still using the legacy `FormModel`.
+ * Must render beneath the form's `FormContext`.
+ *
+ * Remove once all detector forms have migrated to the new form system.
+ */
+export function MonitorBuilderNodeDeprecated({detector}: {detector: Detector}) {
   const {form} = useContext(FormContext);
 
   const candidates = {
@@ -34,27 +75,5 @@ function MonitorBuilderNodeInner({detector}: {detector: Detector}) {
     Object.entries(candidates).filter(([field]) => form?.fields.has(field))
   );
 
-  useLLMContext({
-    // Outranks the page nodes beneath it, so a monitor being edited wins.
-    priority: 1,
-    contextHint: CONTEXT_HINT,
-    mode: 'editing',
-    id: detector.id,
-    type: detector.type,
-    unsavedValues,
-  });
-
-  return null;
+  return <MonitorBuilderNode detector={detector} unsavedValues={unsavedValues} />;
 }
-
-/**
- * Reports the monitor being edited. Renders nothing.
- *
- * Must render beneath the form's `FormContext`, since that is what
- * `useFormField` resolves against — a hook in the component that *renders* the
- * provider sees no form.
- */
-export const MonitorBuilderNode = registerLLMContext(
-  'monitor-builder',
-  MonitorBuilderNodeInner
-);

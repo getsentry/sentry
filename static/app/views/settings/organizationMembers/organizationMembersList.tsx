@@ -16,6 +16,7 @@ import {openInviteMembersModal} from 'sentry/actionCreators/modal';
 import {redirectToRemainingOrganization} from 'sentry/actionCreators/organizations';
 import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
 import {Hovercard} from 'sentry/components/hovercard';
+import {InviteCtaViewTracker} from 'sentry/components/modals/inviteMembersModal/inviteCtaViewTracker';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {SearchBar} from 'sentry/components/searchBar';
 import {ORG_ROLES} from 'sentry/constants';
@@ -318,11 +319,14 @@ export default function OrganizationMembersList() {
       }}
     >
       {({disabled, isSsoRequired, onTriggerModal}) => (
-        <InviteMembersButton
-          disabled={disabled}
-          isSsoRequired={isSsoRequired}
-          onTriggerModal={onTriggerModal}
-        />
+        <Fragment>
+          <InviteMembersButton
+            disabled={disabled}
+            isSsoRequired={isSsoRequired}
+            onTriggerModal={onTriggerModal}
+          />
+          <InviteCtaViewTracker source="members_settings" />
+        </Fragment>
       )}
     </InviteMembersButtonHook>
   );

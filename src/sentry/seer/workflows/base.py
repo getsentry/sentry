@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Any, ClassVar, Literal, NewType, Protocol
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple, NewType, Protocol
 
 from django.db import router, transaction
 from django.db.models import QuerySet
@@ -49,6 +50,7 @@ from sentry.workflow_engine.models import (
 )
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import ActionInvocation, WorkflowType
+from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +61,10 @@ ACTION_WORKFLOW_ID = (
 
 
 class WorkflowUpdateError(ValueError):
-    """A workflow create or update rejected for its input or the workflow's state."""
+    """
+    A workflow create or update rejected for its input or the workflow's state. The
+    message is returned to the API caller, so write it for them.
+    """
 
 
 @dataclass(frozen=True)
@@ -207,13 +212,21 @@ class IssueTrigger(StrEnum):
     ISSUE_CREATED = "issue.created"
     ISSUE_RESOLVED = "issue.resolved"
     ISSUE_UNRESOLVED = "issue.unresolved"
+    ISSUE_ESCALATED = "issue.escalated"
 
 
 TRIGGER_CONDITIONS = {
     IssueTrigger.ISSUE_CREATED: [Condition.FIRST_SEEN_EVENT],
     IssueTrigger.ISSUE_RESOLVED: [Condition.ISSUE_RESOLVED_TRIGGER],
-    IssueTrigger.ISSUE_UNRESOLVED: [Condition.REGRESSION_EVENT, Condition.REAPPEARED_EVENT],
+    IssueTrigger.ISSUE_UNRESOLVED: [Condition.REGRESSION_EVENT],
+    IssueTrigger.ISSUE_ESCALATED: [Condition.REAPPEARED_EVENT],
 }
+
+
+class ConnectedMonitor(NamedTuple):
+    monitor_id: int
+    project_id: int
+    all_issues: bool = False
 
 
 class AutomationDefinition[Inputs: BaseModel](Protocol):
@@ -244,6 +257,15 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
         """Replace the config's scope, marking ``update`` only when something changed."""
         ...
+
+    def connected_monitors(
+        self,
+        configs: Sequence[SeerWorkflowConfig],
+        *,
+        project_filter: Sequence[int] | None = None,
+    ) -> dict[int, list[ConnectedMonitor]]:
+        """Return the monitors each of this type's ``configs`` is connected to, by config id."""
+        return {}
 
     def sync(self, config: SeerWorkflowConfig) -> None:
         """Bring anything the trigger keeps outside the config in line with it."""
@@ -278,13 +300,11 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
             and self.projects(config).filter(id=project_id).exists()
         )
 
-    def validate_settings(self, extras: SeerWorkflowConfigExtras) -> tuple[BaseModel, BaseModel]:
-        """Return the parsed trigger and action settings."""
+    def validate_settings(self, extras: SeerWorkflowConfigExtras) -> None:
+        """Raise when the trigger or action settings don't fit the automation."""
         try:
-            return (
-                self.settings_type.parse_obj(extras.trigger_settings or {}),
-                NoSettings.parse_obj(extras.action_settings or {}),
-            )
+            self.settings_type.parse_obj(extras.trigger_settings or {})
+            NoSettings.parse_obj(extras.action_settings or {})
         except ValidationError as e:
             raise WorkflowUpdateError(
                 "; ".join(
@@ -371,14 +391,30 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
 class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
     """An automation that starts when a trigger happens to an issue."""
 
+    monitor_statuses: ClassVar[tuple[int, ...]] = (ObjectStatus.ACTIVE, ObjectStatus.DISABLED)
+
+    def triggers(self, workflow: Workflow) -> list[IssueTrigger]:
+        conditions = set(
+            DataCondition.objects.filter(
+                condition_group_id=workflow.when_condition_group_id
+            ).values_list("type", flat=True)
+        )
+        return [
+            trigger
+            for trigger in IssueTrigger
+            if conditions.issuperset(TRIGGER_CONDITIONS[trigger])
+        ]
+
     def set_triggers(
         self,
         workflow: Workflow,
         triggers: Collection[IssueTrigger],
         *,
         issue_type: type[GroupType] | None = None,
-    ) -> None:
+    ) -> bool:
         """Fire the backing workflow when a trigger happens to an issue, of ``issue_type`` if given."""
+        if not triggers:
+            raise WorkflowUpdateError("Choose at least one trigger")
         group = workflow.when_condition_group
         if group is None:
             group = DataConditionGroup.objects.create(
@@ -387,7 +423,7 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
             )
             workflow.when_condition_group = group
             workflow.save(update_fields=["when_condition_group", "date_updated"])
-        self._set_conditions(
+        changed = self._set_conditions(
             group,
             {condition: True for trigger in triggers for condition in TRIGGER_CONDITIONS[trigger]},
         )
@@ -395,14 +431,15 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
         for filters in DataConditionGroup.objects.filter(
             workflowdataconditiongroup__workflow=workflow
         ):
-            self._set_conditions(
+            changed |= self._set_conditions(
                 filters, {Condition.ISSUE_TYPE: {"value": issue_type.slug}} if issue_type else {}
             )
+        return changed
 
-    def _set_conditions(self, group: DataConditionGroup, wanted: Mapping[Condition, Any]) -> None:
+    def _set_conditions(self, group: DataConditionGroup, wanted: Mapping[Condition, Any]) -> bool:
         existing = DataCondition.objects.filter(condition_group=group)
         if dict(existing.values_list("type", "comparison")) == wanted:
-            return
+            return False
         existing.delete()
         DataCondition.objects.bulk_create(
             [
@@ -415,6 +452,36 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
                 for condition, comparison in sorted(wanted.items())
             ]
         )
+        return True
+
+    def connected_monitors(
+        self,
+        configs: Sequence[SeerWorkflowConfig],
+        *,
+        project_filter: Sequence[int] | None = None,
+    ) -> dict[int, list[ConnectedMonitor]]:
+        config_ids_by_workflow_id = {
+            config.backing_workflow_id: config.id
+            for config in configs
+            if config.strategy == self.strategy and config.backing_workflow_id is not None
+        }
+        connections = DetectorWorkflow.objects.filter(
+            workflow_id__in=config_ids_by_workflow_id,
+            workflow__status=ObjectStatus.ACTIVE,
+            detector__status__in=self.monitor_statuses,
+            detector__project__status=ObjectStatus.ACTIVE,
+        )
+        if project_filter is not None:
+            connections = connections.filter(detector__project_id__in=project_filter)
+
+        monitors: defaultdict[int, list[ConnectedMonitor]] = defaultdict(list)
+        for workflow_id, monitor_id, project_id, monitor_type in connections.order_by(
+            "detector_id"
+        ).values_list("workflow_id", "detector_id", "detector__project_id", "detector__type"):
+            monitors[config_ids_by_workflow_id[workflow_id]].append(
+                ConnectedMonitor(monitor_id, project_id, monitor_type == IssueStreamGroupType.slug)
+            )
+        return dict(monitors)
 
     @staticmethod
     def connect_monitors(workflow_id: int, monitor_ids: set[int]) -> set[int]:
@@ -557,6 +624,12 @@ class ConfigUpdate:
                 action.save(update_fields=["data", "date_updated"])
             except JSONSchemaValidationError as e:
                 raise WorkflowUpdateError(e.message) from e
+            self.mark_related_changed()
+
+    def set_triggers(self, triggers: Collection[IssueTrigger]) -> None:
+        if not isinstance(self.definition, IssueTriggeredDefinition):
+            raise WorkflowUpdateError(f"{self.definition.strategy} automations take no triggers")
+        if self.definition.set_triggers(self._backing_workflow(), triggers):
             self.mark_related_changed()
 
     def set_trigger_settings(self, trigger_settings: Mapping[str, Any]) -> None:
