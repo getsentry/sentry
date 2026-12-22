@@ -71,12 +71,8 @@ SEGMENT = {
 }
 
 
-def _enabled_for(*project_ids: int) -> mock.Mock:
-    return mock.Mock(side_effect=lambda project_id: project_id in project_ids)
-
-
 def test_error_signals() -> None:
-    enabled = _enabled_for(42)
+    enabled = {42}.__contains__
     _, (with_release,) = extract_errors(_event(tags=[["sentry:release", "1.0"]]), enabled)
     _, (without_release,) = extract_errors(_event(), enabled)
 
@@ -86,40 +82,43 @@ def test_error_signals() -> None:
 
 def test_spans_without_dim_feed_no_outbound_signal() -> None:
     _, (db,) = extract_spans(
-        _span({"sentry.category": AnyValue(string_value="db")}), _enabled_for(42)
+        _span({"sentry.category": AnyValue(string_value="db")}), {42}.__contains__
     )
     assert signals(db) == []
 
 
 def test_extract_errors_gates_on_header_before_decoding() -> None:
-    enabled = _enabled_for()
+    enabled = mock.Mock(return_value=False)
     payload = KafkaPayload(None, b"not json", [("project_id", b"42")])
 
-    assert extract_errors(payload, enabled) == (Outcome.NOT_ENABLED, ())
+    assert extract_errors(payload, enabled) == (Outcome.PROJECT_NOT_ENABLED, ())
     enabled.assert_called_once_with(42)
 
 
 def test_extract_errors_without_header_gates_after_extraction() -> None:
-    outcome, observations = extract_errors(_event(project_id=42), _enabled_for(42))
+    outcome, observations = extract_errors(_event(project_id=42), {42}.__contains__)
     assert outcome is Outcome.EXTRACTED
     assert [o.kind for o in observations] == [Kind.ERROR]
 
-    assert extract_errors(_event(project_id=43), _enabled_for(42)) == (Outcome.NOT_ENABLED, ())
+    assert extract_errors(_event(project_id=43), {42}.__contains__) == (
+        Outcome.PROJECT_NOT_ENABLED,
+        (),
+    )
 
 
 def test_extract_errors_skips_replacements() -> None:
     payload = _event("start_delete_groups", headers=[("project_id", b"42")])
-    assert extract_errors(payload, _enabled_for(42)) == (Outcome.NOT_INSERT, ())
+    assert extract_errors(payload, {42}.__contains__) == (Outcome.NOT_INSERT, ())
 
 
 def test_extract_spans_outcomes() -> None:
-    enabled = _enabled_for(42)
+    enabled = {42}.__contains__
 
     log = KafkaPayload(None, b"", [("item_type", LOG_TYPE)])
     assert extract_spans(log, enabled) == (Outcome.NOT_SPAN, ())
 
     disabled = _span(SEGMENT, headers=[("item_type", SPAN_TYPE), ("project_id", b"43")])
-    assert extract_spans(disabled, enabled) == (Outcome.NOT_ENABLED, ())
+    assert extract_spans(disabled, enabled) == (Outcome.PROJECT_NOT_ENABLED, ())
 
     other = _span({"sentry.op": AnyValue(string_value="ui.render")})
     assert extract_spans(other, enabled) == (Outcome.NO_KIND, ())
@@ -168,7 +167,7 @@ def test_stats_flush_counts_after_interval(incr: mock.Mock) -> None:
         "sentry.domain": AnyValue(string_value="api.example.com"),
         "http.response.status_code": AnyValue(int_value=503),
     }
-    _, observations = extract_spans(_span(attributes), _enabled_for(42))
+    _, observations = extract_spans(_span(attributes), {42}.__contains__)
 
     stats.record(Outcome.EXTRACTED, observations)
     stats.record(Outcome.NO_KIND, ())
@@ -185,10 +184,10 @@ def test_stats_flush_counts_after_interval(incr: mock.Mock) -> None:
         ("anomaly_detection.extractor.messages", (("outcome", "no_kind"), ("source", "spans"))): 2,
         ("anomaly_detection.extractor.observations", (("kind", "segment"),)): 1,
         ("anomaly_detection.extractor.observations", (("kind", "http_client_span"),)): 1,
-        ("anomaly_detection.extractor.signals", (("signal", "requests"),)): 1,
-        ("anomaly_detection.extractor.signals", (("signal", "failed_requests"),)): 1,
-        ("anomaly_detection.extractor.signals", (("signal", "endpoints"),)): 1,
-        ("anomaly_detection.extractor.signals", (("signal", "outbound_http"),)): 1,
+        ("anomaly_detection.extractor.observations_by_signal", (("signal", "requests"),)): 1,
+        ("anomaly_detection.extractor.observations_by_signal", (("signal", "failed_requests"),)): 1,
+        ("anomaly_detection.extractor.observations_by_signal", (("signal", "endpoints"),)): 1,
+        ("anomaly_detection.extractor.observations_by_signal", (("signal", "outbound_http"),)): 1,
     }
 
 
@@ -198,7 +197,7 @@ def test_strategy_counts_failures_and_rate_limits_their_logs(logger: mock.Mock) 
     stats = mock.Mock(source="errors")
     now = 0.0
     strategy = build_extract_strategy(
-        extract_errors, _enabled_for(42), stats, commit, lambda: True, timer=lambda: now
+        extract_errors, {42}.__contains__, stats, commit, lambda: True, timer=lambda: now
     )
     partition = Partition(Topic("events"), 0)
     produced = datetime(2026, 12, 18, 12)
@@ -226,7 +225,7 @@ def test_killswitch_skips_messages_without_extracting() -> None:
     commit = mock.Mock()
     stats = mock.Mock(source="errors")
     extract = mock.Mock()
-    strategy = build_extract_strategy(extract, _enabled_for(42), stats, commit, lambda: False)
+    strategy = build_extract_strategy(extract, {42}.__contains__, stats, commit, lambda: False)
     partition = Partition(Topic("events"), 0)
 
     strategy.submit(Message(BrokerValue(_event(), partition, 0, datetime(2026, 12, 18, 12))))
@@ -234,7 +233,7 @@ def test_killswitch_skips_messages_without_extracting() -> None:
     strategy.join(timeout=1)
 
     extract.assert_not_called()
-    stats.record.assert_called_once_with(Outcome.DISABLED, ())
+    stats.record.assert_called_once_with(Outcome.KILLSWITCH, ())
     commit.assert_any_call({partition: 1})
 
 
@@ -248,3 +247,11 @@ def test_killswitch_rereads_the_option_after_its_interval() -> None:
         assert killswitch()
         now = KILLSWITCH_READ_INTERVAL_SECONDS
         assert not killswitch()
+
+
+def test_extract_spans_reads_the_item_type_header_before_decoding() -> None:
+    log = KafkaPayload(None, b"not a trace item", [("item_type", LOG_TYPE)])
+    unlabeled = KafkaPayload(None, b"not a trace item", [])
+
+    assert extract_spans(log, {42}.__contains__) == (Outcome.NOT_SPAN, ())
+    assert extract_spans(unlabeled, {42}.__contains__) == (Outcome.NOT_SPAN, ())

@@ -7,23 +7,16 @@ hold no state and do no I/O; the consumers decode, gate and call them.
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from datetime import datetime
 from typing import Any
 
 import meteorjson as orjson
-from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
 from sentry_protos.snuba.v1.trace_item_pb2 import AnyValue, TraceItem
 
 from sentry.anomaly_detection.streaming.observation import Kind, Observation
 
-SPAN_ITEM_TYPE_HEADER = str(TraceItemType.TRACE_ITEM_TYPE_SPAN).encode("ascii")
 OK_STATUSES = frozenset({"ok", "cancelled", "unknown"})
-
-
-def is_span(headers: Sequence[tuple[str, bytes]]) -> bool:
-    """Check the `item_type` header so other trace items are skipped before decoding."""
-    return any(key == "item_type" and value == SPAN_ITEM_TYPE_HEADER for key, value in headers)
 
 
 def user_hash(user: str) -> int:
@@ -38,17 +31,17 @@ def _tags(event: Mapping[str, Any]) -> dict[str, str]:
     return tags
 
 
-def extract_error(raw: bytes) -> Observation | None:
-    """Translate an `events` topic message; returns None for anything but an insert."""
+def extract_error(raw: bytes) -> list[Observation]:
+    """Translate an `events` topic message; returns nothing for anything but an insert."""
     message = orjson.loads(raw)
     if not isinstance(message, list) or len(message) < 4 or message[1] != "insert":
-        return None
+        return []
     _, _, event, state = message[:4]
     data = event.get("data") or {}
     tags = _tags(data)
     received = data.get("received")
     user = tags.get("sentry:user")
-    return Observation(
+    observation = Observation(
         project_id=int(event["project_id"]),
         env=tags.get("environment", ""),
         timestamp_ms=int(datetime.fromisoformat(event["datetime"]).timestamp() * 1000),
@@ -64,6 +57,7 @@ def extract_error(raw: bytes) -> Observation | None:
         is_new=state.get("is_new"),
         is_regression=state.get("is_regression"),
     )
+    return [observation]
 
 
 def _string(attributes: Mapping[str, AnyValue], key: str) -> str | None:

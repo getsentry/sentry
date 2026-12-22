@@ -6,7 +6,6 @@ from sentry_protos.snuba.v1.trace_item_pb2 import AnyValue, TraceItem
 from sentry.anomaly_detection.streaming.extract import (
     extract_error,
     extract_span,
-    is_span,
     user_hash,
 )
 from sentry.anomaly_detection.streaming.observation import Kind, Observation
@@ -43,33 +42,34 @@ def _span(
 def test_error_insert() -> None:
     raw = _insert([["environment", "prod"], ["sentry:release", "1.0"], ["sentry:user", "id:1"]])
 
-    assert extract_error(raw) == Observation(
-        project_id=42,
-        env="prod",
-        timestamp_ms=1797595201500,
-        received_ms=1797595202250,
-        id="a" * 32,
-        kind=Kind.ERROR,
-        dim="",
-        weight=1.0,
-        release="1.0",
-        user_hash=user_hash("id:1"),
-        group_id=7,
-        title="boom",
-        is_new=True,
-        is_regression=False,
-    )
+    assert extract_error(raw) == [
+        Observation(
+            project_id=42,
+            env="prod",
+            timestamp_ms=1797595201500,
+            received_ms=1797595202250,
+            id="a" * 32,
+            kind=Kind.ERROR,
+            dim="",
+            weight=1.0,
+            release="1.0",
+            user_hash=user_hash("id:1"),
+            group_id=7,
+            title="boom",
+            is_new=True,
+            is_regression=False,
+        )
+    ]
 
 
 def test_error_without_environment_release_or_user() -> None:
-    observation = extract_error(_insert([]))
+    (observation,) = extract_error(_insert([]))
 
-    assert observation is not None
     assert (observation.env, observation.release, observation.user_hash) == ("", None, None)
 
 
 def test_error_skips_replacements() -> None:
-    assert extract_error(orjson.dumps([2, "start_delete_groups", {"project_id": 42}])) is None
+    assert extract_error(orjson.dumps([2, "start_delete_groups", {"project_id": 42}])) == []
 
 
 def test_span_matching_several_kinds() -> None:
@@ -120,12 +120,3 @@ def test_db_span_with_unset_sample_rates_and_ok_status() -> None:
 
 def test_span_matching_no_kind_is_dropped() -> None:
     assert extract_span(_span({"sentry.op": AnyValue(string_value="ui.render")})) == []
-
-
-def test_is_span_reads_the_item_type_header() -> None:
-    span_type = str(TraceItemType.TRACE_ITEM_TYPE_SPAN).encode()
-    log_type = str(TraceItemType.TRACE_ITEM_TYPE_LOG).encode()
-
-    assert is_span([("project_id", b"42"), ("item_type", span_type)])
-    assert not is_span([("item_type", log_type)])
-    assert not is_span([])

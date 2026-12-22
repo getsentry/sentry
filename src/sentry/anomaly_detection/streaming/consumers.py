@@ -21,9 +21,10 @@ from arroyo.processing.strategies.commit import CommitOffsets
 from arroyo.processing.strategies.run_task import RunTask
 from arroyo.types import Commit, Message, Partition
 from cachetools import TTLCache
+from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
 
 from sentry import features, options
-from sentry.anomaly_detection.streaming.extract import extract_error, extract_span, is_span
+from sentry.anomaly_detection.streaming.extract import extract_error, extract_span
 from sentry.anomaly_detection.streaming.observation import Kind, Observation
 from sentry.models.organization import Organization
 from sentry.models.project import Project
@@ -37,6 +38,7 @@ GATE_TTL_SECONDS = 300
 GATE_MAX_PROJECTS = 100_000
 FLUSH_INTERVAL_SECONDS = 10.0
 KILLSWITCH_READ_INTERVAL_SECONDS = 5.0
+SPAN_ITEM_TYPE_HEADER = str(TraceItemType.TRACE_ITEM_TYPE_SPAN).encode("ascii")
 # A failure is logged at most this often; the failed outcome counts them all.
 ERROR_LOG_EVERY_SECONDS = 60.0
 
@@ -44,8 +46,8 @@ ERROR_LOG_EVERY_SECONDS = 60.0
 class Outcome(StrEnum):
     EXTRACTED = "extracted"
     # Skipped because the anomaly_detection.extraction.enabled killswitch is off.
-    DISABLED = "disabled"
-    NOT_ENABLED = "not_enabled"
+    KILLSWITCH = "killswitch"
+    PROJECT_NOT_ENABLED = "project_not_enabled"
     # An `events` message other than an insert, such as a merge or deletion.
     NOT_INSERT = "not_insert"
     # A `snuba-items` message that isn't a span.
@@ -116,44 +118,45 @@ def _header_project_id(headers: Sequence[tuple[str, bytes]]) -> int | None:
     return None
 
 
-def extract_errors(
-    payload: KafkaPayload, enabled: IsEnabled
+def _is_span(headers: Sequence[tuple[str, bytes]]) -> bool:
+    return any(key == "item_type" and value == SPAN_ITEM_TYPE_HEADER for key, value in headers)
+
+
+def _extract_gated(
+    payload: KafkaPayload,
+    enabled: IsEnabled,
+    extract: Callable[[bytes], Sequence[Observation]],
+    nothing_extracted: Outcome,
 ) -> tuple[Outcome, Sequence[Observation]]:
     """Gate on the project_id header before decoding, if there is one.
 
     Without it, the project is gated after extraction, so a disabled project's
-    replacement message counts as not_insert rather than not_enabled.
+    message that yields nothing counts as `nothing_extracted` rather than
+    project_not_enabled.
     """
     project_id = _header_project_id(payload.headers)
     if project_id is not None and not enabled(project_id):
-        return Outcome.NOT_ENABLED, ()
-    observation = extract_error(payload.value)
-    if observation is None:
-        return Outcome.NOT_INSERT, ()
-    if project_id is None and not enabled(observation.project_id):
-        return Outcome.NOT_ENABLED, ()
-    return Outcome.EXTRACTED, (observation,)
+        return Outcome.PROJECT_NOT_ENABLED, ()
+    observations = extract(payload.value)
+    if not observations:
+        return nothing_extracted, ()
+    if project_id is None and not enabled(observations[0].project_id):
+        return Outcome.PROJECT_NOT_ENABLED, ()
+    return Outcome.EXTRACTED, observations
+
+
+def extract_errors(
+    payload: KafkaPayload, enabled: IsEnabled
+) -> tuple[Outcome, Sequence[Observation]]:
+    return _extract_gated(payload, enabled, extract_error, Outcome.NOT_INSERT)
 
 
 def extract_spans(
     payload: KafkaPayload, enabled: IsEnabled
 ) -> tuple[Outcome, Sequence[Observation]]:
-    """Gate on the project_id header before decoding, if there is one.
-
-    Without it, the project is gated after extraction, so a disabled project's
-    span that matches no kind counts as no_kind rather than not_enabled.
-    """
-    if not is_span(payload.headers):
+    if not _is_span(payload.headers):
         return Outcome.NOT_SPAN, ()
-    project_id = _header_project_id(payload.headers)
-    if project_id is not None and not enabled(project_id):
-        return Outcome.NOT_ENABLED, ()
-    observations = extract_span(payload.value)
-    if not observations:
-        return Outcome.NO_KIND, ()
-    if project_id is None and not enabled(observations[0].project_id):
-        return Outcome.NOT_ENABLED, ()
-    return Outcome.EXTRACTED, observations
+    return _extract_gated(payload, enabled, extract_span, Outcome.NO_KIND)
 
 
 def signals(observation: Observation) -> list[str]:
@@ -221,7 +224,7 @@ class ExtractionStats:
             )
         for signal, count in self._signals.items():
             metrics.incr(
-                "anomaly_detection.extractor.signals",
+                "anomaly_detection.extractor.observations_by_signal",
                 amount=count,
                 tags={"signal": signal},
                 sample_rate=1.0,
@@ -244,7 +247,7 @@ def build_extract_strategy(
     def process(message: Message[KafkaPayload]) -> None:
         nonlocal next_log_at
         if not killswitch():
-            stats.record(Outcome.DISABLED, ())
+            stats.record(Outcome.KILLSWITCH, ())
             return
         try:
             outcome, observations = extract(message.payload, enabled)
@@ -261,9 +264,12 @@ def build_extract_strategy(
     return RunTask(function=process, next_step=CommitOffsets(commit))
 
 
-class _ExtractStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
-    def __init__(self, source: str, extract: Extract) -> None:
-        self.extract = extract
+EXTRACTORS: dict[str, Extract] = {"errors": extract_errors, "spans": extract_spans}
+
+
+class ExtractStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
+    def __init__(self, source: str) -> None:
+        self.extract = EXTRACTORS[source]
         self.enabled = ProjectGate()
         self.stats = ExtractionStats(source)
         self.killswitch = Killswitch()
@@ -274,13 +280,3 @@ class _ExtractStrategyFactory(ProcessingStrategyFactory[KafkaPayload]):
         return build_extract_strategy(
             self.extract, self.enabled, self.stats, commit, self.killswitch
         )
-
-
-class ExtractErrorsStrategyFactory(_ExtractStrategyFactory):
-    def __init__(self) -> None:
-        super().__init__("errors", extract_errors)
-
-
-class ExtractSpansStrategyFactory(_ExtractStrategyFactory):
-    def __init__(self) -> None:
-        super().__init__("spans", extract_spans)

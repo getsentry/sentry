@@ -441,11 +441,13 @@ KAFKA_CONSUMERS: Mapping[str, ConsumerDefinition] = {
     # Streaming AD2 extraction. It produces nothing yet, only metrics.
     "anomaly-detection-extract-errors": {
         "topic": Topic.EVENTS,
-        "strategy_factory": "sentry.anomaly_detection.streaming.consumers.ExtractErrorsStrategyFactory",
+        "strategy_factory": "sentry.anomaly_detection.streaming.consumers.ExtractStrategyFactory",
+        "static_args": {"source": "errors"},
     },
     "anomaly-detection-extract-spans": {
         "topic": Topic.SNUBA_ITEMS,
-        "strategy_factory": "sentry.anomaly_detection.streaming.consumers.ExtractSpansStrategyFactory",
+        "strategy_factory": "sentry.anomaly_detection.streaming.consumers.ExtractStrategyFactory",
+        "static_args": {"source": "spans"},
     },
     "process-spans": {
         "topic": Topic.INGEST_SPANS,
