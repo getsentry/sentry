@@ -404,6 +404,27 @@ class InboxNotificationsTest(TestCase):
         assert _sent(notify_async) == []
 
     @with_feature(INBOX_FEATURES)
+    def test_recipient_who_lost_project_access_is_not_notified(
+        self, notify_async: MagicMock
+    ) -> None:
+        with patch("sentry.notifications.platform.inbox.send_inbox_notifications.delay"):
+            self._mention()
+        event = InboxItemEvent.objects.get(inbox_item__user_id=self.recipient.id)
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        OrganizationMemberTeam.objects.filter(
+            organizationmember__user_id=self.recipient.id
+        ).delete()
+
+        send_inbox_notifications(
+            organization_id=self.organization.id,
+            event_type=ISSUE_USER_MENTIONED.event_type,
+            event_ids=[event.id],
+        )
+
+        assert _sent(notify_async) == []
+
+    @with_feature(INBOX_FEATURES)
     def test_deleted_comment_notifies_no_one(self, notify_async: MagicMock) -> None:
         with patch("sentry.notifications.platform.inbox.send_inbox_notifications.delay"):
             note = self._mention()
