@@ -33,6 +33,21 @@ def test_messages_keeps_each_distinct_message_once() -> None:
     assert messages(SPANS) == [SYSTEM, USER, TOOL, ASSISTANT]
 
 
+def test_messages_drops_llm_calls_made_by_a_tool() -> None:
+    lookup = message_span(
+        [{"role": "user", "content": "refund policy"}],
+        [{"role": "assistant", "content": "Refunds take 5 days."}],
+    )
+    spans = [
+        {**SPANS[0], "span_id": "llm", "parent_span": "agent"},
+        {"gen_ai.operation.type": "tool", "span_id": "search", "parent_span": "agent"},
+        {**lookup, "span_id": "nested", "parent_span": "search"},
+        {**SPANS[1], "span_id": "reply", "parent_span": "agent"},
+    ]
+
+    assert messages(spans) == [SYSTEM, USER, TOOL, ASSISTANT]
+
+
 def test_messages_skips_blank_messages_and_cuts_long_ones() -> None:
     spans = [
         message_span([{"role": "user", "content": " "}, {"role": "user", "content": "x" * 20}], [])

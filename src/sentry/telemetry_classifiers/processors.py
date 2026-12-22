@@ -36,11 +36,17 @@ def messages(spans: Sequence[Event]) -> list[Event]:
     """Turn spans into one event per distinct message, of any role.
 
     Each LLM span repeats the history before it, so a message is kept only the first time it
-    appears.
+    appears. LLM calls made by a tool are left out, because their messages aren't part of the
+    conversation with the user.
     """
+    tool_span_ids = {
+        span.get("span_id") for span in spans if span.get("gen_ai.operation.type") == "tool"
+    }
     events: list[Event] = []
     seen: set[tuple[str, str]] = set()
     for span in spans:
+        if span.get("parent_span") in tool_span_ids:
+            continue
         for attribute, default_role in MESSAGE_ATTRIBUTES.items():
             for message in normalize_to_messages(span.get(attribute), default_role) or []:
                 role = message["role"]
