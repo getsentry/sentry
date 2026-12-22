@@ -121,7 +121,7 @@ class SlackIntegration(
                 text=payload["text"],
                 attachments=payload.get("attachments"),
                 metadata=payload.get("metadata"),
-                unfurl_links=False,
+                unfurl_links=payload.get("unfurl_links", False),
                 unfurl_media=False,
             )
             return dict(response.data) if isinstance(response.data, dict) else {}
@@ -145,7 +145,8 @@ class SlackIntegration(
             blocks=payload["blocks"] if len(payload["blocks"]) > 0 else None,
             text=payload["text"],
             attachments=payload.get("attachments"),
-            unfurl_links=False,
+            metadata=payload.get("metadata"),
+            unfurl_links=payload.get("unfurl_links", False),
             unfurl_media=False,
         )
 

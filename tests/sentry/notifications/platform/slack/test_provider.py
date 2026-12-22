@@ -13,6 +13,7 @@ from slack_sdk.models.blocks import (
     PlainTextObject,
     SectionBlock,
 )
+from slack_sdk.models.metadata import EntityMetadata, EventAndEntityMetadata
 from slack_sdk.web import SlackResponse
 
 from sentry.constants import ObjectStatus
@@ -648,6 +649,7 @@ class SlackNotificationProviderThreadingTest(TestCase):
             text=renderable["text"],
             thread_ts="1111111111.111111",
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )
@@ -689,6 +691,7 @@ class SlackNotificationProviderThreadingTest(TestCase):
             thread_ts="1111111111.111111",
             reply_broadcast=True,
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )
@@ -725,7 +728,59 @@ class SlackNotificationProviderThreadingTest(TestCase):
             blocks=renderable["blocks"],
             text=renderable["text"],
             attachments=None,
+            metadata=None,
             unfurl_links=False,
+            unfurl_media=False,
+        )
+
+    @patch("sentry.integrations.slack.integration.SlackSdkClient")
+    def test_send_with_threading_keeps_dm_channel_and_work_object(
+        self, mock_slack_client: Mock
+    ) -> None:
+        mock_client_instance = mock_slack_client.return_value
+        mock_client_instance.chat_postMessage.return_value = SlackResponse(
+            client=mock_client_instance,
+            http_verb="POST",
+            api_url="https://slack.com/api/chat.postMessage",
+            req_args={},
+            data={"ok": True, "ts": "3333333333.333333", "channel": "D1234567890"},
+            headers={},
+            status_code=200,
+        )
+        metadata = EventAndEntityMetadata(
+            entities=[
+                EntityMetadata(
+                    entity_type="slack#/entities/item",
+                    entity_payload={},
+                    external_ref={"id": "1"},
+                    url="https://example.sentry.io/inbox/notebook/1/?referrer=notebook-slack",
+                )
+            ]
+        )
+        renderable: SlackRenderable = {
+            **self._create_renderable(),
+            "metadata": metadata,
+            "unfurl_links": True,
+        }
+
+        result = SlackNotificationProvider.send(
+            target=self._create_target(resource_id="U1234567890"),
+            renderable=renderable,
+            thread_context=ThreadContext(thread_key=self.thread_key, thread=None),
+        )
+
+        assert isinstance(result, SendSuccessResult)
+        assert result.thread_provider_data == {
+            "channel_id": "D1234567890",
+            "work_object_url": "https://example.sentry.io/inbox/notebook/1/?referrer=notebook-slack",
+        }
+        mock_client_instance.chat_postMessage.assert_called_once_with(
+            channel="U1234567890",
+            blocks=renderable["blocks"],
+            text=renderable["text"],
+            attachments=None,
+            metadata=metadata,
+            unfurl_links=True,
             unfurl_media=False,
         )
 
