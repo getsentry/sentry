@@ -512,6 +512,32 @@ describe('DropdownMenu', () => {
     }
   });
 
+  it('keeps the menu open on checkbox clicks and closes it on Enter or an action', async () => {
+    render(
+      <DropdownMenu
+        triggerLabel="Columns"
+        selectionMode="multiple"
+        items={[
+          {key: 'status', label: 'Status'},
+          {key: 'reset', label: 'Reset', selectable: false},
+        ]}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    const trigger = screen.getByRole('button', {name: 'Columns'});
+    await userEvent.click(trigger);
+    const status = screen.getByRole('menuitemcheckbox', {name: 'Status'});
+    await userEvent.click(status);
+    expect(status).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Reset'}));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
   it('allows multiple selections in the root menu without changing the submenu default', async () => {
     render(
       <DropdownMenu
@@ -545,7 +571,6 @@ describe('DropdownMenu', () => {
       return (
         <DropdownMenu
           triggerLabel="Menu"
-          closeOnSelect={false}
           items={[
             {
               key: 'columns',
@@ -563,6 +588,7 @@ describe('DropdownMenu', () => {
                   key: 'reset',
                   label: 'Reset',
                   selectable: false,
+                  closeOnSelect: false,
                   onAction: () => setShowStatus(false),
                 },
               ],
@@ -597,6 +623,33 @@ describe('DropdownMenu', () => {
 
     await userEvent.keyboard('{Escape}');
     expect(columns).toHaveFocus();
+  });
+
+  it('lets submenus and individual items override closeOnSelect', async () => {
+    render(
+      <DropdownMenu
+        triggerLabel="View options"
+        closeOnSelect={false}
+        items={[
+          {
+            key: 'columns',
+            label: 'Columns',
+            submenu: {selectionMode: 'multiple', closeOnSelect: true},
+            children: [
+              {key: 'status', label: 'Status', closeOnSelect: false},
+              {key: 'owner', label: 'Owner'},
+            ],
+          },
+        ]}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'View options'}));
+    await userEvent.hover(screen.getByRole('menuitem', {name: 'Columns'}));
+    await userEvent.click(await screen.findByRole('menuitemcheckbox', {name: 'Status'}));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', {name: 'Owner'}));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('renders disabled items', async () => {

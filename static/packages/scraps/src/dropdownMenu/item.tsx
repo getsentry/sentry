@@ -120,6 +120,8 @@ export interface MenuItemProps extends ListItemProps {
   submenu?:
     | boolean
     | (DropdownMenuContentSizeOptions & {
+        /** Overrides the parent menu's `closeOnSelect` for items in this submenu. */
+        closeOnSelect?: boolean;
         emptyMessage?: React.ReactNode;
         position?: UseOverlayProps['position'];
         search?: DropdownMenuSearchOptions;
@@ -146,7 +148,7 @@ interface DropdownMenuItemProps<T extends React.ElementType = 'li'> {
   /**
    * Whether to close the menu when an item has been clicked/selected
    */
-  closeOnSelect: boolean;
+  closeOnSelect: boolean | undefined;
   /**
    * Node representation (from @react-aria) of the item
    */
@@ -224,13 +226,16 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
   } = node.value ?? {};
   const isSubmenu = !!submenu;
   const {isSelectable, showIndicator} = getMenuItemSelection(node.value, isMultiSelect);
+  const isCheckbox = isMultiSelect && isSelectable;
   const {size} = node.props;
   const {rootMenuState} = useContext(DropdownMenuContext);
   const isLink = to || externalHref;
   // The router link that Link styles. Rendering StyledInnerWrap `as` Link would
   // make Emotion serialize both components' styles on every hover.
   const {Component: RouterLink, behavior: linkBehavior} = useLinkBehavior({to: to ?? ''});
-  const resolvedCloseOnSelect = itemCloseOnSelect ?? closeOnSelect;
+  // Let React Aria keep checkboxes open on click or Space and close them on Enter.
+  const resolvedCloseOnSelect =
+    itemCloseOnSelect ?? closeOnSelect ?? (isCheckbox ? undefined : true);
 
   const actionHandler = () => {
     if (isLink) {
@@ -367,7 +372,7 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
         showIndicator
           ? itemState => (
               <Fragment>
-                {isMultiSelect ? (
+                {isCheckbox ? (
                   <Flex aria-hidden pointerEvents="none">
                     <Checkbox
                       size={size === 'xs' ? 'xs' : 'sm'}

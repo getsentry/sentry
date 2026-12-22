@@ -303,7 +303,8 @@ Set `selectionMode="multiple"` to let users select more than one item. For subme
 Use `isSelected` and `onAction` to control each checkbox. Omitting `isSelected` leaves the checkbox unchecked.
 Set `selectable: false` for actions like Reset. Links and submenu triggers never show checkboxes.
 
-Set `closeOnSelect={false}` to keep the menu open between selections.
+Clicking a checkbox or pressing Space keeps the menu open. Pressing Enter or choosing an action closes it.
+Use `closeOnSelect` on the menu, a submenu, or an individual item to override this behavior.
 
 export function MultiSelectMenuDemo() {
   const [columns, setColumns] = useState(['Status', 'Last seen']);
@@ -325,7 +326,6 @@ export function MultiSelectMenuDemo() {
     <DropdownMenu
       triggerLabel="Columns"
       selectionMode="multiple"
-      closeOnSelect={false}
       items={[
         column('Status'),
         column('Owner'),
@@ -366,7 +366,6 @@ function MultiSelectMenuDemo() {
     <DropdownMenu
       triggerLabel="Columns"
       selectionMode="multiple"
-      closeOnSelect={false}
       items={[
         column('Status'),
         column('Owner'),

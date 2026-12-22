@@ -80,7 +80,8 @@ export interface DropdownMenuListProps
   menuLevel: DropdownMenuLevel;
   overlayPositionProps: React.HTMLAttributes<HTMLDivElement>;
   /**
-   * Whether the menu should close when an item has been clicked/selected
+   * By default, selecting an item closes the menu unless the user toggles a
+   * checkbox with a click or Space. Submenus inherit this setting.
    */
   closeOnSelect?: boolean;
   /**
@@ -150,7 +151,7 @@ type DropdownMenuLevel =
     };
 
 type DropdownMenuCollectionProps = {
-  closeOnSelect: boolean;
+  closeOnSelect: boolean | undefined;
   /** Top-level nodes of the menu, in order. */
   collection: Array<Node<MenuItemProps>>;
   onClose: DropdownMenuListProps['onClose'];
@@ -320,7 +321,7 @@ function DropdownMenuRows({
 }
 
 function DropdownMenuList({
-  closeOnSelect = true,
+  closeOnSelect,
   selectionMode = 'single',
   onClose,
   size,
@@ -750,7 +751,7 @@ function DropdownSubmenu({
           <ThemeScopePortalContents>
             <DropdownMenuContent
               onClose={onClose}
-              closeOnSelect={closeOnSelect}
+              closeOnSelect={options.closeOnSelect ?? closeOnSelect}
               disableTextSelection={disableTextSelection}
               menuTitle={options.title}
               emptyMessage={options.emptyMessage}
