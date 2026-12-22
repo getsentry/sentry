@@ -556,6 +556,8 @@ def register_temporary_features(manager: FeatureManager) -> None:
 
     # Project scoped features #
     ###########################
+    # Extract streaming anomaly detection observations for a project, counting them in metrics
+    manager.add("projects:anomaly-detection-extraction", ProjectFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)
     # Enables quick testing of disabling transaction name clustering for a project.
     manager.add("projects:transaction-name-clustering-disabled", ProjectFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False, default=False)
     manager.add("projects:discard-transaction", ProjectFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=False)

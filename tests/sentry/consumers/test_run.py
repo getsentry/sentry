@@ -43,10 +43,17 @@ def test_dlq(consumer_def: tuple[str, ConsumerDefinition]) -> None:
         "metrics-last-seen-updater",
         "ingest-occurrences",
     ]
+    # Consumers that only read, so a message that fails has nowhere worth going.
+    consumers_without_dlq = [
+        "anomaly-detection-extract-errors",
+        "anomaly-detection-extract-spans",
+    ]
 
     consumer_name, defn = consumer_def
 
-    if consumer_name not in (post_process_forwarders + consumers_that_should_have_dlq_but_dont):
+    if consumer_name not in (
+        post_process_forwarders + consumers_that_should_have_dlq_but_dont + consumers_without_dlq
+    ):
         assert defn.get("dlq_topic") is not None, f"{consumer_name} consumer is missing DLQ"
 
 

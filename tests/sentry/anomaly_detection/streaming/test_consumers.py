@@ -1,0 +1,213 @@
+from datetime import datetime
+from unittest import mock
+
+import meteorjson as orjson
+from arroyo.backends.kafka import KafkaPayload
+from arroyo.types import BrokerValue, Message, Partition, Topic
+from google.protobuf.timestamp_pb2 import Timestamp
+from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
+from sentry_protos.snuba.v1.trace_item_pb2 import AnyValue, TraceItem
+
+from sentry.anomaly_detection.streaming.consumers import (
+    FLUSH_INTERVAL_SECONDS,
+    GATE_TTL_SECONDS,
+    ExtractionStats,
+    Outcome,
+    ProjectGate,
+    build_extract_strategy,
+    extract_errors,
+    extract_spans,
+    is_project_enabled,
+)
+from sentry.anomaly_detection.streaming.observation import Kind
+from sentry.models.project import Project
+from sentry.testutils.helpers.features import Feature
+from sentry.testutils.pytest.fixtures import django_db_all
+
+SPAN_TYPE = str(TraceItemType.TRACE_ITEM_TYPE_SPAN).encode()
+LOG_TYPE = str(TraceItemType.TRACE_ITEM_TYPE_LOG).encode()
+
+
+def _event(
+    message_type: str = "insert",
+    project_id: int = 42,
+    tags: list[list[str]] | None = None,
+    headers: list[tuple[str, bytes]] | None = None,
+) -> KafkaPayload:
+    event = {
+        "project_id": project_id,
+        "event_id": "a" * 32,
+        "group_id": 7,
+        "datetime": "2026-12-18T12:00:00.000000Z",
+        "data": {"received": 1797595200.0, "tags": tags or []},
+    }
+    return KafkaPayload(
+        None, orjson.dumps([2, message_type, event, {"is_new": True}]), headers or []
+    )
+
+
+def _span(
+    attributes: dict[str, AnyValue],
+    project_id: int = 42,
+    headers: list[tuple[str, bytes]] | None = None,
+) -> KafkaPayload:
+    raw = TraceItem(
+        project_id=project_id,
+        item_id=bytes(range(16)),
+        item_type=TraceItemType.TRACE_ITEM_TYPE_SPAN,
+        timestamp=Timestamp(seconds=1797595200),
+        received=Timestamp(seconds=1797595201),
+        attributes=attributes,
+    ).SerializeToString()
+    return KafkaPayload(None, raw, [("item_type", SPAN_TYPE)] if headers is None else headers)
+
+
+SEGMENT = {
+    "sentry.is_segment": AnyValue(bool_value=True),
+    "sentry.segment_name": AnyValue(string_value="/checkout"),
+    "sentry.environment": AnyValue(string_value="prod"),
+}
+
+
+def _enabled_for(*project_ids: int) -> mock.Mock:
+    return mock.Mock(side_effect=lambda project_id: project_id in project_ids)
+
+
+def test_extract_errors_gates_on_header_before_decoding() -> None:
+    enabled = _enabled_for()
+    payload = KafkaPayload(None, b"not json", [("project_id", b"42")])
+
+    assert extract_errors(payload, enabled) == (Outcome.NOT_ENABLED, ())
+    enabled.assert_called_once_with(42)
+
+
+def test_extract_errors_without_header_gates_after_extraction() -> None:
+    outcome, observations = extract_errors(_event(project_id=42), _enabled_for(42))
+    assert outcome is Outcome.EXTRACTED
+    assert [o.kind for o in observations] == [Kind.ERROR]
+
+    assert extract_errors(_event(project_id=43), _enabled_for(42)) == (Outcome.NOT_ENABLED, ())
+
+
+def test_extract_errors_skips_replacements() -> None:
+    payload = _event("start_delete_groups", headers=[("project_id", b"42")])
+    assert extract_errors(payload, _enabled_for(42)) == (Outcome.NOT_INSERT, ())
+
+
+def test_extract_spans_outcomes() -> None:
+    enabled = _enabled_for(42)
+
+    log = KafkaPayload(None, b"", [("item_type", LOG_TYPE)])
+    assert extract_spans(log, enabled) == (Outcome.NOT_SPAN, ())
+
+    disabled = _span(SEGMENT, headers=[("item_type", SPAN_TYPE), ("project_id", b"43")])
+    assert extract_spans(disabled, enabled) == (Outcome.NOT_ENABLED, ())
+
+    other = _span({"sentry.op": AnyValue(string_value="ui.render")})
+    assert extract_spans(other, enabled) == (Outcome.NO_KIND, ())
+
+    outcome, observations = extract_spans(_span(SEGMENT), enabled)
+    assert outcome is Outcome.EXTRACTED
+    assert [(o.kind, o.dim) for o in observations] == [(Kind.SEGMENT, "/checkout")]
+
+
+def test_project_gate_caches_until_expiry() -> None:
+    now = 0.0
+    is_enabled = mock.Mock(return_value=True)
+    gate = ProjectGate(is_enabled, timer=lambda: now)
+
+    assert gate(42) and gate(42)
+    assert is_enabled.call_count == 1
+
+    now = GATE_TTL_SECONDS + 1
+    is_enabled.return_value = False
+    assert not gate(42)
+    assert is_enabled.call_count == 2
+
+
+@django_db_all
+def test_is_project_enabled(default_project: Project) -> None:
+    assert not is_project_enabled(default_project.id)
+    with Feature("projects:anomaly-detection-extraction"):
+        assert is_project_enabled(default_project.id)
+        assert not is_project_enabled(default_project.id + 1000)
+
+
+def _incrs(incr: mock.Mock) -> dict[tuple[str, tuple[tuple[str, str], ...]], int]:
+    return {
+        (c.args[0], tuple(sorted(c.kwargs["tags"].items()))): c.kwargs["amount"]
+        for c in incr.call_args_list
+    }
+
+
+@mock.patch("sentry.anomaly_detection.streaming.consumers.metrics.incr")
+def test_stats_flush_counts_after_interval(incr: mock.Mock) -> None:
+    now = 30.0
+    stats = ExtractionStats("spans", clock=lambda: now)
+    _, observations = extract_spans(
+        _span({**SEGMENT, "sentry.op": AnyValue(string_value="http.client")}), _enabled_for(42)
+    )
+
+    stats.record(Outcome.EXTRACTED, observations)
+    stats.record(Outcome.NO_KIND, ())
+    assert incr.call_count == 0
+
+    now += FLUSH_INTERVAL_SECONDS
+    stats.record(Outcome.NO_KIND, ())
+
+    assert _incrs(incr) == {
+        (
+            "anomaly_detection.extractor.messages",
+            (("outcome", "extracted"), ("source", "spans")),
+        ): 1,
+        ("anomaly_detection.extractor.messages", (("outcome", "no_kind"), ("source", "spans"))): 2,
+        ("anomaly_detection.extractor.observations", (("kind", "segment"),)): 1,
+        ("anomaly_detection.extractor.observations", (("kind", "http_client_span"),)): 1,
+        ("anomaly_detection.extractor.fields", (("field", "env"), ("kind", "segment"))): 1,
+        ("anomaly_detection.extractor.fields", (("field", "dim"), ("kind", "segment"))): 1,
+        ("anomaly_detection.extractor.fields", (("field", "env"), ("kind", "http_client_span"))): 1,
+    }
+
+
+@mock.patch("sentry.anomaly_detection.streaming.consumers.metrics.incr")
+def test_stats_flush_active_slices_per_minute(incr: mock.Mock) -> None:
+    now = 0.0
+    stats = ExtractionStats("errors", clock=lambda: now)
+    enabled = _enabled_for(42)
+
+    def record(tags: list[list[str]]) -> None:
+        outcome, observations = extract_errors(_event(tags=tags), enabled)
+        stats.record(outcome, observations)
+
+    record([["environment", "prod"], ["sentry:release", "1.0"]])
+    record([["environment", "prod"], ["sentry:release", "1.0"]])
+    record([["environment", "prod"], ["sentry:release", "2.0"]])
+    record([])
+    now = 61.0
+    record([])
+
+    slices = {
+        key: amount
+        for key, amount in _incrs(incr).items()
+        if key[0] == "anomaly_detection.extractor.active_slices"
+    }
+    assert slices == {
+        ("anomaly_detection.extractor.active_slices", (("kind", "error"), ("level", "scope"))): 2,
+        ("anomaly_detection.extractor.active_slices", (("kind", "error"), ("level", "slice"))): 3,
+    }
+
+
+def test_strategy_counts_failures_and_commits() -> None:
+    commit = mock.Mock()
+    stats = mock.Mock(source="errors")
+    strategy = build_extract_strategy(extract_errors, _enabled_for(42), stats, commit)
+    partition = Partition(Topic("events"), 0)
+    now = datetime(2026, 12, 18, 12)
+
+    strategy.submit(Message(BrokerValue(_event(), partition, 0, now)))
+    strategy.submit(Message(BrokerValue(KafkaPayload(None, b"{", []), partition, 1, now)))
+    strategy.poll()
+    strategy.join(timeout=1)
+
+    assert [c.args[0] for c in stats.record.call_args_list] == [Outcome.EXTRACTED, Outcome.FAILED]
+    commit.assert_any_call({partition: 2})
