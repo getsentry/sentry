@@ -522,11 +522,7 @@ class OrganizationEventsOccurrencesArrayQueryTest(
     callsite_name = "api.events.endpoints"
 
     def request_with_feature_flag(self, payload: dict[str, Any]) -> Response:
-        # Array attributes are behind `organizations:trace-item-details-array-fields`.
-        features = {
-            "organizations:discover-basic": True,
-            "organizations:trace-item-details-array-fields": True,
-        }
+        features = {"organizations:discover-basic": True}
         with self.options(
             {EAP_OCCURRENCES_USE_EXPERIMENTAL_DATA_ALLOWLIST_OPTION: [self.callsite_name]}
         ):
@@ -784,30 +780,3 @@ class OrganizationEventsOccurrencesArrayQueryTest(
                     f"{description}: query={query!r} matched row with {field}={row[field]!r}; "
                     f"value {value!r} present={is_present}, expected present={must_contain}"
                 )
-
-    def test_array_fields_dropped_when_feature_flag_off(self) -> None:
-        _, expected = self._create_occurrence_with_arrays(occurrence_count=1)
-        event_id = expected[0]["event_id"]
-        expected_http_url = expected[0]["http_url"]
-
-        with self.options(
-            {EAP_OCCURRENCES_USE_EXPERIMENTAL_DATA_ALLOWLIST_OPTION: [self.callsite_name]}
-        ):
-            response = self.do_request(
-                {
-                    "field": ["id", "stack.filename", "http.url", "stack.colno"],
-                    "statsPeriod": "1h",
-                    "project": [self.project.id],
-                    "dataset": "occurrences",
-                },
-            )
-        assert response.status_code == 200, response.content
-
-        data = response.data.get("data", [])
-        assert len(data) == 1
-        assert data[0]["id"] == event_id
-        # Scalar field is still returned.
-        assert data[0].get("http.url") == expected_http_url
-        # Array-typed fields are silently dropped when the flag is off.
-        assert "stack.filename" not in data[0]
-        assert "stack.colno" not in data[0]
