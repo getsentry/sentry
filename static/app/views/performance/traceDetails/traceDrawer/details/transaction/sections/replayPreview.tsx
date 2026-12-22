@@ -12,12 +12,10 @@ function ReplaySection({
   replayId,
   eventTimestampMs,
   organization,
-  analyticsParams,
 }: {
   eventTimestampMs: number;
   organization: Organization;
   replayId: string;
-  analyticsParams?: Record<string, unknown>;
 }) {
   return (
     <Stack>
@@ -30,9 +28,6 @@ function ReplaySection({
         fullReplayButtonProps={{
           analyticsEventKey: 'trace-view.drawer-open-replay-details-clicked',
           analyticsEventName: 'Trace View: Open Replay Details Clicked',
-          ...(analyticsParams
-            ? {analyticsParams: {...analyticsParams, organization}}
-            : {}),
         }}
       />
     </Stack>
@@ -43,12 +38,10 @@ export function ReplayPreview({
   replayId,
   eventTimestampMs,
   organization,
-  analyticsParams,
 }: {
   eventTimestampMs: number;
   organization: Organization;
   replayId: string | undefined;
-  analyticsParams?: Record<string, unknown>;
 }) {
   if (!replayId) {
     return null;
@@ -61,7 +54,6 @@ export function ReplayPreview({
           replayId={replayId}
           eventTimestampMs={eventTimestampMs}
           organization={organization}
-          analyticsParams={analyticsParams}
         />
       </TraceDrawerSection>
     </ReplayAccess>

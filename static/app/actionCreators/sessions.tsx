@@ -13,7 +13,6 @@ type DoSessionsRequestOptions = {
   environment?: readonly string[];
   groupBy?: string[];
   includeSeries?: boolean;
-  includeTotals?: boolean;
   interval?: string;
   limit?: number;
   orderBy?: string;
@@ -36,7 +35,6 @@ export function sessionsApiOptions({
   orderBy,
   query,
   includeSeries,
-  includeTotals,
   statsPeriodStart,
   statsPeriodEnd,
   limit,
@@ -63,7 +61,7 @@ export function sessionsApiOptions({
       statsPeriodStart,
       statsPeriodEnd,
       includeSeries: includeSeries === false ? '0' : '1',
-      includeTotals: includeTotals === false ? '0' : '1',
+      includeTotals: '1',
     }).filter(([, value]) => defined(value) && value !== '')
   );
 

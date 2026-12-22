@@ -9,7 +9,6 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {Heading, Prose} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
-import type {EventTransaction} from 'sentry/types/event';
 import {useDismissAlert} from 'sentry/utils/useDismissAlert';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {
@@ -69,25 +68,32 @@ const contentComponents = {python: PythonContent, javascript: JavaScriptContent}
 export function AIIOAlert({
   node,
   attributes,
-  event,
 }: {
   node: EapSpanNode;
   attributes?: TraceItemResponseAttribute[];
-  event?: EventTransaction;
 }) {
   const {dismiss, isDismissed} = useDismissAlert({key: 'genai-io-alert-dismissed'});
 
   const isSupportedNodeType = getIsAiGenerationNode(node) || getIsExecuteToolNode(node);
   const hasData =
-    hasAIInputAttribute(node, attributes, event) ||
-    hasAIOutputAttribute(node, attributes, event);
+    hasAIInputAttribute(node, attributes) || hasAIOutputAttribute(node, attributes);
 
   if (isDismissed || !isSupportedNodeType || hasData) {
     return null;
   }
 
-  const spanOrigin = getTraceNodeAttribute('origin', node, event, attributes)?.toString();
-  const sdkName = getTraceNodeAttribute('sdk.name', node, event, attributes)?.toString();
+  const spanOrigin = getTraceNodeAttribute(
+    'origin',
+    node,
+    undefined,
+    attributes
+  )?.toString();
+  const sdkName = getTraceNodeAttribute(
+    'sdk.name',
+    node,
+    undefined,
+    attributes
+  )?.toString();
 
   const sdkLanguage = getSDKLanguage(sdkName);
   const instrumentationType = getInstrumentationType(sdkLanguage, spanOrigin);

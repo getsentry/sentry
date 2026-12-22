@@ -51,33 +51,31 @@ const INPUT_PRESENCE_ATTRIBUTES = [
 export function AIInputSection({
   node,
   attributes,
-  event,
   initialCollapse,
 }: {
   node: EapSpanNode;
   attributes?: TraceItemResponseAttribute[];
-  event?: EventTransaction;
   initialCollapse?: boolean;
 }) {
-  const shouldRender = getIsAiNode(node) && hasAIInputAttribute(node, attributes, event);
+  const shouldRender = getIsAiNode(node) && hasAIInputAttribute(node, attributes);
 
   const {messages, fixedInvalidJson} = shouldRender
-    ? getAIInputMessages(node, attributes, event)
+    ? getAIInputMessages(node, attributes)
     : {messages: null, fixedInvalidJson: false};
 
-  const toolArgs = getAIToolInput(node, attributes, event);
+  const toolArgs = getAIToolInput(node, attributes);
   const codeInput =
     toolArgs && isCodeModeNode(node, attributes) ? getCodeModeInput(toolArgs) : null;
   const embeddingsInput = getTraceNodeAttribute(
     'gen_ai.embeddings.input',
     node,
-    event,
+    undefined,
     attributes
   );
   const originalMessagesLength = getTraceNodeAttribute(
     'gen_ai.request.messages.original_length',
     node,
-    event,
+    undefined,
     attributes
   );
 

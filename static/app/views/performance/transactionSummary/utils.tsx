@@ -75,7 +75,6 @@ export function transactionSummaryRouteWithQuery({
   query,
   display,
   additionalQuery,
-  subPath,
   view,
 }: {
   organization: Organization;
@@ -84,10 +83,9 @@ export function transactionSummaryRouteWithQuery({
   additionalQuery?: Record<string, string | undefined>;
   display?: DisplayModes;
   projectID?: string | string[];
-  subPath?: string;
   view?: DomainView;
 }) {
-  const pathname = generateTransactionSummaryRoute({organization, subPath, view});
+  const pathname = generateTransactionSummaryRoute({organization, view});
 
   let searchFilter: typeof query.query;
   if (typeof query.query === 'string') {

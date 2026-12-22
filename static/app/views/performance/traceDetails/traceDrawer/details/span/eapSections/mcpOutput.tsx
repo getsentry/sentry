@@ -1,5 +1,4 @@
 import {t} from 'sentry/locale';
-import type {EventTransaction} from 'sentry/types/event';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {ensureAttributeObject} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import {getIsMCPNode} from 'sentry/views/insights/pages/mcp/utils/mcpTraceNodes';
@@ -13,16 +12,14 @@ const PROMPT_OUTPUT_PREFIX = 'mcp.prompt.result.';
 export function MCPOutputSection({
   node,
   attributes,
-  event,
 }: {
   node: EapSpanNode;
   attributes?: TraceItemResponseAttribute[];
-  event?: EventTransaction;
 }) {
   if (!getIsMCPNode(node)) {
     return null;
   }
-  const attributeDict = ensureAttributeObject(node, event, attributes);
+  const attributeDict = ensureAttributeObject(node, undefined, attributes);
 
   if (!attributeDict) {
     return null;

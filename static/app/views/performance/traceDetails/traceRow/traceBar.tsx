@@ -108,15 +108,13 @@ interface TraceBarProps {
   node_space: [number, number] | null;
   occurrences: BaseNode['occurrences'];
   virtualized_index: number;
-  durationPrecision?: number;
 }
 
 export function TraceBar(props: TraceBarProps) {
   let duration: string | null = null;
 
   if (props.node_space) {
-    const precision = props.durationPrecision ?? 2;
-    duration = formatTraceDuration(props.node_space[1], precision);
+    duration = formatTraceDuration(props.node_space[1]);
   }
 
   const registerSpanBarRef = useCallback(

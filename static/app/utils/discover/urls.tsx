@@ -7,7 +7,6 @@ import {makeDiscoverPathname} from 'sentry/views/discover/pathnames';
 import type {DomainView} from 'sentry/views/insights/pages/useFilters';
 import {TraceViewSources} from 'sentry/views/performance/traceDetails/traceHeader/traceViewSources';
 import {getTraceDetailsUrl} from 'sentry/views/performance/traceDetails/traceUrl';
-import type {TraceLayoutTabKeys} from 'sentry/views/performance/traceDetails/useTraceLayoutTabs';
 
 import type {TableDataRow} from './discoverQuery';
 import type {EventData} from './eventView';
@@ -54,7 +53,6 @@ export function generateLinkToEventInTraceView({
   targetId,
   source,
   view,
-  tab,
 }: {
   location: Location;
   organization: Organization;
@@ -64,7 +62,6 @@ export function generateLinkToEventInTraceView({
   eventView?: EventView;
   source?: TraceViewSources;
   spanId?: string;
-  tab?: TraceLayoutTabKeys;
   // targetId represents the span id of the transaction. It will replace eventId once all links
   // to trace view are updated to use spand ids of transactions instead of event ids.
   targetId?: string;
@@ -93,7 +90,6 @@ export function generateLinkToEventInTraceView({
     location,
     source,
     view,
-    tab,
   });
 }
 

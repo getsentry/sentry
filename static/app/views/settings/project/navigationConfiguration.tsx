@@ -2,15 +2,10 @@ import {hasImpactAssessment} from 'sentry/components/issues/impact/utils';
 import {t} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
-import type {DetailedProject, Project} from 'sentry/types/project';
 import {hasTempestAccess} from 'sentry/utils/tempest/features';
 import type {NavigationSection} from 'sentry/views/settings/types';
 
-type ConfigParams = {
-  debugFilesNeedsReview?: boolean;
-  organization?: Organization;
-  project?: DetailedProject | Project;
-};
+type ConfigParams = {debugFilesNeedsReview?: boolean; organization?: Organization};
 
 const pathPrefix = '/settings/:orgId/projects/:projectId';
 

@@ -59,17 +59,9 @@ type Result = {
   teams: Team[];
 } & Pick<State, 'fetching' | 'hasMore' | 'fetchError'>;
 
-type Options = {
-  /**
-   * Number of teams to return
-   */
-  limit?: number;
-};
-
 type FetchTeamOptions = {
   cursor?: State['nextCursor'];
   lastSearch?: State['lastSearch'];
-  limit?: Options['limit'];
   search?: State['lastSearch'];
 };
 
@@ -80,9 +72,9 @@ type FetchTeamOptions = {
 async function fetchTeams(
   api: Client,
   orgId: string,
-  {search, limit, lastSearch, cursor}: FetchTeamOptions = {}
+  {search, lastSearch, cursor}: FetchTeamOptions = {}
 ) {
-  const query: {cursor?: typeof cursor; per_page?: number; query?: string} = {};
+  const query: {cursor?: typeof cursor; query?: string} = {};
 
   if (search) {
     query.query = search;
@@ -92,10 +84,6 @@ async function fetchTeams(
 
   if (isSameSearch && cursor) {
     query.cursor = cursor;
-  }
-
-  if (limit !== undefined) {
-    query.per_page = limit;
   }
 
   let hasMore: null | boolean = false;
@@ -138,7 +126,7 @@ async function fetchTeams(
  * - useUserTeams() - get the user's teams
  *
  */
-export function useTeams({limit}: Options = {}) {
+export function useTeams() {
   const api = useApi();
   const organization = useStore(OrganizationStore, state => state.organization);
   const store = useStore(TeamStore);
@@ -172,7 +160,6 @@ export function useTeams({limit}: Options = {}) {
         api.clear();
         const {results, hasMore, nextCursor} = await fetchTeams(api, orgId, {
           search,
-          limit,
           lastSearch,
           cursor,
         });
@@ -204,7 +191,6 @@ export function useTeams({limit}: Options = {}) {
     },
     [
       api,
-      limit,
       orgId,
       state.lastSearch,
       state.nextCursor,

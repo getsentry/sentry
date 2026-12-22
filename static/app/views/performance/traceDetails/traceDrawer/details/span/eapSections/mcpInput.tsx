@@ -36,17 +36,15 @@ function getInputAttributes(
 export function MCPInputSection({
   node,
   attributes,
-  event,
 }: {
   node: EapSpanNode;
   attributes?: TraceItemResponseAttribute[];
-  event?: EventTransaction;
 }) {
   if (!getIsMCPNode(node)) {
     return null;
   }
 
-  const inputAttributes = getInputAttributes(node, event, attributes);
+  const inputAttributes = getInputAttributes(node, undefined, attributes);
 
   if (!inputAttributes.length) {
     return null;

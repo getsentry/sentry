@@ -42,15 +42,13 @@ const OUTPUT_PRESENCE_ATTRIBUTES = [
 export function AIOutputSection({
   node,
   attributes,
-  event,
   initialCollapse,
 }: {
   node: EapSpanNode;
   attributes?: TraceItemResponseAttribute[];
-  event?: EventTransaction;
   initialCollapse?: boolean;
 }) {
-  if (!getIsAiNode(node) || !hasAIOutputAttribute(node, attributes, event)) {
+  if (!getIsAiNode(node) || !hasAIOutputAttribute(node, attributes)) {
     return null;
   }
 
@@ -61,8 +59,8 @@ export function AIOutputSection({
     responseObject,
     toolCalls,
     toolResults,
-  } = getAIOutputData(node, attributes, event);
-  const toolOutput = getAIToolOutput(node, attributes, event);
+  } = getAIOutputData(node, attributes);
+  const toolOutput = getAIToolOutput(node, attributes);
   const hasToolOutput = toolOutput !== undefined;
 
   if (
