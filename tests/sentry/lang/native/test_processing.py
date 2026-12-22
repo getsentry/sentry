@@ -418,6 +418,77 @@ def test_flamegraph_stack_trace_rules_run_per_path(default_project: Project) -> 
 
 
 @django_db_all
+@mock.patch("sentry.lang.native.flamegraphs.MAX_STACK_TRACE_RULE_FRAMES", 3)
+def test_flamegraph_stack_trace_rules_budget_goes_to_the_heaviest_paths(
+    default_project: Project,
+) -> None:
+    # Two paths of 3 frames end in `__cxa_throw`, which a built-in rule marks as not in-app.
+    # The budget covers one path: the heavier one gets the rule, the other keeps the SDK's value.
+    def frame(function: str) -> dict[str, Any]:
+        return {"function": function, "package": "/opt/game/game", "in_app": True}
+
+    payload: dict[str, Any] = {
+        "platform": "native",
+        "frames": [
+            frame("main"),
+            frame("LoadLevel"),
+            frame("__cxa_throw"),
+            frame("SaveGame"),
+            frame("__cxa_throw"),
+        ],
+        "nodes": [
+            # The walk visits the light path first: only the sort puts the heavy one first.
+            {"frame_id": 0, "sample_count": 10, "children": [3, 1]},
+            {"frame_id": 3, "sample_count": 1, "children": [2]},
+            {"frame_id": 4, "sample_count": 1},
+            {"frame_id": 1, "sample_count": 9, "children": [4]},
+            {"frame_id": 2, "sample_count": 9},
+        ],
+        "trees": [{"roots": [0]}],
+    }
+    apply_stack_trace_rules(default_project, {}, payload)
+    assert [frame["in_app"] for frame in payload["frames"]] == [True, True, False, True, True]
+
+
+class CountingList(list[dict[str, Any]]):
+    # Counts reads, to measure how much of the tree a walk touches.
+    reads = 0
+
+    def __getitem__(self, index: Any) -> Any:
+        self.reads += 1
+        return super().__getitem__(index)
+
+
+@django_db_all
+@mock.patch("sentry.lang.native.flamegraphs.MAX_STACK_TRACE_RULE_FRAMES", 1_000)
+def test_flamegraph_stack_trace_rules_stop_building_paths_at_the_budget(
+    default_project: Project,
+) -> None:
+    # A chain of 500 frames with a leaf at every level: its 500 paths hold about 125,000 frames
+    # together, far more than the budget, so only the heaviest few may be built.
+    depth = 500
+    chain = [
+        {"frame_id": level, "sample_count": depth - level, "children": [level + 1, depth + level]}
+        for level in range(depth)
+    ]
+    chain[-1]["children"] = [2 * depth - 1]
+    leaves = [{"frame_id": depth + level, "sample_count": 1} for level in range(depth)]
+    nodes = CountingList(chain + leaves)
+    payload: dict[str, Any] = {
+        "platform": "native",
+        "frames": [
+            {"function": f"f{index}", "package": "/opt/game/game", "in_app": True}
+            for index in range(2 * depth)
+        ],
+        "nodes": nodes,
+        "trees": [{"roots": [0]}],
+    }
+    apply_stack_trace_rules(default_project, {}, payload)
+    # Walking the tree once and sorting its leaves is linear; building every path is not.
+    assert nodes.reads < 10_000
+
+
+@django_db_all
 @pytest.mark.parametrize("rules_fail", [False, True])
 def test_process_native_flamegraph_applies_stack_trace_rules(
     cached_flamegraph: CachedFlamegraph, rules_fail: bool

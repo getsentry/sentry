@@ -134,8 +134,13 @@ def _is_valid_flamegraph(payload: Any) -> bool:
     return _FlamegraphSerializer(data=payload).is_valid()
 
 
-def _paths_heaviest_first(payload: dict[str, Any]) -> list[list[int]]:
-    """Returns the frame ids of every root-to-leaf path, caller first, heaviest path first."""
+def _paths_heaviest_first(payload: dict[str, Any]) -> Generator[list[int]]:
+    """
+    Yields the frame ids of every root-to-leaf path, caller first, heaviest path first.
+
+    Paths are built one at a time: together they can hold about N²/2 frames for N nodes (a
+    chain with a leaf at every level), so callers stop when they have seen enough.
+    """
     nodes = payload["nodes"]
     parents: dict[int, int | None] = {}
     leaves = []
@@ -153,15 +158,13 @@ def _paths_heaviest_first(payload: dict[str, Any]) -> list[list[int]]:
             leaves.append(index)
         pending.extend((child, index) for child in children)
 
-    paths = []
     for leaf in sorted(leaves, key=lambda index: nodes[index]["sample_count"], reverse=True):
         path = []
         node: int | None = leaf
         while node is not None:
             path.append(nodes[node]["frame_id"])
             node = parents[node]
-        paths.append(path[::-1])
-    return paths
+        yield path[::-1]
 
 
 def _copy_frame(frame: dict[str, Any]) -> dict[str, Any]:
