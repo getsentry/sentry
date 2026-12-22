@@ -1,12 +1,12 @@
 import type {ReactNode} from 'react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconClose} from '@sentry/icons/close';
+import {IconNot} from '@sentry/icons/not';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Disclosure} from '@sentry/scraps/disclosure';
-import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
@@ -181,36 +181,28 @@ export function Assessment({
             {loading ? (
               <Placeholder width="160px" height="16px" />
             ) : (
-              <Stack gap="xs" align="start">
-                <Tag variant={isReal ? 'info' : 'muted'}>
-                  {isReal ? t('Real') : t('Noise')}
-                </Tag>
-                <Text size="sm" variant="muted">
-                  {summary}
-                </Text>
-              </Stack>
+              <Text size="sm" variant="muted">
+                {summary}
+              </Text>
             )}
-            {checks.length > 0 && (
-              <Flex gap="xs" align="center">
-                {checks.map(point => (
-                  <Container
-                    key={point.timestamp}
-                    width="18px"
-                    height="6px"
-                    radius="full"
-                    background={point.flagged ? 'accent.vibrant' : 'tertiary'}
-                    borderColor={point.flagged ? undefined : 'neutral.moderate'}
-                  />
-                ))}
-                <InfoTip
-                  title={t(
-                    'The replay needed %s flagged minutes in a %s-minute window to open this episode. This is not a verification verdict.',
-                    evaluation?.quorumRequired,
-                    evaluation?.quorumWindow
-                  )}
+            <Flex gap="xs" align="center">
+              {checks.map(point => (
+                <Container
+                  key={point.timestamp}
+                  width="18px"
+                  height="6px"
+                  radius="full"
+                  background={point.flagged ? 'accent.vibrant' : 'tertiary'}
+                  borderColor={point.flagged ? undefined : 'neutral.moderate'}
                 />
-              </Flex>
-            )}
+              ))}
+              <Tag
+                variant={isReal ? 'info' : 'muted'}
+                icon={isReal ? <IconCheckmark size="xs" /> : <IconNot size="xs" />}
+              >
+                {isReal ? t('Real') : t('Noise')}
+              </Tag>
+            </Flex>
           </Stack>
           <Button size="sm" onClick={() => setReview(isReal ? 'noise' : 'real')}>
             {isReal ? t('Mark as noise') : t('Mark as real')}

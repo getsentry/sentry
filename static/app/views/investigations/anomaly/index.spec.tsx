@@ -251,7 +251,7 @@ describe('Anomaly detail', () => {
     });
     render(<AnomalyView />, options);
     expect(await screen.findByText('Real')).toBeInTheDocument();
-    expect(screen.getByText('Replayed episode')).toBeInTheDocument();
+    expect(await screen.findByText('Replayed episode')).toBeInTheDocument();
   });
 
   it('explains an inaccessible anomaly without exposing investigation details', async () => {
