@@ -1267,7 +1267,7 @@ export function getNodeTimestamp(node: AITraceSpanNode): number {
   return 0;
 }
 
-function getNodeStartTimestamp(node: AITraceSpanNode): number {
+export function getNodeStartTimestamp(node: AITraceSpanNode): number {
   return 'start_timestamp' in node.value ? node.value.start_timestamp : 0;
 }
 
