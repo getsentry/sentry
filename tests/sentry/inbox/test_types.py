@@ -207,11 +207,16 @@ def test_subject_response_schema() -> None:
     )
 
     validator = OAS30Validator(schema)
+    metadata = {
+        "shortId": "WEB-1",
+        "status": "unresolved",
+        "project": {"id": "2", "slug": "web"},
+    }
     issue = {
         "id": "1",
         "type": "issue",
         "title": "Issue",
-        "metadata": {"shortId": "WEB-1", "project": {"id": "2", "slug": "web"}},
+        "metadata": metadata,
     }
     notebook = {"id": "1", "type": "notebook", "title": "Notebook", "metadata": {}}
 
@@ -220,10 +225,9 @@ def test_subject_response_schema() -> None:
     assert not validator.is_valid({**issue, "metadata": {}})
     assert not validator.is_valid({**notebook, "type": "unknown"})
     assert not validator.is_valid({**issue, "title": None})
-    assert not validator.is_valid({**issue, "metadata": {"shortId": "WEB-1"}})
-    assert not validator.is_valid(
-        {**issue, "metadata": {"shortId": None, "project": {"id": "2", "slug": "web"}}}
-    )
+    assert not validator.is_valid({**issue, "metadata": {"shortId": "WEB-1", "status": "resolved"}})
+    assert not validator.is_valid({**issue, "metadata": {**metadata, "shortId": None}})
+    assert not validator.is_valid({**issue, "metadata": {**metadata, "status": "invalid"}})
     assert not validator.is_valid({**notebook, "metadata": issue["metadata"]})
 
 

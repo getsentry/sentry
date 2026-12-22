@@ -130,12 +130,6 @@ function LeadingGraphicSlot({graphic}: {graphic: EntityHeaderLeadingGraphic}) {
       width="24px"
       height="24px"
       flexShrink={0}
-      // Labelled, the slot becomes an image in its own right and the badge
-      // inside it stays decorative, which is what lets a trace say which
-      // projects it touched. Unlabelled, the whole thing is hidden.
-      // `role="img"` with a name is announced without focus, so there is
-      // nothing here to tab to — a stop a keyboard user cannot activate,
-      // dismiss, or read anything further from.
       {...(graphic.label
         ? {role: 'img', 'aria-label': graphic.label}
         : {'aria-hidden': true})}
@@ -178,8 +172,6 @@ function TextTitle({accessibleName, value}: TitleValueProps) {
       <TitleHeading
         {...HEADING_STYLES}
         aria-label={accessibleName}
-        // A truncated title becomes a tab stop so a keyboard user can open the
-        // tooltip with its full value.
         tabIndex={isOverflowing ? 0 : undefined}
       >
         {value}
@@ -194,16 +186,8 @@ function LinkTitle({
   value,
 }: TitleValueProps & {destination: LinkDestination}) {
   return (
-    // The anchor sits outside the element that clips, because the focus ring
-    // is a box-shadow painted beyond its own box and `ellipsis` clips
-    // everything inside the heading. `Container` floors the anchor's width so
-    // it still shrinks as a flex item.
     <Container minWidth={0}>
       {containerProps => (
-        // Named like the heading, so a links list reads "Replay user,
-        // anonymous@example.com" rather than a bare address. The anchor is the
-        // only tab stop; the overflow check reaches the truncated heading
-        // inside it.
         <Tooltip title={value} showOnlyOnOverflow skipWrapper>
           <EntityHeaderDestinationLink
             destination={destination}
@@ -221,23 +205,10 @@ function LinkTitle({
 }
 
 export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: boolean}) {
-  // Named from both, so heading navigation lands on "Replay user,
-  // anonymous@example.com" rather than on an email address with no frame. The
-  // comma is what gives a screen reader its pause; visually hidden text inside
-  // the heading would read as one run.
   const accessibleName = `${props.label}, ${props.value}`;
   if (props.isLoading) {
-    // The heading stays in the tree, carrying the label the caller already has.
-    // Dropping it would make the page's structure change as the data lands, so
-    // anyone navigating by heading mid-load would find nothing and no signal to
-    // come back.
     return (
       <Flex align="center" minHeight={ROW_HEIGHT}>
-        {/*
-          Named by the label alone. The value is not known yet, and a caller
-          with a fallback — "Anonymous User" while the record loads — would
-          otherwise have the header assert a name it has not got.
-        */}
         <VisuallyHidden>
           <Heading as="h2" size="lg" aria-label={props.label}>
             {props.value}
@@ -275,8 +246,6 @@ export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: b
   );
 }
 
-// The ring sits on the heading itself, since `ellipsis` clips anything drawn
-// by its children.
 const TitleHeading = styled(Heading)`
   outline: none;
 

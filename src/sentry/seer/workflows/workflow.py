@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
@@ -27,6 +27,7 @@ from sentry.seer.models.workflow import (
 from sentry.seer.workflows.base import (
     ACTION_WORKFLOW_ID,
     ConfigUpdate,
+    IssueTrigger,
     LockedConfig,
     ProjectSelection,
     ScopeSelection,
@@ -126,10 +127,7 @@ class SeerWorkflow:
         cls,
         *,
         organization_id: int,
-        strategy: Literal[
-            SeerWorkflowStrategy.SCHEDULED_INVESTIGATION,
-            SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
-        ],
+        strategy: Literal[SeerWorkflowStrategy.SCHEDULED_INVESTIGATION],
         enabled: bool = ...,
         scope: ProjectSelection,
         environments: Sequence[str] = ...,
@@ -137,6 +135,23 @@ class SeerWorkflow:
         created_by_id: int | None = ...,
         extras: SeerWorkflowConfigExtras | None = ...,
         action_settings: Mapping[str, Any] | None = ...,
+        service_account_grant: SeerServiceAccountGrant,
+    ) -> SeerWorkflow: ...
+
+    @overload
+    @classmethod
+    def create(
+        cls,
+        *,
+        organization_id: int,
+        strategy: Literal[SeerWorkflowStrategy.TRIGGERED_INVESTIGATION],
+        enabled: bool = ...,
+        scope: SelectedMonitors,
+        name: str | None = ...,
+        created_by_id: int | None = ...,
+        extras: SeerWorkflowConfigExtras | None = ...,
+        action_settings: Mapping[str, Any] | None = ...,
+        triggers: Collection[IssueTrigger],
         service_account_grant: SeerServiceAccountGrant,
     ) -> SeerWorkflow: ...
 
@@ -153,6 +168,7 @@ class SeerWorkflow:
         created_by_id: int | None = None,
         extras: SeerWorkflowConfigExtras | None = None,
         action_settings: Mapping[str, Any] | None = None,
+        triggers: Collection[IssueTrigger] | None = None,
         service_account_grant: SeerServiceAccountGrant,
     ) -> SeerWorkflow:
         """
@@ -216,6 +232,8 @@ class SeerWorkflow:
                 if definition.takes_action_settings or action_settings is not None:
                     update.set_action_settings(action_settings or {})
                 update.set_scope(scope)
+                if triggers is not None:
+                    update.set_triggers(triggers)
                 if update.dirty_fields:
                     config.save(using=database, update_fields=sorted(update.dirty_fields))
                 definition.sync(config)
