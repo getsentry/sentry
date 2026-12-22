@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from typing import Any
+from uuid import uuid4
 
 from django.test import override_settings
 from rest_framework.response import Response
@@ -54,9 +55,24 @@ class OrganizationAgentApproveTest(APITestCase):
 
     # ----- happy path -----
 
-    def test_mcp_receipt_is_owner_only_and_grants_no_scopes(self) -> None:
-        from uuid import uuid4
+    def test_approval_request_cannot_mix_scopes_and_mcp(self) -> None:
+        self.login_as(self.owner)
+        with self.feature(
+            [
+                "organizations:seer-infra-telemetry",
+                "organizations:integrations-custom-mcp",
+                agent_token.FEATURE_FLAG,
+            ]
+        ):
+            response = self.client.post(
+                self._url(),
+                {"sessionId": "233", "mcpInputId": str(uuid4()), "scopes": ["org:write"]},
+                format="json",
+            )
+        assert response.status_code == 400
+        assert not SeerAgentWriteGrant.objects.exists()
 
+    def test_mcp_receipt_is_owner_only_and_grants_no_scopes(self) -> None:
         from cryptography.fernet import Fernet
 
         self.create_seer_run(organization=self.org, user_id=self.owner.id, seer_run_state_id=233)

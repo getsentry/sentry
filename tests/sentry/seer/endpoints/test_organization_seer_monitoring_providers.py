@@ -280,6 +280,7 @@ class TestOrganizationSeerMonitoringIntegrationToken(SeerMonitoringProviderEndpo
                 "token": "old",
                 "refresh_token": "rotate",
                 "token_url": token_url,
+                "issuer": "https://docs.example.org",
                 "clientId": "docs",
                 "clientSecret": "",
             },
@@ -318,6 +319,14 @@ class TestOrganizationSeerMonitoringIntegrationToken(SeerMonitoringProviderEndpo
             for org in (self.organization, self.create_organization())
         ]
         with self.feature("organizations:integrations-custom-mcp"):
+            for data in ({}, {"url": url}, {"revision": "abc"}, {"url": url, "revision": 1}):
+                rejected = self.client.post(
+                    self._url(own.id),
+                    data,
+                    format="json",
+                    HTTP_X_VIEWER_CONTEXT=self._user_header(self.user.id),
+                )
+                assert rejected.status_code == 404
             for installation, revision, endpoint in (
                 (other, "abc", url),
                 (own, "stale", url),
