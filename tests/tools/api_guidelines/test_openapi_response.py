@@ -6,8 +6,6 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-import pytest
-
 from tools.api_guidelines import openapi_response
 from tools.api_guidelines.openapi_response import OpenApiResponseApiEnforcementTool, main
 from tools.api_guidelines.rules import ApiRule
@@ -79,7 +77,7 @@ def test_pr_findings_are_the_ones_the_merge_base_didnt_baseline(tmp_path: Path) 
 
 def test_pr_findings_leave_out_an_exception_the_pr_recorded(tmp_path: Path) -> None:
     merge_base = _commit(tmp_path, {"api_exceptions/exceptions.json": {"entries": []}})
-    # the PR recorded the response with make api-response-baseline, so only its head has it
+    # the PR recorded the response in exceptions.json, so only its head has it
     (tmp_path / "api_exceptions/exceptions.json").write_text(
         json.dumps({"entries": [_entry("status:402")]})
     )
@@ -109,11 +107,19 @@ def test_pr_findings_leave_out_what_master_already_has(tmp_path: Path) -> None:
     assert keys == ["status:409"]
 
 
-def test_main_writes_nothing_without_reports(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_main_writes_nothing_without_reports(tmp_path: Path) -> None:
     assert main(root=tmp_path) == 0
-    assert "nothing to check" in capsys.readouterr().out
+    assert not (tmp_path / openapi_response.FINDINGS_PATH).exists()
+
+
+def test_main_fails_when_a_shard_couldnt_run_the_check(tmp_path: Path) -> None:
+    report_dir = tmp_path / openapi_response.REPORT_DIR / "openapi-response-check-v2-1-0"
+    report_dir.mkdir(parents=True)
+    (report_dir / "report-gw0.json").write_text(
+        json.dumps({"version": openapi_response.REPORT_VERSION, "error": "spectacular failed"})
+    )
+
+    assert main(root=tmp_path) == 1
 
 
 def test_main_fails_when_the_merge_base_has_no_exceptions_json(tmp_path: Path) -> None:

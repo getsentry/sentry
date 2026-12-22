@@ -457,11 +457,18 @@ class Plugin:
         return result
 
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
-        if self.checker is None:
-            return
         workerinput = getattr(session.config, "workerinput", None)
         worker = workerinput["workerid"] if workerinput else "main"
-        report = self.checker.report() | {"spec_seconds": self.spec_seconds}
+        if self.checker is not None:
+            report = self.checker.report() | {"spec_seconds": self.spec_seconds}
+        else:
+            # without a report, a run whose schema didn't build would read as having no findings
+            error = self.error
+            if error is None and GENERATION_FAILED.exists():
+                error = GENERATION_FAILED.read_text()
+            if error is None:
+                return
+            report = {"version": REPORT_VERSION, "error": error}
         REPORT_DIR.mkdir(parents=True, exist_ok=True)
         (REPORT_DIR / f"report-{worker}.json").write_bytes(orjson.dumps(report))
 

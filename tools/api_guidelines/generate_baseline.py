@@ -265,6 +265,10 @@ def main(argv: list[str] | None = None) -> int:
             report_dir = _REPO_ROOT / openapi_response.REPORT_DIR
             try:
                 reports = openapi_response.read_reports(report_dir)
+            except openapi_response.OpenApiResponseCheckFailed as error:
+                # the flake8 rescan doesn't depend on the reports, so it still goes in
+                print(f"::notice::{error}. Only the flake8 rules were recorded")
+                reports = {}
             except ValueError as error:
                 print(error, file=sys.stderr)
                 return 1

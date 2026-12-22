@@ -42,12 +42,18 @@ REPORT_VERSION = 2
 FINDINGS_PATH = Path(".artifacts/api-findings-openapi-response.json")
 
 
+class OpenApiResponseCheckFailed(Exception):
+    """A report says the check couldn't run, i.e the schema didn't build, so the run's other
+    reports don't cover every response it got"""
+
+
 def read_reports(report_dir: Path) -> dict[Path, dict[str, Any]]:
     """The reports a test run wrote
     `report_dir` the folder they're in, or in folders under
     Returns {path: report} for each report-*.json, or none when the run didn't check any
     responses. Raises ValueError on a report from an older version of the check, since it's
-    missing fields this reads
+    missing fields this reads, and OpenApiResponseCheckFailed on one that says the check
+    couldn't run
     """
     reports: dict[Path, dict[str, Any]] = {}
     for path in sorted(report_dir.rglob("report-*.json")):
@@ -57,6 +63,10 @@ def read_reports(report_dir: Path) -> dict[Path, dict[str, Any]]:
             raise ValueError(
                 f"{path} is a version {version} report and this reads version {REPORT_VERSION}. "
                 "Run the tests with SENTRY_OPENAPI_RESPONSE_CHECK=report again"
+            )
+        if "error" in report:
+            raise OpenApiResponseCheckFailed(
+                f"{path} says the check couldn't run: {report['error']}"
             )
         reports[path] = report
     return reports
@@ -166,11 +176,8 @@ class OpenApiResponseApiEnforcementTool(ApiEnforcementTool):
         return cls(reports=reports)
 
     def pr_findings(self) -> list[ApiEnforcementFinding]:
-        """Returns the findings that aren't in the merge base's or the head's exceptions.json, or
-        in master's latest reports, one per signature however many workers got it. Master never
-        has the PR's changes, so its reports only leave out what's already broken there, i.e a
-        finding exceptions.json doesn't have yet. A PR only runs its selected tests, so an
-        endpoint method no test called has no findings, which doesn't mean they're fixed
+        """Returns the findings that aren't in exceptions.json (merge base or head) or master's
+        latest reports, one per signature
         """
         if self.root is None or self.merge_base is None:
             raise ValueError(
@@ -232,10 +239,14 @@ def main(root: Path = _REPO_ROOT) -> int:
     and writes them to FINDINGS_PATH
     `root` the checkout, which has fetched MERGE_BASE and downloaded the PR's reports to
     REPORT_DIR and master's to MASTER_REPORT_DIR
-    Returns 1 when the merge base's exceptions.json can't be read, so the PR comment says the check
-    couldn't run
+    Returns 1 when a shard couldn't run the check or the merge base's exceptions.json can't be
+    read, so the PR comment says the check couldn't run
     """
-    reports = read_reports(root / REPORT_DIR)
+    try:
+        reports = read_reports(root / REPORT_DIR)
+    except OpenApiResponseCheckFailed as error:
+        print(f"{error}. No responses were checked")
+        return 1
     # no backend tests ran, so the PR can't have added a finding
     if not reports:
         print("No response check reports, so there's nothing to check")
@@ -246,7 +257,11 @@ def main(root: Path = _REPO_ROOT) -> int:
         print("No merge base, so no responses were checked")
         return 1
 
-    master_reports = read_reports(root / MASTER_REPORT_DIR)
+    try:
+        master_reports = read_reports(root / MASTER_REPORT_DIR)
+    except OpenApiResponseCheckFailed as error:
+        print(f"::notice::Master's reports weren't used: {error}")
+        master_reports = {}
     if not master_reports:
         print(
             "::notice::No reports from master's latest backend run, so a finding exceptions.json "
