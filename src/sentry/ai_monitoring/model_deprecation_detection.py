@@ -23,7 +23,7 @@ from sentry.snuba.spans_rpc import Spans
 from sentry.types.group import PriorityLevel
 
 # How far back detection looks for spans.
-LOOKBACK = timedelta(days=7)
+LOOKBACK = timedelta(days=1)
 # Rows of (project, reported model, provider) per organization. Organizations rarely use
 # more than a few dozen models, so hitting this means the results are incomplete.
 MAX_MODEL_CALL_ROWS = 1000
@@ -138,7 +138,7 @@ def build_evidence_display(usage: DeprecatedModelUsage) -> list[IssueEvidence]:
             name="Shutdown date", value=deprecation.shutdown.isoformat(), important=False
         ),
         IssueEvidence(
-            name=f"Spans in the last {LOOKBACK.days} days",
+            name="Spans in the last 24 hours",
             value=str(usage.span_count),
             important=False,
         ),

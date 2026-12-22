@@ -139,7 +139,7 @@ def test_evidence_display() -> None:
         "Model": "gpt-4-32k",
         "Provider": "OpenAI",
         "Shutdown date": "2024-06-01",
-        "Spans in the last 7 days": "8",
+        "Spans in the last 24 hours": "8",
         "Recommended replacement": "gpt-5",
         "Deprecation notice": "https://example.com/deprecations",
     }
