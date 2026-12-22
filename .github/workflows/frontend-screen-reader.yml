@@ -36,7 +36,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: $/.github/actions/setup-node-pnpm
+      # setup-node-pnpm's node_modules cache does not support Windows paths.
+      - uses: $/.github/actions/setup-node-toolchain
+
+      - name: Install Javascript Dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Set up the screen reader
         run: |

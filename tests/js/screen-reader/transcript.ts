@@ -4,6 +4,11 @@ import {screenReaderTest} from '@guidepup/playwright';
 // Orca also reads out the key that was pressed, a varying number of times.
 const KEY_ECHO = /^(?:(?:tab|return|escape|space)(?:\. |$))+/;
 
+// VoiceOver explains how to use a control after a pause, so the explanation can
+// land in the next step or not at all.
+const VOICEOVER_HINT =
+  /(?:\. )?You are currently on an? [^.]+\. To [^.]+\.(?: Press [^.]+\.)?(?:\. )?/g;
+
 interface Transcript {
   /** Presses a key and records everything the screen reader says in response. */
   press: (key: string, reason: string) => Promise<void>;
@@ -33,7 +38,9 @@ export const test = screenReaderTest.extend<{transcript: Transcript}>({
         await screenReader.clearSpokenPhraseLog();
         await screenReader.press(key, {capture: true});
         const phrases = await screenReader.spokenPhraseLog();
-        const heard = phrases.map(phrase => phrase.replace(KEY_ECHO, '')).filter(Boolean);
+        const heard = phrases
+          .map(phrase => phrase.replace(KEY_ECHO, '').replace(VOICEOVER_HINT, ''))
+          .filter(Boolean);
         if (heard.length === 0) {
           heard.push('(silence)');
         }
