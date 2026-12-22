@@ -1,6 +1,10 @@
 from django.urls import re_path
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_safe
 
-from .install_session_views import GithubInstallSessionConfirmView, GithubInstallSessionView
+from sentry.web.frontend.react_page import GenericReactPageView
+
+from .install_session_views import GithubInstallSessionConfirmView
 from .installation import GitHubIntegrationsInstallationEndpoint
 from .search import GithubSharedSearchEndpoint
 from .webhook import GitHubIntegrationsWebhookEndpoint
@@ -23,7 +27,7 @@ urlpatterns = [
     ),
     re_path(
         r"^install-sessions/(?P<session_id>[^/]+)/$",
-        GithubInstallSessionView.as_view(),
+        never_cache(require_safe(GenericReactPageView.as_view(auth_required=False))),
         name="sentry-github-install-session",
     ),
     re_path(

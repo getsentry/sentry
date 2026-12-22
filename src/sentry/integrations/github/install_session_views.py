@@ -2,7 +2,7 @@
 The browser side of a GitHub install session: a person signed in to Sentry approves the request,
 proves who they are on GitHub, and installs the GitHub App on the requested account if needed.
 
-Nothing here accepts API credentials. After approval, every step has to come from the user and the
+The page itself is rendered by the frontend. Nothing here accepts API credentials. After approval, every step has to come from the user and the
 browser that approved, and permission is checked again at each one.
 """
 
@@ -15,7 +15,7 @@ import time
 from dataclasses import dataclass, field
 from enum import Enum, auto
 from typing import Any
-from urllib.parse import urlencode, urlparse
+from urllib.parse import urlencode
 
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, QueryDict
@@ -38,7 +38,6 @@ from sentry.integrations.github.install_session import (
     InstallSessionStatus,
     InstallSessionStep,
     finish,
-    get_connected_account,
     get_install_session,
     issue_state,
     match_state,
@@ -60,20 +59,16 @@ from sentry.integrations.utils.metrics import (
     IntegrationPipelineViewType,
 )
 from sentry.models.organization import OrganizationStatus
-from sentry.models.organizationmapping import OrganizationMapping
-from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.organizations.services.organization import (
     RpcOrganization,
     RpcUserOrganizationContext,
     organization_service,
 )
 from sentry.shared_integrations.exceptions import IntegrationError
-from sentry.users.services.user.service import user_service
 from sentry.utils import auth, metrics
 from sentry.utils.hashlib import sha256_text
-from sentry.utils.http import absolute_uri, is_using_customer_domain
+from sentry.utils.http import absolute_uri
 from sentry.web.frontend.base import BaseView, control_silo_view
-from sentry.web.helpers import render_to_response
 
 logger = logging.getLogger(__name__)
 
@@ -109,8 +104,6 @@ WRONG_ACCOUNT = (
     "The Sentry app was installed on a different GitHub account than the one that was approved, "
     "so it wasn't connected. Start again and pick the approved account on GitHub."
 )
-# Failures that signing in to GitHub as someone else may solve.
-GITHUB_LOGIN_FAILURES = frozenset({NOT_CONTROLLED, NOT_AN_OWNER, WRONG_ACCOUNT})
 
 
 @dataclass(frozen=True)
@@ -167,47 +160,19 @@ def _is_impersonating(request: HttpRequest) -> bool:
     return getattr(request, "actual_user", None) is not None
 
 
-def _render_message(
-    request: HttpRequest,
-    heading: str,
-    body: str,
-    *,
-    status: int = 200,
-    resume_session: InstallSession | None = None,
-    github_login: str | None = None,
-    github_account: str | None = None,
-    organization: RpcOrganization | None = None,
-) -> HttpResponse:
-    return render_to_response(
-        "sentry/integrations/github-install-session-message.html",
-        {
-            "heading": heading,
-            "body": body,
-            "resume_session": resume_session,
-            "github_login": github_login,
-            "github_account": github_account,
-            "organization": organization,
-        },
-        request,
-        status=status,
+def _refuse(message: str, *, status: int) -> HttpResponse:
+    return HttpResponse(message, content_type="text/plain", status=status)
+
+
+def _refuse_credentials() -> HttpResponse:
+    return _refuse(
+        "Connecting GitHub has to be approved by a person who is signed in to Sentry.", status=403
     )
 
 
-def _render_credentials_refused(request: HttpRequest) -> HttpResponse:
-    return _render_message(
-        request,
-        "Use your browser",
-        "Connecting GitHub has to be approved by a person who is signed in to Sentry.",
-        status=403,
-    )
-
-
-def _render_not_found(request: HttpRequest) -> HttpResponse:
-    return _render_message(
-        request,
-        "Request not found",
-        "This link isn't valid, or it's too old. Start again to get a new one.",
-        status=404,
+def _refuse_not_found() -> HttpResponse:
+    return _refuse(
+        "This link isn't valid, or it's too old. Start again to get a new one.", status=404
     )
 
 
@@ -225,45 +190,6 @@ def _get_approver_context(
     if user is None:
         return None
     return _get_org_context(session.organization_id, user.id)
-
-
-# Enough to make the notice stand out without turning it into a list.
-MAX_CONNECTED_ORGANIZATIONS_SHOWN = 3
-
-
-def _get_approvers_connected_organizations(
-    request: HttpRequest, session: InstallSession
-) -> list[OrganizationMapping]:
-    """
-    Other Sentry organizations of the approver that the GitHub account is already connected to.
-
-    A lookalike organization could ask them to connect an account their own organization uses, and
-    with the app installed GitHub asks nothing more. Only organizations the approver belongs to
-    count: the page comes before GitHub sign-in, so it mustn't reveal where an account is used.
-    """
-    user = acting_user(request.user) if has_user(request.user) else None
-    if user is None:
-        return []
-    connected_organization_ids = (
-        OrganizationIntegration.objects.filter(
-            # A GitHub integration is named after the account it's installed on.
-            integration__provider=GitHubIntegrationProvider.key,
-            integration__name__iexact=session.github_org,
-            integration__status=ObjectStatus.ACTIVE,
-            status=ObjectStatus.ACTIVE,
-        )
-        .exclude(organization_id=session.organization_id)
-        .values_list("organization_id", flat=True)
-    )
-    member_organization_ids = OrganizationMemberMapping.objects.filter(
-        user_id=user.id, organization_id__in=list(connected_organization_ids)
-    ).values_list("organization_id", flat=True)
-    return list(
-        OrganizationMapping.objects.filter(
-            organization_id__in=list(member_organization_ids),
-            status=OrganizationStatus.ACTIVE,
-        ).order_by("name", "organization_id")[:MAX_CONNECTED_ORGANIZATIONS_SHOWN]
-    )
 
 
 def _has_creator_permission(session: InstallSession) -> bool:
@@ -431,19 +357,15 @@ def _redirect_to_github_install(
     return HttpResponseRedirect(f"{url}?{urlencode({**params, 'state': state.get_secret_value()})}")
 
 
-class GithubInstallSessionBaseView(BaseView):
+@control_silo_view
+class GithubInstallSessionConfirmView(BaseView):
+    """Records the decision made on the page, and sends the approver on to GitHub."""
+
     # Exempt here so that BaseView does the check: failing it has to set our headers too.
     @method_decorator(csrf_exempt)
     def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         if _has_api_credentials(request):
-            return _secure(_render_credentials_refused(request))
-
-        if request.method == "GET" and is_using_customer_domain(request):
-            # The organization comes from the session, not from the domain. Signing in on another
-            # organization's domain would lead back to that organization instead.
-            canonical_url = absolute_uri(request.path)
-            if urlparse(canonical_url).netloc != request.get_host():
-                return _secure(HttpResponseRedirect(canonical_url))
+            return _secure(_refuse_credentials())
 
         return _secure(super().dispatch(request, *args, **kwargs))
 
@@ -454,12 +376,10 @@ class GithubInstallSessionBaseView(BaseView):
     def handle(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         session = get_install_session(kwargs["session_id"])
         if session is None:
-            return _render_not_found(request)
+            return _refuse_not_found()
 
         if _is_impersonating(request):
-            return _render_message(
-                request,
-                "You can't do this while impersonating",
+            return _refuse(
                 "Only the person who owns the account can approve connecting GitHub.",
                 status=403,
             )
@@ -467,9 +387,7 @@ class GithubInstallSessionBaseView(BaseView):
         org_context = _get_approver_context(request, session)
         problem = _find_approver_problem(request, org_context)
         if org_context is None or problem is ApproverProblem.NOT_ALLOWED:
-            return _render_message(
-                request,
-                "You can't approve this request",
+            return _refuse(
                 "Your account doesn't have permission. Make sure you're signed in to the right "
                 "Sentry account, or ask someone who can manage integrations to open this link.",
                 status=403,
@@ -495,107 +413,10 @@ class GithubInstallSessionBaseView(BaseView):
         if session.status is InstallSessionStatus.PENDING and not _is_available(
             request, organization
         ):
-            return _render_not_found(request)
+            return _refuse_not_found()
 
         return super().handle(request, session=session, organization=organization)
 
-
-@control_silo_view
-class GithubInstallSessionView(GithubInstallSessionBaseView):
-    def get(
-        self, request: HttpRequest, session: InstallSession, organization: RpcOrganization
-    ) -> HttpResponseBase:
-        if session.status is not InstallSessionStatus.PENDING:
-            return self.render_result(request, session, organization)
-
-        if session.step is InstallSessionStep.CONFIRM:
-            if not _has_creator_permission(session):
-                return _render_message(
-                    request, "This request can't be approved", CREATOR_LOST_PERMISSION
-                )
-            return render_to_response(
-                "sentry/integrations/github-install-session-confirm.html",
-                {
-                    "install_session": session,
-                    "organization": organization,
-                    "creator": user_service.get_user(user_id=session.creator_id),
-                    "connected_organizations": _get_approvers_connected_organizations(
-                        request, session
-                    ),
-                },
-                request,
-            )
-
-        if not _is_approver(request, session):
-            return _render_message(
-                request,
-                "This request is already in progress",
-                "It was approved by someone else or in another browser, and has to be finished "
-                "there. Start again if you want to do it here.",
-            )
-
-        if session.step is InstallSessionStep.LINKING:
-            return _render_message(
-                request, "Connecting GitHub", "This takes a few seconds. Refresh to see the result."
-            )
-
-        return _render_message(
-            request,
-            "Finish on GitHub",
-            "Continue in the GitHub tab. If you closed it, you can go back to GitHub from here.",
-            resume_session=session,
-            github_account=session.github_org,
-            organization=organization,
-        )
-
-    def render_result(
-        self, request: HttpRequest, session: InstallSession, organization: RpcOrganization
-    ) -> HttpResponse:
-        github_account = session.github_org
-        github_login = None
-        match session.status:
-            case InstallSessionStatus.COMPLETED:
-                github_account = get_connected_account(session) or github_account
-                heading = "GitHub is connected"
-                body = (
-                    f"The GitHub account {github_account} is now connected to the Sentry "
-                    f"organization {organization.name}. "
-                    "You can close this tab and go back to where you started."
-                )
-            case InstallSessionStatus.NEEDS_OWNER_APPROVAL:
-                heading = "Waiting for a GitHub owner"
-                body = session.detail or ""
-            case InstallSessionStatus.DENIED:
-                heading = "Request canceled"
-                body = session.detail or "GitHub wasn't connected."
-            case InstallSessionStatus.EXPIRED:
-                heading = "This request expired"
-                body = session.detail or "GitHub wasn't connected. Start again to get a new link."
-            case _:
-                # Set on a failure only if what failed came after linking.
-                heading = (
-                    "GitHub wasn't connected"
-                    if session.integration_id is None
-                    else "GitHub setup didn't finish"
-                )
-                body = session.detail or GENERIC_FAILURE
-                # Other members don't need to know who the approver is on GitHub.
-                if session.detail in GITHUB_LOGIN_FAILURES and is_acting_user(
-                    request.user, session.approver_id
-                ):
-                    github_login = session.github_login
-        return _render_message(
-            request,
-            heading,
-            body,
-            github_login=github_login,
-            github_account=github_account,
-            organization=organization,
-        )
-
-
-@control_silo_view
-class GithubInstallSessionConfirmView(GithubInstallSessionBaseView):
     def post(
         self, request: HttpRequest, session: InstallSession, organization: RpcOrganization
     ) -> HttpResponseBase:
@@ -673,7 +494,7 @@ def handle_install_session_callback(request: HttpRequest) -> HttpResponseBase | 
 
     params = _take_callback_params(request)
     if _has_api_credentials(request):
-        return _secure(_render_credentials_refused(request))
+        return _secure(_refuse_credentials())
     if match.session is None:
         return _secure(HttpResponseRedirect(_page_path(match.session_id)))
     return _secure(_handle_callback(request, match.session, params))

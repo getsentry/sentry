@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
@@ -26,7 +25,6 @@ from sentry_sdk.transport import Transport
 from sentry.constants import ObjectStatus
 from sentry.integrations.github import client
 from sentry.integrations.github.install_session import (
-    OUTCOME_UNKNOWN,
     InstallSession,
     InstallSessionStatus,
     InstallSessionStep,
@@ -105,9 +103,6 @@ class InstallSessionBrowserTestCase(TestCase):
     def url(self, action: str | None = None, session_id: str | None = None) -> str:
         name = "sentry-github-install-session" + (f"-{action}" if action else "")
         return reverse(name, kwargs={"session_id": session_id or self.install_session.id})
-
-    def page(self, **kwargs: Any) -> Any:
-        return self.client.get(self.url(), **kwargs)
 
     def decide(self, decision: str = "approve", **kwargs: Any) -> Any:
         return self.client.post(self.url("confirm"), {"decision": decision}, **kwargs)
@@ -257,84 +252,43 @@ class InstallSessionBrowserTestCase(TestCase):
 
 
 @control_silo_test
-class ConfirmPageTest(InstallSessionBrowserTestCase):
-    def test_shows_request_and_changes_nothing(self) -> None:
-        self.install_session = self.start(github_org="<b>acme-gh</b>")
-
-        response = self.page()
-
-        assert response.status_code == 200
-        self.assert_hardened(response)
-        content = response.content.decode()
-        assert (
-            "Connect the GitHub account &lt;b&gt;acme-gh&lt;/b&gt; "
-            "to the Sentry organization Acme Rockets?"
-        ) in content
-        assert "Acme Rockets (acme)" in content
-        for text in ("acme", "Carl Creator", "creator@example.com", self.install_session.user_code):
-            assert text in content
-        assert "&lt;b&gt;acme-gh&lt;/b&gt;" in content
-        assert "<b>acme-gh</b>" not in content
+class ConfirmAccessTest(InstallSessionBrowserTestCase):
+    def test_page_is_left_to_the_frontend(self) -> None:
+        self.client.logout()
+        for session_id in (self.install_session.id, "x" * 43):
+            response = self.client.get(self.url(session_id=session_id))
+            assert response.status_code == 200
+            assert b"Acme Rockets" not in response.content
+            assert b"acme-gh" not in response.content
+        assert self.client.post(self.url()).status_code == 405
         assert self.reload() == self.install_session
-
-    def connect_elsewhere(self, organization: Organization, account: str = "ACME-GH") -> None:
-        self.create_provider_integration(
-            provider="github", external_id="654321", name=account
-        ).add_organization(organization)
-
-    def test_notice_names_approvers_own_connected_organizations(self) -> None:
-        own = self.create_organization(name="Acme Inc", slug="acme-inc", owner=self.owner)
-        self.connect_elsewhere(own)
-
-        content = self.page().content.decode()
-
-        assert "is already connected to your Sentry organization" in content
-        assert "Acme Inc (acme-inc)" in content
-        assert "a different organization, Acme Rockets (acme)" in content
-
-    def test_notice_hides_organizations_of_others(self) -> None:
-        self.connect_elsewhere(self.create_organization(name="Rival Inc", slug="rival"))
-
-        content = self.page().content.decode()
-
-        assert "already connected" not in content
-        assert "Rival" not in content
-
-    def test_notice_ignores_other_accounts(self) -> None:
-        own = self.create_organization(name="Acme Inc", slug="acme-inc", owner=self.owner)
-        self.connect_elsewhere(own, account="other-gh")
-        assert b"already connected" not in self.page().content
 
     @override_settings(CSP_REPORT_ONLY=False)
     def test_enforced_csp_keeps_the_rest_of_the_policy(self) -> None:
-        policy = self.page()["Content-Security-Policy"]
+        policy = self.decide()["Content-Security-Policy"]
         assert "frame-ancestors 'none'" in policy
         assert "script-src" in policy
 
-    def test_names_are_escaped(self) -> None:
-        self.creator.update(name="<script>alert(1)</script>")
-        assert b"<script>alert(1)" not in self.page().content
-
     def test_unknown_and_malformed_ids(self) -> None:
         for session_id in ("x" * 43, "nope", "%2e%2e"):
-            response = self.client.get(self.url(session_id=session_id))
+            response = self.client.post(self.url("confirm", session_id), {"decision": "approve"})
             assert response.status_code == 404
             self.assert_hardened(response)
 
     def test_signed_out_returns_here_after_login(self) -> None:
         self.client.logout()
-        for response in (self.page(), self.decide()):
-            assert response.status_code == 302
-            assert response["Location"] == reverse("sentry-login")
-            self.assert_hardened(response)
-            assert self.client.session["_next"] == self.url()
+        response = self.decide()
+        assert response.status_code == 302
+        assert response["Location"] == reverse("sentry-login")
+        self.assert_hardened(response)
+        assert self.client.session["_next"] == self.url()
 
     def assert_generic_refusal(self) -> None:
-        for response in (self.page(), self.decide()):
-            assert response.status_code == 403
-            self.assert_hardened(response)
-            for secret in (b"Acme Rockets", b"Carl Creator", b"creator@example.com"):
-                assert secret not in response.content
+        response = self.decide()
+        assert response.status_code == 403
+        self.assert_hardened(response)
+        for secret in (b"Acme Rockets", b"Carl Creator", b"creator@example.com"):
+            assert secret not in response.content
         assert self.reload().step is InstallSessionStep.CONFIRM
 
     def test_non_member(self) -> None:
@@ -362,7 +316,7 @@ class ConfirmPageTest(InstallSessionBrowserTestCase):
         self.session["activeorg"] = other_org.slug
         self.save_session()
 
-        self.page()
+        self.decide()
 
         assert self.client.session["activeorg"] == other_org.slug
 
@@ -383,11 +337,10 @@ class ConfirmPageTest(InstallSessionBrowserTestCase):
         provider = self.create_auth_provider(organization_id=self.org.id, provider="dummy")
         self.create_auth_identity(auth_provider=provider, user=self.owner, ident="owner")
 
-        for response in (self.page(), self.decide()):
-            location = urlparse(response["Location"])
-            assert location.path == reverse("sentry-auth-organization", args=[self.org.slug])
-            assert parse_qs(location.query)["next"] == [self.url()]
-            assert self.client.session["_next"] == self.url()
+        location = urlparse(self.decide()["Location"])
+        assert location.path == reverse("sentry-auth-organization", args=[self.org.slug])
+        assert parse_qs(location.query)["next"] == [self.url()]
+        assert self.client.session["_next"] == self.url()
         assert self.reload().step is InstallSessionStep.CONFIRM
 
         with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
@@ -401,20 +354,12 @@ class ConfirmPageTest(InstallSessionBrowserTestCase):
 
     def test_creator_was_removed(self) -> None:
         self.remove_creator()
-
-        before = self.reload()
-        response = self.page()
-        assert b"The person who started this request" in response.content
-        assert b"Continue to GitHub" not in response.content
-        assert self.reload() == before
-
         self.assert_to_page(self.decide())
-        self.assert_ended(InstallSessionStatus.FAILED)
-        assert b"The person who started this request" in self.page().content
+        session = self.assert_ended(InstallSessionStatus.FAILED)
+        assert "The person who started this request" in (session.detail or "")
 
     def test_creator_lost_scope(self) -> None:
         self.change_membership(self.creator, role="member")
-        assert b"Continue to GitHub" not in self.page().content
         self.assert_to_page(self.decide())
         self.assert_ended(InstallSessionStatus.FAILED)
 
@@ -426,40 +371,20 @@ class ConfirmPageTest(InstallSessionBrowserTestCase):
     def test_linking(self) -> None:
         self.approve()
         transition(self.reload(), to=InstallSessionStep.LINKING)
-        content = self.page().content
-        assert b"Connecting GitHub" in content
-        assert b"Continue to GitHub" not in content
         self.assert_to_page(self.decide())
         self.assert_to_page(self.decide("deny"))
         assert self.reload().step is InstallSessionStep.LINKING
 
-    def test_expired_while_linking(self) -> None:
-        self.approve()
-        transition(self.reload(), to=InstallSessionStep.LINKING)
-        with freeze_time(timezone.now() + timedelta(minutes=31)):
-            self.login_as(self.owner)
-            content = self.page().content.decode()
-        assert "This request expired" in content
-        assert OUTCOME_UNKNOWN in content
-        assert "connected. Start again" not in content
-
     def test_flag_off(self) -> None:
         with self.feature({FEATURE_FLAG: False}):
-            assert self.page().status_code == 404
             assert self.decide().status_code == 404
         assert self.reload().step is InstallSessionStep.CONFIRM
 
     def test_expired(self) -> None:
         with freeze_time(timezone.now() + timedelta(minutes=31)):
             self.login_as(self.owner)
-            assert b"This request expired" in self.page().content
             self.assert_to_page(self.decide())
-
-    @override_settings(SENTRY_BASE_HOSTNAME="testserver")
-    def test_customer_domain_redirects_to_main_domain(self) -> None:
-        response = self.page(HTTP_HOST="other.testserver")
-        assert response.status_code == 302
-        assert response["Location"] == f"http://testserver{self.url()}"
+            assert self.reload().status is InstallSessionStatus.EXPIRED
 
 
 @control_silo_test
@@ -481,7 +406,6 @@ class ConfirmTest(InstallSessionBrowserTestCase):
     def test_deny(self) -> None:
         self.assert_to_page(self.decide("deny"))
         self.assert_ended(InstallSessionStatus.DENIED)
-        assert b"Request canceled" in self.page().content
 
         # A final status never changes.
         self.assert_to_page(self.decide())
@@ -494,13 +418,9 @@ class ConfirmTest(InstallSessionBrowserTestCase):
     def test_api_credentials_are_refused(self) -> None:
         token = self.create_user_auth_token(self.owner, scope_list=["org:integrations"])
         for authorization in (f"Bearer {token.token}", "Bearer nonsense", "Basic eDp5"):
-            for url in (self.url(), self.url("confirm")):
-                response = self.client.post(
-                    url, {"decision": "approve"}, HTTP_AUTHORIZATION=authorization
-                )
-                assert response.status_code == 403
-                self.assert_hardened(response)
-            assert self.page(HTTP_AUTHORIZATION=authorization).status_code == 403
+            response = self.decide(HTTP_AUTHORIZATION=authorization)
+            assert response.status_code == 403
+            self.assert_hardened(response)
         assert self.reload().step is InstallSessionStep.CONFIRM
 
     def test_impersonation_is_refused(self) -> None:
@@ -531,9 +451,8 @@ class ConfirmTest(InstallSessionBrowserTestCase):
         self.assert_hardened(response)
         assert self.reload().step is InstallSessionStep.CONFIRM
 
-        match = re.search(r'name="csrfmiddlewaretoken" value="(\w+)"', self.page().content.decode())
-        assert match is not None
-        form = {"decision": "approve", "csrfmiddlewaretoken": match[1]}
+        self.client.cookies[settings.CSRF_COOKIE_NAME] = "c" * 32
+        form = {"decision": "approve", "csrfmiddlewaretoken": "c" * 32}
         response = self.client.post(self.url("confirm"), form, secure=True, HTTP_ORIGIN="null")
         assert response.status_code == 403
         response = self.client.post(
@@ -545,7 +464,6 @@ class ConfirmTest(InstallSessionBrowserTestCase):
         state = self.approve()
         self.use_another_browser(self.creator)
 
-        assert b"already in progress" in self.page().content
         self.assert_to_page(self.decide())
         self.assert_to_page(self.decide("deny"))
         self.assert_to_page(self.callback(state=state, code="oauth-code"))
@@ -571,11 +489,6 @@ class ConfirmTest(InstallSessionBrowserTestCase):
 
     def test_approver_can_go_back_to_github(self) -> None:
         first_state = self.reach_install()
-        content = self.page().content
-        assert b"Finish on GitHub" in content
-        assert b"acme-gh" in content
-        assert self.org.name.encode() in content
-
         second_state = self.approve()
 
         session = self.reload()
@@ -732,11 +645,11 @@ class OAuthCallbackTest(InstallSessionBrowserTestCase):
         assert len(responses.calls) == 0
         assert self.reload().status is InstallSessionStatus.PENDING
 
-    def test_expired_state_shows_result(self) -> None:
+    def test_expired_state(self) -> None:
         state = self.approve()
         with freeze_time(timezone.now() + timedelta(minutes=31)):
             self.assert_to_page(self.callback(state=state, code="oauth-code"))
-            assert b"This request expired" in self.page().content
+            assert self.reload().status is InstallSessionStatus.EXPIRED
         assert len(responses.calls) == 0
 
     def test_concurrent_callback_loses(self) -> None:
@@ -802,10 +715,6 @@ class InstallCallbackTest(InstallSessionBrowserTestCase):
         assert len(entry.data["install_session_id"]) == 16
         assert entry.data["install_session_id"] not in session.id
 
-        assert (
-            b"The GitHub account acme-gh is now connected to the Sentry organization Acme Rockets."
-            in self.page().content
-        )
         assert self.install_session.id not in self.client.session["github_install_sessions"]
 
     def test_update_is_treated_as_install(self) -> None:
@@ -832,22 +741,10 @@ class InstallCallbackTest(InstallSessionBrowserTestCase):
         assert "different GitHub account" in detail
         assert "other-gh" not in detail
 
-        content = self.page().content.decode()
-        assert "You signed in to GitHub as <strong>octocat</strong>" in content
-        assert "Acme Rockets (acme)" in content
-        assert "other-gh" not in content
-
-        # Only the approver sees who they are on GitHub.
-        self.use_another_browser(self.creator)
-        content = self.page().content.decode()
-        assert "different GitHub account" in content
-        assert "octocat" not in content
-
     def test_owner_approval_requested(self) -> None:
         state = self.reach_install()
         self.assert_to_page(self.callback(state=state, setup_action="request"))
         self.assert_ended(InstallSessionStatus.NEEDS_OWNER_APPROVAL)
-        assert b"Waiting for a GitHub owner" in self.page().content
         self.assert_nothing_linked()
 
     def assert_refused(self) -> None:
@@ -954,7 +851,6 @@ class InstallCallbackTest(InstallSessionBrowserTestCase):
         with self.feature({FEATURE_FLAG: False}):
             self.install(state)
             self.assert_refused()
-            assert self.page().status_code == 200
 
     def test_flag_turned_off_while_asking_github(self) -> None:
         state = self.reach_install()
@@ -999,9 +895,6 @@ class InstallCallbackTest(InstallSessionBrowserTestCase):
         session = self.assert_ended(InstallSessionStatus.FAILED)
         assert session.integration_id is not None
         assert "GitHub was connected" in (session.detail or "")
-        content = self.page().content.decode()
-        assert "GitHub setup didn" in content
-        assert "GitHub wasn" not in content
 
     def test_replay_links_nothing(self) -> None:
         state = self.reach_install()
@@ -1101,14 +994,12 @@ class ExistingInstallationTest(InstallSessionBrowserTestCase):
         self.stub_installation("7", account="octocat", account_type="User")
         self.sign_in()
         self.assert_ended(InstallSessionStatus.COMPLETED)
-        assert b"The GitHub account octocat is now connected" in self.page().content
 
     def assert_not_an_owner(self) -> None:
         self.sign_in()
         session = self.assert_ended(InstallSessionStatus.FAILED)
         assert "An owner of the GitHub account has to approve" in (session.detail or "")
         self.assert_nothing_linked()
-        assert b"You signed in to GitHub as <strong>octocat</strong>" in self.page().content
         # It's clear from what the user's own token returned.
         assert not [call for call in responses.calls if "/app/" in (call.request.url or "")]
 
@@ -1211,7 +1102,7 @@ class RoutingTest(InstallSessionBrowserTestCase):
             autospec=True,
             side_effect=GithubRequestParser.get_response_from_control_silo,
         ) as from_control:
-            assert self.page().status_code == 200
+            assert self.client.get(self.url()).status_code == 200
             assert from_control.call_count == 1
             self.state_of(self.decide())
             assert from_control.call_count == 2
