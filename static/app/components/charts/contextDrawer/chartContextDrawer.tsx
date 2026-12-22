@@ -37,7 +37,7 @@ import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
-import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import type {TimeRange} from 'sentry/utils/timeSeries/timeline';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {AnnotationsPanel} from './annotationsPanel';

@@ -123,23 +123,20 @@ export class Area extends ContinuousTimeSeries implements Plottable {
   ): CustomSeriesOption {
     const {yAxisOffsets = new YAxisOffsets()} = plottingOptions;
 
-    return this.lowConfidenceSeries(
-      plottingOptions,
-      (line, timeRange, api, coordSys) => ({
-        type: 'polygon',
-        silent: true,
-        // The fill's own `z2`, so the stripes draw right over their area's fill,
-        // which comes just before them in series order, and under any area drawn
-        // after it
-        z2: AREA_FILL_Z2,
-        shape: bandShape(line, timeRange, yAxisOffsets, api, coordSys),
-        style: {
-          // A decal only draws over a fill
-          fill: 'transparent',
-          decal: hatchLinesDecal(stripeColor),
-        },
-      })
-    );
+    return this.lowConfidenceSeries(plottingOptions, (timeRange, api, coordSys) => ({
+      type: 'polygon',
+      silent: true,
+      // The fill's own `z2`, so the stripes draw right over their area's fill,
+      // which comes just before them in series order, and under any area drawn
+      // after it
+      z2: AREA_FILL_Z2,
+      shape: bandShape(timeRange, yAxisOffsets, api, coordSys),
+      style: {
+        // A decal only draws over a fill
+        fill: 'transparent',
+        decal: hatchLinesDecal(stripeColor),
+      },
+    }));
   }
 }
 

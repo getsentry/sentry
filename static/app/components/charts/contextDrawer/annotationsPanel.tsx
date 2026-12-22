@@ -33,7 +33,7 @@ import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAna
 import {defined} from 'sentry/utils/defined';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
-import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import type {TimeRange} from 'sentry/utils/timeSeries/timeline';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {

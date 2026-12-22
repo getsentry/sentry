@@ -1,4 +1,4 @@
-import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {Timeline} from 'sentry/utils/timeSeries/timeline';
 
 import {ContinuousTimeSeries} from './timeSeriesWidget/plottables/continuousTimeSeries';
 import type {Plottable} from './timeSeriesWidget/plottables/plottable';
@@ -16,23 +16,12 @@ export function plottablesAreMostlyLowConfidence(
     plottable => plottable instanceof ContinuousTimeSeries
   );
 
-  const total = sumDurations(
-    timeSeries.flatMap(plottable => plottable.completeTimeRanges)
+  const complete = Timeline.union(
+    timeSeries.map(plottable => plottable.completeTimeline)
   );
-  if (total === 0) {
-    return false;
-  }
-
-  const lowConfidence = sumDurations(
-    timeSeries.flatMap(plottable => plottable.lowConfidenceTimeRanges)
+  const lowConfidence = Timeline.union(
+    timeSeries.map(plottable => plottable.lowConfidenceTimeline)
   );
 
-  return lowConfidence / total > threshold;
-}
-
-function sumDurations(timeRanges: TimeRange[]): number {
-  return mergeTimeRanges(timeRanges).reduce(
-    (total, timeRange) => total + (timeRange.end - timeRange.start),
-    0
-  );
+  return lowConfidence.shareOf(complete) > threshold;
 }

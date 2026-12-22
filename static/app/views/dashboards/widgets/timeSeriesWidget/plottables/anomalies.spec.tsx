@@ -23,9 +23,9 @@ describe('Anomalies', () => {
       config
     );
 
-    expect(anomalies.anomalyTimeRanges).toEqual([
-      {start: HOUR_MS, end: 3 * HOUR_MS},
-      {start: 4 * HOUR_MS, end: 5 * HOUR_MS},
+    expect(anomalies.anomalyTimeline.timeRanges).toEqual([
+      {start: HOUR_MS, end: 3 * HOUR_MS, data: [bucket(1, true), bucket(2, true)]},
+      {start: 4 * HOUR_MS, end: 5 * HOUR_MS, data: [bucket(4, true)]},
     ]);
   });
 
@@ -136,7 +136,7 @@ describe('Anomalies', () => {
 
     it('finds the anomaly a timestamp falls in', () => {
       expect(anomalies.getAnomalyAt(HOUR_MS)).toEqual({
-        range: {start: HOUR_MS, end: 3 * HOUR_MS},
+        range: expect.objectContaining({start: HOUR_MS, end: 3 * HOUR_MS}),
         isOngoing: true,
       });
     });

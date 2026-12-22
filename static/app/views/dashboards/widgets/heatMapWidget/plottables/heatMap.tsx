@@ -3,8 +3,7 @@ import type {CustomSeriesOption, CustomSeriesRenderItem, SeriesOption} from 'ech
 import type {Theme} from '@sentry/scraps/theme';
 
 import {defined} from 'sentry/utils/defined';
-import {bucketTimeRanges} from 'sentry/utils/timeSeries/bucketTimeRanges';
-import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {Timeline} from 'sentry/utils/timeSeries/timeline';
 import {ECHARTS_MISSING_DATA_VALUE} from 'sentry/utils/timeSeries/timeSeriesItemToEChartsDataPoint';
 import {isAPlottableTimeSeriesValueType} from 'sentry/views/dashboards/widgets/common/typePredicates';
 import type {
@@ -60,14 +59,16 @@ export class HeatMap implements HeatMapPlottable {
   }
 
   /**
-   * Time covered by low confidence X-axis buckets
+   * The cells of low confidence X-axis buckets. A heat map draws a bucket from
+   * its timestamp, rather than centered on it
    */
-  get lowConfidenceTimeRanges(): TimeRange[] {
-    return bucketTimeRanges(
+  get lowConfidenceTimeline(): Timeline<HeatMapItem> {
+    const bucketSize = this.heatMapSeries.meta.xAxis.bucketSize * 1000;
+
+    return new Timeline(
       this.heatMapSeries.values
         .filter(isLowConfidenceHeatMapItem)
-        .map(({xAxis}) => xAxis),
-      {alignment: 'start', interval: this.heatMapSeries.meta.xAxis.bucketSize * 1000}
+        .map(item => ({start: item.xAxis, end: item.xAxis + bucketSize, data: [item]}))
     );
   }
 
