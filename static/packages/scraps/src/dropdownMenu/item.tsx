@@ -373,7 +373,7 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
           ? itemState => (
               <Fragment>
                 {isCheckbox ? (
-                  <Flex aria-hidden pointerEvents="none">
+                  <Flex aria-hidden inert pointerEvents="none">
                     <Checkbox
                       size={size === 'xs' ? 'xs' : 'sm'}
                       checked={isSelected}
@@ -399,6 +399,7 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
       }
       disabled={isDisabled}
       isFocused={isFocused}
+      isSelected={isSelected}
       innerWrapProps={menuItemContentProps}
       labelProps={labelProps}
       detailsProps={descriptionProps}

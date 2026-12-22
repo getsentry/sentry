@@ -1,6 +1,7 @@
 import {Fragment, useState} from 'react';
 import type * as React from 'react';
 import {ThemeProvider} from '@emotion/react';
+import {getFocusableTreeWalker} from '@react-aria/focus';
 import {IconStar} from '@sentry/icons/star';
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
@@ -510,6 +511,29 @@ describe('DropdownMenu', () => {
       const item = screen.getByRole('menuitem', {name});
       expect(item.ariaChecked).toBeNull();
     }
+  });
+
+  it('exposes selection to item details without adding a second focus target', async () => {
+    render(
+      <DropdownMenu
+        triggerLabel="Columns"
+        selectionMode="multiple"
+        items={[
+          {
+            key: 'status',
+            label: 'Status',
+            isSelected: true,
+            details: ({isSelected}) => (isSelected ? 'Visible' : 'Hidden'),
+          },
+        ]}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Columns'}));
+    const status = screen.getByRole('menuitemcheckbox', {name: 'Status'});
+    expect(getFocusableTreeWalker(status).nextNode()).toBeNull();
+    expect(status).toHaveAccessibleDescription('Visible');
   });
 
   it('keeps the menu open on checkbox clicks and closes it on Enter or an action', async () => {
