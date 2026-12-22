@@ -442,6 +442,49 @@ describe('WidgetBuilderSlideout', () => {
     );
   });
 
+  it('saves the widget when pressing Enter in a threshold field', async () => {
+    const onSave = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={onSave}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {
+            pathname: '/dashboards/',
+            query: {
+              title: 'My widget',
+              dataset: WidgetType.ERRORS,
+              displayType: DisplayType.BIG_NUMBER,
+              field: ['count()'],
+            },
+          },
+        },
+      }
+    );
+
+    await userEvent.type(await screen.findByLabelText('First Maximum'), '100{Enter}');
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        index: undefined,
+        widget: expect.objectContaining({
+          thresholds: expect.objectContaining({max_values: {max1: 100}}),
+        }),
+      })
+    );
+  });
+
   it('does not save when removing a token from an equation', async () => {
     const onSave = jest.fn();
     render(
