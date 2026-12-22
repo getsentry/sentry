@@ -862,7 +862,7 @@
   },
   "components/onboarding/stepper.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "components/onboarding/useCreateProjectAndRules.ts": {
-    "app-boundaries/no-views": {"count": 2}
+    "app-boundaries/no-views": {"count": 1}
   },
   "components/onboarding/useCreateProjectWorkflow.ts": {
     "app-boundaries/no-views": {"count": 3}
