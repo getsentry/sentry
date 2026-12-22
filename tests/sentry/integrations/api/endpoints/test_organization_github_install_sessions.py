@@ -18,6 +18,7 @@ from sentry.seer.agent_token import encode_agent_token
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.impersonation import simulate_impersonation
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 from sentry.users.models.user import User
 from sentry.utils.security.orgauthtoken_token import hash_token
@@ -73,6 +74,11 @@ class GithubInstallSessionTestCase(APITestCase):
 
 @control_silo_test
 class OrganizationGithubInstallSessionsTest(GithubInstallSessionTestCase):
+    def url(self) -> str:
+        return reverse(
+            "sentry-api-0-organization-github-install-sessions", args=[self.organization.slug]
+        )
+
     def create_session(
         self, headers: dict[str, str] | None = None, data: dict[str, object] | None = None
     ) -> Response:
@@ -174,6 +180,29 @@ class OrganizationGithubInstallSessionsTest(GithubInstallSessionTestCase):
         headers = self.user_token_headers(self.create_user())
         with self.feature(FEATURE):
             assert self.create_session(headers).status_code == 403
+
+    def test_impersonation_is_refused(self) -> None:
+        self.login_as(self.user)
+        with (
+            self.feature(FEATURE),
+            patch(f"{MODULE}.create_install_session") as create,
+            simulate_impersonation(self.create_user(is_superuser=True)),
+        ):
+            response = self.client.post(self.url(), {"githubOrg": "octo-org"})
+        assert response.status_code == 403
+        create.assert_not_called()
+
+    def test_superuser_needs_member_permission(self) -> None:
+        superuser = self.create_user(is_superuser=True)
+        self.login_as(superuser, superuser=True)
+        with self.feature(FEATURE), patch(f"{MODULE}.create_install_session") as create:
+            not_a_member = self.client.post(self.url(), {"githubOrg": "octo-org"})
+            self.create_member(organization=self.organization, user=superuser, role="member")
+            without_scope = self.client.post(self.url(), {"githubOrg": "octo-org"})
+        for response in (not_a_member, without_scope):
+            assert response.status_code == 403
+            assert "manage integrations" in response.data["detail"]
+        create.assert_not_called()
 
     def test_requires_authentication(self) -> None:
         with self.feature(FEATURE):

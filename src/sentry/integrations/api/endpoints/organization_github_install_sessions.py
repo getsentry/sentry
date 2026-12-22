@@ -15,6 +15,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
 from sentry.api.bases.organization import ControlSiloOrganizationEndpoint, OrganizationPermission
 from sentry.api.exceptions import ResourceDoesNotExist, UserRequired
+from sentry.api.permissions import DisallowImpersonatedTokenCreation
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
 from sentry.apidocs.response_types import (
     DetailResponse,
@@ -85,7 +86,7 @@ class GithubInstallSessionPermission(OrganizationPermission):
 class OrganizationGithubInstallSessionsEndpoint(ControlSiloOrganizationEndpoint):
     owner = ApiOwner.CODING_WORKFLOWS
     publish_status = {"POST": ApiPublishStatus.PRIVATE}
-    permission_classes = (GithubInstallSessionPermission,)
+    permission_classes = (GithubInstallSessionPermission, DisallowImpersonatedTokenCreation)
     requires_user = True
 
     @extend_schema(request=GithubInstallSessionRequestSerializer)
@@ -116,6 +117,21 @@ class OrganizationGithubInstallSessionsEndpoint(ControlSiloOrganizationEndpoint)
         user_id = acting_user_id(request.user)
         if user_id is None or request.user.is_sentry_app:
             raise UserRequired
+
+        # Superusers pass the permission check without this, but the approval page only accepts
+        # requests from members who have it, so nobody could approve theirs.
+        member = organization_context.member
+        if (
+            member is None
+            or member.flags.member_limit__restricted
+            or "org:integrations" not in member.scopes
+        ):
+            return Response(
+                {
+                    "detail": "You need to be a member of this organization who can manage integrations."
+                },
+                status=403,
+            )
 
         serializer = GithubInstallSessionRequestSerializer(data=request.data)
         if not serializer.is_valid():
