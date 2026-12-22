@@ -3,6 +3,7 @@ from typing import Any
 from unittest.mock import MagicMock, patch
 
 from sentry.inbox.notebook import NOTEBOOK
+from sentry.integrations.models.integration import Integration
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.notifications.platform.threading import ThreadingService
 from sentry.notifications.platform.types import NotificationProviderKey
@@ -14,6 +15,7 @@ from sentry.seer.entrypoints.slack.investigation import (
 )
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.cases import TestCase
+from sentry.testutils.silo import assume_test_silo_mode_of
 from tests.sentry.integrations.slack.utils.test_mock_slack_response import mock_slack_response
 
 ANNOUNCEMENT_TS = "1712345678.111111"
@@ -54,7 +56,10 @@ class AnnouncementTestBase(TestCase):
             organization=self.organization,
             external_id=f"TXXXXXXXXX-{provider}",
             provider=provider,
-            metadata={"access_token": "xoxb-xxxxxxxxx-xxxxxxxxxx-xxxxxxxxxxxx"},
+            metadata={
+                "access_token": "xoxb-xxxxxxxxx-xxxxxxxxxx-xxxxxxxxxxxx",
+                "scopes": ["im:history", "im:read"],
+            },
         )
 
     def announce(
@@ -216,6 +221,66 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
         self.organization.update_option("sentry:first_class_slack_seer_channel", "COTHER")
 
         update_investigation_work_object(investigation=self.investigation)
+
+        self.mock_update.assert_not_called()
+
+    def test_direct_message_card_is_edited_keeping_its_text(self) -> None:
+        self.organization.update_option("sentry:first_class_slack_seer_channel", None)
+        self.create_direct_message_thread()
+        blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": "*You were added*"}}]
+
+        with (
+            mock_slack_response(
+                "conversations_info", body={"ok": True, "channel": {"is_im": True}}
+            ),
+            mock_slack_response(
+                "conversations_replies",
+                body={
+                    "ok": True,
+                    "messages": [{"ts": DM_TS, "text": "fallback", "blocks": blocks}],
+                },
+            ),
+        ):
+            update_investigation_work_object(investigation=self.investigation)
+
+        update = self.mock_update.call_args.kwargs
+        assert update["channel"] == DM_CHANNEL_ID
+        assert update["ts"] == DM_TS
+        assert update["text"] == "fallback"
+        assert update["blocks"] == blocks
+        (entity,) = update["metadata"]["entities"]
+        assert entity["external_ref"]["id"] == f"{self.organization.id}:{self.investigation.id}"
+        # The card keeps the tracked inbox link it was sent with.
+        assert entity["url"] == INBOX_URL
+
+    def test_direct_message_without_a_card_is_left_alone(self) -> None:
+        self.create_direct_message_thread(has_work_object=False)
+
+        update_investigation_work_object(investigation=self.investigation)
+
+        self.mock_update.assert_not_called()
+
+    def test_direct_message_card_is_left_alone_without_history_scope(self) -> None:
+        with assume_test_silo_mode_of(Integration):
+            self.integration.update(metadata={**self.integration.metadata, "scopes": []})
+        self.create_direct_message_thread()
+
+        with mock_slack_response("conversations_replies", body={"ok": True}) as replies:
+            update_investigation_work_object(investigation=self.investigation)
+
+        replies.assert_not_called()
+        self.mock_update.assert_not_called()
+
+    def test_missing_direct_message_is_skipped(self) -> None:
+        self.create_direct_message_thread()
+
+        with (
+            mock_slack_response(
+                "conversations_info", body={"ok": True, "channel": {"is_im": True}}
+            ),
+            mock_slack_response("conversations_replies", body={"ok": True, "messages": []}),
+        ):
+            update_investigation_work_object(investigation=self.investigation)
 
         self.mock_update.assert_not_called()
 
