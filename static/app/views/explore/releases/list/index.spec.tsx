@@ -525,7 +525,6 @@ describe('ReleasesList', () => {
           field: ['sum(session)'],
           groupBy: ['project'],
           interval: '1h',
-          query: undefined,
           statsPeriod: '24h',
         }),
       })
