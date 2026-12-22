@@ -58,6 +58,13 @@ class WorkflowSlackDestination(BaseModel):
     channel_name: str
 
 
+class AutomationPromptSections(BaseModel):
+    """The notebook sections generated for one version of an automation's prompt."""
+
+    prompt_hash: str
+    sections: list[str]
+
+
 class SeerWorkflowConfigExtras(BaseModel):
     slack_destination: WorkflowSlackDestination | None = None
     # The default strategy that seeded this config; unset for user-created configs.
@@ -68,6 +75,8 @@ class SeerWorkflowConfigExtras(BaseModel):
     # Settings for the automation's trigger and action, in the shapes those classes declare.
     trigger_settings: dict[str, Any] | None = None
     action_settings: dict[str, Any] | None = None
+    # Unset until a run generates them. Ignored once the prompt no longer matches their hash.
+    prompt_sections: AutomationPromptSections | None = None
 
 
 class SeerWorkflowFilters(BaseModel):

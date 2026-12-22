@@ -40,6 +40,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import ACTION_WORKFLOW_ID
+from sentry.seer.workflows.prompt_sections import PROMPT_SECTIONS_FEATURE
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import (
     SCHEDULED_EXECUTION_FEATURE,
@@ -373,6 +374,37 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert run.executions.get().output_links.get().notebook == notebook
         first, second = (attempt.args[0] for attempt in start.call_args_list)
         assert first == second
+
+    @with_feature(["organizations:investigations", PROMPT_SECTIONS_FEATURE])
+    @patch("sentry.seer.workflows.prompt_sections.run_oneshot")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
+    def test_prompt_start_retry_sends_the_same_prompt_without_sections(
+        self, start: MagicMock, oneshot: MagicMock
+    ) -> None:
+        Factories.create_seer_workflow_config_project(self.config, self.project)
+        self.set_action({"prompt": "Summarize recent errors."})
+        self.set_prompt_service_account(project_ids=(self.project.id,))
+        oneshot.side_effect = SeerApiError("Unknown oneshot_id", 400)
+        with (
+            patch.object(start_automation_prompt, "delay") as enqueue,
+            self.tasks(),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.run_task()
+        task_kwargs = enqueue.call_args.kwargs
+
+        oneshot.side_effect = None
+        oneshot.return_value = {"sections": ["Summary: one sentence"]}
+        start.return_value = Response({"detail": "Could not reach Seer."}, status=502)
+        with pytest.raises(SeerApiError):
+            start_automation_prompt(**task_kwargs)
+        start.return_value = Response({"id": str(uuid4()), "notebook": True})
+        start_automation_prompt(**task_kwargs)
+
+        first, second = (attempt.args[0] for attempt in start.call_args_list)
+        assert first == second
+        assert first["input"]["prompt"] == "Summarize recent errors."
+        oneshot.assert_called_once()
 
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
     def test_unknown_skill_does_not_run_autofix(self, top_issue: MagicMock) -> None:

@@ -8,6 +8,7 @@ from sentry.models.activity import Activity
 from sentry.seer.models.workflow import SeerWorkflowRun, SeerWorkflowStrategy
 from sentry.seer.workflows.actions import SeerInvestigationActionHandler
 from sentry.seer.workflows.base import IssueTrigger, SelectedMonitors
+from sentry.seer.workflows.prompt_sections import PROMPT_SECTIONS_FEATURE
 from sentry.seer.workflows.scheduled import start_automation_prompt
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.services.eventstore.models import GroupEvent
@@ -104,3 +105,23 @@ class TriggeredAutomationTest(TestCase):
         assert kwargs["prompt"].startswith(PROMPT)
         assert "type: issue.created" in kwargs["prompt"]
         assert self.group.qualified_short_id in kwargs["prompt"]
+
+    @with_feature(PROMPT_SECTIONS_FEATURE)
+    def test_sections_come_from_the_saved_prompt(self) -> None:
+        new = GroupState(
+            id=self.group.id, is_new=True, is_regression=False, is_new_group_environment=True
+        )
+        with (
+            patch(
+                "sentry.seer.workflows.prompt_sections.run_oneshot",
+                return_value={"sections": ["Summary: one sentence"]},
+            ) as oneshot,
+            patch.object(start_automation_prompt, "delay") as start,
+            self.tasks(),
+        ):
+            self.execute(self.group_event(), new)
+
+        assert oneshot.call_args.args[1] == {"prompt": PROMPT}
+        prompt = start.call_args.kwargs["prompt"]
+        assert self.group.qualified_short_id in prompt
+        assert "1. Summary: one sentence" in prompt
