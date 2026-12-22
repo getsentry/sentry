@@ -154,14 +154,16 @@ def test_project_setup_claim_offers_github_install(flow: HandoffFlow) -> None:
     with with_feature("organizations:github-headless-install"):
         guide = render_project_setup(flow)
 
-    assert guide.startswith(f"{guide_without_github}\nOnce the project is set up, offer to ")
+    assert guide.startswith(f"{guide_without_github}\nOnce the project is set up, check whether ")
     assert "the owner of the github.com repository in `git remote get-url origin`" in guide
     assert "the repository is a fork, ask the user. Don't guess." in guide
+    check = guide.index("Run `sentry integration list my-org/ --fresh`. If it lists that GitHub")
+    assert check < guide.index("Otherwise, offer to connect it.")
     assert "which GitHub account will be connected to the Sentry organization `my-org`" in guide
     assert "`sentry integration add github my-org/ --github-org <login>`" in guide
-    assert "in the background or without a timeout" in guide
+    assert "Run it in the background and read its output while it runs" in guide
     assert "Show the user the link and the code straight away" in guide
-    assert "`sentry integration list my-org/ --fresh` before running it again" in guide
+    assert "run `sentry integration list my-org/ --fresh` again before you retry" in guide
     assert "Never open the link to approve it yourself" in guide
     assert "If the user declines, the link expires, or the command fails, carry on" in guide
 
