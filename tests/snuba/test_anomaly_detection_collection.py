@@ -293,6 +293,8 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
                         {"gen_ai.response.model": "model-b", "gen_ai.cost.total_tokens": 0.5},
                         "ok",
                     ),
+                    ("tool", {"gen_ai.tool.name": "search"}, "ok"),
+                    ("tool", {"gen_ai.tool.name": "search"}, "internal_error"),
                 )
             ]
         )
@@ -309,6 +311,7 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
         } == {
             (Signal.AI_MODELS, "model-a"): 0.5,
             (Signal.AI_MODELS, "model-b"): 0.0,
+            (Signal.AI_TOOLS, "search"): 0.5,
         }
         cost = SeriesKey(self.project.id, "production", Signal.AI_CALLS, Metric.COST)
         assert series[cost] == {start: 0.5}
