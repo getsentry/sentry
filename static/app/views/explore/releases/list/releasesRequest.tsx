@@ -1,5 +1,5 @@
 import {useEffect} from 'react';
-import {skipToken, useQuery} from '@tanstack/react-query';
+import {useQueries} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import {useQueryStates} from 'nuqs';
 
@@ -276,6 +276,11 @@ function makeHealthData(
   };
 }
 
+function getErrorMessage(error: Error) {
+  const detail = error instanceof RequestError ? error.responseJSON?.detail : undefined;
+  return typeof detail === 'string' ? detail : t('Error loading health data');
+}
+
 export type ReleasesRequestRenderProps = {
   errored: boolean;
   getHealthData: ReturnType<typeof makeHealthData>;
@@ -318,131 +323,103 @@ export function ReleasesRequest({
     ...normalizeDateTimeParams(pageFilterQuery),
   };
   const displayFields = display.map(d => sessionDisplayToField(d));
-  const isAutoPeriod = healthStatsPeriod === HealthStatsPeriodOption.AUTO;
 
-  // Wait for the release list to finish reloading, so we don't fetch health
-  // data for releases that are about to be replaced.
-  const sessionsOptions = (query: Record<string, unknown>, enabled = true) =>
-    apiOptions.as<SessionApiResponse>()(
+  const sessionsOptions = (query: Record<string, unknown>) => ({
+    ...apiOptions.as<SessionApiResponse>()(
       '/organizations/$organizationIdOrSlug/sessions/',
-      {
-        path:
-          enabled && !releasesReloading
-            ? {organizationIdOrSlug: organization.slug}
-            : skipToken,
-        query,
-        staleTime: 0,
-      }
-    );
+      {path: {organizationIdOrSlug: organization.slug}, query, staleTime: 0}
+    ),
+    // Wait for the release list to finish reloading, so we don't fetch health
+    // data for releases that are about to be replaced. skipToken would change
+    // the query key and drop the data that is on screen during the reload.
+    enabled: !releasesReloading,
+  });
 
-  /**
-   * Used to calculate crash free rate, count histogram (This Release series), and crash count
-   */
-  const statusCountByReleaseInPeriod = useQuery(
-    sessionsOptions({
-      ...baseQueryParams,
-      // this request needs to be fired for sessions in both display options (because of crash count), removing potential sum(session) duplicated with Set
-      field: [...new Set([...displayFields, 'sum(session)'])],
-      groupBy: ['project', 'release', 'session.status'],
-    })
-  );
-
-  /**
-   * Used to calculate adoption, and count histogram (This Release series)
-   */
-  const totalCountByReleaseIn24h = useQuery(
-    sessionsOptions({
-      ...baseQueryParams,
-      field: displayFields,
-      groupBy: ['project', 'release'],
-      interval: '1h',
-      statsPeriod: '24h',
-    })
-  );
-
-  /**
-   * Used to calculate adoption, and count histogram (Total Project series)
-   */
-  const totalCountByProjectIn24h = useQuery(
-    sessionsOptions({
-      ...baseQueryParams,
-      query: undefined,
-      field: displayFields,
-      groupBy: ['project'],
-      interval: '1h',
-      statsPeriod: '24h',
-    })
-  );
-
-  /**
-   * Used to calculate count histogram (Total Project series)
-   */
-  const statusCountByProjectInPeriod = useQuery(
-    sessionsOptions(
-      {
+  // `combine` reads the results by position, so keep both in the same order
+  const {errorMessage, getHealthData, isPending} = useQueries({
+    queries: [
+      // Used to calculate crash free rate, count histogram (This Release series), and crash count
+      sessionsOptions({
+        ...baseQueryParams,
+        // this request needs to be fired for sessions in both display options (because of crash count), removing potential sum(session) duplicated with Set
+        field: [...new Set([...displayFields, 'sum(session)'])],
+        groupBy: ['project', 'release', 'session.status'],
+      }),
+      // Used to calculate adoption, and count histogram (This Release series)
+      sessionsOptions({
+        ...baseQueryParams,
+        field: displayFields,
+        groupBy: ['project', 'release'],
+        interval: '1h',
+        statsPeriod: '24h',
+      }),
+      // Used to calculate adoption, and count histogram (Total Project series)
+      sessionsOptions({
         ...baseQueryParams,
         query: undefined,
-        field: [...new Set([...displayFields, 'sum(session)'])],
-        groupBy: ['project', 'session.status'],
-      },
-      isAutoPeriod
-    )
-  );
-
-  const totalCountByReleaseInPeriod = useQuery(
-    sessionsOptions(
-      {...baseQueryParams, field: displayFields, groupBy: ['project', 'release']},
-      isAutoPeriod
-    )
-  );
-
-  const totalCountByProjectInPeriod = useQuery(
-    sessionsOptions(
-      {...baseQueryParams, query: undefined, field: displayFields, groupBy: ['project']},
-      isAutoPeriod
-    )
-  );
-
-  const requiredQueries = [
-    statusCountByReleaseInPeriod,
-    totalCountByReleaseIn24h,
-    totalCountByProjectIn24h,
-  ];
-  const queries = isAutoPeriod
-    ? [
-        ...requiredQueries,
+        field: displayFields,
+        groupBy: ['project'],
+        interval: '1h',
+        statsPeriod: '24h',
+      }),
+      ...(healthStatsPeriod === HealthStatsPeriodOption.AUTO
+        ? [
+            // Used to calculate count histogram (Total Project series)
+            sessionsOptions({
+              ...baseQueryParams,
+              query: undefined,
+              field: [...new Set([...displayFields, 'sum(session)'])],
+              groupBy: ['project', 'session.status'],
+            }),
+            sessionsOptions({
+              ...baseQueryParams,
+              field: displayFields,
+              groupBy: ['project', 'release'],
+            }),
+            sessionsOptions({
+              ...baseQueryParams,
+              query: undefined,
+              field: displayFields,
+              groupBy: ['project'],
+            }),
+          ]
+        : []),
+    ],
+    combine: results => {
+      const [
+        statusCountByReleaseInPeriod,
+        totalCountByReleaseIn24h,
+        totalCountByProjectIn24h,
         statusCountByProjectInPeriod,
         totalCountByReleaseInPeriod,
         totalCountByProjectInPeriod,
-      ]
-    : requiredQueries;
+      ] = results.map(result => result.data);
+      const error = results.find(result => result.isError)?.error;
 
-  const error = queries.find(query => query.isError)?.error;
-  const errored = defined(error);
-  const isHealthLoading = !errored && queries.some(query => query.isPending);
+      return {
+        errorMessage: error ? getErrorMessage(error) : undefined,
+        isPending: results.some(result => result.isPending),
+        getHealthData: makeHealthData(
+          {
+            statusCountByReleaseInPeriod,
+            totalCountByReleaseIn24h,
+            totalCountByProjectIn24h,
+            statusCountByProjectInPeriod,
+            totalCountByReleaseInPeriod,
+            totalCountByProjectInPeriod,
+          },
+          healthStatsPeriod
+        ),
+      };
+    },
+  });
+  const errored = defined(errorMessage);
 
   useEffect(() => {
-    if (!error) {
-      return;
+    if (errorMessage) {
+      toast.error(errorMessage);
     }
-    const detail: unknown =
-      error instanceof RequestError ? error.responseJSON?.detail : undefined;
-    toast.error(typeof detail === 'string' ? detail : t('Error loading health data'));
-  }, [error]);
+  }, [errorMessage]);
 
-  return children({
-    isHealthLoading,
-    errored,
-    getHealthData: makeHealthData(
-      {
-        statusCountByReleaseInPeriod: statusCountByReleaseInPeriod.data,
-        totalCountByReleaseIn24h: totalCountByReleaseIn24h.data,
-        totalCountByProjectIn24h: totalCountByProjectIn24h.data,
-        statusCountByProjectInPeriod: statusCountByProjectInPeriod.data,
-        totalCountByReleaseInPeriod: totalCountByReleaseInPeriod.data,
-        totalCountByProjectInPeriod: totalCountByProjectInPeriod.data,
-      },
-      healthStatsPeriod
-    ),
-  });
+  return children({isHealthLoading: !errored && isPending, errored, getHealthData});
 }

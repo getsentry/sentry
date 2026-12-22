@@ -11,6 +11,8 @@ import {
 import {initializeOrg} from 'sentry-test/initializeOrg';
 import {act, render, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {toast} from '@sentry/scraps/toast';
+
 import {HealthStatsPeriodOption} from 'sentry/types/release';
 
 import {ReleasesDisplayOption} from './releasesDisplayOptions';
@@ -799,5 +801,77 @@ describe('ReleasesRequest', () => {
       '/organizations/org-slug/sessions/',
       expect.objectContaining({query: expect.objectContaining({statsPeriod: '7d'})})
     );
+  });
+
+  it('keeps the current health data and does not refetch while releases reload', async () => {
+    const sessionsRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sessions/',
+      body: SessionStatusCountByReleaseInPeriodFixture(),
+    });
+    const release = '7a82c130be9143361f20bc77252df783cf91e4fc';
+    let renderProps!: ReleasesRequestRenderProps;
+    const makeElement = (releasesReloading: boolean) => (
+      <ReleasesRequest
+        releases={[release]}
+        organization={organization}
+        display={[ReleasesDisplayOption.SESSIONS]}
+        selection={selection}
+        releasesReloading={releasesReloading}
+      >
+        {props => {
+          renderProps = props;
+          return null;
+        }}
+      </ReleasesRequest>
+    );
+    const getCrashCount = () =>
+      renderProps.getHealthData.getCrashCount(
+        release,
+        projectId,
+        ReleasesDisplayOption.SESSIONS
+      );
+
+    const {rerender} = render(makeElement(false), {initialRouterConfig});
+    await waitFor(() => expect(renderProps.isHealthLoading).toBe(false));
+    expect(getCrashCount()).toBe(492);
+    expect(sessionsRequest).toHaveBeenCalledTimes(3);
+
+    rerender(makeElement(true));
+    expect(renderProps.isHealthLoading).toBe(false);
+    expect(getCrashCount()).toBe(492);
+    expect(sessionsRequest).toHaveBeenCalledTimes(3);
+
+    rerender(makeElement(false));
+    await waitFor(() => expect(sessionsRequest).toHaveBeenCalledTimes(6));
+  });
+
+  it('shows one toast when several requests fail', async () => {
+    const toastError = jest.spyOn(toast, 'error');
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/sessions/',
+      statusCode: 400,
+      body: {detail: 'Invalid query'},
+    });
+    let renderProps!: ReleasesRequestRenderProps;
+
+    render(
+      <ReleasesRequest
+        releases={['7a82c130be9143361f20bc77252df783cf91e4fc']}
+        organization={organization}
+        display={[ReleasesDisplayOption.SESSIONS]}
+        selection={selection}
+      >
+        {props => {
+          renderProps = props;
+          return null;
+        }}
+      </ReleasesRequest>,
+      {initialRouterConfig}
+    );
+
+    await waitFor(() => expect(renderProps.errored).toBe(true));
+    expect(renderProps.isHealthLoading).toBe(false);
+    expect(toastError).toHaveBeenCalledTimes(1);
+    expect(toastError).toHaveBeenCalledWith('Invalid query');
   });
 });
