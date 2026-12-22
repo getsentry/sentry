@@ -1,8 +1,5 @@
 import {Fragment, useState} from 'react';
-import {IconCheckmark} from '@sentry/icons/checkmark';
-import {IconNot} from '@sentry/icons/not';
 import {IconSeer} from '@sentry/icons/seer';
-import {IconTimer} from '@sentry/icons/timer';
 import {useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -21,13 +18,9 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {
-  changeLabel,
-  comparison,
-  seriesName,
-} from 'sentry/views/investigations/anomaly/format';
+import {AnomalyBadges} from 'sentry/views/investigations/anomaly/badges';
+import {describeEvidence} from 'sentry/views/investigations/anomaly/format';
 import {getAnomaliesPath} from 'sentry/views/investigations/anomaly/paths';
-import type {Anomaly} from 'sentry/views/investigations/anomaly/types';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 import type {AnomalyEvent, AnomalyStatus} from './types';
@@ -37,9 +30,6 @@ type Period = '24h' | '7d' | '90d';
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 const PERIOD_MS: Record<Period, number> = {'24h': DAY, '7d': 7 * DAY, '90d': 30 * DAY};
-
-const URGENCY_LABEL = {high: t('High'), medium: t('Medium'), low: t('Low')} as const;
-const URGENCY_VARIANT = {high: 'danger', medium: 'warning', low: 'muted'} as const;
 
 const REASON_LABEL: Record<string, string> = {
   routine: t('Not unusual for this series'),
@@ -295,21 +285,19 @@ function EventList({
 }
 
 function describe(event: AnomalyEvent) {
-  const evidence = {
-    signal: event.signal,
-    metric: event.metric,
-    dimensionValue: event.dimensionValue,
-    changeType: event.changeType,
-    actual: event.actual,
-    expected: event.expected,
-  };
-  const values = comparison(evidence as Anomaly['evidence']);
-  return [
-    `${seriesName(evidence)}: ${changeLabel(evidence)}${values ? ` (${values})` : ''}`,
-    event.environment,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  return describeEvidence(
+    {
+      signal: event.signal,
+      metric: event.metric,
+      dimensionValue: event.dimensionValue,
+      changeType: event.changeType,
+      actual: event.actual,
+      expected: event.expected,
+      confidence: null,
+      startedAt: event.startedAt,
+    },
+    event.environment
+  );
 }
 
 function EventCard({event}: {event: AnomalyEvent}) {
@@ -335,37 +323,18 @@ function EventCard({event}: {event: AnomalyEvent}) {
       <Container borderColor="primary" background="primary" radius="md" padding="lg xl">
         <Stack gap="sm">
           <Flex justify="between" align="center" gap="xl">
-            <Flex align="center" gap="md" wrap="wrap">
-              {event.urgency ? (
-                <Tag variant={URGENCY_VARIANT[event.urgency]}>
-                  {URGENCY_LABEL[event.urgency]}
-                </Tag>
-              ) : null}
-              {ruledOut ? (
-                <Tag variant="muted" icon={<IconNot size="xs" />}>
-                  {t('Ruled out')}
-                </Tag>
-              ) : event.status === 'open' ? (
-                <Tag variant="info" icon={<IconTimer size="xs" />}>
-                  {t('Ongoing')}
-                </Tag>
-              ) : (
-                <Tag variant="success" icon={<IconCheckmark size="xs" />}>
-                  {t('Resolved')}
-                </Tag>
-              )}
-            </Flex>
+            <Text size="lg" bold>
+              {`${event.title}${target}`}
+            </Text>
             <Text size="sm" variant="muted">
               <DateTime date={event.startedAt} />
             </Text>
           </Flex>
-          <Text size="lg" bold>
-            {`${event.title}${target}`}
+          <Text size="md" variant="muted" wordBreak="break-word">
+            {describe(event)}
           </Text>
           <Flex justify="between" align="center" gap="xl">
-            <Text size="md" variant="muted" wordBreak="break-word">
-              {describe(event)}
-            </Text>
+            <AnomalyBadges status={event.status} urgency={event.urgency} />
             <Flex flexShrink={0}>{rightRow}</Flex>
           </Flex>
         </Stack>

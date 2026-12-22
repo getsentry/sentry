@@ -1,7 +1,8 @@
 import type {ReactNode} from 'react';
-import {IconExclamation} from '@sentry/icons/exclamation';
+import {IconSeer} from '@sentry/icons/seer';
 
 import {ProjectAvatar} from '@sentry/scraps/avatar';
+import {Tag} from '@sentry/scraps/badge';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -11,8 +12,9 @@ import {t, tct, tn} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 
 import {Assessment, NextSteps} from './assessment';
+import {AnomalyBadges} from './badges';
 import {Changes, InvestigationTimeline, Spread, type Change} from './changes';
-import {changeLabel, comparison, seriesName} from './format';
+import {anomalyTitle, changeLabel, describeEvidence, seriesName} from './format';
 import {AffectedUsers} from './issues';
 import type {Anomaly, EpisodeOpen, Evaluation, Series} from './types';
 
@@ -108,16 +110,8 @@ export function AnomalyDetails({
   const projectName = project?.slug ?? t('Project %s', anomaly.projectId);
   const service = environment ? `${projectName}/${environment}` : projectName;
   const name = seriesName(evidence);
-  const label = changeLabel(evidence);
-  const values = comparison(evidence);
-  const severity =
-    urgency === 'high'
-      ? t('High')
-      : urgency === 'medium'
-        ? t('Medium')
-        : urgency === 'low'
-          ? t('Low')
-          : null;
+  const status =
+    anomaly.status ?? (isOpen === true ? 'open' : isOpen === false ? 'resolved' : null);
   const changes = buildChanges({
     anomaly,
     evaluation,
@@ -137,34 +131,10 @@ export function AnomalyDetails({
       background="primary"
     >
       <Stack gap="sm">
-        <Flex align="center" justify="between" wrap="wrap" gap="md">
-          <Flex align="center" gap="md">
-            {severity && (
-              <Flex align="center" gap="xs">
-                <Container
-                  radius="2xs"
-                  width="9px"
-                  borderColor={urgency === 'low' ? 'neutral.vibrant' : undefined}
-                  height="9px"
-                  background={
-                    urgency === 'high'
-                      ? 'danger.vibrant'
-                      : urgency === 'medium'
-                        ? 'warning.vibrant'
-                        : 'tertiary'
-                  }
-                />
-                <Text size="sm" bold>
-                  {severity}
-                </Text>
-              </Flex>
-            )}
-            <Text size="sm" variant="muted">
-              {anomaly.investigationId
-                ? t('Investigation #%s', anomaly.investigationId)
-                : t('No investigation')}
-            </Text>
-          </Flex>
+        <Flex align="center" justify="between" gap="md">
+          <Heading as="h1" size="2xl" wordBreak="break-word">
+            {anomalyTitle(evidence, anomaly.title)}
+          </Heading>
           {detectedAt && (
             <Text size="sm" variant="muted">
               {tct('Detected [date] · [elapsed]', {
@@ -175,34 +145,30 @@ export function AnomalyDetails({
           )}
         </Flex>
         <Flex align="center" justify="between" gap="md">
-          <Flex gap="md" align="center" wrap="wrap" minWidth={0}>
-            <Heading as="h1" size="2xl" wordBreak="break-word">
-              {service} · {name}
-            </Heading>
-            {anomaly.status === 'ruled_out' ? (
-              <Text size="sm" bold variant="muted">
-                {t('Ruled out')}
+          <Text size="md" variant="muted" wordBreak="break-word">
+            {describeEvidence(evidence, environment)}
+          </Text>
+          {project && (
+            <Flex align="center" gap="sm" flexShrink={0}>
+              <ProjectAvatar project={project} size={20} />
+              <Text size="sm" variant="muted">
+                {service}
               </Text>
-            ) : isOpen === true ? (
-              <Flex align="center" gap="xs">
-                <IconExclamation size="sm" variant="warning" />
-                <Text size="sm" bold variant="warning">
-                  {t('Group open')}
-                </Text>
-              </Flex>
-            ) : (
-              <Text size="sm" bold variant={isOpen === false ? 'success' : 'muted'}>
-                {isOpen === false ? t('Resolved') : t('Status unknown')}
-              </Text>
-            )}
-          </Flex>
-          {project && <ProjectAvatar project={project} size={24} />}
+            </Flex>
+          )}
         </Flex>
-        <Text>
-          {evidence.metric === 'p95' && t('p95 latency · ')}
-          <Text bold>{label}</Text>
-          {values && ` (${values})`}
-        </Text>
+        <Flex align="center" justify="between" gap="md" wrap="wrap">
+          <AnomalyBadges status={status} urgency={urgency} />
+          {anomaly.investigationId ? (
+            <Tag variant="muted" icon={<IconSeer size="xs" />}>
+              {anomaly.investigationId}
+            </Tag>
+          ) : (
+            <Text size="sm" variant="muted">
+              {t('No investigation')}
+            </Text>
+          )}
+        </Flex>
       </Stack>
       <Grid
         columns={{zero: 'minmax(0, 1fr)', lg: 'minmax(0, 1.85fr) minmax(300px, 1fr)'}}

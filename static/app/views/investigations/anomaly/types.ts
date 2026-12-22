@@ -31,6 +31,7 @@ export type Anomaly = {
   reason?: string | null;
   seriesQuery?: Record<string, unknown> | null;
   status?: 'open' | 'resolved' | 'ruled_out';
+  title?: string;
 };
 
 export type EpisodeOpen = {

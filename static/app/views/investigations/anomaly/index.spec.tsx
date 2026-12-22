@@ -79,9 +79,7 @@ describe('Anomaly detail', () => {
       });
     }
     render(<AnomalyView />, options);
-    expect(
-      await screen.findByText('4 of 5 minutes flagged in the replay')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Reported as real')).toBeInTheDocument();
     expect(
       await screen.findByText('orders database · p95 latency · 6.9× slower')
     ).toBeInTheDocument();
@@ -253,10 +251,8 @@ describe('Anomaly detail', () => {
       },
     });
     render(<AnomalyView />, options);
-    expect(
-      await screen.findByText('This replay does not evaluate sustained shifts.')
-    ).toBeInTheDocument();
-    expect(screen.getByText('Group open')).toBeInTheDocument();
+    expect(await screen.findByText('Reported as real')).toBeInTheDocument();
+    expect(screen.getByText('Ongoing')).toBeInTheDocument();
     expect(screen.queryByText(/minutes flagged/)).not.toBeInTheDocument();
     expect(screen.queryByText('Replayed episode')).not.toBeInTheDocument();
   });
@@ -277,9 +273,7 @@ describe('Anomaly detail', () => {
       },
     });
     render(<AnomalyView />, options);
-    expect(
-      await screen.findByText('No matching episode opening in this replay window.')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Reported as real')).toBeInTheDocument();
     expect(screen.getByText('Replayed episode')).toBeInTheDocument();
   });
 
@@ -309,7 +303,7 @@ describe('Anomaly detail', () => {
       },
     });
     render(<AnomalyView />, options);
-    expect(await screen.findByText('Status unknown')).toBeInTheDocument();
+    expect((await screen.findAllByRole('heading', {level: 1}))[0]).toBeInTheDocument();
     expect(
       screen.getByText('No measurements available for this time range.')
     ).toBeInTheDocument();
@@ -373,7 +367,7 @@ describe('Anomaly detail', () => {
       )
     );
     expect(await screen.findByText('Resolved')).toBeInTheDocument();
-    expect(screen.getByText('(5 affected users vs 0 threshold)')).toBeInTheDocument();
+    expect(screen.getByText(/\(5 affected users vs 0 threshold\)/)).toBeInTheDocument();
     expect(
       await screen.findByText(/No events found for the lead issue/)
     ).toBeInTheDocument();

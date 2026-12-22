@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconClose} from '@sentry/icons/close';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
@@ -82,12 +83,48 @@ export function Assessment({
   const required = evaluation?.quorumRequired;
   const routine = ruledOut && anomaly.reason === 'routine';
   const lowEvidence = ruledOut && anomaly.reason === 'low_evidence';
-  const criteria: Array<{detail: string; passed: boolean; title: string}> = [
+  const criteria: Array<{
+    detail: string;
+    passed: boolean;
+    title: string;
+    visual?: ReactNode;
+  }> = [
     {
       title: t('%s vs baseline', changeLabel(evidence)),
-      detail: [comparison(evidence), routine ? t('Routine for this series') : range]
-        .filter(Boolean)
-        .join(' · '),
+      detail: routine
+        ? t('Routine for this series')
+        : (range ?? comparison(evidence) ?? ''),
+      visual:
+        evidence.actual !== null && evidence.expected !== null ? (
+          <Stack gap="xs" paddingTop="xs">
+            {(
+              [
+                [t('Expected'), evidence.expected, 'tertiary'],
+                [t('Observed'), evidence.actual, 'accent.vibrant'],
+              ] as const
+            ).map(([label, value, color]) => (
+              <Flex key={label} align="center" gap="md">
+                <Container width="64px" flexShrink={0}>
+                  <Text size="xs" variant="muted">
+                    {label}
+                  </Text>
+                </Container>
+                <Container flex={1} minWidth={0}>
+                  <Container
+                    height="8px"
+                    borderColor={color === 'tertiary' ? 'neutral.moderate' : undefined}
+                    radius="full"
+                    background={color}
+                    width={`${Math.max(2, (value / Math.max(evidence.actual ?? 0, evidence.expected ?? 0, 1e-9)) * 100)}%`}
+                  />
+                </Container>
+                <Text size="xs" tabular>
+                  {formatValue(evidence.metric, value)}
+                </Text>
+              </Flex>
+            ))}
+          </Stack>
+        ) : null,
       passed: !routine,
     },
     ...(required && checks.length > 0 && !routine
@@ -128,15 +165,9 @@ export function Assessment({
               {loading ? (
                 <Placeholder width="160px" height="16px" />
               ) : (
-                <Text size="sm">
-                  {checks.length
-                    ? t('%s of %s minutes flagged in the replay', flagged, checks.length)
-                    : evidence.changeType === 'change_point'
-                      ? t('This replay does not evaluate sustained shifts.')
-                      : evaluation
-                        ? t('No matching episode opening in this replay window.')
-                        : t('No replay checks available.')}
-                </Text>
+                <Tag variant={ruledOut ? 'muted' : 'info'}>
+                  {ruledOut ? t('Ruled out by evaluator') : t('Reported as real')}
+                </Tag>
               )}
               {review && (
                 <Tag variant={review === 'real' ? 'info' : 'muted'}>
@@ -190,14 +221,10 @@ export function Assessment({
                     <Text size="sm" variant="muted" wordBreak="break-word">
                       {item.detail}
                     </Text>
+                    {item.visual}
                   </Stack>
                 </Flex>
               ))}
-              <Flex>
-                <Tag variant={ruledOut ? 'muted' : 'success'}>
-                  {ruledOut ? t('Ruled out by evaluator') : t('Reported as real')}
-                </Tag>
-              </Flex>
             </Stack>
           </Disclosure.Content>
         </Disclosure>

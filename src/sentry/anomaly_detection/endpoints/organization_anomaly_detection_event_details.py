@@ -80,6 +80,7 @@ class OrganizationAnomalyDetectionEventDetailsEndpoint(_EventEndpoint):
             "eventId": str(event.id),
             "status": event.status,
             "reason": event.reason,
+            "title": event.title,
             "groupKey": event.group_key,
             "projectId": str(event.project_id),
             "detectorId": str(detector.id) if detector else "",

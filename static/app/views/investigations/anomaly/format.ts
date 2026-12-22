@@ -107,3 +107,32 @@ export function comparison({actual, expected, metric, signal}: Anomaly['evidence
     ? t('%s affected users vs %s threshold', value, formatValue(metric, expected))
     : t('%s vs %s expected', value, formatValue(metric, expected));
 }
+
+const TITLES: Record<string, string> = {
+  error_rate: t('Error rate increased'),
+  failed_rate: t('More requests failed'),
+  requests: t('Request volume dropped'),
+  endpoints: t('Endpoint latency increased'),
+  outbound_db: t('Database latency increased'),
+  outbound_http: t('Outbound request latency increased'),
+  new_issue: t('New issue affecting users'),
+};
+
+export function anomalyTitle(
+  evidence: Pick<Anomaly['evidence'], 'signal' | 'dimensionValue' | 'metric'>,
+  title?: string
+) {
+  const base = title || TITLES[evidence.signal ?? ''] || seriesName(evidence);
+  return evidence.dimensionValue ? `${base} · ${evidence.dimensionValue}` : base;
+}
+
+/** One line: what changed, how much, and where. */
+export function describeEvidence(evidence: Anomaly['evidence'], environment: string) {
+  const values = comparison(evidence);
+  return [
+    `${seriesName(evidence)}: ${changeLabel(evidence)}${values ? ` (${values})` : ''}`,
+    environment,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
