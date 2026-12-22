@@ -70,6 +70,13 @@ EXTRA_FILE_TO_TEST_MAPPING: dict[str, list[str]] = {
     # VERSION is set at import time, so coverage only sees startup context, and
     # the static import scan doesn't match `import sentry` to this file.
     "src/sentry/__init__.py": ["tests/sentry/test_version.py"],
+    # Backend tests that import tools/. Coverage only traces src/sentry, and the
+    # static import scan only maps src/ files.
+    "tools/api_guidelines/openapi_response.py": [
+        "tests/sentry/testutils/pytest/test_openapi_responses.py"
+    ],
+    "tools/api_guidelines/rules.py": ["tests/sentry/testutils/pytest/test_openapi_responses.py"],
+    "tools/flake8_plugin.py": ["tests/sentry/api/test_api_publish_status.py"],
 }
 
 # Like EXTRA_FILE_TO_TEST_MAPPING but keys are directory prefixes: any changed file
