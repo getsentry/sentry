@@ -58,8 +58,8 @@ export const displayCrashFreePercent = (
   return `${rounded}\u0025`;
 };
 
-export const getSessionStatusPercent = (percent: number, absolute = true) => {
-  return round(absolute ? Math.abs(percent) : percent, 3);
+export const getSessionStatusPercent = (percent: number) => {
+  return round(Math.abs(percent), 3);
 };
 
 export const displaySessionStatusPercent = (percent: number) => {

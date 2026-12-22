@@ -16,11 +16,7 @@ import {
  * poll every 5 seconds.
  */
 export function useAutomationRuns(
-  {
-    configId,
-    cursor,
-    perPage = 20,
-  }: {configId?: string; cursor?: string; perPage?: number} = {},
+  {configId, cursor}: {configId?: string; cursor?: string} = {},
   {refetchInterval = false, ...options}: AutomationQueryOptions = {}
 ) {
   const organization = useOrganization();
@@ -31,7 +27,7 @@ export function useAutomationRuns(
       '/organizations/$organizationIdOrSlug/seer/workflows/runs/',
       {
         path: automationsEnabled ? {organizationIdOrSlug: organization.slug} : skipToken,
-        query: {config: configId, cursor, per_page: perPage},
+        query: {config: configId, cursor, per_page: 20},
         staleTime: 0,
       }
     ),

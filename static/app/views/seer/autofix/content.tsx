@@ -268,7 +268,7 @@ function SeerDrawerArtifacts({autofix, groupId, sections}: SeerDrawerArtifactsPr
         }
 
         if (isCodingAgentsSection(section)) {
-          return <CodingAgentsCard key={key} autofix={autofix} section={section} />;
+          return <CodingAgentsCard key={key} section={section} />;
         }
 
         // TODO: maybe send a log?

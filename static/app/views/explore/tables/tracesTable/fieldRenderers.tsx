@@ -78,19 +78,10 @@ export function SpanDescriptionRenderer({
 
 interface ProjectsRendererProps {
   projectSlugs: string[];
-  disableLink?: boolean;
-  maxVisibleProjects?: number;
-  onProjectClick?: (projectSlug: string) => void;
-  visibleAvatarSize?: number;
 }
 
-export function ProjectsRenderer({
-  projectSlugs,
-  visibleAvatarSize,
-  maxVisibleProjects = 2,
-  onProjectClick,
-  disableLink,
-}: ProjectsRendererProps) {
+export function ProjectsRenderer({projectSlugs}: ProjectsRendererProps) {
+  const maxVisibleProjects = 2;
   const organization = useOrganization();
   const {projects} = useProjects({slugs: projectSlugs, orgId: organization.slug});
   // ensure that projectAvatars is in the same order as the projectSlugs prop
@@ -132,10 +123,8 @@ export function ProjectsRenderer({
         <StyledProjectBadge
           hideName
           key={project.slug}
-          onClick={() => onProjectClick?.(project.slug)}
-          disableLink={disableLink}
           project={project}
-          avatarSize={visibleAvatarSize ?? 16}
+          avatarSize={16}
           avatarProps={{hasTooltip: true, tooltip: project.slug}}
         />
       ))}

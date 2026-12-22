@@ -236,12 +236,10 @@ export function getSavedQueryTraceItemDataset(dataset: ReadableSavedQuery['datas
 export const MAX_STARRED_SAVED_QUERIES_IN_NAV = 20;
 
 function savedQueriesApiOptions<TData = ReadableSavedQuery[]>(
-  organization: Organization,
-  query?: Record<string, unknown>
+  organization: Organization
 ) {
   return apiOptions.as<TData>()('/organizations/$organizationIdOrSlug/explore/saved/', {
     path: {organizationIdOrSlug: organization.slug},
-    query,
     staleTime: 0,
   });
 }

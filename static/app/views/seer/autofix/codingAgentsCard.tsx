@@ -16,7 +16,6 @@ import {
   getAutofixArtifactFromSection,
   isCodingAgentsArtifact,
   type AutofixSection,
-  type useExplorerAutofix,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
@@ -28,7 +27,6 @@ import {ArtifactDetails} from './artifactDetails';
 import {artifactToMarkdown} from './utils';
 
 interface CodingAgentsCardProps {
-  autofix: ReturnType<typeof useExplorerAutofix>;
   section: AutofixSection;
 }
 
