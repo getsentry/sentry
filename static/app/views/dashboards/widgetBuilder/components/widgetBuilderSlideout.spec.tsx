@@ -524,6 +524,49 @@ describe('WidgetBuilderSlideout', () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
+  it('does not save when removing a paren from the query filter', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/recent-searches/',
+      method: 'POST',
+      body: {},
+    });
+    const onSave = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={onSave}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {
+            pathname: '/dashboards/',
+            query: {
+              title: 'My widget',
+              dataset: WidgetType.ERRORS,
+              displayType: DisplayType.TABLE,
+              field: ['count()'],
+              query: ['(browser.name:Chrome)'],
+            },
+          },
+        },
+      }
+    );
+
+    await userEvent.click(await screen.findByRole('gridcell', {name: 'Delete ('}));
+
+    expect(screen.queryByRole('gridcell', {name: 'Delete ('})).not.toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
   it('edits the name and description', async () => {
     const {router} = render(
       <WidgetBuilderProvider>
