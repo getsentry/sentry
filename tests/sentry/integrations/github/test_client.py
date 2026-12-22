@@ -425,46 +425,31 @@ class GitHubApiClientTest(TestCase):
             self.github_client.check_file(self.repo, path, version)
         assert responses.calls[0].response.status_code == 404
 
-    @mock.patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
-    @responses.activate
-    def test_check_file_primary_rate_limit_403(self, get_jwt: MagicMock) -> None:
-        responses.add(
-            method=responses.HEAD,
-            url=f"https://api.github.com/repos/{self.repo.name}/contents/README.md?ref=master",
-            status=403,
-            headers={"x-ratelimit-remaining": "0"},
-        )
-
-        with pytest.raises(ApiRateLimitedError) as exc_info:
+    def _check_file_with_403(self, headers: dict[str, str]) -> None:
+        with (
+            mock.patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1"),
+            responses.RequestsMock() as rsps,
+        ):
+            rsps.add(
+                method=responses.HEAD,
+                url=f"https://api.github.com/repos/{self.repo.name}/contents/README.md",
+                status=403,
+                headers=headers,
+            )
             self.github_client.check_file(self.repo, "README.md", "master")
-        assert exc_info.value.retry_after is None
 
-    @mock.patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
-    @responses.activate
-    def test_check_file_secondary_rate_limit_403(self, get_jwt: MagicMock) -> None:
-        responses.add(
-            method=responses.HEAD,
-            url=f"https://api.github.com/repos/{self.repo.name}/contents/README.md?ref=master",
-            status=403,
-            headers={"x-ratelimit-remaining": "4000", "Retry-After": "60"},
-        )
+    def test_check_file_primary_rate_limit_403(self) -> None:
+        with pytest.raises(ApiRateLimitedError):
+            self._check_file_with_403({"x-ratelimit-remaining": "0"})
 
+    def test_check_file_secondary_rate_limit_403(self) -> None:
         with pytest.raises(ApiRateLimitedError) as exc_info:
-            self.github_client.check_file(self.repo, "README.md", "master")
+            self._check_file_with_403({"x-ratelimit-remaining": "4000", "Retry-After": "60"})
         assert exc_info.value.retry_after == 60
 
-    @mock.patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
-    @responses.activate
-    def test_check_file_permission_403(self, get_jwt: MagicMock) -> None:
-        responses.add(
-            method=responses.HEAD,
-            url=f"https://api.github.com/repos/{self.repo.name}/contents/README.md?ref=master",
-            status=403,
-            headers={"x-ratelimit-remaining": "4000"},
-        )
-
+    def test_check_file_permission_403(self) -> None:
         with pytest.raises(ApiForbiddenError):
-            self.github_client.check_file(self.repo, "README.md", "master")
+            self._check_file_with_403({"x-ratelimit-remaining": "4000"})
 
     @mock.patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
     @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")

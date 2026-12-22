@@ -13,7 +13,6 @@ import meteorjson as orjson
 import sentry_sdk
 from django.core.cache import cache
 from requests import PreparedRequest, Response
-from requests.exceptions import HTTPError
 from sentry_sdk import traces
 
 from sentry import options
@@ -1297,12 +1296,9 @@ class GitHubBaseClient(
                 api_request_type=GitHubApiRequestType.CHECK_FILE,
             )
         except ApiForbiddenError as e:
-            # A HEAD response has no body, so only its headers can tell a rate limit from
-            # missing permissions.
-            response = e.__cause__.response if isinstance(e.__cause__, HTTPError) else None
-            if response is not None and (
-                is_rate_limit_response(response) or "Retry-After" in response.headers
-            ):
+            # A HEAD response has no body, so only its headers can reveal a rate limit.
+            response = getattr(e.__cause__, "response", None)
+            if response is not None and is_rate_limit_response(response):
                 raise ApiRateLimitedError.from_response(response, url=e.url) from e
             raise
 
@@ -1604,12 +1600,16 @@ def resolve_rate_limit_resource(path: str) -> str:
 
 
 def is_rate_limit_response(response: Response) -> bool:
-    """Return True if GitHub rejected the request because a rate limit was exhausted."""
+    """Return True if GitHub rejected the request because of a primary or secondary rate limit."""
     if response.status_code not in GITHUB_RATE_LIMIT_STATUS_CODES:
         return False
     if response.status_code == 429:
         return True
-    return response.headers.get(GITHUB_RATE_LIMIT_REMAINING) == "0"
+    # Secondary limits can leave primary quota remaining, but send Retry-After.
+    return (
+        response.headers.get(GITHUB_RATE_LIMIT_REMAINING) == "0"
+        or "Retry-After" in response.headers
+    )
 
 
 def resolve_upstream_path(request: PreparedRequest) -> str:
