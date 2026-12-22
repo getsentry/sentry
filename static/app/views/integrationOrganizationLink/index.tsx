@@ -59,6 +59,9 @@ const integrationLinkParsers = {
 // Providers whose install links carry a single signed `signed_params` blob.
 const SIGNED_PARAMS_PROVIDERS = new Set(['msteams', 'jira', 'bitbucket']);
 
+// Organization slugs, including older ones with underscores.
+const ORG_SLUG_PATTERN = /^[a-zA-Z0-9][\w-]*$/;
+
 /**
  * Landing page that completes an integration install initiated from a
  * third-party "app directory" or marketplace listing. After the user authorizes
@@ -130,9 +133,13 @@ export default function IntegrationOrganizationLink() {
   // Bitbucket links come from the Forge app's settings page, which names the
   // organization. The pipeline still only links the organization it signed.
   const isBitbucketLink = integrationSlug === 'bitbucket';
-  const bitbucketLinkOrgSlug = isBitbucketLink
+  const linkOrgSlug = isBitbucketLink
     ? (organizationParam ?? ConfigStore.get('customerDomain')?.subdomain ?? null)
     : null;
+  // The organization param isn't signed, and the page can redirect to the
+  // organization's subdomain, so it must be a slug and nothing else.
+  const bitbucketLinkOrgSlug =
+    linkOrgSlug !== null && ORG_SLUG_PATTERN.test(linkOrgSlug) ? linkOrgSlug : null;
   const isInvalidBitbucketLink =
     isBitbucketLink && (signedParams === null || bitbucketLinkOrgSlug === null);
   // The pipeline modal runs in the active organization.

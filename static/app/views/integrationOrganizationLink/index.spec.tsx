@@ -449,6 +449,10 @@ describe('IntegrationOrganizationLink', () => {
   it.each([
     ['no organization', {signed_params: 'signed-blob'}],
     ['no signed link', {organization: 'org2'}],
+    [
+      'an organization that is not a slug',
+      {signed_params: 'signed-blob', organization: 'evil.com/'},
+    ],
   ])('shows an error for a Bitbucket link with %s', async (_label, query) => {
     render(<IntegrationOrganizationLink />, {
       organization: org2,
