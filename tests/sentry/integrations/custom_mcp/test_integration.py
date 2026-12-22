@@ -39,9 +39,15 @@ class CustomMcpTest(APITestCase):
             patch("sentry.integrations.custom_mcp.client.make_signed_seer_api_request")
         )
 
-    def start(self) -> None:
+    def start(self, integration_id: int | None = None) -> None:
         res = self.client.post(
-            self.url, {"action": "initialize", "provider": "custom-mcp"}, format="json"
+            self.url,
+            {
+                "action": "initialize",
+                "provider": "custom-mcp",
+                "initialData": {"integrationId": integration_id} if integration_id else {},
+            },
+            format="json",
         )
         assert res.status_code == 200, res.data
 
@@ -71,9 +77,13 @@ class CustomMcpTest(APITestCase):
         )
         assert not provider.build_connection(self.create_organization())
 
-        self.start()
         integration_id = connections[0].integration_id
-        edit = {**self.data, "integrationId": integration_id, "token": ""}
+        self.start(integration_id)
+        edit = {**self.data, "token": ""}
+        mismatch = self.client.post(
+            self.url, {**edit, "integrationId": connections[1].integration_id}, format="json"
+        )
+        assert mismatch.status_code == 400
         moved = self.client.post(
             self.url, {**edit, "url": "https://different.example.com/mcp"}, format="json"
         )
@@ -86,6 +96,12 @@ class CustomMcpTest(APITestCase):
         assert len(servers) == 2
         assert servers[integration_id]["name"] == "Handbook"
         assert servers[integration_id]["initial_name"] == "Docs"
+
+    def test_create_cannot_target_an_existing_installation(self) -> None:
+        self.start()
+        response = self.client.post(self.url, {**self.data, "integrationId": 123}, format="json")
+        assert response.status_code == 400
+        self.verify.assert_not_called()
 
     @responses.activate
     def test_automatic_authorization_and_retry(self) -> None:
@@ -135,7 +151,7 @@ class CustomMcpTest(APITestCase):
         installation = Integration.objects.get(provider="custom-mcp")
         assert installation.metadata["refresh_token"] == "rotate"
 
-        self.start()
+        self.start(installation.id)
         redirect = self.client.post(
             self.url,
             {
