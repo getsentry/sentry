@@ -1,7 +1,7 @@
 """
-What an investigation's card shows: its status, next step, trigger and chart. The Slack Work
-Object card (`sentry.integrations.slack.work_objects.investigations`) shows them, and they
-don't depend on Slack, so anything else that shows the investigation can use them too.
+What an investigation's card shows, wherever it's shown: the Slack Work Object card
+(`sentry.integrations.slack.work_objects.investigations`) and notifications about the
+investigation, such as email.
 """
 
 from __future__ import annotations
