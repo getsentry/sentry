@@ -71,7 +71,7 @@ def is_project_enabled(project_id: int) -> bool:
 
 
 class ProjectGate:
-    """Caches each project's flag value, so a busy project isn't checked per message."""
+    """Caches each project's flag value for GATE_TTL_SECONDS."""
 
     def __init__(
         self,
@@ -91,7 +91,7 @@ class ProjectGate:
 
 
 class Killswitch:
-    """Reads anomaly_detection.extraction.enabled at most once per interval, not per message."""
+    """Reads anomaly_detection.extraction.enabled at most once per interval."""
 
     def __init__(self, timer: Callable[[], float] = time.monotonic) -> None:
         self._timer = timer
@@ -157,11 +157,7 @@ def extract_spans(
 
 
 def signals(observation: Observation) -> list[str]:
-    """The AD2 signals an observation would feed, per the extraction spec.
-
-    new_issue is left out: which groups are still new takes state extraction
-    doesn't keep.
-    """
+    """The AD2 signals an observation would feed, per the extraction spec."""
     match observation.kind:
         case Kind.ERROR:
             result = ["errors"]
@@ -184,9 +180,9 @@ def signals(observation: Observation) -> list[str]:
 class ExtractionStats:
     """Counts what a consumer extracts and emits the counts as metrics.
 
-    Counts are held in process and emitted every few seconds, rather than as a
-    metric per message. Each emitted value aggregates many messages, so it's
-    sent unsampled: dropping one would lose all of them.
+    Counts are held in process and emitted every few seconds. Each emitted value
+    aggregates many messages, so it's sent unsampled: dropping one would lose
+    all of them.
     """
 
     def __init__(self, source: str, clock: Callable[[], float] = time.monotonic) -> None:
