@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from slack_sdk.models.metadata import EventAndEntityMetadata
 
 from sentry import features
+from sentry.constants import ObjectStatus
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.metrics import EventLifecycle
@@ -29,16 +30,18 @@ from sentry.notifications.platform.templates.seer import (
     SeerInvestigationStarted,
     SeerInvestigationStatusTemplate,
 )
-from sentry.notifications.platform.threading import ThreadingConfig, ThreadingService
+from sentry.notifications.platform.threading import ThreadingConfig, ThreadingService, ThreadKey
 from sentry.notifications.platform.tracking import (
     NotificationLink,
     NotificationTrackingContext,
     record_sent,
 )
 from sentry.notifications.platform.types import (
+    SLACK_PROVIDERS,
     NotificationData,
     NotificationProviderKey,
     NotificationSource,
+    NotificationTarget,
     NotificationTargetResourceType,
 )
 from sentry.seer.entrypoints.cache import SeerOperatorInvestigationCache
@@ -651,6 +654,66 @@ def can_post_work_object(
     return integration.provider == IntegrationProviderSlug.SLACK_STAGING and features.has(
         FIRST_CLASS_SLACK_FEATURE, organization
     )
+
+
+class DirectMessageInvestigationFields(TypedDict, total=False):
+    """How a Slack direct message shows the investigation: at most one of these is set."""
+
+    slack_in_thread: bool
+    slack_announcement_url: str
+    slack_work_object: dict[str, Any]
+
+
+def get_direct_message_fields(
+    *, investigation: Notebook, target: NotificationTarget, url: str, thread_key: ThreadKey
+) -> DirectMessageInvestigationFields:
+    """
+    How a Slack direct message about the investigation shows it, decided when the notification
+    is built so the renderer looks nothing up. The first of these that applies: nothing more in a
+    DM thread (`thread_key`) whose first message already shows it, a preview of its channel
+    announcement if the recipient can see that channel, or its Work Object card if the app can
+    post one. Nothing, for any other delivery.
+    """
+    if not (
+        isinstance(target, IntegrationNotificationTarget) and target.provider_key in SLACK_PROVIDERS
+    ):
+        return {}
+    # Importing the Slack integration package at module level creates an import cycle.
+    from sentry.integrations.slack.work_objects.investigations import build_investigation_entity
+
+    thread = ThreadingService.resolve(
+        threading_lookup={
+            "key_type": thread_key.key_type,
+            "key_data": thread_key.key_data,
+            "provider_key": target.provider_key,
+            "target_id": target.resource_id,
+        }
+    )
+    if thread is not None:
+        return {"slack_in_thread": True}
+
+    announcement_url = get_visible_announcement_url(
+        investigation=investigation,
+        integration_id=target.integration_id,
+        slack_user_id=target.resource_id,
+    )
+    if announcement_url is not None:
+        return {"slack_announcement_url": announcement_url}
+
+    integration = integration_service.get_integration(
+        integration_id=target.integration_id,
+        organization_id=investigation.organization_id,
+        status=ObjectStatus.ACTIVE,
+    )
+    organization = Organization.objects.get_from_cache(id=investigation.organization_id)
+    if integration is not None and can_post_work_object(
+        organization=organization, integration=integration
+    ):
+        entity = build_investigation_entity(
+            notebook=investigation, integration=integration, url=url
+        )
+        return {"slack_work_object": entity.to_dict()}
+    return {}
 
 
 def get_visible_announcement_url(
