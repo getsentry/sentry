@@ -18,6 +18,7 @@ from sentry.anomaly_detection.contracts import (
     ChangeType,
     Episode,
     Hour,
+    Level,
     Metric,
     Minute,
     SeriesKey,
@@ -72,7 +73,9 @@ LATENCY = SeriesKey(PROJECT, ENV, Signal.ENDPOINTS, Metric.P95_DURATION, ENDPOIN
 
 
 class Footprints:
-    def footprint(self, episode: Episode, observation_end: Minute, /) -> TraceFootprint:
+    def footprint(
+        self, episode: Episode, detected_at: Minute, observation_end: Minute, /
+    ) -> TraceFootprint:
         return TraceFootprint(
             slices={
                 ServiceSlice(Service(PROJECT, ENV), Signal.ENDPOINTS, ENDPOINT): SliceStats(
@@ -404,7 +407,7 @@ def test_series_and_count_windows_round_trip_at_full_history_depth() -> None:
         state.frozen_trial_reference = TrialReference(2.0, 400.0)
         state.count_prefix_sums = deque(
             (
-                WindowPrefixSum(minute, i, i / 2, 20 * i, 0, i, 24 * i, 20 * i, 0.05)
+                WindowPrefixSum(minute, i, i / 2, 20 * i, 0, i, 24 * i, 20 * i, Level(0.05))
                 for i, minute in enumerate(minutes[-rolling_length:])
             ),
             maxlen=rolling_length,
@@ -689,10 +692,15 @@ def test_checkpoint_prunes_old_anomaly_members_without_losing_live_aliases() -> 
     old = root.replace(series_key=alias_key._replace(project_id=43), start=_at(1), issue_ids=(123,))
     live = root.replace(series_key=alias_key, start=_at(400), ended_at=None)
     recent = root.replace(series_key=alias_key, start=_at(390), ended_at=_at(395), issue_ids=(456,))
-    anomaly.members[old.key] = MemberState(old, 4.0, closed_at=old.ended_at)
-    anomaly.members[live.key] = MemberState(live, 4.0, alias_parent=old.key)
+    anomaly.members[old.key] = MemberState(old, 4.0, old.start, old.start, closed_at=old.ended_at)
+    anomaly.members[live.key] = MemberState(live, 4.0, live.start, live.start, alias_parent=old.key)
     anomaly.members[recent.key] = MemberState(
-        recent, 4.0, closed_at=recent.ended_at, alias_parent=old.key
+        recent,
+        4.0,
+        recent.start,
+        recent.start,
+        closed_at=recent.ended_at,
+        alias_parent=old.key,
     )
     anomaly.localization = f"{PROJECT}/{ENV} endpoint {ENDPOINT} (shared with 43/{ENV})"
     evaluator.state.next_minute = _at(410)
@@ -880,7 +888,7 @@ def test_empty_advance_with_narrower_scope_keeps_other_projects_shape_support() 
     for key in keys:
         state = evaluator.deviations.state.series_states[key]
         state.active_episode = Episode(key, ChangeType.SLOWDOWN, _at(-1), 400.0, 100.0, 0.9)
-        state.frozen_baseline = FrozenBaseline(level=100.0, sigma=0.1, point_count=60)
+        state.frozen_baseline = FrozenBaseline(level=Level(100.0), sigma=0.1, point_count=60)
     evaluator.state.next_minute = START
 
     # An empty range snapshots without reconciling scope; it must not silently

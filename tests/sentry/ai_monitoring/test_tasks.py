@@ -231,6 +231,29 @@ class GenerateAIConversationTitleTaskTest(TestCase):
             "How do I reset my password?", self.project.organization
         )
 
+    @patch("sentry.ai_monitoring.tasks.metrics.incr")
+    @patch("sentry.ai_monitoring.tasks.generate_conversation_title", return_value="AI Title")
+    def test_records_whether_first_message_repeats_within_org(
+        self, mock_generate: MagicMock, mock_incr: MagicMock
+    ) -> None:
+        other_project = self.create_project(organization=self.create_organization())
+
+        generate_ai_conversation_title(**self._task_kwargs(conversation_id="conv-1"))
+        generate_ai_conversation_title(**self._task_kwargs(conversation_id="conv-2"))
+        generate_ai_conversation_title(
+            **self._task_kwargs(conversation_id="conv-3", first_user_message="Something else")
+        )
+        generate_ai_conversation_title(
+            **self._task_kwargs(project_id=other_project.id, conversation_id="conv-4")
+        )
+
+        repeats = [
+            call.kwargs["tags"]["repeat"]
+            for call in mock_incr.call_args_list
+            if call.args == ("ai_monitoring.conversation_title.first_message",)
+        ]
+        assert repeats == ["false", "true", "false", "false"]
+
     @patch("sentry.ai_monitoring.tasks.generate_conversation_title", return_value="AI Title")
     def test_stores_clamped_conversation_id_and_hashes_full(self, mock_generate: MagicMock) -> None:
         long_id = "c" * 3000

@@ -130,6 +130,21 @@ class GetClientKindTest(TestCase):
         )
         assert self.classify(request) == ClientKind.MCP
 
+    def test_cli_user_agent_wins_over_the_oauth_token_it_carries(self) -> None:
+        request = make_request(
+            auth=api_token(application_id=42),
+            user_agent="sentry-cli/0.51.0 (darwin-arm64) node/26.13.1",
+        )
+        assert self.classify(request) == ClientKind.CLI
+
+    def test_cli_user_agent_wins_over_a_sentry_app_token(self) -> None:
+        request = make_request(
+            auth=api_token(),
+            user=session_user(is_sentry_app=True),
+            user_agent="sentry-cli/2.42.1",
+        )
+        assert self.classify(request) == ClientKind.CLI
+
     def test_sentry_app_token_is_integration(self) -> None:
         request = make_request(auth=api_token(), user=session_user(is_sentry_app=True))
         assert self.classify(request) == ClientKind.INTEGRATION

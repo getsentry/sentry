@@ -68,6 +68,18 @@ def _get_taskworker_daemon(reload: bool) -> tuple[str, list[str]]:
     return name, command
 
 
+def _get_apigw_daemon(port: int, reload: bool) -> tuple[str, list[str]]:
+    """
+    The async api gateway (src/apigw) that sits in front of the control silo.
+    """
+    command = ["emmett55", "-a", "apigw.web"]
+    if reload:
+        command += ["develop", "--reloader"]
+    else:
+        command += ["serve"]
+    return "apigw", [*command, "--host", "127.0.0.1", "--port", str(port)]
+
+
 _KAFKA_TIMEOUT_SECONDS = 60
 
 
@@ -200,7 +212,11 @@ def _after_kafka_topics(topics_ready: Path, command: str) -> str:
     "--apigw/--no-apigw",
     default=False,
     required=False,
-    help="Use api-gateway service to proxy requests.",
+    help=(
+        "Run the async api gateway (apigw) in front of the control silo. "
+        "Requires --silo=control. The gateway takes the control server's port, "
+        "and the control server moves to the next port."
+    ),
 )
 @click.option(
     "--workers/--no-workers",
@@ -262,6 +278,9 @@ def devserver(
         for option_name, option_value in passed_options.items():
             sentry_sdk.set_tag(f"devserver.{option_name}", option_value)
             sentry_sdk.set_attribute(f"devserver.{option_name}", option_value)
+
+        if apigw and silo != "control":
+            raise click.UsageError("--apigw requires --silo=control")
 
         if bind is None:
             bind = "127.0.0.1:8000"
@@ -577,23 +596,31 @@ def devserver(
             manager.add_process(name, command, quiet=quiet, cwd=cwd)
 
         if silo == "control":
+            # With apigw, the gateway takes the port the browser (or webpack)
+            # sends requests to, and the control server moves to the next port.
+            control_port = int(server_port) + 1 if apigw else int(server_port)
             control_environ = {
                 "SENTRY_SILO_DEVSERVER": "1",
                 "SENTRY_SILO_MODE": "CONTROL",
                 "SENTRY_REGION": "",
-                "SENTRY_CONTROL_SILO_PORT": server_port,
+                "SENTRY_CONTROL_SILO_PORT": str(control_port),
                 "SENTRY_REGION_SILO_PORT": str(ports["region.server"]),
-                "SENTRY_DEVSERVER_BIND": f"127.0.0.1:{server_port}",
-                "SENTRY_GRANIAN_PORT": str(ports["server"]),
+                "SENTRY_DEVSERVER_BIND": f"127.0.0.1:{control_port}",
+                "SENTRY_GRANIAN_PORT": str(control_port),
                 "SENTRY_GRANIAN_WORKERS": "2",
             }
-            if apigw:
-                control_environ["SENTRY_CONTROL_SILO_PORT"] = str(int(server_port) + 1)
-                control_environ["SENTRY_DEVSERVER_BIND"] = f"127.0.0.1:{int(server_port) + 1}"
-                control_environ["SENTRY_GRANIAN_PORT"] = str(ports["server"] + 1)
-
             merged_env = os.environ.copy()
             merged_env.update(control_environ)
+
+            if apigw:
+                apigw_env = merged_env.copy()
+                apigw_env["APIGW_ENDPOINT_CONTROL"] = f"http://127.0.0.1:{control_port}"
+                name, cmd = _get_apigw_daemon(int(server_port), reload)
+                # Run from src/ to avoid reloader triggering on irrelevant logs.
+                manager.add_process(
+                    name, list2cmdline(cmd), cwd=os.path.join(cwd, "src"), env=apigw_env
+                )
+
             control_services = ["server"]
             if workers:
                 control_services.append("taskworker")
