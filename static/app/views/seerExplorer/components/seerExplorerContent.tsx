@@ -8,6 +8,7 @@ import {
   useRef,
   type ReactNode,
 } from 'react';
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
 import {IconClose} from '@sentry/icons/close';
@@ -111,6 +112,7 @@ function SidebarHeaderShell({
   children: ReactNode;
   onClose: () => void;
 }) {
+  const theme = useTheme();
   return (
     <Flex
       as="header"
@@ -121,6 +123,13 @@ function SidebarHeaderShell({
       background="primary"
       borderBottomColor="primary"
       flexShrink={0}
+      // Run the divider to the screen edge while the controls stay inset.
+      style={{
+        marginLeft: 'calc(-1 * var(--safe-area-left, 0px))',
+        marginRight: 'calc(-1 * var(--safe-area-right, 0px))',
+        paddingLeft: `calc(${theme.space.lg} + var(--safe-area-left, 0px))`,
+        paddingRight: `calc(${theme.space.lg} + var(--safe-area-right, 0px))`,
+      }}
     >
       <Button
         icon={<IconClose />}
@@ -1005,6 +1014,9 @@ export function SeerExplorerContent({
         background="primary"
         overflow="hidden"
         containerType="inline-size"
+        // Other surfaces that pass `renderHeader` handle their own insets.
+        edgeGutter={renderHeader ? undefined : '0'}
+        style={renderHeader ? undefined : {paddingBottom: 'var(--safe-area-bottom, 0px)'}}
       >
         {renderHeader ? (
           renderHeader({children: headerContent, isPoppedOut, onClose: handleClose})

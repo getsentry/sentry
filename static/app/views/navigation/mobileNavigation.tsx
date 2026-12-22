@@ -18,7 +18,11 @@ import {PrimaryNavigationHelpMenu, useWhatsNewHelpMenuItem} from './primary/help
 import {OrganizationDropdown} from './primary/organizationDropdown';
 import {SecondaryNavigation} from './secondary/components';
 import {SecondaryNavigationContent} from './secondary/content';
-import {NAVIGATION_MOBILE_TOPBAR_HEIGHT, PRIMARY_HEADER_HEIGHT} from './constants';
+import {
+  NAVIGATION_MOBILE_TOPBAR_HEIGHT,
+  PRIMARY_HEADER_HEIGHT,
+  PRIMARY_SIDEBAR_WIDTH,
+} from './constants';
 import {
   PrimaryNavigationFooterItems,
   PrimaryNavigationFooterItemsUserDropdown,
@@ -40,14 +44,13 @@ function MobileNavigationHeader(props: FlexProps<'header'>) {
       direction="row"
       align="center"
       height={`${NAVIGATION_MOBILE_TOPBAR_HEIGHT}px`}
-      paddingLeft="lg"
-      paddingRight="lg"
       width="100vw"
       borderBottomColor="primary"
       background="primary"
       justify="between"
       position="sticky"
       overscrollBehavior="none"
+      edgeGutter="lg"
       style={{zIndex: theme.zIndex.sidebar}}
       {...props}
     />
@@ -71,8 +74,21 @@ function MobilePrimaryNavigation() {
 
   return (
     <SizeProvider size="sm">
-      <PrimaryNavigation.Sidebar>
-        <PrimaryNavigation.SidebarHeader>
+      <PrimaryNavigation.Sidebar
+        style={{
+          width: `calc(${PRIMARY_SIDEBAR_WIDTH}px + var(--safe-area-left, 0px))`,
+          paddingLeft: 'var(--safe-area-left, 0px)',
+          paddingBottom: 'var(--safe-area-bottom, 0px)',
+        }}
+      >
+        <PrimaryNavigation.SidebarHeader
+          // Run the divider under the notch while the logo stays inset.
+          style={{
+            width: 'calc(100% + var(--safe-area-left, 0px))',
+            marginLeft: 'calc(-1 * var(--safe-area-left, 0px))',
+            paddingLeft: 'var(--safe-area-left, 0px)',
+          }}
+        >
           {organization &&
             (isSettingsNavigation ? (
               <SettingsNavigationBackButton organizationSlug={organization.slug} />
@@ -189,7 +205,8 @@ export function MobileNavigation() {
             left={0}
             bottom={0}
             width="100vw"
-            maxWidth="368px"
+            maxWidth="calc(368px + var(--safe-area-left, 0px))"
+            background="primary"
             style={{zIndex: theme.zIndex.modal}}
           >
             <MobilePrimaryNavigation />
