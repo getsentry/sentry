@@ -1,5 +1,4 @@
 import {Fragment, useMemo, useRef} from 'react';
-import styled from '@emotion/styled';
 import {IconSort} from '@sentry/icons/sort';
 import {useQueryStates} from 'nuqs';
 
@@ -13,19 +12,18 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {
   ANNOTATION_CATEGORIES,
+  annotationCategoriesIn,
   totalAnnotationCount,
 } from 'sentry/components/charts/annotations/kinds';
 import type {
   AnnotationCategory,
   AnnotationCount,
-  AnnotationItem,
   AnnotationKind,
 } from 'sentry/components/charts/annotations/types';
 import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {Count} from 'sentry/components/count';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
 import {useStagedCompactSelect} from 'sentry/components/pageFilters/useStagedCompactSelect';
 import {t, tn} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -45,10 +43,10 @@ import {
   AnnotationsChart,
   getAnnotationBucket,
 } from './annotationsChart';
+import {AnnotationsChartLegend} from './annotationsChartLegend';
 import {AnnotationsList} from './annotationsList';
 import {
   useAnnotationListRows,
-  type AnnotationListSort,
   type AnnotationListSortDirection,
 } from './useAnnotationListRows';
 
@@ -65,7 +63,6 @@ interface AnnotationsPanelProps {
   counts: readonly AnnotationCount[];
   dataset: DiscoverDatasets;
   interval: string;
-  pinned: readonly AnnotationItem[];
   source: DroppedDataAnalyticsSource;
   isError?: boolean;
   isLoading?: boolean;
@@ -75,7 +72,6 @@ interface AnnotationsPanelProps {
 export function AnnotationsPanel({
   annotationKinds,
   counts,
-  pinned,
   dataset,
   interval,
   source,
@@ -121,10 +117,9 @@ export function AnnotationsPanel({
     hasNext,
     goToPage,
     selectedTypes,
-    sort,
     direction,
     setTypes,
-    setSort,
+    setDirection,
   } = useAnnotationListRows({annotationKinds, dataset, interval, focus});
 
   const categoryCounts = CATEGORY_ORDER.filter(
@@ -142,11 +137,6 @@ export function AnnotationsPanel({
       counts.filter(({category}) => !selectedTypes || selectedTypes.includes(category)),
     [counts, selectedTypes]
   );
-  const chartPinned = useMemo(
-    () =>
-      pinned.filter(({category}) => !selectedTypes || selectedTypes.includes(category)),
-    [pinned, selectedTypes]
-  );
 
   const categoryColors = getAnnotationCategoryColors(theme);
   const iconColors = getAnnotationIconColors(theme);
@@ -154,6 +144,21 @@ export function AnnotationsPanel({
   const selectedCategories = selectedTypes
     ? categories.filter(category => selectedTypes.includes(category))
     : [];
+
+  const legendCategories = annotationCategoriesIn(counts);
+
+  const commitTypes = (
+    nextTypes: AnnotationCategory[] | null,
+    allCategories: AnnotationCategory[]
+  ) => {
+    setTypes(nextTypes);
+    trackAnalytics('explore.chart_context.annotation_types_changed', {
+      organization,
+      dataset,
+      source,
+      categories: nextTypes ?? allCategories,
+    });
+  };
 
   const changeTypes = (nextCategories: AnnotationCategory[]) => {
     const nextTypes =
@@ -168,13 +173,18 @@ export function AnnotationsPanel({
     if (isUnchanged) {
       return;
     }
-    setTypes(nextTypes);
-    trackAnalytics('explore.chart_context.annotation_types_changed', {
-      organization,
-      dataset,
-      source,
-      categories: nextTypes ?? categories,
-    });
+    commitTypes(nextTypes, categories);
+  };
+  const showAllTypes = () => {
+    if (selectedTypes !== null) {
+      commitTypes(null, categories);
+    }
+  };
+  const changeLegendTypes = (nextTypes: AnnotationCategory[] | null) => {
+    if (nextTypes === null && selectedTypes === null) {
+      return;
+    }
+    commitTypes(nextTypes, legendCategories);
   };
 
   const toggleTypeRef = useRef<((category: AnnotationCategory) => void) | undefined>(
@@ -213,16 +223,12 @@ export function AnnotationsPanel({
   const hasStagedTypes =
     new Set(typeSelect.value).symmetricDifference(new Set(selectedCategories)).size > 0;
 
-  const changeSort = (
-    nextSort: AnnotationListSort,
-    nextDirection: AnnotationListSortDirection
-  ) => {
-    setSort(nextSort, nextDirection);
+  const changeDirection = (nextDirection: AnnotationListSortDirection) => {
+    setDirection(nextDirection);
     trackAnalytics('explore.chart_context.annotation_sort_changed', {
       organization,
       dataset,
       source,
-      sort: nextSort,
       direction: nextDirection,
     });
   };
@@ -251,9 +257,13 @@ export function AnnotationsPanel({
     <EmptyState title={t('No more annotations.')} />
   ) : selectedTypes ? (
     <EmptyState
-      title={t('No annotations match these types.')}
+      title={
+        selectedTypes.length === 0
+          ? t('No annotation types selected.')
+          : t('No annotations match these types.')
+      }
       action={
-        <Button size="sm" onClick={() => changeTypes([])}>
+        <Button size="sm" onClick={showAllTypes}>
           {t('Show all types')}
         </Button>
       }
@@ -309,7 +319,7 @@ export function AnnotationsPanel({
 
   return (
     <Fragment>
-      <Stack background="primary" padding="xl 3xl lg" gap="md">
+      <Stack background="primary" padding="xl 2xl lg" gap="md">
         <Stack gap="sm">
           <Heading as="h2" size="lg">
             {tn('%s annotation', '%s annotations', totalAnnotationCount(chartCounts))}
@@ -318,9 +328,14 @@ export function AnnotationsPanel({
             {t('Your releases, flag changes, and filters are listed below.')}
           </Text>
         </Stack>
+        <AnnotationsChartLegend
+          categories={legendCategories}
+          colors={categoryColors}
+          selectedTypes={selectedTypes}
+          onChange={changeLegendTypes}
+        />
         <AnnotationsChart
           counts={chartCounts}
-          pinned={chartPinned}
           colors={categoryColors}
           dataset={dataset}
           interval={interval}
@@ -328,7 +343,7 @@ export function AnnotationsPanel({
           timeRange={timeRange}
         />
       </Stack>
-      <Stack flex="1" gap="xl" background="secondary" padding="2xl 3xl">
+      <Stack flex="1" gap="xl" background="secondary" padding="2xl">
         <Flex align="center" justify="between" gap="md">
           <CompactSelect
             mode="grid"
@@ -342,7 +357,7 @@ export function AnnotationsPanel({
                 <MenuComponents.ResetButton
                   onClick={() => {
                     typeSelect.dispatch({type: 'remove staged'});
-                    changeTypes([]);
+                    showAllTypes();
                   }}
                 />
               ) : null
@@ -364,33 +379,21 @@ export function AnnotationsPanel({
             }
             trigger={triggerProps => (
               <OverlayTrigger.Button {...triggerProps} aria-label={t('Annotation types')}>
-                {typeSelect.value.length === 0 ? t('All') : triggerProps.children}
+                {typeSelect.value.length > 0
+                  ? triggerProps.children
+                  : selectedTypes?.length === 0
+                    ? t('None')
+                    : t('All')}
               </OverlayTrigger.Button>
             )}
           />
-          <SortBar size="sm">
-            <CompactSelect
-              size="sm"
-              value={sort}
-              options={[
-                {value: 'time', label: t('Time')},
-                {value: 'kind', label: t('Kind')},
-              ]}
-              onChange={option => changeSort(option.value, direction)}
-              trigger={triggerProps => (
-                <OverlayTrigger.Button {...triggerProps} prefix={t('Sort By')} />
-              )}
-            />
-            <Container data-sort-direction>
-              <Button
-                size="sm"
-                icon={<IconSort />}
-                aria-label={directionToggleLabel}
-                tooltipProps={{title: directionToggleLabel}}
-                onClick={() => changeSort(sort, direction === 'desc' ? 'asc' : 'desc')}
-              />
-            </Container>
-          </SortBar>
+          <Button
+            size="sm"
+            icon={<IconSort />}
+            aria-label={directionToggleLabel}
+            tooltipProps={{title: directionToggleLabel}}
+            onClick={() => changeDirection(direction === 'desc' ? 'asc' : 'desc')}
+          />
         </Flex>
         {isListError ? (
           <LoadingError
@@ -415,12 +418,3 @@ export function AnnotationsPanel({
     </Fragment>
   );
 }
-
-// PageFilterBar only joins buttons that sit inside a div, and stretches its last
-// child to at least 4rem. Keep the direction toggle at its own width instead.
-const SortBar = styled(PageFilterBar)`
-  && > [data-sort-direction] {
-    min-width: 0;
-    flex-grow: 0;
-  }
-`;

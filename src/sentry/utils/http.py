@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Generator, Iterator
 from typing import TYPE_CHECKING, Any, NamedTuple, TypeGuard, overload
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import quote, unquote_plus, urljoin, urlparse
 
 from django.conf import settings
 from django.http import HttpRequest
@@ -67,6 +67,43 @@ def query_string(request: HttpRequest) -> str:
     if qs:
         qs = f"?{qs}"
     return qs
+
+
+# Query parameters whose values are left out of request URLs written to logs.
+LOG_FILTERED_QUERY_PARAMS = frozenset(
+    {
+        "code",
+        "state",
+        "access_token",
+        "refresh_token",
+        "id_token",
+        "client_secret",
+        "oauth_token",
+        "oauth_verifier",
+    }
+)
+
+
+def absolute_uri_for_logging(request: HttpRequest | Request) -> str:
+    """Return the request's absolute URL for logs.
+
+    Values of LOG_FILTERED_QUERY_PARAMS are replaced; the rest of the query string is kept
+    exactly as it was sent.
+    """
+    url = request.build_absolute_uri()
+    base, _, query = url.partition("?")
+    if not query:
+        return url
+    pieces = query.split("&")
+    filtered = False
+    for i, piece in enumerate(pieces):
+        key = piece.partition("=")[0]
+        if unquote_plus(key).lower() in LOG_FILTERED_QUERY_PARAMS:
+            pieces[i] = f"{key}=[Filtered]"
+            filtered = True
+    if not filtered:
+        return url
+    return f"{base}?{'&'.join(pieces)}"
 
 
 def create_redirect_url(request: HttpRequest, redirect_url: str) -> str:
@@ -241,6 +278,54 @@ def origin_from_request(request: HttpRequest) -> str | None:
     if rv in ("", "null"):
         rv = origin_from_url(request.META.get("HTTP_REFERER"))
     return rv
+
+
+def is_credentialed_origin(origin: str | None) -> bool:
+    """
+    Whether a browser origin may make credentialed (cookie-bearing) requests.
+
+    Trusted origins are the explicit ALLOWED_CREDENTIAL_ORIGINS, the base
+    hostname, and direct subdomains of it that are a locality (e.g.
+    us.sentry.io) or an organization. Deeper subdomains (e.g. a.b.sentry.io)
+    and names in SENTRY_NON_APP_SUBDOMAINS are other services sharing the
+    domain and are not trusted.
+    """
+    from sentry.types.cell import get_global_directory
+
+    basehost = settings.SENTRY_BASE_HOSTNAME
+    # A comma means several Origin headers were joined into one value, and that
+    # value can still end with the base host. Browsers send exactly one origin.
+    if not basehost or not origin or "," in origin:
+        return False
+
+    if origin in settings.ALLOWED_CREDENTIAL_ORIGINS:
+        return True
+
+    try:
+        parsed = urlparse(origin)
+    except ValueError:
+        return False
+    if parsed.scheme not in ("http", "https"):
+        return False
+    if parsed.scheme == "http" and urlparse(options.get("system.url-prefix")).scheme == "https":
+        return False
+
+    host = parsed.netloc
+    if host == basehost:
+        return True
+
+    suffix = "." + basehost
+    if not host.endswith(suffix):
+        return False
+
+    label = host[: -len(suffix)]
+    if not label or "." in label:
+        return False
+
+    if get_global_directory().get_locality_by_name(label) is not None:
+        return True
+
+    return label not in settings.SENTRY_NON_APP_SUBDOMAINS
 
 
 def is_mcp_request(request: HttpRequest | Request) -> bool:

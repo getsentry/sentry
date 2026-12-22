@@ -117,6 +117,7 @@ function TaskStatusIcon({status, tooltipText}: TaskStatusIconProps) {
       {status === 'complete' ? (
         <IconCheckmark
           data-test-id="task-status-icon-complete"
+          // oxlint-disable-next-line react/todo
           css={css`
             color: ${theme.tokens.content.accent};
           `}
@@ -125,6 +126,7 @@ function TaskStatusIcon({status, tooltipText}: TaskStatusIconProps) {
       ) : (
         <IconNot
           data-test-id="task-status-icon-skipped"
+          // oxlint-disable-next-line react/todo
           css={css`
             color: ${theme.tokens.content.accent};
           `}

@@ -99,12 +99,7 @@ function getGridTemplate({
   return {
     columns: {zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) minmax(0, max-content)'},
     areas: hasContext
-      ? {
-          zero: `"title" "context" "stats"`,
-          // One source order cannot match both templates, so it follows the
-          // stacked one, where reading order and visual order agree.
-          xl: `"title stats" "context context"`,
-        }
+      ? {zero: `"title" "context" "stats"`, xl: `"title stats" "context context"`}
       : {zero: `"title" "stats"`, xl: `"title stats"`},
   } as const;
 }
@@ -138,25 +133,14 @@ export function EntityHeader({
     );
 
   const peopleLoading = Boolean(people) && (isLoading || Boolean(people?.isLoading));
-  // A slot that loads on its own schedule still leaves the region in flux, so
-  // it has to count towards `aria-busy` as much as the header's own flag does.
   const isAnyLoading =
     Boolean(isLoading) ||
     peopleLoading ||
     visibleStats.some(({stat}) => Boolean(stat.isLoading));
   const hasPeople = Boolean(people) && (peopleLoading || (people?.users.length ?? 0) > 0);
   const hasStats = visibleStats.length > 0;
-  // People and stats share the trailing row, but neither needs the other: the
-  // row is there if either one is.
   const hasStatsRow = hasStats || hasPeople;
   const hasSubtitle = Boolean(subtitle);
-  // While loading, declared, not resolved. A caller whose items are all gated
-  // on a request has none of them on the first paint, and keying the row off
-  // that would bring the whole row — and the height of the page below it — in
-  // late. So every declared slot holds a skeleton, nulls included, and none is
-  // resolved, since a value is often empty until its data lands. Once loaded,
-  // each item is resolved here, once, so one that draws nothing never counts
-  // as the row's last item.
   const metadataSlots: Array<{
     hasGraphic: boolean;
     index: number;
@@ -183,8 +167,6 @@ export function EntityHeader({
       background="primary"
       borderBottomColor="primary"
       flexShrink={0}
-      // Otherwise the band is simply empty until the data lands, and then
-      // silently is not.
       aria-busy={isAnyLoading}
       columns={maxWidth ? `minmax(0, ${theme.container[maxWidth]})` : 'minmax(0, 1fr)'}
       justify="center"
@@ -246,11 +228,6 @@ export function EntityHeader({
             {hasPeople && people && (
               <EntityHeaderPeople {...people} isLoading={peopleLoading} />
             )}
-            {/*
-              People are not a stat, so they sit beside the list rather than
-              inside it — a list whose items are not all stats cannot be named
-              for them.
-            */}
             {hasStats && stats && (
               <Flex
                 as="ul"

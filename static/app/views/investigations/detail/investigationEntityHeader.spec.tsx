@@ -37,11 +37,7 @@ function workflowReport(overrides: Partial<WorkflowReport> = {}): WorkflowReport
   };
 }
 
-const commonProps = {
-  investigation: InvestigationDetailFixture(),
-  run: null,
-  comments: null,
-};
+const commonProps = {investigation: InvestigationDetailFixture(), comments: null};
 
 describe('InvestigationEntityHeader', () => {
   beforeEach(() => {
@@ -84,23 +80,21 @@ describe('InvestigationEntityHeader', () => {
     });
 
     it.each([
-      {variant: 'running', statusLabel: 'Running…'},
-      {variant: 'awaitingInput', statusLabel: 'Needs input'},
-      {variant: 'failed', statusLabel: 'Failed'},
-      {variant: 'complete', statusLabel: 'Complete'},
-      {variant: 'cancelled', statusLabel: 'Cancelled'},
-    ] as const)('tags the $variant run status', status => {
+      {status: 'running', label: 'Running…'},
+      {status: 'awaiting_input', label: 'Awaiting input'},
+      {status: 'failed', label: 'Failed'},
+      {status: 'succeeded', label: 'Completed'},
+      {status: 'cancelled', label: 'Cancelled'},
+    ] as const)('tags a $status run', ({status, label}) => {
       render(
         <InvestigationEntityHeader
           {...commonProps}
-          run={{
-            status,
-            timing: {key: 'run', seconds: null, ticking: false},
-            isLoading: false,
-          }}
+          investigation={InvestigationDetailFixture({
+            workflowReport: workflowReport({status}),
+          })}
         />
       );
-      expect(screen.getByText(status.statusLabel)).toBeInTheDocument();
+      expect(screen.getByText(label)).toBeInTheDocument();
     });
   });
 
@@ -114,11 +108,9 @@ describe('InvestigationEntityHeader', () => {
       render(
         <InvestigationEntityHeader
           {...commonProps}
-          run={{
-            status: null,
-            timing: {key: 'run', seconds: 72, ticking: false},
-            isLoading: false,
-          }}
+          investigation={InvestigationDetailFixture({
+            workflowReport: workflowReport({status: 'succeeded', activeSeconds: 72}),
+          })}
         />
       );
       const stats = screen.getByRole('list', {name: 'Investigation stats'});
@@ -130,31 +122,14 @@ describe('InvestigationEntityHeader', () => {
       render(
         <InvestigationEntityHeader
           {...commonProps}
-          run={{
-            status: null,
-            timing: {key: 'run', seconds: null, ticking: false},
-            isLoading: false,
-          }}
+          investigation={InvestigationDetailFixture({
+            workflowReport: workflowReport({status: 'succeeded'}),
+          })}
         />
       );
       const stats = screen.getByRole('list', {name: 'Investigation stats'});
       expect(within(stats).getByText('Run time')).toBeInTheDocument();
       expect(within(stats).getByText('No data')).toBeInTheDocument();
-    });
-
-    it('holds a skeleton while the run loads', () => {
-      render(
-        <InvestigationEntityHeader
-          {...commonProps}
-          run={{
-            status: null,
-            timing: {key: 'run', seconds: null, ticking: false},
-            isLoading: true,
-          }}
-        />
-      );
-      expect(screen.queryByText('Run time')).not.toBeInTheDocument();
-      expect(screen.queryByText('No data')).not.toBeInTheDocument();
     });
   });
 

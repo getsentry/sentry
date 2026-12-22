@@ -7,7 +7,7 @@ import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Container, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 export type AdminConfirmParams = {
   /**
@@ -62,9 +62,9 @@ export type AdminConfirmRenderProps = {
   setConfirmCallback: (cb: AdminConfirmCallback) => void;
 };
 
-type AdminConfirmOptions = {
+export type AdminConfirmOptions = {
   confirmText?: React.ReactNode;
-  header?: React.ReactNode;
+  header?: string;
   modalSpecificContent?: React.ReactNode;
   onConfirm?: (params: AdminConfirmParams) => void;
   renderModalSpecificContent?: (props: AdminConfirmRenderProps) => React.ReactNode;
@@ -111,11 +111,7 @@ function AdminConfirmModal({
 
   return (
     <form.AppForm form={form}>
-      {header && (
-        <Header closeButton>
-          {typeof header === 'string' ? <Heading as="h4">{header}</Heading> : header}
-        </Header>
-      )}
+      {header && <Header title={header} />}
       <Body>
         <Stack gap="xl">
           <Container>

@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from sentry.constants import ObjectStatus
+from sentry.integrations.base import IntegrationInstallation
 from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.source_code_management.repository import RepositoryIntegration
@@ -28,24 +29,31 @@ class RepositoryLinkOutcome(TypedDict):
     sourcePath: NotRequired[str]
 
 
+def get_installation(config: RepositoryProjectPathConfig) -> IntegrationInstallation | None:
+    integration = integration_service.get_integration(
+        organization_integration_id=config.organization_integration_id, status=ObjectStatus.ACTIVE
+    )
+    if not integration:
+        return None
+
+    return integration.get_installation(
+        organization_id=config.project_repository.project.organization_id
+    )
+
+
 def get_link(
     config: RepositoryProjectPathConfig,
+    install: IntegrationInstallation | None,
     src_path: str,
     version: str | None = None,
 ) -> RepositoryLinkOutcome:
     result: RepositoryLinkOutcome = {}
 
-    project = config.project_repository.project
     repository = config.project_repository.repository
 
-    integration = integration_service.get_integration(
-        organization_integration_id=config.organization_integration_id, status=ObjectStatus.ACTIVE
-    )
-    if not integration:
+    if not install:
         result["error"] = "integration_not_found"
         return result
-
-    install = integration.get_installation(organization_id=project.organization_id)
 
     link = None
     try:
@@ -97,6 +105,9 @@ def get_stacktrace_config(
         "current_config": None,
         "iteration_count": 0,
     }
+    # Projects can have hundreds of code mappings that share an integration, and loading an
+    # installation takes several RPCs.
+    installations: dict[int, IntegrationInstallation | None] = {}
     for config in configs:
         src_path = convert_stacktrace_frame_path_to_source_path(
             frame=EventFrame.from_dict(ctx),
@@ -109,8 +120,13 @@ def get_stacktrace_config(
             result["error"] = "stack_root_mismatch"
             continue
 
+        org_integration_id = config.organization_integration_id
+        if org_integration_id not in installations:
+            installations[org_integration_id] = get_installation(config)
+
         outcome = get_link(
             config,
+            installations[org_integration_id],
             src_path,
             ctx["commit_id"],
         )

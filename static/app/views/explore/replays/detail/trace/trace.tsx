@@ -6,13 +6,13 @@ import {Stack} from '@sentry/scraps/layout';
 
 import {LoadingIndicator as Loading} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
+import {StyledEmptyStateWarning as EmptyState} from 'sentry/components/replays/layout/emptyState';
+import {FluidHeight} from 'sentry/components/replays/layout/fluidHeight';
 import {t} from 'sentry/locale';
 import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {StyledEmptyStateWarning as EmptyState} from 'sentry/views/explore/replays/detail/emptyState';
-import {FluidHeight} from 'sentry/views/explore/replays/detail/layout/fluidHeight';
 import {useReplayTraceMeta} from 'sentry/views/performance/traceDetails/traceApi/useReplayTraceMeta';
 import {useTrace} from 'sentry/views/performance/traceDetails/traceApi/useTrace';
 import {useTraceRootEvent} from 'sentry/views/performance/traceDetails/traceApi/useTraceRootEvent';
@@ -108,7 +108,12 @@ function NewTraceViewImpl({replay}: {replay: undefined | HydratedReplayRecord}) 
     },
     traceSlug: firstTrace?.traceSlug ?? '',
   });
-  const tree = useTraceTree({trace, replay: replay ?? null, webVitalMetrics});
+  const tree = useTraceTree({
+    trace,
+    traceSlug: firstTrace?.traceSlug,
+    replay: replay ?? null,
+    webVitalMetrics,
+  });
 
   useTraceStateAnalytics({
     trace,

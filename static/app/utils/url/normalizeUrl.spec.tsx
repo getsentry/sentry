@@ -77,6 +77,13 @@ describe('normalizeUrl', () => {
       ['/settings/acme/seer/repos/', '/settings/seer/repos/'],
       ['/settings/seer/repos/', '/settings/seer/repos/'],
 
+      // Non-settings paths with a settings segment should stay the same
+      ['/monitors/new/settings/', '/monitors/new/settings/'],
+      [
+        '/monitors/new/settings/?detectorType=uptime_domain_failure',
+        '/monitors/new/settings/?detectorType=uptime_domain_failure',
+      ],
+
       ['/join-request/acme', '/join-request/'],
       ['/join-request/acme/', '/join-request/'],
       ['/onboarding/acme/', '/onboarding/'],
