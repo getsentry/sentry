@@ -21,7 +21,6 @@ SLASH_COMMANDS = {
     "set org <organization_slug>": "Set your default Sentry organization for this Slack Workspace.",
     "unset org": "Clear your default Sentry organization for this Slack Workspace.",
 }
-# Only the staging app lists these until model selection ships.
 MODEL_SELECTION_COMMANDS = {
     "model <model> [effort]": "Choose the model new Seer Agent threads you start run on. Leave out the model to see the list.",
 }
@@ -40,6 +39,10 @@ DOCS_HEADER_MESSAGE = "Want to view documentation? Check out these resources:"
 DOCS_OPTIONS_MESSAGE = "• <https://docs.sentry.io/organization/integrations/|General Sentry integration docs> \n• <https://docs.sentry.io/organization/integrations/notification-incidents/slack/|Sentry Slack integration docs> \n• <https://sentry.slack.com/apps/A011MFBJEUU-sentry|Sentry Slack app>"
 
 
+def get_slash_command(is_staging: bool) -> str:
+    return "/sentry-staging" if is_staging else "/sentry"
+
+
 def list_commands(commands: Mapping[str, str], prefix: str = "/sentry") -> str:
     return "\n".join(
         (f"`{prefix} {command}`: {description}" for command, description in tuple(commands.items()))
@@ -47,7 +50,6 @@ def list_commands(commands: Mapping[str, str], prefix: str = "/sentry") -> str:
 
 
 COMMANDS_MESSAGE = list_commands(SLASH_COMMANDS)
-MODEL_SELECTION_COMMANDS_MESSAGE = list_commands(MODEL_SELECTION_COMMANDS, prefix="/sentry-staging")
 HELP_COMMANDS_MESSAGE = list_commands(HELP_COMMANDS)
 
 
@@ -75,9 +77,11 @@ class SlackHelpMessageBuilder(BlockSlackMessageBuilder):
         return blocks
 
     def get_help_message(self) -> SlackBlock:
-        commands_message = COMMANDS_MESSAGE
-        if self.is_staging:
-            commands_message += "\n" + MODEL_SELECTION_COMMANDS_MESSAGE
+        commands_message = (
+            COMMANDS_MESSAGE
+            + "\n"
+            + list_commands(MODEL_SELECTION_COMMANDS, prefix=get_slash_command(self.is_staging))
+        )
         return self._build_blocks(
             *self.get_header_blocks(),
             self.get_markdown_block(COMMANDS_HEADER),

@@ -12,13 +12,13 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {
   ANNOTATION_CATEGORIES,
+  ANNOTATION_CATEGORY_ORDER,
   annotationCategoriesIn,
   totalAnnotationCount,
 } from 'sentry/components/charts/annotations/kinds';
 import type {
   AnnotationCategory,
   AnnotationCount,
-  AnnotationKind,
 } from 'sentry/components/charts/annotations/types';
 import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {Count} from 'sentry/components/count';
@@ -50,8 +50,6 @@ import {
   type AnnotationListSortDirection,
 } from './useAnnotationListRows';
 
-const CATEGORY_ORDER = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
-
 function intersectRanges(a: TimeRange, b: TimeRange): TimeRange | null {
   const start = Math.max(a.start, b.start);
   const end = Math.min(a.end, b.end);
@@ -59,7 +57,6 @@ function intersectRanges(a: TimeRange, b: TimeRange): TimeRange | null {
 }
 
 interface AnnotationsPanelProps {
-  annotationKinds: readonly AnnotationKind[];
   counts: readonly AnnotationCount[];
   dataset: DiscoverDatasets;
   interval: string;
@@ -70,7 +67,6 @@ interface AnnotationsPanelProps {
 }
 
 export function AnnotationsPanel({
-  annotationKinds,
   counts,
   dataset,
   interval,
@@ -120,9 +116,15 @@ export function AnnotationsPanel({
     direction,
     setTypes,
     setDirection,
-  } = useAnnotationListRows({annotationKinds, dataset, interval, focus});
+  } = useAnnotationListRows({
+    dataset,
+    interval,
+    focus,
+    // The list isn't shown without counts
+    enabled: isLoading || counts.length > 0,
+  });
 
-  const categoryCounts = CATEGORY_ORDER.filter(
+  const categoryCounts = ANNOTATION_CATEGORY_ORDER.filter(
     category =>
       selectedTypes?.includes(category) ||
       focusedCounts.some(count => count.category === category)

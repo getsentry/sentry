@@ -3,7 +3,8 @@
  * check reports the tools can read, or to an empty string when there's none, so a later step
  * can download them.
  *
- * Invoked from `.github/workflows/refresh-api-baseline.yml` via actions/github-script.
+ * Invoked from `.github/workflows/refresh-api-baseline.yml` and the response findings job in
+ * `.github/workflows/backend.yml` via actions/github-script.
  */
 
 // the report artifacts' name before the run id. The v2 is REPORT_VERSION in
