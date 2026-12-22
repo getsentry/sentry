@@ -17,7 +17,6 @@ on:
       - ready_for_review
       - review_request_removed
       - converted_to_draft
-      - synchronize
       - edited
       - closed
       - reopened
@@ -48,12 +47,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      checks: read # used to read Heimdall's impact rating
       contents: read # used to check out the script from the base branch
       pull-requests: write # used to label a PR once it's posted
     steps:
-      # the base branch's scripts and CODEOWNERS (cone mode keeps .github/'s
-      # own files), never the PR's
+      # the base branch's scripts, never the PR's
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
           sparse-checkout: .github/workflows/scripts
@@ -66,23 +63,17 @@ jobs:
           SLACK_CHANNEL: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_CHANNEL }}
         with:
           script: |
-            const {mkdir, readFile, writeFile} = await import('node:fs/promises');
             const {postDesignEngineeringReview} = await import(
               `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/design-engineering-review-slack.ts`
             );
-            const ts = await postDesignEngineeringReview({
-              codeOwners: await readFile(`${process.env.GITHUB_WORKSPACE}/.github/CODEOWNERS`, 'utf8'),
+            await postDesignEngineeringReview({
               context,
               core,
               github,
               token: process.env.SLACK_BOT_TOKEN,
               channel: process.env.SLACK_CHANNEL,
+              messageDir: `${process.env.RUNNER_TEMP}/design-engineering-review-slack`,
             });
-            if (ts) {
-              const dir = `${process.env.RUNNER_TEMP}/design-engineering-review-slack`;
-              await mkdir(dir, {recursive: true});
-              await writeFile(`${dir}/ts`, ts);
-            }
 
       # how an update finds the Slack message: the bot token can't read the
       # channel's history
@@ -109,11 +100,10 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: read # used to find and download the artifact that records the message
-      checks: read # used to read Heimdall's impact rating
       contents: read # used to check out the script from the default branch
       pull-requests: read # used to read the PR and its reviews
     steps:
-      # the default branch's scripts and CODEOWNERS, even for a review event,
+      # the default branch's scripts, even for a review event,
       # which would check out the PR. Not the base branch: a stacked PR's base
       # is the PR below it, which can predate these scripts
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
@@ -153,16 +143,14 @@ jobs:
           SLACK_CHANNEL: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_CHANNEL }}
         with:
           script: |
-            const {readFile} = await import('node:fs/promises');
             const {updateDesignEngineeringReviewStatus} = await import(
               `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/design-engineering-review-slack.ts`
             );
-            const ts = await readFile(`${process.env.RUNNER_TEMP}/design-engineering-review-slack/ts`, 'utf8');
             await updateDesignEngineeringReviewStatus({
-              codeOwners: await readFile(`${process.env.GITHUB_WORKSPACE}/.github/CODEOWNERS`, 'utf8'),
               context,
               core,
               github,
               token: process.env.SLACK_BOT_TOKEN,
               channel: process.env.SLACK_CHANNEL,
-            }, ts);
+              messageDir: `${process.env.RUNNER_TEMP}/design-engineering-review-slack`,
+            });

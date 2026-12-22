@@ -1,14 +1,17 @@
 import assert from 'node:assert/strict';
+import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {describe, it} from 'node:test';
 
 import {
   currentReviews,
   findPostRun,
-  individualCodeOwners,
   postDesignEngineeringReview,
-  renderMessage,
+  renderMessage as renderReview,
   requesterOf,
   REVIEW_LABEL,
+  reviewStatus,
   updateDesignEngineeringReviewStatus,
   type Args,
   type PullRequest,
@@ -84,6 +87,14 @@ function review(login: string, state: Review['state']): Review {
   return {state, user: user(login)};
 }
 
+function renderMessage(
+  pr: PullRequest,
+  reviews: Review[] = [],
+  options?: Parameters<typeof renderReview>[3]
+) {
+  return renderReview(pr, 'sentry', reviewStatus(pr, reviews), options);
+}
+
 function args({
   action = 'labeled',
   pr = pullRequest(),
@@ -91,8 +102,14 @@ function args({
   reviews = [] as Review[],
   // other open PRs, as base <- head
   pulls = [] as Array<[base: string, head: string]>,
-  // Heimdall's check run title, if it has run
-  heimdall = undefined as string | undefined,
+  // the PR's issue events, oldest first
+  events = [] as Array<{
+    event: string;
+    created_at: string;
+    requested_team?: {slug: string};
+  }>,
+  // the Slack message's timestamp, as a post recorded it
+  ts = undefined as string | undefined,
   // artifacts named for the PR, newest first, by the run that uploaded them
   artifacts = [] as Array<{event: string; path: string; expired?: boolean}>,
   token = TOKEN as string | undefined,
@@ -101,6 +118,10 @@ function args({
   const slack = fakeSlack(handler);
   const addedLabels: string[][] = [];
   const info: string[] = [];
+  const messageDir = mkdtempSync(join(tmpdir(), 'design-engineering-review-slack-'));
+  if (ts !== undefined) {
+    writeFileSync(join(messageDir, 'ts'), ts);
+  }
   const value: Args = {
     context: {
       payload: {action, pull_request: pr},
@@ -127,17 +148,8 @@ function args({
           addLabels: async params => {
             addedLabels.push(params.labels);
           },
+          listEvents: async () => ({data: events}),
           listLabelsOnIssue: async () => ({data: labels.map(name => ({name}))}),
-        },
-        checks: {
-          listForRef: async ({check_name, ref}) => ({
-            data: {
-              check_runs:
-                heimdall && check_name === 'Heimdall PR risk' && ref === pr.head.sha
-                  ? [{output: {title: heimdall}}]
-                  : [],
-            },
-          }),
         },
         pulls: {
           get: async () => ({data: pr}),
@@ -159,10 +171,18 @@ function args({
     },
     token,
     channel: CHANNEL,
-    codeOwners: '',
     fetch: slack.fetch,
+    messageDir,
   };
-  return {args: value, calls: slack.calls, addedLabels, info};
+  // the timestamp the post recorded, if it did
+  const recorded = () => {
+    try {
+      return readFileSync(join(messageDir, 'ts'), 'utf8');
+    } catch {
+      return null;
+    }
+  };
+  return {args: value, calls: slack.calls, addedLabels, info, recorded};
 }
 
 interface Element {
@@ -211,7 +231,6 @@ describe('renderMessage', () => {
   it('renders a bordered card with a fallback for a PR awaiting review', () => {
     const message = renderMessage(
       pullRequest({requested_teams: [{slug: 'design-engineering'}]}),
-      'sentry',
       []
     );
     assert.equal(
@@ -229,8 +248,16 @@ describe('renderMessage', () => {
   });
 
   const statuses: Array<[string, Partial<PullRequest>, Review[], string, string]> = [
-    ['draft', {draft: true}, [review('a', 'APPROVED')], `*${TITLE}*`, ':github-draft:'],
-    ['reviewed', {}, [review('a', 'COMMENTED')], `~${TITLE}~`, ':github-replied:'],
+    ['draft', {draft: true}, [], `*${TITLE}*`, ':github-draft:'],
+    [
+      'an approved draft',
+      {draft: true},
+      [review('a', 'APPROVED')],
+      `~${TITLE}~`,
+      ':github-draft:',
+    ],
+    // a comment alone, from anyone, doesn't settle it
+    ['reviewed', {}, [review('a', 'COMMENTED')], `*${TITLE}*`, ':github-replied:'],
     ['approved', {}, [review('a', 'APPROVED')], `~${TITLE}~`, ':github-approved:'],
     [
       'changes requested over an approval',
@@ -244,8 +271,8 @@ describe('renderMessage', () => {
   ];
 
   for (const [name, pr, reviews, title, status] of statuses) {
-    it(`shows ${name}, struck through once reviewed or finished`, () => {
-      const rendered = card(renderMessage(pullRequest(pr), 'sentry', reviews));
+    it(`shows ${name}, struck through once approved, blocked or finished`, () => {
+      const rendered = card(renderMessage(pullRequest(pr), reviews));
       assert.equal(rendered.title, title);
       assert.equal(rendered.status[0], status);
     });
@@ -253,7 +280,7 @@ describe('renderMessage', () => {
 
   it('shows every group of reviewers behind its status emoji, and drops who is still requested', () => {
     const {status} = card(
-      renderMessage(pullRequest({requested_reviewers: [user('waiting')]}), 'sentry', [
+      renderMessage(pullRequest({requested_reviewers: [user('waiting')]}), [
         review('approver', 'APPROVED'),
         review('blocker', 'CHANGES_REQUESTED'),
         review('commenter', 'COMMENTED'),
@@ -274,44 +301,57 @@ describe('renderMessage', () => {
 
   it('stays bold while design engineering is still requested, whoever approved it', () => {
     const pr = pullRequest({requested_teams: [{slug: 'design-engineering'}]});
-    const {title, status} = card(renderMessage(pr, 'sentry', [review('a', 'APPROVED')]));
+    const {title, status} = card(renderMessage(pr, [review('a', 'APPROVED')]));
     assert.equal(title, `*${TITLE}*`);
     assert.equal(status[0], ':github-approved:');
   });
 
-  it('only shows people asked by name, not teams or code owners', () => {
+  it('only shows people asked by name, not teams', () => {
     const pr = pullRequest({
-      requested_reviewers: [user('owner'), user('waiting')],
+      requested_reviewers: [user('waiting')],
       requested_teams: [{slug: 'design-engineering'}, {slug: 'app-frontend'}],
     });
-    const {status} = card(renderMessage(pr, 'sentry', [], {codeOwners: ['owner']}));
-    assert.deepEqual(status, [':hourglass:', ':hourglass:', 'waiting']);
+    assert.deepEqual(card(renderMessage(pr)).status, [
+      ':hourglass:',
+      ':hourglass:',
+      'waiting',
+    ]);
+  });
+
+  it('goes back to bold when someone is asked again after requesting changes', () => {
+    const pr = pullRequest({requested_reviewers: [user('blocker'), user('waiting')]});
+    const {title, status} = card(
+      renderMessage(pr, [
+        review('approver', 'APPROVED'),
+        review('blocker', 'CHANGES_REQUESTED'),
+      ])
+    );
+    assert.equal(title, `*${TITLE}*`);
+    assert.deepEqual(status, [
+      ':github-blocked:',
+      ':github-approved:',
+      'approver',
+      ' ',
+      ':hourglass:',
+      'blocker',
+      'waiting',
+    ]);
   });
 
   it('drops requested reviewers once the PR is finished', () => {
     const pr = pullRequest({state: 'closed', requested_reviewers: [user('waiting')]});
-    assert.deepEqual(card(renderMessage(pr, 'sentry', [])).status, [':github-closed:']);
+    assert.deepEqual(card(renderMessage(pr)).status, [':github-closed:']);
   });
 
   // the status, then the approved emoji and 9 avatars
   it('keeps the reviewers within the 10 elements Slack allows', () => {
     const reviews = Array.from({length: 12}, (_, i) => review(`r${i}`, 'APPROVED'));
-    assert.equal(card(renderMessage(pullRequest(), 'sentry', reviews)).status.length, 11);
+    assert.equal(card(renderMessage(pullRequest(), reviews)).status.length, 11);
   });
 
   it('keeps the label within the 150 characters Slack allows', () => {
-    const {layout} = card(
-      renderMessage(pullRequest({title: 'x'.repeat(200)}), 'sentry', [])
-    );
+    const {layout} = card(renderMessage(pullRequest({title: 'x'.repeat(200)}), []));
     assert.equal(layout.label.length, 150);
-  });
-});
-
-describe('individualCodeOwners', () => {
-  it('lists the people CODEOWNERS names, not its teams or comments', () => {
-    const codeOwners =
-      '# owners @commented\n/src/ @getsentry/team @gi0baro\n*.py @a-b @getsentry/x @gi0baro\n';
-    assert.deepEqual(individualCodeOwners(codeOwners), ['gi0baro', 'a-b']);
   });
 });
 
@@ -325,7 +365,7 @@ describe('Junior PRs', () => {
 
   for (const via of ['via @natemoo-re.', 'via **nate**, @natemoo-re.']) {
     it(`shows the requester's avatar, then Junior's, for "${via}"`, () => {
-      assert.deepEqual(card(renderMessage(attributed(via), 'sentry', [])).author, [
+      assert.deepEqual(card(renderMessage(attributed(via), [])).author, [
         'natemoo-re',
         'sentry-junior[bot]',
         `natemoo-re · sentry#7`,
@@ -338,40 +378,30 @@ describe('Junior PRs', () => {
   }
 
   it("shows only Junior's avatar when Junior doesn't know the requester's GitHub account", () => {
-    assert.deepEqual(
-      card(renderMessage(attributed('via **jbx**.'), 'sentry', [])).author,
-      ['sentry-junior[bot]', `jbx · sentry#7`]
-    );
+    assert.deepEqual(card(renderMessage(attributed('via **jbx**.'), [])).author, [
+      'sentry-junior[bot]',
+      `jbx · sentry#7`,
+    ]);
   });
 
   it("doesn't count Junior's own reviews", () => {
-    const message = renderMessage(attributed('via @natemoo-re.'), 'sentry', [
+    const message = renderMessage(attributed('via @natemoo-re.'), [
       review('sentry-junior[bot]', 'COMMENTED'),
     ]);
     assert.equal(card(message).title, `*${TITLE}*`);
   });
 
-  // what Heimdall's check run says, and whether the requester's approval counts
-  const impacts: Array<[string | undefined, boolean]> = [
-    ['Low impact', true],
-    ['High impact, needs a human approval', false],
-    [undefined, false],
-  ];
-  for (const [heimdall, counts] of impacts) {
-    it(`${counts ? 'counts' : "doesn't count"} the requester's approval when Heimdall says ${heimdall ?? 'nothing yet'}`, async () => {
-      const {args: a, calls} = args({
-        pr: attributed('via @natemoo-re.'),
-        reviews: [review('natemoo-re', 'APPROVED')],
-        labels: [REVIEW_LABEL],
-        heimdall,
-      });
-      await postDesignEngineeringReview(a);
-      assert.equal(
-        card(calls[0]!.body as {blocks: unknown[]}).title,
-        counts ? `~${TITLE}~` : `*${TITLE}*`
-      );
-    });
-  }
+  it("doesn't count the requester's approval", () => {
+    const pr = attributed('via @natemoo-re.');
+    const {title, status} = card(renderMessage(pr, [review('natemoo-re', 'APPROVED')]));
+    assert.equal(title, `*${TITLE}*`);
+    assert.deepEqual(status, [':hourglass:']);
+  });
+
+  it("escapes a requester's name", () => {
+    const {author} = card(renderMessage(attributed('via **<!here>**.')));
+    assert.equal(author.at(-1), '&lt;!here&gt; · sentry#7');
+  });
 
   it('ignores attribution on a PR a person opened', () => {
     const pr = {...attributed('via @someone.'), user: user('author')};
@@ -380,7 +410,7 @@ describe('Junior PRs', () => {
 
   it('falls back to the assignee when Junior names the requester without a GitHub account', () => {
     const pr = {...attributed('via **alberto**.'), assignees: [user('dashed')]};
-    assert.deepEqual(card(renderMessage(pr, 'sentry', [])).author, [
+    assert.deepEqual(card(renderMessage(pr, [])).author, [
       'dashed',
       'sentry-junior[bot]',
       `alberto · sentry#7`,
@@ -470,30 +500,20 @@ describe('stacks', () => {
     assert.doesNotMatch(await detailLine(pullRequest(), []), /github-stack/);
   });
 
-  it('counts the PRs below and above', async () => {
-    const pr = pullRequest({base: branch('stack/1'), head: branch('stack/2')});
+  it('counts the PRs below, not above', async () => {
+    const pr = pullRequest({base: branch('stack/2'), head: branch('stack/3')});
     const line = await detailLine(pr, [
       ['master', 'stack/1'],
-      ['stack/2', 'stack/3'],
+      ['stack/1', 'stack/2'],
       ['stack/3', 'stack/4'],
       ['master', 'unrelated'],
     ]);
-    assert.match(line, / · :github-stack: 2\/4$/);
+    assert.match(line, / · :github-stack: 3$/);
   });
 
-  it('counts the bottom of a stack', async () => {
+  it("doesn't mark the bottom of a stack", async () => {
     const line = await detailLine(pullRequest(), [['author/thing', 'stack/2']]);
-    assert.match(line, /:github-stack: 1\/2$/);
-  });
-
-  it("doesn't look above a fork's branch", async () => {
-    const pr = pullRequest({
-      head: branch('author/thing', {...REPO, full_name: 'someone/sentry'}),
-    });
-    assert.doesNotMatch(
-      await detailLine(pr, [['author/thing', 'stack/2']]),
-      /github-stack/
-    );
+    assert.doesNotMatch(line, /github-stack/);
   });
 
   it('skips the stack once the PR is finished', async () => {
@@ -503,17 +523,23 @@ describe('stacks', () => {
 });
 
 describe('postDesignEngineeringReview', () => {
-  it("posts the rendered card and returns the message's timestamp", async () => {
+  it("posts the rendered card and records the message's timestamp", async () => {
     const reviews = [review('a', 'APPROVED')];
-    const {args: a, calls, addedLabels} = args({labels: [REVIEW_LABEL], reviews});
-    assert.equal(await postDesignEngineeringReview(a), TS);
+    const {
+      args: a,
+      calls,
+      addedLabels,
+      recorded,
+    } = args({labels: [REVIEW_LABEL], reviews});
+    await postDesignEngineeringReview(a);
+    assert.equal(recorded(), TS);
     assert.equal(calls.length, 1);
     assert.equal(calls[0]!.method, 'chat.postMessage');
     assert.equal(calls[0]!.httpMethod, 'POST');
     assert.equal(calls[0]!.authorization, `Bearer ${TOKEN}`);
     assert.deepEqual(calls[0]!.body, {
       channel: CHANNEL,
-      ...JSON.parse(JSON.stringify(renderMessage(pullRequest(), 'sentry', reviews))),
+      ...JSON.parse(JSON.stringify(renderMessage(pullRequest(), reviews))),
       unfurl_links: false,
       unfurl_media: false,
     });
@@ -539,18 +565,40 @@ describe('postDesignEngineeringReview', () => {
     });
   }
 
-  for (const action of ['review_requested', 'ready_for_review']) {
-    it(`skips a PR that's already approved on ${action}`, async () => {
+  const requested = (created_at: string) => ({
+    event: 'review_requested',
+    created_at,
+    requested_team: {slug: 'design-engineering'},
+  });
+  const ready = {event: 'ready_for_review', created_at: '2026-01-02T03:00:00Z'};
+  const approved = [review('a', 'APPROVED')];
+
+  it('skips an approved PR marked ready, and the team request that comes with it', async () => {
+    for (const action of ['ready_for_review', 'review_requested']) {
+      const events = [ready, requested('2026-01-02T03:00:01Z')];
       const {
         args: a,
         calls,
         addedLabels,
-      } = args({action, reviews: [review('a', 'APPROVED')]});
+        recorded,
+      } = args({action, events, reviews: approved});
       await postDesignEngineeringReview(a);
       assert.deepEqual(calls, []);
       assert.deepEqual(addedLabels, []);
+      assert.equal(recorded(), null);
+    }
+  });
+
+  it('posts an approved PR when someone asks design engineering', async () => {
+    const events = [ready, requested('2026-01-02T04:00:00Z')];
+    const {args: a, calls} = args({
+      action: 'review_requested',
+      events,
+      reviews: approved,
     });
-  }
+    await postDesignEngineeringReview(a);
+    assert.equal(calls[0]!.method, 'chat.postMessage');
+  });
 
   it('posts an approved PR when someone adds the label', async () => {
     const {args: a, calls} = args({reviews: [review('a', 'APPROVED')]});
@@ -610,8 +658,8 @@ describe('updateDesignEngineeringReviewStatus', () => {
   it('re-renders the message from the PR as it is now', async () => {
     const reviews = [review('a', 'APPROVED')];
     // a review event's PR, which is missing fields and out of date
-    const {args: a, calls} = args({action: 'submitted', pr: merged, reviews});
-    await updateDesignEngineeringReviewStatus(a, TS);
+    const {args: a, calls} = args({action: 'submitted', pr: merged, reviews, ts: TS});
+    await updateDesignEngineeringReviewStatus(a);
     assert.deepEqual(
       calls.map(({method, body}) => ({method, body})),
       [
@@ -620,26 +668,43 @@ describe('updateDesignEngineeringReviewStatus', () => {
           body: {
             channel: CHANNEL,
             ts: TS,
-            ...JSON.parse(JSON.stringify(renderMessage(merged, 'sentry', reviews))),
+            ...JSON.parse(JSON.stringify(renderMessage(merged, reviews))),
           },
         },
       ]
     );
   });
 
+  it('logs and skips a deleted message', async () => {
+    const {args: a, info} = args({
+      ts: TS,
+      handler: () => ({ok: false, error: 'message_not_found'}),
+    });
+    await updateDesignEngineeringReviewStatus(a);
+    assert.match(info.at(-1)!, /was deleted/);
+  });
+
+  it('fails on any other Slack error', async () => {
+    const {args: a} = args({
+      ts: TS,
+      handler: () => ({ok: false, error: 'not_in_channel'}),
+    });
+    await assert.rejects(updateDesignEngineeringReviewStatus(a), /not_in_channel/);
+  });
+
   it("refuses what isn't a message timestamp", async () => {
-    const {args: a, calls} = args();
+    const {args: a, calls} = args({ts: 'C123'});
     await assert.rejects(
-      updateDesignEngineeringReviewStatus(a, 'C123'),
+      updateDesignEngineeringReviewStatus(a),
       /isn't a Slack message timestamp/
     );
     assert.deepEqual(calls, []);
   });
 
   it('fails without a token and calls nothing', async () => {
-    const {args: a, calls} = args({token: ''});
+    const {args: a, calls} = args({token: '', ts: TS});
     await assert.rejects(
-      updateDesignEngineeringReviewStatus(a, TS),
+      updateDesignEngineeringReviewStatus(a),
       /DESIGN_ENG_REVIEW_SLACK_BOT_TOKEN is not set/
     );
     assert.deepEqual(calls, []);

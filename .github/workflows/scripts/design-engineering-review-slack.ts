@@ -10,13 +10,14 @@
  * Each post is a live, two-line card for the PR: its title and status, then
  * who opened it and who reviewed it. Every update re-renders the whole card
  * from the PR and its reviews, so it always shows the PR's current state. The
- * post uploads the Slack message's timestamp as an artifact of its run, which
- * is how an update finds the message again.
+ * post writes the Slack message's timestamp to `messageDir`, which the workflow
+ * uploads as an artifact of its run: that's how an update finds the message.
  *
  * Invoked via actions/github-script from
  * `.github/workflows/design-engineering-review-slack.yml`, which only runs it
  * for the events above.
  */
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
 
 export const REVIEW_LABEL = 'Trigger: Design Engineering review';
 // the artifact the post uploads, named by the workflow too
@@ -33,8 +34,8 @@ const SLACK_API = 'https://slack.com/api';
 const CONTEXT_MAX = 10;
 // and a layout block's label at most 150 characters
 const LABEL_MAX = 150;
-// stops counting a stack past this many PRs each way, which also
-// stops a base-branch cycle
+// stops counting a stack past this many PRs, which also stops a base-branch
+// cycle
 const STACK_MAX = 20;
 
 interface Repo {
@@ -93,8 +94,6 @@ interface SlackConfig {
  */
 export interface Args extends SlackConfig {
   context: {payload: {action: string; pull_request: PullRequest}; repo: Repo};
-  // the repository's CODEOWNERS file
-  codeOwners: string;
   core: Core;
   github: {
     rest: {
@@ -114,14 +113,18 @@ export interface Args extends SlackConfig {
         addLabels: (
           params: Repo & {issue_number: number; labels: string[]}
         ) => Promise<unknown>;
+        listEvents: (
+          params: Repo & {issue_number: number; per_page: number}
+        ) => Promise<{
+          data: Array<{
+            created_at: string;
+            event: string;
+            requested_team?: {slug: string} | null;
+          }>;
+        }>;
         listLabelsOnIssue: (
           params: Repo & {issue_number: number}
         ) => Promise<{data: Array<{name: string}>}>;
-      };
-      checks: {
-        listForRef: (
-          params: Repo & {check_name: string; ref: string}
-        ) => Promise<{data: {check_runs: Array<{output: {title: string | null}}>}}>;
       };
       pulls: {
         get: (params: Repo & {pull_number: number}) => Promise<{data: PullRequest}>;
@@ -134,9 +137,19 @@ export interface Args extends SlackConfig {
       };
     };
   };
+  // where the post writes the Slack message's timestamp, and the update reads it
+  messageDir: string;
 }
 
 type GitHubArgs = Pick<Args, 'context' | 'github'>;
+
+class SlackError extends Error {
+  code: string | undefined;
+  constructor(method: string, code: string | undefined) {
+    super(`Slack ${method} failed: ${code}`);
+    this.code = code;
+  }
+}
 
 function slackClient({channel, token, fetch = globalThis.fetch}: SlackConfig) {
   if (!token) {
@@ -150,7 +163,7 @@ function slackClient({channel, token, fetch = globalThis.fetch}: SlackConfig) {
     );
   }
 
-  // Slack answers errors with HTTP 200 and `ok: false`
+  // Slack answers errors with HTTP 200 and `ok: false`, and an error code
   async function call<T>(method: string, init: RequestInit, query = ''): Promise<T> {
     const response = await fetch(`${SLACK_API}/${method}${query}`, init);
     if (!response.ok) {
@@ -158,7 +171,7 @@ function slackClient({channel, token, fetch = globalThis.fetch}: SlackConfig) {
     }
     const data = (await response.json()) as T & {ok: boolean; error?: string};
     if (!data.ok) {
-      throw new Error(`Slack ${method} failed: ${data.error}`);
+      throw new SlackError(method, data.error);
     }
     return data;
   }
@@ -300,15 +313,16 @@ export function requesterOf(pr: PullRequest): Requester | null {
 function authorBlock(
   pr: PullRequest,
   repo: string,
-  stack: Stack | null,
+  stack: number | null,
   requester: Requester | null
 ) {
   const details = [
-    // Junior's avatar, after the requester's, says it's via Junior
-    requester ? requester.name : pr.user.login,
+    // Junior's avatar, after the requester's, says it's via Junior. The name
+    // comes from the PR body, which anyone who can edit the PR can change
+    requester ? escapeSlackText(requester.name) : pr.user.login,
     // not a bare #123456, which Slack shows as a color
     `${repo}#${pr.number}`,
-    ...(stack ? [`:github-stack: ${stack.position}/${stack.size}`] : []),
+    ...(stack ? [`:github-stack: ${stack}`] : []),
   ];
   return {
     type: 'context',
@@ -322,23 +336,23 @@ function authorBlock(
 
 /**
  * Reviewers grouped by what they did, each group labeled with the status it
- * would give the PR. Only people asked by name count as requested; teams and
- * individual code owners are requested automatically on nearly every PR.
+ * would give the PR. Only people asked by name count as requested; teams are
+ * requested automatically on nearly every PR. Someone asked again after
+ * reviewing shows as requested.
  */
 function reviewerGroups(
   pr: PullRequest,
-  reviews: ReturnType<typeof currentReviews>,
-  codeOwners: string[]
+  reviews: ReturnType<typeof currentReviews>
 ): Array<[Status, User[]]> {
+  // nobody is waiting on a finished PR
+  const requested = pr.state === 'open' ? pr.requested_reviewers : [];
   const inState = (target: ReviewState) =>
-    [...reviews.values()].filter(({state}) => state === target).map(({user}) => user);
-  const requested =
-    // nobody is waiting on a finished PR
-    pr.state === 'open'
-      ? pr.requested_reviewers.filter(
-          ({login}) => !reviews.has(login) && !codeOwners.includes(login)
-        )
-      : [];
+    [...reviews.values()]
+      .filter(
+        ({state, user}) =>
+          state === target && !requested.some(({login}) => login === user.login)
+      )
+      .map(({user}) => user);
   return [
     ['approved', inState('approved')],
     ['changes_requested', inState('changes_requested')],
@@ -354,14 +368,10 @@ const context = (elements: object[]) => ({
 });
 
 /** Where the PR's review stands: who reviewed it, and the status that gives it. */
-function reviewStatus(pr: PullRequest, reviews: Review[], lowImpact: boolean) {
+export function reviewStatus(pr: PullRequest, reviews: Review[]) {
   const requester = requesterOf(pr);
-  // Heimdall lets the person who asked Junior for a low impact PR approve it;
-  // a high impact one needs someone else
-  const authors = [
-    pr.user.login,
-    ...(requester?.user && !lowImpact ? [requester.user.login] : []),
-  ];
+  // whoever asked Junior for the PR is its author too
+  const authors = [pr.user.login, ...(requester?.user ? [requester.user.login] : [])];
   const current = currentReviews(reviews, authors);
   const status = statusOf(
     pr,
@@ -373,32 +383,32 @@ function reviewStatus(pr: PullRequest, reviews: Review[], lowImpact: boolean) {
 /**
  * The whole Slack message for a PR, a bordered card so a busy channel scans:
  * the title led by the status's emoji, then who opened it and who reviewed
- * it. Once the PR has been reviewed, or it's finished, the title is struck
- * through, so what still needs a look stands out.
+ * it. Once the PR has been approved or blocked, or it's finished, the title
+ * is struck through, so what still needs a look stands out.
  */
 export function renderMessage(
   pr: PullRequest,
   repo: string,
-  reviews: Review[],
-  {
-    codeOwners = [],
-    lowImpact = false,
-    stack = null,
-  }: {codeOwners?: string[]; lowImpact?: boolean; stack?: Stack | null} = {}
+  {requester, current, status}: ReturnType<typeof reviewStatus>,
+  {stack = null}: {stack?: number | null} = {}
 ) {
-  const {requester, current, status} = reviewStatus(pr, reviews, lowImpact);
+  const reRequested = pr.requested_reviewers.some(({login}) => current.has(login));
+  // a comment alone isn't a review anyone can act on
+  const decided = [...current.values()].some(({state}) => state !== 'commented');
   // GitHub drops a team's review request once one of its members reviews, so
   // a PR the team is still requested on hasn't had its design review yet,
   // whoever else has approved it
   const needsReview =
-    status === 'draft' ||
-    status === 'pending' ||
-    (pr.state === 'open' &&
+    pr.state === 'open' &&
+    (!decided ||
+      reRequested ||
       pr.requested_teams.some(({slug}) => slug === DESIGN_ENGINEERING));
   const author = authorBlock(pr, repo, stack, requester);
-  // who's still requested only matters until someone has reviewed it
-  const groups = reviewerGroups(pr, current, codeOwners).filter(
-    ([group, users]) => users.length > 0 && (group !== 'pending' || current.size === 0)
+  // who's still requested only matters until someone has reviewed it, or
+  // they're asked again
+  const groups = reviewerGroups(pr, current).filter(
+    ([group, users]) =>
+      users.length > 0 && (group !== 'pending' || current.size === 0 || reRequested)
   );
   const {emoji} = STATUSES[status];
   // each group of reviewers behind the status emoji it would give the PR
@@ -478,92 +488,64 @@ export function renderMessage(
 }
 
 /**
- * The people CODEOWNERS names directly, as GitHub logins. Teams are left out:
- * they're never shown.
- */
-export function individualCodeOwners(codeOwners: string): string[] {
-  const logins = codeOwners
-    .split('\n')
-    .filter(line => !line.trimStart().startsWith('#'))
-    .flatMap(line =>
-      [...line.matchAll(/@([\w-]+)(?![\w/-])/g)].flatMap(([, login]) => login ?? [])
-    );
-  return [...new Set(logins)];
-}
-
-export interface Stack {
-  position: number;
-  size: number;
-}
-
-/**
  * Where an open PR sits in a stack of PRs, each based on the branch of the one
- * below it: the open PRs down to the default branch, and up through the PRs
- * based on this one's branch. Null for a PR that isn't stacked.
+ * below it, counting the open PRs down to the default branch. Null for a PR
+ * based on the default branch. Not the stack's size: opening a PR on top
+ * doesn't update the cards below.
  */
 async function stackOf(
   pr: PullRequest,
   {context, github}: GitHubArgs
-): Promise<Stack | null> {
+): Promise<number | null> {
   if (pr.state !== 'open') {
     return null;
   }
-  // follows the first PR at each step, so a branching stack counts one line of it
-  const first = async (filter: {base: string} | {head: string}) => {
+  let below = 0;
+  let base = pr.base.ref;
+  while (base !== pr.base.repo?.default_branch && below < STACK_MAX) {
+    // follows the first PR, so a branching stack counts one line of it
     const {data} = await github.rest.pulls.list({
       ...context.repo,
       state: 'open',
       per_page: 1,
-      ...filter,
+      head: `${context.repo.owner}:${base}`,
     });
-    return data[0];
-  };
-
-  let below = 0;
-  let base = pr.base.ref;
-  while (base !== pr.base.repo?.default_branch && below < STACK_MAX) {
-    const parent = await first({head: `${context.repo.owner}:${base}`});
-    if (!parent) {
+    if (!data[0]) {
       break;
     }
     below++;
-    base = parent.base.ref;
+    base = data[0].base.ref;
   }
-
-  // a fork's branch names can match this repo's branches, which aren't its stack
-  let above = 0;
-  let head = pr.head.repo?.full_name === pr.base.repo?.full_name ? pr.head.ref : null;
-  while (head && above < STACK_MAX) {
-    const child = await first({base: head});
-    if (!child) {
-      break;
-    }
-    above++;
-    head = child.head.ref;
-  }
-
-  return below + above > 0 ? {position: below + 1, size: below + above + 1} : null;
+  return below > 0 ? below + 1 : null;
 }
 
 /**
- * Whether Heimdall rated the PR's latest commit low impact, which one approval
- * from anyone covers. Until its check runs, a PR counts as high impact.
+ * Whether design engineering's latest review request came within a minute of
+ * the PR being marked ready, which is CODEOWNERS asking rather than a person.
  */
-async function isLowImpact(
-  pr: PullRequest,
-  {context, github}: GitHubArgs
-): Promise<boolean> {
-  const {data} = await github.rest.checks.listForRef({
+async function requestedOnReady(pr: PullRequest, {context, github}: GitHubArgs) {
+  // ponytail: first page only, oldest first; a PR with more than 100 events
+  // misses its latest ones and posts
+  const {data: events} = await github.rest.issues.listEvents({
     ...context.repo,
-    ref: pr.head.sha,
-    check_name: 'Heimdall PR risk',
+    issue_number: pr.number,
+    per_page: 100,
   });
-  return data.check_runs[0]?.output.title?.startsWith('Low impact') ?? false;
+  const ready = events.findLast(({event}) => event === 'ready_for_review');
+  const requested = events.findLast(
+    ({event, requested_team}) =>
+      event === 'review_requested' && requested_team?.slug === DESIGN_ENGINEERING
+  );
+  return (
+    !!ready &&
+    !!requested &&
+    Math.abs(Date.parse(requested.created_at) - Date.parse(ready.created_at)) < 60_000
+  );
 }
 
 async function render(pr: PullRequest, args: Args) {
   const {context, github} = args;
-  const [{data: reviews}, stack, lowImpact] = await Promise.all([
+  const [{data: reviews}, stack] = await Promise.all([
     // first page only; a PR with more than 100 reviews loses the newest
     github.rest.pulls.listReviews({
       ...context.repo,
@@ -571,44 +553,48 @@ async function render(pr: PullRequest, args: Args) {
       per_page: 100,
     }),
     stackOf(pr, args),
-    isLowImpact(pr, args),
   ]);
+  const review = reviewStatus(pr, reviews);
   return {
-    status: reviewStatus(pr, reviews, lowImpact).status,
-    message: renderMessage(pr, context.repo.repo, reviews, {
-      codeOwners: individualCodeOwners(args.codeOwners),
-      lowImpact,
-      stack,
-    }),
+    status: review.status,
+    message: renderMessage(pr, context.repo.repo, review, {stack}),
   };
 }
 
+const messageFile = (dir: string) => `${dir}/ts`;
+
 /**
- * Posts the PR, and returns the Slack message's timestamp, for the workflow to
- * upload, or null when it doesn't post.
+ * Posts the PR, and writes the Slack message's timestamp to `messageDir` for
+ * the workflow to upload.
  */
-export async function postDesignEngineeringReview(args: Args): Promise<string | null> {
+export async function postDesignEngineeringReview(args: Args): Promise<void> {
   const {context, core, github} = args;
+  const {action} = context.payload;
   const slack = slackClient(args);
   const pr = context.payload.pull_request;
   const params = {...context.repo, issue_number: pr.number};
-  const fromReviewRequest = context.payload.action !== 'labeled';
+  const fromReviewRequest = action !== 'labeled';
 
   if (fromReviewRequest) {
     // the event payload's labels can predate an earlier run's label
     const {data: labels} = await github.rest.issues.listLabelsOnIssue(params);
     if (labels.some(({name}) => name === REVIEW_LABEL)) {
       core.info(`${pr.html_url} was already posted to design engineering.`);
-      return null;
+      return;
     }
   }
 
   const {status, message} = await render(pr, args);
   // marking a PR ready requests CODEOWNERS teams, design engineering among
-  // them, on PRs that were already approved as drafts
-  if (fromReviewRequest && status === 'approved') {
+  // them, on PRs that were already approved as drafts. A person asking the
+  // team still posts
+  if (
+    status === 'approved' &&
+    (action === 'ready_for_review' ||
+      (action === 'review_requested' && (await requestedOnReady(pr, args))))
+  ) {
     core.info(`${pr.html_url} is already approved, so it wasn't posted.`);
-    return null;
+    return;
   }
 
   const {ts} = await slack.post<{ts: string}>('chat.postMessage', {
@@ -622,8 +608,9 @@ export async function postDesignEngineeringReview(args: Args): Promise<string | 
     await github.rest.issues.addLabels({...params, labels: [REVIEW_LABEL]});
   }
 
+  await mkdir(args.messageDir, {recursive: true});
+  await writeFile(messageFile(args.messageDir), ts);
   core.info(`Asked design engineering to review ${pr.html_url}.`);
-  return ts;
 }
 
 /**
@@ -653,13 +640,14 @@ export async function findPostRun({context, github}: GitHubArgs): Promise<number
   return null;
 }
 
-/** Re-renders the PR's Slack card, the message at `ts`, from its current state. */
-export async function updateDesignEngineeringReviewStatus(
-  args: Args,
-  ts: string
-): Promise<void> {
+/**
+ * Re-renders the PR's Slack card, the message whose timestamp is in
+ * `messageDir`, from its current state.
+ */
+export async function updateDesignEngineeringReviewStatus(args: Args): Promise<void> {
   const {context, core, github} = args;
   const slack = slackClient(args);
+  const ts = await readFile(messageFile(args.messageDir), 'utf8');
   if (!/^\d+\.\d+$/.test(ts)) {
     throw new Error(`${JSON.stringify(ts)} isn't a Slack message timestamp.`);
   }
@@ -672,7 +660,16 @@ export async function updateDesignEngineeringReviewStatus(
   // a review event's PR leaves out fields the card needs, so the card uses
   // the PR as it is now
   const {message} = await render(pr, args);
-  await slack.post('chat.update', {ts, ...message});
+  try {
+    await slack.post('chat.update', {ts, ...message});
+  } catch (error) {
+    // someone deleted the message; failing every later event wouldn't bring it back
+    if (error instanceof SlackError && error.code === 'message_not_found') {
+      core.info(`The design engineering Slack message for ${pr.html_url} was deleted.`);
+      return;
+    }
+    throw error;
+  }
 
   core.info(`Updated the design engineering Slack message for ${pr.html_url}.`);
 }
