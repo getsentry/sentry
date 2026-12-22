@@ -78,8 +78,16 @@ _EMAIL_UNIQUE_CONSTRAINT = "auth_user_email_unique_key"
 _USERNAME_CONSTRAINT = "auth_user_username_key"
 
 
+class UserQuerySet(BaseQuerySet["User"]):
+    def update(self, **kwargs: Any) -> int:
+        # save() checks that no other user holds the new email and keeps email_unique in step.
+        if "email" in kwargs:
+            raise ValueError("Use save() to change User.email")
+        return super().update(**kwargs)
+
+
 class UserManager(BaseManager["User"], DjangoUserManager["User"]):
-    pass
+    _queryset_class = UserQuerySet
 
 
 @control_silo_model

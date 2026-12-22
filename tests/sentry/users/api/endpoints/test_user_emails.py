@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 from django.urls import reverse
 
 from sentry.testutils.cases import APITestCase
@@ -115,6 +117,19 @@ class UserEmailsTest(APITestCase):
         assert response.status_code == 400, response.data
         assert "another account" in str(response.data["email"])
 
+        user = User.objects.get(id=self.user.id)
+        assert user.email == "foo@example.com"
+
+    def test_change_to_email_another_account_claims_after_the_check(self) -> None:
+        shared_email = "shared@example.com"
+        self.create_user(email=shared_email, is_test_user=False)
+        self.create_useremail(user=self.user, email=shared_email, is_verified=True)
+
+        with patch.object(User, "is_email_taken", return_value=False):
+            response = self.client.put(self.url, data={"email": shared_email})
+
+        assert response.status_code == 400, response.data
+        assert "another account" in str(response.data["email"])
         user = User.objects.get(id=self.user.id)
         assert user.email == "foo@example.com"
 
