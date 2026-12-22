@@ -40,9 +40,8 @@ jobs:
       TEST_GROUP_STRATEGY: roundrobin
       PYTHONHASHSEED: '0'
       XDIST_PER_WORKER_SNUBA: '1'
-      XDIST_WORKERS: ${{ matrix.workers }}
-      COW_SNUBA_PRELOAD: ${{ matrix.snuba == 'preload' && '1' || '0' }}
-      BOOTSTRAP: ${{ matrix.snuba == 'stock' && '.github/workflows/scripts/bootstrap-snuba.py' || '.github/workflows/scripts/cow_snuba/bootstrap.py' }}
+      XDIST_WORKERS: '4'
+      BOOTSTRAP: .github/workflows/scripts/bootstrap-snuba.py
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
@@ -64,16 +63,16 @@ jobs:
           SELECTED_TESTS_FILE: .github/workflows/scripts/cow-tests.txt
           PYTHONPATH: ${{ github.workspace }}/.github/workflows/scripts
           PYTEST_PLUGINS: ${{ matrix.django && 'cow_metrics,cow_django' || 'cow_metrics' }}
-        run: .github/workflows/scripts/run-backend-tests.sh
+        run: python3 .github/workflows/scripts/cow_trial.py run
       - run: python3 .github/workflows/scripts/cow_trial.py verify
+        env:
+          PREFORK: ${{ matrix.django }}
       - if: always()
         run: python3 .github/workflows/scripts/monitor-resources.py --stop
-      - if: always() && matrix.snuba != 'stock'
-        run: python3 "$BOOTSTRAP" --stop
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: cow-${{ github.run_attempt }}-${{ matrix.workers }}-${{ matrix.django }}-${{ matrix.snuba }}
+          name: cow-${{ github.run_attempt }}-${{ matrix.pair }}-${{ matrix.django }}
           path: |
             .artifacts/cow/
             .artifacts/resource-usage*.json*

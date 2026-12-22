@@ -6,15 +6,20 @@ import hashlib
 import json
 import os
 import resource
+import sys
 import time
 from collections.abc import Generator
+from contextlib import ExitStack
 from pathlib import Path
+from types import CodeType
 from typing import Any
 
 import pytest
 
 OUTPUT = Path(".artifacts/cow")
 WORKER = os.environ.get("PYTEST_XDIST_WORKER", "controller")
+CALL_CPU = pytest.StashKey[float]()
+SETUP = pytest.StashKey[ExitStack]()
 
 
 def record(phase: str, **fields: Any) -> None:
@@ -38,20 +43,53 @@ def record(phase: str, **fields: Any) -> None:
         print(json.dumps(row), file=output)
 
 
+def trace_setup(stack: ExitStack, targets: dict[CodeType, str]) -> None:
+    monitor = sys.monitoring
+    tool = monitor.PROFILER_ID
+    monitor.use_tool_id(tool, "cow_metrics")
+    stack.callback(monitor.free_tool_id, tool)
+
+    def enter(code: CodeType, offset: int) -> None:
+        record(targets[code] + "_start")
+
+    def leave(code: CodeType, offset: int, result: object) -> None:
+        record(targets[code] + "_end")
+
+    monitor.register_callback(tool, monitor.events.PY_START, enter)
+    stack.callback(monitor.register_callback, tool, monitor.events.PY_START, None)
+    monitor.register_callback(tool, monitor.events.PY_RETURN, leave)
+    stack.callback(monitor.register_callback, tool, monitor.events.PY_RETURN, None)
+    for code in targets:
+        monitor.set_local_events(tool, code, monitor.events.PY_START | monitor.events.PY_RETURN)
+        stack.callback(monitor.set_local_events, tool, code, 0)
+
+
 @pytest.hookimpl(tryfirst=True)
-def pytest_configure() -> None:
+def pytest_configure(config: pytest.Config) -> None:
     record("configure")
+    import django
+
+    sentry = sys.modules["sentry.testutils.pytest.sentry"]
+    stack = config.stash[SETUP] = ExitStack()
+    config.add_cleanup(stack.close)
+    targets = {sentry.pytest_configure.__code__: "sentry", django.setup.__code__: "django"}
+    trace_setup(stack, targets)
+    config.stash[CALL_CPU] = 0.0
 
 
 @pytest.hookimpl(tryfirst=True)
-def pytest_sessionstart() -> None:
+def pytest_sessionstart(session: pytest.Session) -> None:
+    session.config.stash[SETUP].close()
     record("session")
 
 
 @pytest.hookimpl(wrapper=True)
 def pytest_collection() -> Generator[None, None, Any]:
+    before = set(sys.modules)
     record("collection_start")
-    return (yield)
+    result = yield
+    record("collection_end", imports=sorted(set(sys.modules) - before))
+    return result
 
 
 def pytest_collection_finish(session: pytest.Session) -> None:
@@ -70,5 +108,22 @@ def pytest_fixture_setup(fixturedef: pytest.FixtureDef[Any]) -> Generator[None, 
     return result
 
 
-def pytest_sessionfinish(exitstatus: int) -> None:
-    record("finish", exitstatus=exitstatus)
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item: pytest.Item) -> Generator[None, None, Any]:
+    start = time.process_time()
+    try:
+        return (yield)
+    finally:
+        item.config.stash[CALL_CPU] += time.process_time() - start
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtestloop() -> Generator[None, None, Any]:
+    record("execution_start")
+    result = yield
+    record("execution_end")
+    return result
+
+
+def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
+    record("finish", exitstatus=exitstatus, call_s=session.config.stash[CALL_CPU])

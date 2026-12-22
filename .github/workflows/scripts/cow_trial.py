@@ -6,30 +6,53 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import subprocess
 import sys
+import time
+from collections import defaultdict
 from pathlib import Path
 
 EXPECTED = "ba23431e3bbfa8d4024ad82fdd70b307d8cb9b9b7c991cd3751261b9f0cdd65d"
 
 
 def trials(request: object) -> list[dict[str, object]]:
-    if not isinstance(request, list) or not 1 <= len(request) <= 18:
-        raise ValueError("request 1 to 18 distinct trials")
-    result = []
-    for row in request:
-        match row:
-            case [int(workers), bool(django), snuba] if workers in (4, 6, 7) and snuba in (
-                "stock",
-                "control",
-                "preload",
-            ):
-                trial = {"workers": workers, "django": django, "snuba": snuba}
-            case _:
-                raise ValueError(f"invalid trial {row!r}")
-        if trial in result:
-            raise ValueError("duplicate trial")
-        result.append(trial)
-    return result
+    if request != "django-four-workers-five-pairs":
+        raise ValueError("expected the fixed Django comparison")
+    return [
+        {"pair": pair, "django": django}
+        for pair in range(1, 6)
+        for django in ((False, True) if pair % 2 else (True, False))
+    ]
+
+
+def summarize(directory: Path, prefork: bool) -> None:
+    cpu: dict[str, float] = defaultdict(float)
+    shared: set[str] | None = None
+    if prefork:
+        cpu["preload"] = json.loads((directory / "preload.json").read_text())
+    (controller,) = directory.glob("controller-*.jsonl")
+    for file in [controller, *directory.glob("gw*-*.jsonl")]:
+        rows = [json.loads(line) for line in file.read_text().splitlines()]
+        times = {row["phase"]: row["cpu_s"] for row in rows}
+        for phase in ("django_start", "django_end", "sentry_start", "sentry_end"):
+            if sum(row["phase"] == phase for row in rows) != 1:
+                raise ValueError(f"ambiguous {phase} in {file}")
+        django = times["django_end"] - times["django_start"]
+        sentry = times["sentry_end"] - times["sentry_start"]
+        cpu["startup_through_plugin_loading"] += times["configure"]
+        cpu["django_setup"] += django
+        cpu["sentry_excluding_django"] += sentry - django
+        cpu["other_setup"] += times["collection_start"] - times["configure"] - sentry
+        cpu["initialization"] += times["collection_start"]
+        if file != controller:
+            cpu["worker_collection"] += times["collection_end"] - times["collection_start"]
+            cpu["worker_execution"] += times["execution_end"] - times["execution_start"]
+            cpu["test_calls"] += rows[-1]["call_s"]
+            (imports,) = [set(row["imports"]) for row in rows if row["phase"] == "collection_end"]
+            shared = imports if shared is None else shared & imports
+    cpu["initialization"] += cpu["preload"]
+    summary = {"cpu_s": dict(cpu), "common_collection_imports": sorted(shared or ())}
+    (directory / "phases.json").write_text(json.dumps(summary, indent=2))
 
 
 def verify(directory: Path, workers: int, expected: str) -> None:
@@ -59,7 +82,23 @@ if __name__ == "__main__":
         case ["select"]:
             request = json.loads(Path(__file__).with_name("cow-trial.json").read_text())
             print("trials=" + json.dumps({"include": trials(request)}))
+        case ["run"]:
+            if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get(
+                "RUNNER_ENVIRONMENT"
+            ) != "github-hosted":
+                raise SystemExit("requires a disposable GitHub-hosted runner")
+            start = time.monotonic()
+            result = subprocess.run([".github/workflows/scripts/run-backend-tests.sh"])
+            elapsed = time.monotonic() - start
+            usage = os.times()
+            directory = Path(".artifacts/cow")
+            directory.mkdir(parents=True, exist_ok=True)
+            cpu_s = usage.children_user + usage.children_system
+            (directory / "command.json").write_text(json.dumps({"wall_s": elapsed, "cpu_s": cpu_s}))
+            code = result.returncode
+            sys.exit(code if code >= 0 else 128 - code)
         case ["verify"]:
             verify(Path(".artifacts/cow"), int(os.environ["XDIST_WORKERS"]), EXPECTED)
+            summarize(Path(".artifacts/cow"), os.environ["PREFORK"] == "true")
         case _:
-            raise SystemExit("expected select or verify")
+            raise SystemExit("expected select, run or verify")

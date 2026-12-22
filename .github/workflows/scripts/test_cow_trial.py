@@ -2,11 +2,67 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
+from contextlib import ExitStack
 from pathlib import Path
 
 import cow_metrics
 import pytest
-from cow_trial import trials, verify
+from cow_trial import summarize, trials, verify
+
+
+def test_summary_counts_parent_once_and_excludes_nested_setup(tmp_path: Path) -> None:
+    (tmp_path / "preload.json").write_text("2")
+    for name in ("controller", "gw0", "gw1"):
+        phases = [
+            "configure",
+            "sentry_start",
+            "django_start",
+            "django_end",
+            "sentry_end",
+            "collection_start",
+            "collection_end",
+            "execution_start",
+            "execution_end",
+            "finish",
+        ]
+        rows = [
+            dict(phase=p, cpu_s=i, call_s=0.5, imports=["common", name])
+            for i, p in enumerate(phases)
+        ]
+        (tmp_path / f"{name}-1.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    summarize(tmp_path, True)
+    result = json.loads((tmp_path / "phases.json").read_text())
+    assert result["common_collection_imports"] == ["common"]
+    cpu = result["cpu_s"]
+    assert cpu["initialization"] == 17
+    assert cpu["django_setup"] == 3
+    assert cpu["sentry_excluding_django"] == 6
+    assert cpu["worker_collection"] == cpu["worker_execution"] == 2
+    assert cpu["test_calls"] == 1
+
+
+def test_setup_boundaries(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cow_metrics, "OUTPUT", tmp_path)
+
+    def django() -> None:
+        pass
+
+    def sentry() -> None:
+        django()
+
+    with ExitStack() as stack:
+        cow_metrics.trace_setup(stack, {sentry.__code__: "sentry", django.__code__: "django"})
+        sentry()
+    sentry()
+    assert sys.monitoring.get_tool(sys.monitoring.PROFILER_ID) is None
+    (file,) = tmp_path.glob("*.jsonl")
+    assert [json.loads(line)["phase"] for line in file.read_text().splitlines()] == [
+        "sentry_start",
+        "django_start",
+        "django_end",
+        "sentry_end",
+    ]
 
 
 def test_worker_metrics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -23,16 +79,13 @@ def test_worker_metrics(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def test_matched_arms() -> None:
-    matrix = trials(
-        [
-            [n, django, snuba]
-            for n in (4, 6, 7)
-            for django in (False, True)
-            for snuba in ("stock", "control", "preload")
+    matrix = trials("django-four-workers-five-pairs")
+    assert len(matrix) == 10
+    for pair in range(1, 6):
+        assert [row["django"] for row in matrix if row["pair"] == pair] == [
+            pair % 2 == 0,
+            pair % 2 == 1,
         ]
-    )
-    assert len(matrix) == 18
-    assert matrix[0] == {"workers": 4, "django": False, "snuba": "stock"}
 
 
 @pytest.mark.parametrize(

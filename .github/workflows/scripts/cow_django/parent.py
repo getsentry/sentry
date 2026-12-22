@@ -7,7 +7,9 @@ import select
 import signal
 import socket
 import sys
+import time
 from importlib import import_module
+from pathlib import Path
 
 
 def preload() -> None:
@@ -32,6 +34,8 @@ def serve(server: socket.socket) -> None:
     workers: dict[int, socket.socket] = {}
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     preload()
+    if "cow_metrics" in os.environ.get("PYTEST_PLUGINS", "").split(","):
+        Path(".artifacts/cow/preload.json").write_text(str(time.process_time()))
     server.sendall(b"R")
     try:
         while True:

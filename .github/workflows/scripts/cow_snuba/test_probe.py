@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import os
 import signal
+import socket
+import subprocess
 import sys
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
@@ -12,8 +14,24 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def prevent_docker(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(bootstrap.base, "docker", MagicMock(side_effect=AssertionError))
+def isolate_services(monkeypatch: pytest.MonkeyPatch) -> None:
+    def forbidden(*args: object, **kwargs: object) -> None:
+        raise AssertionError("unmocked lifecycle operation")
+
+    monkeypatch.setattr(bootstrap.base, "docker", forbidden)
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    monkeypatch.setattr(socket, "getaddrinfo", forbidden)
+    monkeypatch.setattr(socket.socket, "connect", forbidden)
+    monkeypatch.setattr(socket.socket, "bind", forbidden)
+    monkeypatch.setattr(os, "fork", forbidden)
+    monkeypatch.setattr(os, "kill", forbidden)
+
+
+def test_incomplete_mock_fails_closed() -> None:
+    with pytest.raises(AssertionError, match="unmocked"):
+        bootstrap.stop_api()
+    with pytest.raises(AssertionError, match="unmocked"):
+        bootstrap.base.http_ok("http://127.0.0.1:1/health")
 
 
 @pytest.mark.parametrize("preload", [True, False])
