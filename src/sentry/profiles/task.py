@@ -268,14 +268,26 @@ def process_profile_task(
             tags={"platform": profile["platform"]},
         )
 
-    organization = Organization.objects.get_from_cache(id=profile["organization_id"])
+    # Relay can keep accepting profiles for a while after an organization or project is deleted.
+    try:
+        organization = Organization.objects.get_from_cache(id=profile["organization_id"])
+    except Organization.DoesNotExist:
+        metrics.incr(
+            "process_profile.dropped", tags={"reason": "missing_organization"}, sample_rate=1.0
+        )
+        return
 
     sentry_sdk.set_tag("organization", organization.id)
     sentry_sdk.set_attribute("organization", organization.id)
     sentry_sdk.set_tag("organization.slug", organization.slug)
     sentry_sdk.set_attribute("organization.slug", organization.slug)
 
-    project = Project.objects.get_from_cache(id=profile["project_id"])
+    try:
+        project = Project.objects.get_from_cache(id=profile["project_id"])
+    except Project.DoesNotExist:
+        metrics.incr("process_profile.dropped", tags={"reason": "missing_project"}, sample_rate=1.0)
+        return
+
     if project.organization_id == organization.id:
         project.set_cached_field_value("organization", organization)
 
