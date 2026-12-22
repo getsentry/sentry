@@ -1583,11 +1583,6 @@
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "components/teamRoleSelect.tsx": {"app-boundaries/no-views": {"count": 1}},
-  "components/teamSelector.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 1},
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
-    "@sentry/scraps/no-legacy-colors": {"count": 2}
-  },
   "components/timeline/index.stories.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 6}
   },
@@ -1875,7 +1870,7 @@
     "app-boundaries/no-components": {"count": 2}
   },
   "utils/discover/types.tsx": {"app-boundaries/no-views": {"count": 1}},
-  "utils/discover/urls.tsx": {"app-boundaries/no-views": {"count": 5}},
+  "utils/discover/urls.tsx": {"app-boundaries/no-views": {"count": 4}},
   "utils/discover/viewReplayLink.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 2},
     "@sentry/scraps/no-dom-coupling": {"count": 1}
