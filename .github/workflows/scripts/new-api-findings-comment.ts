@@ -189,7 +189,7 @@ Every read is listed when the PR didn't add any of them, i.e. it made the endpoi
   [Tool.SCHEMA_DIFF]: null,
   // a response has no line of its own to mark, so its exception lives in exceptions.json
   [Tool.OPENAPI_RESPONSE]:
-    'Run the test with `SENTRY_OPENAPI_RESPONSE_CHECK=report`, then `make api-baseline ARGS="--update"`, and set its `status` in `api_exceptions/exceptions.json`.',
+    'Run the test with `SENTRY_OPENAPI_RESPONSE_CHECK=report`, then `make api-baseline ARGS="--update"`, and set the finding\'s `status` in `api_exceptions/exceptions.json`.',
 };
 
 /**

@@ -33,6 +33,13 @@ def _report(*findings: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _write_report(root: Path, report: dict[str, Any]) -> None:
+    """Writes a report into its shard's folder under `root`, the way CI downloads it"""
+    shard_dir = root / openapi_response.REPORT_DIR / "openapi-response-check-v2-1-0"
+    shard_dir.mkdir(parents=True)
+    (shard_dir / "report-gw0.json").write_text(json.dumps(report))
+
+
 def _entry(key: str) -> dict[str, object]:
     return {"rule": "S036", "path": PATH, "scope": "ExampleEndpoint.get", "key": key}
 
@@ -113,10 +120,8 @@ def test_main_writes_nothing_without_reports(tmp_path: Path) -> None:
 
 
 def test_main_fails_when_a_shard_couldnt_run_the_check(tmp_path: Path) -> None:
-    report_dir = tmp_path / openapi_response.REPORT_DIR / "openapi-response-check-v2-1-0"
-    report_dir.mkdir(parents=True)
-    (report_dir / "report-gw0.json").write_text(
-        json.dumps({"version": openapi_response.REPORT_VERSION, "error": "spectacular failed"})
+    _write_report(
+        tmp_path, {"version": openapi_response.REPORT_VERSION, "error": "spectacular failed"}
     )
 
     assert main(root=tmp_path) == 1
@@ -124,9 +129,7 @@ def test_main_fails_when_a_shard_couldnt_run_the_check(tmp_path: Path) -> None:
 
 def test_main_fails_when_the_merge_base_has_no_exceptions_json(tmp_path: Path) -> None:
     merge_base = _commit(tmp_path, {"README.json": {}})
-    report_dir = tmp_path / openapi_response.REPORT_DIR
-    report_dir.mkdir(parents=True)
-    (report_dir / "report-gw0.json").write_text(json.dumps(_report(_finding("status:402"))))
+    _write_report(tmp_path, _report(_finding("status:402")))
 
     with mock.patch.dict("os.environ", {"MERGE_BASE": merge_base}):
         assert main(root=tmp_path) == 1
@@ -134,9 +137,7 @@ def test_main_fails_when_the_merge_base_has_no_exceptions_json(tmp_path: Path) -
 
 def test_main_writes_the_new_findings(tmp_path: Path) -> None:
     merge_base = _commit(tmp_path, {"api_exceptions/exceptions.json": {"entries": []}})
-    report_dir = tmp_path / openapi_response.REPORT_DIR
-    report_dir.mkdir(parents=True)
-    (report_dir / "report-gw0.json").write_text(json.dumps(_report(_finding("status:402"))))
+    _write_report(tmp_path, _report(_finding("status:402")))
 
     with mock.patch.dict("os.environ", {"MERGE_BASE": merge_base}):
         assert main(root=tmp_path) == 0

@@ -253,3 +253,24 @@ def test_a_run_whose_schema_didnt_build_still_writes_a_report(tmp_path: Path) ->
 
     report = orjson.loads((tmp_path / "report-main.json").read_bytes())
     assert report == {"version": openapi_response.REPORT_VERSION, "error": "spectacular failed"}
+
+
+def test_the_summary_lists_a_worker_that_couldnt_run_the_check(tmp_path: Path) -> None:
+    report = {"checked": 3, "skipped": 1, "check_seconds": 0.5, "findings": []}
+    (tmp_path / "report-gw0.json").write_bytes(orjson.dumps(report))
+    # gw1 timed out waiting for the schema, so it has no findings to add up
+    error = {"version": openapi_response.REPORT_VERSION, "error": "openapi.json wasn't written"}
+    (tmp_path / "report-gw1.json").write_bytes(orjson.dumps(error))
+    lines: list[str] = []
+    terminalreporter = mock.Mock(write_line=lines.append)
+
+    with (
+        mock.patch.object(openapi_responses, "REPORT_DIR", tmp_path),
+        mock.patch.object(openapi_responses, "GENERATION_FAILED", tmp_path / "openapi.failed"),
+    ):
+        openapi_responses.Plugin("report", tmp_path / "openapi.json").pytest_terminal_summary(
+            terminalreporter, mock.Mock(spec=[])
+        )
+
+    assert lines[0] == "report-gw1 couldn't run the check: openapi.json wasn't written"
+    assert lines[1].startswith("3 responses to public operations checked, 1 not in the schema")

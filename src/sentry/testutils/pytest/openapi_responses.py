@@ -481,7 +481,16 @@ class Plugin:
                 f"skipped, no schema: {self.error or GENERATION_FAILED.read_text()}"
             )
             return
-        reports = [orjson.loads(p.read_bytes()) for p in sorted(REPORT_DIR.glob("report-*.json"))]
+        reports: list[dict[str, Any]] = []
+        for path in sorted(REPORT_DIR.glob("report-*.json")):
+            report = orjson.loads(path.read_bytes())
+            # a worker that timed out waiting for the schema has nothing to add up
+            if "error" in report:
+                terminalreporter.write_line(
+                    f"{path.stem} couldn't run the check: {report['error']}"
+                )
+                continue
+            reports.append(report)
         findings: dict[tuple[str, ...], dict[str, Any]] = {}
         for report in reports:
             for f in report["findings"]:

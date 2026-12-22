@@ -259,14 +259,14 @@ def main(root: Path = _REPO_ROOT) -> int:
 
     try:
         master_reports = read_reports(root / MASTER_REPORT_DIR)
+        if not master_reports:
+            print(
+                "::notice::No reports from master's latest backend run, so a finding "
+                "exceptions.json doesn't have yet can show as new"
+            )
     except OpenApiResponseCheckFailed as error:
         print(f"::notice::Master's reports weren't used: {error}")
         master_reports = {}
-    if not master_reports:
-        print(
-            "::notice::No reports from master's latest backend run, so a finding exceptions.json "
-            "doesn't have yet can show as new"
-        )
 
     tool = OpenApiResponseApiEnforcementTool.for_pr(
         root=root,
