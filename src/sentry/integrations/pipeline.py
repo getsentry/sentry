@@ -383,7 +383,7 @@ class IntegrationPipeline(Pipeline[Never, PipelineSessionStore]):
                     )
                     # If we don't need a default identity, we don't have to throw an error
                     if self.provider.needs_default_identity:
-                        proper_name = idp.get_provider().name
+                        proper_name = self.provider.name
                         raise IntegrationError(
                             _(
                                 "The provided %(proper_name)s account is linked to a different Sentry user. "

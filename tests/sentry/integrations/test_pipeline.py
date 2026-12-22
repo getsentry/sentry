@@ -688,7 +688,7 @@ class ApiFinishPipelineTestCase(IntegrationTestCase):
         assert result.action == PipelineStepAction.ERROR
         assert (
             result.data["detail"]
-            == "The provided Slack account is linked to a different Sentry user. To continue linking the current Sentry user, please use a different Slack account."
+            == "The provided Example account is linked to a different Sentry user. To continue linking the current Sentry user, please use a different Example account."
         )
         assert not OrganizationIntegration.objects.filter(integration_id=integration.id).exists()
 
