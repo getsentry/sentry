@@ -1575,6 +1575,36 @@ class InactiveUserIdentityTest(AuthIdentityHandlerTest):
         assert auth_identity.user_id == inactive_user.id
         assert auth_identity.user_id != requesting_user.id
 
+    @mock.patch("sentry.auth.helper.render_to_response")
+    def test_closed_account_with_the_email_is_offered_instead_of_a_new_account(
+        self, mock_render: mock.MagicMock
+    ) -> None:
+        closed = self.create_user(email=self.email, is_active=False)
+
+        self.handler.handle_unknown_identity(self.state)
+
+        template, context = mock_render.call_args.args[:2]
+        assert template == "sentry/auth-confirm-identity.html"
+        assert context["existing_user"] == closed
+
+    @mock.patch("sentry.auth.helper.messages")
+    def test_closed_account_confirming_link_is_sent_to_reactivate(
+        self, mock_messages: mock.MagicMock
+    ) -> None:
+        closed = self.create_user(email=self.email, is_active=False)
+        self.request.user = closed
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.create_member(user=closed, organization=self.organization, role="member")
+
+        self.request.POST = _post_data({"op": "confirm"})
+        response = self.handler.handle_unknown_identity(self.state)
+
+        assert isinstance(response, HttpResponseRedirect)
+        assert response.url == reverse("sentry-reactivate-account")
+        assert AuthIdentity.objects.filter(
+            auth_provider=self.auth_provider_inst, ident=self.identity["id"], user=closed
+        ).exists()
+
 
 @control_silo_test
 class HandleNewUserTransactionRollbackTest(AuthIdentityHandlerTest):

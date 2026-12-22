@@ -66,10 +66,21 @@ def first_matching_email[R: _HasEmail](qs: QuerySet[Any, R], email: str) -> R | 
 def resolve_email_to_user(
     email: str, organization: Organization | RpcOrganization | None = None
 ) -> User | None:
-    candidates = filter_matching_emails(UserEmail.objects.filter(user__is_active=True), email)
-    if not candidates:
+    matches = filter_matching_emails(
+        UserEmail.objects.filter(user__is_suspended=False)
+        .select_related("user")
+        .order_by("-user__is_active", "id"),
+        email,
+    )
+    # Prefer active accounts when one has verified the address. Otherwise fall back to
+    # every match, closed accounts included, so a closed account's owner is offered it to
+    # reactivate rather than a new account that collides with it. Suspended accounts are
+    # never matched.
+    if any(ue.user.is_active and ue.is_verified for ue in matches):
+        matches = [ue for ue in matches if ue.user.is_active]
+    if not matches:
         return None
-    return _EmailResolver(email, organization).resolve(candidates)
+    return _EmailResolver(email, organization).resolve(matches)
 
 
 @dataclass
