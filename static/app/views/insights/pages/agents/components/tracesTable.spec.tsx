@@ -1,3 +1,4 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
@@ -10,11 +11,12 @@ const COST = 'sum_if(`!gen_ai.operation.type:agent`,gen_ai.cost.total_tokens)';
 const TRACE_ID = 'a'.repeat(32);
 
 describe('TracesTable', () => {
-  function mockTraceRequests() {
+  function mockTraceRequests({pageLinks}: {pageLinks?: string} = {}) {
     // Finds the traces on the page, reading only the sorted column
     const traceIdsRequest = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
       body: {data: [{trace: TRACE_ID}]},
+      headers: pageLinks ? {Link: pageLinks} : undefined,
       match: [MockApiClient.matchQuery({sampling: 'NORMAL'})],
     });
     // Loads the totals of those traces
@@ -65,6 +67,30 @@ describe('TracesTable', () => {
     expect(searchParams.getAll('environment')).toEqual(['prod', 'test']);
     expect(searchParams.get('statsPeriod')).toBe('7d');
     expect(searchParams.get('tab')).toBe('ai-spans');
+  });
+
+  it('shows the number of matching traces next to the pagination', async () => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+    mockTraceRequests({
+      pageLinks: '<https://example.com/>; rel="next"; results="true"; cursor="0:20:0"',
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/events/',
+      body: {data: [{'count_unique(trace)': 1234}]},
+      match: [
+        MockApiClient.matchQuery({
+          field: ['count_unique(trace)'],
+          query: 'has:gen_ai.operation.type',
+        }),
+      ],
+    });
+
+    render(<TracesTable agentFilterMode="page-agent" />, {
+      organization: OrganizationFixture({features: ['agents-table-counts']}),
+      initialRouterConfig: {location: {pathname: '/', query: {tableCursor: '0:10:0'}}},
+    });
+
+    expect(await screen.findByText('11-11 of 1,234')).toBeInTheDocument();
   });
 
   it('sorts all traces from the column headers and returns to the first page', async () => {

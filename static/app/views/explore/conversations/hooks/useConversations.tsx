@@ -1,4 +1,4 @@
-import {useQuery} from '@tanstack/react-query';
+import {skipToken, useQuery} from '@tanstack/react-query';
 import {parseAsStringLiteral, useQueryState} from 'nuqs';
 
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
@@ -6,7 +6,9 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import type {PageFilters} from 'sentry/types/core';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {parseCursor} from 'sentry/utils/cursor';
 import {FieldValueType} from 'sentry/utils/fields';
+import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {ClassifierOutputType} from 'sentry/views/classifiers/types';
 import {useCombinedQuery} from 'sentry/views/insights/pages/agents/hooks/useCombinedQuery';
@@ -155,6 +157,8 @@ interface UseConversationsOptions {
   /** Used instead of the page filters selected in the URL. */
   pageFilters?: PageFilters;
   perPage?: number;
+  /** Also counts every matching conversation, which can cost a second query. */
+  withCount?: boolean;
 }
 
 export function useConversations({
@@ -162,6 +166,7 @@ export function useConversations({
   enabled = true,
   pageFilters,
   perPage = CONVERSATION_LIST_PER_PAGE,
+  withCount = false,
 }: UseConversationsOptions = {}) {
   const organization = useOrganization();
   const {cursor, setCursor, unsetCursor} = useTableCursor();
@@ -178,6 +183,13 @@ export function useConversations({
     )
   );
 
+  const filters = {
+    query: combinedQuery,
+    project: selection.projects,
+    environment: selection.environments,
+    ...normalizeDateTimeParams(selection.datetime),
+  };
+
   const {
     data: response,
     isFetching,
@@ -188,15 +200,7 @@ export function useConversations({
       '/organizations/$organizationIdOrSlug/agents/conversations/',
       {
         path: {organizationIdOrSlug: organization.slug},
-        query: {
-          cursor,
-          query: combinedQuery,
-          project: selection.projects,
-          environment: selection.environments,
-          per_page: perPage,
-          sort: [sort],
-          ...normalizeDateTimeParams(selection.datetime),
-        },
+        query: {...filters, cursor, per_page: perPage, sort: [sort]},
         staleTime: 60_000,
       }
     ),
@@ -209,8 +213,30 @@ export function useConversations({
 
   const data = response?.json ?? [];
 
+  // Counting is as slow as listing, so only do it when this page can't tell the total.
+  const hasCounts = withCount && organization.features.includes('agents-table-counts');
+  const hasNextPage = parseLinkHeader(pageLinks ?? null).next?.results ?? false;
+  const {data: countResponse} = useQuery(
+    apiOptions.as<{count: number; maxCount: number}>()(
+      '/organizations/$organizationIdOrSlug/agents/conversations-count/',
+      {
+        path:
+          enabled && hasCounts && hasNextPage
+            ? {organizationIdOrSlug: organization.slug}
+            : skipToken,
+        query: filters,
+        staleTime: 60_000,
+      }
+    )
+  );
+  const lastRow = (parseCursor(cursor)?.offset ?? 0) + data.length;
+  const count = hasNextPage ? countResponse?.count : lastRow;
+
   return {
     data,
+    cursor,
+    count: hasCounts ? count : undefined,
+    maxCount: countResponse?.maxCount,
     isFetching,
     error,
     refetch,

@@ -110,7 +110,10 @@ export default function ConversationsOverviewPage() {
   const activeTab: AgentsTableTab =
     selectedTab ?? (hasConversations ? 'conversations' : 'traces');
   const isConversationsTab = activeTab === 'conversations';
-  const conversationsResult = useConversations({enabled: isConversationsTab});
+  const conversationsResult = useConversations({
+    enabled: isConversationsTab,
+    withCount: true,
+  });
   const {
     data: conversations,
     isFetching: isConversationsFetching,

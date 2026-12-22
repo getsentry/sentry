@@ -2,7 +2,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
 
-import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -19,6 +19,9 @@ const project = ProjectFixture({id: '1'});
 
 const conversationsResult = {
   data: [],
+  cursor: undefined,
+  count: undefined,
+  maxCount: undefined,
   isFetching: false,
   error: null,
   refetch: jest.fn(),
@@ -58,7 +61,7 @@ describe('AgentsTable', () => {
   });
 
   afterEach(() => {
-    ProjectsStore.reset();
+    act(() => ProjectsStore.reset());
     MockApiClient.clearMockResponses();
   });
 
@@ -110,6 +113,57 @@ describe('AgentsTable', () => {
         query: expect.objectContaining({field: expect.arrayContaining(['span.name'])}),
       })
     );
+  });
+
+  it('shows the number of matching LLM calls on every page', async () => {
+    const flaggedOrganization = OrganizationFixture({features: ['agents-table-counts']});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {
+        data: [
+          {id: 'span-1', timestamp: '2026-01-01T00:00:00+00:00'},
+          {id: 'span-2', timestamp: '2026-01-01T00:00:00+00:00'},
+        ],
+        meta: {dataScanned: 'full'},
+      },
+      headers: {
+        Link: '<https://example.com/>; rel="previous"; results="true"; cursor="0:0:1"',
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {data: [{'count(span.duration)': 1234}]},
+      match: [
+        MockApiClient.matchQuery({
+          field: ['count(span.duration)'],
+          query: `(${LLM_CALLS_SAVED_QUERY.query}) and (${LLM_CALLS_DEFAULT_SEARCH})`,
+          // The table is on its second page, but the count has only one row
+          cursor: '',
+        }),
+      ],
+    });
+
+    render(
+      <AgentsTable
+        activeTab="spans"
+        conversations={conversationsResult}
+        hasAgenticSpans
+        hasConversations={false}
+        onConversationOnboardingDismiss={jest.fn()}
+        onTabChange={jest.fn()}
+      />,
+      {
+        organization: flaggedOrganization,
+        initialRouterConfig: {
+          location: {
+            pathname: `/organizations/${organization.slug}/explore/agents/`,
+            query: {cursor: '0:50:0'},
+          },
+        },
+      }
+    );
+
+    expect(await screen.findByText('51-52 of 1,234')).toBeInTheDocument();
   });
 });
 

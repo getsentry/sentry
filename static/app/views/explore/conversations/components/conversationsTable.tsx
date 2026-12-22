@@ -55,6 +55,7 @@ import {getConversationDetailUrl} from 'sentry/views/explore/conversations/utils
 import {LLMCosts} from 'sentry/views/insights/pages/agents/components/llmCosts';
 import {NegativeCostInfo} from 'sentry/views/insights/pages/agents/components/negativeCostWarning';
 import {ErrorCell} from 'sentry/views/insights/pages/agents/utils/cells';
+import {getTableCountCaption} from 'sentry/views/insights/pages/agents/utils/tableCountCaption';
 
 // Tool tags wrap across at most this many rows; anything that doesn't fit
 // collapses into a trailing "+N" overflow tag.
@@ -214,9 +215,12 @@ type ConversationsResult = ReturnType<typeof useConversations>;
 
 type ConversationsTableSource = Pick<
   ConversationsResult,
+  | 'count'
+  | 'cursor'
   | 'data'
   | 'error'
   | 'isFetching'
+  | 'maxCount'
   | 'pageLinks'
   | 'setCursor'
   | 'setSort'
@@ -238,8 +242,19 @@ export function ConversationsTable({
   const organization = useOrganization();
   const navigate = useNavigate();
   const {selection} = usePageFilters();
-  const {data, isFetching, error, pageLinks, setCursor, unsetCursor, sort, setSort} =
-    conversations;
+  const {
+    count,
+    cursor,
+    data,
+    isFetching,
+    error,
+    maxCount,
+    pageLinks,
+    setCursor,
+    unsetCursor,
+    sort,
+    setSort,
+  } = conversations;
 
   const [highlightedRowKey, setHighlightedRowKey] = useState<number | undefined>();
   const [searchQuery, setSearchQuery] = useQueryState(
@@ -296,12 +311,12 @@ export function ConversationsTable({
     [classifiersEnabled, columnWidths.conversation]
   );
 
-  const handlePaginate: typeof setCursor = (cursor, pageDelta) => {
+  const handlePaginate: typeof setCursor = (newCursor, pageDelta) => {
     trackAnalytics('conversations.table.paginate', {
       organization,
       direction: pageDelta > 0 ? 'next' : 'previous',
     });
-    setCursor(cursor, pageDelta);
+    setCursor(newCursor, pageDelta);
   };
 
   const handleCellAction = useCallback<CellActionHandler>(
@@ -413,7 +428,16 @@ export function ConversationsTable({
       {/* Zero Pagination's built-in top margin so the Stack's `lg` gap is the
           only spacing between the table and the controls. */}
       {!hidePagination && (
-        <TablePagination {...getPaginationProps(pageLinks)} onCursor={handlePaginate} />
+        <TablePagination
+          {...getPaginationProps(pageLinks)}
+          caption={getTableCountCaption({
+            count,
+            cursor,
+            maxCount,
+            pageLength: isFetching ? 0 : data.length,
+          })}
+          onCursor={handlePaginate}
+        />
       )}
     </Stack>
   );

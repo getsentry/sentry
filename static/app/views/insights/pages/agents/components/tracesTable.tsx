@@ -62,6 +62,7 @@ import {getExploreUrl} from 'sentry/views/explore/utils';
 import {CurrencyCell} from 'sentry/views/insights/common/components/tableCells/currencyCell';
 import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
 import {useCombinedQuery} from 'sentry/views/insights/pages/agents/hooks/useCombinedQuery';
+import {useSpansTableCount} from 'sentry/views/insights/pages/agents/hooks/useSpansTableCount';
 import {useTableCursor} from 'sentry/views/insights/pages/agents/hooks/useTableCursor';
 import {resolveAgentName} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import {ErrorCell} from 'sentry/views/insights/pages/agents/utils/cells';
@@ -73,6 +74,7 @@ import {
   getToolSpansFilter,
 } from 'sentry/views/insights/pages/agents/utils/query';
 import {Referrer} from 'sentry/views/insights/pages/agents/utils/referrers';
+import {getTableCountCaption} from 'sentry/views/insights/pages/agents/utils/tableCountCaption';
 import {
   FilterUrlParams,
   TableUrlParams,
@@ -218,6 +220,12 @@ export function TracesTable({
     Referrer.TRACES_TABLE
   );
   const tracesData = tracesRequest.data;
+  const count = useSpansTableCount({
+    aggregate: 'count_unique(trace)',
+    query: combinedQuery,
+    // The dashboard widget has no pagination to show the count in
+    enabled: !frameless,
+  });
 
   const agentsRequest = useSpans(
     {
@@ -326,6 +334,11 @@ export function TracesTable({
       {tableComponent}
       <StyledPagination
         {...getPaginationProps(traceIdsRequest.pageLinks)}
+        caption={getTableCountCaption({
+          count,
+          cursor,
+          pageLength: traceIdsRequest.data.length,
+        })}
         onCursor={setCursor}
       />
     </Stack>

@@ -15,6 +15,7 @@ import type {useConversations} from 'sentry/views/explore/conversations/hooks/us
 import {ConversationOnboarding} from 'sentry/views/explore/conversations/onboarding';
 import {useExploreSpansTable} from 'sentry/views/explore/hooks/useExploreSpansTable';
 import {Tab} from 'sentry/views/explore/hooks/useTab';
+import {useQueryParamsCursor} from 'sentry/views/explore/queryParams/context';
 import type {ReadableQueryParamsOptions} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {SPANS_TABLE_LIMIT} from 'sentry/views/explore/spans/constants';
 import {useValidatedSpansTabColumns} from 'sentry/views/explore/spans/hooks/useValidatedSpansTabColumns';
@@ -23,8 +24,10 @@ import {SpansTable} from 'sentry/views/explore/tables/spansTable';
 import {AgentTracingEmptyState} from 'sentry/views/insights/pages/agents/agentTracingEmptyState';
 import {TracesTable} from 'sentry/views/insights/pages/agents/components/tracesTable';
 import {useCombinedQuery} from 'sentry/views/insights/pages/agents/hooks/useCombinedQuery';
+import {useSpansTableCount} from 'sentry/views/insights/pages/agents/hooks/useSpansTableCount';
 import {useAgentTracingOnboardingVariant} from 'sentry/views/insights/pages/agents/useAgentTracingOnboardingVariant';
 import {getAiClientSpansFilter} from 'sentry/views/insights/pages/agents/utils/query';
+import {getTableCountCaption} from 'sentry/views/insights/pages/agents/utils/tableCountCaption';
 import {useOnboardingProject} from 'sentry/views/insights/pages/onboardingUtils';
 import {SpanFields} from 'sentry/views/insights/types';
 
@@ -200,6 +203,9 @@ function AgentsSpansTableContent() {
     limit: SPANS_TABLE_LIMIT,
     enabled: true,
   });
+  const {result} = spansTableResult;
+  const cursor = useQueryParamsCursor();
+  const count = useSpansTableCount({aggregate: 'count(span.duration)', query});
   const {
     attributes: {boolean: booleanTags, number: numberTags, string: stringTags},
     fieldTypes: validatedFieldTypes,
@@ -210,6 +216,12 @@ function AgentsSpansTableContent() {
       booleanTags={booleanTags}
       emptyMessage={<TableNoDataPanel />}
       numberTags={numberTags}
+      paginationCaption={getTableCountCaption({
+        count,
+        cursor,
+        // While a page loads, the result still holds the rows of the previous one
+        pageLength: result.isPlaceholderData ? 0 : (result.data?.length ?? 0),
+      })}
       spansTableResult={spansTableResult}
       stringTags={stringTags}
       validatedFieldTypes={validatedFieldTypes}

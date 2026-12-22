@@ -128,4 +128,24 @@ describe('useConversations', () => {
     await waitFor(() => expect(result.current.isFetching).toBe(false));
     expect(request).toHaveBeenCalled();
   });
+
+  it('does not count conversations unless asked to', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/agents/conversations/`,
+      body: [BASE_CONVERSATION],
+      headers: {Link: '<http://localhost/>; rel="next"; results="true"; cursor="0:50:0"'},
+    });
+    const countRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/agents/conversations-count/`,
+      body: {count: 127, maxCount: 10_000},
+    });
+
+    const {result} = renderHookWithProviders(() => useConversations(), {
+      organization: OrganizationFixture({features: ['agents-table-counts']}),
+    });
+
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    expect(result.current.count).toBeUndefined();
+    expect(countRequest).not.toHaveBeenCalled();
+  });
 });

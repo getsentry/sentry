@@ -60,7 +60,7 @@ function mockConversations(body: Array<Record<string, unknown>>) {
 }
 
 function TestConversationsTable() {
-  const conversations = useConversations();
+  const conversations = useConversations({withCount: true});
   return <ConversationsTable conversations={conversations} />;
 }
 
@@ -104,6 +104,62 @@ describe('ConversationsTable', () => {
       });
     });
     expect(router.location.pathname).toBe('/conversations/');
+  });
+
+  describe('with table counts', () => {
+    const flaggedOrganization = OrganizationFixture({features: ['agents-table-counts']});
+    const NEXT_PAGE =
+      '<https://example.com/>; rel="next"; results="true"; cursor="0:100:0"';
+    const NO_NEXT_PAGE =
+      '<https://example.com/>; rel="next"; results="false"; cursor="0:100:0"';
+
+    it.each([
+      {count: 1234, caption: '51-52 of 1,234'},
+      {count: 10_000, caption: '51-52 of 10,000+'},
+    ])('shows "$caption" when more pages follow', async ({count, caption}) => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/agents/conversations/`,
+        body: [BASE_CONVERSATION, {...BASE_CONVERSATION, conversationId: 'conv-2'}],
+        headers: {Link: NEXT_PAGE},
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/agents/conversations-count/`,
+        body: {count, maxCount: 10_000},
+        match: [MockApiClient.matchQuery({query: 'conversation.messages:>2'})],
+      });
+
+      render(<TestConversationsTable />, {
+        organization: flaggedOrganization,
+        initialRouterConfig: {
+          location: {
+            pathname: '/',
+            query: {query: 'conversation.messages:>2', tableCursor: '0:50:0'},
+          },
+        },
+      });
+
+      expect(await screen.findByText(caption)).toBeInTheDocument();
+    });
+
+    it('takes the count from the last page without another request', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/agents/conversations/`,
+        body: [BASE_CONVERSATION, {...BASE_CONVERSATION, conversationId: 'conv-2'}],
+        headers: {Link: NO_NEXT_PAGE},
+      });
+      const countRequest = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/agents/conversations-count/`,
+        body: {count: 999, maxCount: 10_000},
+      });
+
+      render(<TestConversationsTable />, {
+        organization: flaggedOrganization,
+        initialRouterConfig: {location: {pathname: '/', query: {tableCursor: '0:50:0'}}},
+      });
+
+      expect(await screen.findByText('51-52 of 52')).toBeInTheDocument();
+      expect(countRequest).not.toHaveBeenCalled();
+    });
   });
 
   it('renders the shared no-data state when there are no conversations', async () => {

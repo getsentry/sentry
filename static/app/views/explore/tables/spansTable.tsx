@@ -51,6 +51,7 @@ interface SpansTableProps {
   stringTags: TagCollection;
   validatedFieldTypes: Partial<Record<string, FieldValueType>>;
   emptyMessage?: React.ReactNode;
+  paginationCaption?: React.ReactNode;
 }
 
 interface ResolvedSpanTable {
@@ -66,6 +67,7 @@ export function SpansTable({
   booleanTags,
   emptyMessage,
   numberTags,
+  paginationCaption,
   spansTableResult,
   stringTags,
   validatedFieldTypes,
@@ -291,6 +293,7 @@ export function SpansTable({
       ) : null}
       <Pagination
         {...getPaginationProps(displayedPageLinks)}
+        caption={paginationCaption}
         onPageChange={(_cursor, delta) =>
           paginationAnalyticsEvent(delta === -1 ? 'Previous' : 'Next')
         }
