@@ -36,13 +36,7 @@ const STANDARD_AND_HIGHER_RESOLUTION_CHART_TYPES: Array<[ChartType, ChartType]> 
   ],
 ];
 
-const STANDARD_CHART_TYPES = STANDARD_AND_HIGHER_RESOLUTION_CHART_TYPES.map(
-  ([standardChartType]) => standardChartType
-);
-
-const HIGHER_RESOLUTION_CHART_TYPES = STANDARD_AND_HIGHER_RESOLUTION_CHART_TYPES.map(
-  ([, higherResolutionChartType]) => higherResolutionChartType
-);
+const CHART_TYPES = STANDARD_AND_HIGHER_RESOLUTION_CHART_TYPES.flat();
 
 const TOTAL_PERIOD_CHART_TYPES = [
   ChartType.SLACK_DISCOVER_TOTAL_PERIOD,
@@ -84,16 +78,7 @@ const multipleSeriesChartData = {
 };
 
 describe('makeDiscoverCharts', () => {
-  it.each(STANDARD_CHART_TYPES)(
-    'draws %s at one image pixel per chart pixel',
-    chartType => {
-      const {width, height, devicePixelRatio} = findChart(chartType);
-
-      expect({width, height, devicePixelRatio}).toEqual({width: 450, height: 150});
-    }
-  );
-
-  it.each(HIGHER_RESOLUTION_CHART_TYPES)(
+  it.each(CHART_TYPES)(
     'draws %s at the width Slack displays with twice the image pixels',
     chartType => {
       const {width, height, devicePixelRatio} = findChart(chartType);
@@ -106,38 +91,22 @@ describe('makeDiscoverCharts', () => {
     }
   );
 
-  it.each(STANDARD_CHART_TYPES)(
-    'labels %s in the font every Chartcuterie release can draw',
-    chartType => {
-      const standardChart = findChart(chartType);
+  it.each(CHART_TYPES)('labels %s in Rubik', chartType => {
+    const chart = findChart(chartType);
 
-      expect(standardChart.getOption(singleSeriesChartData)).toMatchObject({
-        xAxis: {axisLabel: {fontFamily: 'sans-serif'}},
-        yAxis: {axisLabel: {fontFamily: 'sans-serif'}},
-        legend: {
-          textStyle: {fontFamily: 'sans-serif'},
-          pageTextStyle: {fontFamily: 'sans-serif'},
-        },
-      });
-    }
-  );
-
-  it.each(HIGHER_RESOLUTION_CHART_TYPES)('labels %s in Rubik', chartType => {
-    const higherResolutionChart = findChart(chartType);
-
-    expect(higherResolutionChart.getOption(singleSeriesChartData)).toMatchObject({
+    expect(chart.getOption(singleSeriesChartData)).toMatchObject({
       xAxis: {axisLabel: {fontFamily: 'Rubik'}},
       yAxis: {axisLabel: {fontFamily: 'Rubik'}},
       legend: {textStyle: {fontFamily: 'Rubik'}, pageTextStyle: {fontFamily: 'Rubik'}},
     });
   });
 
-  it.each(HIGHER_RESOLUTION_CHART_TYPES)(
+  it.each(CHART_TYPES)(
     'labels the x-axis of %s in Rubik when there are multiple series',
     chartType => {
-      const higherResolutionChart = findChart(chartType);
+      const chart = findChart(chartType);
 
-      expect(higherResolutionChart.getOption(multipleSeriesChartData)).toMatchObject({
+      expect(chart.getOption(multipleSeriesChartData)).toMatchObject({
         xAxis: {axisLabel: {fontFamily: 'Rubik'}},
       });
     }
