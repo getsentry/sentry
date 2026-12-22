@@ -118,7 +118,7 @@ def _is_not_worth_an_alert(run_id: int, output: Any) -> bool:
         dimensions.outcome_of_failing_work == "done_slower"
         and dimensions.failure_rate_per_request == "flat_or_lower"
         and (
-            dimensions.anomaly_magnitude == "marginally_outside"
+            dimensions.anomaly_magnitude in ("marginally_outside", "within", "too_few_events")
             or (dimensions.recovery_status == "back_within" and background_task)
         )
     )

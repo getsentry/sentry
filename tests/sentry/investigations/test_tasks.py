@@ -395,6 +395,22 @@ class HandleWorkflowRunEventsTest(TestCase):
             anomaly_magnitude="marginally_outside",
         )
 
+    def test_nothing_is_posted_for_a_slowdown_in_the_normal_range(self) -> None:
+        self.assert_skeptic_result(
+            alerts=False,
+            outcome_of_failing_work="done_slower",
+            failure_rate_per_request="flat_or_lower",
+            anomaly_magnitude="within",
+        )
+
+    def test_nothing_is_posted_for_a_slowdown_with_too_few_events(self) -> None:
+        self.assert_skeptic_result(
+            alerts=False,
+            outcome_of_failing_work="done_slower",
+            failure_rate_per_request="flat_or_lower",
+            anomaly_magnitude="too_few_events",
+        )
+
     def test_nothing_is_posted_for_a_recovered_background_slowdown(self) -> None:
         self.assert_skeptic_result(
             alerts=False,
