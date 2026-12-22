@@ -11,7 +11,7 @@ class ApiRule(StrEnum):
     The flake rules are defined, with their messages, in tools/flake8_plugin.py. S021-S023
     and S034 are listed for reference: they're always enforced and have no baseline. S025-S028
     and S036-S037 are baselined. S036-S037 come from the OpenAPI response check, whose reports
-    tools/api_guidelines/openapi_response.py reads. S039 comes from diffing the public spec in
+    tools/api_guidelines/openapi_response.py reads. S039-S040 come from diffing the public spec in
     tools/api_guidelines/schema_diff.py. Later stages add their codes here
     """
 
@@ -26,6 +26,7 @@ class ApiRule(StrEnum):
     S036 = "S036"
     S037 = "S037"
     S039 = "S039"
+    S040 = "S040"
 
 
 class RuleSource(StrEnum):
@@ -46,8 +47,8 @@ class RuleConfig:
     the same thing. The full messages are in the rule's source
     `source` where the rule's findings come from
     `baselined` whether existing findings are kept in exceptions.json as legacy debt. S021-S023 and
-    S034 are always enforced and have no baseline. Neither does S039, which only sees the PR's own
-    removals
+    S034 are always enforced and have no baseline. Neither do S039-S040, which only see the PR's
+    own removals
     `title` a plain-words heading for the PR comment, set for every rule the comment shows
     `fix` one line on how to fix it, shown under `title`
     `docs_url` a link to the docs on how to fix it, shown after `fix`
@@ -134,7 +135,14 @@ RULES: dict[ApiRule, RuleConfig] = {
         "a response field is removed without being deprecated first",
         source=RuleSource.SCHEMA_DIFF,
         title="Response field removed without a deprecation",
-        fix="Put the field back and mark it with `deprecate=` in `@sentry_schema_serializer` on its response TypedDict. Set a `date` to schedule its brownouts, and remove it after they're done. If a request change removed this response shape, deprecate that request field instead.",
+        fix="Put the field back and mark it with `deprecate=` in `@sentry_schema_serializer` on its response TypedDict. Set a `date` to schedule its brownouts, and remove it after they're done.",
+        docs_url=DEPRECATION_DOCS,
+    ),
+    ApiRule.S040: RuleConfig(
+        "a response shape is removed from a union without being deprecated first",
+        source=RuleSource.SCHEMA_DIFF,
+        title="Response shape removed without a deprecation",
+        fix="If a request change removed this response shape, deprecate that request field first. Otherwise put the shape back and deprecate its fields.",
         docs_url=DEPRECATION_DOCS,
     ),
 }
