@@ -5,11 +5,18 @@ from django.views.generic import View
 
 from sentry.charts import backend as charts
 from sentry.charts.types import ChartType
+from sentry.integrations.issue_alert_image_builder import (
+    DEFAULT_CHART_SIZE as ISSUE_ALERT_CHART_SIZE,
+)
 from sentry.web.frontend.base import internal_cell_silo_view
 from sentry.web.frontend.debug.charts.anomaly_investigation_example import (
     ANOMALY_INVESTIGATION_EXAMPLE,
     ANOMALY_INVESTIGATION_INCIDENT_WINDOW_EXAMPLE,
     ANOMALY_PERIOD_INSIDE_CHART_EXAMPLE,
+)
+from sentry.web.frontend.debug.charts.performance_regression_examples import (
+    ENDPOINT_REGRESSION_EXAMPLE,
+    FUNCTION_REGRESSION_EXAMPLE,
 )
 from sentry.web.frontend.debug.mail import MailPreview
 
@@ -377,6 +384,19 @@ DISCOVER_EXAMPLES: list[tuple[str, ChartType, dict[str, Any]]] = [
     ),
 ]
 
+PERFORMANCE_REGRESSION_EXAMPLES: list[tuple[str, ChartType, dict[str, Any]]] = [
+    (
+        "Slack performance endpoint regression",
+        ChartType.SLACK_PERFORMANCE_ENDPOINT_REGRESSION,
+        ENDPOINT_REGRESSION_EXAMPLE,
+    ),
+    (
+        "Slack performance function regression",
+        ChartType.SLACK_PERFORMANCE_FUNCTION_REGRESSION,
+        FUNCTION_REGRESSION_EXAMPLE,
+    ),
+]
+
 
 def render_discover_chart(
     title: str, style: ChartType, chart_data: dict[str, Any]
@@ -388,6 +408,16 @@ def render_discover_chart(
     }
 
 
+def render_performance_regression_chart(
+    title: str, style: ChartType, chart_data: dict[str, Any]
+) -> dict[str, str | int]:
+    return {
+        "chart": charts.generate_chart(style, chart_data, size=ISSUE_ALERT_CHART_SIZE),
+        "title": title,
+        "width": ISSUE_ALERT_CHART_SIZE["width"],
+    }
+
+
 @internal_cell_silo_view
 class DebugChartRendererView(View):
     def get(self, request: HttpRequest) -> HttpResponse:
@@ -396,8 +426,13 @@ class DebugChartRendererView(View):
             for title, style, chart_data in DISCOVER_EXAMPLES
         ]
 
+        performance_regression_charts = [
+            render_performance_regression_chart(title, style, chart_data)
+            for title, style, chart_data in PERFORMANCE_REGRESSION_EXAMPLES
+        ]
+
         return MailPreview(
             html_template="sentry/debug/chart-renderer.html",
             text_template="sentry/debug/chart-renderer.txt",
-            context={"charts": discover_charts},
+            context={"charts": [*discover_charts, *performance_regression_charts]},
         ).render(request)
