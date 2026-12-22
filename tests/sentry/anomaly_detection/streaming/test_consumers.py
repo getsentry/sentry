@@ -9,9 +9,12 @@ from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
 from sentry_protos.snuba.v1.trace_item_pb2 import AnyValue, TraceItem
 
 from sentry.anomaly_detection.streaming.consumers import (
+    ERROR_LOG_EVERY_SECONDS,
     FLUSH_INTERVAL_SECONDS,
     GATE_TTL_SECONDS,
+    KILLSWITCH_READ_INTERVAL_SECONDS,
     ExtractionStats,
+    Killswitch,
     Outcome,
     ProjectGate,
     build_extract_strategy,
@@ -23,6 +26,7 @@ from sentry.anomaly_detection.streaming.consumers import (
 from sentry.anomaly_detection.streaming.observation import Kind
 from sentry.models.project import Project
 from sentry.testutils.helpers.features import Feature
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.pytest.fixtures import django_db_all
 
 SPAN_TYPE = str(TraceItemType.TRACE_ITEM_TYPE_SPAN).encode()
@@ -191,45 +195,59 @@ def test_stats_flush_counts_after_interval(incr: mock.Mock) -> None:
     }
 
 
-@mock.patch("sentry.anomaly_detection.streaming.consumers.metrics.incr")
-def test_stats_flush_active_slices_per_minute(incr: mock.Mock) -> None:
-    now = 0.0
-    stats = ExtractionStats("errors", clock=lambda: now)
-    enabled = _enabled_for(42)
-
-    def record(tags: list[list[str]]) -> None:
-        outcome, observations = extract_errors(_event(tags=tags), enabled)
-        stats.record(outcome, observations)
-
-    record([["environment", "prod"], ["sentry:release", "1.0"]])
-    record([["environment", "prod"], ["sentry:release", "1.0"]])
-    record([["environment", "prod"], ["sentry:release", "2.0"]])
-    record([])
-    now = 61.0
-    record([])
-
-    slices = {
-        key: amount
-        for key, amount in _incrs(incr).items()
-        if key[0] == "anomaly_detection.extractor.active_slices"
-    }
-    assert slices == {
-        ("anomaly_detection.extractor.active_slices", (("kind", "error"), ("level", "scope"))): 2,
-        ("anomaly_detection.extractor.active_slices", (("kind", "error"), ("level", "slice"))): 3,
-    }
-
-
-def test_strategy_counts_failures_and_commits() -> None:
+@mock.patch("sentry.anomaly_detection.streaming.consumers.logger")
+def test_strategy_counts_failures_and_rate_limits_their_logs(logger: mock.Mock) -> None:
     commit = mock.Mock()
     stats = mock.Mock(source="errors")
-    strategy = build_extract_strategy(extract_errors, _enabled_for(42), stats, commit)
+    now = 0.0
+    strategy = build_extract_strategy(
+        extract_errors, _enabled_for(42), stats, commit, lambda: True, timer=lambda: now
+    )
     partition = Partition(Topic("events"), 0)
-    now = datetime(2026, 12, 18, 12)
+    produced = datetime(2026, 12, 18, 12)
+    broken = KafkaPayload(None, b"{", [])
 
-    strategy.submit(Message(BrokerValue(_event(), partition, 0, now)))
-    strategy.submit(Message(BrokerValue(KafkaPayload(None, b"{", []), partition, 1, now)))
+    strategy.submit(Message(BrokerValue(_event(), partition, 0, produced)))
+    strategy.submit(Message(BrokerValue(broken, partition, 1, produced)))
+    strategy.submit(Message(BrokerValue(broken, partition, 2, produced)))
+    now = ERROR_LOG_EVERY_SECONDS
+    strategy.submit(Message(BrokerValue(broken, partition, 3, produced)))
     strategy.poll()
     strategy.join(timeout=1)
 
-    assert [c.args[0] for c in stats.record.call_args_list] == [Outcome.EXTRACTED, Outcome.FAILED]
-    commit.assert_any_call({partition: 2})
+    assert [c.args[0] for c in stats.record.call_args_list] == [
+        Outcome.EXTRACTED,
+        Outcome.FAILED,
+        Outcome.FAILED,
+        Outcome.FAILED,
+    ]
+    assert logger.exception.call_count == 2
+    commit.assert_any_call({partition: 4})
+
+
+def test_killswitch_skips_messages_without_extracting() -> None:
+    commit = mock.Mock()
+    stats = mock.Mock(source="errors")
+    extract = mock.Mock()
+    strategy = build_extract_strategy(extract, _enabled_for(42), stats, commit, lambda: False)
+    partition = Partition(Topic("events"), 0)
+
+    strategy.submit(Message(BrokerValue(_event(), partition, 0, datetime(2026, 12, 18, 12))))
+    strategy.poll()
+    strategy.join(timeout=1)
+
+    extract.assert_not_called()
+    stats.record.assert_called_once_with(Outcome.DISABLED, ())
+    commit.assert_any_call({partition: 1})
+
+
+@django_db_all
+def test_killswitch_rereads_the_option_after_its_interval() -> None:
+    now = 0.0
+    killswitch = Killswitch(timer=lambda: now)
+    assert killswitch()
+
+    with override_options({"anomaly_detection.extraction.enabled": False}):
+        assert killswitch()
+        now = KILLSWITCH_READ_INTERVAL_SECONDS
+        assert not killswitch()
