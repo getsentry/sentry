@@ -14,9 +14,11 @@ const URGENCY = {
 } as const;
 
 export function AnomalyBadges({
+  icons = true,
   status,
   urgency,
 }: {
+  icons?: boolean;
   status: 'open' | 'resolved' | 'ruled_out' | null;
   urgency: string | null;
 }) {
@@ -26,15 +28,15 @@ export function AnomalyBadges({
     <Flex align="center" gap="md" wrap="wrap">
       {level ? <Tag variant={level.variant}>{level.label}</Tag> : null}
       {status === 'ruled_out' ? (
-        <Tag variant="muted" icon={<IconNot size="xs" />}>
+        <Tag variant="muted" icon={icons ? <IconNot size="xs" /> : undefined}>
           {t('Ruled out')}
         </Tag>
       ) : status === 'open' ? (
-        <Tag variant="info" icon={<IconTimer size="xs" />}>
+        <Tag variant="info" icon={icons ? <IconTimer size="xs" /> : undefined}>
           {t('Ongoing')}
         </Tag>
       ) : status === 'resolved' ? (
-        <Tag variant="success" icon={<IconCheckmark size="xs" />}>
+        <Tag variant="success" icon={icons ? <IconCheckmark size="xs" /> : undefined}>
           {t('Resolved')}
         </Tag>
       ) : null}

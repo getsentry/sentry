@@ -1,5 +1,4 @@
 import {Fragment, useState} from 'react';
-import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -309,11 +308,7 @@ function EventCard({event}: {event: AnomalyEvent}) {
       <Text size="sm" variant="muted">
         {REASON_LABEL[event.reason]}
       </Text>
-    ) : event.investigationId ? (
-      <Tag variant="muted" icon={<IconSeer size="xs" />}>
-        {event.investigationId}
-      </Tag>
-    ) : (
+    ) : event.investigationId ? null : (
       <Text size="sm" variant="muted">
         {t('No investigation')}
       </Text>
@@ -334,7 +329,7 @@ function EventCard({event}: {event: AnomalyEvent}) {
             {describe(event)}
           </Text>
           <Flex justify="between" align="center" gap="xl">
-            <AnomalyBadges status={event.status} urgency={event.urgency} />
+            <AnomalyBadges icons={false} status={event.status} urgency={event.urgency} />
             <Flex flexShrink={0}>{rightRow}</Flex>
           </Flex>
         </Stack>
