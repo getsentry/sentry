@@ -17,6 +17,7 @@ from fixtures.gitlab import (
     WEBHOOK_TOKEN,
     GitLabTestCase,
 )
+from sentry.api.serializers.models.release import get_author_users_by_external_actors
 from sentry.integrations.gitlab.integration import GitlabIntegration
 from sentry.integrations.gitlab.webhooks import IssuesEventWebhook, MergeEventWebhook
 from sentry.integrations.models.integration import Integration
@@ -555,6 +556,77 @@ class WebhookTest(GitLabWebhookTestCase):
         assert response.status_code == 204
         assert 2 == CommitAuthor.objects.count(), "No dupes made"
 
+    def _post_push_event_from(self, *emails: str) -> None:
+        push_event = orjson.loads(PUSH_EVENT)
+        commit = push_event["commits"][0]
+        push_event["commits"] = [
+            dict(commit, id=str(index) * 40, author={"name": "Jordi", "email": email})
+            for index, email in enumerate(emails)
+        ]
+        self._post_push_event(orjson.dumps(push_event))
+
+    def test_push_event_noreply_email_matches_user_mapping(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
+        self.create_external_user(
+            user=self.user,
+            organization=self.organization,
+            integration=self.integration,
+            provider=ExternalProviders.GITLAB.value,
+            external_name="@Jordi-M",
+        )
+
+        self._post_push_event_from("1234-Jordi-M@users.noreply.example.gitlab.com")
+
+        author = CommitAuthor.objects.get()
+        assert author.email == "1234-jordi-m@users.noreply.example.gitlab.com"
+        assert author.external_id == "gitlab:Jordi-M"
+        found, missed = get_author_users_by_external_actors([author], self.organization.id)
+        assert found == {author: str(self.user.id)}
+        assert missed == []
+
+    def test_push_event_noreply_email_updates_existing_author(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
+        author = CommitAuthor.objects.create(
+            organization_id=self.organization.id,
+            email="1234-jordi@users.noreply.example.gitlab.com",
+            name="Jordi",
+        )
+
+        self._post_push_event_from(author.email)
+
+        author.refresh_from_db()
+        assert author.external_id == "gitlab:jordi"
+
+    def test_push_event_noreply_email_with_taken_username(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
+
+        self._post_push_event_from(
+            "1234-jordi@users.noreply.example.gitlab.com",
+            "5678-jordi@users.noreply.example.gitlab.com",
+        )
+
+        assert Commit.objects.count() == 2
+        assert dict(CommitAuthor.objects.values_list("email", "external_id")) == {
+            "1234-jordi@users.noreply.example.gitlab.com": "gitlab:jordi",
+            "5678-jordi@users.noreply.example.gitlab.com": None,
+        }
+
+    def test_push_event_other_emails_get_no_external_id(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
+
+        self._post_push_event_from(
+            "1234-jordi@example.org",
+            # Another instance, whose usernames belong to other people.
+            "1234-jordi@users.noreply.gitlab.com",
+            # Not a private commit email, which always starts with the user's id.
+            "jordi@users.noreply.example.gitlab.com",
+            # The username is too long to store.
+            f"1-{'a' * 160}@users.noreply.example.gitlab.com",
+        )
+
+        assert CommitAuthor.objects.count() == 4
+        assert not CommitAuthor.objects.filter(external_id__isnull=False).exists()
+
     def test_merge_event_missing_repo(self) -> None:
         response = self.client.post(
             self.url,
@@ -689,6 +761,25 @@ class WebhookTest(GitLabWebhookTestCase):
         pull = PullRequest.objects.get()
         self.assert_pull_request(pull, author)
         self.assert_group_link(group, pull)
+
+    def test_merge_event_noreply_email_sets_external_id(self) -> None:
+        self.create_gitlab_repo("getsentry/sentry")
+        event = orjson.loads(MERGE_REQUEST_OPENED_EVENT)
+        event["object_attributes"]["last_commit"]["author"]["email"] = (
+            "1234-jordi@users.noreply.example.gitlab.com"
+        )
+
+        response = self.client.post(
+            self.url,
+            data=orjson.dumps(event),
+            content_type="application/json",
+            HTTP_X_GITLAB_TOKEN=WEBHOOK_TOKEN,
+            HTTP_X_GITLAB_EVENT="Merge Request Hook",
+        )
+
+        assert response.status_code == 204
+        assert PullRequest.objects.get().author == CommitAuthor.objects.get()
+        assert CommitAuthor.objects.get().external_id == "gitlab:jordi"
 
     def test_merge_event_update_pull_request(self) -> None:
         repo = self.create_gitlab_repo("getsentry/sentry")

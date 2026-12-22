@@ -169,6 +169,12 @@ class CollectReviewerCandidatesTest(TestCase):
             ReviewerCandidate(login="suspect-dev", source=SOURCE_SUSPECT_COMMIT_AUTHOR)
         ]
 
+    def test_suspect_commit_author_ignores_gitlab_username(self) -> None:
+        self.seer_run.update(user_id=None)
+        self._create_suspect_commit(external_id="gitlab:suspect-dev")
+
+        assert self._collect() == []
+
     @patch(f"{CANDIDATES_PATH}.get_github_username_for_user", return_value="matched-dev")
     def test_suspect_commit_author_falls_back_to_group_owner_user(
         self, _mock_username: MagicMock
