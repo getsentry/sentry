@@ -1,4 +1,4 @@
-import {useCallback, useMemo} from 'react';
+import {useCallback, useLayoutEffect, useMemo, useRef} from 'react';
 import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
 
@@ -11,6 +11,7 @@ import {useIsSeerExplorerSidebarEnabled} from 'sentry/utils/seer/isSeerExplorerE
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useIsContentPaneScroller} from 'sentry/views/seerExplorer/useIsContentPaneScroller';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 import {
   getSeerExplorerAnalyticsBrowserSize,
@@ -78,6 +79,8 @@ function SeerExplorerSidebarLayoutInSidebarMode({
 }) {
   const organization = useOrganization({allowNull: true});
   const {isOpen, sidebarPosition, sidebarContainerRef} = useSeerExplorerContext();
+  const isPaneScroller = useIsContentPaneScroller();
+  const contentPaneRef = useScrollHandoff(isPaneScroller);
   const {isAnyDrawerOpen} = useDrawer();
   const {ref: measureSidebarContainerRef, width, height} = useDimensions();
   const mergedSidebarContainerRef = useMemo(
@@ -156,7 +159,13 @@ function SeerExplorerSidebarLayoutInSidebarMode({
   // Let the routed app content scroll within its own pane instead of growing the
   // split (which would push Seer's pane out of the viewport).
   const contentPane = (
-    <ContentPane flex="1" minWidth="0" minHeight="0" overflowY="auto">
+    <ContentPane
+      ref={contentPaneRef}
+      flex="1"
+      minWidth="0"
+      minHeight={isPaneScroller ? '0' : undefined}
+      overflowY={isPaneScroller ? 'auto' : undefined}
+    >
       {children}
     </ContentPane>
   );
@@ -164,20 +173,21 @@ function SeerExplorerSidebarLayoutInSidebarMode({
   // `contain="size"` decouples this element's size from its contents (like
   // `ViewportConstrainedPage`) so the flex algorithm sizes it to the remaining
   // space instead of letting the tall page content grow it — giving Seer's pane
-  // a viewport-bounded height.
+  // a viewport-bounded height. When the document scrolls, the content has to grow it.
   return (
     <Stack
       ref={mergedSidebarContainerRef}
       flex="1"
       minWidth="0"
-      minHeight="0"
+      minHeight={isPaneScroller ? '0' : undefined}
       position="relative"
-      contain="size"
-      overflow="hidden"
+      contain={isPaneScroller ? 'size' : undefined}
+      overflow={isPaneScroller ? 'hidden' : undefined}
     >
       <SplitPanel
         ref={seedSplitPanelSize}
-        orientation={isRight ? 'horizontal' : 'vertical'}
+        // A row, unlike a column, takes its height from the page when the document scrolls.
+        orientation={isRight || !isPaneScroller ? 'horizontal' : 'vertical'}
         defaultSize={defaultContentSize}
         initialSize={contentSize}
         minSize={minContent}
@@ -192,6 +202,30 @@ function SeerExplorerSidebarLayoutInSidebarMode({
       />
     </Stack>
   );
+}
+
+/**
+ * Opening Seer on a phone moves scrolling from the document to the content pane,
+ * and closing it moves it back. Carry the scroll position across.
+ */
+function useScrollHandoff(isPaneScroller: boolean) {
+  const paneRef = useRef<HTMLDivElement>(null);
+  const scrollTopRef = useRef(0);
+
+  useLayoutEffect(() => {
+    const pane = paneRef.current;
+    const scroller = isPaneScroller ? pane : window;
+    if (scrollTopRef.current > 0) {
+      scroller?.scrollTo({top: scrollTopRef.current});
+    }
+    const save = () => {
+      scrollTopRef.current = isPaneScroller ? (pane?.scrollTop ?? 0) : window.scrollY;
+    };
+    scroller?.addEventListener('scroll', save, {passive: true});
+    return () => scroller?.removeEventListener('scroll', save);
+  }, [isPaneScroller]);
+
+  return paneRef;
 }
 
 // Match `html`'s scrollbar (the `*` default uses a transparent track) so the
