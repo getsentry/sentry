@@ -1,4 +1,4 @@
-import {useLayoutEffect, useRef, useState, type MouseEvent} from 'react';
+import {useState} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
@@ -19,9 +19,6 @@ import {
 } from 'sentry/components/events/attachmentViewers/utils';
 import {t} from 'sentry/locale';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
-import {useDimensions} from 'sentry/utils/useDimensions';
-
-import {DelayedLoading} from './delayedLoading';
 
 // Taller than any phone screen, so likely a full page capture. Fitting one of
 // these to the available height shrinks it to an unreadable sliver.
@@ -75,145 +72,93 @@ export function FeedbackScreenshot({onOpen, onDelete, ...props}: Props) {
 
 export function ScreenshotPreview({
   onOpen,
-  onZoomChange,
   ...props
-}: ViewerProps & {onOpen?: () => void; onZoomChange?: (zoomed: boolean) => void}) {
+}: ViewerProps & {onOpen?: () => void}) {
   // Attachment MIME types are unreliable. Let the browser try decoding each file.
-  const [image, setImage] = useState<
-    'loading' | 'error' | {height: number; width: number}
-  >('loading');
-  const {ref, width, height} = useDimensions();
-  const ready = typeof image === 'object';
-  const isLong = ready && image.height / image.width > LONG_ASPECT_RATIO;
-  const canZoom = ready && (image.width > width || (!isLong && image.height > height));
-  const [zoom, setZoom] = useState<{x: number; y: number} | null>(null);
-  const viewport = useRef<HTMLDivElement>(null);
+  const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
+  const [isLong, setIsLong] = useState(false);
   const name = props.attachment.name;
 
-  useLayoutEffect(() => {
-    const frame = viewport.current;
-    // Keep the clicked detail in view after switching to the original dimensions.
-    if (zoom && frame) {
-      frame.scrollLeft = zoom.x * frame.scrollWidth - frame.clientWidth / 2;
-      frame.scrollTop = zoom.y * frame.scrollHeight - frame.clientHeight / 2;
-    }
-  }, [zoom]);
-
-  function toggleZoom(event: MouseEvent<HTMLButtonElement>) {
-    onZoomChange?.(!zoom);
-    if (zoom) {
-      setZoom(null);
-    } else if (event.target instanceof HTMLImageElement) {
-      const rect = event.target.getBoundingClientRect();
-      setZoom({
-        x: (event.clientX - rect.left) / rect.width,
-        y: (event.clientY - rect.top) / rect.height,
-      });
-    } else {
-      // Keyboard activation or a click in the space around the image.
-      setZoom({x: 0.5, y: 0.5});
-    }
-  }
-
-  const display: Display = zoom
-    ? 'actual'
-    : isLong
-      ? onOpen
-        ? 'crop'
-        : 'scroll'
-      : 'fit';
-  const zoomLabel = zoom ? t('Fit to window') : t('View actual size');
+  const preview = (
+    <Preview
+      {...props}
+      fit={isLong ? (onOpen ? 'crop' : 'scroll') : 'contain'}
+      onLoad={({currentTarget: {naturalHeight, naturalWidth}}) => {
+        setIsLong(naturalHeight / naturalWidth > LONG_ASPECT_RATIO);
+        setStatus('ready');
+      }}
+      onError={() => setStatus('error')}
+    />
+  );
 
   return (
-    <Container
-      ref={onOpen ? undefined : ref}
+    <Frame
+      background="secondary"
+      borderColor="secondary"
+      radius="md"
+      overflow={onOpen ? 'hidden' : 'auto'}
       position="relative"
       width="100%"
-      minWidth={0}
+      minHeight="144px"
+      height={onOpen ? undefined : 'calc(100dvh - 176px)'}
     >
-      <Frame
-        ref={viewport}
-        background="secondary"
-        borderColor="secondary"
-        radius="md"
-        overflow={zoom || (isLong && !onOpen) ? 'auto' : 'hidden'}
-        position="relative"
-        width="100%"
-        minHeight="144px"
-        height={onOpen ? undefined : 'calc(100dvh - 176px)'}
-      >
-        {image === 'error' ? (
-          <Stack
-            align="center"
-            justify="center"
-            gap="md"
-            padding="md"
-            position="absolute"
-            inset="0"
-          >
-            <Text size="sm" bold>
-              {t('Preview unavailable')}
-            </Text>
-            <Container maxWidth="100%">
-              <InfoText mode="overflowOnly" title={name} size="sm" variant="muted">
-                {name}
-              </InfoText>
-            </Container>
-            <Flex gap="sm" wrap="wrap" justify="center">
-              <Button size="xs" onClick={() => setImage('loading')}>
-                {t('Retry')}
-              </Button>
-              <LinkButton size="xs" href={getDownloadUrl(props)} external>
-                {t('Download')}
-              </LinkButton>
-            </Flex>
-          </Stack>
-        ) : (
-          <ImageButton
-            type="button"
-            disabled={!ready || (!onOpen && !canZoom && !zoom)}
-            aria-label={
-              onOpen ? t('Open screenshot %s', name) : canZoom || zoom ? zoomLabel : name
-            }
-            onClick={onOpen ?? toggleZoom}
-            display={display}
-          >
-            <Preview
-              {...props}
-              display={display}
-              naturalWidth={ready ? image.width : undefined}
-              onLoad={({currentTarget}) =>
-                setImage({
-                  width: currentTarget.naturalWidth,
-                  height: currentTarget.naturalHeight,
-                })
-              }
-              onError={() => setImage('error')}
-            />
-          </ImageButton>
-        )}
-        {image === 'loading' && (
-          <Flex
-            role="status"
-            gap="sm"
-            align="center"
-            justify="center"
-            position="absolute"
-            inset="0"
-            background="secondary"
-          >
-            <DelayedLoading>
-              <Flex align="center" height="24px">
-                <Spinner size={18} />
-              </Flex>
-              <Text size="sm" variant="muted">
-                {t('Loading preview…')}
-              </Text>
-            </DelayedLoading>
+      {status === 'error' ? (
+        <Stack
+          align="center"
+          justify="center"
+          gap="md"
+          padding="md"
+          position="absolute"
+          inset="0"
+        >
+          <Text size="sm" bold>
+            {t('Preview unavailable')}
+          </Text>
+          <Container maxWidth="100%">
+            <InfoText mode="overflowOnly" title={name} size="sm" variant="muted">
+              {name}
+            </InfoText>
+          </Container>
+          <Flex gap="sm" wrap="wrap" justify="center">
+            <Button size="xs" onClick={() => setStatus('loading')}>
+              {t('Retry')}
+            </Button>
+            <LinkButton size="xs" href={getDownloadUrl(props)} external>
+              {t('Download')}
+            </LinkButton>
           </Flex>
-        )}
-      </Frame>
-    </Container>
+        </Stack>
+      ) : onOpen ? (
+        <ImageButton
+          type="button"
+          disabled={status === 'loading'}
+          aria-label={t('Open screenshot %s', name)}
+          onClick={onOpen}
+        >
+          {preview}
+        </ImageButton>
+      ) : (
+        preview
+      )}
+      {status === 'loading' && (
+        <Flex
+          role="status"
+          gap="sm"
+          align="center"
+          justify="center"
+          position="absolute"
+          inset="0"
+          background="secondary"
+        >
+          <Flex align="center" height="24px">
+            <Spinner size={18} />
+          </Flex>
+          <Text size="sm" variant="muted">
+            {t('Loading preview…')}
+          </Text>
+        </Flex>
+      )}
+    </Frame>
   );
 }
 
@@ -221,46 +166,28 @@ const Frame = styled(Container)`
   aspect-ratio: 16 / 9;
 `;
 
-/**
- * - fit: the whole image, scaled down to the frame
- * - crop: the top of a long image, for thumbnails
- * - scroll: a long image scaled to the frame's width
- * - actual: original dimensions
- */
-type Display = 'fit' | 'crop' | 'scroll' | 'actual';
-
-const Preview = styled(ImageViewer, {
-  shouldForwardProp: prop => prop !== 'display' && prop !== 'naturalWidth',
-})<{display: Display; naturalWidth?: number}>`
-  && {
-    max-width: ${p => (p.display === 'actual' ? 'none' : '100%')};
-    max-height: ${p => (p.display === 'fit' ? '100%' : 'none')};
-    ${p =>
-      p.display === 'crop' &&
-      css`
-        width: ${p.naturalWidth}px;
-        height: 100%;
-        object-fit: cover;
-        object-position: top;
-      `}
-  }
+const Preview = styled(ImageViewer)<{fit: 'contain' | 'crop' | 'scroll'}>`
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  ${p =>
+    p.fit !== 'scroll' &&
+    css`
+      width: 100%;
+      height: 100%;
+      object-fit: ${p.fit === 'crop' ? 'cover' : 'scale-down'};
+      object-position: ${p.fit === 'crop' ? 'top' : 'center'};
+    `}
 `;
 
-const ImageButton = styled('button', {shouldForwardProp: prop => prop !== 'display'})<{
-  display: Display;
-}>`
+const ImageButton = styled('button')`
   display: block;
-  text-align: center;
-  width: ${p => (p.display === 'actual' ? 'max-content' : '100%')};
-  height: ${p =>
-    p.display === 'actual' || p.display === 'scroll' ? 'max-content' : '100%'};
-  min-width: 100%;
-  min-height: 100%;
+  width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
   background: transparent;
-  line-height: 0;
-  cursor: ${p => (p.display === 'actual' ? 'zoom-out' : 'zoom-in')};
+  cursor: zoom-in;
   &:disabled {
     cursor: default;
   }

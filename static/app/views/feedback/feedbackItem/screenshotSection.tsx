@@ -1,10 +1,6 @@
-import {IconImage} from '@sentry/icons/image';
-
-import {Button} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
-import {Flex, Grid} from '@sentry/scraps/layout';
+import {Grid} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
-import {Text} from '@sentry/scraps/text';
 
 import {
   useDeleteEventAttachmentOptimistic,
@@ -17,7 +13,6 @@ import type {EventAttachment} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import {useProjectFromSlug} from 'sentry/utils/useProjectFromSlug';
 
-import {DelayedLoading} from './delayedLoading';
 import {FeedbackScreenshot} from './feedbackScreenshot';
 import {modalCss, ScreenshotsModal} from './screenshotsModal';
 
@@ -25,12 +20,7 @@ type Props = {event: Event; organization: Organization; projectSlug: string};
 
 export function ScreenshotSection({event, organization, projectSlug}: Props) {
   const {openModal} = useModal();
-  const {
-    data: screenshots,
-    isLoading,
-    isError,
-    refetch,
-  } = useFetchEventAttachments({
+  const {data: screenshots} = useFetchEventAttachments({
     orgSlug: organization.slug,
     projectSlug,
     eventId: event.id,
@@ -45,10 +35,7 @@ export function ScreenshotSection({event, organization, projectSlug}: Props) {
   function confirmDelete(screenshot: EventAttachment) {
     openConfirmModal({
       title: t('Delete screenshot?'),
-      message: t(
-        '%s will be permanently deleted. This action cannot be undone.',
-        screenshot.name
-      ),
+      message: t('This action cannot be undone.'),
       confirmText: t('Delete screenshot'),
       onConfirm: () =>
         deleteAttachment({
@@ -59,33 +46,6 @@ export function ScreenshotSection({event, organization, projectSlug}: Props) {
         }),
       priority: 'danger',
     });
-  }
-
-  if (isLoading) {
-    // Most reports have no attachments, so this usually resolves to nothing.
-    return (
-      <DelayedLoading>
-        <Flex role="status" align="center" gap="sm">
-          <IconImage variant="muted" size="sm" />
-          <Text size="sm" variant="muted">
-            {t('Loading attachments…')}
-          </Text>
-        </Flex>
-      </DelayedLoading>
-    );
-  }
-
-  if (isError && !screenshots) {
-    return (
-      <Flex align="center" gap="md" wrap="wrap">
-        <Text size="sm" variant="muted">
-          {t('Could not load attachments')}
-        </Text>
-        <Button size="xs" onClick={() => refetch()}>
-          {t('Try again')}
-        </Button>
-      </Flex>
-    );
   }
 
   if (!screenshots?.length) {

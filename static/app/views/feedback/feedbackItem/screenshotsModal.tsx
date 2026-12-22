@@ -40,23 +40,13 @@ export function ScreenshotsModal({
     projectSlug,
     eventId: screenshot.event_id,
   };
-  const [zoomed, setZoomed] = useState(false);
+  const previous = () => setIndex(i => (i + screenshots.length - 1) % screenshots.length);
+  const next = () => setIndex(i => (i + 1) % screenshots.length);
 
-  function navigate(offset: number) {
-    setIndex((index + offset + screenshots.length) % screenshots.length);
-    setZoomed(false);
-  }
-  const previous = () => navigate(-1);
-  const next = () => navigate(1);
-
-  useHotkeys(
-    [
-      {hotkey: 'ArrowLeft', callback: previous},
-      {hotkey: 'ArrowRight', callback: next},
-    ],
-    // Leave the arrow keys to scrolling while zoomed in.
-    {enabled: screenshots.length > 1 && !zoomed}
-  );
+  useHotkeys([
+    {hotkey: 'ArrowLeft', callback: previous},
+    {hotkey: 'ArrowRight', callback: next},
+  ]);
 
   return (
     <Fragment>
@@ -83,11 +73,7 @@ export function ScreenshotsModal({
         </Flex>
       </Flex>
       <Body>
-        <ScreenshotPreview
-          key={screenshot.id}
-          {...viewerProps}
-          onZoomChange={setZoomed}
-        />
+        <ScreenshotPreview key={screenshot.id} {...viewerProps} />
       </Body>
       {screenshots.length > 1 && (
         <Flex justify="center" align="center" gap="md" paddingTop="lg">
