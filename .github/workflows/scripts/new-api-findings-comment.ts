@@ -189,7 +189,7 @@ Every read is listed when the PR didn't add any of them, i.e. it made the endpoi
   [Tool.SCHEMA_DIFF]: null,
   // a response has no line of its own to mark, so its exception lives in exceptions.json
   [Tool.OPENAPI_RESPONSE]:
-    'Record it with `make api-baseline ARGS="--update"`, then set its `status` in `api_exceptions/exceptions.json`.',
+    'Run the test with `SENTRY_OPENAPI_RESPONSE_CHECK=report`, then `make api-baseline ARGS="--update"`, and set its `status` in `api_exceptions/exceptions.json`.',
 };
 
 /**
@@ -449,10 +449,16 @@ function header(signatures: Set<string> | null, hadFindings: boolean): string {
  * when it has no key
  */
 function plainLocation(finding: Finding): string {
-  if (finding.key === null) {
-    return `\`${finding.scope}\``;
-  }
-  return `\`${finding.scope}\` · \`${finding.key}\``;
+  return `\`${finding.scope}\`${keyTag(finding)}`;
+}
+
+/**
+ * What a finding is about within its scope, i.e the param or status, after its location
+ * `finding` the finding
+ * Returns " · `query:id`", or nothing when the scope is enough
+ */
+function keyTag(finding: Finding): string {
+  return finding.key === null ? '' : ` · \`${finding.key}\``;
 }
 
 /**
@@ -489,7 +495,7 @@ function whereTable(findings: Finding[], blobUrl: string): string {
     const where =
       finding.line === null
         ? plainLocation(finding)
-        : `[${finding.path.split('/').pop()}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`;
+        : `[${finding.path.split('/').pop()}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})${keyTag(finding)}`;
     rows.push(
       `| \`${finding.rule}\` ${cell(finding.title)} | ${cell(where)}${statusTag(finding)} | ${cell(finding.fix)} [Docs](${finding.docs_url}) |`
     );
@@ -643,7 +649,7 @@ function pingLines(findings: Finding[], blobUrl: string): string {
         continue;
       }
       sections.push(
-        `- [${finding.path}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})`
+        `- [${finding.path}#L${finding.line}](${blobUrl}/${finding.path}#L${finding.line})${keyTag(finding)}`
       );
     }
     sections.push('');

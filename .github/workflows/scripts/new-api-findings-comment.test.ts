@@ -261,7 +261,9 @@ describe('syncNewApiFindingsComment', () => {
       ])
     );
 
-    assert.ok(calls.create[0]!.body!.includes('#L15) (public experimental)'));
+    assert.ok(
+      calls.create[0]!.body!.includes('#L15) · `query:id` (public experimental)')
+    );
   });
 
   it('explains why private endpoints count only when there is one', async () => {
@@ -648,14 +650,14 @@ describe('syncNewApiFindingsComment', () => {
     assert.equal(sectionStates(calls.create[0]!.body!)[Tool.SCHEMA_DIFF], 'running');
   });
 
-  it('lists a response finding with its endpoint status', async () => {
+  it('lists the undocumented status of a response finding', async () => {
     const calls = await run(writeFindings([RESPONSE_FINDING]), {
       tool: Tool.OPENAPI_RESPONSE,
     });
     const body = calls.create[0]!.body!;
 
     assert.equal(sectionStates(body)[Tool.OPENAPI_RESPONSE], 'findings');
-    assert.ok(body.includes('(experimental)'));
+    assert.ok(body.includes('#L12) · `status:402` (experimental)'));
   });
 
   it('shows a tool that found nothing before the comment existed as clean', async () => {
