@@ -71,7 +71,6 @@ export function useWidgetChartLayers({
     {dataset, interval: interval ?? ''},
     {
       source: 'dashboards',
-      annotationKinds: annotations.annotationKinds,
       enabled:
         enabled &&
         defined(droppedDataDataset) &&

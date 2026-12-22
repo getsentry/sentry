@@ -16,13 +16,6 @@ import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
 const ANOMALIES_LAYER = 'anomalies';
 const CONFIDENCE_LAYER = 'confidence';
 
-const ANNOTATION_DATASETS = new Set<DiscoverDatasets>([
-  DiscoverDatasets.ERRORS,
-  DiscoverDatasets.SPANS,
-  DiscoverDatasets.OURLOGS,
-  DiscoverDatasets.TRACEMETRICS,
-]);
-
 // Only sampled, extrapolated datasets have low-confidence data points.
 const CONFIDENCE_DATASETS = new Set<DiscoverDatasets>([
   DiscoverDatasets.SPANS,
@@ -58,12 +51,7 @@ export function useChartLayers({
   hidden = false,
 }: UseChartLayersParams) {
   const organization = useOrganization();
-  const annotations = useAnnotationLayer({
-    dataset,
-    interval,
-    enabled: enabled && ANNOTATION_DATASETS.has(dataset),
-    hidden,
-  });
+  const annotations = useAnnotationLayer({dataset, interval, enabled, hidden});
 
   const isConfidenceEnabled =
     enabled &&
@@ -80,13 +68,7 @@ export function useChartLayers({
 
   const droppedData = useDroppedDataLayer(
     {dataset, interval},
-    {
-      source,
-      annotationKinds: annotations.annotationKinds,
-      enabled,
-      hidden,
-      showAnnotationTabs: annotations.isEnabled,
-    }
+    {source, enabled, hidden, showAnnotationTabs: annotations.isEnabled}
   );
 
   const confidenceLayer: ChartLayer | undefined = isConfidenceEnabled

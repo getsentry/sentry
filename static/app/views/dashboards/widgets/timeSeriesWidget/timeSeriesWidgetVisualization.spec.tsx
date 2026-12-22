@@ -198,7 +198,6 @@ describe('TimeSeriesWidgetVisualization', () => {
     const {timestamp: start} = sampleThroughputTimeSeries.values[2]!;
     const pinned: AnnotationItem = {
       id: 'timeseriesAnnotation:1',
-      kind: 'timeseriesAnnotation',
       category: 'infrastructure_change',
       start,
       title: 'Span ingestion outage',
