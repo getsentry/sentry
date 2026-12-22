@@ -18,9 +18,9 @@ export function AnomalyBadges({
   status,
   urgency,
 }: {
-  icons?: boolean;
   status: 'open' | 'resolved' | 'ruled_out' | null;
   urgency: string | null;
+  icons?: boolean;
 }) {
   const level =
     urgency && urgency in URGENCY ? URGENCY[urgency as keyof typeof URGENCY] : null;
