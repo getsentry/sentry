@@ -36,17 +36,11 @@ def messages(spans: Sequence[Event]) -> list[Event]:
     """Turn spans into one event per distinct message, of any role.
 
     Each LLM span repeats the history before it, so a message is kept only the first time it
-    appears. LLM calls made by a tool are left out, because their messages aren't part of the
-    conversation with the user.
+    appears.
     """
-    tool_span_ids = {
-        span.get("span_id") for span in spans if span.get("gen_ai.operation.type") == "tool"
-    }
     events: list[Event] = []
     seen: set[tuple[str, str]] = set()
     for span in spans:
-        if span.get("parent_span") in tool_span_ids:
-            continue
         for attribute, default_role in MESSAGE_ATTRIBUTES.items():
             for message in normalize_to_messages(span.get(attribute), default_role) or []:
                 role = message["role"]
@@ -61,6 +55,19 @@ def messages(spans: Sequence[Event]) -> list[Event]:
 def user_and_assistant_messages(spans: Sequence[Event]) -> list[Event]:
     """Like ``messages``, keeping only user and assistant messages."""
     return [message for message in messages(spans) if message["role"] in ("user", "assistant")]
+
+
+def user_visible_messages(spans: Sequence[Event]) -> list[Event]:
+    """Like ``user_and_assistant_messages``, without LLM calls made directly by a tool.
+
+    The agent reads those replies, but the user never does.
+    """
+    tool_span_ids = {
+        span.get("span_id") for span in spans if span.get("gen_ai.operation.type") == "tool"
+    }
+    return user_and_assistant_messages(
+        [span for span in spans if span.get("parent_span") not in tool_span_ids]
+    )
 
 
 def tool_calls(spans: Sequence[Event]) -> list[Event]:

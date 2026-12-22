@@ -4,6 +4,7 @@ from sentry.telemetry_classifiers.processors import (
     messages,
     tool_calls,
     user_and_assistant_messages,
+    user_visible_messages,
 )
 from sentry.telemetry_classifiers.types import (
     Dataset,
@@ -81,6 +82,16 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         binary_threshold=0.5,
         processor=tool_calls,
         availability=PrebuiltClassifierAvailability.RELEASED,
+    ),
+    PrebuiltClassifier(
+        key="conversation_padded_replies",
+        dataset=Dataset.CONVERSATION,
+        output_type=TelemetryClassifierOutputType.BINARY,
+        name="Agent padded its replies",
+        description="When a good part of your agent's replies could be cut without losing anything.",
+        result_attribute="agent_padded_replies",
+        binary_threshold=0.8,
+        processor=user_visible_messages,
     ),
 )
 
