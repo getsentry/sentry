@@ -45,6 +45,8 @@ class TelemetryClassifierResponse(TypedDict):
     filterQuery: str
     status: TelemetryClassifierStatus
     prebuiltClassifierKey: str | None
+    prebuiltClassifierName: str
+    prebuiltClassifierDescription: str
     naturalLanguagePrompt: str | None
     outputType: TelemetryClassifierOutputType
     binaryThreshold: float | None
@@ -86,6 +88,7 @@ class TelemetryClassifierSerializer(Serializer[TelemetryClassifierResponse]):
         **kwargs: Any,
     ) -> TelemetryClassifierResponse:
         definition = resolve_classifier_definition(obj)
+        prebuilt = PREBUILT_CLASSIFIERS[definition.key]
         return {
             "id": str(obj.id),
             "projectId": str(obj.project_id),
@@ -95,6 +98,8 @@ class TelemetryClassifierSerializer(Serializer[TelemetryClassifierResponse]):
             "filterQuery": obj.filter_query,
             "status": TelemetryClassifierStatus(obj.status),
             "prebuiltClassifierKey": obj.prebuilt_classifier_key,
+            "prebuiltClassifierName": prebuilt.name,
+            "prebuiltClassifierDescription": prebuilt.description,
             "naturalLanguagePrompt": obj.natural_language_prompt,
             "outputType": definition.output_type,
             "binaryThreshold": definition.binary_threshold,
@@ -167,6 +172,13 @@ class TelemetryClassifierRequestSerializer(CamelSnakeSerializer[TelemetryClassif
         choices=list(PREBUILT_CLASSIFIERS),
         help_text="Key of the prebuilt classifier to run.",
     )
+
+    def validate_prebuilt_classifier_key(self, key: str) -> str:
+        prebuilt = PREBUILT_CLASSIFIERS[key]
+        if not prebuilt.is_visible(self.context["organization"], self.context["request"].user):
+            # Same error as an unknown key, so unreleased classifiers aren't revealed.
+            self.fields["prebuilt_classifier_key"].fail("invalid_choice", input=key)
+        return key
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         # TODO: Support custom classifiers once their prompts can be compiled.
