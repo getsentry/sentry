@@ -1,11 +1,12 @@
-import {Fragment} from 'react';
+import {IconCheckmark} from '@sentry/icons/checkmark';
+import {IconClose} from '@sentry/icons/close';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {InfoTip} from '@sentry/scraps/info';
-import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -66,79 +67,55 @@ export function Assessment({
   const flagged = checks.filter(point => point.flagged).length;
   const isReal = review ? review === 'real' : anomaly.status !== 'ruled_out';
   const latest = checks.at(-1);
-  const parameters: Array<[string, string]> = [
-    [
-      t('Evidence required'),
-      evaluation?.quorumRequired && evaluation.quorumWindow
-        ? t(
-            '%s flagged minutes in a %s-minute window',
-            evaluation.quorumRequired,
-            evaluation.quorumWindow
-          )
-        : t('Not applicable for this change type'),
-    ],
-    [
-      t('Evidence found'),
-      checks.length ? t('%s of %s minutes flagged', flagged, checks.length) : t('None'),
-    ],
-    [t('Observed vs expected'), comparison(evidence) ?? t('Unavailable')],
-    [
-      t('Expected range'),
-      latest?.lower !== null &&
-      latest?.lower !== undefined &&
-      latest.upper !== null &&
-      latest.upper !== undefined
-        ? `${formatValue(evidence.metric, latest.lower)} – ${formatValue(evidence.metric, latest.upper)}`
-        : t('Unavailable'),
-    ],
-    [t('Change type'), evidence.changeType?.replaceAll('_', ' ') ?? t('Unknown')],
-    [
-      t('Confidence'),
-      evidence.confidence === null
-        ? t('Unavailable')
-        : `${Math.round(evidence.confidence * 100)}%`,
-    ],
-    [
-      t('Independent signals'),
-      t('Low-urgency anomalies need at least 2 backing signals to be reported'),
-    ],
-    [
-      t('Evaluator outcome'),
-      anomaly.status === 'ruled_out'
-        ? anomaly.reason === 'low_evidence'
-          ? t('Ruled out: too few independent signals')
-          : t('Ruled out: routine for this series')
-        : t('Reported as a real anomaly'),
-    ],
+  const ruledOut = anomaly.status === 'ruled_out';
+  const range =
+    latest?.lower !== null &&
+    latest?.lower !== undefined &&
+    latest.upper !== null &&
+    latest.upper !== undefined
+      ? t(
+          'Normal range %s – %s',
+          formatValue(evidence.metric, latest.lower),
+          formatValue(evidence.metric, latest.upper)
+        )
+      : null;
+  const required = evaluation?.quorumRequired;
+  const routine = ruledOut && anomaly.reason === 'routine';
+  const lowEvidence = ruledOut && anomaly.reason === 'low_evidence';
+  const criteria: Array<{detail: string; passed: boolean; title: string}> = [
+    {
+      title: t('%s vs baseline', changeLabel(evidence)),
+      detail: [comparison(evidence), routine ? t('Routine for this series') : range]
+        .filter(Boolean)
+        .join(' · '),
+      passed: !routine,
+    },
+    ...(required && checks.length > 0 && !routine
+      ? [
+          {
+            title: t('Sustained'),
+            detail: t(
+              '%s of %s minutes flagged, %s needed',
+              flagged,
+              checks.length,
+              required
+            ),
+            passed: flagged >= required,
+          },
+        ]
+      : []),
+    ...(routine
+      ? []
+      : [
+          {
+            title: t('Independent signals'),
+            detail: lowEvidence
+              ? t('Too few independent signals back it')
+              : t('Backed by more than one signal'),
+            passed: !lowEvidence,
+          },
+        ]),
   ];
-  const byLabel = new Map(parameters);
-  const pick = (labels: string[]): Array<[string, string]> =>
-    labels.flatMap(label => {
-      const value = byLabel.get(label);
-      return value && value !== t('Unavailable')
-        ? [[label, value] as [string, string]]
-        : [];
-    });
-  const groups = [
-    {
-      title: t('Detector'),
-      rows: pick([
-        t('Change type'),
-        t('Observed vs expected'),
-        t('Expected range'),
-        t('Confidence'),
-      ]),
-    },
-    {
-      title: t('Evaluator'),
-      rows: pick([
-        t('Evidence required'),
-        t('Evidence found'),
-        t('Independent signals'),
-        t('Evaluator outcome'),
-      ]),
-    },
-  ].filter(group => group.rows.length);
   return (
     <Stack gap="lg">
       <Heading as="h2" size="xl">
@@ -196,26 +173,31 @@ export function Assessment({
         <Disclosure>
           <Disclosure.Title>{t('How this was determined')}</Disclosure.Title>
           <Disclosure.Content>
-            <Stack gap="xl">
-              {groups.map(group => (
-                <Stack key={group.title} gap="sm">
-                  <Text size="xs" bold variant="muted" uppercase>
-                    {group.title}
-                  </Text>
-                  <Grid columns="max-content minmax(0, 1fr)" gap="sm 2xl">
-                    {group.rows.map(([label, value]) => (
-                      <Fragment key={label}>
-                        <Text size="sm" variant="muted">
-                          {label}
-                        </Text>
-                        <Text size="sm" wordBreak="break-word">
-                          {value}
-                        </Text>
-                      </Fragment>
-                    ))}
-                  </Grid>
-                </Stack>
+            <Stack gap="lg">
+              {criteria.map(item => (
+                <Flex key={item.title} gap="md" align="start">
+                  <Container paddingTop="2xs">
+                    {item.passed ? (
+                      <IconCheckmark size="sm" variant="success" />
+                    ) : (
+                      <IconClose size="sm" variant="muted" />
+                    )}
+                  </Container>
+                  <Stack minWidth={0}>
+                    <Text size="sm" bold>
+                      {item.title}
+                    </Text>
+                    <Text size="sm" variant="muted" wordBreak="break-word">
+                      {item.detail}
+                    </Text>
+                  </Stack>
+                </Flex>
               ))}
+              <Flex>
+                <Tag variant={ruledOut ? 'muted' : 'success'}>
+                  {ruledOut ? t('Ruled out by evaluator') : t('Reported as real')}
+                </Tag>
+              </Flex>
             </Stack>
           </Disclosure.Content>
         </Disclosure>
