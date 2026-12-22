@@ -10,26 +10,27 @@ from sentry.incidents.grouptype import MetricIssue
 from sentry.incidents.utils.types import DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION
 from sentry.integrations.slack.work_objects.investigations import (
     DETAIL_CHART_SIZE,
-    RUN_STATUSES,
     STATUS_COLORS,
-    _anomaly_chart,
     build_alert_details,
     build_investigation_details,
     build_investigation_entity,
     get_breached_metric_query,
-    get_investigation_chart,
     get_investigation_query_summary,
     get_investigation_trigger,
     get_monitor_link,
     get_notebook,
     get_query_url,
-    get_status,
 )
 from sentry.investigations.models import WorkflowRun
+from sentry.investigations.services.card import (
+    RUN_STATUSES,
+    _anomaly_chart,
+    get_investigation_chart,
+)
 from sentry.investigations.services.workflow_report import get_participants
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.notebooks.models.action_request import NotebookActionRequestState
-from sentry.notebooks.models.notebook import Notebook, NotebookSourceType, NotebookStatus
+from sentry.notebooks.models.notebook import Notebook, NotebookSourceType
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import SnubaQuery
 from sentry.snuba.subscriptions import create_snuba_query, create_snuba_subscription
@@ -151,24 +152,6 @@ class BuildInvestigationEntityTest(TestCase):
 
     def tag(self, run: WorkflowRun, participants: list[dict[str, str]]) -> None:
         tag_participants(self, run, participants)
-
-    def test_status_follows_the_latest_run(self) -> None:
-        assert get_status(notebook=self.notebook, run=None) == "Draft"
-
-        run = self.start_run()
-        for status, expected in [
-            ("pending", "Investigating"),
-            ("running", "Investigating"),
-            ("awaiting_input", "Needs Input"),
-            ("succeeded", "Complete"),
-            ("failed", "Failed"),
-            ("cancelled", "Cancelled"),
-        ]:
-            run.update(checkpoint={**run.checkpoint, "status": status})
-            assert get_status(notebook=self.notebook, run=run) == expected
-
-        self.notebook.update(status=NotebookStatus.ARCHIVED)
-        assert get_status(notebook=self.notebook, run=run) == "Archived"
 
     def test_entity(self) -> None:
         run = self.start_run(status="succeeded")
@@ -326,14 +309,12 @@ class BuildInvestigationEntityTest(TestCase):
 
         assert self.payload()["attributes"]["metadata_last_modified"] == int(later.timestamp())
 
+    @patch("sentry.investigations.services.card.charts.is_enabled", return_value=True)
     @patch(
-        "sentry.integrations.slack.work_objects.investigations.charts.is_enabled", return_value=True
-    )
-    @patch(
-        "sentry.integrations.slack.work_objects.investigations.charts.generate_chart",
+        "sentry.investigations.services.card.charts.generate_chart",
         return_value=CHART_URL,
     )
-    @patch("sentry.integrations.slack.work_objects.investigations.Spans.run_timeseries_query")
+    @patch("sentry.investigations.services.card.Spans.run_timeseries_query")
     def test_detector_highlight_uses_one_cached_chart(
         self, get: MagicMock, render: MagicMock, enabled: MagicMock
     ) -> None:
@@ -384,7 +365,7 @@ class BuildInvestigationEntityTest(TestCase):
         render.assert_called_once()
 
     @patch(
-        "sentry.integrations.slack.work_objects.investigations.charts.generate_chart",
+        "sentry.investigations.services.card.charts.generate_chart",
         return_value=CHART_URL,
     )
     @patch("sentry.snuba.errors.bulk_snuba_queries")
@@ -427,14 +408,12 @@ class BuildInvestigationEntityTest(TestCase):
         fetch.assert_called_once()
         assert render.call_args.args[1]["stats"]["data"][0] == (start.timestamp(), [{"count": 3}])
 
+    @patch("sentry.investigations.services.card.charts.is_enabled", return_value=True)
     @patch(
-        "sentry.integrations.slack.work_objects.investigations.charts.is_enabled", return_value=True
-    )
-    @patch(
-        "sentry.integrations.slack.work_objects.investigations.charts.generate_chart",
+        "sentry.investigations.services.card.charts.generate_chart",
         return_value=CHART_URL,
     )
-    @patch("sentry.integrations.slack.work_objects.investigations.Spans.run_timeseries_query")
+    @patch("sentry.investigations.services.card.Spans.run_timeseries_query")
     @with_feature("organizations:higher-resolution-discover-charts")
     def test_higher_resolution_anomaly_chart_has_one_size_on_the_card_and_in_the_details(
         self, get: MagicMock, render: MagicMock, enabled: MagicMock
@@ -471,14 +450,12 @@ class BuildInvestigationEntityTest(TestCase):
         assert render.call_args.kwargs["size"] == {"width": 600, "height": 200}
         assert "anomalyPeriod" not in render.call_args.args[1]
 
+    @patch("sentry.investigations.services.card.charts.is_enabled", return_value=True)
     @patch(
-        "sentry.integrations.slack.work_objects.investigations.charts.is_enabled", return_value=True
-    )
-    @patch(
-        "sentry.integrations.slack.work_objects.investigations.charts.generate_chart",
+        "sentry.investigations.services.card.charts.generate_chart",
         return_value=CHART_URL,
     )
-    @patch("sentry.integrations.slack.work_objects.investigations.Spans.run_timeseries_query")
+    @patch("sentry.investigations.services.card.Spans.run_timeseries_query")
     @with_feature("organizations:higher-resolution-discover-charts")
     def test_higher_resolution_anomaly_chart_shades_the_anomaly_period(
         self, get: MagicMock, render: MagicMock, enabled: MagicMock
@@ -516,9 +493,9 @@ class BuildInvestigationEntityTest(TestCase):
             "end": int(end.timestamp()),
         }
 
-    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch("sentry.investigations.services.card.charts.is_enabled")
     @patch(
-        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        "sentry.investigations.services.card.build_metric_alert_chart",
         return_value=CHART_URL,
     )
     def test_breached_metric_chart_below_the_summary(
@@ -543,9 +520,9 @@ class BuildInvestigationEntityTest(TestCase):
         assert kwargs["subscription"] == subscription
         assert kwargs["open_period_context"].id == int(self.notebook.source["ref"]["openPeriodId"])
 
-    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch("sentry.investigations.services.card.charts.is_enabled")
     @patch(
-        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        "sentry.investigations.services.card.build_metric_alert_chart",
         return_value=CHART_URL,
     )
     def test_breached_metric_chart_is_reused_until_the_breach_closes(
@@ -568,9 +545,9 @@ class BuildInvestigationEntityTest(TestCase):
         self.payload()
         assert mock_chart.call_count == 3
 
-    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch("sentry.investigations.services.card.charts.is_enabled")
     @patch(
-        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        "sentry.investigations.services.card.build_metric_alert_chart",
         return_value=CHART_URL,
     )
     @with_feature("organizations:higher-resolution-metric-monitor-chart")
@@ -586,9 +563,9 @@ class BuildInvestigationEntityTest(TestCase):
         mock_chart.assert_called_once()
         assert mock_chart.call_args.kwargs["size"] == {"width": 600, "height": 200}
 
-    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch("sentry.investigations.services.card.charts.is_enabled")
     @patch(
-        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        "sentry.investigations.services.card.build_metric_alert_chart",
         side_effect=Exception("chartcuterie is down"),
     )
     def test_breached_metric_without_a_chart(
@@ -599,7 +576,7 @@ class BuildInvestigationEntityTest(TestCase):
 
         assert "chart" not in self.payload()["display_order"]
 
-    @patch("sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart")
+    @patch("sentry.investigations.services.card.build_metric_alert_chart")
     def test_no_chart_without_a_breach(self, mock_chart: MagicMock) -> None:
         assert "chart" not in self.payload()["display_order"]
         assert not mock_chart.called
@@ -759,9 +736,9 @@ class BuildInvestigationDetailsTest(TestCase):
     def test_every_status_has_a_color(self) -> None:
         assert {*RUN_STATUSES.values(), "Draft", "Archived"} <= STATUS_COLORS.keys()
 
-    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch("sentry.investigations.services.card.charts.is_enabled")
     @patch(
-        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        "sentry.investigations.services.card.build_metric_alert_chart",
         return_value=CHART_URL,
     )
     def test_breached_metric_chart(self, mock_chart: MagicMock, mock_enabled: MagicMock) -> None:
@@ -821,9 +798,9 @@ class BuildInvestigationDetailsTest(TestCase):
         # Larger than the unfurl card's chart.
         assert mock_chart.call_args.kwargs["size"] == {"width": 1200, "height": 400}
 
-    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch("sentry.investigations.services.card.charts.is_enabled")
     @patch(
-        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        "sentry.investigations.services.card.build_metric_alert_chart",
         return_value=CHART_URL,
     )
     def test_query_summary(self, mock_chart: MagicMock, mock_enabled: MagicMock) -> None:
@@ -858,7 +835,7 @@ class BuildInvestigationDetailsTest(TestCase):
         self.notebook.source["highlightQuery"]["summary"] = "<!channel> errors"
         assert get_investigation_query_summary(self.notebook) == "&lt;!channel&gt; errors"
 
-    @patch("sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart")
+    @patch("sentry.investigations.services.card.build_metric_alert_chart")
     def test_no_chart_without_a_breach(self, mock_chart: MagicMock) -> None:
         payload = self.payload()
 
@@ -1086,9 +1063,9 @@ class BuildAlertDetailsTest(TestCase):
         assert summary["value"] == "A deploy slowed checkout."
         assert payload["display_order"] == ["summary"]
 
-    @patch("sentry.integrations.slack.work_objects.investigations.charts.is_enabled")
+    @patch("sentry.investigations.services.card.charts.is_enabled")
     @patch(
-        "sentry.integrations.slack.work_objects.investigations.build_metric_alert_chart",
+        "sentry.investigations.services.card.build_metric_alert_chart",
         return_value=CHART_URL,
     )
     def test_breached_metric_chart(self, mock_chart: MagicMock, mock_enabled: MagicMock) -> None:
