@@ -567,7 +567,7 @@ class FetchDeprecatedAIModelsTest(TestCase):
         fetch_deprecated_ai_models()
 
         mock_capture.assert_called_once_with(
-            "LiteLLM's deprecated models list is empty", level="error"
+            "LiteLLM's deprecated models list is empty", level="warning"
         )
 
         # Detection keeps the last good copy meanwhile.
