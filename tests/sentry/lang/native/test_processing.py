@@ -333,11 +333,8 @@ def test_flamegraph_frames_get_built_in_stack_trace_rules(default_project: Proje
     # As in event stack traces: only GameAssembly frames from the project's `Assets/` are the
     # developer's; the IL2CPP runtime and the engine are not.
     assert [frame["in_app"] for frame in payload["frames"]] == [True, False, False]
-    assert [frame["data"]["category"] for frame in payload["frames"]] == [
-        "il2cpp",
-        "il2cpp",
-        "framework",
-    ]
+    # Only `in_app` is stored: the rules' category and `orig_in_app` would grow the attachment.
+    assert all("data" not in frame for frame in payload["frames"])
 
 
 @django_db_all
@@ -1007,6 +1004,8 @@ def test_process_javascript_flamegraph(
     ]
     original = deepcopy(payload)
     data.update(release="1.0", dist="42")
+    # Stack trace rules are for native flamegraphs: JavaScript keeps its source map heuristic.
+    symbolicator.project.update_option("sentry:grouping_enhancements", "stack.function:render -app")
     store_attachments_for_event(
         symbolicator.project,
         data,

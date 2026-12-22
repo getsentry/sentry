@@ -14,6 +14,7 @@ from sentry.attachments import (
     get_attachments_for_event,
     store_attachments_for_event,
 )
+from sentry.grouping.api import get_grouping_config_dict_for_project, load_grouping_config
 from sentry.ingest.consumer import CACHE_TIMEOUT
 from sentry.models.project import Project
 from sentry.utils import metrics
@@ -179,8 +180,8 @@ def apply_stack_trace_rules(
     project: Project, data: Mapping[str, Any], payload: dict[str, Any]
 ) -> None:
     """
-    Updates `in_app` (and the frame category) of the symbolicated flamegraph frames with the
-    project's grouping enhancements: the built-in rules and the project's stack trace rules.
+    Updates `in_app` of the symbolicated flamegraph frames with the project's grouping
+    enhancements: the built-in rules and the project's stack trace rules.
 
     Event stack traces get these when the event is saved (`normalize_stacktraces_for_grouping`),
     but flamegraph frames are only symbolicated, so without this the flame graph only shows the
@@ -190,14 +191,16 @@ def apply_stack_trace_rules(
     matched frame calls (e.g. everything under `__cxa_throw`). So the rules run on each
     root-to-leaf path as its own stack trace, and a frame on several paths keeps the result of
     the heaviest one. Frames past `MAX_STACK_TRACE_RULE_FRAMES` keep the SDK's `in_app`.
-    """
-    from sentry.grouping.api import get_grouping_config_dict_for_project, load_grouping_config
 
+    Only `in_app` is written back. The rules also set a category and `orig_in_app`, which only
+    grouping uses; storing them would grow the attachment, which is not saved at all past
+    `MAX_FLAMEGRAPH_SIZE`.
+    """
     enhancements = load_grouping_config(get_grouping_config_dict_for_project(project)).enhancements
     # As for the event's exception stack trace: some rules match on the exception's type.
     exception = get_path(data, "exception", "values", -1) or {}
     frames = payload["frames"]
-    results: dict[int, dict[str, Any]] = {}
+    results: dict[int, bool | None] = {}
     budget = MAX_STACK_TRACE_RULE_FRAMES
     for path in _paths_heaviest_first(payload):
         budget -= len(path)
@@ -208,9 +211,11 @@ def apply_stack_trace_rules(
             stack, payload["platform"], exception
         )
         for frame_id, frame in zip(path, stack):
-            results.setdefault(frame_id, frame)
-    for frame_id, frame in results.items():
-        frames[frame_id] = frame
+            results.setdefault(frame_id, frame.get("in_app"))
+    for frame_id, in_app in results.items():
+        if in_app is not None:
+            # A new dict: unsymbolicated frames are still shared with the captured payload.
+            frames[frame_id] = {**frames[frame_id], "in_app": in_app}
 
 
 def expand_inline_frames(
