@@ -133,7 +133,7 @@ describe('PrimaryNavigationQuotaExceeded', () => {
     // doesn't show categories with <=1 reserved tier and no PAYG
     expect(
       screen.getByText(
-        /You have used up your quota for errors, replays, spans, and continuous profile hours. Monitoring and new data for these features are paused until your quota resets./
+        /You have used up your quota for errors, replays, spans, and continuous profile hours. Monitoring and new data for these features are paused until your quota resets or is increased./
       )
     ).toBeInTheDocument();
     expect(screen.queryByText(/cron monitors/)).not.toBeInTheDocument();
@@ -161,7 +161,7 @@ describe('PrimaryNavigationQuotaExceeded', () => {
     expect(await screen.findByText('Error Quota Exceeded')).toBeInTheDocument();
     expect(
       screen.getByText(
-        /You have used up your quota for errors. Monitoring and new data are paused until your quota resets./
+        /You have used up your quota for errors. Monitoring and new data are paused until your quota resets or is increased./
       )
     ).toBeInTheDocument(); // doesn't show categories with <=1 reserved tier and no PAYG
     expect(
@@ -776,7 +776,7 @@ describe('PrimaryNavigationQuotaExceeded', () => {
       expect(screen.getByText('Error Quota Exceeded')).toBeInTheDocument();
       expect(
         screen.getByText(
-          /You have used up your quota for errors. Monitoring and new data are paused until your quota resets./
+          /You have used up your quota for errors. Monitoring and new data are paused until your quota resets or is increased./
         )
       ).toBeInTheDocument();
       expect(

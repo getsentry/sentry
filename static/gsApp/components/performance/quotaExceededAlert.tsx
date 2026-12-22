@@ -7,7 +7,7 @@ import {Link} from '@sentry/scraps/link';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {tct} from 'sentry/locale';
-import type {PageFilterDatetime} from 'sentry/types/core';
+import {DataCategory, type PageFilterDatetime} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import * as qs from 'sentry/utils/url/qs';
@@ -16,6 +16,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {usePerformanceUsageStats} from 'getsentry/overrides/performance/usePerformanceUsageStats';
 import type {Subscription} from 'getsentry/types';
+import {hasPaygBudgetForCategory, supportsPayg} from 'getsentry/utils/billing';
 import {trackGetsentryAnalytics} from 'getsentry/utils/trackGetsentryAnalytics';
 
 // Returns the beggining of statsPeriod formatted like "Jan 1, 2022"
@@ -42,6 +43,31 @@ function getFormattedDateTime(dateTime: PageFilterDatetime): string | null {
   return null;
 }
 
+function getDatasetCategory(
+  subscription: Subscription,
+  traceItemDataset: TraceItemDatasetGS
+): DataCategory {
+  if (traceItemDataset === 'logs') {
+    return DataCategory.LOG_BYTE;
+  }
+  return DataCategory.TRANSACTIONS in subscription.categories
+    ? DataCategory.TRANSACTIONS
+    : DataCategory.SPANS;
+}
+
+/**
+ * Some categories, such as logs, are sold with one included volume and no larger tier.
+ */
+function canIncreaseReservedVolume(subscription: Subscription, category: DataCategory) {
+  // An account manager can sell a volume that checkout does not offer.
+  if (!subscription.canSelfServe) {
+    return true;
+  }
+  const reserved = subscription.categories[category]?.reserved ?? 0;
+  const buckets = subscription.planDetails.planCategories[category] ?? [];
+  return buckets.some(bucket => bucket.events > reserved);
+}
+
 function useQuotaExceededAlertMessage(
   subscription: Subscription,
   organization: Organization,
@@ -50,35 +76,21 @@ function useQuotaExceededAlertMessage(
 ) {
   const {selection} = usePageFilters();
 
-  let hasExceededExploreItemUsageLimit = false;
-
-  const dataCategories = subscription?.categories;
-  if (dataCategories) {
-    if (traceItemDataset === 'logs') {
-      if ('logBytes' in dataCategories) {
-        hasExceededExploreItemUsageLimit =
-          dataCategories.logBytes?.usageExceeded || false;
-      }
-    } else if (traceItemDataset === 'spans') {
-      if ('transactions' in dataCategories) {
-        hasExceededExploreItemUsageLimit =
-          dataCategories.transactions?.usageExceeded || false;
-      } else if ('spans' in dataCategories) {
-        hasExceededExploreItemUsageLimit = dataCategories.spans?.usageExceeded || false;
-      }
-    }
-  }
+  const category = getDatasetCategory(subscription, traceItemDataset);
+  const hasExceededExploreItemUsageLimit =
+    subscription.categories[category]?.usageExceeded ?? false;
 
   const {data: performanceUsageStats} = usePerformanceUsageStats({
     organization,
     dateRange: selection.datetime,
     projectIds: selection.projects,
+    traceItemDataset,
   });
 
-  // Check if events were dropped due to exceeding the transaction/spans quota
+  // Check if data was dropped due to exceeding the quota of the dataset
   const droppedEventsCount = performanceUsageStats?.totals['sum(quantity)'] || 0;
 
-  if (droppedEventsCount === 0 || !hasExceededExploreItemUsageLimit || !subscription) {
+  if (droppedEventsCount === 0 || !hasExceededExploreItemUsageLimit) {
     return null;
   }
 
@@ -96,67 +108,49 @@ function useQuotaExceededAlertMessage(
     .add(1, 'days')
     .format('ll');
 
-  const datasetType = traceItemDataset;
+  const budgetType = subscription.planDetails.budgetTerm;
+  const hasBudget = hasPaygBudgetForCategory(subscription, category);
 
-  if (!formattedDateRange) {
-    return subscription?.onDemandBudgets?.enabled
-      ? tct(
-          "You've exceeded your [budgetType] budget during this date range and results will be skewed. We can’t collect more [datasetType] until [subscriptionRenewalDate]. If you need more, [billingPageLink:increase your [budgetType] budget].",
-          {
-            budgetType: subscription.planDetails.budgetTerm,
-            periodRenewalDate,
-            billingPageLink,
-            datasetType,
-          }
-        )
-      : tct(
-          "You've exceeded your reserved volumes during this date range and results will be skewed. We can’t collect more [datasetType] until [periodRenewalDate]. If you need more, [billingPageLink:increase your reserved volumes].",
-          {periodRenewalDate, billingPageLink, datasetType}
-        );
+  let action: React.ReactNode;
+  if (hasBudget) {
+    action = tct('[billingPageLink:increase your [budgetType] budget]', {
+      billingPageLink,
+      budgetType,
+    });
+  } else if (canIncreaseReservedVolume(subscription, category)) {
+    action = tct('[billingPageLink:increase your reserved volumes]', {billingPageLink});
+  } else if (supportsPayg(subscription)) {
+    action = tct('[billingPageLink:set a [budgetType] budget]', {
+      billingPageLink,
+      budgetType,
+    });
+  } else {
+    action = tct('[billingPageLink:upgrade your plan]', {billingPageLink});
   }
 
-  const {period} = selection.datetime;
-  return subscription?.onDemandBudgets?.enabled
+  let suggestion: React.ReactNode;
+  if (!formattedDateRange) {
+    suggestion = tct('If you need more, [action].', {action});
+  } else if (selection.datetime.period) {
+    suggestion = tct(
+      'If you need more, [action] or adjust your date range prior to [formattedDateRange].',
+      {action, formattedDateRange}
+    );
+  } else {
+    suggestion = tct(
+      'If you need more, [action] or adjust your date range before or after [formattedDateRange].',
+      {action, formattedDateRange}
+    );
+  }
+
+  return hasBudget
     ? tct(
-        'You’ve exceeded your [budgetType] budget during this date range and results will be skewed. We can’t collect more [datasetType] until [periodRenewalDate]. [rest]',
-        {
-          budgetType: subscription.planDetails.budgetTerm,
-          periodRenewalDate,
-          datasetType,
-          rest: period
-            ? tct(
-                'If you need more, [billingPageLink: increase your [budgetType] budget] or adjust your date range prior to [formattedDateRange].',
-                {
-                  billingPageLink,
-                  budgetType: subscription.planDetails.budgetTerm,
-                  formattedDateRange,
-                }
-              )
-            : tct(
-                'If you need more, [billingPageLink: increase your [budgetType] budget] or adjust your date range before or after [formattedDateRange].',
-                {
-                  billingPageLink,
-                  budgetType: subscription.planDetails.budgetTerm,
-                  formattedDateRange,
-                }
-              ),
-        }
+        'You’ve exceeded your [budgetType] budget during this date range and results will be skewed. We can’t collect more [datasetType] until [periodRenewalDate]. [suggestion]',
+        {budgetType, periodRenewalDate, datasetType: traceItemDataset, suggestion}
       )
     : tct(
-        'You’ve exceeded your reserved volumes during this date range and results will be skewed. We can’t collect more [datasetType] until [periodRenewalDate]. [rest]',
-        {
-          periodRenewalDate,
-          datasetType,
-          rest: period
-            ? tct(
-                'If you need more, [billingPageLink: increase your reserved volumes] or adjust your date range prior to [formattedDateRange].',
-                {billingPageLink, formattedDateRange}
-              )
-            : tct(
-                'If you need more, [billingPageLink: increase your reserved volumes] or adjust your date range before or after [formattedDateRange].',
-                {billingPageLink, formattedDateRange}
-              ),
-        }
+        'You’ve exceeded your reserved volumes during this date range and results will be skewed. We can’t collect more [datasetType] until [periodRenewalDate]. [suggestion]',
+        {periodRenewalDate, datasetType: traceItemDataset, suggestion}
       );
 }
 

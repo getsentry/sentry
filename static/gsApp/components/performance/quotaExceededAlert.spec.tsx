@@ -1,16 +1,17 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
-import {render, screen} from 'sentry-test/reactTestingLibrary';
+import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 import {resetMockDate, setMockDate} from 'sentry-test/utils';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
+import {OnDemandBudgetMode} from 'getsentry/types';
 
 import {QuotaExceededAlert} from './quotaExceededAlert';
 
-describe('Renders QuotaExceededAlert correctly for spans', () => {
+describe('QuotaExceededAlert', () => {
   const organization = OrganizationFixture();
   const initialRouterConfig = {
     location: {
@@ -29,13 +30,34 @@ describe('Renders QuotaExceededAlert correctly for spans', () => {
     return SubscriptionFixture({
       organization,
       onDemandPeriodEnd: '2024-12-30',
-      onDemandBudgets: {enabled: true} as any,
+      onDemandBudgets: {
+        enabled: true,
+        budgetMode: OnDemandBudgetMode.SHARED,
+        sharedMaxBudget: 100_00,
+        onDemandSpendUsed: 0,
+      },
       categories: {
         spans: {usageExceeded: spansUsageExceeded},
         logBytes: {usageExceeded: logsUsageExceeded},
       } as any,
     });
   };
+
+  // Only the log category has drops, as for an organization that is over on logs alone.
+  const mockLogDrops = () => {
+    const url = `/organizations/${organization.slug}/stats_v2/`;
+    MockApiClient.addMockResponse({url, body: {groups: []}});
+    MockApiClient.addMockResponse({
+      url,
+      match: [MockApiClient.matchQuery({category: 'log_byte'})],
+      body: {
+        groups: [
+          {by: {reason: 'log_byte_usage_exceeded'}, totals: {'sum(quantity)': 1000}},
+        ],
+      },
+    });
+  };
+
   beforeEach(() => {
     setMockDate(new Date('2024-12-14').getTime());
     PageFiltersStore.onInitializeUrlState({
@@ -90,16 +112,7 @@ describe('Renders QuotaExceededAlert correctly for spans', () => {
   });
 
   it('renders alert when quota is exceeded for logs', async () => {
-    // Mock performance usage stats endpoint
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/stats_v2/`,
-      method: 'GET',
-      body: {
-        groups: [
-          {by: {reason: 'log_bytes_usage_exceeded'}, totals: {'sum(quantity)': 1000}},
-        ],
-      },
-    });
+    mockLogDrops();
 
     SubscriptionStore.set(
       organization.slug,
@@ -128,5 +141,79 @@ describe('Renders QuotaExceededAlert correctly for spans', () => {
     expect(
       screen.getByRole('link', {name: /increase your on-demand budget/})
     ).toHaveAttribute('href', '/checkout/?referrer=trace-view&skipBundles=true');
+  });
+
+  it.each([
+    {plan: 'am3_team', category: 'logBytes', link: 'set a pay-as-you-go budget'},
+    {plan: 'am3_f', category: 'logBytes', link: 'upgrade your plan'},
+    {plan: 'am3_team', category: 'spans', link: 'increase your reserved volumes'},
+  ] as const)(
+    'suggests to $link for $category on $plan without a budget',
+    async ({plan, category, link}) => {
+      if (category === 'logBytes') {
+        mockLogDrops();
+      } else {
+        MockApiClient.addMockResponse({
+          url: `/organizations/${organization.slug}/stats_v2/`,
+          body: {
+            groups: [
+              {by: {reason: 'span_usage_exceeded'}, totals: {'sum(quantity)': 1000}},
+            ],
+          },
+        });
+      }
+      const subscription = SubscriptionFixture({
+        organization,
+        plan,
+        supportsOnDemand: plan !== 'am3_f',
+        // A budget for another category does not cover this one.
+        onDemandBudgets: {
+          enabled: true,
+          budgetMode: OnDemandBudgetMode.PER_CATEGORY,
+          budgets: {errors: 100_00},
+          usedSpends: {},
+        },
+      });
+      subscription.categories[category]!.usageExceeded = true;
+      SubscriptionStore.set(organization.slug, subscription);
+
+      render(
+        <QuotaExceededAlert
+          traceItemDataset={category === 'logBytes' ? 'logs' : 'spans'}
+          referrer="logs-explore"
+        />,
+        {organization, initialRouterConfig}
+      );
+
+      expect(await screen.findByRole('link', {name: link})).toBeInTheDocument();
+      expect(screen.getByText(/exceeded your reserved volumes/)).toBeInTheDocument();
+    }
+  );
+
+  it('does not render for logs when only spans were dropped', async () => {
+    const statsUrl = `/organizations/${organization.slug}/stats_v2/`;
+    MockApiClient.addMockResponse({
+      url: statsUrl,
+      body: {
+        groups: [{by: {reason: 'span_usage_exceeded'}, totals: {'sum(quantity)': 1000}}],
+      },
+    });
+    const logRequest = MockApiClient.addMockResponse({
+      url: statsUrl,
+      match: [MockApiClient.matchQuery({category: 'log_byte'})],
+      body: {groups: []},
+    });
+    SubscriptionStore.set(
+      organization.slug,
+      getSubscription({logsUsageExceeded: true, spansUsageExceeded: true})
+    );
+
+    render(<QuotaExceededAlert traceItemDataset="logs" referrer="logs-explore" />, {
+      organization,
+      initialRouterConfig,
+    });
+
+    await waitFor(() => expect(logRequest).toHaveBeenCalled());
+    expect(screen.queryByText(/exceeded your/)).not.toBeInTheDocument();
   });
 });

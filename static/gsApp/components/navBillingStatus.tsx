@@ -285,7 +285,7 @@ function QuotaExceededContent({
           {usageCategories.length > 0 && (
             <Description>
               {tct(
-                'You have used up your quota for [usageCategoryList]. Monitoring and new data [descriptor]are paused until your quota resets.',
+                'You have used up your quota for [usageCategoryList]. Monitoring and new data [descriptor]are paused until your quota resets or is increased.',
                 {
                   usageCategoryList,
                   descriptor: usageCategories.length > 1 ? t('for these features ') : '',
@@ -296,7 +296,7 @@ function QuotaExceededContent({
           {seatCategories.length > 0 && (
             <Description>
               {tct(
-                '[prefix] reached your quota for [seatCategoryList]. Existing monitors remain active, but you cannot add new ones until your quota resets.',
+                '[prefix] reached your quota for [seatCategoryList]. Existing monitors remain active, but you cannot add new ones until your quota resets or is increased.',
                 {
                   prefix: usageCategories.length > 0 ? t('You have also') : t('You have'),
                   seatCategoryList,
@@ -360,7 +360,7 @@ function QuotaExceededContent({
         {usageCategories.length > 0 && (
           <Description>
             {tct(
-              'You have used up your quota for [usageCategoryList]. Monitoring and new data [descriptor]are paused until your quota resets.',
+              'You have used up your quota for [usageCategoryList]. Monitoring and new data [descriptor]are paused until your quota resets or is increased.',
               {
                 usageCategoryList,
                 descriptor: usageCategories.length > 1 ? t('for these features ') : '',
@@ -371,7 +371,7 @@ function QuotaExceededContent({
         {seatCategories.length > 0 && (
           <Description>
             {tct(
-              '[prefix] reached your quota for [seatCategoryList]. Existing monitors remain active, but you cannot add new ones until your quota resets.',
+              '[prefix] reached your quota for [seatCategoryList]. Existing monitors remain active, but you cannot add new ones until your quota resets or is increased.',
               {
                 prefix: usageCategories.length > 0 ? t('You have also') : t('You have'),
                 seatCategoryList,
