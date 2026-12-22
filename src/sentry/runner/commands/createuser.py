@@ -154,7 +154,13 @@ def createuser(
         # Update the user if they already exist.
         if user is not None:
             if force_update:
-                user.update(**fields)
+                for field, value in fields.items():
+                    setattr(user, field, value)
+                try:
+                    user.save()
+                except EmailTakenError:
+                    click.echo(f"User: another user already has the email {email}.")
+                    continue
                 verb = "updated"
             else:
                 click.echo(f"User: {email} exists, use --force-update to force.")

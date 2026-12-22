@@ -113,6 +113,17 @@ class CreateUserTest(CliTestCase):
         assert not User.objects.filter(username="YOU@somewhereawesome.com").exists()
         assert User.objects.filter(username="new@somewhereawesome.com").exists()
 
+    def test_force_update_to_email_held_by_another_user_is_skipped(self) -> None:
+        user = self.create_user(
+            email="old@somewhereawesome.com", username="you@somewhereawesome.com"
+        )
+        self.create_user(email="you@somewhereawesome.com", username="someone-else")
+        rv = self.invoke("--email=you@somewhereawesome.com", "--password=awesome", "--force-update")
+        assert rv.exit_code == 0, rv.output
+        assert "another user already has the email you@somewhereawesome.com." in rv.output
+        user.refresh_from_db()
+        assert user.email == "old@somewhereawesome.com"
+
     def test_no_input(self) -> None:
         rv = self.invoke()
         assert rv.exit_code != 0, rv.output

@@ -262,7 +262,9 @@ class UserDetailsTest(TestCase):
         user = self.create_user(email="a@example.com", username="a@example.com")
         assert user.get_salutation_name() == "A"
 
-        user.update(name="hello world", email="b@example.com")
+        user.name = "hello world"
+        user.email = "b@example.com"
+        user.save()
         user = User.objects.get(id=user.id)
         assert user.name == "hello world"
         assert user.email == "b@example.com"
@@ -379,6 +381,25 @@ class UserDetailsTest(TestCase):
         user.email = "b@example.com"
         with pytest.raises(EmailTakenError):
             user.save(update_fields=["email"])
+
+    def test_update_rejects_email(self) -> None:
+        user = self.create_user(email="a@example.com", username="123456")
+
+        with pytest.raises(ValueError, match=r"save\(\)"):
+            user.update(email="b@example.com", email_unique="b@example.com")
+
+    def test_queryset_update_rejects_email(self) -> None:
+        user = self.create_user(email="a@example.com", username="123456")
+
+        with pytest.raises(ValueError, match=r"save\(\)"):
+            User.objects.filter(id=user.id).update(email="b@example.com")
+
+    def test_bulk_update_rejects_email(self) -> None:
+        user = self.create_user(email="a@example.com", username="123456")
+        user.email = "b@example.com"
+
+        with pytest.raises(ValueError, match=r"save\(\)"):
+            User.objects.bulk_update([user], ["email"])
 
     def test_save_keeps_email_unique_when_email_is_unchanged(self) -> None:
         user = self.create_user(email="a@example.com", username="123456", is_test_user=False)

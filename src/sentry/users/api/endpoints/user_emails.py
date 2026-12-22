@@ -1,6 +1,6 @@
 import logging
 
-from django.db import IntegrityError, router, transaction
+from django.db import router, transaction
 from django.utils.translation import gettext as _
 from rest_framework import serializers
 from rest_framework.request import Request
@@ -18,7 +18,7 @@ from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.users.api.bases.user import UserEndpoint
 from sentry.users.api.parsers.email import AllowedEmailField
 from sentry.users.api.serializers.useremail import UserEmailSerializer
-from sentry.users.models.user import User
+from sentry.users.models.user import EmailTakenError, User
 from sentry.users.models.user_option import UserOption
 from sentry.users.models.useremail import UserEmail
 from sentry.utils.signing import sign
@@ -151,13 +151,13 @@ class UserEmailsEndpoint(UserEndpoint):
                 status=400,
             )
 
-        # email_unique mirrors email under a DB-level unique constraint.
-        # It is normally synced by User.save(), which this update() bypasses.
-        update_kwargs = {"email": new_email, "email_unique": new_email}
+        user.email = new_email
+        update_fields = ["email", "session_nonce"]
 
         # if username is email, update it
         if old_email == user.username:
-            update_kwargs["username"] = new_email
+            user.username = new_email
+            update_fields.append("username")
 
         try:
             with transaction.atomic(using=router.db_for_write(User)):
@@ -176,13 +176,9 @@ class UserEmailsEndpoint(UserEndpoint):
                 # out other current sessions.
                 user.clear_lost_passwords()
                 user.refresh_session_nonce()
-                update_kwargs["session_nonce"] = user.session_nonce
-
-                user.update(**update_kwargs)
-        except IntegrityError:
-            # The cross-account check above is racy: email_unique and username are
-            # DB-unique, so another account can claim this email between the check
-            # and this write.
+                user.save(update_fields=update_fields)
+        except EmailTakenError:
+            # Another account can claim this email between the check above and the save.
             return self.respond(
                 {"email": _("That email address is already associated with another account.")},
                 status=400,

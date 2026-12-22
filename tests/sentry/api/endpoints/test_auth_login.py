@@ -1541,9 +1541,9 @@ class AuthRecoveryEndpointTest(APITestCase):
     ) -> None:
         """Do not choose an account when legacy duplicate primary emails are ambiguous."""
         shared_email = "shared@example.com"
-        self.user.update(email=shared_email)
-        other_user = self.create_user(email="other@example.com")
-        other_user.update(email=shared_email)
+        self.user.email = shared_email
+        self.user.save()
+        self.create_user(email=shared_email, username="other")
 
         response = self.request_recovery(shared_email)
 

@@ -102,8 +102,7 @@ class TestAccounts(TestCase):
         user.email = "bob@example.com"
         user.save()
 
-        user_dup = self.create_user(email="jill")
-        user_dup.update(email=user.email, email_unique=None)
+        self.create_user(email=user.email, username="jill")
 
         resp = self.client.post(self.path, {"user": user.email})
         assert resp.status_code == 200

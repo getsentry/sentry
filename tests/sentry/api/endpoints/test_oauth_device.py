@@ -97,7 +97,8 @@ class OAuthDeviceGetTest(APITestCase):
 
     def test_login_hint_rejects_unicode_lookalike(self) -> None:
         self.login_as(self.user)
-        self.user.update(email="kate@example.com")
+        self.user.email = "kate@example.com"
+        self.user.save()
         # U+212A KELVIN SIGN case-folds to "k" under Unicode rules.
         self.device.update(login_hint="\u212aate@example.com")
         self.get_error_response(user_code=self.device.user_code, status_code=403)
