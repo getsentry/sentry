@@ -1,3 +1,9 @@
+## 4.7.0
+
+### Bug Fixes 🐛
+
+- (integrations) Return 429 from stacktrace-link when a provider rate limits us by @giovanni-guidini in [#135783](https://github.com/getsentry/sentry/pull/135783)
+
 ## 4.6.0
 
 ### New Features ✨
