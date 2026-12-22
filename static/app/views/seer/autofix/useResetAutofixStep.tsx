@@ -2,6 +2,7 @@ import {useMemo, useState} from 'react';
 
 import {getAutofixRunId} from 'sentry/components/events/autofix/autofixRunId';
 import {
+  isLegacyAutofixRun,
   isSingleRunAutofix,
   type AutofixExplorerStep,
   type AutofixSection,
@@ -33,7 +34,10 @@ export function useResetAutofixStep({
     Object.values(autofix.runState?.coding_agents ?? {}).length === 0;
   const defaultCanReset = notProcessing && noPRs && noCodingAgents;
 
-  const isResetEligible = !isSingleRunAutofix(runState) && (canReset ?? defaultCanReset);
+  const isResetEligible =
+    !isLegacyAutofixRun(runState) &&
+    !isSingleRunAutofix(runState) &&
+    (canReset ?? defaultCanReset);
 
   const handleReset = useMemo(() => {
     return async (userContext?: string) => {

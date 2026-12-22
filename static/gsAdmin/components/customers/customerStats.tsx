@@ -43,6 +43,11 @@ type SeriesItem = {
   subSeries?: SubSeries[];
 };
 
+type ChartSeries = Record<
+  'accepted' | 'overQuota' | 'totalFiltered' | 'totalDiscarded' | 'totalDropped',
+  SeriesItem
+>;
+
 export type StatsGroup = {
   by: {outcome: string; reason: string};
   series: Record<string, number[]>;
@@ -53,7 +58,7 @@ type Stats = {groups: StatsGroup[]; intervals: Array<string | number>};
 
 type LegendProps = {points: Stats};
 
-export const useSeries = (): Record<string, SeriesItem> => {
+export const useSeries = (): ChartSeries => {
   const theme = useTheme();
   return {
     accepted: {
@@ -193,7 +198,7 @@ function zeroFillDates(start: number, end: number, {color}: {color: string}) {
 export function populateChartData(
   intervals: Array<string | number>,
   groups: StatsGroup[],
-  series: Record<string, SeriesItem>
+  series: ChartSeries
 ): SeriesItem[] {
   const {accepted, totalFiltered, totalDiscarded, totalDropped, overQuota} =
     structuredClone(series);
@@ -229,8 +234,8 @@ export function populateChartData(
           filteredData[group].data[dateIndex]!.value += dataObject.value;
         }
 
-        if (dateIndex >= totalFiltered!.data.length) {
-          totalFiltered!.data.push({...dataObject, value: 0});
+        if (dateIndex >= totalFiltered.data.length) {
+          totalFiltered.data.push({...dataObject, value: 0});
         }
 
         return;
@@ -249,11 +254,11 @@ export function populateChartData(
       // below are the dropped outcome cases
       if (['usage_exceeded', 'grace_period'].includes(point.by.reason)) {
         // combined usage_exceeded and grace_period into over quota (grace_period kept for historical data)
-        if (dateIndex >= overQuota!.data.length) {
-          overQuota!.data.push(dataObject);
+        if (dateIndex >= overQuota.data.length) {
+          overQuota.data.push(dataObject);
           return;
         }
-        overQuota!.data[dateIndex]!.value += dataObject.value;
+        overQuota.data[dateIndex]!.value += dataObject.value;
         return;
       }
 
@@ -268,8 +273,8 @@ export function populateChartData(
 
         discardedData[point.by.reason]!.data.push(dataObject);
 
-        if (dateIndex >= totalDiscarded!.data.length) {
-          totalDiscarded!.data.push({...dataObject, value: 0});
+        if (dateIndex >= totalDiscarded.data.length) {
+          totalDiscarded.data.push({...dataObject, value: 0});
         }
 
         return;
@@ -286,8 +291,8 @@ export function populateChartData(
           droppedData.abuse.data[dateIndex]!.value += dataObject.value;
         }
 
-        if (dateIndex >= totalDropped!.data.length) {
-          totalDropped!.data.push({...dataObject, value: 0});
+        if (dateIndex >= totalDropped.data.length) {
+          totalDropped.data.push({...dataObject, value: 0});
         }
 
         return;
@@ -303,33 +308,33 @@ export function populateChartData(
 
       droppedData[point.by.reason]!.data.push(dataObject);
 
-      if (dateIndex >= totalDropped!.data.length) {
-        totalDropped!.data.push({...dataObject, value: 0});
+      if (dateIndex >= totalDropped.data.length) {
+        totalDropped.data.push({...dataObject, value: 0});
       }
     });
   });
 
   for (const data of Object.values(filteredData)) {
-    totalFiltered!.subSeries = totalFiltered!.subSeries ?? [];
-    totalFiltered!.subSeries.push({seriesName: data.seriesName, data: data.data});
+    totalFiltered.subSeries = totalFiltered.subSeries ?? [];
+    totalFiltered.subSeries.push({seriesName: data.seriesName, data: data.data});
 
     for (const [dataIndex, dataPoint] of data.data.entries()) {
-      totalFiltered!.data[dataIndex]!.value += dataPoint.value;
+      totalFiltered.data[dataIndex]!.value += dataPoint.value;
     }
   }
 
   for (const data of Object.values(discardedData)) {
-    totalDiscarded!.subSeries = totalDiscarded!.subSeries ?? [];
-    totalDiscarded!.subSeries.push({seriesName: data.seriesName, data: data.data});
+    totalDiscarded.subSeries = totalDiscarded.subSeries ?? [];
+    totalDiscarded.subSeries.push({seriesName: data.seriesName, data: data.data});
 
     for (const [dataIndex, dataPoint] of data.data.entries()) {
-      totalDiscarded!.data[dataIndex]!.value += dataPoint.value;
+      totalDiscarded.data[dataIndex]!.value += dataPoint.value;
     }
   }
 
   for (const data of Object.values(droppedData)) {
-    totalDropped!.subSeries = totalDropped!.subSeries ?? [];
-    totalDropped!.subSeries.push({seriesName: data.seriesName, data: data.data});
+    totalDropped.subSeries = totalDropped.subSeries ?? [];
+    totalDropped.subSeries.push({seriesName: data.seriesName, data: data.data});
 
     for (const [dataIndex, dataPoint] of data.data.entries()) {
       if (totalDropped?.data[dataIndex]) {
@@ -338,7 +343,7 @@ export function populateChartData(
     }
   }
 
-  return [accepted!, totalFiltered!, overQuota!, totalDiscarded!, totalDropped!];
+  return [accepted, totalFiltered, overQuota, totalDiscarded, totalDropped];
 }
 
 function FooterLegend({points}: LegendProps) {

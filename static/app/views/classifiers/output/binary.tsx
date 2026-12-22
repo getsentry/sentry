@@ -1,5 +1,3 @@
-import {Tag} from '@sentry/scraps/badge';
-import {Flex} from '@sentry/scraps/layout';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {t} from 'sentry/locale';
@@ -14,7 +12,7 @@ import {
 } from './baseVisualization';
 import type {ClassifierOutput, ClassifierVisualizationProps} from './types';
 
-const MATCHES = 'matches';
+export const MATCHES = 'matches';
 const NON_MATCHES = 'non-matches';
 
 function getThresholdQuery(
@@ -30,22 +28,6 @@ function getCountIfYAxis(
   side: typeof MATCHES | typeof NON_MATCHES
 ) {
   return `count_if(\`${getThresholdQuery(classifier, side)}\`)`;
-}
-
-function BinaryResultCell({
-  classifier,
-  value,
-}: {
-  classifier: TelemetryClassifier;
-  value: number;
-}) {
-  const isMatch =
-    classifier.binaryThreshold !== null && value >= classifier.binaryThreshold;
-  return (
-    <Flex justify="end">
-      <Tag variant={isMatch ? 'info' : 'muted'}>{isMatch ? t('True') : t('False')}</Tag>
-    </Flex>
-  );
 }
 
 function BinaryClassifierVisualization({
@@ -109,6 +91,5 @@ export const binaryOutput: ClassifierOutput = {
     filter === MATCHES || filter === NON_MATCHES
       ? getThresholdQuery(classifier, filter)
       : getHasResultQuery(classifier.resultAttribute),
-  ResultCell: BinaryResultCell,
   Visualization: BinaryClassifierVisualization,
 };

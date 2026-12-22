@@ -115,6 +115,7 @@ function CreateAlertButton({organization, to, ...buttonProps}: CreateAlertButton
       icon={<IconSiren />}
       to={to}
       tooltipProps={{
+        'aria-label': t('Alert permissions'),
         title: canCreateAlert ? undefined : permissionTooltipText,
         position: 'top',
         maxWidth: 270,

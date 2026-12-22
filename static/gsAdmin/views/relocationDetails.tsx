@@ -26,8 +26,8 @@ import {useParams} from 'sentry/utils/useParams';
 import {CustomerName} from 'admin/components/customerName';
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
-import type {ActionItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
+import type {ActionItem} from 'admin/components/dropdownActions';
 import {RelocationAbortModal} from 'admin/components/relocationAbortModal';
 import {RelocationBadge} from 'admin/components/relocationBadge';
 import {RelocationCancelModal} from 'admin/components/relocationCancelModal';
@@ -215,7 +215,6 @@ export function RelocationDetails() {
         key: 'artifacts',
         name: 'Show Artifacts',
         help: 'Show all artifacts (files, findings, etc) associated with this relocation for further review. You may need special admin privileges to use this feature.',
-        skipConfirmModal: true,
         onAction: () => {
           // artifact state is either disabled or error
           toast.dismiss();
@@ -236,7 +235,6 @@ export function RelocationDetails() {
         key: 'retry',
         name: 'Retry',
         help: 'Retry this relocation.',
-        skipConfirmModal: true,
         onAction: () => {
           openModal(deps => (
             <RelocationRetryModal
@@ -260,7 +258,6 @@ export function RelocationDetails() {
         key: 'pause',
         name: 'Schedule Pause',
         help: 'Specify the step prior to which this relocation will be autopaused.',
-        skipConfirmModal: true,
         onAction: () => {
           openModal(deps => (
             <RelocationPauseModal
@@ -284,7 +281,6 @@ export function RelocationDetails() {
         key: 'unpause',
         name: 'Unpause',
         help: 'Disable an active or scheduled autopause.',
-        skipConfirmModal: true,
         onAction: () => {
           openModal(deps => (
             <RelocationUnpauseModal
@@ -305,7 +301,6 @@ export function RelocationDetails() {
         key: 'cancel',
         name: 'Schedule Cancellation',
         help: 'Schedule the orderly cancellation of an in-progress relocation.',
-        skipConfirmModal: true,
         onAction: () => {
           openModal(deps => (
             <RelocationCancelModal
@@ -324,7 +319,6 @@ export function RelocationDetails() {
       key: 'abort',
       name: 'Abort',
       help: 'Immediately kill the in-progress relocation - this can be dangerous!',
-      skipConfirmModal: true,
       onAction: () => {
         openModal(deps => (
           <RelocationAbortModal

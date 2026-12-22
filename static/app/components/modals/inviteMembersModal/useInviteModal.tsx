@@ -4,6 +4,7 @@ import {useMutation, useQuery} from '@tanstack/react-query';
 import {t} from 'sentry/locale';
 import type {Member, Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import type {InviteModalSource} from 'sentry/utils/analytics/growthAnalyticsEvents';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {uniqueId} from 'sentry/utils/guid';
@@ -22,14 +23,15 @@ interface InviteModalState {
 interface Props {
   organization: Organization;
   initialData?: Array<Partial<InviteRow>>;
-  source?: string;
+  onInvitesSent?: () => void;
+  source?: InviteModalSource;
 }
 
 function defaultInvite(): InviteRow {
   return {emails: new Set<string>(), teams: new Set<string>(), role: 'member'};
 }
 
-function canInvite(organization: Organization) {
+export function canInvite(organization: Organization) {
   return (
     organization.access?.includes('member:write') ||
     (organization.allowMemberInvite && organization.access?.includes('member:invite'))
@@ -43,7 +45,7 @@ function useLogInviteModalOpened({
 }: {
   organization: Organization;
   sessionId: string;
-  source: string | undefined;
+  source: InviteModalSource | undefined;
 }) {
   useEffect(() => {
     trackAnalytics('invite_modal.opened', {
@@ -55,7 +57,12 @@ function useLogInviteModalOpened({
   }, [organization, sessionId, source]);
 }
 
-export function useInviteModal({organization, initialData, source}: Props) {
+export function useInviteModal({
+  organization,
+  initialData,
+  onInvitesSent,
+  source,
+}: Props) {
   const willInvite = canInvite(organization);
 
   /**
@@ -109,7 +116,12 @@ export function useInviteModal({organization, initialData, source}: Props) {
   }, [organization]);
 
   const {mutateAsync: createInvite} = useMutation({
-    mutationFn: (data: {email: string; role: string; teams: string[]}) =>
+    mutationFn: (data: {
+      email: string;
+      role: string;
+      teams: string[];
+      referrer?: string;
+    }) =>
       fetchMutation({
         url: willInvite
           ? getApiUrl('/organizations/$organizationIdOrSlug/members/', {
@@ -125,7 +137,13 @@ export function useInviteModal({organization, initialData, source}: Props) {
 
   const sendInvite = useCallback(
     async (invite: NormalizedInvite) => {
-      const data = {email: invite.email, teams: [...invite.teams], role: invite.role};
+      // The backend records the referrer on the member.invited event.
+      const data = {
+        email: invite.email,
+        teams: [...invite.teams],
+        role: invite.role,
+        referrer: source,
+      };
 
       setState(prev => ({
         ...prev,
@@ -158,15 +176,16 @@ export function useInviteModal({organization, initialData, source}: Props) {
           inviteStatus: {...prev.inviteStatus, [invite.email]: {sent: false, error}},
           error: orgLevelError,
         }));
-        return;
+        return false;
       }
 
       setState(prev => ({
         ...prev,
         inviteStatus: {...prev.inviteStatus, [invite.email]: {sent: true}},
       }));
+      return true;
     },
-    [createInvite]
+    [createInvite, source]
   );
 
   const removeSentInvites = useCallback(() => {
@@ -198,10 +217,13 @@ export function useInviteModal({organization, initialData, source}: Props) {
 
   const sendInvites = useCallback(async () => {
     setState(prev => ({...prev, sendingInvites: true}));
-    await Promise.all(invites.map(sendInvite));
+    const sentResults = await Promise.all(invites.map(sendInvite));
     removeSentInvites();
     setState(prev => ({...prev, sendingInvites: false, complete: true}));
-  }, [invites, sendInvite, removeSentInvites]);
+    if (sentResults.some(Boolean)) {
+      onInvitesSent?.();
+    }
+  }, [invites, sendInvite, removeSentInvites, onInvitesSent]);
 
   const setEmails = useCallback((emails: string[], index: number) => {
     setState(prev => {

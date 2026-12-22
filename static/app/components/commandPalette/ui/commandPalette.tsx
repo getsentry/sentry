@@ -1,5 +1,6 @@
 import {Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef} from 'react';
 import {preload} from 'react-dom';
+import {useNavigate} from 'react-router';
 import {css, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {ListKeyboardDelegate, useSelectableCollection} from '@react-aria/selection';
@@ -39,7 +40,6 @@ import {t} from 'sentry/locale';
 import {fzf} from 'sentry/utils/search/fzf';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useFeedbackForm} from 'sentry/utils/useFeedbackForm';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import type {CMDKActionData} from './cmdk';
 import {CMDKCollection} from './cmdk';
@@ -501,7 +501,7 @@ export function CommandPalette({
       // newly opened modal instead of the palette.
       closeModal?.();
 
-      if ('to' in action) {
+      if (action.to !== undefined) {
         const normalizedTo = normalizeUrl(action.to);
         if (isExternalLocation(normalizedTo) || options?.modifierKeys?.shiftKey) {
           window.open(getLocationHref(normalizedTo), '_blank', 'noreferrer');
@@ -1121,9 +1121,9 @@ function makeMenuItemFromAction(
   prefixMap: Map<string, string[]>
 ): CommandPaletteActionMenuItem {
   const prefix = prefixMap.get(action.key);
-  const isExternal = 'to' in action ? isExternalLocation(action.to) : false;
+  const isExternal = action.to !== undefined && isExternalLocation(action.to);
   const linkIndicator =
-    'to' in action ? (
+    action.to === undefined ? undefined : (
       <Flex
         align="center"
         data-link-type={isExternal ? 'external' : 'internal'}
@@ -1133,7 +1133,7 @@ function makeMenuItemFromAction(
           {isExternal ? <IconOpen /> : <IconLink />}
         </IconDefaultsProvider>
       </Flex>
-    ) : undefined;
+    );
   const trailingItems =
     (action.display.trailingItem ?? linkIndicator) ? (
       <Fragment>

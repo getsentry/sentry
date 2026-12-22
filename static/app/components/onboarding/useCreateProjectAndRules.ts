@@ -3,12 +3,12 @@ import * as Sentry from '@sentry/react';
 import {useIsMutating, useMutation, useMutationState} from '@tanstack/react-query';
 
 import {removeProject} from 'sentry/actionCreators/projects';
+import type {IntegrationAction} from 'sentry/types/alerts';
 import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import type {Project} from 'sentry/types/project';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {useScmNotificationAction} from 'sentry/views/projectInstall/issueAlertNotificationOptions';
 import type {RequestDataFragment} from 'sentry/views/projectInstall/issueAlertOptions';
 
 import {useCreateProject} from './useCreateProject';
@@ -20,11 +20,10 @@ const MUTATION_KEY = 'create-project-and-rules';
 
 type Variables = {
   alertRuleConfig: Partial<RequestDataFragment>;
-  getIntegrationAction: ReturnType<
-    typeof useScmNotificationAction
-  >['getIntegrationAction'];
   platform: OnboardingSelectedSDK;
   projectName: string;
+  /** A messaging action to add to the project's alert rule. */
+  integrationAction?: IntegrationAction;
   team?: string;
 };
 
@@ -53,7 +52,6 @@ function useRollbackProject() {
         });
       } catch (err) {
         Sentry.withScope(scope => {
-          // oxlint-disable-next-line react/invariant
           scope.setExtra('error', err);
           Sentry.captureMessage('Failed to rollback project');
         });
@@ -75,11 +73,8 @@ export function useCreateProjectAndRules() {
       platform,
       alertRuleConfig,
       team,
-      getIntegrationAction,
+      integrationAction,
     }) => {
-      const integrationAction = getIntegrationAction({
-        shouldCreateRule: alertRuleConfig?.shouldCreateRule,
-      });
       const shouldCreateWorkflow = Boolean(
         alertRuleConfig?.shouldCreateCustomRule || integrationAction
       );

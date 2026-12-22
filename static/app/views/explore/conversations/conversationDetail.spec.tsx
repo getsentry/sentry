@@ -166,6 +166,61 @@ describe('ConversationDetailPage span default selection', () => {
     );
   });
 
+  it('selects messages on their own tab and clears the selection on close', async () => {
+    const {router} = renderPage();
+
+    await userEvent.click(await screen.findByRole('button', {name: 'First answer'}));
+    expect(await screen.findByRole('tab', {name: 'Output'})).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(router.location.query).toMatchObject({
+      spanId: 'span-a',
+      message: 'assistant',
+      detailTab: 'output',
+    });
+    expect(screen.getByRole('button', {pressed: true})).toHaveTextContent('First answer');
+
+    await userEvent.click(screen.getByRole('button', {name: 'First?'}));
+    await waitFor(() =>
+      expect(screen.getByRole('tab', {name: 'Input'})).toHaveAttribute(
+        'aria-selected',
+        'true'
+      )
+    );
+    expect(router.location.query).toMatchObject({spanId: 'span-a', message: 'user'});
+    expect(screen.getByRole('button', {pressed: true})).toHaveTextContent('First?');
+
+    await userEvent.click(screen.getByRole('button', {name: 'Close'}));
+    await waitFor(() => expect(router.location.query.spanId).toBeUndefined());
+    expect(router.location.query.message).toBeUndefined();
+  });
+
+  it('keeps the selected message across views until another span is selected', async () => {
+    const {router} = renderPage([], {
+      spanId: 'span-a',
+      message: 'user',
+      tab: 'transcript',
+    });
+    expect(await screen.findByRole('button', {pressed: true})).toHaveTextContent(
+      'First?'
+    );
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Timeline'}));
+    expect(await screen.findByText('ID: span-a')).toBeInTheDocument();
+    expect(router.location.query).toMatchObject({spanId: 'span-a', message: 'user'});
+
+    await userEvent.click(screen.getByRole('button', {name: /second turn/}));
+    expect(await screen.findByText('ID: span-b')).toBeInTheDocument();
+    expect(router.location.query.spanId).toBe('span-b');
+    expect(router.location.query.message).toBeUndefined();
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Transcript'}));
+    expect(await screen.findByRole('button', {pressed: true})).toHaveTextContent(
+      'Second answer'
+    );
+  });
+
   it('shows the export and expand all buttons only on the transcript tab', async () => {
     renderPage();
 
@@ -579,11 +634,13 @@ describe('ConversationDetailPage summary stats', () => {
 
     const llmCalls = within(await findStat('LLM Calls')).getByText('0');
     await userEvent.hover(llmCalls);
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', {name: 'Model metrics'})).not.toBeInTheDocument();
     await userEvent.unhover(llmCalls);
 
     await userEvent.hover(within(await findStat('Tokens')).getByText('0'));
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', {name: 'Token breakdown'})
+    ).not.toBeInTheDocument();
   });
 
   it('orders the stats', async () => {

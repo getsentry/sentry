@@ -1,4 +1,5 @@
 import {useCallback, useRef, useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
 import isEqual from 'lodash/isEqual';
 
 import {toast} from '@sentry/scraps/toast';
@@ -16,6 +17,7 @@ import {
   type IssueAlertNotificationProps,
   MultipleCheckboxOptions,
 } from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {validateChannelQueryOptions} from 'sentry/utils/integrations/validateChannelQueryOptions';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {slugify} from 'sentry/utils/slugify';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -167,7 +169,7 @@ export function useScmProjectDetails({
   // Provides the messaging-integration notification picker (notificationProps,
   // rendered in ScmAlertFrequencySection) and resolves its selected action for
   // the workflow created alongside the project.
-  const {getIntegrationAction, isSelectionSettled, notificationProps} =
+  const {integrationAction, isSelectionSettled, notificationProps} =
     useScmNotificationAction(
       // oxlint-disable-next-line react/refs
       restoredNotificationSelectionRef.current
@@ -259,9 +261,7 @@ export function useScmProjectDetails({
   );
 
   // When notifying via a messaging integration, a channel must be picked before
-  // the project can be created. Mirrors the classic flow's active gate (its
-  // useValidateChannel is wired with enabled:false, so live validation is off
-  // there too; this is the real check). Irrelevant when alerts are turned off.
+  // the project can be created. Irrelevant when alerts are turned off.
   const isMissingNotificationChannel =
     alertRuleConfig.alertSetting !== RuleAction.CREATE_ALERT_LATER &&
     notificationProps.actions.includes(MultipleCheckboxOptions.INTEGRATION) &&
@@ -272,6 +272,26 @@ export function useScmProjectDetails({
   const hasNotificationAction =
     alertRuleConfig.alertSetting !== RuleAction.CREATE_ALERT_LATER &&
     notificationProps.actions.includes(MultipleCheckboxOptions.INTEGRATION);
+
+  // A typed channel must be found before the project can be created. The
+  // workflow is created after the project, so a channel the workflow rejects
+  // would fail only once the project exists and has to be deleted again. Shares
+  // its cache entry with the picker, which shows the error next to the field.
+  const isTypedChannel =
+    hasNotificationAction &&
+    !!notificationProps.integration?.id &&
+    !!notificationProps.channel?.new;
+  const channelValidation = useQuery({
+    ...validateChannelQueryOptions({
+      organizationSlug: organization.slug,
+      channel: notificationProps.channel,
+      integrationId: notificationProps.integration?.id,
+    }),
+    enabled: isTypedChannel,
+  });
+  const isCheckingChannel = isTypedChannel && channelValidation.isFetching;
+  const isChannelNotFound =
+    isTypedChannel && !isCheckingChannel && channelValidation.data?.valid !== true;
 
   const missingFields = {
     notificationChannel: isMissingNotificationChannel,
@@ -294,7 +314,13 @@ export function useScmProjectDetails({
   const isCompletingRef = useRef(false);
   const [isCompleting, setIsCompleting] = useState(false);
 
-  const submitTooltipText = getSubmitTooltipText(missingFields);
+  const submitTooltipText =
+    getSubmitTooltipText(missingFields) ??
+    (isCheckingChannel
+      ? t('Checking the notification channel')
+      : isChannelNotFound
+        ? t('Choose a notification channel that Sentry can find')
+        : undefined);
 
   // Block submission until teams, the projects store and any saved notification
   // selection have loaded, so the reuse check below can't be bypassed by a race.
@@ -303,6 +329,8 @@ export function useScmProjectDetails({
     !missingFields.team &&
     !missingFields.platform &&
     !missingFields.notificationChannel &&
+    !isCheckingChannel &&
+    !isChannelNotFound &&
     !isCompleting &&
     !isLoadingTeams &&
     projectsLoaded &&
@@ -400,13 +428,16 @@ export function useScmProjectDetails({
         return;
       }
 
+      const alertRequest = getRequestDataFragment(alertRuleConfig);
       const creation = await createProjectAndRules
         .mutateAsync({
           projectName: projectNameResolved,
           platform: selectedPlatform,
           team: isOrgMemberWithNoAccess ? undefined : teamSlugResolved,
-          alertRuleConfig: getRequestDataFragment(alertRuleConfig),
-          getIntegrationAction,
+          alertRuleConfig: alertRequest,
+          integrationAction: alertRequest.shouldCreateRule
+            ? integrationAction
+            : undefined,
         })
         .catch(error => {
           trackAnalytics('project_creation.project_details_create_failed', {
@@ -456,7 +487,7 @@ export function useScmProjectDetails({
     accessTeams,
     alertRuleConfig,
     canSubmit,
-    getIntegrationAction,
+    integrationAction,
     createProjectAndRules,
     existingProject,
     hasNotificationAction,

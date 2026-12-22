@@ -5,7 +5,7 @@ import pytest
 from tools.api_guidelines.api_enforcement_registry import API_ENFORCEMENT_TOOLS
 from tools.api_guidelines.api_enforcement_tool import ApiEnforcementTool
 from tools.api_guidelines.findings import ApiEnforcementFinding, ApiEnforcementToolName
-from tools.api_guidelines.rules import RULES, ApiRule
+from tools.api_guidelines.rules import BASELINED_RULES, RULES, ApiRule
 from tools.flake8_plugin import PublishStatus
 
 
@@ -32,6 +32,18 @@ def test_no_rule_belongs_to_two_tools() -> None:
     assert not shared, (
         f"{sorted(shared)} are posted by two tools. Each rule's findings come from one tool, "
         "so its rows land in one section of the PR comment"
+    )
+
+
+def test_every_tool_with_a_baselined_rule_has_repo_findings() -> None:
+    missing: list[str] = []
+    for tool in API_ENFORCEMENT_TOOLS:
+        baselined = tool.rules & BASELINED_RULES
+        if baselined and tool.repo_findings is ApiEnforcementTool.repo_findings:
+            missing.append(f"{tool.__name__} ({', '.join(sorted(baselined))})")
+    assert not missing, (
+        f"{missing} own rules with baselined=True but don't override repo_findings(). Add it, "
+        "so exceptions.json records their findings"
     )
 
 

@@ -32,6 +32,11 @@ from sentry.apidocs.hooks import CustomEndpointEnumerator
 from sentry.attachments.base import CachedAttachment
 from sentry.auth import access
 from sentry.auth.superuser import SESSION_KEY, Superuser, get_superuser_access_expiry
+from sentry.explore.models import (
+    TraceItemAttributeContext,
+    TraceItemAttributeTypes,
+    TraceItemTypes,
+)
 from sentry.flags.models import PROVIDER_MAP, ActionEnum, CreatedByTypeEnum, FlagAuditLogModel
 from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
@@ -1610,6 +1615,16 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             resource = self.create_notebook_block(
                 notebook=self._resource("notebook"), position=0, kind="text"
             )
+        elif name == "trace_item_attribute_context":
+            resource = TraceItemAttributeContext.objects.create(
+                organization=self.org,
+                project=self.project,
+                attribute_key="permission_matrix_attribute",
+                item_type=TraceItemTypes.SPANS,
+                attribute_type=TraceItemAttributeTypes.STRING,
+                brief="A custom attribute set by the permission matrix test.",
+                created_by_id=self.owner.id,
+            )
         else:
             raise AssertionError(f"unknown matrix resource {name!r}")
 
@@ -1727,6 +1742,9 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             return str(self._resource("notebook_block").id)
         if placeholder == "key":
             if endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint":
+                # DELETE returns 404 when there is no context to delete.
+                if isinstance(endpoint, PublicMutationEndpoint) and endpoint.method == "DELETE":
+                    return self._resource("trace_item_attribute_context").attribute_key
                 return "permission_matrix_attribute"
             return "environment"
         if placeholder == "filter_id":
@@ -1859,6 +1877,14 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             return {"service_span": "permission-matrix-span", "project_id": self.project.id}
         if endpoint.endpoint_name == "OrganizationTraceItemAttributesEndpoint":
             return {"dataset": "spans", "project": [self.project.id]}
+        if endpoint.endpoint_name == "OrganizationTraceItemAttributeDetailsEndpoint":
+            # `message` is always listed for logs, so it is found without stored logs.
+            return {
+                "attributeName": "message",
+                "attributeType": "string",
+                "dataset": "logs",
+                "project": [self.project.id],
+            }
         if (
             endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint"
             and isinstance(endpoint, PublicMutationEndpoint)
@@ -1956,6 +1982,9 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             flags["organizations:universal-inbox"] = True
         if endpoint.endpoint_name.startswith("OrganizationNotebook"):
             flags[NOTEBOOKS_FEATURE] = True
+        if endpoint.endpoint_name == "OrganizationTraceItemAttributeDetailsEndpoint":
+            flags["organizations:attribute-management"] = True
+            flags["organizations:ourlogs-enabled"] = True
         return flags
 
     def _mint_agent_token(

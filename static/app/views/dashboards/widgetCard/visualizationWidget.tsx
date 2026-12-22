@@ -1,5 +1,5 @@
-import {Fragment, memo} from 'react';
-import {Link} from 'react-router';
+import {Fragment, memo, useMemo} from 'react';
+import {Link, useLocation} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
 import isEqual from 'lodash/isEqual';
 
@@ -34,7 +34,7 @@ import {isAggregateField} from 'sentry/utils/discover/fields';
 import {omit} from 'sentry/utils/object/omit';
 import type {IngestionMeta} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {useLocation} from 'sentry/utils/useLocation';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useReleaseStats} from 'sentry/utils/useReleaseStats';
 import {useWidgetErrorCallback} from 'sentry/views/dashboards/contexts/widgetErrorContext';
@@ -68,7 +68,7 @@ import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/tim
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {
   ExtrapolationConfidenceFooter,
-  hasLowConfidencePlottables,
+  shouldShowExtrapolationConfidenceFooter,
 } from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 import {useIncompleteBucketTooltipDetails} from 'sentry/views/explore/components/chart/incompleteBucketTooltip';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -312,7 +312,8 @@ function VisualizationWidgetContent({
   const theme = useResolvedTheme();
   const organization = useOrganization();
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
-  const location = useLocation();
+  const {search} = useLocation();
+  const locationQuery = useMemo(() => qs.parse(search), [search]);
   const {selection} = usePageFilters();
 
   const timeSeriesWithPlottable = timeseriesResults
@@ -439,17 +440,17 @@ function VisualizationWidgetContent({
           widget.widgetType &&
           typeof firstColumnGroupByValue === 'string'
         ) {
-          const linkedDashbordUrl = getLinkedDashboardUrl({
+          const linkedDashboardUrl = getLinkedDashboardUrl({
             linkedDashboard,
             organizationSlug: organization.slug,
             field: firstColumn,
             value: firstColumnGroupByValue,
             widgetType: widget.widgetType,
             dashboardFilters,
-            locationQuery: location.query,
+            locationQuery,
           });
-          if (linkedDashbordUrl) {
-            labelContent = <Link to={linkedDashbordUrl}>{labelDisplay}</Link>;
+          if (linkedDashboardUrl) {
+            labelContent = <Link to={linkedDashboardUrl}>{labelDisplay}</Link>;
           }
         }
 
@@ -519,7 +520,7 @@ function VisualizationWidgetContent({
   let confidenceFooter: React.ReactNode = null;
   if (showConfidenceWarning && hasExtrapolationConfidenceFooter) {
     confidenceFooter =
-      loading || !hasLowConfidencePlottables(plottables) ? null : (
+      loading || !shouldShowExtrapolationConfidenceFooter(plottables) ? null : (
         <ExtrapolationConfidenceFooter plottables={plottables} />
       );
   } else if (showConfidenceWarning) {

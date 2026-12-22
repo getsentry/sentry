@@ -25,6 +25,7 @@ function ReplayDiffTooltip({
   return (
     <InfoTip
       size="xs"
+      aria-label={t('Replay timestamp')}
       title={
         <LeftAligned>
           {children}
