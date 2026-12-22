@@ -145,7 +145,6 @@ export function MultiQueryModeChart({
           aggregate: yAxes[0],
           organization,
           dataset: Dataset.EVENTS_ANALYTICS_PLATFORM,
-          interval: chartInterval,
         }),
         onAction: () => {
           trackAnalytics('trace_explorer.save_as', {

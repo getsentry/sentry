@@ -45,7 +45,6 @@ import {isLogsEnabled} from './isLogsEnabled';
 
 interface UseSaveAsItemsOptions {
   groupBys: readonly string[];
-  interval: string;
   mode: Mode;
   search: MutableSearch;
   sortBys: readonly Sort[];
@@ -54,7 +53,6 @@ interface UseSaveAsItemsOptions {
 
 export function useSaveAsItems({
   groupBys,
-  interval,
   mode,
   search,
   sortBys,
@@ -151,7 +149,6 @@ export function useSaveAsItems({
           aggregate: yAxis,
           organization,
           dataset: Dataset.EVENTS_ANALYTICS_PLATFORM,
-          interval,
           eventTypes: [EventTypes.TRACE_ITEM_LOG],
         }),
         onAction: () => {
@@ -175,7 +172,6 @@ export function useSaveAsItems({
   }, [
     aggregates,
     alertCaseDetails,
-    interval,
     organization,
     pageFilters,
     project,

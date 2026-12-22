@@ -22,7 +22,6 @@ type Props = Omit<React.ComponentProps<typeof PageOverlay>, 'text'> & {
   organization: Organization;
   requiredPlan: React.ReactNode;
   source: string;
-  customSecondaryCTA?: React.ReactNode;
 };
 
 /**
@@ -38,7 +37,6 @@ export function PageUpsellOverlay({
   description,
   source,
   requiredPlan,
-  customSecondaryCTA,
   ...props
 }: Props) {
   const subscription = useSubscription({organization});
@@ -86,11 +84,9 @@ export function PageUpsellOverlay({
                   )}
                 </UpsellProvider>
               )}
-              {customSecondaryCTA ?? (
-                <Button onClick={() => openUpsellModal({organization, source})} size="sm">
-                  {t('Learn More')}
-                </Button>
-              )}
+              <Button onClick={() => openUpsellModal({organization, source})} size="sm">
+                {t('Learn More')}
+              </Button>
             </StyledButtonBar>
           </Body>
         </Fragment>

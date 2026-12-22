@@ -9,7 +9,6 @@ import round from 'lodash/round';
 import {z} from 'zod';
 
 import {t, tn} from 'sentry/locale';
-import type {EventTransaction} from 'sentry/types/event';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {SpanFields} from 'sentry/views/insights/types';
 
@@ -44,13 +43,12 @@ export function isMemoryOperation(
  */
 export function isMemoryNode(
   node: AITraceSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ): boolean {
   const operationName = getTraceNodeAttribute(
     SpanFields.GEN_AI_OPERATION_NAME,
     node,
-    event,
+    undefined,
     attributes
   );
   return typeof operationName === 'string' && isMemoryOperation(operationName);

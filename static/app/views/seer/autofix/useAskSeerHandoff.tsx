@@ -13,9 +13,8 @@ import {useOrganization} from 'sentry/utils/useOrganization';
  *
  * Posting through the chat context rather than opening the Explorer drawer
  * keeps the question on whichever surface is already showing instead of
- * stacking a second one beside it. Sending without `newChat` adds to the run
- * already open, so the question keeps the context on screen that makes it
- * answerable.
+ * stacking a second one beside it. Sending adds to the run already open, so
+ * the question keeps the context on screen that makes it answerable.
  *
  * `isCodeMode` needs the Explorer's own prerequisites and a chat
  * that can take the message; anything that behaves differently in code mode

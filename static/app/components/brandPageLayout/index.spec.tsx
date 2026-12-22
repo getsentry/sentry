@@ -4,6 +4,10 @@ import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {BrandPageLayout} from 'sentry/components/brandPageLayout';
 
+import {AnimatedIllustration} from './animatedIllustration';
+
+jest.mock('./animatedIllustration', () => ({AnimatedIllustration: jest.fn(() => null)}));
+
 describe('BrandPageLayout', () => {
   it('places right header content in the trailing column without left content', () => {
     render(
@@ -18,27 +22,21 @@ describe('BrandPageLayout', () => {
   it('holds artwork effects while its activity is hidden', async () => {
     const onArtworkActive = jest.fn();
 
-    function Artwork() {
+    jest.mocked(AnimatedIllustration).mockImplementation(function Artwork() {
       useEffect(() => {
         onArtworkActive();
       }, []);
 
-      return null;
-    }
+      return <div />;
+    });
 
     const {rerender} = render(
-      <BrandPageLayout artwork={<Artwork />} isArtworkActive={false}>
-        Content
-      </BrandPageLayout>
+      <BrandPageLayout isArtworkActive={false}>Content</BrandPageLayout>
     );
 
     expect(onArtworkActive).not.toHaveBeenCalled();
 
-    rerender(
-      <BrandPageLayout artwork={<Artwork />} isArtworkActive>
-        Content
-      </BrandPageLayout>
-    );
+    rerender(<BrandPageLayout isArtworkActive>Content</BrandPageLayout>);
 
     await waitFor(() => expect(onArtworkActive).toHaveBeenCalledTimes(1));
   });

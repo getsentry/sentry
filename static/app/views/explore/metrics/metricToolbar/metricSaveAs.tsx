@@ -3,7 +3,6 @@ import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
 import {t} from 'sentry/locale';
-import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useSaveAsMetricItems} from 'sentry/views/explore/metrics/useSaveAsMetricItems';
 
 interface MetricSaveAsProps {
@@ -11,8 +10,7 @@ interface MetricSaveAsProps {
 }
 
 export function MetricSaveAs({size = 'sm'}: MetricSaveAsProps) {
-  const [interval] = useChartInterval();
-  const items = useSaveAsMetricItems({interval});
+  const items = useSaveAsMetricItems();
 
   if (items.length === 0) {
     return null;

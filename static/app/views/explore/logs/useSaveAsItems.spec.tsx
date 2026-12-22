@@ -82,7 +82,6 @@ describe('useSaveAsItems', () => {
       initialProps: {
         visualizes: [new VisualizeFunction('count()')],
         groupBys: ['message.template'],
-        interval: '5m',
         mode: Mode.AGGREGATE,
         search: new MutableSearch('message:"test error"'),
         sortBys: [{field: 'timestamp', kind: 'desc'}],
@@ -140,7 +139,6 @@ describe('useSaveAsItems', () => {
       initialProps: {
         visualizes: [new VisualizeFunction('count()')],
         groupBys: ['message.template'],
-        interval: '5m',
         mode: Mode.AGGREGATE,
         search: new MutableSearch('message:"test"'),
         sortBys: [{field: 'timestamp', kind: 'desc'}],
@@ -172,7 +170,6 @@ describe('useSaveAsItems', () => {
       initialProps: {
         visualizes: [new VisualizeFunction('count()')],
         groupBys: ['message.template'],
-        interval: '5m',
         mode: Mode.AGGREGATE,
         search: new MutableSearch('message:"test"'),
         sortBys: [{field: 'timestamp', kind: 'desc'}],
@@ -193,7 +190,6 @@ describe('useSaveAsItems', () => {
       initialProps: {
         visualizes: [new VisualizeFunction('count()')],
         groupBys: ['message.template'],
-        interval: '5m',
         mode: Mode.AGGREGATE,
         search: new MutableSearch('message:"test error"'),
         sortBys: [{field: 'timestamp', kind: 'desc'}],
@@ -223,7 +219,6 @@ describe('useSaveAsItems', () => {
       initialProps: {
         visualizes: [new VisualizeFunction('count()')],
         groupBys: ['message.template'],
-        interval: '5m',
         mode: Mode.AGGREGATE,
         search: new MutableSearch(''),
         sortBys: [{field: 'timestamp', kind: 'desc'}],
@@ -252,7 +247,6 @@ describe('useSaveAsItems', () => {
           }),
         ],
         groupBys: ['message.template'],
-        interval: '5m',
         mode: Mode.AGGREGATE,
         search: new MutableSearch('message:"test error"'),
         sortBys: [{field: 'timestamp', kind: 'desc'}],
@@ -298,9 +292,6 @@ describe('useSaveAsItems', () => {
       initialProps: {
         visualizes: [new VisualizeFunction('count()')],
         groupBys: ['message.template'],
-        // Note: useSaveQuery uses the value returned by useChartInterval()
-        // not the interval passed in as options.
-        interval: '5m',
         mode: Mode.AGGREGATE,
         search: new MutableSearch('message:"test error"'),
         sortBys: [{field: 'timestamp', kind: 'desc'}],

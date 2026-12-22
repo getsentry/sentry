@@ -7,12 +7,6 @@ import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 import {AgenticProgress, AgenticProgressList} from './agenticProgressList';
 
 describe('AgenticProgressList', () => {
-  it('renders header content', () => {
-    render(<AgenticProgressList stages={[]} header="Progress header" />);
-
-    expect(screen.getByText('Progress header')).toBeInTheDocument();
-  });
-
   it('renders every visible stage status and its notes', () => {
     render(
       <AgenticProgressList

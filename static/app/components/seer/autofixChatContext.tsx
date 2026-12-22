@@ -11,11 +11,6 @@ import {
 
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 
-export type SendMessageOptions = {
-  /** Start a fresh conversation instead of adding to the one already open. */
-  newChat?: boolean;
-};
-
 type ReportOutOfCredits = (
   embedId: string,
   isOutOfCredits: boolean,
@@ -42,7 +37,7 @@ type AutofixChatContextValue = {
    * Undefined when no provider is above the caller, or the run is read-only —
    * render the entry point disabled rather than silently doing nothing.
    */
-  sendMessage?: (query: string, options?: SendMessageOptions) => void;
+  sendMessage?: (query: string) => void;
 };
 
 const AutofixChatContext = createContext<AutofixChatContextValue>({});
@@ -63,7 +58,7 @@ export function AutofixChatProvider({
   children: ReactNode;
   isBusy?: boolean;
   reportOutOfCredits?: ReportOutOfCredits;
-  sendMessage?: (query: string, options?: SendMessageOptions) => void;
+  sendMessage?: (query: string) => void;
 }) {
   // The page re-renders on every poll; don't invalidate every consumer.
   const value = useMemo(

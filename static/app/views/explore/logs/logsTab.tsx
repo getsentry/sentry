@@ -132,14 +132,12 @@ const LogsSearchSection = memo(function LogsSearchSectionImpl({
   const logsSearch = useQueryParamsSearch();
   const groupBys = useQueryParamsGroupBys();
   const mode = useQueryParamsMode();
-  const [interval] = useChartInterval();
   const visualizes = useQueryParamsVisualizes();
   const aggregateSortBys = useQueryParamsAggregateSortBys();
 
   const saveAsItems = useSaveAsItems({
     visualizes,
     groupBys,
-    interval,
     mode,
     search: logsSearch,
     sortBys: aggregateSortBys,

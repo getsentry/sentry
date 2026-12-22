@@ -590,7 +590,6 @@ function Chart({
         key="context"
         visualizeYAxes={visualizes}
         query={query}
-        interval={chartInterval}
         visualizeIndex={index}
       />
       <Button

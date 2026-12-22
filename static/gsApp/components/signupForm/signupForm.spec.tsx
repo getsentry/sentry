@@ -75,7 +75,7 @@ it('submits signup from the login page and lets users correct their email', asyn
   });
 
   render(
-    <BrandPageLayout artwork={null} background={null}>
+    <BrandPageLayout>
       <BrandPageLayout.Content>
         <Outlet />
       </BrandPageLayout.Content>

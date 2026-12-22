@@ -18,7 +18,6 @@ import {defined} from 'sentry/utils/defined';
 import {parseFunction, prettifyParsedFunction} from 'sentry/utils/discover/fields';
 import {valueIsEqual} from 'sentry/utils/object/valueIsEqual';
 import {encodeSort} from 'sentry/utils/queryString';
-import {useChartInterval} from 'sentry/utils/useChartInterval';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {Dataset} from 'sentry/views/alerts/rules/metric/types';
@@ -86,8 +85,6 @@ export function ToolbarSaveAs() {
 
   const sortBys = mode === Mode.SAMPLES ? sampleSortBys : aggregateSortBys;
 
-  const [interval] = useChartInterval();
-
   const project =
     projects.length === 1
       ? projects[0]
@@ -115,7 +112,6 @@ export function ToolbarSaveAs() {
         aggregate: yAxis,
         organization,
         dataset: Dataset.EVENTS_ANALYTICS_PLATFORM,
-        interval,
       }),
       onAction: () => {
         trackAnalytics('trace_explorer.save_as', {

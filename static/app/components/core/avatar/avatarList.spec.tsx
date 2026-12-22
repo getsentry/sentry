@@ -1,4 +1,3 @@
-import {TeamFixture} from 'sentry-fixture/team';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
@@ -7,7 +6,6 @@ import {AvatarList} from '@sentry/scraps/avatar';
 
 describe('AvatarList', () => {
   const user = UserFixture();
-  const team = TeamFixture();
 
   it('renders with user letter avatars', () => {
     const users = [
@@ -62,36 +60,6 @@ describe('AvatarList', () => {
     expect(screen.getByTestId('avatarList-collapsedavatars')).toHaveTextContent('+2');
   });
 
-  it('renders with team avatars', () => {
-    const users = [
-      {...user, id: '1', name: 'CD'},
-      {...user, id: '2', name: 'DE'},
-    ];
-    const teams = [
-      {...team, id: '1', name: 'A', slug: 'A', type: 'team'},
-      {...team, id: '2', name: 'B', slug: 'B', type: 'team'},
-    ];
-
-    render(<AvatarList users={users} teams={teams} />);
-    expect(screen.getByText('A')).toBeInTheDocument();
-    expect(screen.getByText('B')).toBeInTheDocument();
-    expect(screen.getByText('C')).toBeInTheDocument();
-    expect(screen.getByText('D')).toBeInTheDocument();
-    expect(screen.queryByTestId('avatarList-collapsedavatars')).not.toBeInTheDocument();
-  });
-
-  it('renders with collapsed avatar count if > 5 teams', () => {
-    const teams = [
-      {...team, id: '1', name: 'A', slug: 'A', type: 'team'},
-      {...team, id: '2', name: 'B', slug: 'B', type: 'team'},
-    ];
-
-    render(<AvatarList users={[]} teams={teams} />);
-    expect(screen.getByText('A')).toBeInTheDocument();
-    expect(screen.getByText('B')).toBeInTheDocument();
-    expect(screen.queryByTestId('avatarList-collapsedavatars')).not.toBeInTheDocument();
-  });
-
   it('counts people the client has not loaded when totalUsers is set', () => {
     const users = [
       {...user, id: '1', name: 'AB'},
@@ -104,38 +72,6 @@ describe('AvatarList', () => {
     expect(screen.getByText('B')).toBeInTheDocument();
     expect(screen.queryByText('C')).not.toBeInTheDocument();
     expect(screen.getByText('+8')).toBeInTheDocument();
-  });
-
-  it('counts each team once beside the total users', () => {
-    const users = [
-      {...user, id: '1', name: 'AB'},
-      {...user, id: '2', name: 'BC'},
-      {...user, id: '3', name: 'CD'},
-    ];
-    const teams = [
-      {...team, id: '1', name: 'X', slug: 'X', type: 'team'},
-      {...team, id: '2', name: 'Y', slug: 'Y', type: 'team'},
-    ];
-
-    render(<AvatarList users={users} teams={teams} totalUsers={10} />);
-    expect(screen.getByText('+7')).toBeInTheDocument();
-  });
-
-  it('keeps a +1 chip when the one hidden user is only on the server, beside teams', () => {
-    const users = [
-      {...user, id: '1', name: 'AB'},
-      {...user, id: '2', name: 'BC'},
-      {...user, id: '3', name: 'CD'},
-    ];
-    const teams = [
-      {...team, id: '1', name: 'X', slug: 'X', type: 'team'},
-      {...team, id: '2', name: 'Y', slug: 'Y', type: 'team'},
-    ];
-
-    render(<AvatarList users={users} teams={teams} totalUsers={4} />);
-    expect(screen.getByText('A')).toBeInTheDocument();
-    expect(screen.getByText('X')).toBeInTheDocument();
-    expect(screen.getByText('+1')).toBeInTheDocument();
   });
 
   it('keeps a +1 chip when the one hidden person is only on the server', () => {

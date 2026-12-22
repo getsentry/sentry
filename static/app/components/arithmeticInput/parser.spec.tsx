@@ -1,5 +1,18 @@
 import {Operation, parseArithmetic} from './parser';
 
+function operation({
+  lhs,
+  ...options
+}: {
+  lhs: Operation['lhs'];
+  operator: Operation['operator'];
+  rhs: Operation['rhs'];
+}) {
+  const result = new Operation(options);
+  result.lhs = lhs;
+  return result;
+}
+
 describe('arithmeticInput/parser', () => {
   it('errors on too many operators', () => {
     expect(parseArithmetic('1+1+1+1+1+1+1+1+1+1+1+1').error).toBe(
@@ -17,15 +30,15 @@ describe('arithmeticInput/parser', () => {
 
   it('handles some addition', () => {
     expect(parseArithmetic('1 + 2').result).toStrictEqual(
-      new Operation({operator: 'plus', lhs: '1', rhs: '2'})
+      operation({operator: 'plus', lhs: '1', rhs: '2'})
     );
   });
 
   it('handles three term addition', () => {
     expect(parseArithmetic('1 + 2 + 3').result).toStrictEqual(
-      new Operation({
+      operation({
         operator: 'plus',
-        lhs: new Operation({operator: 'plus', lhs: '1', rhs: '2'}),
+        lhs: operation({operator: 'plus', lhs: '1', rhs: '2'}),
         rhs: '3',
       })
     );
@@ -33,15 +46,15 @@ describe('arithmeticInput/parser', () => {
 
   it('handles some multiplication', () => {
     expect(parseArithmetic('1 * 2').result).toStrictEqual(
-      new Operation({operator: 'multiply', lhs: '1', rhs: '2'})
+      operation({operator: 'multiply', lhs: '1', rhs: '2'})
     );
   });
 
   it('handles three term multiplication', () => {
     expect(parseArithmetic('1 * 2 * 3').result).toStrictEqual(
-      new Operation({
+      operation({
         operator: 'multiply',
-        lhs: new Operation({operator: 'multiply', lhs: '1', rhs: '2'}),
+        lhs: operation({operator: 'multiply', lhs: '1', rhs: '2'}),
         rhs: '3',
       })
     );
@@ -49,17 +62,17 @@ describe('arithmeticInput/parser', () => {
 
   it('handles brackets', () => {
     expect(parseArithmetic('1 * (2 + 3)').result).toStrictEqual(
-      new Operation({
+      operation({
         operator: 'multiply',
         lhs: '1',
-        rhs: new Operation({operator: 'plus', lhs: '2', rhs: '3'}),
+        rhs: operation({operator: 'plus', lhs: '2', rhs: '3'}),
       })
     );
 
     expect(parseArithmetic('(1 + 2) / 3').result).toStrictEqual(
-      new Operation({
+      operation({
         operator: 'divide',
-        lhs: new Operation({operator: 'plus', lhs: '1', rhs: '2'}),
+        lhs: operation({operator: 'plus', lhs: '1', rhs: '2'}),
         rhs: '3',
       })
     );
@@ -67,17 +80,17 @@ describe('arithmeticInput/parser', () => {
 
   it('handles order of operations', () => {
     expect(parseArithmetic('1 + 2 * 3').result).toStrictEqual(
-      new Operation({
+      operation({
         operator: 'plus',
         lhs: '1',
-        rhs: new Operation({operator: 'multiply', lhs: '2', rhs: '3'}),
+        rhs: operation({operator: 'multiply', lhs: '2', rhs: '3'}),
       })
     );
 
     expect(parseArithmetic('1 / 2 - 3').result).toStrictEqual(
-      new Operation({
+      operation({
         operator: 'minus',
-        lhs: new Operation({operator: 'divide', lhs: '1', rhs: '2'}),
+        lhs: operation({operator: 'divide', lhs: '1', rhs: '2'}),
         rhs: '3',
       })
     );
@@ -85,11 +98,11 @@ describe('arithmeticInput/parser', () => {
 
   it('handles fields and functions', () => {
     expect(parseArithmetic('spans.db + measurements.lcp').result).toStrictEqual(
-      new Operation({operator: 'plus', lhs: 'spans.db', rhs: 'measurements.lcp'})
+      operation({operator: 'plus', lhs: 'spans.db', rhs: 'measurements.lcp'})
     );
 
     expect(parseArithmetic('failure_count() + count_unique(user)').result).toStrictEqual(
-      new Operation({operator: 'plus', lhs: 'failure_count()', rhs: 'count_unique(user)'})
+      operation({operator: 'plus', lhs: 'failure_count()', rhs: 'count_unique(user)'})
     );
   });
 });

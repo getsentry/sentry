@@ -113,7 +113,6 @@ function AgentWriteApprovalStory() {
           <AgentWriteApprovalBlock
             pendingInput={pendingInput}
             readOnly={false}
-            requestApproval={() => Promise.resolve({scopes: approval.requiredScopes})}
             respondToUserInput={(_inputId, responseData) => {
               setStatus(responseData?.decision === 'approve' ? 'approved' : 'rejected');
             }}

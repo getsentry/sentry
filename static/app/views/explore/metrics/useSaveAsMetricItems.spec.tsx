@@ -59,7 +59,6 @@ describe('useSaveAsMetricItems', () => {
     const {result} = renderHookWithProviders(useSaveAsMetricItems, {
       organization,
       additionalWrapper: Wrapper,
-      initialProps: {interval: '5m'},
       initialRouterConfig,
     });
 
@@ -100,7 +99,6 @@ describe('useSaveAsMetricItems', () => {
     const {result} = renderHookWithProviders(useSaveAsMetricItems, {
       organization,
       additionalWrapper: Wrapper,
-      initialProps: {interval: '5m'},
       initialRouterConfig: {
         ...initialRouterConfig,
         location: {
@@ -122,7 +120,6 @@ describe('useSaveAsMetricItems', () => {
     const {result} = renderHookWithProviders(useSaveAsMetricItems, {
       organization,
       additionalWrapper: Wrapper,
-      initialProps: {interval: '5m'},
       initialRouterConfig,
     });
 
@@ -153,7 +150,6 @@ describe('useSaveAsMetricItems', () => {
     const {result} = renderHookWithProviders(useSaveAsMetricItems, {
       organization,
       additionalWrapper: Wrapper,
-      initialProps: {interval: '5m'},
       initialRouterConfig: {
         ...initialRouterConfig,
         location: {
@@ -205,7 +201,6 @@ describe('useSaveAsMetricItems', () => {
     const {result} = renderHookWithProviders(useSaveAsMetricItems, {
       organization,
       additionalWrapper: Wrapper,
-      initialProps: {interval: '5m'},
       initialRouterConfig: {
         ...initialRouterConfig,
         location: {
@@ -278,7 +273,6 @@ describe('useSaveAsMetricItems', () => {
     const {result} = renderHookWithProviders(useSaveAsMetricItems, {
       organization,
       additionalWrapper: Wrapper,
-      initialProps: {interval: '5m'},
       initialRouterConfig: {
         ...initialRouterConfig,
         location: {
@@ -318,7 +312,6 @@ describe('useSaveAsMetricItems', () => {
     const {result} = renderHookWithProviders(useSaveAsMetricItems, {
       organization,
       additionalWrapper: Wrapper,
-      initialProps: {interval: '5m'},
       initialRouterConfig: {
         ...initialRouterConfig,
         location: {

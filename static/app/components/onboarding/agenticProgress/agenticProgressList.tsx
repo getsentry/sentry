@@ -346,12 +346,10 @@ function ProgressItem({
 
 export function AgenticProgressList({
   extraContentByStage,
-  header,
   stages,
 }: {
   stages: AgenticProgressStageState[];
   extraContentByStage?: Partial<Record<AgenticProgressStage, React.ReactNode>>;
-  header?: React.ReactNode;
 }) {
   const [hasEntered, setHasEntered] = useState(false);
   useEffect(() => {
@@ -372,11 +370,6 @@ export function AgenticProgressList({
       animate={hasEntered ? 'animate' : 'initial'}
       transition={STAGE_LIST_STAGGER_TRANSITION}
     >
-      {header ? (
-        <Container padding="xl" borderBottomColor="primary">
-          {header}
-        </Container>
-      ) : null}
       {stages.map((stage, index) => (
         <ProgressItem
           key={stage.stage}

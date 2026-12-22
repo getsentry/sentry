@@ -10,10 +10,7 @@ import {
 } from '@sentry/scraps/pictureInPicture';
 import {useMedia} from '@sentry/scraps/useMedia';
 
-import {
-  AutofixChatProvider,
-  type SendMessageOptions,
-} from 'sentry/components/seer/autofixChatContext';
+import {AutofixChatProvider} from 'sentry/components/seer/autofixChatContext';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getDateFromTimestampAssumeUtc} from 'sentry/utils/dates';
 import {useIsSeerExplorerSidebarEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
@@ -302,9 +299,9 @@ export function SeerExplorerContextProvider({children}: {children: ReactNode}) {
   // While popped out, `openSeerExplorer` can only focus the window and the
   // message would be lost, so the provider withholds it and callers disable.
   const openChatWithMessage = useCallback(
-    (query: string, options?: SendMessageOptions) => {
-      // Append by default so the caller keeps the context the run has built up.
-      openSeerExplorer({initialQuery: query, appendToOpenRun: !options?.newChat});
+    (query: string) => {
+      // Append so the caller keeps the context the run has built up.
+      openSeerExplorer({initialQuery: query, appendToOpenRun: true});
     },
     [openSeerExplorer]
   );

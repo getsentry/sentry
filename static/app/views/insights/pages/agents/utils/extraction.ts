@@ -8,7 +8,6 @@
 import {z} from 'zod';
 
 import {t, tn} from 'sentry/locale';
-import type {EventTransaction} from 'sentry/types/event';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {SpanFields} from 'sentry/views/insights/types';
 
@@ -162,11 +161,10 @@ export function isExtractionOperation(operationName: unknown): boolean {
  */
 export function isExtractionNode(
   node: AITraceSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ): boolean {
   return isExtractionOperation(
-    getTraceNodeAttribute(SpanFields.GEN_AI_OPERATION_NAME, node, event, attributes)
+    getTraceNodeAttribute(SpanFields.GEN_AI_OPERATION_NAME, node, undefined, attributes)
   );
 }
 
