@@ -18,6 +18,9 @@ import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useUser} from 'sentry/utils/useUser';
+import {NextStepCard} from 'sentry/views/investigations/actionRequests/nextStepCard';
+import {useInvestigationDetail} from 'sentry/views/investigations/detail/useInvestigationDetail';
+import {InvestigationSummaryCard} from 'sentry/views/investigations/investigationSummaryCard';
 import {getInvestigationPath} from 'sentry/views/investigations/utils';
 
 import {changeLabel, comparison, seriesName} from './format';
@@ -187,8 +190,11 @@ export function NextSteps({anomaly}: {anomaly: Anomaly}) {
   return (
     <Stack gap="lg">
       <Heading as="h2" size="xl">
-        {t('Next Steps')}
+        {t('Investigation')}
       </Heading>
+      {investigationId ? (
+        <InvestigationPreview investigationId={investigationId} />
+      ) : null}
       <Flex gap="md" wrap="wrap">
         {path ? (
           <LinkButton size="sm" variant="primary" to={path}>
@@ -220,6 +226,27 @@ export function NextSteps({anomaly}: {anomaly: Anomaly}) {
           {t('Seer is starting the investigation. This page links to it once it exists.')}
         </Text>
       )}
+    </Stack>
+  );
+}
+
+function InvestigationPreview({investigationId}: {investigationId: string}) {
+  const {data: investigation} = useInvestigationDetail(investigationId);
+  if (!investigation) {
+    return <Placeholder height="80px" />;
+  }
+  return (
+    <Stack gap="xl">
+      <InvestigationSummaryCard
+        summary={investigation.summary}
+        summaryDescription={investigation.summaryDescription}
+      />
+      <NextStepCard
+        actionRequests={investigation.actionRequests}
+        investigationId={investigation.id}
+        source={investigation.source}
+        workflowNextStepStatus={investigation.workflowReport?.nextStepStatus}
+      />
     </Stack>
   );
 }

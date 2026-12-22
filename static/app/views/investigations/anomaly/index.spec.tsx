@@ -20,6 +20,10 @@ const base = '/organizations/org-slug/anomaly-detection/';
 
 function mockEvidence(body: typeof anomalyFixture) {
   MockApiClient.addMockResponse({
+    url: '/organizations/org-slug/notebooks/42/',
+    body: {id: '42', summary: null, summaryDescription: null, actionRequests: []},
+  });
+  MockApiClient.addMockResponse({
     url: `${base}anomaly/`,
     match: [MockApiClient.matchQuery({investigationId: '42'})],
     body,

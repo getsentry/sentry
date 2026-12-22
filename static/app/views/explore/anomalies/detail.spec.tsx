@@ -37,6 +37,10 @@ describe('Anomaly event detail', () => {
 
   beforeEach(() => {
     MockApiClient.clearMockResponses();
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/notebooks/77/`,
+      body: {id: '77', summary: null, summaryDescription: null, actionRequests: []},
+    });
     MockApiClient.addMockResponse({url: `${base}/events/5/`, body: anomaly});
     MockApiClient.addMockResponse({
       url: `${base}/series/evaluate/`,

@@ -16,7 +16,13 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {
+  changeLabel,
+  comparison,
+  seriesName,
+} from 'sentry/views/investigations/anomaly/format';
 import {getAnomaliesPath} from 'sentry/views/investigations/anomaly/paths';
+import type {Anomaly} from 'sentry/views/investigations/anomaly/types';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 import type {AnomalyEvent, AnomalyStatus} from './types';
@@ -217,7 +223,7 @@ function Trend({
             return [
               palette[4] ?? '',
               palette[6] ?? '',
-              theme.tokens.graphics.neutral.muted,
+              theme.tokens.graphics.neutral.muted + '66',
             ];
           }}
           grid={{left: 8, right: 8, top: 24, bottom: 8}}
@@ -282,63 +288,73 @@ function EventList({
 }
 
 function describe(event: AnomalyEvent) {
-  if (event.actual === null || event.expected === null) {
-    return '';
-  }
-  const ratio = event.expected ? event.actual / event.expected : 0;
-  const size = ratio >= 1 ? ratio : ratio ? 1 / ratio : 0;
-  const direction = ratio >= 1 ? t('higher') : t('lower');
-  const values = t('%s vs %s expected', round(event.actual), round(event.expected));
-  return size ? `${round(size)}x ${direction} (${values})` : values;
+  const evidence = {
+    signal: event.signal,
+    metric: event.metric,
+    dimensionValue: event.dimensionValue,
+    changeType: event.changeType,
+    actual: event.actual,
+    expected: event.expected,
+  };
+  const values = comparison(evidence as Anomaly['evidence']);
+  return [
+    `${seriesName(evidence)}: ${changeLabel(evidence)}${values ? ` (${values})` : ''}`,
+    event.environment,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
-
-const round = (n: number) =>
-  Math.abs(n) >= 100 ? Math.round(n) : Math.round(n * 10) / 10;
 
 function EventCard({event}: {event: AnomalyEvent}) {
   const {slug} = useOrganization();
   const ruledOut = event.status === 'ruled_out';
   const target = event.dimensionValue ? ` · ${event.dimensionValue}` : '';
+  const started = new Date(event.startedAt);
   return (
-    <Container background="secondary" radius="lg" padding="lg xl">
-      <Stack gap="xs">
-        <Flex align="center" gap="md" wrap="wrap">
-          {event.urgency ? (
-            <Tag variant={URGENCY_VARIANT[event.urgency]}>{event.urgency}</Tag>
-          ) : null}
-          <Tag
-            variant={ruledOut ? 'muted' : event.status === 'open' ? 'warning' : 'success'}
-          >
-            {ruledOut
-              ? t('Ruled out')
-              : event.status === 'open'
-                ? t('Ongoing')
-                : t('Resolved')}
-          </Tag>
-          <Text size="sm" variant="muted">
-            {new Date(event.startedAt).toLocaleString()}
-          </Text>
-          {event.resolvedAt ? (
-            <Text size="sm" variant="muted">
-              {`${t('ended')} ${new Date(event.resolvedAt).toLocaleString()}`}
+    <Container borderColor="primary" background="primary" radius="md" padding="lg xl">
+      <Flex justify="between" align="start" gap="xl">
+        <Stack gap="sm" minWidth={0}>
+          <Flex align="center" gap="md" wrap="wrap">
+            {event.urgency ? (
+              <Tag variant={URGENCY_VARIANT[event.urgency]}>{event.urgency}</Tag>
+            ) : null}
+            <Tag
+              variant={
+                ruledOut ? 'muted' : event.status === 'open' ? 'warning' : 'success'
+              }
+            >
+              {ruledOut
+                ? t('Ruled out')
+                : event.status === 'open'
+                  ? t('Ongoing')
+                  : t('Resolved')}
+            </Tag>
+          </Flex>
+          <Link to={`${getAnomaliesPath(slug)}${event.id}/`}>
+            <Text size="lg" bold>
+              {`${event.title}${target}`}
             </Text>
-          ) : null}
-        </Flex>
-        <Link to={`${getAnomaliesPath(slug)}${event.id}/`}>
-          <Text size="lg" bold>
-            {`${event.title}${target}`}
+          </Link>
+          <Text size="sm" variant="muted" wordBreak="break-word">
+            {describe(event)}
           </Text>
-        </Link>
-        <Text size="sm" variant="muted">
-          {[
-            describe(event),
-            ruledOut && event.reason ? REASON_LABEL[event.reason] : '',
-            event.investigationId ? '' : t('No investigation'),
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
-      </Stack>
+        </Stack>
+        <Stack gap="xs" align="end" flexShrink={0}>
+          <Text size="sm">{started.toLocaleString()}</Text>
+          <Text size="sm" variant="muted">
+            {event.resolvedAt
+              ? `${t('Ended')} ${new Date(event.resolvedAt).toLocaleTimeString()}`
+              : t('Started %s', started.toLocaleDateString())}
+          </Text>
+          <Text size="sm" variant="muted">
+            {ruledOut && event.reason
+              ? REASON_LABEL[event.reason]
+              : event.investigationId
+                ? t('Investigation #%s', event.investigationId)
+                : t('No investigation')}
+          </Text>
+        </Stack>
+      </Flex>
     </Container>
   );
 }

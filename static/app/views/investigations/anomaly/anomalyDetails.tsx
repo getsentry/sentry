@@ -238,15 +238,22 @@ export function AnomalyDetails({
             </Text>
           </Stack>
           {anomaly.status === 'ruled_out' && (
-            <Text density="comfortable" variant="muted">
-              {anomaly.reason === 'low_evidence'
-                ? t(
-                    'The evaluator ruled this out: too few independent signals backed it, so it was never reported and no investigation was started.'
-                  )
-                : t(
-                    'The evaluator ruled this out: similar changes are routine for this series, so it was never reported and no investigation was started.'
-                  )}
-            </Text>
+            <Container
+              background="secondary"
+              radius="md"
+              padding="md lg"
+              borderColor="secondary"
+            >
+              <Text density="comfortable" variant="muted">
+                {anomaly.reason === 'low_evidence'
+                  ? t(
+                      'The evaluator ruled this out: too few independent signals backed it, so it was never reported and no investigation was started.'
+                    )
+                  : t(
+                      'The evaluator ruled this out: similar changes are routine for this series, so it was never reported and no investigation was started.'
+                    )}
+              </Text>
+            </Container>
           )}
           <Spread
             anomaly={anomaly}
