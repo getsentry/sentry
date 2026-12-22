@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING, TypedDict
 from slack_sdk.models.metadata import EventAndEntityMetadata
 
 from sentry import features
-from sentry.integrations.constants import SlackScope
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.metrics import EventLifecycle
@@ -22,7 +21,6 @@ from sentry.notifications.models.notificationthread import (
 )
 from sentry.notifications.platform.registry import provider_registry, template_registry
 from sentry.notifications.platform.service import NotificationService
-from sentry.notifications.platform.slack.provider import SlackThreadData
 from sentry.notifications.platform.target import IntegrationNotificationTarget
 from sentry.notifications.platform.templates.seer import (
     SeerInvestigationError,
@@ -31,11 +29,7 @@ from sentry.notifications.platform.templates.seer import (
     SeerInvestigationStarted,
     SeerInvestigationStatusTemplate,
 )
-from sentry.notifications.platform.threading import (
-    INBOX_NOTEBOOK_THREAD_KEY,
-    ThreadingConfig,
-    ThreadingService,
-)
+from sentry.notifications.platform.threading import ThreadingConfig, ThreadingService
 from sentry.notifications.platform.tracking import (
     NotificationLink,
     NotificationTrackingContext,
@@ -596,15 +590,13 @@ def _announce_once(
 
 def update_investigation_work_object(*, investigation: Notebook) -> None:
     """
-    Pushes the investigation's latest state to each Work Object card we posted for it: the
-    announcements in the organization's channel and the cards in people's direct messages. Slack
-    links Work Objects by external ref, but only the flexpane is shared between messages; each
-    card keeps its own copy, so every message is edited.
+    Pushes the investigation's latest state to each announcement's Work Object card in the
+    organization's channel. Slack links Work Objects by external ref, but only the flexpane is
+    shared between messages; each card keeps its own copy, so every announcement is edited.
     """
     organization = investigation.organization
     if not features.has(FIRST_CLASS_SLACK_FEATURE, organization):
         return
-    _update_direct_message_work_objects(investigation=investigation)
     channel_id = organization.get_option("sentry:first_class_slack_seer_channel")
     if not channel_id:
         return
@@ -661,19 +653,6 @@ def can_post_work_object(
     )
 
 
-def build_investigation_metadata(
-    *, investigation: Notebook, integration: Integration | RpcIntegration, url: str
-) -> EventAndEntityMetadata:
-    """Message metadata that shows the investigation's Work Object card, linking to `url`."""
-    from sentry.integrations.slack.work_objects.investigations import build_investigation_entity
-
-    return EventAndEntityMetadata(
-        entities=[
-            build_investigation_entity(notebook=investigation, integration=integration, url=url)
-        ]
-    )
-
-
 def get_visible_announcement_url(
     *, investigation: Notebook, integration_id: int, slack_user_id: str
 ) -> str | None:
@@ -710,63 +689,6 @@ def get_visible_announcement_url(
         channel_id=announcement.target_id,
         message_ts=announcement.thread_identifier,
     )
-
-
-def _update_direct_message_work_objects(*, investigation: Notebook) -> None:
-    """Edits the card in each person's first direct message about the investigation."""
-    for thread in ThreadingService.get_threads_for_object(
-        object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
-    ):
-        if INBOX_NOTEBOOK_THREAD_KEY not in thread.key_data or thread.integration_id is None:
-            continue
-        data: SlackThreadData = thread.provider_data
-        work_object_url = data.get("work_object_url")
-        if not work_object_url:
-            continue
-        with SlackEntrypointEventLifecycleMetric(
-            interaction_type=SlackEntrypointInteractionType.UPDATE_INVESTIGATION_WORK_OBJECT,
-            integration_id=thread.integration_id,
-            organization_id=investigation.organization_id,
-        ).capture() as lifecycle:
-            lifecycle.add_extras(
-                {"investigation_id": investigation.id, "notification_thread_id": thread.id}
-            )
-            install = _get_install(
-                integration_id=thread.integration_id,
-                organization_id=investigation.organization_id,
-            )
-            if install is None:
-                lifecycle.record_halt(halt_reason="integration_not_found")
-                continue
-            # Installs from before im:history was required can't read their direct messages.
-            if not install.has_scope(SlackScope.IM_HISTORY):
-                lifecycle.record_halt(halt_reason="missing_im_history_scope")
-                continue
-            channel_id = data["channel_id"]
-            # chat.update replaces the whole message, so the edit resends the message's own text
-            # and blocks with the new card.
-            messages = install.get_thread_history(
-                channel_id=channel_id, thread_ts=thread.thread_identifier, limit=1
-            )
-            if not messages or messages[0].get("ts") != thread.thread_identifier:
-                lifecycle.record_halt(halt_reason="message_not_found")
-                continue
-            renderable: SlackRenderable = {
-                "blocks": messages[0].get("blocks") or [],
-                "text": messages[0].get("text") or "",
-                # The card keeps the link it was sent with, which tracks the original notification.
-                "metadata": build_investigation_metadata(
-                    investigation=investigation, integration=install.model, url=work_object_url
-                ),
-            }
-            try:
-                install.update_message(
-                    channel_id=channel_id,
-                    message_ts=thread.thread_identifier,
-                    renderable=renderable,
-                )
-            except IntegrationError as e:
-                lifecycle.record_halt(halt_reason=e)
 
 
 def has_written_metadata(*, investigation: Notebook, workflow_run_id: str) -> bool:
