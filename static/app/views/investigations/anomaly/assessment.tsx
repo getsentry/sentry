@@ -68,6 +68,23 @@ export function Assessment({
   const flagged = checks.filter(point => point.flagged).length;
   const isReal = review ? review === 'real' : anomaly.status !== 'ruled_out';
   const latest = checks.at(-1);
+  const evaluatorSummary =
+    anomaly.reason === 'low_evidence'
+      ? t('Too few independent signals backed this change.')
+      : anomaly.reason === 'routine'
+        ? t('Similar changes are routine for this series.')
+        : checks.length > 0
+          ? t(
+              'Sustained for %s of %s minutes and backed by more than one signal.',
+              flagged,
+              checks.length
+            )
+          : t('Backed by more than one independent signal.');
+  const summary = review
+    ? review === 'real'
+      ? t('You marked this as a real anomaly.')
+      : t('You marked this as noise.')
+    : evaluatorSummary;
   const ruledOut = anomaly.status === 'ruled_out';
   const range =
     latest?.lower !== null &&
@@ -161,20 +178,18 @@ export function Assessment({
       <Stack borderColor="primary" radius="lg" padding="lg" gap="md">
         <Flex justify="between" align="start" gap="lg">
           <Stack gap="md" minWidth={0}>
-            <Flex align="center" gap="sm" wrap="wrap">
-              {loading ? (
-                <Placeholder width="160px" height="16px" />
-              ) : (
-                <Tag variant={ruledOut ? 'muted' : 'info'}>
-                  {ruledOut ? t('Ruled out by evaluator') : t('Reported as real')}
+            {loading ? (
+              <Placeholder width="160px" height="16px" />
+            ) : (
+              <Stack gap="xs" align="start">
+                <Tag variant={isReal ? 'info' : 'muted'}>
+                  {isReal ? t('Real') : t('Noise')}
                 </Tag>
-              )}
-              {review && (
-                <Tag variant={review === 'real' ? 'info' : 'muted'}>
-                  {review === 'real' ? t('Real') : t('Noise')}
-                </Tag>
-              )}
-            </Flex>
+                <Text size="sm" variant="muted">
+                  {summary}
+                </Text>
+              </Stack>
+            )}
             {checks.length > 0 && (
               <Flex gap="xs" align="center">
                 {checks.map(point => (

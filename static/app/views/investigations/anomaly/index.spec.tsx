@@ -79,7 +79,7 @@ describe('Anomaly detail', () => {
       });
     }
     render(<AnomalyView />, options);
-    expect(await screen.findByText('Reported as real')).toBeInTheDocument();
+    expect(await screen.findByText('Real')).toBeInTheDocument();
     expect(
       await screen.findByText('orders database · p95 latency · 6.9× slower')
     ).toBeInTheDocument();
@@ -228,7 +228,7 @@ describe('Anomaly detail', () => {
       },
     });
     render(<AnomalyView />, options);
-    expect(await screen.findByText('Reported as real')).toBeInTheDocument();
+    expect(await screen.findByText('Real')).toBeInTheDocument();
     expect(screen.getByText('Ongoing')).toBeInTheDocument();
     expect(screen.queryByText(/minutes flagged/)).not.toBeInTheDocument();
     expect(screen.queryByText('Replayed episode')).not.toBeInTheDocument();
@@ -250,7 +250,7 @@ describe('Anomaly detail', () => {
       },
     });
     render(<AnomalyView />, options);
-    expect(await screen.findByText('Reported as real')).toBeInTheDocument();
+    expect(await screen.findByText('Real')).toBeInTheDocument();
     expect(screen.getByText('Replayed episode')).toBeInTheDocument();
   });
 
