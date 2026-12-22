@@ -42,10 +42,12 @@ import {
   getScheduleFields,
   getStartFields,
   getTriggerFields,
+  START_DEFAULTS_TO_ALL_PROJECTS,
   START_KINDS,
   START_LABELS,
   START_STRATEGIES,
   startsSchema,
+  type StartKind,
   type Starts,
 } from './automationStarts';
 import {
@@ -134,17 +136,21 @@ export function InvestigationAutomationForm(
     .filter(project => project.hasAccess)
     .sort((a, b) => a.slug.localeCompare(b.slug))[0];
 
+  const savedStarts: Starts =
+    props.mode === 'edit' ? getSavedStarts(props.config) : DEFAULT_STARTS.schedule;
+
   // All projects when the user can grant them, otherwise their first project
+  const getDefaultProjects = (kind: StartKind): ProjectSelection => {
+    const allProjects = hasAllProjectsAccess && START_DEFAULTS_TO_ALL_PROJECTS[kind];
+    return {
+      allProjects,
+      projectIds: !allProjects && firstProject ? [firstProject.id] : [],
+    };
+  };
   const defaultProjects: ProjectSelection =
     props.mode === 'edit'
       ? getProjectSelection(props.config.projectIds)
-      : {
-          allProjects: hasAllProjectsAccess,
-          projectIds: !hasAllProjectsAccess && firstProject ? [firstProject.id] : [],
-        };
-
-  const savedStarts: Starts =
-    props.mode === 'edit' ? getSavedStarts(props.config) : DEFAULT_STARTS.schedule;
+      : getDefaultProjects(savedStarts.on);
 
   // Keeps a saved environment outside the presets selectable
   const currEnvironment =
@@ -464,7 +470,16 @@ export function InvestigationAutomationForm(
                         <Container>
                           <field.CompactSelect
                             value={field.state.value.on}
-                            onChange={value => field.handleChange(DEFAULT_STARTS[value])}
+                            onChange={value => {
+                              field.handleChange(DEFAULT_STARTS[value]);
+                              if (!form.getFieldMeta('projects')?.isDirty) {
+                                form.setFieldValue(
+                                  'projects',
+                                  getDefaultProjects(value),
+                                  {dontUpdateMeta: true}
+                                );
+                              }
+                            }}
                             options={START_KINDS.map(kind => ({
                               value: kind,
                               label: START_LABELS[kind],

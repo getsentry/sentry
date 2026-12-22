@@ -52,7 +52,7 @@ export const startsSchema = z.discriminatedUnion('on', [
  */
 export type Starts = z.infer<typeof startsSchema>;
 
-type StartKind = Starts['on'];
+export type StartKind = Starts['on'];
 
 export const START_KINDS = ['schedule', 'trigger'] as const satisfies StartKind[];
 
@@ -65,6 +65,12 @@ export const START_STRATEGIES = {
   schedule: 'scheduled_investigation',
   trigger: 'triggered_investigation',
 } as const satisfies Record<StartKind, WorkflowStrategy>;
+
+// A trigger on every project can start a lot of runs
+export const START_DEFAULTS_TO_ALL_PROJECTS: Record<StartKind, boolean> = {
+  schedule: true,
+  trigger: false,
+};
 
 export const DEFAULT_STARTS: {[Kind in StartKind]: Extract<Starts, {on: Kind}>} = {
   // Every day at midnight
