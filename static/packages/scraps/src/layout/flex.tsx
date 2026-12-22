@@ -63,15 +63,20 @@ interface FlexLayoutProps {
 }
 
 export interface FlexProps<T extends ContainerElement = 'div'>
-  extends Omit<ContainerProps<T>, 'display'>, FlexLayoutProps {}
-export interface FlexPropsWithRenderFunction<T extends ContainerElement = 'div'>
-  extends Omit<ContainerPropsWithRenderFunction<T>, 'display'>, FlexLayoutProps {}
+  extends ContainerProps<T>, FlexLayoutProps {
+  display?: FlexLayoutProps['display'];
+}
+
+export interface FlexPropsWithRenderFunction
+  extends ContainerPropsWithRenderFunction, FlexLayoutProps {
+  display?: FlexLayoutProps['display'];
+}
 
 export const Flex = styled(Container, {
   shouldForwardProp: prop => {
     return !omitFlexProps.has(prop as keyof FlexLayoutProps | 'as');
   },
-})<FlexProps<any> | FlexPropsWithRenderFunction<any>>`
+})<FlexLayoutProps>`
   ${p => rc('display', p.display ?? 'flex', p.theme)};
   ${p => rc('order', p.order, p.theme)};
   ${p => rc('gap', p.gap, p.theme, getSpacing)};
@@ -95,11 +100,6 @@ export const Flex = styled(Container, {
           return value;
       }
     })};
-  /**
-   * This cast is required because styled-components does not preserve the generic signature of the wrapped component.
-   * By default, the generic type parameter <T> is lost, so we use 'as unknown as' to restore the correct typing.
-   * https://github.com/styled-components/styled-components/issues/1803
-   */
-` as unknown as <T extends ContainerElement = 'div'>(
-  props: FlexProps<T> | FlexPropsWithRenderFunction<T>
+` as <T extends ContainerElement = 'div'>(
+  props: FlexProps<T> | FlexPropsWithRenderFunction
 ) => React.ReactElement;

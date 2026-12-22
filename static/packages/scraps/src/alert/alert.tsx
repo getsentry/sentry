@@ -7,7 +7,6 @@ import {IconChevron} from '@sentry/icons/chevron';
 import {IconInfo} from '@sentry/icons/info';
 import {IconNot} from '@sentry/icons/not';
 import {IconWarning} from '@sentry/icons/warning';
-import classNames from 'classnames';
 import type {DistributedOmit} from 'type-fest';
 
 import {Button, type ButtonProps} from '@sentry/scraps/button';
@@ -203,7 +202,7 @@ export function Alert({
       expand={expand}
       trailingItems={trailingItems}
       onClick={handleClick}
-      className={classNames(`ref-${variant}`, className)}
+      className={[`ref-${variant}`, className].filter(Boolean).join(' ')}
       variant={variant}
       {...props}
       showIcon={showIcon}

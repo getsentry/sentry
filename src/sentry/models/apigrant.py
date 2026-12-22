@@ -9,7 +9,12 @@ from django.utils import timezone
 from sentry.backup.dependencies import NormalizedModelName, get_model_name
 from sentry.backup.sanitize import SanitizableField, Sanitizer
 from sentry.backup.scopes import RelocationScope
-from sentry.db.models import FlexibleForeignKey, Model, control_silo_model
+from sentry.db.models import (
+    BoundedBigIntegerField,
+    FlexibleForeignKey,
+    Model,
+    control_silo_model,
+)
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 
 DEFAULT_EXPIRATION = timedelta(minutes=10)
@@ -60,6 +65,10 @@ class ApiGrant(Model):
     # Reference: https://datatracker.ietf.org/doc/html/rfc7636
     code_challenge = models.CharField(max_length=128, null=True)
     code_challenge_method = models.CharField(max_length=10, null=True)
+    # Set when the approver chose to authorize a service account instead of themselves.
+    # Not a foreign key: service_accounts already references sentry models, so one back would
+    # make the apps depend on each other. Issuing the token checks the account is still active.
+    service_account_id = BoundedBigIntegerField(db_index=True, null=True)
 
     class Meta:
         app_label = "sentry"

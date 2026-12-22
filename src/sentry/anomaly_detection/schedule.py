@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from collections import defaultdict
-from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -11,19 +9,10 @@ from taskbroker_client.retry import Retry
 
 from sentry import features, options
 from sentry.anomaly_detection.checkpoint import codec
-from sentry.anomaly_detection.checkpoint.replay import advance_org
-from sentry.anomaly_detection.contracts import AnomalyKey, Minute, as_minute
-from sentry.anomaly_detection.detector import MinuteDecisions
-from sentry.anomaly_detection.evaluation.organization import (
-    AnomalyDecision,
-    Checkpoint,
-    EvaluatorConfig,
-)
-from sentry.anomaly_detection.inputs.measurements import collect
-from sentry.anomaly_detection.inputs.new_failures import (
-    collect_new_failure_modes,
-    new_failure_thresholds,
-)
+from sentry.anomaly_detection.contracts import Minute, as_minute
+from sentry.anomaly_detection.detector import AnomalyDetectionDetectorHandler
+from sentry.anomaly_detection.evaluation.organization import Checkpoint, EvaluatorConfig
+from sentry.anomaly_detection.inputs.runs import collect_run_inputs
 from sentry.anomaly_detection.inputs.shapes import BUILD_DEADLINE, build_shapes, day_of
 from sentry.anomaly_detection.inputs.shapes import load as load_shapes
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
@@ -41,7 +30,7 @@ from sentry.utils import metrics
 from sentry.utils.cache import cache
 from sentry.utils.locking import UnableToAcquireLock
 from sentry.utils.query import bulk_delete_objects
-from sentry.workflow_engine.models import DataPacket, Detector, DetectorState
+from sentry.workflow_engine.models import Detector, DetectorState
 from sentry.workflow_engine.processors.detector import process_detectors
 from sentry.workflow_engine.types import DetectorType
 
@@ -100,7 +89,10 @@ def schedule_anomaly_detectors() -> None:
     for organization_id in organization_ids:
         organization = organizations.get(organization_id)
         if organization is not None and features.has(FEATURE, organization):
-            run_anomaly_detection.delay(organization_id, end)
+            # Each organization's run starts its own trace and sampling decision.
+            run_anomaly_detection.apply_async(
+                args=(organization_id, end), headers={"sentry-propagate-traces": False}
+            )
     # Losing this cursor only reorders the next pass; the worker checkpoint is durable.
     cache.set(cursor_key, organization_ids[-1] if organization_ids else 0, 3600)
 
@@ -132,7 +124,9 @@ def _bulk_delete(model: type[Model], **filters: Any) -> None:
     for _ in range(_CLEANUP_MAX_BATCHES):
         if not bulk_delete_objects(model, limit=_CLEANUP_BATCH_SIZE, **filters):
             return
-    metrics.incr("anomaly_detection.cleanup_incomplete", tags={"model": model.__name__})
+    metrics.incr(
+        "anomaly_detection.cleanup_incomplete", tags={"model": model.__name__}, sample_rate=1.0
+    )
 
 
 def _evaluator_config() -> EvaluatorConfig:
@@ -141,44 +135,6 @@ def _evaluator_config() -> EvaluatorConfig:
         novelty_admission=options.get("anomaly_detection.novelty_admission.enabled"),
         shared_dependencies=options.get("anomaly_detection.shared_dependencies.enabled"),
     )
-
-
-def _publish(
-    decisions: Sequence[AnomalyDecision],
-    detectors: Mapping[int, Detector],
-    open_anomalies: Mapping[int, frozenset[AnomalyKey]],
-    last_minute: Minute,
-) -> None:
-    """Send decisions through Workflow Engine in minute order, then the open anomalies.
-
-    Every project's packet for `last_minute` carries the anomalies the evaluator holds open,
-    so its detector resolves any it no longer tracks. The handler skips minutes an anomaly
-    already processed, so republishing after a failed checkpoint commit doesn't
-    duplicate investigations.
-    """
-    decisions_by_minute: dict[tuple[Minute, int], dict[AnomalyKey, AnomalyDecision]] = defaultdict(
-        dict
-    )
-    for decision in decisions:
-        if decision.project_id in detectors:
-            minute_decisions = decisions_by_minute[decision.timestamp, decision.project_id]
-            minute_decisions[decision.group_key] = decision
-    reconciled = {(last_minute, project_id) for project_id in detectors}
-    for minute, project_id in sorted(decisions_by_minute.keys() | reconciled):
-        detector = detectors[project_id]
-        packet = DataPacket(
-            source_id=str(detector.id),
-            packet=MinuteDecisions(
-                minute=minute,
-                decisions=decisions_by_minute.get((minute, project_id), {}),
-                open_anomalies=(
-                    open_anomalies.get(project_id, frozenset())
-                    if (minute, project_id) in reconciled
-                    else None
-                ),
-            ),
-        )
-        process_detectors(packet, [detector])
 
 
 def _run_organization(organization_id: int, target: Minute) -> bool:
@@ -195,7 +151,7 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
         delete_state(organization_id)
         return False
     if len(detector_rows) > max_projects:
-        metrics.incr("anomaly_detection.project_limit_exceeded")
+        metrics.incr("anomaly_detection.project_limit_exceeded", sample_rate=1.0)
         return False
     detectors = {detector.linked_project.id: detector for detector in detector_rows}
     projects = [detector.linked_project for detector in detector_rows]
@@ -208,11 +164,11 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
         checkpoint = codec.decode(stored.checkpoint)
         max_resume_lag = timedelta(minutes=options.get("anomaly_detection.max_resume_lag_minutes"))
         if checkpoint is None:
-            metrics.incr("anomaly_detection.checkpoint_discarded")
+            metrics.incr("anomaly_detection.checkpoint_discarded", sample_rate=1.0)
         elif stored_minute < _closed_end() - max_resume_lag:
             # Replaying a long pause would publish anomalies long after they happened. Measure
             # from the latest closed minute: a task delayed in a backlog carries an old target.
-            metrics.incr("anomaly_detection.checkpoint_expired")
+            metrics.incr("anomaly_detection.checkpoint_expired", sample_rate=1.0)
             checkpoint = None
         if stored_minute >= target:
             # A cold start here would republish a minute the detectors already processed.
@@ -233,17 +189,17 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
     # observation closing by `end`. Evaluating without them would misjudge seasonality.
     day = day_of(end)
     shapes = load_shapes(organization_id, day)
-    if shapes is None or not shapes.projects >= detectors.keys():
+    if shapes is None or not shapes.projects.issuperset(detectors.keys()):
         reason = "missing" if shapes is None else "scope"
-        metrics.incr("anomaly_detection.shapes_unavailable", tags={"reason": reason})
+        metrics.incr(
+            "anomaly_detection.shapes_unavailable", tags={"reason": reason}, sample_rate=1.0
+        )
         build_anomaly_detection_shapes.delay(organization_id, day.isoformat())
         return False
 
-    rows = collect(organization, projects, fetch_start, end, "1m")
-    new_issues = collect_new_failure_modes(
-        organization, projects, new_failure_thresholds(shapes), fetch_start, end
-    )
-    decisions, next_checkpoint = advance_org(
+    rows, new_issues = collect_run_inputs(organization, projects, fetch_start, end, shapes)
+    packets, next_checkpoint = AnomalyDetectionDetectorHandler.prepare_window(
+        detectors=detectors,
         rows=rows,
         shapes=shapes.series,
         start=publish_from,
@@ -251,15 +207,15 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
         footprints=TraceLookup(organization, projects),
         new_issues=new_issues,
         checkpoint=checkpoint,
-        projects=detectors.keys(),
         config=_evaluator_config(),
     )
     blob = codec.encode(next_checkpoint)
-    metrics.distribution("anomaly_detection.checkpoint_bytes", len(blob))
+    metrics.distribution("anomaly_detection.checkpoint_bytes", len(blob), sample_rate=1.0)
     # Publish before committing: a crash in between replays the same minutes, which
     # the detectors' per-group dedupe ignores. Committing first could lose transitions.
     # The caller holds the organization's lease, so no other worker writes this state.
-    _publish(decisions, detectors, next_checkpoint.open_anomalies(), end - _MINUTE)
+    for detector, packet in packets:
+        process_detectors(packet, [detector])
     set_state(organization_id, next_minute=end, checkpoint=blob)
     return end < target
 
@@ -318,7 +274,7 @@ def run_anomaly_detection(organization_id: int, end: str) -> None:
     max_resume_lag = timedelta(minutes=options.get("anomaly_detection.max_resume_lag_minutes"))
     if target < closed_end - max_resume_lag:
         # A task that waited out a backlog evaluates the latest closed minute, not its own.
-        metrics.incr("anomaly_detection.stale_target_advanced")
+        metrics.incr("anomaly_detection.stale_target_advanced", sample_rate=1.0)
         target = closed_end
     target = min(target, closed_end)
     lease = locks.get(
@@ -331,7 +287,7 @@ def run_anomaly_detection(organization_id: int, end: str) -> None:
     except UnableToAcquireLock:
         if not lease.locked():
             raise
-        metrics.incr("anomaly_detection.worker_already_running")
+        metrics.incr("anomaly_detection.worker_already_running", sample_rate=1.0)
         return
     with acquired:
         should_continue = _run_organization(organization_id, target)

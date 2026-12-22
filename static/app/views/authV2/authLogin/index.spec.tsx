@@ -1,9 +1,15 @@
 import {Fragment} from 'react';
 import {focusManager} from '@tanstack/react-query';
-import Cookies from 'js-cookie';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {registerOverride} from 'sentry/overrideRegistry';
@@ -29,11 +35,13 @@ describe('AuthLogin', () => {
   beforeEach(() => {
     jest.mocked(trackAnalytics).mockClear();
     ConfigStore.set('singleOrganization', false);
+    ConfigStore.set('messages', []);
+    ConfigStore.set('shouldPreloadData', true);
   });
 
   afterEach(() => {
     focusManager.setFocused(undefined);
-    Cookies.remove('sentry-signup-preview');
+    registerOverride('auth:has-signup-form', () => false);
   });
 
   afterAll(() => {
@@ -268,6 +276,41 @@ describe('AuthLogin', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('offers password auth to an authenticated non-member of an org without SSO', async () => {
+    MockApiClient.addMockResponse({
+      url: '/auth/config/',
+      body: {nextUri: '/organizations/'},
+    });
+    MockApiClient.addMockResponse({
+      url: '/auth/organizations/acme/config/',
+      body: {
+        authenticated: true,
+        memberAuthenticated: false,
+        canRegister: false,
+        joinRequestUrl: null,
+        loginMethod: 'password',
+        ssoRequired: false,
+        organization: {avatarUrl: null, name: 'Acme', slug: 'acme'},
+        provider: null,
+        warnings: [],
+      },
+    });
+
+    render(<AuthLogin />, {
+      initialRouterConfig: {
+        location: {pathname: '/auth/login/acme/'},
+        route: '/auth/login/:orgSlug/',
+      },
+    });
+
+    expect(await screen.findByRole('textbox', {name: 'Email'})).toBeVisible();
+    expect(screen.getByLabelText('Password')).toBeVisible();
+    expect(
+      screen.getByRole('button', {name: 'Clear organization login context'})
+    ).toBeInTheDocument();
+    expect(testableWindowLocation.assign).not.toHaveBeenCalled();
+  });
+
   it('requires SSO without offering another org in single-org mode', async () => {
     ConfigStore.set('singleOrganization', true);
     mockAuthConfig('sentry');
@@ -440,6 +483,52 @@ describe('AuthLogin', () => {
       screen.queryByRole('button', {name: 'Clear organization login context'})
     ).not.toBeInTheDocument();
     expect(testableWindowLocation.assign).not.toHaveBeenCalled();
+  });
+
+  it('shows Django messages, such as SSO failures, to logged-out users', async () => {
+    ConfigStore.set('shouldPreloadData', false);
+    ConfigStore.set('messages', [
+      {level: 'error', message: 'Authentication error: SAML SSO failed'},
+    ]);
+    mockAuthConfig();
+    MockApiClient.addMockResponse({
+      url: '/auth/organizations/acme/config/',
+      body: {
+        authenticated: false,
+        memberAuthenticated: false,
+        canRegister: false,
+        joinRequestUrl: null,
+        loginMethod: 'sso',
+        ssoRequired: true,
+        organization: {avatarUrl: null, name: 'Acme', slug: 'acme'},
+        provider: {key: 'saml2', name: 'SAML'},
+        warnings: [],
+      },
+    });
+
+    render(<AuthLogin />, {
+      initialRouterConfig: {
+        location: {pathname: '/auth/login/acme/'},
+        route: '/auth/login/:orgSlug/',
+      },
+    });
+
+    expect(await screen.findByRole('button', {name: 'SSO'})).toBeVisible();
+    expect(screen.getByText('Authentication error: SAML SSO failed')).toBeVisible();
+  });
+
+  it('leaves Django messages to the global alerts when data is preloaded', async () => {
+    ConfigStore.set('messages', [
+      {level: 'error', message: 'Authentication error: SAML SSO failed'},
+    ]);
+    mockAuthConfig();
+
+    render(<AuthLogin />);
+
+    expect(await screen.findByRole('textbox', {name: 'Email'})).toBeVisible();
+    expect(
+      screen.queryByText('Authentication error: SAML SSO failed')
+    ).not.toBeInTheDocument();
   });
 
   it('resumes on focus after SSO completes in another tab', async () => {
@@ -657,15 +746,43 @@ describe('AuthLogin', () => {
     );
   });
 
-  it('links to registration when the SaaS signup preview is enabled', async () => {
-    registerOverride(
-      'component:signup-form',
-      () =>
-        function SignupPreview() {
-          return null;
-        }
+  it('renders social login providers after the built-in providers', async () => {
+    MockApiClient.addMockResponse({
+      url: '/auth/config/',
+      body: {
+        canRegister: true,
+        githubLoginLink: '/identity/login/github/',
+        hasNewsletter: false,
+        pendingMfa: null,
+        serverHostname: 'sentry.example.com',
+        socialLoginProviders: [
+          {
+            key: 'example-idp',
+            label: 'Example IdP',
+            loginLink: '/identity/login/example-idp/',
+            iconUrl: '/_static/example-idp.svg',
+          },
+        ],
+      } satisfies AuthConfig,
+    });
+
+    render(<AuthLogin />);
+
+    const socialButton = await screen.findByRole('button', {name: 'Example IdP'});
+    expect(socialButton).toHaveAttribute('href', '/identity/login/example-idp/');
+    expect(within(socialButton).getByRole('presentation')).toHaveAttribute(
+      'src',
+      '/_static/example-idp.svg'
     );
-    Cookies.set('sentry-signup-preview', '1');
+    expect(
+      screen
+        .getAllByRole('button', {name: /^(GitHub|Example IdP)$/})
+        .map(button => button.textContent)
+    ).toEqual(['GitHub', 'Example IdP']);
+  });
+
+  it('links to registration when a signup form is available', async () => {
+    registerOverride('auth:has-signup-form', () => true);
     MockApiClient.addMockResponse({
       url: '/auth/config/',
       body: {
@@ -673,7 +790,6 @@ describe('AuthLogin', () => {
         hasNewsletter: false,
         pendingMfa: null,
         serverHostname: 'sentry.example.com',
-        signupCaptcha: {v2SiteKey: 'v2-key', v3SiteKey: 'v3-key'},
       } satisfies AuthConfig,
     });
 

@@ -121,7 +121,9 @@ def check_single_auth_identity(auth_identity_id: int) -> None:
 
     provider = auth_provider.get_provider()
     try:
-        provider.refresh_identity(auth_identity)
+        # Providers can save refreshed tokens; leave replicating them to the async drain too.
+        with outbox_context(flush=False):
+            provider.refresh_identity(auth_identity)
     except IdentityNotValid as exc:
         if prev_is_valid:
             logger.warning(

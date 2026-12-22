@@ -1,7 +1,7 @@
 from typing import Any
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import responses
 
 from sentry.analytics.events.alert_sent import AlertSentEvent

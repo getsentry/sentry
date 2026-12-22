@@ -4,7 +4,6 @@ from django.test import override_settings
 from django.urls import reverse
 
 from sentry.testutils.cases import APITestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
 
@@ -57,7 +56,6 @@ class OrganizationOnboardingContinuation(APITestCase):
         builder.assert_not_called()
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     @mock.patch("sentry.api.endpoints.organization_onboarding_continuation_email.MessageBuilder")
     def test_service_account_is_user_required(self, builder: mock.MagicMock) -> None:
         service_account = self.create_service_account(

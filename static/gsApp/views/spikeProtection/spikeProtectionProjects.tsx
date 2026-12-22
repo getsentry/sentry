@@ -79,9 +79,9 @@ function AllProjectsAction({
         tooltipProps={{
           title: hasOrgWrite
             ? undefined
-            : tct(
-                'You do not have permission to [action] spike protection for all projects.',
-                {action: action.toLowerCase()}
+            : t(
+                'You do not have permission to %s spike protection for all projects.',
+                action.toLowerCase()
               ),
         }}
       >

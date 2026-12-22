@@ -21,10 +21,11 @@ import {IconSeer} from '@sentry/icons/seer';
 import {IconSettings} from '@sentry/icons/settings';
 import {IconSiren} from '@sentry/icons/siren';
 import {useQuery} from '@tanstack/react-query';
-import {motion, type MotionProps} from 'framer-motion';
+import {motion, type MotionProps} from 'motion/react';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Stack, Flex} from '@sentry/scraps/layout';
+import type {LinkProps} from '@sentry/scraps/link';
 import {SizeProvider} from '@sentry/scraps/sizeContext';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
@@ -40,6 +41,7 @@ import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageStat
 import {getClassifiersPath, useClassifiersEnabled} from 'sentry/views/classifiers/utils';
 import {getDefaultExploreRoute} from 'sentry/views/explore/utils';
 import {inboxUnreadCountApiOptions} from 'sentry/views/inbox/inboxApiOptions';
+import {useSavedInboxFilters} from 'sentry/views/inbox/useInboxFilters';
 import {
   getInvestigationsPath,
   useInvestigationsEnabled,
@@ -78,6 +80,7 @@ import {
 import {
   NavigationTour,
   NavigationTourElement,
+  type NavigationTourElementProps,
   useNavigationTour,
   useNavigationTourModal,
 } from './navigationTour';
@@ -298,18 +301,70 @@ export function SettingsPrimaryNavigationItems({
     {key: 'account', label: t('Account'), to: '/settings/account/'},
   ];
 
-  return items.map(({key, label, to}) => (
-    <PrimaryNavigation.ListItem key={to}>
+  return items.map(({key, label, to}) => {
+    const linkProps = {scope: key, label, to, isActive: key === activeScope};
+
+    // The tour's last step navigates to org settings, so it highlights the Org link.
+    return key === 'org' ? (
+      <NavigationTourElement
+        key={to}
+        id={NavigationTour.SETTINGS}
+        title={null}
+        description={null}
+      >
+        {tourProps => <SettingsScopeLink {...linkProps} tourProps={tourProps} />}
+      </NavigationTourElement>
+    ) : (
+      <SettingsScopeLink key={to} {...linkProps} />
+    );
+  });
+}
+
+function SettingsScopeLink({
+  scope,
+  label,
+  to,
+  isActive,
+  tourProps,
+}: {
+  isActive: boolean;
+  label: string;
+  scope: SettingsScope;
+  to: string;
+  tourProps?: Parameters<NavigationTourElementProps['children']>[0];
+}) {
+  return (
+    <PrimaryNavigation.ListItem>
       <PrimaryNavigation.Link
         to={to}
-        analyticsKey={`settings-${key}`}
+        analyticsKey={`settings-${scope}`}
         label={label}
-        aria-current={key === activeScope ? 'location' : undefined}
+        aria-current={isActive ? 'location' : undefined}
+        {...tourProps}
       >
-        {getSettingsScopeIcon(key)}
+        {getSettingsScopeIcon(scope)}
       </PrimaryNavigation.Link>
     </PrimaryNavigation.ListItem>
-  ));
+  );
+}
+
+function InboxNavigationItem(props: LinkProps & {to: string}) {
+  const organization = useOrganization();
+  const {savedFilters} = useSavedInboxFilters();
+  const {data} = useQuery(inboxUnreadCountApiOptions(organization, savedFilters));
+
+  return (
+    <PrimaryNavigation.ListItem>
+      <PrimaryNavigation.Link
+        analyticsKey="inbox"
+        label={t('Inbox')}
+        unreadCount={data?.count}
+        {...props}
+      >
+        <IconMail />
+      </PrimaryNavigation.Link>
+    </PrimaryNavigation.ListItem>
+  );
 }
 
 interface PrimaryNavigationItemsProps {
@@ -323,7 +378,6 @@ export function PrimaryNavigationItems({
   listRef,
 }: PrimaryNavigationItemsProps) {
   const organization = useOrganization({allowNull: true});
-  const {data: inboxUnreadCount} = useQuery(inboxUnreadCountApiOptions(organization));
   const investigationsEnabled = useInvestigationsEnabled();
   const automationsEnabled = useAutomationsEnabled();
   const classifiersEnabled = useClassifiersEnabled();
@@ -346,23 +400,16 @@ export function PrimaryNavigationItems({
 
   if (!organization) {
     return (
-      <NavigationTourElement id={NavigationTour.SETTINGS} title={null} description={null}>
-        {tourProps => (
-          <PrimaryNavigation.ListItem>
-            <PrimaryNavigation.Link
-              to="/settings/account/"
-              analyticsKey="settings"
-              label={t('Settings')}
-              {...mergeProps(
-                makeNavigationItemProps('settings', '/settings/account/', '/settings/'),
-                tourProps
-              )}
-            >
-              <IconSettings />
-            </PrimaryNavigation.Link>
-          </PrimaryNavigation.ListItem>
-        )}
-      </NavigationTourElement>
+      <PrimaryNavigation.ListItem>
+        <PrimaryNavigation.Link
+          to="/settings/account/"
+          analyticsKey="settings"
+          label={t('Settings')}
+          {...makeNavigationItemProps('settings', '/settings/account/', '/settings/')}
+        >
+          <IconSettings />
+        </PrimaryNavigation.Link>
+      </PrimaryNavigation.ListItem>
     );
   }
 
@@ -377,17 +424,10 @@ export function PrimaryNavigationItems({
   return (
     <Fragment>
       {organization.features.includes('universal-inbox') && (
-        <PrimaryNavigation.ListItem>
-          <PrimaryNavigation.Link
-            to={`/${prefix}/inbox/`}
-            analyticsKey="inbox"
-            label={t('Inbox')}
-            unreadCount={inboxUnreadCount?.count}
-            {...makeNavigationItemProps('inbox', `/${prefix}/inbox/`)}
-          >
-            <IconMail />
-          </PrimaryNavigation.Link>
-        </PrimaryNavigation.ListItem>
+        <InboxNavigationItem
+          to={`/${prefix}/inbox/`}
+          {...makeNavigationItemProps('inbox', `/${prefix}/inbox/`)}
+        />
       )}
       <NavigationTourElement id={NavigationTour.ISSUES} title={null} description={null}>
         {tourProps => (

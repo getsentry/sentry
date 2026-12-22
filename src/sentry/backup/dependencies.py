@@ -6,6 +6,7 @@ from enum import Enum, auto, unique
 from functools import lru_cache
 from typing import Any, NamedTuple
 
+from django.conf import settings
 from django.db import models
 from django.db.models import Q, UniqueConstraint
 from django.db.models.fields.related import OneToOneField
@@ -54,6 +55,16 @@ class NormalizedModelName:
         return f"NormalizedModelName: {self.__model_name}"
 
 
+_GLOBAL_OPTION_MODELS = (
+    NormalizedModelName("sentry.controloption"),
+    NormalizedModelName("sentry.option"),
+)
+
+
+def skip_global_option(model_name: NormalizedModelName) -> bool:
+    return not settings.SENTRY_SELF_HOSTED and model_name in _GLOBAL_OPTION_MODELS
+
+
 # A "root" model is one that is the source of a particular relocation scope - ex, `User` is the root
 # of the `User` relocation scope, the model from which all other (non-dangling; see below) models in
 # that scope are referenced.
@@ -66,8 +77,7 @@ _ROOT_MODELS: tuple[NormalizedModelName, ...] = (
     # RelocationScope.Organization
     NormalizedModelName("sentry.organization"),
     # RelocationScope.Config
-    NormalizedModelName("sentry.controloption"),
-    NormalizedModelName("sentry.option"),
+    *_GLOBAL_OPTION_MODELS,
     NormalizedModelName("sentry.relay"),
     NormalizedModelName("sentry.relayusage"),
     NormalizedModelName("sentry.userrole"),

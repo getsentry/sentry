@@ -51,8 +51,7 @@ export default function SplitDiff({className, base, target}: Props) {
     const processedLines: Change[][] = [];
     for (const change of results) {
       const lines = change.value.split('\n');
-      for (let i = 0; i < lines.length; i++) {
-        const lineValue = lines[i];
+      for (const [i, lineValue] of lines.entries()) {
         if (lineValue !== undefined && lineValue !== '') {
           currentLine.push({
             value: lineValue,

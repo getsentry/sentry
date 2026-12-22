@@ -1,5 +1,5 @@
 import {IconFile} from '@sentry/icons/file';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {CodeBlock} from '@sentry/scraps/codeBlock';
 

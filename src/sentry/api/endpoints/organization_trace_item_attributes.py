@@ -8,6 +8,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema
 from google.protobuf.json_format import MessageToDict
 from google.protobuf.timestamp_pb2 import Timestamp
 from rest_framework import serializers
+from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 from sentry_conventions.attributes import ATTRIBUTE_METADATA, AttributeMetadata
@@ -34,6 +35,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTraceItemPermission
 from sentry.api.endpoints.organization_trace_item_attributes_types import (
     TraceItemAttributeContext,
     TraceItemAttributeKey,
@@ -268,6 +270,224 @@ class OrganizationTraceItemAttributesEndpointBase(OrganizationEventsEndpointBase
         org_features = batch_features.get(key, {})
 
         return any(org_features.get(feature) for feature in self.feature_flags)
+
+    def query_trace_attributes(
+        self,
+        offset: int,
+        limit: int,
+        meta: RequestMeta,
+        query_filter: TraceItemFilter | None,
+        substring_match: str,
+        attribute_type: ColumnType,
+        column_definitions: ColumnDefinitions,
+        trace_item_type: SupportedTraceItemType,
+        include_internal: bool,
+        include_context: bool = False,
+        debug: str | bool = False,
+        include_internal_convention_attributes: bool = False,
+    ) -> tuple[list[TraceItemAttributeKey], dict[str, Any] | None]:
+        debug_info: dict[str, Any] | None = None
+        value_substring_match = translate_escape_sequences(substring_match)
+        attr_type = constants.ATTRIBUTES_QUERY_PARAM_TO_ATTRIBUTE_TYPE_MAP.get(
+            attribute_type, AttributeKey.Type.TYPE_STRING
+        )
+        with traces.start_span(
+            name="hardcoded_aliases", attributes={"sentry.op": "filter"}
+        ) as span:
+            all_aliased_attributes = []
+            # our aliases don't exist in the db, so filter over our aliases
+            # virtually page through defined aliases before we hit the db
+            if offset <= len(column_definitions.columns) + len(column_definitions.contexts):
+                if substring_match:
+                    for column in column_definitions.columns.values():
+                        if (
+                            column.proto_type == attr_type
+                            and substring_match in column.public_alias
+                            and not column.secondary_alias
+                            and not column.private
+                        ):
+                            all_aliased_attributes.append(column)
+                    for (
+                        public_label,
+                        virtual_context,
+                    ) in column_definitions.contexts.items():
+                        if (
+                            substring_match in public_label
+                            and virtual_context.search_type is not None
+                            and not virtual_context.secondary_alias
+                            and constants.TYPE_MAP[virtual_context.search_type] == attr_type
+                        ):
+                            all_aliased_attributes.append(
+                                ProxyResolvedAttribute(
+                                    public_alias=public_label,
+                                    internal_name=public_label,
+                                    search_type=virtual_context.search_type,
+                                )
+                            )
+                else:
+                    # Always include curated Sentry-defined attributes (e.g.
+                    # span.description) so they aren't paged out past the RPC's
+                    # attribute-name limit. They carry context and
+                    # source_type=sentry.
+                    for public_alias in SENTRY_ALWAYS_INCLUDED_ATTRIBUTES.get(
+                        trace_item_type, frozenset()
+                    ):
+                        always_include_column = column_definitions.columns.get(public_alias)
+                        if (
+                            always_include_column is not None
+                            and always_include_column.proto_type == attr_type
+                            and not always_include_column.secondary_alias
+                            and not always_include_column.private
+                        ):
+                            all_aliased_attributes.append(always_include_column)
+                    for (
+                        public_label,
+                        virtual_context,
+                    ) in column_definitions.contexts.items():
+                        if (
+                            substring_match in public_label
+                            and virtual_context.search_type is not None
+                            and not virtual_context.secondary_alias
+                            and constants.TYPE_MAP[virtual_context.search_type] == attr_type
+                        ):
+                            all_aliased_attributes.append(
+                                ProxyResolvedAttribute(
+                                    public_alias=public_label,
+                                    internal_name=public_label,
+                                    search_type=virtual_context.search_type,
+                                )
+                            )
+            aliased_attributes = all_aliased_attributes[offset : offset + limit]
+        with traces.start_span(name="attribute_names", attributes={"sentry.op": "query"}) as span:
+            if len(aliased_attributes) < limit:
+                offset -= len(all_aliased_attributes) - len(aliased_attributes)
+                limit -= len(aliased_attributes)
+                rpc_request = TraceItemAttributeNamesRequest(
+                    meta=meta,
+                    limit=limit,
+                    page_token=PageToken(offset=offset),
+                    type=attr_type,
+                    value_substring_match=value_substring_match,
+                    intersecting_attributes_filter=query_filter,
+                )
+
+                with handle_query_errors():
+                    rpc_response = snuba_rpc.attribute_names_rpc(rpc_request, debug=debug)
+                    if debug:
+                        debug_info = {
+                            "attribute_type": attribute_type,
+                            "raw_request": MessageToDict(rpc_request),
+                            "raw_response": MessageToDict(rpc_response),
+                        }
+            else:
+                rpc_response = TraceItemAttributeNamesResponse()
+
+        with traces.start_span(name="serialize", attributes={"sentry.op": "query"}) as span:
+            attributes = self.serialize_trace_attributes(
+                rpc_response,
+                attribute_type,
+                trace_item_type,
+                include_internal,
+                substring_match,
+                aliased_attributes,
+                all_aliased_attributes,
+                include_context,
+                include_internal_convention_attributes,
+            )
+
+            sentry_sdk.set_context("api_response", {"attributes": attributes})
+            sentry_sdk.set_attribute("api_response.attributes", str(attributes))
+            span.set_attribute("attribute_count", len(attributes))
+            span.set_attribute("attribute_type", attribute_type)
+        return attributes, debug_info
+
+    def serialize_trace_attributes(
+        self,
+        rpc_response: TraceItemAttributeNamesResponse,
+        attribute_type: ColumnType,
+        trace_item_type: SupportedTraceItemType,
+        include_internal: bool,
+        substring_match: str,
+        aliased_attributes: list[ResolvedAttribute | ProxyResolvedAttribute],
+        exclude_attributes: list[ResolvedAttribute | ProxyResolvedAttribute],
+        include_context: bool = False,
+        include_internal_convention_attributes: bool = False,
+    ) -> list[TraceItemAttributeKey]:
+        attribute_keys = {}
+        present_names = {attribute.name for attribute in rpc_response.attributes if attribute.name}
+        for attribute in rpc_response.attributes:
+            if not attribute.name:
+                continue
+
+            # Remove following when we migrate to cooccurring-attrs v2. use attribute_type only.
+            # Then returned type should be same as attribute_type.
+            returned_bucket = constants.PROTO_TYPE_TO_ATTRIBUTE_TYPE_MAP.get(attribute.type)
+            if returned_bucket is not None and returned_bucket != attribute_type:
+                continue
+            attr_key = as_attribute_key(
+                attribute.name,
+                attribute_type,
+                trace_item_type,
+                include_context=include_context,
+            )
+            if (
+                _can_expose_data_attribute_to_api(
+                    attribute.name,
+                    attr_key,
+                    trace_item_type,
+                    include_internal=include_internal,
+                    include_internal_convention_attributes=include_internal_convention_attributes,
+                )
+                and not _replacement_superseded_by_present_source(
+                    attr_key["name"], trace_item_type, present_names
+                )
+                # Remove anything where the public alias doesn't match the substring
+                # This can happen when the public alias is different, but that's handled by
+                # aliased_attributes
+                and (substring_match in attr_key["name"] if substring_match else True)
+            ):
+                attribute_keys[attr_key["key"]] = attr_key
+        # We need to exclude any aliased attributes here since because of pagination they might have already been seen
+        # earlier
+        for aliased_attr in exclude_attributes:
+            attr_key = as_attribute_key(
+                aliased_attr.internal_name,
+                attribute_type,
+                trace_item_type,
+                is_proxy=isinstance(aliased_attr, ProxyResolvedAttribute),
+            )
+            if attr_key["name"] in attribute_keys:
+                del attribute_keys[attr_key["name"]]
+        for aliased_attr in aliased_attributes:
+            if can_expose_attribute_to_api(
+                aliased_attr.public_alias,
+                trace_item_type,
+                include_internal=include_internal,
+                include_internal_convention_attributes=include_internal_convention_attributes,
+            ):
+                attr_key = as_attribute_key(
+                    aliased_attr.internal_name,
+                    attribute_type,
+                    trace_item_type,
+                    is_proxy=isinstance(aliased_attr, ProxyResolvedAttribute),
+                    include_context=include_context,
+                )
+                if can_expose_attribute_to_api(
+                    aliased_attr.internal_name,
+                    trace_item_type,
+                    include_internal=include_internal,
+                    include_internal_convention_attributes=include_internal_convention_attributes,
+                ) and can_expose_trace_item_attribute_to_api(
+                    attr_key,
+                    trace_item_type,
+                    include_internal=include_internal,
+                    include_internal_convention_attributes=include_internal_convention_attributes,
+                ):
+                    attribute_keys[attr_key["key"]] = attr_key
+        attributes = list(attribute_keys.values())
+        sentry_sdk.set_context("api_response", {"attributes": attributes})
+        sentry_sdk.set_attribute("api_response.attributes", str(attributes))
+        return attributes
 
 
 class OrganizationTraceItemAttributesEndpointSerializer(serializers.Serializer):
@@ -785,6 +1005,7 @@ def _can_expose_data_attribute_to_api(
 @extend_schema(tags=["Discover"])
 @cell_silo_endpoint
 class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEndpointBase):
+    permission_classes: tuple[type[BasePermission], ...] = (OrganizationTraceItemPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,
     }
@@ -949,228 +1170,12 @@ class OrganizationTraceItemAttributesEndpoint(OrganizationTraceItemAttributesEnd
             response.data = {"data": response.data, "debug_info": debug_infos}
         return response
 
-    def query_trace_attributes(
-        self,
-        offset: int,
-        limit: int,
-        meta: RequestMeta,
-        query_filter: TraceItemFilter | None,
-        substring_match: str,
-        attribute_type: ColumnType,
-        column_definitions: ColumnDefinitions,
-        trace_item_type: SupportedTraceItemType,
-        include_internal: bool,
-        include_context: bool = False,
-        debug: str | bool = False,
-        include_internal_convention_attributes: bool = False,
-    ) -> tuple[list[TraceItemAttributeKey], dict[str, Any] | None]:
-        debug_info: dict[str, Any] | None = None
-        value_substring_match = translate_escape_sequences(substring_match)
-        attr_type = constants.ATTRIBUTES_QUERY_PARAM_TO_ATTRIBUTE_TYPE_MAP.get(
-            attribute_type, AttributeKey.Type.TYPE_STRING
-        )
-        with traces.start_span(
-            name="hardcoded_aliases", attributes={"sentry.op": "filter"}
-        ) as span:
-            all_aliased_attributes = []
-            # our aliases don't exist in the db, so filter over our aliases
-            # virtually page through defined aliases before we hit the db
-            if offset <= len(column_definitions.columns) + len(column_definitions.contexts):
-                if substring_match:
-                    for column in column_definitions.columns.values():
-                        if (
-                            column.proto_type == attr_type
-                            and substring_match in column.public_alias
-                            and not column.secondary_alias
-                            and not column.private
-                        ):
-                            all_aliased_attributes.append(column)
-                    for (
-                        public_label,
-                        virtual_context,
-                    ) in column_definitions.contexts.items():
-                        if (
-                            substring_match in public_label
-                            and virtual_context.search_type is not None
-                            and not virtual_context.secondary_alias
-                            and constants.TYPE_MAP[virtual_context.search_type] == attr_type
-                        ):
-                            all_aliased_attributes.append(
-                                ProxyResolvedAttribute(
-                                    public_alias=public_label,
-                                    internal_name=public_label,
-                                    search_type=virtual_context.search_type,
-                                )
-                            )
-                else:
-                    # Always include curated Sentry-defined attributes (e.g.
-                    # span.description) so they aren't paged out past the RPC's
-                    # attribute-name limit. They carry context and
-                    # source_type=sentry.
-                    for public_alias in SENTRY_ALWAYS_INCLUDED_ATTRIBUTES.get(
-                        trace_item_type, frozenset()
-                    ):
-                        always_include_column = column_definitions.columns.get(public_alias)
-                        if (
-                            always_include_column is not None
-                            and always_include_column.proto_type == attr_type
-                            and not always_include_column.secondary_alias
-                            and not always_include_column.private
-                        ):
-                            all_aliased_attributes.append(always_include_column)
-                    for (
-                        public_label,
-                        virtual_context,
-                    ) in column_definitions.contexts.items():
-                        if (
-                            substring_match in public_label
-                            and virtual_context.search_type is not None
-                            and not virtual_context.secondary_alias
-                            and constants.TYPE_MAP[virtual_context.search_type] == attr_type
-                        ):
-                            all_aliased_attributes.append(
-                                ProxyResolvedAttribute(
-                                    public_alias=public_label,
-                                    internal_name=public_label,
-                                    search_type=virtual_context.search_type,
-                                )
-                            )
-            aliased_attributes = all_aliased_attributes[offset : offset + limit]
-        with traces.start_span(name="attribute_names", attributes={"sentry.op": "query"}) as span:
-            if len(aliased_attributes) < limit:
-                offset -= len(all_aliased_attributes) - len(aliased_attributes)
-                limit -= len(aliased_attributes)
-                rpc_request = TraceItemAttributeNamesRequest(
-                    meta=meta,
-                    limit=limit,
-                    page_token=PageToken(offset=offset),
-                    type=attr_type,
-                    value_substring_match=value_substring_match,
-                    intersecting_attributes_filter=query_filter,
-                )
-
-                with handle_query_errors():
-                    rpc_response = snuba_rpc.attribute_names_rpc(rpc_request, debug=debug)
-                    if debug:
-                        debug_info = {
-                            "attribute_type": attribute_type,
-                            "raw_request": MessageToDict(rpc_request),
-                            "raw_response": MessageToDict(rpc_response),
-                        }
-            else:
-                rpc_response = TraceItemAttributeNamesResponse()
-
-        with traces.start_span(name="serialize", attributes={"sentry.op": "query"}) as span:
-            attributes = self.serialize_trace_attributes(
-                rpc_response,
-                attribute_type,
-                trace_item_type,
-                include_internal,
-                substring_match,
-                aliased_attributes,
-                all_aliased_attributes,
-                include_context,
-                include_internal_convention_attributes,
-            )
-
-            sentry_sdk.set_context("api_response", {"attributes": attributes})
-            sentry_sdk.set_attribute("api_response.attributes", str(attributes))
-            span.set_attribute("attribute_count", len(attributes))
-            span.set_attribute("attribute_type", attribute_type)
-        return attributes, debug_info
-
-    def serialize_trace_attributes(
-        self,
-        rpc_response: TraceItemAttributeNamesResponse,
-        attribute_type: ColumnType,
-        trace_item_type: SupportedTraceItemType,
-        include_internal: bool,
-        substring_match: str,
-        aliased_attributes: list[ResolvedAttribute | ProxyResolvedAttribute],
-        exclude_attributes: list[ResolvedAttribute | ProxyResolvedAttribute],
-        include_context: bool = False,
-        include_internal_convention_attributes: bool = False,
-    ) -> list[TraceItemAttributeKey]:
-        attribute_keys = {}
-        present_names = {attribute.name for attribute in rpc_response.attributes if attribute.name}
-        for attribute in rpc_response.attributes:
-            if not attribute.name:
-                continue
-
-            # Remove following when we migrate to cooccurring-attrs v2. use attribute_type only.
-            # Then returned type should be same as attribute_type.
-            returned_bucket = constants.PROTO_TYPE_TO_ATTRIBUTE_TYPE_MAP.get(attribute.type)
-            if returned_bucket is not None and returned_bucket != attribute_type:
-                continue
-            attr_key = as_attribute_key(
-                attribute.name,
-                attribute_type,
-                trace_item_type,
-                include_context=include_context,
-            )
-            if (
-                _can_expose_data_attribute_to_api(
-                    attribute.name,
-                    attr_key,
-                    trace_item_type,
-                    include_internal=include_internal,
-                    include_internal_convention_attributes=include_internal_convention_attributes,
-                )
-                and not _replacement_superseded_by_present_source(
-                    attr_key["name"], trace_item_type, present_names
-                )
-                # Remove anything where the public alias doesn't match the substring
-                # This can happen when the public alias is different, but that's handled by
-                # aliased_attributes
-                and (substring_match in attr_key["name"] if substring_match else True)
-            ):
-                attribute_keys[attr_key["key"]] = attr_key
-        # We need to exclude any aliased attributes here since because of pagination they might have already been seen
-        # earlier
-        for aliased_attr in exclude_attributes:
-            attr_key = as_attribute_key(
-                aliased_attr.internal_name,
-                attribute_type,
-                trace_item_type,
-                is_proxy=isinstance(aliased_attr, ProxyResolvedAttribute),
-            )
-            if attr_key["name"] in attribute_keys:
-                del attribute_keys[attr_key["name"]]
-        for aliased_attr in aliased_attributes:
-            if can_expose_attribute_to_api(
-                aliased_attr.public_alias,
-                trace_item_type,
-                include_internal=include_internal,
-                include_internal_convention_attributes=include_internal_convention_attributes,
-            ):
-                attr_key = as_attribute_key(
-                    aliased_attr.internal_name,
-                    attribute_type,
-                    trace_item_type,
-                    is_proxy=isinstance(aliased_attr, ProxyResolvedAttribute),
-                    include_context=include_context,
-                )
-                if can_expose_attribute_to_api(
-                    aliased_attr.internal_name,
-                    trace_item_type,
-                    include_internal=include_internal,
-                    include_internal_convention_attributes=include_internal_convention_attributes,
-                ) and can_expose_trace_item_attribute_to_api(
-                    attr_key,
-                    trace_item_type,
-                    include_internal=include_internal,
-                    include_internal_convention_attributes=include_internal_convention_attributes,
-                ):
-                    attribute_keys[attr_key["key"]] = attr_key
-        attributes = list(attribute_keys.values())
-        sentry_sdk.set_context("api_response", {"attributes": attributes})
-        sentry_sdk.set_attribute("api_response.attributes", str(attributes))
-        return attributes
-
 
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationTraceItemAttributeValuesEndpoint(OrganizationTraceItemAttributesEndpointBase):
+    permission_classes = (OrganizationTraceItemPermission,)
+
     @extend_schema(
         operation_id="listOrganizationTraceItemAttributeValues",
         summary="List Trace Item Attribute Values",

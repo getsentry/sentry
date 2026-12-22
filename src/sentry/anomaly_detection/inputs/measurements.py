@@ -17,12 +17,15 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, overload
 
 import msgspec
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import TimeSeries
+from sentry_sdk import traces
 from snuba_sdk import (
     And,
     BooleanCondition,
@@ -89,6 +92,11 @@ _ENVIRONMENT_LOOKBACK = timedelta(days=1)
 # measure the current window's environments, so only quiet-window coverage of a
 # brand-new errors environment can lag by up to this TTL.
 _ENVIRONMENT_CACHE_TTL = timedelta(minutes=10)
+# Cached inventories are keyed without their window and shared with the live worker, so
+# collecting a past window must neither read nor overwrite them.
+_ENVIRONMENT_CACHE_ENABLED: ContextVar[bool] = ContextVar(
+    "anomaly_detection_environment_cache", default=True
+)
 _REFERRER = Referrer.ANOMALY_DETECTION_COLLECT.value
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -157,6 +165,14 @@ class Window[T: datetime]:
             yield replace(self, start=start, end=boundary)
             start = boundary
 
+    def can_reuse_inventory(self, end: datetime) -> bool:
+        """Whether an environment inventory built for a window ending at `end` fits this one.
+
+        It must end shortly before this window starts: one from a retry, a gap, or a replay of
+        another period doesn't.
+        """
+        return self.start - _ENVIRONMENT_CACHE_TTL <= end <= self.start
+
     def with_lookback(self) -> Window[T]:
         """The window extended back over the environment discovery lookback."""
         return replace(self, start=self.start - _ENVIRONMENT_LOOKBACK)
@@ -184,14 +200,26 @@ def _environment_key[T: datetime](window: Window[T], dataset: InventoryDataset) 
     return org_key(
         window.organization.id,
         "environments",
-        "v1",
+        "v2",
         str(window.project.id),
         dataset,
         str(window.granularity_secs),
     )
 
 
+@contextmanager
+def bypass_environment_cache() -> Iterator[None]:
+    """Discover environments with fresh lookback scans, without reading or writing the cache."""
+    token = _ENVIRONMENT_CACHE_ENABLED.set(False)
+    try:
+        yield
+    finally:
+        _ENVIRONMENT_CACHE_ENABLED.reset(token)
+
+
 def _cached_inventory[T](key: str, type_: type[T]) -> T | None:
+    if not _ENVIRONMENT_CACHE_ENABLED.get():
+        return None
     value = client().get(key)
     if value is None:
         return None
@@ -202,6 +230,8 @@ def _cached_inventory[T](key: str, type_: type[T]) -> T | None:
 
 
 def _cache_inventory(key: str, inventory: object) -> None:
+    if not _ENVIRONMENT_CACHE_ENABLED.get():
+        return
     client().set(key, msgspec.msgpack.encode(inventory), ex=_ENVIRONMENT_CACHE_TTL)
 
 
@@ -239,13 +269,12 @@ def _request_environments[T: datetime](window: Window[T]) -> tuple[str, ...]:
     """Rank request scopes over the lookback, so a silent window still reports zeros.
 
     A cached ranking adds the traffic since it was built, so it ranks a new
-    environment as a fresh lookback scan would. One that doesn't end shortly before
-    the window (a retry, a gap, an earlier window) is rebuilt.
+    environment as a fresh lookback scan would.
     """
     key = _environment_key(window, "spans")
     cached = _cached_inventory(key, RequestInventory)
     counts: dict[str, float]
-    if cached is None or not (window.start - _ENVIRONMENT_CACHE_TTL <= cached.end <= window.start):
+    if cached is None or not window.can_reuse_inventory(cached.end):
         counts = _span_environments(window.with_lookback(), REQUEST_QUERY)
         _cache_inventory(key, RequestInventory(window.end, counts))
     else:
@@ -257,6 +286,13 @@ def _request_environments[T: datetime](window: Window[T]) -> tuple[str, ...]:
 
 
 # Errors
+
+
+class ErrorInventory(msgspec.Struct, frozen=True):
+    """Errors environments, busiest first, over a lookback that ends at `end`."""
+
+    end: datetime
+    environments: list[str]
 
 
 @dataclass(frozen=True)
@@ -328,13 +364,14 @@ class ErrorCollector[T: datetime]:
         always fills every free slot.
         """
         key = _environment_key(self.window, "errors")
-        inventory = _cached_inventory(key, list[str])
-        if inventory is None:
-            inventory = self._busiest_environments(
-                self.window.with_lookback().error_where(), 2 * MAX_ENVIRONMENTS
-            )
-            _cache_inventory(key, inventory)
-        return inventory
+        cached = _cached_inventory(key, ErrorInventory)
+        if cached is not None and self.window.can_reuse_inventory(cached.end):
+            return cached.environments
+        environments = self._busiest_environments(
+            self.window.with_lookback().error_where(), 2 * MAX_ENVIRONMENTS
+        )
+        _cache_inventory(key, ErrorInventory(self.window.end, environments))
+        return environments
 
     def _top_releases(self, envs: list[str]) -> dict[str, list[str]]:
         """The busiest `MAX_SLICES` releases of each environment, keyed by environment."""
@@ -761,6 +798,7 @@ def collect(
 ) -> list[SeriesRow[Hour]]: ...
 
 
+@traces.trace
 def collect(
     organization: Organization,
     projects: Sequence[Project],

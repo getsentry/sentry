@@ -1,4 +1,4 @@
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers, status

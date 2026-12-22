@@ -23,6 +23,24 @@ describe('SeerAutomationProjects', () => {
     MockApiClient.clearMockResponses();
   });
 
+  it('keeps the project filters when opening defaults', async () => {
+    const organization = OrganizationFixture();
+    mockEndpoints(organization);
+    const pathname = `/settings/${organization.slug}/seer/projects/`;
+
+    render(<SeerAutomationProjects />, {
+      organization,
+      initialRouterConfig: {
+        location: {pathname, query: {name: 'backend', project: ['1', '2']}},
+      },
+    });
+
+    expect(await screen.findByRole('button', {name: 'Defaults'})).toHaveAttribute(
+      'href',
+      `${pathname}defaults/?name=backend&project=1&project=2`
+    );
+  });
+
   it('describes linked repositories for token-billed orgs', async () => {
     const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
     mockEndpoints(organization);

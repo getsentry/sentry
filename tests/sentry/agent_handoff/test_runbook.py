@@ -1,8 +1,11 @@
+import re
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from pydantic import ValidationError
 
+import sentry.agent_handoff
 from sentry.agent_handoff.codes import (
     AddFeatureContext,
     AddFeatureProduct,
@@ -146,19 +149,28 @@ def test_onboarding_context_serializer_validates_run_without_issuing_code() -> N
     issue.assert_not_called()
 
 
-def test_add_feature_claim_renders_product_and_project() -> None:
-    context = AddFeatureContext(product=AddFeatureProduct.TRACING, project_id=99)
+@pytest.mark.parametrize(
+    ("product", "label"),
+    [
+        (AddFeatureProduct.TRACING, "tracing"),
+        (AddFeatureProduct.AGENT_TRACING, "AI agent tracing"),
+    ],
+)
+def test_add_feature_claim_renders_product_and_project(
+    product: AddFeatureProduct, label: str
+) -> None:
+    context = AddFeatureContext(product=product, project_id=99)
     with patch(
         "sentry.agent_handoff.flows.add_feature.get_accessible_project",
         return_value=RpcProject(id=99, slug="checkout-web", organization_id=2),
     ):
         guide = get_flow(HandoffFlow.ADD_FEATURE).render(context, user_id=1, organization_id=2)
-    assert "add tracing to a project" in guide
+    assert f"add {label} to a project" in guide
     assert "Project slug: checkout\\-web" in guide
     assert "https://docs.sentry.io/index.md" not in guide
     assert "fetch https://docs.sentry.io/pricing.md" in guide
     assert "(https://docs.sentry.io/ai/agent-setup/instrument.md) with `curl -sS`" in guide
-    assert "add only tracing" in guide
+    assert f"add only {label}" in guide
     assert "run code" not in guide
 
 
@@ -204,3 +216,25 @@ def test_add_feature_context_serializer_validates_project_access() -> None:
         product=AddFeatureProduct.TRACING, project_id=99
     )
     check.assert_called_once_with(organization_id=2, user_id=1, project_id=99)
+
+
+_PACKAGE = Path(sentry.agent_handoff.__file__).parent
+_TEMPLATES = _PACKAGE.parent / "templates" / "sentry" / "agent_handoff"
+
+
+@pytest.mark.parametrize("template", sorted(_TEMPLATES.glob("*.md")), ids=lambda path: path.name)
+def test_template_docs_links_are_absolute(template: Path) -> None:
+    # The agent fetches these pages. A relative path leaves it guessing the base URL.
+    paths = re.findall(r"[^\s()\[\]<>]+\.md\b", template.read_text())
+    assert [path for path in paths if not path.startswith("https://")] == []
+
+
+def test_handoff_markdown_has_one_jinja_environment() -> None:
+    # Every runbook renders through MARKDOWN_JINJA_ENV; a copy drifts in escaping and
+    # undefined handling.
+    defining = sorted(
+        path.relative_to(_PACKAGE).as_posix()
+        for path in _PACKAGE.rglob("*.py")
+        if "Environment(" in path.read_text()
+    )
+    assert defining == ["runbook.py"]

@@ -4,7 +4,7 @@ from sentry_sdk import traces
 
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationEndpoint
+from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models import OrganizationMemberWithProjectsSerializer
 from sentry.models.organization import Organization
@@ -13,12 +13,19 @@ from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.models.projectteam import ProjectTeam
 
 
+class OrganizationUsersPermission(OrganizationPermission):
+    scope_map = {
+        "GET": ["org:read", "org:write", "org:admin", "member_directory:read"],
+    }
+
+
 @cell_silo_endpoint
 class OrganizationUsersEndpoint(OrganizationEndpoint):
     publish_status = {
         # Removing public documentation in favor of OrganizationMemberIndexEndpoint
         "GET": ApiPublishStatus.PRIVATE,
     }
+    permission_classes = (OrganizationUsersPermission,)
 
     def get(self, request: Request, organization: Organization) -> Response:
         """

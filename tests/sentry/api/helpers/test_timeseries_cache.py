@@ -24,6 +24,8 @@ from sentry.search.events.types import SnubaParams
 from sentry.snuba import discover
 from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.pytest.fixtures import django_db_all
 
 NOW = datetime(2024, 1, 2, 12, 0, 0, tzinfo=timezone.utc)
 
@@ -133,6 +135,61 @@ def test_recent_absolute_window_still_needs_a_cacheable_query() -> None:
             params,
             60,
         )
+
+
+@pytest.mark.parametrize(
+    ("cached", "stored_window", "expected", "expected_window"),
+    [
+        pytest.param(None, None, 3600, 3600, id="new_series"),
+        pytest.param(
+            [{"time": 0, "count()": 1}], 3 * 3600, 3 * 3600, 3 * 3600, id="longer_stored_window"
+        ),
+        pytest.param([{"time": 0, "count()": 1}], 600, 3600, 3600, id="shorter_stored_window"),
+        pytest.param([{"time": 0, "count()": 1}], None, 3600, 3600, id="no_stored_window"),
+        pytest.param(
+            [{"time": 0, "count()": 1}], 24 * 3600, 4 * 3600, 24 * 3600, id="capped_by_option"
+        ),
+        pytest.param(None, 24 * 3600, 3600, 3600, id="replaced_series"),
+    ],
+)
+@django_db_all
+def test_update_result_with_cache_ttl_follows_longest_window(
+    cached: list[dict[str, Any]] | None,
+    stored_window: int | None,
+    expected: int,
+    expected_window: int,
+) -> None:
+    params = SnubaParams(start=NOW - timedelta(hours=1), end=NOW)
+    result = mock.Mock()
+    result.data = {"data": [{"time": int(NOW.timestamp()), "count()": 1}]}
+
+    with (
+        override_options({"explore.incremental-timeseries.cache-ttl-seconds": 4 * 60 * 60}),
+        mock.patch("sentry.api.helpers.timeseries_cache.default_cache.set") as cache_set,
+        mock.patch(
+            "sentry.api.helpers.timeseries_cache.sentry_sdk.metrics.distribution"
+        ) as distribution,
+    ):
+        update_result_with_cache(
+            TimeseriesCache(
+                candidate=True,
+                cache_key="incremental_timeseries:test",
+                cached=cached,
+                cached_timestamps=[0] if cached else None,
+                window=stored_window,
+            ),
+            result,
+            params,
+        )
+
+    assert cache_set.call_args.kwargs["timeout"] == expected
+    assert cache_set.call_args.args[1]["window"] == expected_window
+    distribution.assert_any_call(
+        "events.timeseries.cache.ttl",
+        expected,
+        unit="second",
+        attributes={"merged": cached is not None},
+    )
 
 
 @pytest.mark.parametrize(
@@ -310,6 +367,7 @@ def test_drop_cached_series() -> None:
         pytest.param(None, {}, id="clear"),
     ],
 )
+@django_db_all
 def test_update_complete_through_cache(
     complete_through: float | None, expected: dict[str, Any]
 ) -> None:
@@ -335,6 +393,7 @@ def test_update_complete_through_cache(
     assert stored == expected
 
 
+@django_db_all
 def test_update_result_with_cache_leaves_stored_cutoff_alone() -> None:
     cache_key = "incremental_timeseries:test"
     rows = [{"time": 1000 + 60 * index, "count()": index} for index in range(10)]

@@ -116,7 +116,6 @@ class ExploreSavedQueriesTest(APITestCase):
         assert not response.data[4]["expired"]
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_sees_shared_queries_without_personal_state(self) -> None:
         sync_prebuilt_queries(self.org)
         sync_prebuilt_queries_starred(self.org, self.user)
@@ -1006,7 +1005,7 @@ class ExploreSavedQueriesTest(APITestCase):
                 "query": "span.op:pageload",
             }
         ]
-        assert data["projects"] == self.project_ids
+        assert sorted(data["projects"]) == sorted(self.project_ids)
         assert data["dataset"] == "spans"
         model = ExploreSavedQuery.objects.get(id=data["id"])
         assert model.created_by_id == self.user.id
@@ -1026,7 +1025,7 @@ class ExploreSavedQueriesTest(APITestCase):
             ),
             key="service-account-secret",
         )
-        with self.feature({**self.features, "organizations:service-accounts": True}):
+        with self.feature(self.features):
             response = self.client.post(
                 self.url,
                 {
@@ -1044,7 +1043,6 @@ class ExploreSavedQueriesTest(APITestCase):
         assert model.created_by_org_auth_token_id is None
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_post_starred_as_service_account(self) -> None:
         service_account = self.create_service_account(
             organization=self.org, scope_list=["saved_query:write"], project_ids=self.project_ids
@@ -1433,9 +1431,7 @@ class ExploreSavedQueriesTest(APITestCase):
             ],
             ["visualize", "aggregateField"],
         ):
-            with self.feature(
-                {**self.features, "organizations:explore-interpolation-and-smoothing": True}
-            ):
+            with self.feature(self.features):
                 response = self.client.post(
                     self.url,
                     {
@@ -1462,49 +1458,16 @@ class ExploreSavedQueriesTest(APITestCase):
             )
             assert saved_query.query["query"][0][visualization_field] == expected
 
-            with self.feature(
-                {**self.features, "organizations:explore-interpolation-and-smoothing": False}
-            ):
+            with self.feature(self.features):
                 response = self.client.get(self.url, data={"query": "name:Transformed"})
 
             assert response.status_code == 200, response.content
             saved_queries = {query["id"]: query for query in response.data}
             assert saved_queries[str(saved_query.id)]["query"][0][visualization_field] == expected
 
-    def test_save_transformations_requires_feature(self) -> None:
-        for visualization_field, transformations in product(
-            ["visualize", "aggregateField"], [[], ["fill(locf)"]]
-        ):
-            with self.feature(
-                {**self.features, "organizations:explore-interpolation-and-smoothing": False}
-            ):
-                response = self.client.post(
-                    self.url,
-                    {
-                        "name": "Transformed query",
-                        "projects": self.project_ids,
-                        "query": [
-                            {"mode": "aggregate"},
-                            {
-                                "mode": "aggregate",
-                                visualization_field: [
-                                    {"yAxes": ["count()"]},
-                                    {"yAxes": ["count()"], "transformations": transformations},
-                                ],
-                            },
-                        ],
-                    },
-                )
-
-            assert response.status_code == 400, response.content
-            assert response.data == {"detail": "You do not have access to query transformations."}
-            assert ExploreSavedQuery.objects.filter(organization=self.org).count() == 1
-
     def test_save_invalid_transformation_function(self) -> None:
         for visualization_field in ["visualize", "aggregateField"]:
-            with self.feature(
-                {**self.features, "organizations:explore-interpolation-and-smoothing": True}
-            ):
+            with self.feature(self.features):
                 response = self.client.post(
                     self.url,
                     {
@@ -1532,9 +1495,7 @@ class ExploreSavedQueriesTest(APITestCase):
         for visualization_field, transformations in product(
             ["visualize", "aggregateField"], invalid_transformations
         ):
-            with self.feature(
-                {**self.features, "organizations:explore-interpolation-and-smoothing": True}
-            ):
+            with self.feature(self.features):
                 response = self.client.post(
                     self.url,
                     {

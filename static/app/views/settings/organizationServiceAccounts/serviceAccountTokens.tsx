@@ -33,12 +33,14 @@ import {
 import type {ServiceAccount, ServiceAccountToken} from './types';
 import {useCannotManageReason} from './useServiceAccountAccess';
 
+// The other columns never shrink, so on narrower screens the name column needs a
+// floor and the least useful columns drop out to make room for it.
 const COLUMNS: TableColumnConfig[] = [
-  {key: 'name', width: 'minmax(0, 1fr)'},
+  {key: 'name', width: 'minmax(100px, 1fr)'},
   {key: 'token', width: 'max-content'},
   {key: 'scopes', width: 'max-content'},
-  {key: 'created', width: 'max-content'},
-  {key: 'lastUsed', width: 'max-content'},
+  {key: 'created', visible: {'3xl': true}, width: 'max-content'},
+  {key: 'lastUsed', visible: {'2xl': true}, width: 'max-content'},
   {key: 'expires', width: 'max-content'},
   {key: 'actions', width: 'max-content'},
 ];
@@ -53,20 +55,52 @@ function TokenScopes({
   accountScopes: string[];
   token: ServiceAccountToken;
 }) {
+  // Each request gets only the token scopes that the account still has.
+  const accountScopeSet = new Set(accountScopes);
+  const activeScopes = token.scopes.filter(scope => accountScopeSet.has(scope));
+  const removedScopes = token.scopes.filter(scope => !accountScopeSet.has(scope));
+
   const scopeList = (
-    <Stack gap="2xs">
-      {token.scopes.map(scope => (
-        <Text key={scope} size="sm" monospace>
-          {scope}
-        </Text>
-      ))}
+    <Stack gap="sm">
+      {activeScopes.length > 0 && (
+        <Stack gap="2xs">
+          {activeScopes.map(scope => (
+            <Text key={scope} size="sm" monospace>
+              {scope}
+            </Text>
+          ))}
+        </Stack>
+      )}
+      {removedScopes.length > 0 && (
+        <Stack gap="2xs">
+          <Text size="sm" bold>
+            {t('Removed from the account:')}
+          </Text>
+          {removedScopes.map(scope => (
+            <Text key={scope} size="sm" monospace variant="muted" strikethrough>
+              {scope}
+            </Text>
+          ))}
+          <Text size="sm" variant="muted">
+            {t(
+              'The token can’t use these now. It gets them back if you add them to the account again.'
+            )}
+          </Text>
+        </Stack>
+      )}
     </Stack>
   );
-  const hasAccountScopes =
-    accountScopes.length === token.scopes.length &&
-    accountScopes.every(scope => token.scopes.includes(scope));
+
+  if (removedScopes.length > 0) {
+    return (
+      <InfoText aria-label={t('Token permissions')} title={scopeList} variant="warning">
+        {t('%s of %s scopes', activeScopes.length, token.scopes.length)}
+      </InfoText>
+    );
+  }
+  const hasAccountScopes = accountScopes.length === token.scopes.length;
   return (
-    <InfoText title={scopeList}>
+    <InfoText aria-label={t('Token permissions')} title={scopeList}>
       {hasAccountScopes
         ? t('Same as account')
         : tn('%s scope', '%s scopes', token.scopes.length)}
@@ -119,7 +153,7 @@ export function ServiceAccountTokens({account}: {account: ServiceAccount}) {
 
   const confirmRevoke = (token: ServiceAccountToken) =>
     openConfirmModal({
-      header: t('Revoke %s?', token.name),
+      title: t('Revoke %s?', token.name),
       message: t(
         'Revoke %s? Revocation may take a short time to take effect. You can’t undo this.',
         tokenPreview(token.tokenLastCharacters, SERVICE_ACCOUNT_TOKEN_PREFIX)

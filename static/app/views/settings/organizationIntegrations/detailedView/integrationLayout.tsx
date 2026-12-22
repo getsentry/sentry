@@ -333,7 +333,7 @@ const DisableWrapper = styled('div')`
 
 const Description = styled(MarkedText)`
   li {
-    margin-bottom: 6px;
+    margin-bottom: ${p => p.theme.space.sm};
   }
 `;
 
@@ -354,5 +354,5 @@ const CreatedContainer = styled('div')`
   padding-bottom: ${p => p.theme.space.md};
   color: ${p => p.theme.tokens.content.secondary};
   font-weight: ${p => p.theme.font.weight.sans.medium};
-  font-size: 12px;
+  font-size: ${p => p.theme.font.size.sm};
 `;

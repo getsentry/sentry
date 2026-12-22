@@ -2,6 +2,7 @@ import {Fragment} from 'react';
 
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import type {RendererExtra} from 'sentry/views/explore/logs/fieldRenderers';
 import {TraceItemMetaInfo} from 'sentry/views/explore/utils';
@@ -43,5 +44,9 @@ export function AnnotatedAttributeTooltip({
     return <Fragment>{children}</Fragment>;
   }
 
-  return <Tooltip title={metaTooltip}>{children}</Tooltip>;
+  return (
+    <Tooltip aria-label={t('Data scrubbing')} title={metaTooltip}>
+      {children}
+    </Tooltip>
+  );
 }

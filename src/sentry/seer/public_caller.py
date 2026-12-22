@@ -1,10 +1,11 @@
-"""Project scope for the public Seer RPC.
+"""Project scope for Seer RPC callers.
 
-The public endpoint and the internal Seer RPC share the same helpers. Internal
-calls are org-wide on purpose. The public endpoint binds the member's access
-for one dispatch so those helpers only read projects the member can already
-open. Callers with org-wide access (open membership, or a global role) and
-unbound callers, including the internal RPC, keep the existing behavior.
+The public endpoint and the internal Seer RPC share the same helpers. The public
+endpoint binds the member's access for one dispatch, and the internal RPC binds a
+service account's access when Seer calls on its behalf, so those helpers only read
+projects the caller can already open. Callers with org-wide access (open
+membership, or a global role) and unbound callers, such as the internal RPC
+acting for Seer itself or for a user, keep the existing behavior.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sentry.constants import ALL_ACCESS_PROJECT_ID, ObjectStatus
 from sentry.models.project import Project
@@ -125,3 +126,38 @@ def caller_can_access_project_id(organization_id: int, project_id: int) -> bool:
 def caller_can_access_team(team: Team) -> bool:
     caller = _restricted_caller()
     return caller is None or caller.access.has_team_access(team)
+
+
+# Methods keyed by ``issue_id``/``event_id`` whose responses are project-scoped
+# (commit messages, PR titles/bodies/URLs, author emails, full event payloads,
+# issue details). Their callers resolve the issue within the org only, so the result
+# is checked against the resolved issue's project afterwards. Every one of these
+# responses carries ``project_id``.
+ISSUE_SCOPED_METHODS: frozenset[str] = frozenset(
+    {
+        "get_issue_committers",
+        "get_issue_ownership",
+        "get_issue_details",
+        "get_event_details",
+    }
+)
+
+
+def issue_result_accessible(access: Access, result: Any) -> bool:
+    """Whether ``access`` reaches the project of an issue-scoped result.
+
+    A caller without access should get the same response as a missing issue
+    (``None``), so "no access" can't be told apart from "not found".
+    """
+    project = Project.objects.get_from_cache(id=result.project_id)
+    return access.has_project_access(project)
+
+
+def accessible_project(access: Access, organization_id: int, project_id: int) -> Project | None:
+    """The active project ``project_id`` in the org, if ``access`` reaches it."""
+    project = Project.objects.get_or_none(
+        id=project_id, organization_id=organization_id, status=ObjectStatus.ACTIVE
+    )
+    if project is None or not access.has_project_access(project):
+        return None
+    return project

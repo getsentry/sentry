@@ -41,6 +41,11 @@ interface ProductEmptyStateProps {
   project: Project;
   title: string;
   footer?: ReactNode;
+  /**
+   * Shows only `manualSetup`, without the setup mode tabs, for projects the
+   * agent can't set up.
+   */
+  manualOnly?: boolean;
 }
 
 export function ProductEmptyState({
@@ -50,6 +55,7 @@ export function ProductEmptyState({
   footer,
   media,
   manualSetup,
+  manualOnly = false,
   product,
   productName,
   project,
@@ -67,8 +73,10 @@ export function ProductEmptyState({
   );
 
   useEffect(() => {
-    trackViewed({platform, product, project_id: project.id});
-  }, [platform, product, project.id]);
+    if (!manualOnly) {
+      trackViewed({platform, product, project_id: project.id});
+    }
+  }, [manualOnly, platform, product, project.id]);
 
   function handleModeChange(newMode: SetupMode) {
     setMode(newMode);
@@ -111,7 +119,12 @@ export function ProductEmptyState({
       </Flex>
 
       <Stack gap="xl">
-        <Container borderColor="primary" radius="xl" overflow="hidden">
+        <Container
+          background="primary"
+          borderColor="primary"
+          radius="xl"
+          overflow="hidden"
+        >
           <Flex
             align="center"
             justify="between"
@@ -130,19 +143,23 @@ export function ProductEmptyState({
                 <ProjectBadge project={project} avatarSize={16} />
               </Text>
             </Flex>
-            <SegmentedControl<SetupMode>
-              value={mode}
-              onChange={handleModeChange}
-              aria-label={t('Setup mode')}
-            >
-              <SegmentedControl.Item key="agent">
-                {t('Using my coding agent')}
-              </SegmentedControl.Item>
-              <SegmentedControl.Item key="manual">{t('Manually')}</SegmentedControl.Item>
-            </SegmentedControl>
+            {!manualOnly && (
+              <SegmentedControl<SetupMode>
+                value={mode}
+                onChange={handleModeChange}
+                aria-label={t('Setup mode')}
+              >
+                <SegmentedControl.Item key="agent">
+                  {t('Using my coding agent')}
+                </SegmentedControl.Item>
+                <SegmentedControl.Item key="manual">
+                  {t('Manually')}
+                </SegmentedControl.Item>
+              </SegmentedControl>
+            )}
           </Flex>
           <Container padding="xl xl lg">
-            {mode === 'agent' ? (
+            {mode === 'agent' && !manualOnly ? (
               <AgentHandoffProductPrompt
                 agentSteps={agentSteps}
                 context={context}

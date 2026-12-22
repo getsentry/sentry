@@ -17,7 +17,7 @@ from sentry.models.project import Project
 
 class RelaxedProjectPermission(ProjectPermission):
     scope_map = {
-        "GET": ["project:read", "project:write", "project:admin"],
+        "GET": ["project:read", "project:write", "project:admin", "project_meta:read"],
     }
 
 

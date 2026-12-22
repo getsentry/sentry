@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from google.protobuf.timestamp_pb2 import Timestamp
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE
 from sentry_protos.snuba.v1.downsampled_storage_pb2 import DownsampledStorageConfig
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import (
     DataPoint,
@@ -164,6 +164,20 @@ def test_refresh_params_rounds_the_window_and_moves_only_the_start() -> None:
     assert params.end_date.timestamp() == rounded_end.timestamp()
     assert refreshed.start == refresh_start
     assert refreshed.end == rounded_end
+
+
+def test_refresh_params_covers_at_least_one_bucket() -> None:
+    start = datetime(2024, 1, 2, 6, 0, 30, tzinfo=timezone.utc)
+    end = datetime(2024, 1, 2, 12, 0, 30, tzinfo=timezone.utc)
+    # A stored series written by a later window already holds the bucket at the rounded end.
+    refresh_start = datetime(2024, 1, 2, 12, 1, tzinfo=timezone.utc)
+    params = SnubaParams(start=start, end=end, granularity_secs=60)
+    resolver = Spans.get_resolver(params, SearchResolverConfig())
+
+    refreshed = Spans.refresh_params(params, resolver, refresh_start)
+
+    assert refreshed.start == datetime(2024, 1, 2, 12, 0, tzinfo=timezone.utc)
+    assert refreshed.end == datetime(2024, 1, 2, 12, 1, tzinfo=timezone.utc)
 
 
 def test_top_event_conditions_match_case_when_ignoring_case() -> None:
@@ -428,7 +442,7 @@ def test_table_orderby_rejects_hidden_api_attribute() -> None:
     snuba_params = SnubaParams(start=start, end=end, organization=organization, projects=[project])
     config = SearchResolverConfig(api_attribute_visibility_item_type=SupportedTraceItemType.SPANS)
     resolver = Spans.get_resolver(snuba_params, config)
-    hidden_attribute = f"tags[{ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
+    hidden_attribute = f"tags[{ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
 
     table_query = TableQuery(
         "",
@@ -758,7 +772,7 @@ def test_timeseries_groupby_rejects_hidden_api_attribute() -> None:
     )
     config = SearchResolverConfig(api_attribute_visibility_item_type=SupportedTraceItemType.SPANS)
     resolver = Spans.get_resolver(snuba_params, config)
-    hidden_attribute = f"tags[{ATTRIBUTE_NAMES.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
+    hidden_attribute = f"tags[{ATTRIBUTE.SENTRY_DSC_TRACE_ID.removeprefix('sentry.')}]"
 
     with pytest.raises(InvalidSearchQuery, match="Could not parse"):
         RPCBase.get_timeseries_query(

@@ -389,6 +389,9 @@ class GitHubIssuesSpec(SourceCodeIssueIntegration):
         if not issue_num:
             raise IntegrationFormError({"externalIssue": "Issue number is required"})
 
+        if not re.fullmatch(r"[0-9]+", str(issue_num)):
+            raise IntegrationFormError({"externalIssue": "Issue number must be numeric"})
+
         try:
             issue = client.get_issue(repo, issue_num)
         except ApiError as e:

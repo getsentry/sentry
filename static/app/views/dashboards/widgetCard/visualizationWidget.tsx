@@ -1,9 +1,7 @@
-import {Fragment, memo} from 'react';
-import {Link} from 'react-router';
+import {Fragment, memo, useMemo} from 'react';
+import {Link, useLocation} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
-import trimStart from 'lodash/trimStart';
 
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Flex, Stack, type ContainerProps} from '@sentry/scraps/layout';
@@ -11,6 +9,7 @@ import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import type {ChartAnnotations} from 'sentry/components/charts/annotations/types';
 import {
   ChartLayersControl,
   type ChartLayersControlProps,
@@ -28,9 +27,10 @@ import type {Confidence} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
 import type {TableDataWithTitle} from 'sentry/utils/discover/discoverQuery';
 import {isAggregateField} from 'sentry/utils/discover/fields';
+import {omit} from 'sentry/utils/object/omit';
 import type {IngestionMeta} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {useLocation} from 'sentry/utils/useLocation';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useReleaseStats} from 'sentry/utils/useReleaseStats';
 import {useWidgetErrorCallback} from 'sentry/views/dashboards/contexts/widgetErrorContext';
@@ -64,7 +64,7 @@ import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/tim
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {
   ExtrapolationConfidenceFooter,
-  hasLowConfidencePlottables,
+  shouldShowExtrapolationConfidenceFooter,
 } from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 import {useIncompleteBucketTooltipDetails} from 'sentry/views/explore/components/chart/incompleteBucketTooltip';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -89,6 +89,7 @@ import {WidgetCardDataLoader} from './widgetCardDataLoader';
 interface VisualizationWidgetProps {
   selection: PageFilters;
   widget: TWidget;
+  annotations?: ChartAnnotations;
   dashboardFilters?: DashboardFilters;
   droppedData?: DroppedDataProps;
   droppedDataFilterNote?: DroppedDataFilterNoteProps;
@@ -128,6 +129,7 @@ function VisualizationWidgetComponent({
   droppedData,
   droppedDataFilterNote,
   isDroppedDataLoading,
+  annotations,
   layerControl,
   showConfidence,
   showReleases = true,
@@ -205,6 +207,7 @@ function VisualizationWidgetComponent({
             droppedData={droppedData}
             droppedDataFilterNote={droppedDataFilterNote}
             isDroppedDataLoading={isDroppedDataLoading}
+            annotations={annotations}
             layerControl={layerControl}
             widgetInterval={timeseriesInterval ?? widgetInterval}
           />
@@ -238,6 +241,7 @@ interface VisualizationWidgetContentProps {
   showReleaseAs: LoadableChartWidgetProps['showReleaseAs'];
   timeseriesResults: WidgetTimeSeries[];
   widget: TWidget;
+  annotations?: ChartAnnotations;
   confidence?: Confidence;
   dashboardFilters?: DashboardFilters;
   dataScanned?: 'full' | 'partial';
@@ -282,13 +286,15 @@ function VisualizationWidgetContent({
   droppedData,
   droppedDataFilterNote,
   isDroppedDataLoading,
+  annotations,
   layerControl,
   widgetInterval,
 }: VisualizationWidgetContentProps) {
   const theme = useResolvedTheme();
   const organization = useOrganization();
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
-  const location = useLocation();
+  const {search} = useLocation();
+  const locationQuery = useMemo(() => qs.parse(search), [search]);
   const {selection} = usePageFilters();
 
   const timeSeriesWithPlottable = timeseriesResults
@@ -415,17 +421,17 @@ function VisualizationWidgetContent({
           widget.widgetType &&
           typeof firstColumnGroupByValue === 'string'
         ) {
-          const linkedDashbordUrl = getLinkedDashboardUrl({
+          const linkedDashboardUrl = getLinkedDashboardUrl({
             linkedDashboard,
             organizationSlug: organization.slug,
             field: firstColumn,
             value: firstColumnGroupByValue,
             widgetType: widget.widgetType,
             dashboardFilters,
-            locationQuery: location.query,
+            locationQuery,
           });
-          if (linkedDashbordUrl) {
-            labelContent = <Link to={linkedDashbordUrl}>{labelDisplay}</Link>;
+          if (linkedDashboardUrl) {
+            labelContent = <Link to={linkedDashboardUrl}>{labelDisplay}</Link>;
           }
         }
 
@@ -495,7 +501,7 @@ function VisualizationWidgetContent({
   let confidenceFooter: React.ReactNode = null;
   if (showConfidenceWarning && hasExtrapolationConfidenceFooter) {
     confidenceFooter =
-      loading || !hasLowConfidencePlottables(plottables) ? null : (
+      loading || !shouldShowExtrapolationConfidenceFooter(plottables) ? null : (
         <ExtrapolationConfidenceFooter plottables={plottables} />
       );
   } else if (showConfidenceWarning) {
@@ -544,6 +550,7 @@ function VisualizationWidgetContent({
             onLegendSelectionChange={onLegendSelectionChange}
             renderTooltipSeriesDetails={renderTooltipSeriesDetails}
             droppedData={droppedData}
+            annotations={annotations}
             showConfidence={showConfidence}
             legendActions={legendActions}
           />
@@ -593,6 +600,7 @@ function VisualizationWidgetContent({
           onLegendSelectionChange={onLegendSelectionChange}
           renderTooltipSeriesDetails={renderTooltipSeriesDetails}
           droppedData={droppedData}
+          annotations={annotations}
           showConfidence={showConfidence}
           legendActions={legendActions}
         />
@@ -615,7 +623,7 @@ function getBreakdownSort(widget: TWidget): {field: string; kind: 'asc' | 'desc'
     return null;
   }
 
-  const field = trimStart(query.orderby, '-');
+  const field = query.orderby.replace(/^-+/, '');
   // A sort on the only plotted aggregate needs no explanation.
   if (
     !isAggregateField(field) ||

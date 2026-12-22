@@ -1,7 +1,7 @@
 import {Fragment, useCallback, useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import {IconChevron} from '@sentry/icons/chevron';
-import clamp from 'lodash/clamp';
 
 import {Button, ButtonBar} from '@sentry/scraps/button';
 import {Flex} from '@sentry/scraps/layout';
@@ -22,7 +22,6 @@ import {isSampledProfile} from 'sentry/utils/profiling/guards/profile';
 import {useAggregateFlamegraphQuery} from 'sentry/utils/profiling/hooks/useAggregateFlamegraphQuery';
 import {generateProfileRouteFromProfileReference} from 'sentry/utils/profiling/routes';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getProfileTargetId} from 'sentry/views/explore/profiling/utils';
 
@@ -316,10 +315,10 @@ function useMemoryPagination(items: any[], size: number) {
   const page = Math.floor(pagination.start / size);
   const toPage = useCallback(
     (p: number) => {
-      const next = clamp(p, 0, Math.floor(items.length / size));
+      const next = Math.max(Math.min(p, Math.floor(items.length / size)), 0);
 
       setPagination({
-        start: clamp(next * size, 0, items.length - size),
+        start: Math.max(Math.min(next * size, items.length - size), 0),
         end: Math.min(next * size + size, items.length),
       });
     },

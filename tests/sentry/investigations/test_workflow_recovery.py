@@ -3,7 +3,7 @@ from typing import Any
 from unittest.mock import call, patch
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 from django.utils import timezone
 from urllib3.exceptions import HTTPError
 from urllib3.response import HTTPResponse

@@ -451,6 +451,8 @@ def initialize_app(config: dict[str, Any], skip_service_validation: bool = False
             "See https://develop.sentry.dev/backend/application/domains/tasks/ for more information."
         )
 
+    remove_self_hosted_only_schedules(settings)
+
     if settings.SENTRY_SINGLE_ORGANIZATION:
         settings.SENTRY_FEATURES["organizations:create"] = False
 
@@ -692,6 +694,19 @@ def bind_cache_to_option_store() -> None:
     if "options" in settings.CACHES:
         backend = ConnectionProxy(caches, "options")  # type: ignore[assignment]
     default_store.set_cache_impl(backend)
+
+
+def remove_self_hosted_only_schedules(settings: Any) -> None:
+    # server.py builds the schedules before a deployment overrides SENTRY_MODE.
+    # Option cache repair returns early outside self-hosted, so scheduling it
+    # would enqueue a no-op task every ten seconds per silo.
+    if settings.SENTRY_SELF_HOSTED:
+        return
+    settings.TASKWORKER_SCHEDULES = {
+        key: schedule
+        for key, schedule in settings.TASKWORKER_SCHEDULES.items()
+        if key not in ("sync-options", "sync-options-control")
+    }
 
 
 def apply_legacy_settings(settings: Any) -> None:

@@ -1,4 +1,3 @@
-import styled from '@emotion/styled';
 import type {CallbackDataParams} from 'echarts/types/dist/shared';
 import moment from 'moment-timezone';
 
@@ -164,7 +163,6 @@ export function ProductUsageChart({
   footer,
   usagePeriodStart,
   usagePeriodEnd,
-  useDisplayModeTitle,
 }: {
   category: DataCategory;
   subscription: Subscription;
@@ -172,7 +170,6 @@ export function ProductUsageChart({
   usagePeriodEnd: string;
   usagePeriodStart: string;
   usageStats: CustomerUsage['stats'];
-  useDisplayModeTitle: boolean;
   footer?: React.ReactNode;
 }) {
   const theme = useResolvedTheme();
@@ -251,12 +248,6 @@ export function ProductUsageChart({
         }),
       ]}
       chartTooltip={chartTooltip(category)}
-      title={useDisplayModeTitle ? <Title>{t('Current Usage Period')}</Title> : undefined}
     />
   );
 }
-
-const Title = styled('div')`
-  font-size: ${p => p.theme.font.size.xl};
-  font-weight: normal;
-`;

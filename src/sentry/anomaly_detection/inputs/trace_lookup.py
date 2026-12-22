@@ -99,8 +99,8 @@ _SUMMARY_SIGNALS = (REQUESTS, *SPAN_SLICES)
 
 # Span filters as (attribute, allowed values) pairs.
 _SpanFilters = tuple[tuple[str, tuple[str, ...]], ...]
-# Identifies one lookup in the cache.
-_LookupKey = tuple[SeriesKey, ChangeType, datetime, datetime, tuple[int, ...]]
+# Identifies one lookup: everything a footprint depends on besides the stored data.
+LookupKey = tuple[SeriesKey, ChangeType, datetime, datetime, tuple[int, ...]]
 
 
 def _trace_ids(rows: Sequence[SnubaRow], column: str) -> list[str]:
@@ -122,14 +122,17 @@ def _slice_query_name(span_signal: SpanSignal) -> str:
     return f"slice-{span_signal.name}"
 
 
-def _sample_window(episode: Episode, observation_end: datetime) -> tuple[datetime, datetime] | None:
-    """The time range [start, end) to sample the episode's traces from.
+def _sample_window(
+    episode: Episode, detected_at: datetime, observation_end: datetime
+) -> tuple[datetime, datetime] | None:
+    """The time range [start, end) to sample the episode's traces from, given when it was
+    `detected_at`.
 
     Never ends later than `observation_end`. None if that leaves nothing.
     """
     onset = utc(episode.start)
-    detected = utc(episode.detected_at or episode.start)
-    if episode.key.signal == Signal.NEW_ISSUE:
+    detected = utc(detected_at)
+    if episode.series_key.signal == Signal.NEW_ISSUE:
         # An issue can pass the user threshold long after it started, so sample near detection.
         start = max(onset - _MINUTE, detected - _NEW_ISSUE_LOOKBACK)
         end = detected
@@ -142,6 +145,22 @@ def _sample_window(episode: Episode, observation_end: datetime) -> tuple[datetim
         end = last_sampled_minute + _MINUTE
     end = min(end, utc(observation_end))
     return (start, end) if start < end else None
+
+
+def footprint_key(
+    episode: Episode, detected_at: datetime, observation_end: datetime
+) -> LookupKey | None:
+    """The lookup `TraceLookup.footprint` runs for the episode, detected at `detected_at`;
+    None if it samples nothing."""
+    if episode.change_type in _UNTRACEABLE_CHANGES:
+        return None
+    if episode.series_key.signal == Signal.NEW_ISSUE and not episode.issue_ids:
+        return None
+    window = _sample_window(episode, detected_at, observation_end)
+    if window is None:
+        return None
+    start, end = window
+    return episode.series_key, episode.change_type, start, end, episode.issue_ids
 
 
 def _table_query(
@@ -179,30 +198,30 @@ class TraceLookup:
         self.span_projects = [
             project for project in self.projects.values() if Spans.filter_project(project)
         ]
-        self._finished_lookups: dict[_LookupKey, TraceFootprint | None] = {}
+        self._finished_lookups: dict[LookupKey, TraceFootprint | None] = {}
 
-    def footprint(self, episode: Episode, observation_end: datetime) -> FootprintResult:
-        """The episode's trace footprint, using only data from before `observation_end`.
+    def footprint(
+        self, episode: Episode, detected_at: datetime, observation_end: datetime
+    ) -> FootprintResult:
+        """The trace footprint of the episode, detected at `detected_at`, using only data
+        from before `observation_end`.
 
         None if there is nothing to sample. `FOOTPRINT_DEFERRED` if the lookup budget
         is used up. See `FootprintResult`.
         """
-        if episode.change_type in _UNTRACEABLE_CHANGES or not self.span_projects:
+        if not self.span_projects:
             return None
-        project = self.projects.get(episode.key.project_id)
+        project = self.projects.get(episode.series_key.project_id)
         if project is None:
             return None
-        if episode.key.signal == Signal.NEW_ISSUE and not episode.issue_ids:
+        lookup_key = footprint_key(episode, detected_at, observation_end)
+        if lookup_key is None:
             return None
-        window = _sample_window(episode, observation_end)
-        if window is None:
-            return None
-        start, end = window
-        lookup_key = (episode.key, episode.change_type, start, end, episode.issue_ids)
         if lookup_key in self._finished_lookups:
             return self._finished_lookups[lookup_key]
         if len(self._finished_lookups) >= _MAX_LOOKUPS:
             return FOOTPRINT_DEFERRED
+        _, _, start, end, _ = lookup_key
         footprint = self._lookup(episode, project, start, end)
         self._finished_lookups[lookup_key] = footprint
         return footprint
@@ -210,7 +229,7 @@ class TraceLookup:
     def _lookup(
         self, episode: Episode, project: Project, start: datetime, end: datetime
     ) -> TraceFootprint | None:
-        if episode.key.signal in _ERROR_SIGNALS:
+        if episode.series_key.signal in _ERROR_SIGNALS:
             trace_ids = self._sample_error_traces(episode, project, start, end)
             if not trace_ids:
                 return None
@@ -218,14 +237,14 @@ class TraceLookup:
             # An error's trace can have no spans stored. Then we learned nothing about
             # where it went, so return None rather than an empty footprint.
             return footprint if footprint.slices or footprint.edges else None
-        trace_ids = self._sample_span_traces(episode.key, project, start, end)
+        trace_ids = self._sample_span_traces(episode.series_key, project, start, end)
         return self._summarize_traces(trace_ids, start, end) if trace_ids else None
 
     def _sample_error_traces(
         self, episode: Episode, project: Project, start: datetime, end: datetime
     ) -> list[str]:
         """Trace IDs of the most recent errors in the episode's series that have a trace."""
-        key = episode.key
+        key = episode.series_key
         conditions = [
             *error_where(project, start, end),
             Condition(error_env(), Op.EQ, key.env),

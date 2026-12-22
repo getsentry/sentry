@@ -83,6 +83,11 @@ Data accuracy:
 - Every field name, span description, span op, tag key, or attribute value you use in a widget \
 query must either come from an actual tool call result or be a field documented in the system prompt.
 - Do not invent or guess values that have not been confirmed via a tool call or the system prompt.
+- Before writing widget queries, list the attributes on the spans or logs you are charting, for \
+example with `sentry.list_trace_attributes("<organization ID>", project=<slug>, period="14d")`, \
+and pick fields from that list. Do not limit yourself to the fields you expect to exist.
+- If a search returns no results, retry it with a longer time range, such as 14 days, before you \
+conclude the data does not exist. The widget interval does not limit how far back you search.
 
 Grid layout (6-column grid):
 - The grid is 6 columns wide. Every widget's x + w must be <= 6.
@@ -125,6 +130,15 @@ Limits:
 - A dashboard can have at most {Dashboard.MAX_WIDGETS} widgets.
 - For non-table, non-big_number chart widgets that have group-by columns, limit must be explicitly \
 set. The maximum is 10 for most chart types, 25 for categorical bar charts, and 20 for table widgets.
+"""
+
+# Code Mode calls take the organization as an argument, and without an explicit value here the
+# agent sometimes guesses a slug, which fails with 403 or 404.
+ORGANIZATION_INSTRUCTIONS = """
+Organization:
+- This organization's ID is {organization_id}. Pass it as a string, `"{organization_id}"`, for the \
+organization argument (`org` or `organization_id_or_slug`) in every API call. Never guess an \
+organization slug.
 
 User Query:
 """
@@ -191,7 +205,12 @@ class OrganizationDashboardGenerateEndpoint(OrganizationEndpoint):
             return Response(serializer.errors, status=400)
 
         validated_data = serializer.validated_data
-        prompt = DASHBOARD_INSTRUCTIONS + validated_data["prompt"] + "\n"
+        prompt = (
+            DASHBOARD_INSTRUCTIONS
+            + ORGANIZATION_INSTRUCTIONS.format(organization_id=organization.id)
+            + validated_data["prompt"]
+            + "\n"
+        )
         current_dashboard = validated_data.get("current_dashboard")
 
         # If current_dashboard is provided, we're editing; otherwise generating a new dashboard.
@@ -226,6 +245,8 @@ class OrganizationDashboardGenerateEndpoint(OrganizationEndpoint):
                 category_key="dashboard_generate",
                 category_value=str(organization.id),
                 reasoning_effort="medium",
+                enable_code_mode_tools="only",
+                code_mode_read_only=True,
             )
             run = client.start_run(
                 prompt=prompt,
