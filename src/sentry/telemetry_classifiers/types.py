@@ -33,7 +33,7 @@ class TelemetryClassifierStatus(models.TextChoices):
     ENABLED = "enabled", "Enabled"
 
 
-class PrebuiltClassifierStatus(Enum):
+class PrebuiltClassifierAvailability(Enum):
     # Only offered to organizations and users with the classifier's feature flag.
     EXPERIMENTAL = "experimental"
 
@@ -57,10 +57,10 @@ class PrebuiltClassifier:
     processor: Processor
     # Only set for binary classifiers.
     binary_threshold: float | None = None
-    status: PrebuiltClassifierStatus = PrebuiltClassifierStatus.EXPERIMENTAL
+    availability: PrebuiltClassifierAvailability = PrebuiltClassifierAvailability.EXPERIMENTAL
 
     def __post_init__(self) -> None:
-        if self.status is PrebuiltClassifierStatus.EXPERIMENTAL:
+        if self.availability is PrebuiltClassifierAvailability.EXPERIMENTAL:
             features.add(self.build_visible_feature_name(), OrganizationFeature, True)
 
     def build_visible_feature_name(self) -> str:
@@ -68,9 +68,9 @@ class PrebuiltClassifier:
 
     def is_visible(self, organization: Organization, actor: Any) -> bool:
         """Whether new classifiers can use this. Existing ones run regardless."""
-        if self.status is PrebuiltClassifierStatus.EXPERIMENTAL:
+        if self.availability is PrebuiltClassifierAvailability.EXPERIMENTAL:
             return features.has(self.build_visible_feature_name(), organization, actor=actor)
-        return self.status is PrebuiltClassifierStatus.RELEASED
+        return self.availability is PrebuiltClassifierAvailability.RELEASED
 
 
 @dataclass(frozen=True)

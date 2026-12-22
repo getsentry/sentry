@@ -8,7 +8,7 @@ from sentry.telemetry_classifiers.processors import messages
 from sentry.telemetry_classifiers.types import (
     Dataset,
     PrebuiltClassifier,
-    PrebuiltClassifierStatus,
+    PrebuiltClassifierAvailability,
     TelemetryClassifierOutputType,
     TelemetryClassifierStatus,
 )
@@ -398,7 +398,7 @@ class OrganizationTelemetryClassifiersCreateTest(APITestCase):
     def test_experimental_prebuilt_classifier_requires_its_feature(self) -> None:
         key = "conversation_refusal"
         experimental = replace(
-            PREBUILT_CLASSIFIERS[key], status=PrebuiltClassifierStatus.EXPERIMENTAL
+            PREBUILT_CLASSIFIERS[key], availability=PrebuiltClassifierAvailability.EXPERIMENTAL
         )
         payload = self.payload(prebuiltClassifierKey=key)
 
@@ -411,7 +411,9 @@ class OrganizationTelemetryClassifiersCreateTest(APITestCase):
 
     def test_deprecated_prebuilt_classifier_only_keeps_existing(self) -> None:
         key = "conversation_refusal"
-        deprecated = replace(PREBUILT_CLASSIFIERS[key], status=PrebuiltClassifierStatus.DEPRECATED)
+        deprecated = replace(
+            PREBUILT_CLASSIFIERS[key], availability=PrebuiltClassifierAvailability.DEPRECATED
+        )
         existing = self.create_telemetry_classifier(prebuilt_classifier_key=key)
 
         with patch.dict(PREBUILT_CLASSIFIERS, {key: deprecated}), self.feature(self.features):

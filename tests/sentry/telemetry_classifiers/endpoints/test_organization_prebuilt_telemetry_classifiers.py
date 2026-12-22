@@ -2,7 +2,7 @@ from dataclasses import replace
 from unittest.mock import patch
 
 from sentry.telemetry_classifiers.prebuilt import PREBUILT_CLASSIFIERS
-from sentry.telemetry_classifiers.types import PrebuiltClassifierStatus
+from sentry.telemetry_classifiers.types import PrebuiltClassifierAvailability
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import cell_silo_test
 
@@ -37,7 +37,7 @@ class OrganizationPrebuiltTelemetryClassifiersTest(APITestCase):
     def test_hides_unavailable_prebuilt_classifiers(self) -> None:
         key = "conversation_refusal"
         experimental = replace(
-            PREBUILT_CLASSIFIERS[key], status=PrebuiltClassifierStatus.EXPERIMENTAL
+            PREBUILT_CLASSIFIERS[key], availability=PrebuiltClassifierAvailability.EXPERIMENTAL
         )
 
         with patch.dict(PREBUILT_CLASSIFIERS, {key: experimental}), self.feature(self.features):
