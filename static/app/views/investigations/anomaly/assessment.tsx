@@ -1,12 +1,10 @@
-import {IconChevron} from '@sentry/icons/chevron';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 
 import {Tag} from '@sentry/scraps/badge';
-import {Button, ButtonBar, LinkButton} from '@sentry/scraps/button';
-import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+import {Button, LinkButton} from '@sentry/scraps/button';
+import {Disclosure} from '@sentry/scraps/disclosure';
 import {InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
-import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Heading, Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
@@ -23,7 +21,7 @@ import {useInvestigationDetail} from 'sentry/views/investigations/detail/useInve
 import {InvestigationSummaryCard} from 'sentry/views/investigations/investigationSummaryCard';
 import {getInvestigationPath} from 'sentry/views/investigations/utils';
 
-import {changeLabel, comparison, seriesName} from './format';
+import {changeLabel, comparison, formatValue, seriesName} from './format';
 import {getAnomalyPath} from './paths';
 import type {Anomaly, Evaluation} from './types';
 
@@ -65,7 +63,53 @@ export function Assessment({
         )
       : [];
   const flagged = checks.filter(point => point.flagged).length;
-  const primary = review === 'noise' ? 'real' : 'noise';
+  const isReal = review ? review === 'real' : anomaly.status !== 'ruled_out';
+  const latest = checks.at(-1);
+  const parameters: Array<[string, string]> = [
+    [
+      t('Evidence required'),
+      evaluation?.quorumRequired && evaluation.quorumWindow
+        ? t(
+            '%s flagged minutes in a %s-minute window',
+            evaluation.quorumRequired,
+            evaluation.quorumWindow
+          )
+        : t('Not applicable for this change type'),
+    ],
+    [
+      t('Evidence found'),
+      checks.length ? t('%s of %s minutes flagged', flagged, checks.length) : t('None'),
+    ],
+    [t('Observed vs expected'), comparison(evidence) ?? t('Unavailable')],
+    [
+      t('Expected range'),
+      latest?.lower !== null &&
+      latest?.lower !== undefined &&
+      latest.upper !== null &&
+      latest.upper !== undefined
+        ? `${formatValue(evidence.metric, latest.lower)} – ${formatValue(evidence.metric, latest.upper)}`
+        : t('Unavailable'),
+    ],
+    [t('Change type'), evidence.changeType?.replaceAll('_', ' ') ?? t('Unknown')],
+    [
+      t('Confidence'),
+      evidence.confidence === null
+        ? t('Unavailable')
+        : `${Math.round(evidence.confidence * 100)}%`,
+    ],
+    [
+      t('Independent signals'),
+      t('Low-urgency anomalies need at least 2 backing signals to be reported'),
+    ],
+    [
+      t('Evaluator outcome'),
+      anomaly.status === 'ruled_out'
+        ? anomaly.reason === 'low_evidence'
+          ? t('Ruled out: too few independent signals')
+          : t('Ruled out: routine for this series')
+        : t('Reported as a real anomaly'),
+    ],
+  ];
   return (
     <Stack gap="lg">
       <Heading as="h2" size="xl">
@@ -113,44 +157,28 @@ export function Assessment({
             />
           </Flex>
         )}
+        <Disclosure>
+          <Disclosure.Title>{t('How this was determined')}</Disclosure.Title>
+          <Disclosure.Content>
+            <Stack gap="sm">
+              {parameters.map(([label, value]) => (
+                <Flex key={label} justify="between" gap="xl" align="start">
+                  <Text size="sm" variant="muted">
+                    {label}
+                  </Text>
+                  <Text size="sm" align="right" wordBreak="break-word">
+                    {value}
+                  </Text>
+                </Flex>
+              ))}
+            </Stack>
+          </Disclosure.Content>
+        </Disclosure>
         <Flex>
-          <ButtonBar>
-            <Button size="sm" onClick={() => setReview(primary)}>
-              {primary === 'noise' ? t('Mark noise') : t('Mark real')}
-            </Button>
-            <DropdownMenu
-              size="sm"
-              trigger={(props, isOpen) => (
-                <OverlayTrigger.IconButton
-                  {...props}
-                  size="sm"
-                  icon={<IconChevron size="xs" direction={isOpen ? 'up' : 'down'} />}
-                  aria-label={t('More assessment options')}
-                />
-              )}
-              items={
-                review
-                  ? [
-                      {
-                        key: 'clear',
-                        label: t('Clear assessment'),
-                        onAction: () => setReview(null),
-                      },
-                    ]
-                  : [
-                      {
-                        key: 'real',
-                        label: t('Mark real'),
-                        onAction: () => setReview('real'),
-                      },
-                    ]
-              }
-            />
-          </ButtonBar>
+          <Button size="sm" onClick={() => setReview(isReal ? 'noise' : 'real')}>
+            {isReal ? t('Mark as noise') : t('Mark as real')}
+          </Button>
         </Flex>
-        <Text size="xs" variant="muted">
-          {t('Only you can see this assessment in this browser. It won’t change alerts.')}
-        </Text>
       </Stack>
     </Stack>
   );

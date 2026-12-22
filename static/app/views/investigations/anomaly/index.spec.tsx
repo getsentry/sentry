@@ -314,13 +314,10 @@ describe('Anomaly detail', () => {
       screen.getByText('No measurements available for this time range.')
     ).toBeInTheDocument();
     expect(screen.queryByText('Resolved')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', {name: 'Mark noise'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Mark as noise'}));
     expect(screen.getByText('Noise')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', {name: 'Mark real'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Mark as real'}));
     expect(screen.getByText('Real')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', {name: 'More assessment options'}));
-    await userEvent.click(await screen.findByText('Clear assessment'));
-    expect(screen.queryByText('Real')).not.toBeInTheDocument();
   });
 
   it('shows the impact threshold instead of treating a new issue as a measured series', async () => {
