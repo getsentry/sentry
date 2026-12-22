@@ -22,8 +22,8 @@ export function emit({ apiBasePath }) {
 
   update("client/utils.gen.ts", source => {
     source = replaceOnce(source,
-      "import { getUrl } from '../core/utils.gen';",
-      "import { withApiBasePath } from '../api-client/api-base-url';\nimport { getUrl } from '../core/utils.gen';");
+      "import { getUrl } from '../core/utils.gen.ts';",
+      "import { withApiBasePath } from '../api-client/api-base-url.ts';\nimport { getUrl } from '../core/utils.gen.ts';");
     return replaceOnce(source,
       "    baseUrl: options.baseUrl as string,\n",
       "    baseUrl: withApiBasePath(options.baseUrl as string | undefined),\n");

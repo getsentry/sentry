@@ -2,35 +2,28 @@
  * Let hosts pick each request's base URL before the Fetch client builds the
  * URL, from the operation's routing declaration and the path it targets.
  */
-import ts from "typescript";
-import { replaceOnce, update } from "../lib/generated-source.mjs";
+import { edit, parseSource, replaceOnce, update, variables } from "../lib/generated-source.mjs";
 import { extractOperations } from "../lib/operation-catalog.mjs";
 
 /** Add each operation's `routing` declaration to its request options, after `url`. */
 function addOperationRouting(sourceSpec, source) {
   const routing = new Map(extractOperations(sourceSpec, source)
     .map(operation => [`${operation.method} ${operation.path}`, operation.routing]));
-  const file = ts.createSourceFile("sdk.gen.ts", source, ts.ScriptTarget.Latest, true);
+  const file = parseSource("sdk.gen.ts", source);
   const insertions = [];
-  for (const statement of file.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
-    for (const { initializer: fn } of statement.declarationList.declarations) {
-      const call = fn.body;
-      const [request] = call.arguments;
-      const url = request.properties.find(property => property.name?.getText(file) === "url");
-      const key = `${call.expression.name.text.toUpperCase()} ${url.initializer.text}`;
-      const declared = routing.get(key);
-      if (!declared) throw new Error(`No routing declaration for ${key}`);
-      routing.delete(key);
-      const fields = Object.entries(declared).map(([name, value]) => `${name}: '${value}'`).join(", ");
-      insertions.push([url.end, `,\n    routing: { ${fields} }`]);
-    }
+  for (const { initializer: fn } of variables(file)) {
+    const call = fn.body;
+    const [request] = call.arguments;
+    const url = request.properties.find(property => property.name?.getText(file) === "url");
+    const key = `${call.expression.name.text.toUpperCase()} ${url.initializer.text}`;
+    const declared = routing.get(key);
+    if (!declared) throw new Error(`No routing declaration for ${key}`);
+    routing.delete(key);
+    const fields = Object.entries(declared).map(([name, value]) => `${name}: '${value}'`).join(", ");
+    insertions.push({ start: url.end, end: url.end, text: `,\n    routing: { ${fields} }` });
   }
   if (routing.size > 0) throw new Error(`Operations without SDK functions: ${[...routing.keys()].join(", ")}`);
-  for (const [position, text] of insertions.reverse()) {
-    source = source.slice(0, position) + text + source.slice(position);
-  }
-  return source;
+  return edit(source, insertions);
 }
 
 export function emit({ sourceSpec }) {
@@ -38,10 +31,10 @@ export function emit({ sourceSpec }) {
 
   update("client/types.gen.ts", source => {
     source = replaceOnce(source,
-      "import type { Middleware } from './utils.gen';",
-      `import type { Middleware } from './utils.gen';
-import type { ApiPathScope } from '../api-client/api-path-scope';
-import type { ApiOperationRouting } from '../operation-types';
+      "import type { Middleware } from './utils.gen.ts';",
+      `import type { Middleware } from './utils.gen.ts';
+import type { ApiPathScope } from '../api-client/api-path-scope.ts';
+import type { ApiOperationRouting } from '../operation-types.ts';
 
 /** The request a base URL is picked for; see {@link Config.resolveBaseUrl}. */
 export type BaseUrlRequest = {
@@ -93,10 +86,10 @@ export type BaseUrlResolver = (request: BaseUrlRequest) => string | Promise<stri
 
   update("client/client.gen.ts", source => {
     source = replaceOnce(source,
-      "import type { Client, Config, RequestOptions, ResolvedRequestOptions } from './types.gen';",
-      `import { withoutTrailingSlashes } from '../api-client/api-base-url';
-import { parseApiPathScope } from '../api-client/api-path-scope';
-import type { BaseUrlRequest, BaseUrlResolver, Client, Config, RequestOptions, ResolvedRequestOptions } from './types.gen';`);
+      "import type { Client, Config, RequestOptions, ResolvedRequestOptions } from './types.gen.ts';",
+      `import { withoutTrailingSlashes } from '../api-client/api-base-url.ts';
+import { parseApiPathScope } from '../api-client/api-path-scope.ts';
+import type { BaseUrlRequest, BaseUrlResolver, Client, Config, RequestOptions, ResolvedRequestOptions } from './types.gen.ts';`);
     source = replaceOnce(source,
       "export const createClient = (config: Config = {}): PreparedClient => {",
       `/** The base URL \`resolve\` picks for a request to \`url\`, without trailing slashes. */

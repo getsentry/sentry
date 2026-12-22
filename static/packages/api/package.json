@@ -18,7 +18,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "node build.mjs",
+    "build": "node build.mjs && tsrs -p tsconfig.json",
     "build:spec": "node build.mjs --spec-only",
     "lint:js": "oxlint",
     "test:vitest": "vitest run",

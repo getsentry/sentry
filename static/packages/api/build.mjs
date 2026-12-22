@@ -1,6 +1,5 @@
 import { build } from "esbuild";
 import { cpSync, appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { emitDeclarations } from "./lib/emit-declarations.mjs";
 import { splitApiBasePath } from "./lib/api-base-path.mjs";
 import { generateClient } from "./lib/hey-api.mjs";
 import { normalizeSpec } from "./lib/normalize-spec.mjs";
@@ -120,13 +119,12 @@ writeFileSync("src/valibot.ts", 'export * from "./valibot.gen.ts";\n');
 writeFileSync("src/zod.ts", 'export * from "./zod.gen.ts";\n');
 writeFileSync("src/browser.ts", 'export * from "./browser-client.ts";\n');
 
-// 6. Bundle into JS files and emit type declarations, at the same time.
+// 6. Bundle into JS files. The build script then runs tsrs, which typechecks
+//    src/ and emits the declarations from tsconfig.json.
 //    The main entry stays self-contained (zero runtime deps).
 //    Validator entries externalise their peers; the root stays dependency-free.
 //    Runtime entries target the browser platform, so a Node built-in import
 //    fails the build. source-analysis is a Node build tool and keeps node:path.
-//    Declarations come from tsconfig.json; the validator schemas, which take
-//    most of the checking time, each get their own worker.
 const bundle = (entry, { external = [], platform = "browser" } = {}) =>
   build({
     entryPoints: [`src/${entry}.ts`],
@@ -149,5 +147,4 @@ await Promise.all([
   bundle("operations"),
   bundle("docs"),
   bundle("source-analysis", { external: ["typescript"], platform: "node" }),
-  emitDeclarations([["valibot.ts", "valibot.gen.ts"], ["zod.ts", "zod.gen.ts"]]),
 ]);
