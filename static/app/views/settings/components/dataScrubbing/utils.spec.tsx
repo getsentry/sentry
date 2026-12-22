@@ -1,52 +1,35 @@
 import {AllowedDataScrubbingDatasets} from './types';
-import {TraceItemFieldSelector} from './utils';
+import {parseRuleSource, serializeRuleSource} from './utils';
 
-describe('TraceItemFieldSelector', () => {
-  describe('fromSourceString', () => {
-    it.each(['$logentry', '$logentry.formatted', '$logentry.params', '$message'])(
-      'does not treat event selector %s as a trace item selector',
-      source => {
-        expect(TraceItemFieldSelector.fromSourceString(source)).toBeNull();
-      }
+describe('data scrubbing rule sources', () => {
+  it.each([
+    '$logentry',
+    '$logentry.formatted',
+    '$logentry.params',
+    '$message',
+    "$log.attributes.'user.email'.value || $log.body",
+    "$trace_metric.attributes.'$span.attributes.'url.full'.value'.value",
+  ])('keeps %s in the source editor', source => {
+    expect(parseRuleSource(source)).toEqual({
+      dataset: AllowedDataScrubbingDatasets.DEFAULT,
+      source,
+    });
+    expect(serializeRuleSource(AllowedDataScrubbingDatasets.DEFAULT, source)).toBe(
+      source
     );
-
-    it('parses the log body selector', () => {
-      const selector = TraceItemFieldSelector.fromSourceString('$log.body');
-      expect(selector?.getDataset()).toBe(AllowedDataScrubbingDatasets.LOGS);
-      expect(selector?.toField()).toBe('message');
-    });
-
-    it('parses log attribute selectors', () => {
-      const selector = TraceItemFieldSelector.fromSourceString(
-        "$log.attributes.'user.email'.value"
-      );
-      expect(selector?.getDataset()).toBe(AllowedDataScrubbingDatasets.LOGS);
-      expect(selector?.toField()).toBe('user.email');
-    });
-
-    it('parses trace metric attribute selectors', () => {
-      const selector = TraceItemFieldSelector.fromSourceString(
-        "$trace_metric.attributes.'foo'.value"
-      );
-      expect(selector?.getDataset()).toBe(AllowedDataScrubbingDatasets.METRICS);
-      expect(selector?.toField()).toBe('foo');
-    });
   });
 
-  describe('isTraceItemField', () => {
-    it('does not match $logentry for the logs dataset', () => {
-      expect(
-        TraceItemFieldSelector.isTraceItemField(
-          AllowedDataScrubbingDatasets.LOGS,
-          '$logentry'
-        )
-      ).toBe(false);
-      expect(
-        TraceItemFieldSelector.isTraceItemField(
-          AllowedDataScrubbingDatasets.LOGS,
-          '$log.body'
-        )
-      ).toBe(true);
-    });
+  it.each([
+    ['$log.body', AllowedDataScrubbingDatasets.LOGS, 'message'],
+    [
+      "$log.attributes.'user.email'.value",
+      AllowedDataScrubbingDatasets.LOGS,
+      'user.email',
+    ],
+    ["$trace_metric.attributes.'foo'.value", AllowedDataScrubbingDatasets.METRICS, 'foo'],
+  ])('round trips %s through the attribute picker', (selector, dataset, field) => {
+    const parsed = parseRuleSource(selector);
+    expect(parsed).toEqual({dataset, source: field});
+    expect(serializeRuleSource(parsed.dataset, parsed.source)).toBe(selector);
   });
 });

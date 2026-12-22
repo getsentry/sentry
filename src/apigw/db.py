@@ -15,10 +15,15 @@ class AsyncPG(Extension):
 
     async def build_pool(self) -> None:
         from django.conf import settings
+        from django.db import router
 
-        connection_name = "default"
-        if "default_replica" in settings.DATABASES:
-            connection_name = "default_replica"
+        from sentry.models.organizationmapping import OrganizationMapping
+
+        # Use OrganizationMapping to find the connection to use.
+        # In production it is `default` but in local development it can vary.
+        connection_name = router.db_for_read(OrganizationMapping) or "default"
+        if f"{connection_name}_replica" in settings.DATABASES:
+            connection_name = f"{connection_name}_replica"
 
         DB_CONF = settings.DATABASES[connection_name]
 

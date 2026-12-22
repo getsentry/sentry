@@ -54,14 +54,21 @@ proxy.route(
     name="proxy_cell_from_org_integrations",
 )(proxy_cell_from_org)
 
-# NOTE: this is defined before `proxy_control_from_org` since verify-connection
-#       is a cell endpoint (calls Seer) under the monitoring-providers path,
-#       which is otherwise routed to control
+# NOTE: these are defined before `proxy_control_from_org` since verify-connection
+#       endpoints are cell endpoints under the
+#       monitoring-providers path, which is otherwise routed to control
 proxy.route(
     "/api/0/organizations/<str:org>/monitoring-providers/gcp/verify-connection",
     methods=["get", "post", "put", "patch", "delete", "head", "options"],
     pipeline=[db.pipe_ctx, ProxyTimeoutPipe(90.0)],
     name="proxy_cell_from_org_monitoring_provider_verify",
+)(proxy_cell_from_org)
+
+proxy.route(
+    "/api/0/organizations/<str:org>/monitoring-providers/aws/verify-connection",
+    methods=["get", "post", "put", "patch", "delete", "head", "options"],
+    pipeline=[db.pipe_ctx, ProxyTimeoutPipe(90.0)],
+    name="proxy_cell_from_org_monitoring_provider_verify_aws",
 )(proxy_cell_from_org)
 
 
@@ -94,6 +101,7 @@ proxy.route(
         "/api/0/organizations/<str:org>/integrations/<str:subp>/channel-validate",
         "/api/0/organizations/<str:org>/integrations/<str:subp>/channels",
         "/api/0/organizations/<str:org>/integrations/<str:subp>/repo-sync",
+        "/api/0/organizations/<str:org>/integrations/<str:subp>/vercel/rotate-token",
         "/api/0/organizations/<str:org>/integrations/direct-enable(/<any:subp>)?",
         "/api/0/organizations/<str:org>/intercom-jwt",
         "/api/0/organizations/<str:org>/agent-handoff/prompts",

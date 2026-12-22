@@ -1,4 +1,4 @@
-import {useCallback} from 'react';
+import {Fragment, useCallback} from 'react';
 import styled from '@emotion/styled';
 import {IconInfo} from '@sentry/icons/info';
 import * as Sentry from '@sentry/react';
@@ -10,6 +10,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {openInviteMembersModal} from 'sentry/actionCreators/modal';
 import {CommitLink} from 'sentry/components/commitLink';
+import {InviteCtaViewTracker} from 'sentry/components/modals/inviteMembersModal/inviteCtaViewTracker';
 import {PanelItem} from 'sentry/components/panels/panelItem';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {TimeSince} from 'sentry/components/timeSince';
@@ -62,20 +63,26 @@ export function ReleaseCommit({commit}: ReleaseCommitProps) {
           {commit.author ? <UserAvatar size={16} user={commit.author} /> : null}
           <Meta>
             <Tooltip
-              title={tct(
-                'The email [actorEmail] is not a member of your organization. [inviteUser:Invite] them or link additional emails in [accountSettings:account settings].',
-                {
-                  actorEmail: <BoldEmail>{commit.author?.email}</BoldEmail>,
-                  accountSettings: <StyledLink to="/settings/account/emails/" />,
-                  inviteUser: (
-                    <StyledLink
-                      to=""
-                      onClick={handleInviteClick}
-                      aria-label={t('Invite user')}
-                    />
-                  ),
-                }
-              )}
+              aria-label={t('Commit author')}
+              title={
+                <Fragment>
+                  {tct(
+                    'The email [actorEmail] is not a member of your organization. [inviteUser:Invite] them or link additional emails in [accountSettings:account settings].',
+                    {
+                      actorEmail: <BoldEmail>{commit.author?.email}</BoldEmail>,
+                      accountSettings: <StyledLink to="/settings/account/emails/" />,
+                      inviteUser: (
+                        <StyledLink
+                          to=""
+                          onClick={handleInviteClick}
+                          aria-label={t('Invite user')}
+                        />
+                      ),
+                    }
+                  )}
+                  <InviteCtaViewTracker source="suspect_commit" />
+                </Fragment>
+              }
               disabled={!commit.author || commit.author.id !== undefined}
               maxWidth={350}
               skipWrapper
@@ -134,7 +141,7 @@ const StyledLink = styled(Link)`
 
 const Message = styled(TextOverflow)`
   font-size: ${p => p.theme.font.size.lg};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const Meta = styled(TextOverflow)`
@@ -169,7 +176,7 @@ const MetaWrapper = styled('div')`
   gap: ${p => p.theme.space.xs};
   color: ${p => p.theme.tokens.content.secondary};
   font-size: ${p => p.theme.font.size.md};
-  line-height: 1.2;
+  line-height: ${p => p.theme.font.lineHeight.default};
 `;
 
 const AuthorWrapper = styled('span')`

@@ -1,4 +1,5 @@
 import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconUser} from '@sentry/icons/user';
 import {parseAsString, useQueryState} from 'nuqs';
@@ -34,14 +35,15 @@ import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
+import {useClassifiersEnabled} from 'sentry/views/classifiers/utils';
 import {Actions, CellAction, updateQuery} from 'sentry/views/discover/table/cellAction';
 import type {TableColumn} from 'sentry/views/discover/table/types';
 import {ALLOWED_CELL_ACTIONS} from 'sentry/views/explore/components/cellActions';
 import {
   CONVERSATION_FIELDS,
+  getMatchedClassifiers,
   type Conversation,
   type ConversationSortField,
   type ConversationUser,
@@ -71,6 +73,7 @@ const ROW_HEIGHT = 63;
 
 type ColumnKey =
   | 'conversation'
+  | 'classifiers'
   | 'timeSpan'
   | 'messages'
   | 'errors'
@@ -80,6 +83,7 @@ type ColumnKey =
 
 const COLUMN_ORDER: ColumnKey[] = [
   'conversation',
+  'classifiers',
   'timeSpan',
   'messages',
   'errors',
@@ -92,6 +96,7 @@ const COLUMN_ORDER: ColumnKey[] = [
 // have sensible starting widths that the user can drag to resize.
 const COLUMN_DEFAULTS: Record<ColumnKey, {name: string; width: number}> = {
   conversation: {name: t('Conversation'), width: COL_WIDTH_UNDEFINED},
+  classifiers: {name: t('Classifiers'), width: 180},
   timeSpan: {name: t('Timespan'), width: 120},
   messages: {name: t('Messages'), width: 120},
   errors: {name: t('Errors'), width: 100},
@@ -221,11 +226,13 @@ type ConversationsTableSource = Pick<
 
 interface ConversationsTableProps {
   conversations: ConversationsTableSource;
+  columns?: ColumnKey[];
   hidePagination?: boolean;
 }
 
 export function ConversationsTable({
   conversations,
+  columns = COLUMN_ORDER,
   hidePagination = false,
 }: ConversationsTableProps) {
   const organization = useOrganization();
@@ -245,14 +252,17 @@ export function ConversationsTable({
     parseStoredColumnWidths
   );
 
+  const classifiersEnabled = useClassifiersEnabled();
   const columnOrder = useMemo<Array<GridColumnOrder<ColumnKey>>>(
     () =>
-      COLUMN_ORDER.map(key => ({
-        key,
-        name: COLUMN_DEFAULTS[key].name,
-        width: columnWidths[key] ?? COLUMN_DEFAULTS[key].width,
-      })),
-    [columnWidths]
+      columns
+        .filter(key => key !== 'classifiers' || classifiersEnabled)
+        .map(key => ({
+          key,
+          name: COLUMN_DEFAULTS[key].name,
+          width: columnWidths[key] ?? COLUMN_DEFAULTS[key].width,
+        })),
+    [classifiersEnabled, columns, columnWidths]
   );
 
   const handleResizeColumn = useCallback(
@@ -278,9 +288,12 @@ export function ConversationsTable({
     () =>
       columnWidths.conversation === undefined ||
       columnWidths.conversation === COL_WIDTH_UNDEFINED
-        ? {conversation: `minmax(${COL_WIDTH_MINIMUM}px, 1fr)`}
+        ? {
+            // Keep titles readable when the classifiers column takes up their space.
+            conversation: `minmax(${classifiersEnabled ? 170 : COL_WIDTH_MINIMUM}px, 1fr)`,
+          }
         : undefined,
-    [columnWidths.conversation]
+    [classifiersEnabled, columnWidths.conversation]
   );
 
   const handlePaginate: typeof setCursor = (cursor, pageDelta) => {
@@ -418,6 +431,12 @@ function BodyCell({
   switch (columnKey) {
     case 'conversation':
       return <ConversationCell conversation={conversation} />;
+    case 'classifiers':
+      return (
+        <TagsCell
+          names={getMatchedClassifiers(conversation.classifiers).map(({name}) => name)}
+        />
+      );
     case 'timeSpan':
       return (
         <FilterCellAction
@@ -491,7 +510,7 @@ function BodyCell({
       );
     }
     case 'tools':
-      return <ToolsCell toolNames={conversation.toolNames} />;
+      return <TagsCell names={conversation.toolNames} />;
     case 'age':
       return (
         <Text align="right" variant="muted">
@@ -558,7 +577,7 @@ function getConversationTitle(
   return plainText.length > 0 ? plainText : null;
 }
 
-export function ConversationCell({conversation}: {conversation: Conversation}) {
+function ConversationCell({conversation}: {conversation: Conversation}) {
   // Flattening markdown to plain text renders HTML + parses it, so memoize on
   // the inputs to avoid recomputing on unrelated re-renders (hover, resize).
   const title = useMemo(
@@ -610,7 +629,11 @@ function ConversationUserLabel({user}: {user: Conversation['user']}) {
   }
 
   return (
-    <Tooltip title={<UserNotInstrumentedTooltip />} skipWrapper>
+    <Tooltip
+      aria-label={t('User instrumentation')}
+      title={<UserNotInstrumentedTooltip />}
+      skipWrapper
+    >
       <Flex align="center" gap="xs">
         <UserIcon size="xs" />
         <Text size="sm" variant="muted">
@@ -684,10 +707,9 @@ export function getVisibleToolCount({
   return visibleCount;
 }
 
-function ToolsCell({toolNames}: {toolNames: string[]}) {
-  const containerRef = useRef<HTMLDivElement>(null);
+function TagsCell({names}: {names: string[]}) {
   const measureRef = useRef<HTMLDivElement>(null);
-  const {width} = useDimensions({elementRef: containerRef});
+  const {ref: containerRef, width} = useDimensions();
 
   const [layout, setLayout] = useState<{
     badgeWidth: number;
@@ -699,7 +721,7 @@ function ToolsCell({toolNames}: {toolNames: string[]}) {
   // Tag widths/heights are content-based (independent of the container width),
   // so we only re-measure when the set of tools changes. Join on NUL so tool
   // names containing spaces can't collide into the same key.
-  const toolsKey = toolNames.join('\x00');
+  const namesKey = names.join('\x00');
   useLayoutEffect(() => {
     const el = measureRef.current;
     if (!el) {
@@ -714,11 +736,11 @@ function ToolsCell({toolNames}: {toolNames: string[]}) {
       rowHeight: badgeEl?.getBoundingClientRect().height ?? 0,
     });
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [toolsKey]);
+  }, [namesKey]);
 
   const visibleCount = useMemo(() => {
     if (!layout || width === 0) {
-      return toolNames.length;
+      return names.length;
     }
     const fitCount = getVisibleToolCount({
       tagWidths: layout.tagWidths,
@@ -730,13 +752,13 @@ function ToolsCell({toolNames}: {toolNames: string[]}) {
     // Always keep at least one tag visible; if it can't fit it will be
     // truncated (see maxTagWidth below) rather than dropped into the overflow.
     return Math.max(fitCount, 1);
-  }, [layout, width, toolNames.length]);
+  }, [layout, width, names.length]);
 
-  if (toolNames.length === 0) {
+  if (names.length === 0) {
     return <Text variant="muted">&mdash;</Text>;
   }
 
-  const overflowCount = toolNames.length - visibleCount;
+  const overflowCount = names.length - visibleCount;
 
   // Cap each tag so a long tool name ellipsizes instead of being clipped. When
   // an overflow badge is present, also reserve room for it so it never wraps.
@@ -771,7 +793,7 @@ function ToolsCell({toolNames}: {toolNames: string[]}) {
       overflow="hidden"
       style={maxHeight ? {maxHeight} : undefined}
     >
-      {toolNames.slice(0, visibleCount).map((name, index) => (
+      {names.slice(0, visibleCount).map((name, index) => (
         <Tag
           key={`${name}-${index}`}
           variant="muted"
@@ -783,7 +805,7 @@ function ToolsCell({toolNames}: {toolNames: string[]}) {
         </Tag>
       ))}
       {overflowCount > 0 && (
-        <Tooltip title={toolNames.slice(visibleCount).join(', ')}>
+        <Tooltip title={names.slice(visibleCount).join(', ')}>
           <Tag variant="muted">{`+${overflowCount}`}</Tag>
         </Tooltip>
       )}
@@ -804,13 +826,13 @@ function ToolsCell({toolNames}: {toolNames: string[]}) {
         wrap="wrap"
         gap="xs"
       >
-        {toolNames.map((name, index) => (
+        {names.map((name, index) => (
           <Tag key={`${name}-${index}`} variant="muted" data-tool-tag>
             {name}
           </Tag>
         ))}
         <Tag variant="muted" data-tool-badge>
-          {`+${toolNames.length}`}
+          {`+${names.length}`}
         </Tag>
       </Flex>
     </ToolsContainer>

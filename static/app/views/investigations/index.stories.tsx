@@ -48,15 +48,6 @@ const realisticInvestigations = [
     dateCreated: '2026-08-16T22:11:05Z',
     dateUpdated: '2026-08-17T00:04:55Z',
   }),
-  InvestigationListItemFixture({
-    id: 'generated-title',
-    title: 'Untitled investigation',
-    sourceType: 'metric_open_period',
-    blockCount: 2,
-    dateCreated: '2026-08-27T15:31:00Z',
-    dateUpdated: '2026-08-27T15:31:22Z',
-    titleGeneration: {status: 'running'},
-  }),
 ];
 
 export default Storybook.story('Investigations — List', story => {

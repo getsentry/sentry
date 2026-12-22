@@ -1,10 +1,13 @@
+import {useLocation} from 'react-router';
 import {IconShow} from '@sentry/icons/show';
+import {createSerializer, parseAsString} from 'nuqs';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Container, Grid} from '@sentry/scraps/layout';
 
 import {t} from 'sentry/locale';
-import {useLocation} from 'sentry/utils/useLocation';
+
+const serializeCategory = createSerializer({dataCategory: parseAsString});
 
 export function OrgStatsProfilingBanner() {
   const location = useLocation();
@@ -49,7 +52,9 @@ export function OrgStatsProfilingBanner() {
             icon={<IconShow />}
             to={{
               ...location,
-              query: {...location.query, dataCategory: 'profileDurationUI'},
+              search: serializeCategory(location.search, {
+                dataCategory: 'profileDurationUI',
+              }),
             }}
           >
             {t('Go to UI Profile Hours')}
@@ -70,7 +75,9 @@ export function OrgStatsProfilingBanner() {
             icon={<IconShow />}
             to={{
               ...location,
-              query: {...location.query, dataCategory: 'profileDuration'},
+              search: serializeCategory(location.search, {
+                dataCategory: 'profileDuration',
+              }),
             }}
           >
             {t('Go to Continuous Profile Hours')}

@@ -1,5 +1,5 @@
 import {Fragment, useRef, useState} from 'react';
-import {Outlet} from 'react-router';
+import {Outlet, useLocation, useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import {IconDelete} from '@sentry/icons/delete';
 import {IconEdit} from '@sentry/icons/edit';
@@ -24,8 +24,6 @@ import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
@@ -100,11 +98,6 @@ export default function AutomationDetail() {
       node.scrollTop = 0;
     }
   };
-  // Show who last updated the automation, falling back to who created it
-  const displayUserId = config?.updatedBy || config?.createdBy;
-  const {data: displayUser} = useUserFromId({
-    id: displayUserId ? Number(displayUserId) : undefined,
-  });
 
   if (!automationsEnabled) {
     return <NotFound />;
@@ -157,31 +150,16 @@ export default function AutomationDetail() {
             ? t('All projects')
             : tn('%s project', '%s projects', config.projects.length)}
       </Text>
-      {displayUserId && (
+      {config.createdBy && (
         <Fragment>
           <Stack.Separator />
-          <Flex gap="xs" align="center">
-            <Text size="sm" variant="muted">
-              {config.updatedBy ? t('Last updated by') : t('Created by')}
-            </Text>
-            {displayUser ? (
-              <UserBadge
-                user={displayUser}
-                hideEmail
-                avatarSize={16}
-                avatarProps={{hasTooltip: true}}
-                displayName={
-                  <Text size="sm" variant="muted">
-                    {displayUser.name || displayUser.email}
-                  </Text>
-                }
-              />
-            ) : (
-              <Text size="sm" variant="muted">
-                {displayUserId}
-              </Text>
-            )}
-          </Flex>
+          <AutomationUser label={t('Created by')} userId={config.createdBy} />
+        </Fragment>
+      )}
+      {config.updatedBy && (
+        <Fragment>
+          <Stack.Separator />
+          <AutomationUser label={t('Last updated by')} userId={config.updatedBy} />
         </Fragment>
       )}
     </Stack>
@@ -323,7 +301,7 @@ export default function AutomationDetail() {
         <Stack
           gap="lg"
           padding="xl xl 0 xl"
-          background="secondary"
+          background="primary"
           borderBottomColor="primary"
           position="sticky"
           top={pageContentTop}
@@ -407,5 +385,34 @@ export default function AutomationDetail() {
         </Container>
       </Stack>
     </SentryDocumentTitle>
+  );
+}
+
+function AutomationUser({label, userId}: {label: string; userId: string}) {
+  const {data: user} = useUserFromId({id: Number(userId)});
+
+  return (
+    <Flex gap="xs" align="center">
+      <Text size="sm" variant="muted">
+        {label}
+      </Text>
+      {user ? (
+        <UserBadge
+          user={user}
+          hideEmail
+          avatarSize={16}
+          avatarProps={{hasTooltip: true}}
+          displayName={
+            <Text size="sm" variant="muted">
+              {user.name || user.email}
+            </Text>
+          }
+        />
+      ) : (
+        <Text size="sm" variant="muted">
+          {userId}
+        </Text>
+      )}
+    </Flex>
   );
 }

@@ -44,7 +44,7 @@ interface FlamegraphZoomViewMinimapProps {
   >;
 }
 
-function FlamegraphZoomViewMinimap({
+export function FlamegraphZoomViewMinimap({
   canvasPoolManager,
   flamegraph,
   flamegraphMiniMapCanvas,
@@ -446,5 +446,3 @@ const Canvas = styled('canvas')<{cursor?: CSS['cursor']}>`
 const OverlayCanvas = styled(Canvas)`
   pointer-events: none;
 `;
-
-export {FlamegraphZoomViewMinimap};

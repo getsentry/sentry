@@ -6,8 +6,8 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {CopyFrameLink} from 'sentry/components/events/interfaces/frame/copyFrameLink';
-import {useStacktraceLink} from 'sentry/components/events/interfaces/frame/useStacktraceLink';
+import {CopyFrameLink} from 'sentry/components/stackTrace/frame/copyFrameLink';
+import {useStacktraceLink} from 'sentry/components/stackTrace/frame/useStacktraceLink';
 import {t, tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {getIntegrationIcon, getIntegrationSourceUrl} from 'sentry/utils/integrationUtil';

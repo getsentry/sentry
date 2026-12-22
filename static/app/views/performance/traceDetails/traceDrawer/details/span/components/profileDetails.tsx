@@ -1,4 +1,4 @@
-import styled from '@emotion/styled';
+import {Container} from '@sentry/scraps/layout';
 
 import {
   SpanProfileDetails,
@@ -9,7 +9,7 @@ import {
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {defined} from 'sentry/utils/defined';
-import {FoldSection} from 'sentry/views/issueDetails/foldSection';
+import {TraceDrawerSection} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 
 export function ProfileDetails({
   organization,
@@ -27,18 +27,10 @@ export function ProfileDetails({
   }
 
   return (
-    <FoldSection
-      sectionKey="span_profile_details"
-      title={t('Profile')}
-      disableCollapsePersistence
-    >
-      <EmbededContentWrapper>
+    <TraceDrawerSection sectionKey="span_profile_details" title={t('Profile')}>
+      <Container paddingTop="xs">
         <SpanProfileDetails metadata={metadata} span={span} />
-      </EmbededContentWrapper>
-    </FoldSection>
+      </Container>
+    </TraceDrawerSection>
   );
 }
-
-const EmbededContentWrapper = styled('div')`
-  margin-top: ${p => p.theme.space.xs};
-`;

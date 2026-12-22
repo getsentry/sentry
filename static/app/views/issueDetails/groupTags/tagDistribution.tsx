@@ -8,7 +8,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {DeviceName} from 'sentry/components/deviceName';
 import {Version} from 'sentry/components/version';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {percent} from 'sentry/utils';
 
 import type {GroupTag} from './useGroupTags';
@@ -32,7 +32,7 @@ interface TagDistributionPanelProps {
    * The row tooltip, e.g. "12 of 40 tagged events". Built by the caller so each
    * surface keeps its own copy as one whole sentence for translators.
    */
-  formatCount: (count: number, total: number) => React.ReactNode;
+  formatCount: (count: number, total: number) => string;
   title: string;
   /**
    * Everything the values were counted out of, including the ones the panel does
@@ -103,7 +103,12 @@ export function TagDistributionPanel({
 
           return (
             <TagValueRow key={tagValueIdx}>
-              <Tooltip delay={300} title={valueComponent} skipWrapper>
+              <Tooltip
+                delay={300}
+                aria-label={t('Tag value')}
+                title={valueComponent}
+                skipWrapper
+              >
                 <TagValue>{valueComponent}</TagValue>
               </Tooltip>
               <Tooltip title={formatCount(tagValue.count, totalValues)} skipWrapper>
@@ -156,7 +161,7 @@ export function TagDistribution({tag}: {tag: GroupTag}) {
   return (
     <TagDistributionPanel
       formatCount={(count, total) =>
-        tct('[count] of [total] tagged events', {
+        t('%(count)s of %(total)s tagged events', {
           count: count.toLocaleString(),
           total: total.toLocaleString(),
         })
@@ -242,7 +247,7 @@ const TagBarPlaceholder = styled('div')`
   position: relative;
   height: ${p => p.theme.space.md};
   width: 100%;
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   /* oxlint-disable-next-line @sentry/scraps/use-semantic-token */
   box-shadow: inset 0 0 0 1px ${p => p.theme.tokens.border.transparent.neutral.muted};
   background: ${p => color(p.theme.colors.gray400).alpha(0.1).toString()};

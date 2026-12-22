@@ -244,9 +244,10 @@ describe('OAuthAuthorize', () => {
       'user@example.com'
     );
     await waitFor(() => expect(screen.getByText('Example Application')).toBeVisible());
-    expect(
-      screen.queryByRole('button', {name: 'Create an account'})
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Create an account'})).toHaveAttribute(
+      'href',
+      '/auth/register/'
+    );
     await userEvent.type(screen.getByLabelText('Password'), 'password');
     const prepare = MockApiClient.addMockResponse({
       url: '/auth/oauth/authorize/',

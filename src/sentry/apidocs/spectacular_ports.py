@@ -50,7 +50,6 @@ from typing import (
 from typing import get_type_hints as _get_type_hints
 
 import drf_spectacular
-from drf_spectacular.drainage import get_override
 from drf_spectacular.plumbing import (
     UnableToProceedError,
     build_basic_type,
@@ -70,7 +69,11 @@ from sentry.apidocs.omission_guard import (
     record_typed_dict,
     record_typed_dict_deprecations,
 )
-from sentry.apidocs.omissions import DEPRECATION_REASONS_OVERRIDE, OMISSION_REASONS_OVERRIDE
+from sentry.apidocs.omissions import (
+    DEPRECATION_REASONS_OVERRIDE,
+    OMISSION_REASONS_OVERRIDE,
+    typed_dict_override,
+)
 from sentry.apidocs.response_coverage import CYCLE, FIELD_SOURCE, JSON_VALUE
 from sentry.apidocs.utils import reload_module_with_type_checking_enabled
 
@@ -225,7 +228,6 @@ def resolve_type_hint(hint: TypeHint) -> TypeHint:
         return {"type": "object", "nullable": True, "enum": [None]}
 
     origin, args = _get_type_hint_origin(hint)
-    excluded_fields = get_override(hint, "exclude_fields", [])
 
     if origin in (Required, NotRequired, ReadOnly):
         return resolve_type_hint(args[0])
@@ -301,7 +303,7 @@ def resolve_type_hint(hint: TypeHint) -> TypeHint:
         if hint in _typed_dicts_in_progress:
             return _cycle_placeholder(hint)
 
-        excluded_fields = _typed_dict_exclusions(hint, excluded_fields)
+        excluded_fields = _typed_dict_exclusions(hint)
         # Field types resolve from the hints with extras, so that ApiFormat metadata
         # reaches the schema; ApiDescription and required-ness are read from the same
         # hints.
@@ -405,17 +407,18 @@ def _typed_dict_qualifiers(annotation: Any) -> set[Any]:
     return qualifiers
 
 
-def _typed_dict_exclusions(hint: Any, excluded_fields: Any) -> list[str]:
-    """The fields a TypedDict leaves out, recording the ones it declares as omissions.
-
-    With omissions switched off, the declared ones are kept so the build can compare."""
-    declared = {
-        path for path in get_override(hint, OMISSION_REASONS_OVERRIDE, {}) or {} if "." not in path
-    }
+def _typed_dict_exclusions(hint: Any) -> set[str]:
+    """The fields a TypedDict leaves out, recording the ones it declares as omissions
+    `hint` the TypedDict being resolved
+    Returns the field names. With omissions off, the fields with a reason are kept, so the guard
+    sees their removal as the only difference between the two builds
+    """
+    excluded = typed_dict_override(hint, "exclude_fields")
+    declared = typed_dict_override(hint, OMISSION_REASONS_OVERRIDE)
     if not omissions_enabled():
-        return [name for name in excluded_fields if name not in declared]
+        return excluded - declared
     record_typed_dict(hint.__name__, declared)
-    return list(excluded_fields)
+    return excluded
 
 
 def _typed_dict_deprecations(hint: Any, fields: Iterable[str]) -> set[str]:
@@ -425,16 +428,8 @@ def _typed_dict_deprecations(hint: Any, fields: Iterable[str]) -> set[str]:
     Returns the field names. With omissions off, the fields with a reason are left out, so the
     guard sees deprecated: true as the only difference between the two builds
     """
-    marked: set[str] = set()
-    declared: set[str] = set()
-    for field in fields:
-        # a TypedDict subclass doesn't inherit the decorator's override, so it's read off the
-        # class that declares the field
-        owner = _declaring_typed_dict(hint, field)
-        if field in (get_override(owner, "deprecate_fields", []) or []):
-            marked.add(field)
-        if field in (get_override(owner, DEPRECATION_REASONS_OVERRIDE, {}) or {}):
-            declared.add(field)
+    marked = typed_dict_override(hint, "deprecate_fields") & set(fields)
+    declared = typed_dict_override(hint, DEPRECATION_REASONS_OVERRIDE) & set(fields)
     if not omissions_enabled():
         return marked - declared
     record_typed_dict_deprecations(hint.__name__, declared)

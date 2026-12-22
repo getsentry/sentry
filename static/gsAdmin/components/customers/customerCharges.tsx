@@ -1,10 +1,10 @@
 import {Tag} from '@sentry/scraps/badge';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {ExternalLink, Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 type Props = Partial<React.ComponentProps<typeof ResultGrid>> & {
   orgId: string;
@@ -12,7 +12,7 @@ type Props = Partial<React.ComponentProps<typeof ResultGrid>> & {
 };
 
 const getRow = (region: string, row: any) => [
-  <SimpleTable.RowCell key="name">
+  <Table.RowCell key="name">
     {row.invoiceID ? (
       <Link to={`/_admin/invoices/${region}/${row.invoiceID}/`}>
         <DateTime date={row.dateCreated} />
@@ -20,8 +20,8 @@ const getRow = (region: string, row: any) => [
     ) : (
       <DateTime date={row.dateCreated} />
     )}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="stripeId" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="stripeId" justify="center">
     {row.stripeID ? (
       <ExternalLink href={`https://dashboard.stripe.com/charges/${row.stripeID}`}>
         {row.stripeID}
@@ -29,21 +29,21 @@ const getRow = (region: string, row: any) => [
     ) : (
       'n/a'
     )}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="status" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="status" justify="center">
     <Tag variant={row.isPaid ? 'success' : 'warning'}>
       {row.isPaid ? 'paid' : row.failureCode}
     </Tag>
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="card" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="card" justify="center">
     {row.cardLast4 ? `··· ${row.cardLast4}` : 'n/a'}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="amount" direction="column" align="end" gap="xs">
+  </Table.RowCell>,
+  <Table.RowCell key="amount" direction="column" align="end" gap="xs">
     ${(row.amount / 100).toLocaleString()}
     {row.isRefunded && (
       <Text size="xs">(${(row.amountRefunded / 100).toLocaleString()} refunded)</Text>
     )}
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function CustomerCharges({orgId, region, ...props}: Props) {

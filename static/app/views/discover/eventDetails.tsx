@@ -1,8 +1,8 @@
 import {useEffect} from 'react';
-import styled from '@emotion/styled';
 import {useQuery} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
+import {Flex} from '@sentry/scraps/layout';
 
 import {NotFound} from 'sentry/components/errors/notFound';
 import {getEventTimestampInSeconds} from 'sentry/components/events/interfaces/utils';
@@ -101,9 +101,9 @@ export default function EventDetails() {
     (!isPending && event) // Prevents flash of loading error below once event is loaded successfully
   ) {
     return (
-      <LoadingWrapper>
+      <Flex justify="center" align="center" margin="auto" height="100%">
         <LoadingIndicator />
-      </LoadingWrapper>
+      </Flex>
     );
   }
 
@@ -111,11 +111,3 @@ export default function EventDetails() {
   // we haven't been able to re-route to the correct page
   return <LoadingError message={t('Failed to load the details for the event')} />;
 }
-
-const LoadingWrapper = styled('div')`
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  margin: auto;
-  height: 100%;
-`;

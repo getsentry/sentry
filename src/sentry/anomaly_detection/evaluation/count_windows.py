@@ -5,11 +5,18 @@ from __future__ import annotations
 import math
 from collections import deque
 from collections.abc import Callable
-from datetime import datetime
 from typing import TYPE_CHECKING, NamedTuple
 
-from sentry.anomaly_detection.contracts import ExpectedValue, SeriesKey
-from sentry.anomaly_detection.evaluation.baseline import MINUTE, Baseline, weight_key
+from sentry.anomaly_detection.contracts import (
+    ExpectedValue,
+    Level,
+    Minute,
+    SeriesKey,
+    ShapeMultiplier,
+    expected_for,
+    level_of,
+)
+from sentry.anomaly_detection.evaluation.baseline import MINUTE, weight_key
 from sentry.anomaly_detection.evaluation.distributions import (
     beta_binomial_sf,
     negative_binomial_sf,
@@ -33,14 +40,16 @@ MIN_HISTORY_MINUTES = 10
 class WindowPrefixSum(NamedTuple):
     """Cumulative totals through `minute`, except `baseline_level` (fitted at `minute`)."""
 
-    minute: datetime | None
+    minute: Minute | None
     events: float
     expected_events: float
     extrapolation_samples: float
     missing_minutes: int
     normalized_volume: float
     seasonal_denominator: float
-    baseline_level: float | None
+    # Raw, so rates over a window don't depend on shapes reloaded since its minutes.
+    denominator: float
+    baseline_level: Level | None
 
 
 class Deviation(NamedTuple):
@@ -64,7 +73,7 @@ class WindowHit(NamedTuple):
     deviation: Deviation
     trial_reference: TrialReference | None = None
     # Deseasonalized level the window was judged against.
-    baseline_level: float | None = None
+    baseline_level: Level | None = None
 
 
 class PooledRecoveryCheck(NamedTuple):
@@ -96,14 +105,14 @@ class MinuteObservation(NamedTuple):
 
 def record_observation(
     prefix_sums: deque[WindowPrefixSum],
-    minute: datetime,
+    minute: Minute,
     expectation: ExpectedValue,
     observation: MinuteObservation,
     *,
     config: DeviationTrackerConfig,
-    shape: float,
+    shape: ShapeMultiplier,
     episode_open: bool,
-    last_closed_at: datetime | None,
+    last_closed_at: Minute | None,
 ) -> None:
     actual, _, numerator_events, denominator_count, denominator_samples = observation
     if uses_trials(expectation.key):
@@ -126,7 +135,9 @@ def record_observation(
         if not episode_open:
             # A sparse median understates volume; size the windows by the recent mean too.
             trailing_level = _trailing_mean_baseline_level(prefix_sums, last_closed_at, 0)
-            expected_events = max(expected_events, (trailing_level or 0.0) * shape)
+            expected_events = max(
+                expected_events, expected_for(trailing_level or Level(0.0), shape)
+            )
         normalized_volume = expected_events / config.min_excess_events
     _append_prefix_sum(
         prefix_sums,
@@ -136,17 +147,18 @@ def record_observation(
         extrapolation_samples,
         normalized_volume,
         denominator * shape,
-        expectation.expected / shape,
+        denominator,
+        level_of(expectation.expected, shape),
     )
 
 
-def record_gap(prefix_sums: deque[WindowPrefixSum], minute: datetime, *, is_missing: bool) -> None:
+def record_gap(prefix_sums: deque[WindowPrefixSum], minute: Minute, *, is_missing: bool) -> None:
     """Append a minute with no usable observation, optionally invalidating spanning windows."""
     _append_prefix_sum(prefix_sums, minute, is_missing=is_missing)
 
 
 def _can_measure_window(
-    prefix_sums: deque[WindowPrefixSum], last_closed_at: datetime | None, window_minutes: int
+    prefix_sums: deque[WindowPrefixSum], last_closed_at: Minute | None, window_minutes: int
 ) -> bool:
     if len(prefix_sums) <= window_minutes:
         return False
@@ -162,7 +174,6 @@ def evaluate_pooled_recovery(
     state: SeriesState,
     expectation: ExpectedValue,
     config: DeviationTrackerConfig,
-    baseline: Baseline,
 ) -> PooledRecoveryCheck:
     """Return whether a window is measurable and whether it still shows an excess."""
     prefix_sums = state.count_prefix_sums
@@ -187,7 +198,6 @@ def evaluate_pooled_recovery(
             state,
             expectation,
             config,
-            baseline,
             config.window_hold_max_p,
             fixed_window_minutes=window_minutes,
         )
@@ -199,7 +209,6 @@ def detect_window_excess(
     state: SeriesState,
     expectation: ExpectedValue,
     config: DeviationTrackerConfig,
-    baseline: Baseline,
     max_p_value: float,
     *,
     fixed_window_minutes: int | None = None,
@@ -222,7 +231,7 @@ def detect_window_excess(
             )
         else:
             window_hit = _test_event_count_window(
-                config, baseline, state, expectation, window_minutes, min_excess_events, max_p_value
+                config, state, expectation, window_minutes, min_excess_events, max_p_value
             )
         if window_hit is not None:
             return window_hit
@@ -231,7 +240,6 @@ def detect_window_excess(
 
 def _test_event_count_window(
     config: DeviationTrackerConfig,
-    baseline: Baseline,
     state: SeriesState,
     expectation: ExpectedValue,
     window_minutes: int,
@@ -293,11 +301,7 @@ def _test_event_count_window(
     if tail_probability < max_p_value:
         rate_denominator: float = window_minutes
         if weight_key(expectation.key):
-            rate_denominator = sum(
-                (prefix_sums[i].seasonal_denominator - prefix_sums[i - 1].seasonal_denominator)
-                / baseline.shape(expectation.key, prefix_sums[i].minute or expectation.ts)
-                for i in range(-window_minutes, 0)
-            )
+            rate_denominator = window_end.denominator - before_window.denominator
         if rate_denominator:
             return WindowHit(
                 window_minutes,
@@ -333,10 +337,10 @@ def _select_candidate_windows(
 
 
 def trial_reference_from_series(
-    get_value: Callable[[SeriesKey, datetime], float | None],
+    get_value: Callable[[SeriesKey, Minute], float | None],
     key: SeriesKey,
-    excluded_minutes: set[datetime],
-    before_minute: datetime,
+    excluded_minutes: set[Minute],
+    before_minute: Minute,
 ) -> TrialReference | None:
     parts = rate_parts(key)
     trial_key = parts[2] if parts else samples_key(key)
@@ -355,7 +359,7 @@ def trial_reference_from_series(
 def _trial_reference_from_prefix_sums(
     config: DeviationTrackerConfig,
     prefix_sums: deque[WindowPrefixSum],
-    last_closed_at: datetime | None,
+    last_closed_at: Minute | None,
     end_index: int,
 ) -> TrialReference | None:
     start_index = _history_start(prefix_sums, last_closed_at, end_index)
@@ -425,13 +429,14 @@ def _test_trial_share_window(
 
 def _append_prefix_sum(
     prefix_sums: deque[WindowPrefixSum],
-    minute: datetime,
+    minute: Minute,
     events: float = 0.0,
     expected_events: float = 0.0,
     extrapolation_samples: float = 0.0,
     normalized_volume: float = 0.0,
     seasonal_denominator: float = 0.0,
-    baseline_level: float | None = None,
+    denominator: float = 0.0,
+    baseline_level: Level | None = None,
     *,
     is_missing: bool = False,
 ) -> None:
@@ -445,6 +450,7 @@ def _append_prefix_sum(
             previous.missing_minutes + is_missing,
             previous.normalized_volume + normalized_volume,
             previous.seasonal_denominator + seasonal_denominator,
+            previous.denominator + denominator,
             baseline_level,
         )
     )
@@ -452,7 +458,7 @@ def _append_prefix_sum(
 
 def find_excess_onset(
     prefix_sums: deque[WindowPrefixSum], window_minutes: int, min_change_ratio: float
-) -> datetime:
+) -> Minute:
     """Find the suffix of the window with the most excess events."""
     onset_minute = prefix_sums[-1].minute
     max_excess = running_excess = 0.0
@@ -479,7 +485,7 @@ def _dispersion(
 
 
 def _pearson_dispersion(
-    prefix_sums: deque[WindowPrefixSum], last_closed_at: datetime | None, window_minutes: int
+    prefix_sums: deque[WindowPrefixSum], last_closed_at: Minute | None, window_minutes: int
 ) -> float:
     """Pearson dispersion in the post-close minutes before the candidate window, floored at Poisson."""
     history_end = len(prefix_sums) - 1 - window_minutes
@@ -499,7 +505,7 @@ def _pearson_dispersion(
 
 
 def _history_start(
-    prefix_sums: deque[WindowPrefixSum], last_closed_at: datetime | None, history_end: int
+    prefix_sums: deque[WindowPrefixSum], last_closed_at: Minute | None, history_end: int
 ) -> int:
     """Start of the lookback before `history_end`, excluding minutes before `last_closed_at`."""
     history_start = max(0, history_end - LOOKBACK_MINUTES)
@@ -512,8 +518,8 @@ def _history_start(
 
 
 def _trailing_mean_baseline_level(
-    prefix_sums: deque[WindowPrefixSum], last_closed_at: datetime | None, window_minutes: int
-) -> float | None:
+    prefix_sums: deque[WindowPrefixSum], last_closed_at: Minute | None, window_minutes: int
+) -> Level | None:
     """Mean events per seasonal denominator in the minutes after `last_closed_at` before the window."""
     history_end = len(prefix_sums) - 1 - window_minutes
     history_start = _history_start(prefix_sums, last_closed_at, history_end)
@@ -521,7 +527,9 @@ def _trailing_mean_baseline_level(
         return None
     before_history, history_last = prefix_sums[history_start], prefix_sums[history_end]
     denominator = history_last.seasonal_denominator - before_history.seasonal_denominator
-    return (history_last.events - before_history.events) / denominator if denominator > 0 else 0.0
+    if not denominator > 0:
+        return Level(0.0)
+    return Level((history_last.events - before_history.events) / denominator)
 
 
 def _measured_minutes(prefix_sums: deque[WindowPrefixSum], start_index: int, end_index: int) -> int:

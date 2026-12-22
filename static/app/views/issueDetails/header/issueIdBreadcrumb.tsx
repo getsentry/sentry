@@ -77,6 +77,7 @@ export function useIssueIdBreadcrumbItem({project, group}: ShortIdBreadcrumbProp
                 aria-label={t('View issue share settings')}
                 icon={<IconGlobe size="xs" variant="muted" />}
                 tooltipProps={{
+                  'aria-label': t('Public issue link'),
                   title: tct('This issue has been shared [link:with a public link].', {
                     link: <ExternalLink href={shareUrl} />,
                   }),
@@ -173,6 +174,7 @@ export function IssueIdBreadcrumb({project, group}: ShortIdBreadcrumbProps) {
           aria-label={t('View issue share settings')}
           icon={<IconGlobe size="xs" variant="muted" />}
           tooltipProps={{
+            'aria-label': t('Public issue link'),
             title: tct('This issue has been shared [link:with a public link].', {
               link: <ExternalLink href={shareUrl} />,
             }),
@@ -199,7 +201,7 @@ export function IssueIdBreadcrumb({project, group}: ShortIdBreadcrumbProps) {
 const StyledShortId = styled(ShortId)`
   font-family: ${p => p.theme.font.family.sans};
   font-size: ${p => p.theme.font.size.md};
-  line-height: 1;
+  line-height: ${p => p.theme.font.lineHeight.compressed};
 `;
 
 const ShortIdCopyable = styled('div')`

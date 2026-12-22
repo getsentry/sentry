@@ -23,6 +23,7 @@ class MessagingInteractionType(StrEnum):
     UNLINK_TEAM = "UNLINK_TEAM"
     SET_DEFAULT_ORG = "SET_DEFAULT_ORG"
     UNSET_DEFAULT_ORG = "UNSET_DEFAULT_ORG"
+    SEER_CHAT_MODEL = "SEER_CHAT_MODEL"
 
     # Interactions on Issues
     STATUS = "STATUS"
@@ -43,6 +44,7 @@ class MessagingInteractionType(StrEnum):
     DIRECT_MESSAGE = "DIRECT_MESSAGE"
     ASSISTANT_THREAD_STARTED = "ASSISTANT_THREAD_STARTED"
     REACTION_ADDED = "REACTION_ADDED"
+    PRESENT_ENTITY_DETAILS = "PRESENT_ENTITY_DETAILS"
 
     # Automatic behaviors
     PROCESS_SHARED_LINK = "PROCESS_SHARED_LINK"
@@ -51,6 +53,7 @@ class MessagingInteractionType(StrEnum):
     UNFURL_DISCOVER = "UNFURL_DISCOVER"
     UNFURL_EXPLORE = "UNFURL_EXPLORE"
     UNFURL_DASHBOARDS = "UNFURL_DASHBOARDS"
+    UNFURL_WORK_OBJECTS = "UNFURL_WORK_OBJECTS"
 
     GET_PARENT_NOTIFICATION = "GET_PARENT_NOTIFICATION"
 
@@ -108,6 +111,11 @@ class MessageCommandHaltReason(StrEnum):
     # Setting a default organization
     MISSING_ORG_SLUG = "missing_org_slug"
     ORG_NOT_FOUND = "org_not_found"
+
+    # Picking the Seer chat model
+    NO_SEER_ORG = "no_seer_org"
+    MODEL_SELECTION_UNAVAILABLE = "model_selection_unavailable"
+    INVALID_MODEL_SELECTION = "invalid_model_selection"
 
 
 class MessageCommandFailureReason(StrEnum):

@@ -4,6 +4,7 @@ import {parseAsString, useQueryStates} from 'nuqs';
 import {Container} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
 
+import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -122,7 +123,7 @@ function CommitsList({organization, releaseRepos, projectSlug}: CommitsProps) {
   );
 }
 
-function Commits() {
+export default function Commits() {
   const organization = useOrganization();
   const params = useParams<{release: string}>();
   const releaseContext = useContext(ReleaseContext);
@@ -170,12 +171,12 @@ function Commits() {
   }
 
   return (
-    <CommitsList
-      releaseRepos={releaseRepos}
-      organization={organization}
-      projectSlug={releaseContext.project.slug}
-    />
+    <AnalyticsArea name="release_commits">
+      <CommitsList
+        releaseRepos={releaseRepos}
+        organization={organization}
+        projectSlug={releaseContext.project.slug}
+      />
+    </AnalyticsArea>
   );
 }
-
-export default Commits;

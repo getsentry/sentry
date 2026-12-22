@@ -1,8 +1,8 @@
 import {Fragment} from 'react';
+import {useLocation} from 'react-router';
 import {useTheme} from '@emotion/react';
 import {IconCircleFill} from '@sentry/icons/circleFill';
 import {useQuery} from '@tanstack/react-query';
-import upperFirst from 'lodash/upperFirst';
 import {parseAsString, useQueryStates} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -23,7 +23,8 @@ import type {AuditLog} from 'sentry/types/organization';
 import type {User} from 'sentry/types/user';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps} from 'sentry/utils/pagination';
-import {useLocation} from 'sentry/utils/useLocation';
+import {upperFirst} from 'sentry/utils/string/upperFirst';
+import * as qs from 'sentry/utils/url/qs';
 import {useMemoWithPrevious} from 'sentry/utils/useMemoWithPrevious';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -87,7 +88,7 @@ function SkeletonEntry() {
 
 export default function UsageLog() {
   const organization = useOrganization();
-  const location = useLocation();
+  const {search} = useLocation();
   const [{event: selectedEvent}, setQueryParams] = useQueryStates({
     event: parseAsString,
     cursor: parseAsString,
@@ -99,7 +100,7 @@ export default function UsageLog() {
       '/customers/$organizationIdOrSlug/subscription/usage-logs/',
       {
         path: {organizationIdOrSlug: organization.slug},
-        query: {...location.query},
+        query: qs.parse(search),
         staleTime: 0,
       }
     ),

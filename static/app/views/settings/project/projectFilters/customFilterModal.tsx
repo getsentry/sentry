@@ -1,5 +1,6 @@
-import {useMemo, useRef} from 'react';
+import {useMemo, useRef, useState} from 'react';
 import {css} from '@emotion/react';
+import {IconAdd} from '@sentry/icons/add';
 import {useMutation, useQueryClient} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -10,7 +11,7 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
@@ -41,6 +42,7 @@ import type {TagCollection} from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {Project} from 'sentry/types/project';
+import type {AvatarUser} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {FieldKind, FieldValueType} from 'sentry/utils/fields';
@@ -94,6 +96,9 @@ export type CustomInboundFilterCondition = {
   operator?: ConditionOperator;
 };
 
+// The user who last edited a custom inbound filter.
+export type CustomInboundFilterEditor = AvatarUser & {type: 'user'};
+
 // Shape returned by the custom inbound filters API.
 export type CustomInboundFilter = {
   active: boolean;
@@ -102,12 +107,17 @@ export type CustomInboundFilter = {
   dateUpdated: string;
   id: string;
   name: string | null;
+  // Null when no editor is recorded: the filter was last saved before the API
+  // recorded editors, or its editor's user account was deleted.
+  updatedBy: CustomInboundFilterEditor | null;
   // Absent until the API stores the data type on the filter.
   dataType?: FilterDataType;
   // Set once a legacy newline list of the project settings moves into the table: the
   // id Relay reports the outcomes of that list under. The row keeps one condition
   // whose values are the lines of the list. Absent on a filter made here.
   legacyFilter?: string;
+  // Free-form context about why the filter exists. Absent on an API that predates it.
+  notes?: string | null;
 };
 
 // The body of the validate endpoint: a filter without its name, which is what the
@@ -128,17 +138,22 @@ type PropertyOption = {label: string; value: ConditionType};
 // The data a filter matches against. It decides which condition properties the
 // filter can use. `all` is the catch-all: it matches every data type, so it takes only
 // the properties every data type carries a field for.
-type FilterDataType = 'all' | 'error' | 'metric' | 'log' | 'span';
+type FilterDataType = 'all' | 'error' | 'metric' | 'log' | 'span' | 'replay';
 
 type DataTypeOption = {label: string; value: FilterDataType};
 
 // The modal edits the conditions as one text. See `ConditionEditor` for how the
 // text translates.
-type FilterFormValues = {conditions: string; dataType: FilterDataType; name: string};
+type FilterDraftValues = {conditions: string; dataType: FilterDataType; name: string};
+
+type FilterFormValues = FilterDraftValues & {notes: string};
+
+// The API rejects notes longer than this.
+const MAX_FILTER_NOTES_LENGTH = 1500;
 
 // Where a draft passed to the modal comes from, which decides how the modal
 // introduces it.
-type InboundFilterDraftSource = 'event' | 'release';
+type InboundFilterDraftSource = 'event' | 'log' | 'release';
 
 type DataTypeSpec = {
   label: string;
@@ -146,17 +161,32 @@ type DataTypeSpec = {
   // type. Offering a data type without it lets the user build a filter the API
   // rejects on save, so mirror the gating here.
   feature?: string;
+  // Says what the filter drops, where the label alone does not: one data type
+  // covers several kinds of data.
+  hint?: string;
   // Shown in the filter table, whose data type column already says "Data Type".
   tableLabel?: string;
 };
 
 // Declaration order is the order of the data type dropdown.
 const DATA_TYPES: Record<FilterDataType, DataTypeSpec> = {
-  all: {label: t('All Data Types'), tableLabel: t('All')},
-  error: {label: t('Errors')},
+  all: {
+    label: t('All Data Types'),
+    tableLabel: t('All'),
+    hint: t(
+      'Applies to every data type Sentry ingests. Only conditions that every data type carries are available.'
+    ),
+  },
+  error: {
+    label: t('Errors'),
+    hint: t(
+      'Applies to errors, messages, security reports, user feedback and sessions. It does not apply to transactions, replays or profiles.'
+    ),
+  },
   metric: {label: t('Metrics'), feature: 'tracemetrics-ingestion'},
   log: {label: t('Logs'), feature: 'ourlogs-ingestion'},
-  span: {label: t('Spans')},
+  span: {label: t('Spans'), hint: t('Applies to spans and transactions.')},
+  replay: {label: t('Replays')},
 };
 
 type ConditionSpec = {
@@ -226,10 +256,10 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
       log: t('Matches the release attribute of the log.'),
       metric: t('Matches the release attribute of the metric.'),
       span: t('Matches the release attribute of the span.'),
+      replay: t('Matches the release of the replay.'),
     },
   },
   environment: {
-    feature: 'inbound-filters-environment-condition',
     label: t('Environment'),
     placeholder: t('Glob pattern, e.g. staging'),
     description: {
@@ -238,6 +268,7 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
       log: t('Matches the environment attribute of the log.'),
       metric: t('Matches the environment attribute of the metric.'),
       span: t('Matches the environment attribute of the span.'),
+      replay: t('Matches the environment of the replay.'),
     },
   },
   ip_address: {
@@ -249,7 +280,6 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
     ),
   },
   browser_name: {
-    feature: 'inbound-filters-browser-condition',
     label: t('Browser'),
     placeholder: t('Glob pattern, e.g. Chrome*'),
     description: t(
@@ -258,7 +288,6 @@ const CONDITIONS: Record<ConditionType, ConditionSpec> = {
   },
   browser_version: {
     comparable: true,
-    feature: 'inbound-filters-browser-condition',
     label: t('Browser Version'),
     placeholder: t('Glob pattern, e.g. 120.*'),
     description: t(
@@ -682,6 +711,13 @@ function getFilterSchema(editor: ConditionEditor) {
       name: z.string().trim().min(1, t('Give the filter a name')),
       dataType: z.enum(FILTER_DATA_TYPES),
       conditions: z.string(),
+      notes: z
+        .string()
+        .trim()
+        .max(
+          MAX_FILTER_NOTES_LENGTH,
+          t('Keep notes under %s characters', MAX_FILTER_NOTES_LENGTH)
+        ),
     })
     .superRefine((values, ctx) => {
       const {problem} = editor.parse(values.conditions, values.dataType);
@@ -717,6 +753,7 @@ function filterToFormValues(
     name: filter.name ?? '',
     dataType: getFilterDataType(filter),
     conditions: editor.format(filter.conditions),
+    notes: filter.notes ?? '',
   };
 }
 
@@ -850,6 +887,12 @@ function getModalDescription(
       'The conditions below come from the event you were looking at. Remove the ones you do not want, and widen the rest with another operator or a * wildcard where one exact value is too narrow. Sentry drops data that meets every condition.'
     );
   }
+  if (draftSource === 'log') {
+    return t(
+      'The condition below matches the message of the log you were looking at, in %s. To also drop messages whose values change, widen it with another operator, like contains, or a * wildcard. Sentry drops logs that meet every condition.',
+      project.slug
+    );
+  }
   if (draftSource === 'release') {
     return t(
       'The condition below matches the release you were looking at, in %s. To cover more releases, widen it with another operator, like greater than, or a * wildcard. Sentry drops data that meets every condition.',
@@ -932,11 +975,14 @@ function conditionFromLiterals(
   return {type, operator: 'equals', value: literals};
 }
 
+// The API rejects filter names longer than this.
+export const MAX_FILTER_NAME_LENGTH = 256;
+
 // A draft filter that matches the event: one condition per property the event
 // carries a value for, so the user removes what they do not want instead of
 // typing what they do. Exception types and messages come from the raw values
 // where the event has them, which is what Relay saw before symbolication.
-export function getFilterDraftFromEvent(event: Event): FilterFormValues {
+export function getFilterDraftFromEvent(event: Event): FilterDraftValues {
   const exceptions: ExceptionValue[] =
     event.entries.find(
       (entry): entry is EntryException => entry.type === EntryType.EXCEPTION
@@ -966,7 +1012,7 @@ export function getFilterDraftFromEvent(event: Event): FilterFormValues {
   }
 
   return {
-    name: event.title.slice(0, 256),
+    name: event.title.slice(0, MAX_FILTER_NAME_LENGTH),
     dataType: 'error',
     conditions: conditionsToQuery(conditions),
   };
@@ -975,11 +1021,23 @@ export function getFilterDraftFromEvent(event: Event): FilterFormValues {
 // A draft filter that drops every data type from one release of the project. It
 // matches the raw version exactly, which is what Relay compares against, so the
 // user widens it in the modal if they want more releases.
-export function getFilterDraftFromRelease(version: string): FilterFormValues {
+export function getFilterDraftFromRelease(version: string): FilterDraftValues {
   return {
-    name: t('Release %s', formatVersion(version)).slice(0, 256),
+    name: t('Release %s', formatVersion(version)).slice(0, MAX_FILTER_NAME_LENGTH),
     dataType: 'all',
     conditions: conditionsToQuery([conditionFromLiterals('release', [version])]),
+  };
+}
+
+export function getFilterDraftFromLog(message: string): FilterDraftValues {
+  return {
+    // The name is a single-line text field, so fold any line breaks.
+    name: message
+      .trim()
+      .replace(/\s*\n\s*/g, ' ')
+      .slice(0, MAX_FILTER_NAME_LENGTH),
+    dataType: 'log',
+    conditions: conditionsToQuery([conditionFromLiterals('log_message', [message])]),
   };
 }
 
@@ -1000,7 +1058,7 @@ function CustomFilterModal({
   // The filter to edit. Absent when the modal creates one.
   filter?: CustomInboundFilter;
   // Starting values of a new filter. Ignored when `filter` is set.
-  initialValues?: FilterFormValues;
+  initialValues?: FilterDraftValues;
   // Why the user cannot edit `filter`. When set, the modal shows the filter with
   // its controls disabled, so someone without write access can still read every
   // condition, and says why in the footer.
@@ -1015,9 +1073,12 @@ function CustomFilterModal({
   const isReadOnly = readOnlyReason !== undefined;
   const editor = useMemo(() => getConditionEditor(legacyCondition), [legacyCondition]);
   const filterSchema = useMemo(() => getFilterSchema(editor), [editor]);
-  const defaultValues = filter
+  const defaultValues: FilterFormValues = filter
     ? filterToFormValues(filter, editor)
-    : (initialValues ?? {name: '', dataType: 'error' as const, conditions: ''});
+    : {notes: '', ...(initialValues ?? {name: '', dataType: 'error', conditions: ''})};
+  // Notes stay behind a button until the user asks for them, unless the filter
+  // already has some.
+  const [showNotes, setShowNotes] = useState(defaultValues.notes !== '');
   const modalDataTypeOptions = getModalDataTypeOptions(
     getAvailableDataTypeOptions(organization),
     filter ? defaultValues.dataType : undefined
@@ -1026,11 +1087,14 @@ function CustomFilterModal({
   const {queryKey} = customFiltersQueryOptions(organization, project);
   const saveMutation = useMutation({
     mutationFn: (values: FilterFormValues) => {
+      const notes = values.notes.trim() || null;
       const data = {
         name: values.name.trim(),
         dataType: values.dataType,
         // The schema already refused a text that does not translate.
         conditions: editor.parse(values.conditions, values.dataType).conditions ?? [],
+        // Sent only when it changes, so clearing the notes of a filter removes them.
+        ...(notes === (filter?.notes ?? null) ? {} : {notes}),
       };
       return filter
         ? fetchMutation<CustomInboundFilter>({
@@ -1125,19 +1189,15 @@ function CustomFilterModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Stack gap="xs">
-          <Heading as="h4">{getModalTitle(isReadOnly, !!filter)}</Heading>
-          <Text variant="muted" size="sm">
-            {getModalDescription(
-              legacyCondition,
-              isReadOnly,
-              filter ? undefined : draftSource,
-              project
-            )}
-          </Text>
-        </Stack>
-      </Header>
+      <Header
+        title={getModalTitle(isReadOnly, !!filter)}
+        description={getModalDescription(
+          legacyCondition,
+          isReadOnly,
+          filter ? undefined : draftSource,
+          project
+        )}
+      />
       <Body>
         <Stack gap="xl">
           <Grid columns={{zero: '1fr', md: '3fr minmax(180px, 1fr)'}} gap="md">
@@ -1204,13 +1264,7 @@ function CustomFilterModal({
                     <queryField.Layout.Stack
                       label={t('Conditions')}
                       required
-                      hintText={
-                        dataType === 'all'
-                          ? t(
-                              'This filter applies to every data type Sentry ingests, including ones added later. Only conditions that every data type carries are available.'
-                            )
-                          : undefined
-                      }
+                      hintText={DATA_TYPES[dataType].hint}
                     >
                       <queryField.Base<HTMLDivElement>>
                         {({disabled, onBlur}) => (
@@ -1265,6 +1319,38 @@ function CustomFilterModal({
               )}
             </form.Subscribe>
           )}
+
+          {showNotes ? (
+            <form.AppField name="notes">
+              {notesField => (
+                <notesField.Layout.Stack label={t('Notes')}>
+                  <notesField.TextArea
+                    readOnly={isReadOnly}
+                    autoFocus={defaultValues.notes === ''}
+                    placeholder={t(
+                      'e.g. Why this filter exists, or a link to the ticket'
+                    )}
+                    value={notesField.state.value}
+                    onChange={notesField.handleChange}
+                    autosize
+                    rows={2}
+                    maxRows={10}
+                  />
+                </notesField.Layout.Stack>
+              )}
+            </form.AppField>
+          ) : isReadOnly ? null : (
+            <Flex>
+              <Button
+                variant="transparent"
+                size="sm"
+                icon={<IconAdd />}
+                onClick={() => setShowNotes(true)}
+              >
+                {t('Add Note')}
+              </Button>
+            </Flex>
+          )}
         </Stack>
       </Body>
       <Footer>
@@ -1296,7 +1382,7 @@ export function openCustomFilterModal(options: {
   project: Project;
   draftSource?: InboundFilterDraftSource;
   filter?: CustomInboundFilter;
-  initialValues?: FilterFormValues;
+  initialValues?: FilterDraftValues;
   readOnlyReason?: string;
 }) {
   openModal(deps => <CustomFilterModal {...deps} {...options} />, {

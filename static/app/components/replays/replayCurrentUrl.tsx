@@ -44,6 +44,7 @@ export function ReplayCurrentUrl() {
   if (url.includes('[Filtered]')) {
     return (
       <Tooltip
+        aria-label={t('URL privacy')}
         title={tct(
           "Funny looking URL? It contains content scrubbed by our [filters] and may no longer be valid. This is to protect your users' privacy. If necessary, you can turn this off in your [settings].",
           {

@@ -5,7 +5,6 @@ import {formatDateTime} from '@sentry/scraps/dateTime';
 import type {TagVariant} from '@sentry/scraps/theme';
 
 import {formatTimeRange} from 'sentry/components/charts/bands/chartBandTooltip';
-import {getFlagActionLabel} from 'sentry/components/featureFlags/utils';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
@@ -48,20 +47,17 @@ export function summarizeAnnotation(item: AnnotationItem): AnnotationSummary {
     case 'timeseriesAnnotation': {
       const severity = item.severity ? SEVERITY_TAGS[item.severity] : undefined;
       return {
-        heading: ANNOTATION_CATEGORIES[item.category].label,
+        heading: ANNOTATION_CATEGORIES[item.category].itemLabel,
         description: item.title,
         tag: severity ? <Tag variant={severity.variant}>{severity.label}</Tag> : null,
       };
     }
     case 'release':
       return {
-        heading: ANNOTATION_CATEGORIES[item.category].label,
+        heading: ANNOTATION_CATEGORIES[item.category].itemLabel,
         description: item.title,
       };
     case 'flag':
-      return {
-        heading: item.title,
-        tag: item.action ? getFlagActionLabel(item.action) : null,
-      };
+      return {heading: item.title};
   }
 }

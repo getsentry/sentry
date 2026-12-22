@@ -35,6 +35,7 @@ export function PasswordStrengthRing({value}: Props) {
       maxValue={MAX_SCORE}
       progressColor={strength?.color}
       text={strength?.grade}
+      // oxlint-disable-next-line react/todo
       textCss={() => css`
         font-family: ${theme.font.family.mono};
         font-size: 9px;
@@ -52,9 +53,6 @@ function getPasswordStrength(value: string, theme: Theme) {
   }
 
   const result = zxcvbn(value);
-  if (!result) {
-    return null;
-  }
 
   const score = result.score;
   const colors = [

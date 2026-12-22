@@ -127,7 +127,6 @@ describe('Visualize', () => {
   ])(
     'edits and persists transformations for $dataset series',
     async ({dataset, aggregate}) => {
-      organization.features.push('explore-interpolation-and-smoothing');
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/events/',
         body: {data: []},
@@ -171,33 +170,19 @@ describe('Visualize', () => {
   );
 
   it.each([
-    {
-      name: 'disabled feature',
-      enabled: false,
-      dataset: WidgetType.SPANS,
-      displayType: DisplayType.LINE,
-    },
-    {
-      name: 'table',
-      enabled: true,
-      dataset: WidgetType.SPANS,
-      displayType: DisplayType.TABLE,
-    },
+    {name: 'table', dataset: WidgetType.SPANS, displayType: DisplayType.TABLE},
     {
       name: 'transactions',
-      enabled: true,
       dataset: WidgetType.TRANSACTIONS,
       displayType: DisplayType.LINE,
     },
-  ])('hides transformations for $name', async ({enabled, dataset, displayType}) => {
+  ])('hides transformations for $name', async ({dataset, displayType}) => {
     render(
       <WidgetBuilderProvider>
         <Visualize />
       </WidgetBuilderProvider>,
       {
-        organization: OrganizationFixture({
-          features: enabled ? ['explore-interpolation-and-smoothing'] : [],
-        }),
+        organization: OrganizationFixture(),
         initialRouterConfig: {
           location: {
             pathname: DASHBOARD_WIDGET_BUILDER_PATHNAME,
@@ -225,7 +210,6 @@ describe('Visualize', () => {
   });
 
   it('edits transformations for span equation series', async () => {
-    organization.features.push('explore-interpolation-and-smoothing');
     const {router} = render(
       <WidgetBuilderProvider>
         <Visualize />
@@ -257,7 +241,6 @@ describe('Visualize', () => {
   });
 
   it('keeps separate transformations for metric series and equation modes', async () => {
-    organization.features.push('explore-interpolation-and-smoothing');
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
       body: {data: []},
@@ -309,7 +292,6 @@ describe('Visualize', () => {
   });
 
   it('restores per-filter transformations after switching through metric equation mode', async () => {
-    organization.features.push('explore-interpolation-and-smoothing');
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/events/',
       body: {data: []},
@@ -3052,6 +3034,29 @@ describe('Visualize', () => {
       });
     });
 
+    it('lets a row used by an equation switch to a rate aggregate', async () => {
+      const PER_SECOND_ALPHA = 'per_second(value,alpha_metric,counter,none)';
+      const {router} = renderUnified([
+        SUM_ALPHA,
+        SUM_BETA,
+        `equation|${SUM_ALPHA} / ${SUM_BETA}`,
+      ]);
+      await screen.findByRole('button', {name: 'Hide series A'});
+
+      await userEvent.click(
+        screen.getAllByRole('button', {name: 'Aggregate Selection'})[0]!
+      );
+      await userEvent.click(await screen.findByRole('option', {name: 'per_second'}));
+
+      await waitFor(() => {
+        expect(decodeList(router.location.query.yAxis)).toEqual([
+          PER_SECOND_ALPHA,
+          SUM_BETA,
+          `equation|${PER_SECOND_ALPHA} / ${SUM_BETA}`,
+        ]);
+      });
+    });
+
     it('keeps labels with their rows when series are reordered', async () => {
       // dnd-kit's keyboard sensor needs distinct element positions to find a drop target
       jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
@@ -3314,7 +3319,6 @@ describe('Visualize', () => {
     });
 
     it('shows a disabled transformation button on hidden rows', async () => {
-      unifiedOrganization.features.push('explore-interpolation-and-smoothing');
       renderUnified([SUM_ALPHA, `equation|${SUM_BETA} * 2`]);
 
       const hiddenRow = await screen.findByTestId('hidden-metric-row');

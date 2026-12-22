@@ -1,7 +1,6 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import {IconCheckmark} from '@sentry/icons/checkmark';
-import groupBy from 'lodash/groupBy';
 import partition from 'lodash/partition';
 
 import {t, tct} from 'sentry/locale';
@@ -10,9 +9,10 @@ import type {Organization} from 'sentry/types/organization';
 import type {Overrides} from 'sentry/types/overrides';
 import {getIntegrationType} from 'sentry/utils/integrationUtil';
 
+import {SubscriptionLoadingFallback} from 'getsentry/components/subscriptionLoadingFallback';
 import {UpsellButton} from 'getsentry/components/upsellButton';
-import {withSubscription} from 'getsentry/components/withSubscription';
 import {useBillingConfig} from 'getsentry/hooks/useBillingConfig';
+import {useSubscription} from 'getsentry/hooks/useSubscription';
 import type {BillingConfig, Plan, Subscription} from 'getsentry/types';
 import {
   displayPlanName,
@@ -51,7 +51,6 @@ const INTEGRATION_FEATURE_PLAN_TYPE: Record<string, PlanType> = {
   'integrations-enterprise-alert-rule': 'business',
   'integrations-enterprise-incident-management': 'business',
   'integrations-event-hooks': 'business',
-  'integrations-scm-multi-org': 'business',
   'integrations-ticket-rules': 'business',
 };
 
@@ -147,7 +146,7 @@ function mapFeatureGroups({
 
   // Group premium features by the plans they belong to. `plans` is price
   // sorted, so the first match is the cheapest plan offering the feature.
-  const groupedPlanFeatures = groupBy(
+  const groupedPlanFeatures = Map.groupBy(
     premiumFeatures,
     feature => plans.find(p => planOffers(p, feature.featureGate))?.id
   );
@@ -157,11 +156,13 @@ function mapFeatureGroups({
   // features also have associated organization feature flags, indicating that
   // the features are enabled.
   const gatedFeatureGroups = plans
-    .filter(plan => groupedPlanFeatures[plan.id] !== undefined)
+    .filter(plan => groupedPlanFeatures.has(plan.id))
     .map<GatedFeatureGroup>(plan => ({
       plan,
-      features: groupedPlanFeatures[plan.id]!,
-      hasFeatures: !groupedPlanFeatures[plan.id]!.map(f => f.featureGate)
+      features: groupedPlanFeatures.get(plan.id)!,
+      hasFeatures: !groupedPlanFeatures
+        .get(plan.id)!
+        .map(f => f.featureGate)
         .map(f => organization.features.includes(f))
         .some(v => !v),
     }));
@@ -176,9 +177,7 @@ function mapFeatureGroups({
   // There are some deprecated plugins that require this logic that some customers may see.
   const disabledReason =
     disabled && gatedFeatureGroups.length && gatedFeatureGroups[0]!.plan
-      ? tct('Requires [planName] Plan or above', {
-          planName: displayPlanName(gatedFeatureGroups[0]!.plan),
-        })
+      ? t('Requires %s Plan or above', displayPlanName(gatedFeatureGroups[0]!.plan))
       : disabled
         ? t('Integration unavailable on your billing plan.')
         : null;
@@ -195,7 +194,7 @@ type RenderProps = {
   /**
    * The text (translated) reason the integration cannot be installed.
    */
-  disabledReason: React.ReactNode;
+  disabledReason: string | null;
   /**
    * Features grouped by what plan they belong to.
    */
@@ -210,16 +209,19 @@ type IntegrationFeaturesProps = {
   children: (props: RenderProps) => React.ReactElement;
   features: IntegrationFeature[];
   organization: Organization;
-  subscription: Subscription;
 };
 
-function IntegrationFeaturesBase({
+function IntegrationFeatures({
   features,
   organization,
-  subscription,
   children,
 }: IntegrationFeaturesProps) {
+  const subscription = useSubscription({organization});
   const {data: billingConfig} = useBillingConfig({organization});
+
+  if (!subscription) {
+    return <SubscriptionLoadingFallback organization={organization} />;
+  }
 
   if (!billingConfig) {
     return null;
@@ -230,14 +232,12 @@ function IntegrationFeaturesBase({
   return children(opts);
 }
 
-const IntegrationFeatures = withSubscription(IntegrationFeaturesBase);
-
 type FeatureListProps = Omit<IntegrationFeaturesProps, 'children'> & {
   provider: Pick<IntegrationProvider, 'key'>;
 };
 
-function FeatureListBase(props: FeatureListProps) {
-  const {provider, subscription, organization} = props;
+function FeatureList(props: FeatureListProps) {
+  const {provider, organization} = props;
   return (
     <IntegrationFeatures {...props}>
       {({ungatedFeatures, gatedFeatureGroups}) => (
@@ -256,7 +256,6 @@ function FeatureListBase(props: FeatureListProps) {
               <UpsellButton
                 source="integration-features"
                 size="xs"
-                subscription={subscription}
                 organization={organization}
                 variant="primary"
                 extraAnalyticsParams={{
@@ -289,8 +288,6 @@ function FeatureListBase(props: FeatureListProps) {
     </IntegrationFeatures>
   );
 }
-
-const FeatureList = withSubscription(FeatureListBase);
 
 const HasFeatureIndicator = styled((p: any) => (
   <div {...p}>
@@ -346,7 +343,8 @@ const FeatureGroupHeading = styled('div')`
   border-bottom: 1px solid ${p => p.theme.colors.gray200};
   background: ${p => p.theme.tokens.background.secondary};
   font-size: 0.9em;
-  padding: 8px 8px 8px 12px;
+  padding: ${p => p.theme.space.md} ${p => p.theme.space.md} ${p => p.theme.space.md}
+    ${p => p.theme.space.lg};
 `;
 
 type GroupListProps = Pick<GroupProps, 'features' | 'className'>;
@@ -365,7 +363,7 @@ const GroupFeatureList = styled(({features, className}: GroupListProps) => (
 `;
 
 const FeatureDescription = styled('li')`
-  padding: 8px 12px;
+  padding: ${p => p.theme.space.md} ${p => p.theme.space.lg};
 
   &:not(:last-child) {
     border-bottom: 1px solid ${p => p.theme.colors.gray200};

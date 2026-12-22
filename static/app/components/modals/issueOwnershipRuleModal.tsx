@@ -7,7 +7,7 @@ import {t} from 'sentry/locale';
 import type {Event} from 'sentry/types/event';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
-import {trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
+import {trackAnalytics} from 'sentry/utils/analytics';
 import {ProjectOwnershipModal} from 'sentry/views/settings/project/projectOwnership/modal';
 
 interface CreateOwnershipRuleProps extends ModalRenderProps {
@@ -17,7 +17,7 @@ interface CreateOwnershipRuleProps extends ModalRenderProps {
   eventData?: Event;
 }
 
-function IssueOwnershipRuleModal({
+export function IssueOwnershipRuleModal({
   Body,
   Header,
   Footer: _Footer,
@@ -28,7 +28,7 @@ function IssueOwnershipRuleModal({
   closeModal,
 }: CreateOwnershipRuleProps) {
   useEffect(() => {
-    trackIntegrationAnalytics('project_ownership.modal_opened', {
+    trackAnalytics('project_ownership.modal_opened', {
       page: 'issue_details',
       organization,
     });
@@ -36,9 +36,7 @@ function IssueOwnershipRuleModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <h4>{t('Edit Ownership Rules')}</h4>
-      </Header>
+      <Header title={t('Edit Ownership Rules')} />
       <Body>
         <ProjectOwnershipModal
           organization={organization}
@@ -57,5 +55,3 @@ export const modalCss = (theme: Theme) => css`
     width: 80%;
   }
 `;
-
-export default IssueOwnershipRuleModal;

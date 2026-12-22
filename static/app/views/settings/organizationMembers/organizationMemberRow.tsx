@@ -10,11 +10,11 @@ import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t, tct} from 'sentry/locale';
 import type {Member, Organization} from 'sentry/types/organization';
 import type {AvatarUser} from 'sentry/types/user';
@@ -122,8 +122,8 @@ export function OrganizationMemberRow({
   const showResendButton = pending || needsSso;
 
   return (
-    <SimpleTable.Row data-test-id={email}>
-      <SimpleTable.RowCell gap="md">
+    <Table.Row data-test-id={email}>
+      <Table.RowCell gap="md">
         <UserAvatar
           size={32}
           user={user ?? {email, id: email, name: email, type: 'user'}}
@@ -136,13 +136,13 @@ export function OrganizationMemberRow({
             {email}
           </Text>
         </Stack>
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell data-test-id="member-role">
+      <Table.RowCell data-test-id="member-role">
         <MemberRole member={member} />
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell data-test-id="member-status">
+      <Table.RowCell data-test-id="member-status">
         {showResendButton ? (
           <Fragment>
             {isInviting && <LoadingIndicator mini />}
@@ -164,9 +164,9 @@ export function OrganizationMemberRow({
             {has2fa ? t('2FA Enabled') : t('2FA Not Enabled')}
           </Flex>
         )}
-      </SimpleTable.RowCell>
+      </Table.RowCell>
 
-      <SimpleTable.RowCell justify="end">
+      <Table.RowCell justify="end">
         {showRemoveButton && canRemoveMember && (
           <Confirm
             message={tct('Are you sure you want to remove [name] from [orgName]?', {
@@ -234,7 +234,7 @@ export function OrganizationMemberRow({
             {t('Leave')}
           </Button>
         )}
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }

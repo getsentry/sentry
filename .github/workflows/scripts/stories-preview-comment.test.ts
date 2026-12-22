@@ -368,7 +368,7 @@ describe('syncStoriesPreviewComment', () => {
     const calls = await run({
       files: [
         {
-          filename: 'static/app/components/seer/markdown/embeds/schemas.ts',
+          filename: 'static/app/views/seer/markdown/embeds/schemas.ts',
           status: 'modified',
         },
       ],
@@ -377,7 +377,7 @@ describe('syncStoriesPreviewComment', () => {
     assert.match(calls.create[0].body!, /seerMarkdown\.mdx/);
     assert.match(
       calls.create[0].body!,
-      /stories\/product\/components\/seer\/markdown\/seermarkdown\//
+      /stories\/product\/views\/seer\/markdown\/seermarkdown\//
     );
   });
 
@@ -385,7 +385,7 @@ describe('syncStoriesPreviewComment', () => {
     const calls = await run({
       files: [
         {
-          filename: 'static/app/components/seer/markdown/embeds/schemas.test.ts',
+          filename: 'static/app/views/seer/markdown/embeds/schemas.test.ts',
           status: 'modified',
         },
       ],
@@ -397,7 +397,7 @@ describe('syncStoriesPreviewComment', () => {
     const calls = await run({
       files: [
         {
-          filename: 'static/app/components/seer/markdown/embeds/components/docs.tsx',
+          filename: 'static/app/views/seer/markdown/embeds/components/docs.tsx',
           status: 'modified',
         },
       ],
@@ -410,13 +410,10 @@ describe('syncStoriesPreviewComment', () => {
     const calls = await run({
       files: [
         {
-          filename: 'static/app/components/seer/markdown/embeds/schemas.ts',
+          filename: 'static/app/views/seer/markdown/embeds/schemas.ts',
           status: 'modified',
         },
-        {
-          filename: 'static/app/components/seer/markdown/seerMarkdown.mdx',
-          status: 'modified',
-        },
+        {filename: 'static/app/views/seer/markdown/seerMarkdown.mdx', status: 'modified'},
       ],
     });
     assert.equal(calls.create.length, 1);
@@ -428,7 +425,7 @@ describe('syncStoriesPreviewComment', () => {
     const calls = await run({
       files: [
         {
-          filename: 'static/app/components/seer/markdown/embeds-legacy/schemas.ts',
+          filename: 'static/app/views/seer/markdown/embeds-legacy/schemas.ts',
           status: 'modified',
         },
       ],

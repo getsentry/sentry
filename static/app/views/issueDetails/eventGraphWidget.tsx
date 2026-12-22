@@ -1,5 +1,6 @@
-import styled from '@emotion/styled';
 import {parseAsString, useQueryState} from 'nuqs';
+
+import {Container} from '@sentry/scraps/layout';
 
 import {useFetchGroupAndEvent} from 'sentry/components/featureFlags/hooks/useFetchGroupAndEvent';
 import {Placeholder} from 'sentry/components/placeholder';
@@ -17,6 +18,7 @@ import {useIssueDetailsEventView} from './hooks/issueDetailsEventsQuery';
 import {EventGraph} from './eventGraph';
 import {GroupDataContextProvider} from './groupDataContext';
 
+// oxlint-disable-next-line @sentry/no-default-exports-outside-routes -- Existing lazy import outside routes.
 export default function EventGraphWidget({
   pageFilters,
   chartRef,
@@ -36,7 +38,7 @@ export default function EventGraphWidget({
 
   if (isPending) {
     return (
-      <Container>
+      <Container height="100%">
         <Placeholder height="100%" />
       </Container>
     );
@@ -44,7 +46,7 @@ export default function EventGraphWidget({
 
   if (isError || !event || !groupData) {
     return (
-      <Container>
+      <Container height="100%">
         <Placeholder height="100%" error={t('Error loading chart')} />
       </Container>
     );
@@ -92,7 +94,3 @@ function EventGraphLoadedWidget({
     />
   );
 }
-
-const Container = styled('div')`
-  height: 100%;
-`;

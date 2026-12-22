@@ -1,4 +1,5 @@
 import {Fragment, lazy, useEffect, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconArrow} from '@sentry/icons/arrow';
@@ -39,7 +40,7 @@ import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {useAddIntegration} from 'sentry/utils/integrations/useAddIntegration';
-import {canManageIntegrations} from 'sentry/utils/integrationUtil';
+import {canManageIntegrations, getReconnectLabel} from 'sentry/utils/integrationUtil';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
@@ -47,12 +48,13 @@ import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnaly
 import {buildGcpVerifyPayload} from 'sentry/utils/seer/gcpConnection';
 import {unreachable} from 'sentry/utils/unreachable';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
+import {AwsConnectionSettings} from './awsConnectionSettings';
 import {GcpConnectionStatus} from './gcpConnectionStatus';
 import {GrafanaIntegrationForm} from './grafanaIntegrationForm';
 import {IntegrationAlertRules} from './integrationAlertRules';
@@ -138,7 +140,8 @@ function IntegrationAction({
 }) {
   const {startFlow} = useAddIntegration();
 
-  if (provider.key === 'linear' || provider.key === 'supabase') {
+  const reconnectLabel = getReconnectLabel(provider.key);
+  if (reconnectLabel) {
     return (
       <Button
         onClick={() =>
@@ -157,7 +160,7 @@ function IntegrationAction({
         disabled={!canManageIntegrations(organization)}
         size="sm"
       >
-        {provider.key === 'linear' ? t('Reconnect Linear') : t('Reconnect Supabase')}
+        {reconnectLabel}
       </Button>
     );
   }
@@ -331,7 +334,15 @@ function IntegrationMainTab({
               </Container>
             </Flex>
           )}
-          {provider.key === 'grafana' ? (
+          {provider.key === 'aws' ? (
+            <AwsConnectionSettings
+              key={integration.id}
+              integration={integration}
+              organizationSlug={organization.slug}
+              endpoint={integrationEndpoint}
+              onUpdated={() => queryClient.invalidateQueries(integrationQueryOptions)}
+            />
+          ) : provider.key === 'grafana' ? (
             <GrafanaIntegrationForm
               key={integration.id}
               initialUrl={
@@ -411,7 +422,7 @@ function IntegrationTabContent({
   }
 }
 
-function ConfigureIntegration() {
+export default function ConfigureIntegration() {
   const navigate = useNavigate();
   const [{tab: tabParam}, setQueryParams] = useQueryStates({
     tab: parseAsString,
@@ -498,9 +509,7 @@ function ConfigureIntegration() {
       !isActiveSuperuser()
     ) {
       navigate(
-        normalizeUrl({
-          pathname: `/settings/${organization.slug}/integrations/${providerKey}/`,
-        })
+        normalizeUrl(`/settings/${organization.slug}/integrations/${providerKey}/`)
       );
     }
   }, [navigate, organization, providerKey]);
@@ -643,7 +652,10 @@ function IntegrationNavigationHeader({
 }) {
   const organization = useOrganization();
   const {providerKey} = useParams<{providerKey: string}>();
-  const configurationsHref = `/settings/${organization.slug}/integrations/${providerKey}/?tab=configurations`;
+  const configurationsHref = {
+    pathname: `/settings/${organization.slug}/integrations/${providerKey}/`,
+    search: qs.stringifySearch({tab: 'configurations'}),
+  };
 
   return (
     <Fragment>
@@ -704,5 +716,3 @@ function PagerdutyAddServicesButton({
 const TabsContainer = styled('div')`
   margin-bottom: ${p => p.theme.space.xl};
 `;
-
-export default ConfigureIntegration;
