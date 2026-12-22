@@ -85,8 +85,12 @@ describe('Service mesh', () => {
     expect(screen.getByRole('img', {name: /Calls to payments/})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'View trace'})).not.toBeInTheDocument();
     expect(screen.queryByText('Outbound dependencies')).not.toBeInTheDocument();
+    // Clicking a selected node removes its chart, and clicking again restores it.
     await userEvent.click(screen.getByRole('button', {name: 'payments'}));
-    // Selecting a service that already has a chart does not add a duplicate.
+    expect(
+      screen.queryByRole('img', {name: /Calls to payments/})
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'payments'}));
     expect(screen.getAllByRole('img', {name: /Calls to payments/})).toHaveLength(1);
   });
 
@@ -149,6 +153,10 @@ describe('Service mesh', () => {
     const mesh = within(screen.getByRole('group', {name: 'Services'}));
     expect(mesh.queryByText('Trigger')).not.toBeInTheDocument();
     expect(mesh.queryByText('Concurrent')).not.toBeInTheDocument();
+    await userEvent.click(courier);
+    expect(
+      screen.queryByRole('img', {name: /Calls to delivery/})
+    ).not.toBeInTheDocument();
     await userEvent.click(courier);
     expect(screen.getAllByRole('img', {name: /Calls to delivery/})).toHaveLength(1);
     expect(replay).toHaveBeenCalledTimes(1);

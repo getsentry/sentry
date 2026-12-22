@@ -19,7 +19,7 @@ export type OutboundCall = {
   dimension: string;
   label: string;
   origin: boolean;
-  shown?: boolean;
+  cardKey?: string;
 };
 type OutboundCalls = ReadonlyMap<string, OutboundCall>;
 
@@ -195,6 +195,11 @@ function MeshDiagram({
                       : call?.origin
                         ? t('Trigger')
                         : undefined;
+                  const ring = call?.origin
+                    ? 'danger.vibrant'
+                    : node.id === root
+                      ? 'accent.vibrant'
+                      : undefined;
                   const service = node.environment
                     ? `${node.name}/${node.environment}`
                     : node.name;
@@ -206,48 +211,40 @@ function MeshDiagram({
                       key={node.id}
                       data-service={node.id}
                       width="148px"
-                      borderColor={
-                        call?.origin
-                          ? 'danger.vibrant'
-                          : selection === node.id || node.id === root
-                            ? 'accent.vibrant'
-                            : 'none'
-                      }
                       radius="md"
-                      style={
-                        node.id === root || call?.origin ? {borderWidth: 2} : undefined
+                      borderColor={
+                        ring ?? (selection === node.id ? 'accent.vibrant' : 'none')
                       }
                     >
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        aria-pressed={selection === node.id}
-                        aria-description={detail ? `${status} · ${detail}` : status}
-                        onClick={() => {
-                          const next = selection === node.id ? undefined : node.id;
-                          setSelection(next);
-                          if (next) {
+                      <Stack borderColor={ring ?? 'none'} radius="sm">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-pressed={selection === node.id}
+                          aria-description={detail ? `${status} · ${detail}` : status}
+                          onClick={() => {
+                            setSelection(node.id);
                             onSelect(node, call, node.id === root);
-                          }
-                        }}
-                        tooltipProps={{
-                          title: detail ? `${service} · ${detail}` : service,
-                        }}
-                      >
-                        <Flex align="center" justify="between" gap="xs" width="116px">
-                          <Container width="12px" />
-                          <Container minWidth={0}>
-                            <Text size="sm" variant="inherit" ellipsis>
-                              {node.name}
-                            </Text>
-                          </Container>
-                          <Container width="12px">
-                            {isShown(node, call) && (
-                              <IconCheckmark size="xs" variant="accent" />
-                            )}
-                          </Container>
-                        </Flex>
-                      </Button>
+                          }}
+                          tooltipProps={{
+                            title: detail ? `${service} · ${detail}` : service,
+                          }}
+                        >
+                          <Flex align="center" justify="between" gap="xs" width="116px">
+                            <Container width="12px" />
+                            <Container minWidth={0}>
+                              <Text size="sm" variant="inherit" ellipsis>
+                                {node.name}
+                              </Text>
+                            </Container>
+                            <Container width="12px">
+                              {isShown(node, call) && (
+                                <IconCheckmark size="xs" variant="accent" />
+                              )}
+                            </Container>
+                          </Flex>
+                        </Button>
+                      </Stack>
                     </Stack>
                   );
                 })}

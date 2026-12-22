@@ -34,6 +34,10 @@ export type Change = {
   retry?: () => void;
 };
 
+function changeKey(change: Change) {
+  return `${change.signal}:${change.name}:${change.detectedAt}`;
+}
+
 type Card = {content: React.ReactNode; key: string; title?: string};
 
 export function MeshChanges({
@@ -46,6 +50,7 @@ export function MeshChanges({
   additionalOpens?: EpisodeOpen[];
 }) {
   const [extra, setExtra] = useState<Card[]>([]);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   // Only outbound spans establish a call. Multiple metrics can flag the same dependency.
   const calls = new Map<string, OutboundCall>();
   function addCall(
@@ -54,14 +59,14 @@ export function MeshChanges({
     label: string,
     origin: boolean,
     chart: React.ReactNode,
-    shown: boolean
+    cardKey?: string
   ) {
     if (!dimension || (signal !== 'outbound_http' && signal !== 'outbound_db')) {
       return;
     }
     const key = `${signal}:${dimension}`;
     if (!calls.has(key)) {
-      calls.set(key, {dimension, label, origin, chart, shown});
+      calls.set(key, {dimension, label, origin, chart, cardKey});
     }
   }
   for (const change of changes) {
@@ -71,7 +76,7 @@ export function MeshChanges({
       change.label,
       change === changes[0],
       <Chart change={change} standalone />,
-      true
+      changeKey(change)
     );
   }
   for (const open of additionalOpens) {
@@ -81,21 +86,20 @@ export function MeshChanges({
       series.dimensionValue,
       series.metric === 'p95' ? t('Latency increased') : t('Failure rate increased'),
       false,
-      <SelectedReplay anomaly={anomaly} open={open} />,
-      false
+      <SelectedReplay anomaly={anomaly} open={open} />
     );
   }
   const isNewIssue = anomaly.evidence.signal === 'new_issue';
   const defaults: Card[] = isNewIssue
     ? [{key: 'root', content: <AffectedUsers anomaly={anomaly} />}]
     : changes.map(change => ({
-        key: `${change.signal}:${change.name}:${change.detectedAt}`,
+        key: changeKey(change),
         title: `${change.name} · ${
           change.evaluation?.series.metric === 'p95' ? t('p95 latency · ') : ''
         }${change.label}`,
         content: <Chart change={change} />,
       }));
-  const cards = [...defaults, ...extra];
+  const cards = [...defaults.filter(card => !hidden.has(card.key)), ...extra];
   const replay = changes[0]?.evaluation;
 
   function select(
@@ -103,12 +107,23 @@ export function MeshChanges({
     call: OutboundCall | undefined,
     isRoot: boolean
   ) {
-    if (call?.shown || (isRoot && !isNewIssue)) {
+    const defaultKey = call?.cardKey ?? (isRoot && isNewIssue ? 'root' : undefined);
+    if (defaultKey) {
+      setHidden(current => {
+        const next = new Set(current);
+        if (!next.delete(defaultKey)) {
+          next.add(defaultKey);
+        }
+        return next;
+      });
+      return;
+    }
+    if (isRoot) {
       return;
     }
     setExtra(current =>
       current.some(card => card.key === node.id)
-        ? current
+        ? current.filter(card => card.key !== node.id)
         : [
             ...current,
             {
@@ -133,7 +148,9 @@ export function MeshChanges({
         anomaly={anomaly}
         calls={calls}
         isShown={(node, call) =>
-          Boolean(call?.shown) || extra.some(card => card.key === node.id)
+          call?.cardKey
+            ? !hidden.has(call.cardKey)
+            : extra.some(card => card.key === node.id)
         }
         onSelect={select}
       />
