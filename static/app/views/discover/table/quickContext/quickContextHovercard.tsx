@@ -26,7 +26,6 @@ function getHoverBody(
   contextType: ContextType,
   organization: Organization,
   location?: Location,
-  projects?: Project[],
   eventView?: EventView
 ) {
   switch (contextType) {
@@ -40,7 +39,6 @@ function getHoverBody(
           dataRow={dataRow}
           organization={organization}
           location={location}
-          projects={projects}
           eventView={eventView}
         />
       );
@@ -150,14 +148,7 @@ export function QuickContextHovercard(props: ContextProps) {
       {...hovercardProps}
       showUnderline
       header={getHoverHeader(dataRow, contextType, organization)}
-      body={getHoverBody(
-        dataRow,
-        contextType,
-        organization,
-        location,
-        projects,
-        eventView
-      )}
+      body={getHoverBody(dataRow, contextType, organization, location, eventView)}
     >
       {children}
     </StyledHovercard>

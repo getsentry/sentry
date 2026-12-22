@@ -1,56 +1,26 @@
-import {LocationFixture} from 'sentry-fixture/locationFixture';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
-import type {NewQuery, Organization, SavedQuery} from 'sentry/types/organization';
-import {EventView} from 'sentry/utils/discover/eventView';
-import {DisplayModes} from 'sentry/utils/discover/types';
+import type {Organization} from 'sentry/types/organization';
 import {getDiscoverQueriesUrl} from 'sentry/utils/discover/urls';
-import {getAllViews} from 'sentry/views/discover/results/data';
 import {SavedQueryButtonGroup} from 'sentry/views/discover/savedQuery';
 
-function mount(
-  location: ReturnType<typeof LocationFixture>,
-  organization: Organization,
-  eventView: EventView,
-  savedQuery: SavedQuery | NewQuery | undefined,
-  yAxis: string[],
-  disabled = false,
-  setSavedQuery = jest.fn()
-) {
+function mount(organization: Organization, disabled = false) {
   return render(
     <SavedQueryButtonGroup
-      location={location}
       organization={organization}
-      eventView={eventView}
-      savedQuery={savedQuery as SavedQuery}
       disabled={disabled}
-      updateCallback={() => {}}
-      yAxis={yAxis}
       queryDataLoading={false}
-      setSavedQuery={setSavedQuery}
-      setHomepageQuery={jest.fn()}
     />
   );
 }
 
 describe('Discover > SaveQueryButtonGroup', () => {
   let organization: Organization;
-  let errorsView: EventView;
-  let errorsQuery: NewQuery;
-  const location = LocationFixture({pathname: '/organization/eventsv2/', query: {}});
-  const yAxis = ['count()', 'failure_count()'];
 
   beforeEach(() => {
     organization = OrganizationFixture({features: ['discover-query']});
-
-    errorsQuery = {
-      ...getAllViews(organization).find(view => view.name === 'Errors by Title')!,
-      yAxis: ['count()'],
-      display: DisplayModes.DEFAULT,
-    };
-    errorsView = EventView.fromSavedQuery(errorsQuery);
   });
 
   afterEach(() => {
@@ -59,7 +29,7 @@ describe('Discover > SaveQueryButtonGroup', () => {
   });
 
   it('renders the Saved Queries button linking to the saved queries page', () => {
-    mount(location, organization, errorsView, undefined, yAxis);
+    mount(organization);
 
     const button = screen.getByTestId('discover2-savedquery-button-view-saved');
     expect(button).toBeInTheDocument();
@@ -68,7 +38,7 @@ describe('Discover > SaveQueryButtonGroup', () => {
   });
 
   it('disables the Saved Queries button when disabled', () => {
-    mount(location, organization, errorsView, undefined, yAxis, true);
+    mount(organization, true);
 
     expect(screen.getByTestId('discover2-savedquery-button-view-saved')).toHaveAttribute(
       'aria-disabled',
@@ -79,7 +49,7 @@ describe('Discover > SaveQueryButtonGroup', () => {
   it('disables the Saved Queries button without the discover-query feature', () => {
     const orgWithoutFeature = OrganizationFixture({features: []});
 
-    mount(location, orgWithoutFeature, errorsView, undefined, yAxis);
+    mount(orgWithoutFeature);
 
     expect(screen.getByTestId('discover2-savedquery-button-view-saved')).toHaveAttribute(
       'aria-disabled',

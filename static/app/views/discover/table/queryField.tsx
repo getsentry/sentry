@@ -86,15 +86,6 @@ type Props = {
    */
   gridColumns?: number;
   otherColumns?: Column[];
-  placeholder?: string;
-  /**
-   * A custom tag renderer for indicating the type of the field.
-   */
-  renderTagOverride?: (
-    kind: FieldValueKind,
-    label: ReactNode,
-    meta: FieldValue['meta']
-  ) => ReactNode;
   /**
    * Whether or not to add the tag explaining the FieldValueKind of each field
    */
@@ -534,12 +525,9 @@ class _QueryField extends Component<Props> {
   }
 
   renderTag(kind: FieldValueKind, label: React.ReactNode, meta: FieldValue['meta']) {
-    const {shouldRenderTag, renderTagOverride} = this.props;
+    const {shouldRenderTag} = this.props;
     if (shouldRenderTag === false) {
       return null;
-    }
-    if (renderTagOverride) {
-      return renderTagOverride(kind, label, meta);
     }
 
     const valueType =
@@ -565,7 +553,6 @@ class _QueryField extends Component<Props> {
       error,
       gridColumns,
       otherColumns,
-      placeholder,
     } = this.props;
     const {field, fieldOptions, parameterDescriptions} = this.getFieldData();
 
@@ -585,7 +572,7 @@ class _QueryField extends Component<Props> {
     const selectProps: ControlProps<FieldValue> = {
       name: 'field',
       options: Object.values(allFieldOptions),
-      placeholder: placeholder ?? t('(Required)'),
+      placeholder: t('(Required)'),
       value: field,
       onChange: this.handleFieldChange,
       disabled,

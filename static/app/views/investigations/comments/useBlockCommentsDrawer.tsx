@@ -48,13 +48,13 @@ export function useBlockCommentsDrawer(investigationId: string) {
   }, [closeBlockComments, investigationId, openDrawer, pathname]);
 
   const openBlockComments = useCallback(
-    (blockId: string, commentId?: string) => {
+    (blockId: string) => {
       if (replacedBlock.current === blockId) {
         replacedBlock.current = null;
         showDrawer();
       }
       void setDrawerQuery(
-        {comments: 'open', commentsBlock: blockId, comment: commentId ?? null},
+        {comments: 'open', commentsBlock: blockId, comment: null},
         {history: 'push'}
       );
     },

@@ -435,15 +435,11 @@ type RenameVariables = {
   title: string;
 };
 
-export function useRenameInvestigationMutation(
-  organizationSlug: string,
-  options?: MutationOptions<InvestigationDetail, RenameVariables>
-) {
+export function useRenameInvestigationMutation(organizationSlug: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    ...options,
-    mutationFn: ({investigation, title}) =>
+    mutationFn: ({investigation, title}: RenameVariables) =>
       fetchMutation<InvestigationDetail>({
         url: getApiUrl('/organizations/$organizationIdOrSlug/notebooks/$notebookId/', {
           path: {organizationIdOrSlug: organizationSlug, notebookId: investigation.id},
@@ -461,7 +457,7 @@ export function useRenameInvestigationMutation(
           ),
         },
       }),
-    onSuccess: async (updated, variables, onMutateResult, context) => {
+    onSuccess: (updated, variables) => {
       // Only the title and version change, so newer block state stays put.
       updateInvestigationCache(
         queryClient,
@@ -488,9 +484,8 @@ export function useRenameInvestigationMutation(
               }
             : previous
       );
-      await options?.onSuccess?.(updated, variables, onMutateResult, context);
     },
-    onError: async (error, variables, onMutateResult, context) => {
+    onError: async (error, variables) => {
       // Fetch the new version, so a retry after the conflict can succeed.
       if (error instanceof RequestError && error.status === 409) {
         await Promise.all([
@@ -505,7 +500,6 @@ export function useRenameInvestigationMutation(
           }),
         ]);
       }
-      await options?.onError?.(error, variables, onMutateResult, context);
     },
   });
 }

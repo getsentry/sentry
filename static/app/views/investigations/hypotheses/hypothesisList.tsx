@@ -45,13 +45,7 @@ type HypothesisListProps = {
  * row's own column sizing, but `auto-fill` keeps the empty tracks so a lone
  * card stays one column wide instead of stretching across the row.
  */
-export function HypothesisListPlaceholder({
-  cards = PLACEHOLDER_CARD_COUNT,
-  className,
-}: {
-  cards?: number;
-  className?: string;
-}) {
+export function HypothesisListPlaceholder({className}: {className?: string}) {
   return (
     <Grid
       {...ROW_LAYOUT}
@@ -61,7 +55,7 @@ export function HypothesisListPlaceholder({
       aria-label={t('Loading possible causes')}
       data-test-id="investigation-hypotheses-placeholder"
     >
-      {Array.from({length: cards}, (_, index) => (
+      {Array.from({length: PLACEHOLDER_CARD_COUNT}, (_, index) => (
         <HypothesisCardPlaceholder key={index} />
       ))}
     </Grid>

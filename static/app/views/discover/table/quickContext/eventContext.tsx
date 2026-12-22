@@ -11,7 +11,6 @@ import {
 } from 'sentry/components/stackTrace/issueStackTrace/issueStackTracePreview';
 import {t} from 'sentry/locale';
 import type {Event, EventTransaction} from 'sentry/types/event';
-import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {EventView} from 'sentry/utils/discover/eventView';
@@ -33,7 +32,6 @@ import {ContextType, tenSecondInMs} from './utils';
 interface EventContextProps extends BaseContextProps {
   eventView?: EventView;
   location?: Location;
-  projects?: Project[];
 }
 
 export function EventContext(props: EventContextProps) {

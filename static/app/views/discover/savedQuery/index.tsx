@@ -1,5 +1,4 @@
 import {IconStar} from '@sentry/icons/star';
-import type {Location} from 'history';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Grid} from '@sentry/scraps/layout';
@@ -10,7 +9,6 @@ import {Hovercard} from 'sentry/components/hovercard';
 import {t} from 'sentry/locale';
 import type {Organization, SavedQuery} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import type {EventView} from 'sentry/utils/discover/eventView';
 import {getDiscoverQueriesUrl} from 'sentry/utils/discover/urls';
 
 const renderDisabled = (p: any) => (
@@ -29,25 +27,10 @@ const renderDisabled = (p: any) => (
 );
 
 type Props = {
-  eventView: EventView;
-  /**
-   * DO NOT USE `Location` TO GENERATE `EventView` IN THIS COMPONENT.
-   *
-   * In this component, state is generated from EventView and SavedQueriesStore.
-   * Using Location to rebuild EventView will break the tests. `Location` is
-   * passed down only because it is needed for navigation.
-   */
-  location: Location;
   organization: Organization;
   queryDataLoading: boolean;
-  savedQuery: SavedQuery | undefined;
-  setHomepageQuery: (homepageQuery?: SavedQuery) => void;
-  setSavedQuery: (savedQuery: SavedQuery) => void;
-  updateCallback: () => void;
-  yAxis: string[];
   disabled?: boolean;
   homepageQuery?: SavedQuery;
-  isHomepage?: boolean;
 };
 
 export function SavedQueryButtonGroup({disabled = false, organization}: Props) {

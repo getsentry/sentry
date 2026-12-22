@@ -28,8 +28,6 @@ export function ResultsHeader({
   eventView,
   location,
   organization,
-  setSavedQuery,
-  yAxis,
   isHomepage,
 }: Props) {
   const api = useApi();
@@ -76,22 +74,9 @@ export function ResultsHeader({
 
   const savedQueryButton = (
     <SavedQueryButtonGroup
-      setSavedQuery={setSavedQuery}
-      location={location}
       organization={organization}
-      eventView={eventView}
-      savedQuery={savedQuery}
       queryDataLoading={loading}
       disabled={errorCode >= 400 && errorCode < 500}
-      updateCallback={fetchData}
-      yAxis={yAxis}
-      isHomepage={isHomepage}
-      setHomepageQuery={updatedHomepageQuery => {
-        setHomepageQuery(getSavedQueryWithDataset(updatedHomepageQuery));
-        if (isHomepage) {
-          setSavedQuery(updatedHomepageQuery);
-        }
-      }}
       homepageQuery={homepageQuery}
     />
   );

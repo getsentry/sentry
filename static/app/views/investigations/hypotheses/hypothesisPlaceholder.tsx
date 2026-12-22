@@ -13,14 +13,10 @@ const EVIDENCE_ROW_WIDTHS = ['92%', '78%', '85%'];
  * The evidence rows of a hypothesis whose checks have not arrived yet. Also
  * used inside a real card, which gets its statement well before its checks.
  */
-export function HypothesisEvidencePlaceholder({
-  rows = PLACEHOLDER_EVIDENCE_ROWS,
-}: {
-  rows?: number;
-}) {
+export function HypothesisEvidencePlaceholder() {
   return (
     <Stack gap="lg" aria-hidden data-test-id="investigation-hypothesis-evidence-pending">
-      {Array.from({length: rows}, (_, index) => (
+      {Array.from({length: PLACEHOLDER_EVIDENCE_ROWS}, (_, index) => (
         <Flex key={index} gap="md" align="center">
           <Dot />
           <PlaceholderBar
