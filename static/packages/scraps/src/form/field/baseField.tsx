@@ -3,7 +3,7 @@ import {useEffect, useRef, type Ref} from 'react';
 import {mergeRefs} from '@react-aria/utils';
 
 import {useAutoSaveContext} from '@sentry/scraps/form/autoSaveContext';
-import {useFieldId, useHintTextId} from '@sentry/scraps/form/field/fieldIds';
+import {useDescribedBy, useFieldId} from '@sentry/scraps/form/field/fieldIds';
 import {FieldMeta} from '@sentry/scraps/form/field/meta';
 import {useFieldContext} from '@sentry/scraps/form/formContext';
 import {Checkmark, Spinner} from '@sentry/scraps/form/icons';
@@ -110,7 +110,7 @@ export function BaseField<T extends HTMLElement>({
   const field = useFieldContext();
   const ref = useRef<T>(null);
   const fieldId = useFieldId();
-  const hintTextId = useHintTextId();
+  const describedBy = useDescribedBy();
   useScrollToHash(field.name, ref);
   useFocusRestore(ref);
 
@@ -122,7 +122,7 @@ export function BaseField<T extends HTMLElement>({
           ref: mergeRefs(ref, refProp),
           disabled: !!disabled || autoSaveContext?.status === 'pending',
           'aria-invalid': !field.state.meta.isValid,
-          'aria-describedby': hintTextId,
+          'aria-describedby': describedBy,
           onBlur: field.handleBlur,
           name: field.name,
           id: fieldId,

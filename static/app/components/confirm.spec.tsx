@@ -89,6 +89,24 @@ describe('Confirm', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
+  it.each([
+    ['text', 'This removes all of its issues.'],
+    ['an element', <strong key="message">This removes all of its issues.</strong>],
+  ])('describes the dialog with a message that is %s', async (_, message) => {
+    render(
+      <Confirm message={message}>
+        <button>Delete</button>
+      </Confirm>
+    );
+    renderGlobalModal();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Delete'}));
+
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      'This removes all of its issues.'
+    );
+  });
+
   it('clicks Confirm in modal and calls `onConfirm` callback', async () => {
     const mock = jest.fn();
     render(

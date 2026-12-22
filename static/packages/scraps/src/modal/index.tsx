@@ -144,6 +144,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
     Header,
     Body: ModalBody,
     Footer: ModalFooter,
+    descriptionId,
     modalContainerRef: containerRef,
     closeModal,
   };

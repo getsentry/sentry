@@ -37,6 +37,8 @@ export const test = screenReaderTest.extend<{transcript: Transcript}>({
       press: async (key, reason) => {
         await screenReader.clearSpokenPhraseLog();
         await screenReader.press(key, {capture: true});
+        // Status messages can be spoken after the focused element.
+        await screenReader.capture(() => page.waitForTimeout(1500));
         const phrases = await screenReader.spokenPhraseLog();
         const heard = phrases
           .map(phrase => phrase.replace(KEY_ECHO, '').replace(VOICEOVER_HINT, ''))

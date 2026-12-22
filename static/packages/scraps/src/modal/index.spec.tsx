@@ -1,5 +1,7 @@
 import type * as React from 'react';
+import {Fragment} from 'react';
 import {ThemeProvider} from '@emotion/react';
+import {destroyAnnouncer} from '@react-aria/live-announcer';
 import {
   act,
   render,
@@ -72,6 +74,48 @@ it('makes the background accessible again after closing', async () => {
   } finally {
     root.remove();
   }
+});
+
+it('announces a status that changed behind it, after closing', async () => {
+  function Page({status}: {status: string}) {
+    return (
+      <Fragment>
+        <p role="status">{status}</p>
+        <p role="status">Unchanged</p>
+        <GlobalModal />
+      </Fragment>
+    );
+  }
+  const {rerender} = render(<Page status="" />, {wrapper});
+  act(() => openModal(({Header}) => <Header title="Delete project?" />));
+  rerender(<Page status="Project deleted" />);
+  expect(screen.queryByRole('log')).not.toBeInTheDocument();
+
+  act(() => closeModal());
+
+  await waitFor(() =>
+    expect(screen.getAllByRole('log').map(log => log.textContent)).toEqual([
+      '',
+      'Project deleted',
+    ])
+  );
+  destroyAnnouncer();
+});
+
+it('does not add page landmarks', () => {
+  render(<GlobalModal />, {wrapper});
+  act(() =>
+    openModal(({Header, Footer}) => (
+      <div>
+        <Header title="Sign in" />
+        <Footer>Actions</Footer>
+      </div>
+    ))
+  );
+
+  expect(screen.getByRole('dialog')).toHaveTextContent('Actions');
+  expect(screen.queryByRole('banner')).not.toBeInTheDocument();
+  expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
 });
 
 describe('with an app element', () => {

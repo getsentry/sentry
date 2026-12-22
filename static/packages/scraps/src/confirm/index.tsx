@@ -251,6 +251,7 @@ function ConfirmModal({
   renderMessage,
   message,
   errorMessage,
+  descriptionId,
   closeModal,
 }: ModalProps) {
   const {t} = useTranslation();
@@ -304,10 +305,14 @@ function ConfirmModal({
     }
 
     if (isValidElement(message)) {
-      return message;
+      return <div id={descriptionId}>{message}</div>;
     }
 
-    return <p style={{wordWrap: 'break-word'}}>{message}</p>;
+    return (
+      <p id={descriptionId} style={{wordWrap: 'break-word'}}>
+        {message}
+      </p>
+    );
   };
 
   return (

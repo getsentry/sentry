@@ -67,6 +67,11 @@ export type ModalRenderProps = {
    */
   closeModal: () => void;
   /**
+   * Put this on the element that describes the dialog, unless `Header` has a
+   * `description`. Screen readers read its text when the dialog opens.
+   */
+  descriptionId?: string;
+  /**
    * Reference to the modal's container.
    */
   modalContainerRef?: React.RefObject<HTMLDivElement | null>;
