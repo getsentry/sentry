@@ -188,8 +188,6 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         from sentry.integrations.slack.message_builder.routing import encode_action_id
         from sentry.integrations.slack.message_builder.types import SlackAction
 
-        # The root cause trigger sits beside Resolve and Archive on issue alerts, so it shouldn't
-        # stand out from them. Later stages are the main action in their own message.
         is_issue_alert_trigger = data.stopping_point == AutofixStoppingPoint.ROOT_CAUSE
 
         return ButtonElement(
