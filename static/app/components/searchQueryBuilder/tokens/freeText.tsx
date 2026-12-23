@@ -35,16 +35,15 @@ import {
 import {
   InvalidReason,
   parseSearch,
-  TermOperator,
-  Token,
   type ParseResultToken,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
+import {TermOperator, Token} from 'sentry/components/searchSyntax/tokens';
 import {t} from 'sentry/locale';
 import type {TagCollection} from 'sentry/types/group';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {FieldDefinition} from 'sentry/utils/fields';
-import {FieldKind, FieldValueType} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import {isCtrlKeyPressed} from 'sentry/utils/isCtrlKeyPressed';
 import {useOrganization} from 'sentry/utils/useOrganization';
 

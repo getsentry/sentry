@@ -20,12 +20,11 @@ import {
 import {GridInvalidTokenTooltip} from 'sentry/components/searchQueryBuilder/tokens/invalidTokenTooltip';
 import {isInvalidFilterKey} from 'sentry/components/searchQueryBuilder/utils';
 import {
-  FilterType,
   InvalidReason,
-  Token,
   type ParseResultToken,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
+import {FilterType, Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import {isQueryBuilderPanelChrome} from 'sentry/components/tokenizedInput/token/comboBoxLayout';
 import {t} from 'sentry/locale';

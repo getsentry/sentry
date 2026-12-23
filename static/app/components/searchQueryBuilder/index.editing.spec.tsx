@@ -14,8 +14,9 @@ import {
 
 import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
 import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
-import {FieldKind, getFieldDefinition} from 'sentry/utils/fields';
+import {getFieldDefinition} from 'sentry/utils/fields';
 import {FieldKey} from 'sentry/utils/fields/fieldKey';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import {
   defaultProps,

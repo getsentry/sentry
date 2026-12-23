@@ -17,7 +17,8 @@ import {
   type QueryFieldValue,
   type ValidateColumnTypes,
 } from 'sentry/utils/discover/fields';
-import {FieldValueType, prettifyTagKey} from 'sentry/utils/fields';
+import {prettifyTagKey} from 'sentry/utils/fields';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import {WidgetType} from 'sentry/views/dashboards/types';
 import {ArithmeticInput} from 'sentry/views/discover/table/arithmeticInput';
 import {validateColumnTypes} from 'sentry/views/discover/table/queryField';

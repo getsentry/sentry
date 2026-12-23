@@ -74,12 +74,6 @@ import {SpanFields} from 'sentry/views/insights/types';
 
 import {useSeededQueryState} from './useSeededQueryState';
 
-export {
-  MAX_NUM_Y_AXES,
-  WIDGET_BUILDER_SESSION_STORAGE_KEY_MAP,
-  BuilderStateAction,
-} from 'sentry/views/dashboards/widgetBuilder/constants';
-
 // For issues dataset, events and users are sorted descending and do not use '-'
 // All other issues fields are sorted ascending
 const REVERSED_ORDER_FIELD_SORT_LIST = ['freq', 'user'];

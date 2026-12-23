@@ -1,4 +1,4 @@
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {
   DisplayType,
   WidgetType,

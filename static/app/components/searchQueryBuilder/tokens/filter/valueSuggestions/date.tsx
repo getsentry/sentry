@@ -2,11 +2,8 @@ import {IconArrow} from '@sentry/icons/arrow';
 
 import {Flex} from '@sentry/scraps/layout';
 
-import {
-  TermOperator,
-  Token,
-  type TokenResult,
-} from 'sentry/components/searchSyntax/parser';
+import {type TokenResult} from 'sentry/components/searchSyntax/parser';
+import {TermOperator, Token} from 'sentry/components/searchSyntax/tokens';
 import {t, tn} from 'sentry/locale';
 
 import type {SuggestionSection} from './types';

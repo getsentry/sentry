@@ -2,7 +2,7 @@ import {
   getInitialInputValue,
   getSelectedValuesFromText,
 } from 'sentry/components/searchQueryBuilder/tokens/filter/valueCombobox';
-import {TermOperator} from 'sentry/components/searchSyntax/parser';
+import {TermOperator} from 'sentry/components/searchSyntax/tokens';
 import {deriveFilterState} from 'sentry/views/dashboards/globalFilter/utils';
 import {
   WidgetType,

@@ -3,8 +3,9 @@ import {parseFilterValueDuration} from 'sentry/components/searchQueryBuilder/tok
 import {parseFilterValuePercentage} from 'sentry/components/searchQueryBuilder/tokens/filter/parsers/percentage/parser';
 import {parseFilterValueSize} from 'sentry/components/searchQueryBuilder/tokens/filter/parsers/size/parser';
 import {escapeTagValue} from 'sentry/components/searchQueryBuilder/tokens/filter/utils';
-import {Token, type TokenResult} from 'sentry/components/searchSyntax/parser';
-import {FieldValueType} from 'sentry/utils/fields';
+import {type TokenResult} from 'sentry/components/searchSyntax/parser';
+import {Token} from 'sentry/components/searchSyntax/tokens';
+import {FieldValueType} from 'sentry/utils/fields/types';
 
 import {DEFAULT_BOOLEAN_SUGGESTIONS} from './boolean';
 import {getRelativeDateSuggestions} from './date';

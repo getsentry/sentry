@@ -2,7 +2,7 @@ import {useEffect} from 'react';
 
 import {useMedia} from '@sentry/scraps/useMedia';
 
-import {NODE_ENV} from 'sentry/constants';
+import {NODE_ENV} from 'sentry/constants/env';
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import {useUser} from './useUser';

@@ -16,11 +16,9 @@ import {t, tct} from 'sentry/locale';
 import {SavedSearchType, type TagCollection} from 'sentry/types/group';
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import type {AggregationKey} from 'sentry/utils/fields';
-import {
-  ATTRIBUTE_SEARCH_SECONDARY_ALIASES,
-  FieldKind,
-  getFieldDefinition,
-} from 'sentry/utils/fields';
+import {getFieldDefinition} from 'sentry/utils/fields';
+import {ATTRIBUTE_SEARCH_SECONDARY_ALIASES} from 'sentry/utils/fields/getAttributeSearchSecondaryAliases';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {getHasTag} from 'sentry/utils/tag';
 import {useExploreSuggestedAttribute} from 'sentry/views/explore/hooks/useExploreSuggestedAttribute';
 import {useGetTraceItemAttributeTagKeys} from 'sentry/views/explore/hooks/useGetTraceItemAttributeTagKeys';

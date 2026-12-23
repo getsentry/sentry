@@ -29,7 +29,8 @@ import {
   parseFunction,
   stripEquationPrefix,
 } from 'sentry/utils/discover/fields';
-import {FieldValueType, prettifyTagKey} from 'sentry/utils/fields';
+import {prettifyTagKey} from 'sentry/utils/fields';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import {parseAsSort} from 'sentry/utils/url/parseAsSort';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';

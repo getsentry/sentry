@@ -1,7 +1,8 @@
 import type {SelectValue} from '@sentry/scraps/select';
 
 import type {TagCollection} from 'sentry/types/group';
-import {FieldKind, prettifyTagKey} from 'sentry/utils/fields';
+import {prettifyTagKey} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {TypeBadge} from 'sentry/views/explore/components/typeBadge';
 
 export type TraceItemColumnOption = SelectValue<string> & {label: string; value: string};

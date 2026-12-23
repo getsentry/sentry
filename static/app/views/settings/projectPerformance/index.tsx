@@ -32,8 +32,6 @@ import {getGeneralSettingsQueryOptions} from './useGeneralSettingsMutationOption
 import {useProjectPerformanceReset} from './useProjectPerformanceReset';
 import {getThresholdQueryOptions} from './useThresholdSettingsMutationOptions';
 
-export {retentionPrioritiesLabels} from './samplingPriorities/retentionPrioritySettings';
-
 export function ProjectPerformance() {
   const organization = useOrganization();
   const {projectId: projectSlug} = useParams<{projectId: string}>();

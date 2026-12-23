@@ -6,11 +6,8 @@ import {
 } from 'sentry/components/searchQueryBuilder/context';
 import type {FieldDefinitionGetter} from 'sentry/components/searchQueryBuilder/types';
 import {parseQueryBuilderValue} from 'sentry/components/searchQueryBuilder/utils';
-import {
-  Token,
-  type ParseResult,
-  type TokenResult,
-} from 'sentry/components/searchSyntax/parser';
+import {type ParseResult, type TokenResult} from 'sentry/components/searchSyntax/parser';
+import {Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import type {RecentSearch, TagCollection} from 'sentry/types/group';
 

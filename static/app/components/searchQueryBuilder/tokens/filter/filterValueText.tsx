@@ -9,7 +9,8 @@ import {
   useSearchQueryBuilderConfig,
   useSearchQueryBuilderLayout,
 } from 'sentry/components/searchQueryBuilder/context';
-import {FilterType, Token, type TokenResult} from 'sentry/components/searchSyntax/parser';
+import {type TokenResult} from 'sentry/components/searchSyntax/parser';
+import {FilterType, Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyName, isRegexOperator} from 'sentry/components/searchSyntax/utils';
 import {prettifyTagKey} from 'sentry/utils/fields';
 import {middleEllipsis} from 'sentry/utils/string/middleEllipsis';

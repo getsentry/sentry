@@ -23,7 +23,8 @@ import {
   useSearchQueryBuilderState,
 } from 'sentry/components/searchQueryBuilder/context';
 import type {CustomComboboxMenuProps} from 'sentry/components/searchQueryBuilder/tokens/combobox';
-import type {Token, TokenResult} from 'sentry/components/searchSyntax/parser';
+import type {TokenResult} from 'sentry/components/searchSyntax/parser';
+import type {Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyLabel, getKeyName} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
 import {usePrevious} from 'sentry/utils/usePrevious';

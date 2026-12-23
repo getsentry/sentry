@@ -24,7 +24,7 @@ import {
   prettifyParsedFunction,
   stripEquationPrefix,
 } from 'sentry/utils/discover/fields';
-import {FieldValueType} from 'sentry/utils/fields';
+import {FieldValueType} from 'sentry/utils/fields/types';
 import {decodeSorts, encodeSort} from 'sentry/utils/queryString';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {determineTimeSeriesConfidence} from 'sentry/utils/timeSeries/determineSeriesConfidence';

@@ -5,7 +5,7 @@ import {Text} from '@sentry/scraps/text';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import type {ParsedFunction} from 'sentry/utils/discover/fields';
-import {FieldKind, FieldValueType} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType} from 'sentry/utils/fields/types';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 
 interface TypeBadgeProps {

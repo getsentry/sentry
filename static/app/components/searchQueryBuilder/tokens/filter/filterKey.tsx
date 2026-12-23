@@ -8,10 +8,10 @@ import type {Node} from '@react-types/shared';
 import {InteractionStateLayer} from 'sentry/components/interactionStateLayer';
 import {useSearchQueryBuilderConfig} from 'sentry/components/searchQueryBuilder/context';
 import {
-  Token,
   type ParseResultToken,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
+import {Token} from 'sentry/components/searchSyntax/tokens';
 import {getKeyLabel, getKeyName} from 'sentry/components/searchSyntax/utils';
 import {t} from 'sentry/locale';
 import {middleEllipsis} from 'sentry/utils/string/middleEllipsis';

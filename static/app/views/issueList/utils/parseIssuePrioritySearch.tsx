@@ -1,5 +1,6 @@
 import type {TokenResult} from 'sentry/components/searchSyntax/parser';
-import {parseSearch, Token} from 'sentry/components/searchSyntax/parser';
+import {parseSearch} from 'sentry/components/searchSyntax/parser';
+import {Token} from 'sentry/components/searchSyntax/tokens';
 import {PriorityLevel} from 'sentry/types/group';
 
 const VALID_PRIORITIES = new Set([

@@ -20,7 +20,8 @@ import {
   TokenKind,
 } from 'sentry/components/arithmeticBuilder/token';
 import type {GetTagValues} from 'sentry/components/searchQueryBuilder';
-import {FieldKind, getExploreEquationFieldDefinition} from 'sentry/utils/fields';
+import {getExploreEquationFieldDefinition} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 
 import {findNearestRow, resolvePaddingClickRow, TokenGrid} from './grid';
 

@@ -20,14 +20,6 @@ import {
   Token,
   wildcardOperators,
 } from './tokens';
-export {
-  BooleanOperator,
-  FilterType,
-  regexOperators,
-  TermOperator,
-  Token,
-  wildcardOperators,
-} from './tokens';
 export type {WildcardOperator} from './tokens';
 import {getKeyName} from './utils';
 

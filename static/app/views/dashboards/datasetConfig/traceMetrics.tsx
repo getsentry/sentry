@@ -54,7 +54,6 @@ import {
   renderTraceAsLinkable,
 } from './events';
 import {formatTraceMetricsFunction} from './formatTraceMetricsFunction';
-export {formatTraceMetricsFunction} from './formatTraceMetricsFunction';
 
 // This is a placeholder that currently signals that no metric is selected
 // When the metrics are loaded up, the first metric is selected and this will be filled out

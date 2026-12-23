@@ -6,7 +6,7 @@ import {
   SPAN_OP_BREAKDOWN_FIELDS,
   TRANSACTION_ONLY_FIELDS,
 } from 'sentry/utils/discover/fields';
-import {FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {omit} from 'sentry/utils/object/omit';
 
 export const STATIC_FIELD_TAGS_SET = new Set(Object.keys(FIELD_TAGS));

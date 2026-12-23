@@ -3,10 +3,10 @@ import type {Node} from '@react-types/shared';
 import {IconParenthesis} from '@sentry/icons/parenthesis';
 
 import {
-  Token,
   type ParseResultToken,
   type TokenResult,
 } from 'sentry/components/searchSyntax/parser';
+import {Token} from 'sentry/components/searchSyntax/tokens';
 
 import {DeletableToken} from './deletableToken';
 

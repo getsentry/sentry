@@ -1,8 +1,9 @@
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import type {ParseResult, TokenResult} from './parser';
-import {FilterType, parseSearch, TermOperator, Token} from './parser';
+import {parseSearch} from './parser';
 import {HighlightQuery} from './renderer';
+import {FilterType, TermOperator, Token} from './tokens';
 
 const query: ParseResult = [
   {

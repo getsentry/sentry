@@ -1,4 +1,4 @@
-import {IS_ACCEPTANCE_TEST} from 'sentry/constants';
+import {IS_ACCEPTANCE_TEST} from 'sentry/constants/env';
 
 /**
  * Return a specified "fixed" string when we are in a testing environment

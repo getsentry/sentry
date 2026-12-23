@@ -7,7 +7,8 @@ import type {CallbackSearchState} from 'sentry/components/searchQueryBuilder/typ
 import type {PageFilters, PageFilterDatetime} from 'sentry/types/core';
 import type {TagCollection} from 'sentry/types/group';
 import {TraceItemDataset} from 'sentry/types/traceItem';
-import {FieldKind, type AggregationKey} from 'sentry/utils/fields';
+import {type AggregationKey} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {prettifyAttributeName} from 'sentry/views/explore/components/traceItemAttributes/utils';
 import {

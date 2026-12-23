@@ -3,7 +3,8 @@ import type {ListState} from '@react-stately/list';
 import type {Key} from '@react-types/shared';
 
 import {useSearchQueryBuilderLayout} from 'sentry/components/searchQueryBuilder/context';
-import {Token, type ParseResultToken} from 'sentry/components/searchSyntax/parser';
+import {type ParseResultToken} from 'sentry/components/searchSyntax/parser';
+import {Token} from 'sentry/components/searchSyntax/tokens';
 
 type DraggingState = {startPos: {x: number; y: number}};
 
