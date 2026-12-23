@@ -20,9 +20,6 @@ class Period:
     start: datetime
     end: datetime
 
-    def params(self) -> dict[str, str]:
-        return {"start": iso(self.start), "end": iso(self.end)}
-
     def __contains__(self, at: datetime) -> bool:
         return self.start <= at < self.end
 

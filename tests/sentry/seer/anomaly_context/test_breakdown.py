@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from sentry.seer.anomaly_context.breakdown import (
     BASELINE_ROWS,
     break_down,
@@ -31,3 +33,15 @@ def test_a_value_below_a_full_page_is_unknown_and_not_zero() -> None:
 
     assert compared["rows"][0]["baseline"] is None
     assert "2.0: 30 (75%) vs baseline unknown" in compared["summary"]
+
+
+def test_late_events_cannot_produce_shares_above_one() -> None:
+    with pytest.raises(ValueError, match="exceeds the measured total"):
+        break_down(
+            "release",
+            "count()",
+            incident=[ValueCount("v2", 2)],
+            baseline=[],
+            readings=readings([1]),
+            windows=WINDOWS,
+        )

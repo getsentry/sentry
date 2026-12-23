@@ -10,8 +10,9 @@ from operator import itemgetter
 
 from sentry.anomaly_detection.contracts import Metric, as_minute
 from sentry.anomaly_detection.inputs.measurements import AGGREGATES
-from sentry.seer.anomaly_context.queries import FiringSeries, query_for_row
-from sentry.seer.anomaly_context.reader import SentryReader, read_error
+from sentry.seer.anomaly_context.measurements import Measurements
+from sentry.seer.anomaly_context.queries import FiringSeries
+from sentry.seer.anomaly_context.scope import read_error
 from sentry.seer.anomaly_context.types import (
     Burst,
     EarlierBursts,
@@ -33,13 +34,13 @@ _METRICS = {aggregate: metric for metric, aggregate in AGGREGATES.items()}
 
 
 def compare_series(
-    reader: SentryReader, series: FiringSeries
+    measurements: Measurements, series: FiringSeries
 ) -> SeriesComparison | FailedComparison:
     try:
-        numerator = reader.minutes(query_for_row(series))
+        numerator = measurements.minutes(series)
         per = series.get("per")
-        denominator = reader.minutes(per) if per else None
-        return MeasuredSeries(series, numerator, denominator).compare(reader.windows)
+        denominator = measurements.minutes(per) if per else None
+        return MeasuredSeries(series, numerator, denominator).compare(measurements.scope.windows)
     except Exception as error:
         return FailedComparison(series=series, ok=False, error=read_error("series", error))
 

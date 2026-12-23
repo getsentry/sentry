@@ -17,7 +17,7 @@ from sentry.notebooks.services.notebooks import (
     get_or_create_source_notebook,
 )
 from sentry.seer.anomaly_context import get_anomaly_context
-from sentry.viewer_context import ActorId, ActorType, viewer_context_scope
+from sentry.viewer_context import Actor, ActorId, ActorType, ViewerContext, viewer_context_scope
 from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.types import DetectorType
 
@@ -55,11 +55,16 @@ def start_detector_investigation_workflow(
     retries, redelivery) with the run it already started. Returns False when Seer rejects
     the run, and raises when a retry could succeed.
     """
-    viewer = resolve_investigation_service_account(
+    access = resolve_investigation_service_account(
         organization=organization, account_id=service_account_id, project_ids=project_ids
+    )
+    viewer = ViewerContext(
+        organization_id=organization.id,
+        actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account_id),
     )
     with viewer_context_scope(viewer):
         context = get_anomaly_context(
+            access=access,
             organization=organization,
             project_ids=project_ids,
             environment=input["environment"],

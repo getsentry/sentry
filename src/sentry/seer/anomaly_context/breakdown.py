@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
+from sentry.seer.anomaly_context.measurements import Measurements
 from sentry.seer.anomaly_context.queries import FAILURE_COUNT
-from sentry.seer.anomaly_context.reader import SentryReader, read_error
+from sentry.seer.anomaly_context.scope import read_error
 from sentry.seer.anomaly_context.types import (
     Breakdown,
     BreakdownRow,
@@ -19,16 +20,17 @@ _ROWS_IN_SUMMARY = 3
 
 
 def read_breakdown(
-    reader: SentryReader, field: str, query: SeriesQuery
+    measurements: Measurements, field: str, query: SeriesQuery
 ) -> Breakdown | FailedBreakdown:
+    windows = measurements.scope.windows
     try:
         return break_down(
             field,
             query["aggregate"],
-            readings=reader.minutes(query),
-            incident=reader.top_values(field, query, reader.windows.incident, INCIDENT_ROWS),
-            baseline=reader.top_values(field, query, reader.windows.hour_before, BASELINE_ROWS),
-            windows=reader.windows,
+            readings=measurements.minutes(query),
+            incident=measurements.top_values(field, query, windows.incident, INCIDENT_ROWS),
+            baseline=measurements.top_values(field, query, windows.hour_before, BASELINE_ROWS),
+            windows=windows,
         )
     except Exception as error:
         return FailedBreakdown(field=field, ok=False, error=read_error("breakdown", error))

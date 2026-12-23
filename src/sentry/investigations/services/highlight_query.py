@@ -6,7 +6,8 @@ import msgspec
 from sentry.anomaly_detection.contracts import Signal
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
 from sentry.exceptions import InvalidSearchQuery
-from sentry.seer.anomaly_context.queries import FiringSeries, query_for_row
+from sentry.search.eap.occurrences.query_utils import build_escaped_term_filter
+from sentry.seer.anomaly_context.queries import EventSet, FiringSeries
 from sentry.snuba.dataset import Dataset
 
 logger = logging.getLogger(__name__)
@@ -21,7 +22,7 @@ def anomaly_highlight(source: dict[str, Any], project_ids: list[int]) -> dict[st
         if project not in project_ids:
             return None
         series = msgspec.convert(source["firing_series"], type=FiringSeries)
-        query = _snuba_query(query_for_row(series), source["environment"])
+        query = _snuba_query(series, source["environment"])
         window = source["query_windows"]
         evidence = source["evidence"]
         title = f"{evidence['signal']} · {evidence['metric']} · {evidence['change_type']}"
@@ -61,13 +62,23 @@ def anomaly_highlight(source: dict[str, Any], project_ids: list[int]) -> dict[st
 
 
 def _snuba_query(series: SeriesQuery, environment: str) -> dict[str, Any]:
-    filters = [series["query"]]
+    events = EventSet.of(series)
+    filters = [events.query]
+    if events.dimension:
+        field, value = events.dimension
+        if field == "issue.id":
+            # Numeric search fields reject quoted values.
+            filters.append(f"issue.id:{int(value)}")
+        elif value:
+            filters.append(build_escaped_term_filter(field, [value]))
+        else:
+            filters.append(f'(!has:{field} OR {field}:"")')
     if environment == "":
         filters.append('(!has:environment OR environment:"")')
     dataset, event_types = {
         "errors": (Dataset.Events.value, []),
         "spans": (Dataset.EventsAnalyticsPlatform.value, ["trace_item_span"]),
-    }[series["dataset"]]
+    }[events.dataset]
     return {
         "dataset": dataset,
         "eventTypes": event_types,

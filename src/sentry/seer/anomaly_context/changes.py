@@ -5,9 +5,29 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING
 
-from sentry.seer.anomaly_context.reader import SentryReader, read_error
+from django.db.models import Max, Q, prefetch_related_objects
+
+from sentry import search, tagstore
+from sentry.api.bases.organization import (
+    OrganizationEventPermission,
+    OrganizationPermission,
+    OrganizationReleasePermission,
+)
+from sentry.api.event_search import SearchFilter, SearchKey, SearchValue
+from sentry.api.serializers import serialize
+from sentry.api.serializers.models.group_stream import StreamGroupSerializerSnuba
+from sentry.flags.models import ActionEnum, FlagAuditLogModel
+from sentry.models.deploy import Deploy
+from sentry.models.environment import Environment
+from sentry.models.release import (
+    Release,
+    ReleaseStatus,
+    filter_releases_by_environments,
+    filter_releases_by_projects,
+)
+from sentry.models.releases.release_project import ReleaseProject
+from sentry.seer.anomaly_context.scope import InvestigationScope, read_error
 from sentry.seer.anomaly_context.types import (
     FailedLookup,
     FlagChange,
@@ -20,9 +40,8 @@ from sentry.seer.anomaly_context.types import (
     NewIssue,
 )
 from sentry.seer.anomaly_context.windows import iso
-
-if TYPE_CHECKING:
-    from sentry.api.serializers.types import ReleaseSerializerResponse
+from sentry.snuba.dataset import Dataset
+from sentry.snuba.referrer import Referrer
 
 _PAGE = 100
 _DEPLOYS_SHOWN = 10
@@ -35,45 +54,67 @@ _NAMED_IN_SUMMARY = 3
 
 @dataclass(frozen=True)
 class NearbyChanges:
-    reader: SentryReader
+    scope: InvestigationScope
 
     def lookups(self) -> list[Lookup | FailedLookup]:
         return [
-            self._lookup("deploys", self.deploys),
-            self._lookup("releases", self.releases),
-            self._lookup("feature_flags", self.feature_flags),
-            self._lookup("new_issues", self.new_issues),
+            self._lookup("deploys", OrganizationReleasePermission, self.deploys),
+            self._lookup("releases", OrganizationReleasePermission, self.releases),
+            self._lookup("feature_flags", OrganizationPermission, self.feature_flags),
+            self._lookup("new_issues", OrganizationEventPermission, self.new_issues),
         ]
 
     def _lookup(
-        self, name: LookupName, read: Callable[[], tuple[str, LookupResult]]
+        self,
+        name: LookupName,
+        permission: type[OrganizationPermission],
+        read: Callable[[], tuple[str, LookupResult]],
     ) -> Lookup | FailedLookup:
         try:
-            summary, result = read()
+            with self.scope.read(permission):
+                summary, result = read()
             return Lookup(name=name, ok=True, summary=summary, error=None, result=result)
         except Exception as error:
             return FailedLookup(name=name, ok=False, error=read_error(name, error))
 
     def deploys(self) -> tuple[str, list[NearbyDeploy]]:
-        deploys = sorted(
-            self.reader.deploys(_PAGE),
-            key=lambda deploy: self._nearest_first(deploy["dateFinished"]),
+        # Deploy tools may use a different environment name from events.
+        period = self.scope.windows.deploys
+        project = self.scope.project
+        deploys = list(
+            Deploy.objects.filter(
+                organization_id=self.scope.organization.id,
+                release_id__in=ReleaseProject.objects.filter(project=project).values("release_id"),
+                date_finished__gte=period.start,
+                date_finished__lt=period.end,
+            )
+            .values_list("release__version", "environment_id", "date_finished")
+            .order_by("-date_finished", "-id")[:_PAGE]
         )
-        environment = self.reader.environment
+        environments = dict(
+            Environment.objects.filter(
+                organization_id=self.scope.organization.id,
+                id__in={env_id for _, env_id, _ in deploys},
+            ).values_list("id", "name")
+        )
+        environment = self.scope.environment
         here = []
         elsewhere: dict[str | None, NearbyDeploy] = {}
-        for deploy in deploys:
+        for version, env_id, finished in sorted(
+            deploys, key=lambda row: self._nearest_first(row[2])
+        ):
+            name = environments.get(env_id)
             nearby = NearbyDeploy(
-                release=deploy["release"],
-                environment=deploy["environment"],
-                at=iso(deploy["dateFinished"]),
-                minutesBeforeStart=self._minutes_before(deploy["dateFinished"]),
-                projects=[project["slug"] for project in deploy["projects"]],
+                release=version,
+                environment=name,
+                at=iso(finished),
+                minutesBeforeStart=self._minutes_before(finished),
+                projects=[project.slug],
             )
-            if not environment or deploy["environment"] == environment:
+            if not environment or name == environment:
                 here.append(nearby)
             else:
-                elsewhere.setdefault(deploy["environment"], nearby)
+                elsewhere.setdefault(name, nearby)
         others = list(elsewhere.values())[:_OTHER_ENVIRONMENTS_SHOWN]
         if here:
             summary = _listed([_describe_deploy(deploy) for deploy in here])
@@ -88,24 +129,49 @@ class NearbyChanges:
         return _page_summary(summary, len(deploys)), [*here[:_DEPLOYS_SHOWN], *others]
 
     def releases(self) -> tuple[str, NearbyReleases]:
-        releases = self.reader.releases(_PAGE)
-        shipped = [
-            (when, release)
-            for release in releases
-            if (when := self._shipped_at(release)) is not None
-            and when in self.reader.windows.changes
-        ]
+        # A release can be created days before it ships to this environment.
+        project_ids = [self.scope.project.id]
+        environment_id = self.scope.environment_object.id
+        queryset = Release.objects.filter(
+            Q(status=ReleaseStatus.OPEN) | Q(status=None),
+            organization_id=self.scope.organization.id,
+        )
+        releases = list(
+            filter_releases_by_environments(
+                filter_releases_by_projects(queryset, project_ids), project_ids, [environment_id]
+            )
+            .values_list(
+                "id", "version", "date_released", "date_added", "total_deploys", named=True
+            )
+            .order_by("-date_added", "-id")[:_PAGE]
+        )
+        deployed = dict(
+            Deploy.objects.filter(
+                organization_id=self.scope.organization.id,
+                release_id__in=[release.id for release in releases],
+                environment_id=environment_id,
+                date_finished__lt=self.scope.windows.changes.end,
+            )
+            .values("release_id")
+            .annotate(latest=Max("date_finished"))
+            .values_list("release_id", "latest")
+        )
+        shipped = []
+        for release in releases:
+            when = deployed.get(release.id) or release.date_released or release.date_added
+            if when in self.scope.windows.changes:
+                shipped.append((when, release))
         shipped.sort(key=lambda timed: self._nearest_first(timed[0]))
         near = [
             NearbyRelease(
-                version=release["version"],
+                version=release.version,
                 at=iso(when),
-                deploys=release["deployCount"],
+                deploys=release.total_deploys or 0,
                 minutesBeforeStart=self._minutes_before(when),
             )
             for when, release in shipped
         ]
-        latest = releases[0]["version"] if releases else None
+        latest = releases[0].version if releases else None
         summary = (
             _listed(
                 [f"{r['version']} at {r['at']} ({_when(r['minutesBeforeStart'])})" for r in near]
@@ -116,24 +182,25 @@ class NearbyChanges:
             near=near[:_RELEASES_SHOWN], latest=latest
         )
 
-    def _shipped_at(self, release: ReleaseSerializerResponse) -> datetime | None:
-        deploy = release.get("lastDeploy")
-        if deploy and deploy["environment"] == self.reader.environment:
-            return deploy["dateFinished"]
-        return release.get("dateReleased") or release.get("dateCreated")
-
     def feature_flags(self) -> tuple[str, list[FlagChange]]:
         # The audit log is organization-wide. Rank matching changes by errors in this project.
-        logs = self.reader.flag_changes(_PAGE)
-        matching = [log for log in logs if self._applies_to_environment(log["tags"])]
+        period = self.scope.windows.changes
+        logs = list(
+            FlagAuditLogModel.objects.filter(
+                organization_id=self.scope.organization.id,
+                created_at__gte=period.start,
+                created_at__lt=period.end,
+            ).order_by("-created_at", "-id")[:_PAGE]
+        )
+        matching = [log for log in logs if self._applies_to_environment(log.tags)]
         counts = self._errors_by_flag() if matching else {}
         changes = [
             FlagChange(
-                flag=log["flag"],
-                action=log["action"],
-                at=iso(datetime.fromisoformat(log["createdAt"])),
-                by=log["createdBy"],
-                incidentErrorsWithFlag=counts.get(log["flag"]),
+                flag=log.flag,
+                action=ActionEnum.to_string(log.action),
+                at=iso(log.created_at),
+                by=log.created_by,
+                incidentErrorsWithFlag=counts.get(log.flag),
             )
             for log in matching
         ]
@@ -146,36 +213,70 @@ class NearbyChanges:
 
     def _applies_to_environment(self, tags: Mapping[str, object]) -> bool:
         if isinstance(tags.get("environment"), str):
-            return tags["environment"] == self.reader.environment
+            return tags["environment"] == self.scope.environment
         named = tags.get("environments")
         if isinstance(named, str):
             named = [name.strip() for name in named.split(",") if name.strip()]
-        return not isinstance(named, list) or not named or self.reader.environment in named
+        return not isinstance(named, list) or not named or self.scope.environment in named
 
     def _errors_by_flag(self) -> dict[str, int]:
         try:
-            return {
-                key["key"]: count
-                for key in self.reader.flag_counts()
-                if (count := key.get("totalValues")) is not None
-            }
+            period = self.scope.windows.incident
+            flags = tagstore.flag_backend.get_tag_keys_for_projects(
+                [self.scope.project.id],
+                [self.scope.environment_object.id],
+                period.start,
+                period.end,
+                use_cache=False,
+                dataset=Dataset.Events,
+                tenant_ids={"organization_id": self.scope.organization.id},
+            )
+            return {flag.key: flag.count for flag in flags if flag.count is not None}
         except Exception as error:
             # An unavailable count doesn't invalidate the flag changes.
             read_error("errors_by_flag", error)
             return {}
 
     def new_issues(self) -> tuple[str, list[NewIssue]]:
+        period = self.scope.windows.new_issues
+        project = self.scope.project
+        environment = self.scope.environment_object
+        groups = list(
+            search.backend.query(
+                projects=[project],
+                environments=[environment],
+                search_filters=[
+                    SearchFilter(SearchKey("first_seen"), ">=", SearchValue(period.start))
+                ],
+                date_from=period.start,
+                date_to=period.end,
+                limit=_NEW_ISSUES,
+                referrer=Referrer.ANOMALY_DETECTION_ENRICH.value,
+            )
+        )
+        prefetch_related_objects(groups, "project")
+        # Only ask the issue stream for environment-scoped counts, including non-error issues.
+        stats = StreamGroupSerializerSnuba(
+            environment_ids=[environment.id],
+            organization_id=self.scope.organization.id,
+            project_ids=[project.id],
+            start=period.start,
+            end=period.end,
+            collapse=["base", "unhandled", "lifetime", "filtered"],
+        )
         issues = [
             NewIssue(
                 id=issue["id"],
-                shortId=issue["shortId"],
-                title=issue["title"],
-                culprit=issue["culprit"],
+                shortId=group.qualified_short_id,
+                title=group.title,
+                culprit=group.culprit or None,
                 firstSeen=iso(seen) if (seen := issue["firstSeen"]) is not None else None,
                 count=issue["count"],
                 userCount=issue["userCount"],
             )
-            for issue in self.reader.new_issues(_NEW_ISSUES)
+            for group, issue in zip(
+                groups, serialize(groups, user=None, serializer=stats), strict=True
+            )
         ]
         summary = _listed(
             [
@@ -188,11 +289,11 @@ class NearbyChanges:
 
     def _nearest_first(self, at: datetime) -> tuple[bool, float]:
         """Prioritize changes before the start, since those could have caused it."""
-        start = self.reader.windows.incident.start
+        start = self.scope.windows.incident.start
         return at > start, abs((start - at).total_seconds())
 
     def _minutes_before(self, at: datetime) -> float:
-        return round((self.reader.windows.incident.start - at).total_seconds() / 60, 1) + 0.0
+        return round((self.scope.windows.incident.start - at).total_seconds() / 60, 1) + 0.0
 
 
 def _page_summary(summary: str, read: int) -> str:

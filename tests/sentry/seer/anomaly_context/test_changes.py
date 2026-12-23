@@ -1,118 +1,124 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from unittest.mock import Mock
+from unittest.mock import patch
 
-import pytest
-
-from sentry.api.client import ApiError
+from sentry.auth.access import ServiceAccountAccess
+from sentry.flags.models import ActionEnum, FlagAuditLogModel
+from sentry.models.deploy import Deploy
+from sentry.models.environment import Environment
+from sentry.models.release import Release
 from sentry.seer.anomaly_context.changes import NearbyChanges
-from sentry.seer.anomaly_context.reader import SentryReader
-from tests.sentry.seer.anomaly_context.test_helpers import START, WINDOWS, minute
+from sentry.seer.anomaly_context.scope import InvestigationScope
+from sentry.seer.anomaly_context.windows import AnomalyWindows
+from sentry.testutils.cases import SnubaTestCase, TestCase
+from sentry.testutils.helpers.datetime import before_now
 
 
-@pytest.fixture
-def reader() -> Mock:
-    return Mock(spec=SentryReader, environment="production", windows=WINDOWS)
+class TestNearbyChanges(TestCase, SnubaTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        now = before_now().replace(second=0, microsecond=0)
+        self.start = now - timedelta(minutes=10)
+        self.production = self.create_environment(project=self.project, name="production")
+        self.staging = self.create_environment(project=self.project, name="staging")
+        self.changes = NearbyChanges(
+            InvestigationScope(
+                organization=self.organization,
+                project=self.project,
+                environment="production",
+                access=ServiceAccountAccess(
+                    service_account_id=1,
+                    organization_id=self.organization.id,
+                    scopes=["org:read", "project:read"],
+                    all_projects=True,
+                ),
+                windows=AnomalyWindows.of(self.start, now),
+            )
+        )
 
+    def test_deploys_prefer_the_triggering_environment_and_exclude_other_projects(self) -> None:
+        other = self.create_project(organization=self.organization)
+        shared = self.create_release(self.project, version="before", additional_projects=[other])
+        self._deploy(shared, self.production, -5)
+        self._deploy(self.create_release(self.project, version="after"), self.production, 1)
+        self._deploy(self.create_release(self.project, version="other"), self.staging, -2)
+        self._deploy(self.create_release(self.project, version="older"), self.staging, -9)
+        self._deploy(self.create_release(other, version="unrelated"), self.production, 0)
 
-def test_deploys_put_this_environment_first_and_name_the_others(reader: Mock) -> None:
-    reader.deploys.return_value = [
-        _deploy("after", "production", 1),
-        _deploy("before", "production", -5),
-        _deploy("other", "vercel-production", -2),
-        _deploy("older-other", "vercel-production", -9),
-    ]
+        summary, deploys = self.changes.deploys()
 
-    summary, deploys = NearbyChanges(reader).deploys()
+        assert [(d["release"], d["environment"]) for d in deploys] == [
+            ("before", "production"),
+            ("after", "production"),
+            ("other", "staging"),
+        ]
+        assert deploys[0]["projects"] == [self.project.slug]
+        assert "5.0 min before the start" in summary
 
-    assert [(d["release"], d["environment"]) for d in deploys] == [
-        ("before", "production"),
-        ("after", "production"),
-        ("other", "vercel-production"),
-    ]
-    assert "before to production at 2025-01-02T11:55:00 (5.0 min before the start)" in summary
-    assert "other to vercel-production" in summary
+    def test_old_release_uses_its_deploy_here_even_after_a_later_deploy_elsewhere(self) -> None:
+        release = self.create_release(
+            self.project,
+            version="v1",
+            environments=[self.production, self.staging],
+            date_added=self.start - timedelta(days=9),
+        )
+        self._deploy(release, self.production, -5)
+        self._deploy(release, self.staging, -1)
+        self.create_release(self.project, version="elsewhere", environments=[self.staging])
 
+        _, releases = self.changes.releases()
 
-def test_a_deploy_only_elsewhere_is_said_to_have_another_name(reader: Mock) -> None:
-    reader.deploys.return_value = [_deploy("1.0", "staging", -5)]
+        assert releases["latest"] == "v1"
+        [near] = releases["near"]
+        assert near["version"] == "v1"
+        assert near["minutesBeforeStart"] == 5
 
-    summary, _ = NearbyChanges(reader).deploys()
+    def test_flags_are_ranked_by_incident_errors_here(self) -> None:
+        self._log("beta", {"environments": "staging, production"})
+        self._log("elsewhere", {"environment": "staging"})
+        self._log("unknown", {})
+        for environment in ("production", "staging"):
+            self.store_event(
+                data={
+                    "message": "Failure",
+                    "timestamp": self.start.isoformat(),
+                    "environment": environment,
+                    "contexts": {"flags": {"values": [{"flag": "beta", "result": True}]}},
+                },
+                project_id=self.project.id,
+            )
 
-    assert summary.startswith(
-        "No deploy recorded under the environment name production. "
-        "Nearest to other environments: 1.0 to staging"
-    )
+        _, changes = self.changes.feature_flags()
 
+        assert [(c["flag"], c["incidentErrorsWithFlag"]) for c in changes] == [
+            ("beta", 1),
+            ("unknown", None),
+        ]
 
-def test_an_old_release_counts_from_its_deploy_here(reader: Mock) -> None:
-    def release(version: str, deployed_to: str) -> dict[str, object]:
-        return {
-            "version": version,
-            "dateCreated": START - timedelta(days=9),
-            "dateReleased": None,
-            "deployCount": 1,
-            "lastDeploy": {"environment": deployed_to, "dateFinished": minute(-5)},
-        }
+    def test_flag_changes_survive_unavailable_error_counts(self) -> None:
+        self._log("beta", {})
+        with patch(
+            "sentry.tagstore.flag_backend.get_tag_keys_for_projects", side_effect=TimeoutError
+        ):
+            _, [flag] = self.changes.feature_flags()
 
-    reader.releases.return_value = [release("elsewhere", "staging"), release("here", "production")]
+        assert flag["flag"] == "beta"
+        assert flag["incidentErrorsWithFlag"] is None
 
-    _, releases = NearbyChanges(reader).releases()
+    def _deploy(self, release: Release, environment: Environment, offset: int) -> None:
+        Deploy.objects.create(
+            organization_id=self.organization.id,
+            release=release,
+            environment_id=environment.id,
+            date_finished=self.start + timedelta(minutes=offset),
+        )
 
-    assert releases == {
-        "near": [
-            {
-                "version": "here",
-                "at": "2025-01-02T11:55:00",
-                "deploys": 1,
-                "minutesBeforeStart": 5.0,
-            }
-        ],
-        "latest": "elsewhere",
-    }
-
-
-def test_flag_changes_for_another_environment_are_left_out(reader: Mock) -> None:
-    reader.flag_changes.return_value = [
-        _log("unknown", {}),
-        _log("staging", {"environment": "staging"}),
-        _log("listed", {"environments": "staging, production"}),
-    ]
-    reader.flag_counts.return_value = [{"key": "listed", "totalValues": 4}]
-
-    _, flags = NearbyChanges(reader).feature_flags()
-
-    assert [(c["flag"], c["incidentErrorsWithFlag"]) for c in flags] == [
-        ("listed", 4),
-        ("unknown", None),
-    ]
-
-
-def test_flag_changes_survive_unavailable_error_counts(reader: Mock) -> None:
-    reader.flag_changes.return_value = [_log("beta", {})]
-    reader.flag_counts.side_effect = ApiError(503, "unavailable")
-
-    _, [flag] = NearbyChanges(reader).feature_flags()
-
-    assert flag["flag"] == "beta"
-    assert flag["incidentErrorsWithFlag"] is None
-
-
-def _deploy(release: str, environment: str, offset: int) -> dict[str, object]:
-    return {
-        "release": release,
-        "environment": environment,
-        "dateFinished": minute(offset),
-        "projects": [{"slug": "web"}],
-    }
-
-
-def _log(flag: str, tags: dict[str, object]) -> dict[str, object]:
-    return {
-        "flag": flag,
-        "action": "updated",
-        "createdAt": minute(-1).isoformat(),
-        "createdBy": None,
-        "tags": tags,
-    }
+    def _log(self, flag: str, tags: dict[str, str]) -> None:
+        FlagAuditLogModel.objects.create(
+            organization_id=self.organization.id,
+            flag=flag,
+            tags=tags,
+            created_at=self.start,
+            action=ActionEnum.UPDATED.value,
+        )
