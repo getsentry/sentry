@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, NotRequired, TypedDict
 
@@ -106,7 +107,7 @@ class ThreadingConfig(ThreadingLookup):
     thread_identifier: str
 
     # Optional provider-specific metadata
-    provider_data: dict[str, Any] | None
+    provider_data: Mapping[str, object] | None
 
     # The object this thread is about (see ThreadKey.object_type and ThreadKey.object_id)
     object_type: NotRequired[NotificationThreadObjectType | None]

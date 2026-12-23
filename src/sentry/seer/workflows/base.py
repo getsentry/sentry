@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import logging
+from collections import defaultdict
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Any, ClassVar, Literal, NewType, Protocol
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple, NewType, Protocol
 
 from django.db import router, transaction
 from django.db.models import QuerySet
@@ -49,6 +50,7 @@ from sentry.workflow_engine.models import (
 )
 from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import ActionInvocation, WorkflowType
+from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
 logger = logging.getLogger(__name__)
 
@@ -221,6 +223,12 @@ TRIGGER_CONDITIONS = {
 }
 
 
+class ConnectedMonitor(NamedTuple):
+    monitor_id: int
+    project_id: int
+    all_issues: bool = False
+
+
 class AutomationDefinition[Inputs: BaseModel](Protocol):
     """An automation: how its runs start, and which projects those runs cover."""
 
@@ -249,6 +257,15 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
         """Replace the config's scope, marking ``update`` only when something changed."""
         ...
+
+    def connected_monitors(
+        self,
+        configs: Sequence[SeerWorkflowConfig],
+        *,
+        project_filter: Sequence[int] | None = None,
+    ) -> dict[int, list[ConnectedMonitor]]:
+        """Return the monitors each of this type's ``configs`` is connected to, by config id."""
+        return {}
 
     def sync(self, config: SeerWorkflowConfig) -> None:
         """Bring anything the trigger keeps outside the config in line with it."""
@@ -374,6 +391,8 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
 class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
     """An automation that starts when a trigger happens to an issue."""
 
+    monitor_statuses: ClassVar[tuple[int, ...]] = (ObjectStatus.ACTIVE, ObjectStatus.DISABLED)
+
     def triggers(self, workflow: Workflow) -> list[IssueTrigger]:
         conditions = set(
             DataCondition.objects.filter(
@@ -434,6 +453,35 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
             ]
         )
         return True
+
+    def connected_monitors(
+        self,
+        configs: Sequence[SeerWorkflowConfig],
+        *,
+        project_filter: Sequence[int] | None = None,
+    ) -> dict[int, list[ConnectedMonitor]]:
+        config_ids_by_workflow_id = {
+            config.backing_workflow_id: config.id
+            for config in configs
+            if config.strategy == self.strategy and config.backing_workflow_id is not None
+        }
+        connections = DetectorWorkflow.objects.filter(
+            workflow_id__in=config_ids_by_workflow_id,
+            workflow__status=ObjectStatus.ACTIVE,
+            detector__status__in=self.monitor_statuses,
+            detector__project__status=ObjectStatus.ACTIVE,
+        )
+        if project_filter is not None:
+            connections = connections.filter(detector__project_id__in=project_filter)
+
+        monitors: defaultdict[int, list[ConnectedMonitor]] = defaultdict(list)
+        for workflow_id, monitor_id, project_id, monitor_type in connections.order_by(
+            "detector_id"
+        ).values_list("workflow_id", "detector_id", "detector__project_id", "detector__type"):
+            monitors[config_ids_by_workflow_id[workflow_id]].append(
+                ConnectedMonitor(monitor_id, project_id, monitor_type == IssueStreamGroupType.slug)
+            )
+        return dict(monitors)
 
     @staticmethod
     def connect_monitors(workflow_id: int, monitor_ids: set[int]) -> set[int]:

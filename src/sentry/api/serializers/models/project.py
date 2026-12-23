@@ -165,6 +165,8 @@ def get_access_by_project(
 
     result: dict[Project, dict[str, object]] = {}
     has_team_roles_cache: dict[int, bool] = {}
+    # Scopes depend only on the org member and their team role, so memberships can share them.
+    membership_scopes: dict[tuple[int, str | None], frozenset[str]] = {}
     with traces.start_span(
         name="project.check-access", attributes={"sentry.op": "project.check-access"}
     ):
@@ -190,7 +192,10 @@ def get_access_by_project(
                 # Project can be the child of several Teams, and the User can join
                 # several Teams and receive roles at each of them,
                 for member in member_teams:
-                    team_scopes |= member.get_scopes(has_team_roles_cache)
+                    key = (member.organizationmember_id, member.role)
+                    if key not in membership_scopes:
+                        membership_scopes[key] = member.get_scopes(has_team_roles_cache)
+                    team_scopes |= membership_scopes[key]
 
                 if is_superuser:
                     org_role = organization_roles.get_top_dog().id
@@ -237,6 +242,7 @@ def get_features_for_projects(
 ) -> MutableMapping[Project, list[str]]:
     # Arrange to call features.has_for_batch rather than features.has
     # for performance's sake
+    prefetch_related_objects(all_projects, "organization")
     projects_by_org = defaultdict(list)
     for project in all_projects:
         projects_by_org[project.organization].append(project)

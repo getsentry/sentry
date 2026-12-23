@@ -271,8 +271,10 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         return ScheduledRunOutcome("accepted", run=admitted.lifecycle.get_run())
 
     def admit_manual_run(self, config: LockedConfig, user_id: int | None) -> ScheduledRunOutcome:
-        if not self.is_enabled(config):
-            return ScheduledRunOutcome("ignored", reason="config_disabled")
+        """Record and dispatch a run now. Pausing only stops the schedule, so a paused config runs."""
+        workflow = config.backing_workflow
+        if workflow is None or workflow.status != ObjectStatus.ACTIVE:
+            return ScheduledRunOutcome("ignored", reason="workflow_unavailable")
         admitted = self.admit_run(
             config,
             trigger_key=f"manual:{uuid4().hex}",

@@ -47,6 +47,19 @@ def test_every_tool_with_a_baselined_rule_has_repo_findings() -> None:
     )
 
 
+def test_every_baselined_rule_has_a_tool() -> None:
+    baselined: set[ApiRule] = set()
+    for tool in API_ENFORCEMENT_TOOLS:
+        baselined |= tool.rules & BASELINED_RULES
+    missing: list[str] = []
+    for rule in sorted(BASELINED_RULES - baselined):
+        missing.append(str(rule))
+    assert not missing, (
+        f"{missing} have baselined=True but no tool in API_ENFORCEMENT_TOOLS owns them, so nothing "
+        "records their findings in exceptions.json"
+    )
+
+
 class _NamedFindingsTool(ApiEnforcementTool):
     name = ApiEnforcementToolName.SCHEMA_DIFF
     rules = frozenset({ApiRule.S039})

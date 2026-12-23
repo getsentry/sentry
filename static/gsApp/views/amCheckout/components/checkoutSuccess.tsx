@@ -42,7 +42,11 @@ import {
   getSingularCategoryName,
   isByteCategory,
 } from 'getsentry/utils/dataCategory';
-import {viewSubscriptionButtonAnalytics} from 'getsentry/views/amCheckout/checkoutSuccessAnalytics';
+import {
+  editPlanButtonAnalytics,
+  giveFeedbackButtonAnalytics,
+  viewSubscriptionButtonAnalytics,
+} from 'getsentry/views/amCheckout/checkoutSuccessAnalytics';
 import * as utils from 'getsentry/views/amCheckout/utils';
 
 // The receipt images' sizes, so the receipt keeps its height while they load.
@@ -438,6 +442,7 @@ export function CheckoutSuccessFeedbackButton({variant}: Pick<ButtonProps, 'vari
       variant={variant}
       feedbackOptions={checkoutSuccessFeedbackOptions}
       size="md"
+      {...giveFeedbackButtonAnalytics}
     />
   );
 }
@@ -449,6 +454,7 @@ export function EditPlanButton() {
     <LinkButton
       aria-label={t('Edit plan')}
       href={`/checkout/${organization.slug}/?referrer=checkout_success`}
+      {...editPlanButtonAnalytics}
     >
       {t('Edit plan')}
     </LinkButton>

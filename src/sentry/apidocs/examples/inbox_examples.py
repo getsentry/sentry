@@ -23,6 +23,7 @@ INBOX_ITEM = {
         "title": "TypeError: Cannot read properties of undefined",
         "metadata": {
             "shortId": "WEB-1A",
+            "status": "unresolved",
             "project": {"id": "12", "slug": "web"},
         },
     },
