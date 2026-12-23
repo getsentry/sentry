@@ -42,6 +42,7 @@ MULTI_REGION_NON_CUSTOMER_DOMAIN_URL_NAMES = [
     "sentry-auth-organization",
     "sentry-oauth-authorize",
     "sentry-oauth-device",
+    "sentry-github-install-session",
     "sentry-project-wizard-fetch",
 ]
 

@@ -1,3 +1,27 @@
+## 4.10.1
+
+### Internal Changes 🔧
+
+- (@sentry/api) Generate code and type declarations with tsrs by @scttcper with @claude in [#135828](https://github.com/getsentry/sentry/pull/135828)
+
+## 4.10.0
+
+### New Features ✨
+
+- (ai-monitoring) Detect deprecated AI models in agent traces by @jonbesga in [#135476](https://github.com/getsentry/sentry/pull/135476)
+
+## 4.9.0
+
+### New Features ✨
+
+- (api) Describe Sentry's web pages in @sentry/api by @BYK with @sentry-junior in [#135832](https://github.com/getsentry/sentry/pull/135832)
+
+## 4.8.0
+
+### New Features ✨
+
+- (inbox) Include issue status in subject metadata by @malwilley in [#135829](https://github.com/getsentry/sentry/pull/135829)
+
 ## 4.7.1
 
 ### Internal Changes 🔧

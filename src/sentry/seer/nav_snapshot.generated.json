@@ -302,16 +302,9 @@
               "flag": "token-billed-seer-enabled"
             },
             {
-              "all": [
-                {
-                  "not": {
-                    "flag": "seer-added"
-                  }
-                },
-                {
-                  "flag": "seer-user-billing-launch"
-                }
-              ]
+              "not": {
+                "flag": "seer-added"
+              }
             }
           ]
         }
@@ -329,16 +322,9 @@
             "flag": "token-billed-seer-enabled"
           },
           {
-            "all": [
-              {
-                "not": {
-                  "flag": "seer-added"
-                }
-              },
-              {
-                "flag": "seer-user-billing-launch"
-              }
-            ]
+            "not": {
+              "flag": "seer-added"
+            }
           }
         ]
       }
@@ -364,16 +350,9 @@
                 "flag": "token-billed-seer-enabled"
               },
               {
-                "all": [
-                  {
-                    "not": {
-                      "flag": "seer-added"
-                    }
-                  },
-                  {
-                    "flag": "seer-user-billing-launch"
-                  }
-                ]
+                "not": {
+                  "flag": "seer-added"
+                }
               }
             ]
           },
@@ -395,16 +374,9 @@
             "flag": "token-billed-seer-enabled"
           },
           {
-            "all": [
-              {
-                "not": {
-                  "flag": "seer-added"
-                }
-              },
-              {
-                "flag": "seer-user-billing-launch"
-              }
-            ]
+            "not": {
+              "flag": "seer-added"
+            }
           }
         ]
       }

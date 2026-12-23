@@ -6,7 +6,7 @@
  * returned by the generated SDK functions.
  */
 
-import type { SdkResult } from "./sentry-errors";
+import type { SdkResult } from "./sentry-errors.ts";
 
 export type UnwrappedResult<TData> = {
   data: TData;
