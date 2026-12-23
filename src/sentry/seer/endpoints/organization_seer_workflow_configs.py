@@ -2,12 +2,13 @@ import logging
 from collections import defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import OuterRef, Q, Subquery, prefetch_related_objects
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework import serializers
@@ -718,6 +719,9 @@ def _with_no_access_monitor_ids(
     )
 
 
+LAST_RUN_PERIODS = {"24h": timedelta(days=1), "7d": timedelta(days=7), "30d": timedelta(days=30)}
+
+
 class WorkflowConfigListQuerySerializer(serializers.Serializer):
     strategy = serializers.ListField(
         child=serializers.ChoiceField(choices=sorted(SEER_CONFIGURABLE_WORKFLOW_STRATEGIES)),
@@ -733,6 +737,11 @@ class WorkflowConfigListQuerySerializer(serializers.Serializer):
         required=False,
         allow_blank=True,
         help_text="Only automations whose name contains this text, ignoring case.",
+    )
+    lastRun = serializers.ChoiceField(
+        choices=[*LAST_RUN_PERIODS, "never"],
+        required=False,
+        help_text="Only automations that last ran within this period, or that have `never` run.",
     )
 
 
@@ -782,9 +791,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
 
         The ``configs`` list contains the current page; pagination links are in headers.
         Filter by config IDs with ``?id=123&id=456``; omit ``id`` to list all configs.
-        ``project``, ``strategy``, ``createdBy`` and ``query`` narrow the list further;
-        an automation must match every filter given. ``project`` keeps automations set
-        up for any of those projects or for all projects.
+        ``project``, ``strategy``, ``createdBy``, ``query`` and ``lastRun`` narrow the
+        list further; an automation must match every filter given. ``project`` keeps
+        automations set up for any of those projects or for all projects.
         Invalid IDs return 400; no visible matches return ``{"configs": []}``.
         ``projects`` is ``[-1]`` for all projects, ``[]`` for no projects, or a list
         of selected active project IDs accessible to the caller. An empty
@@ -832,6 +841,21 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
             configs = configs.filter(backing_workflow__created_by_id__in=creator_ids)
         if name := query.validated_data.get("query"):
             configs = configs.filter(backing_workflow__name__icontains=name)
+        if last_run := query.validated_data.get("lastRun"):
+            runs = SeerWorkflowRun.objects.filter(
+                organization=organization, workflow_config__isnull=False
+            )
+            if not request.access.has_global_access:
+                runs = runs.filter(
+                    extras__snapshot__project_ids__contained_by=[p.id for p in projects]
+                )
+            if last_run == "never":
+                configs = configs.exclude(id__in=runs.values("workflow_config_id"))
+            else:
+                recent_runs = runs.filter(
+                    date_added__gte=timezone.now() - LAST_RUN_PERIODS[last_run]
+                )
+                configs = configs.filter(id__in=recent_runs.values("workflow_config_id"))
         return self.paginate(
             request=request,
             queryset=configs,

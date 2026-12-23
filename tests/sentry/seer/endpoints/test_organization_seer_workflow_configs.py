@@ -442,6 +442,27 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
         ) == [str(mine.id)]
         self.get_error_response(self.organization.slug, createdBy=["nope"], status_code=400)
 
+    def test_filters_by_last_run(self) -> None:
+        recent, old, never = self.create_config(), self.create_config(), self.create_config()
+        now = timezone.now()
+        Factories.create_seer_workflow_run(
+            self.organization, workflow_config=recent, date_added=now - timedelta(hours=2)
+        )
+        Factories.create_seer_workflow_run(
+            self.organization, workflow_config=recent, date_added=now - timedelta(days=20)
+        )
+        Factories.create_seer_workflow_run(
+            self.organization, workflow_config=old, date_added=now - timedelta(days=20)
+        )
+
+        def listed(last_run: str) -> list[str]:
+            response = self.get_success_response(self.organization.slug, lastRun=last_run)
+            return [item["id"] for item in response.data["configs"]]
+
+        assert listed("24h") == [str(recent.id)]
+        assert listed("30d") == [str(recent.id), str(old.id)]
+        assert listed("never") == [str(never.id)]
+
     def test_breached_metric_hides_monitors_in_inaccessible_projects(self) -> None:
         self.organization.flags.allow_joinleave = False
         self.organization.save()
