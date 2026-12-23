@@ -518,10 +518,10 @@ class Symbolicator:
     def process_jvm(
         self,
         platform: str | None,
-        exceptions: list[dict[str, Any]],
-        stacktraces: list[dict[str, Any]],
-        modules: list[dict[str, Any]],
-        classes: list[str],
+        exceptions: Sequence[Mapping[str, object]],
+        stacktraces: Sequence[Mapping[str, object]],
+        modules: Sequence[Mapping[str, object]],
+        classes: Sequence[str],
         frame_order: FrameOrder,
         apply_source_context: bool = True,
     ) -> dict[str, Any]:

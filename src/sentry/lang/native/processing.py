@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import posixpath
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from functools import partial
 from typing import Any
 
@@ -11,6 +11,8 @@ from symbolic.debuginfo import normalize_debug_id
 from symbolic.exceptions import ParseDebugIdError
 
 from sentry import features, options
+from sentry.lang.java import processing as java_processing
+from sentry.lang.java.utils import JAVA_PLATFORMS, has_proguard_file
 from sentry.lang.javascript import processing as javascript_processing
 from sentry.lang.javascript.utils import JAVASCRIPT_PLATFORMS
 from sentry.lang.native.error import SymbolicationFailed, write_error
@@ -564,11 +566,12 @@ def _process_flamegraphs(symbolicator: Symbolicator, data: Any) -> bool:
         for attachment_index, payload in flamegraphs.get_flamegraphs():
             reason = "processing_error"
             try:
-                if payload["platform"] not in JAVASCRIPT_PLATFORMS:
-                    get_stacktraces = _get_flamegraph_stacktraces
-                    process = symbolicator.process_payload
-                    merge_frames = _merge_flamegraph_frames
-                else:
+                get_stacktraces: Callable[[dict[str, Any]], FlamegraphSymbolicationInput]
+                process: Callable[..., dict[str, Any]]
+                merge_frames: Callable[
+                    [dict[str, Any], list[int], list[dict[str, Any]]], dict[str, Any]
+                ]
+                if payload["platform"] in JAVASCRIPT_PLATFORMS:
                     get_stacktraces = javascript_processing.get_flamegraph_stacktraces
                     process = partial(
                         symbolicator.with_function(SymbolicatorFunction.js).process_js,
@@ -576,6 +579,23 @@ def _process_flamegraphs(symbolicator: Symbolicator, data: Any) -> bool:
                         dist=data.get("dist"),
                     )
                     merge_frames = javascript_processing.merge_flamegraph_frames
+                elif payload["platform"] in JAVA_PLATFORMS and has_proguard_file(payload):
+                    get_stacktraces = java_processing.get_flamegraph_stacktraces
+                    process = partial(
+                        symbolicator.with_function(SymbolicatorFunction.jvm).process_jvm,
+                        exceptions=[],
+                        classes=[],
+                    )
+                    merge_frames = partial(
+                        java_processing.merge_flamegraph_frames,
+                        release_package=java_processing.get_release_package(
+                            symbolicator.project, data.get("release")
+                        ),
+                    )
+                else:
+                    get_stacktraces = _get_flamegraph_stacktraces
+                    process = symbolicator.process_payload
+                    merge_frames = _merge_flamegraph_frames
                 symbolication_input = get_stacktraces(payload)
                 if not symbolication_input.stacktraces:
                     metrics.incr(
