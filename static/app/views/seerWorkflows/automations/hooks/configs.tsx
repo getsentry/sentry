@@ -40,20 +40,17 @@ function useConfigUrls(configId = '') {
   };
 }
 
-export type ConfigListFilters = {
+type ConfigListFilters = {
   createdBy: string[];
   cursor: string | undefined;
-  /**
-   * Undefined lists automations for every project
-   */
+  // Undefined lists automations for every project
   project: number[] | undefined;
   query: string;
   strategy: string[];
 };
 
 /**
- * Fetches one page of the organization's automation configs matching `filters`, with
- * the response headers that hold the page links. `options` override the query's options.
+ * Fetches one page of the organization's automation configs matching `filters`.
  */
 export function useFetchConfigPage(
   filters: ConfigListFilters,

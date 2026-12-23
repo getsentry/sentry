@@ -43,7 +43,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
-import {getStrategyLabel, STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
+import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
 import type {
   SeerWorkflowConfigResponse,
   WorkflowStrategy,
@@ -118,10 +118,6 @@ const listParsers = {
   createdBy: parseAsArrayOf(parseAsString).withDefault([]),
   type: parseAsArrayOf(parseAsStringLiteral(TYPE_VALUES)).withDefault([]),
 };
-
-function getTitle(config: AutomationConfig) {
-  return config.name ?? getStrategyLabel(config.strategy);
-}
 
 function useCreators(configs: AutomationConfig[]) {
   const organization = useOrganization();
@@ -312,7 +308,7 @@ function AutomationCard({
   const {enabled} = config;
   const isMetricStrategy = config.strategy === 'breached_metric_investigation';
   const trigger = isMetricStrategy ? t('Triggered by metric monitors') : config.trigger;
-  const title = getTitle(config);
+  const title = config.name ?? strategyMeta?.label ?? config.strategy;
   const description = strategyMeta?.description ?? t('No description');
   const projectSlugs = config.projects.includes(ALL_ACCESS_PROJECTS)
     ? ['all']
