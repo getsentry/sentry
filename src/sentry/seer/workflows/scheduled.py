@@ -17,7 +17,6 @@ from typing import Any, ClassVar, Literal, assert_never
 from uuid import UUID, uuid4
 
 import sentry_sdk
-from django.contrib.auth.models import AnonymousUser
 from django.db import OperationalError, router, transaction
 from django.db.models import QuerySet
 from django.utils import timezone
@@ -26,10 +25,8 @@ from rest_framework.exceptions import PermissionDenied
 from taskbroker_client.retry import Retry
 from taskbroker_client.state import current_task
 
-from sentry import features, search
+from sentry import features
 from sentry.api.client import client
-from sentry.api.event_search import SearchFilter
-from sentry.api.helpers.group_index.index import parse_and_convert_issue_search_query
 from sentry.auth.access import ServiceAccountAccess, from_service_account_auth
 from sentry.cadence.api import (
     Schedule,
@@ -60,9 +57,11 @@ from sentry.seer.models.workflow import (
     SeerWorkflowRun,
     SeerWorkflowRunExecution,
     SeerWorkflowRunSource,
+    SeerWorkflowRunStatus,
     SeerWorkflowStrategy,
     WorkflowRunError,
 )
+from sentry.seer.workflows.agentic_triage import DEFAULT_LOOKBACK, fetch_issue_candidates
 from sentry.seer.workflows.base import (
     ACTION_WORKFLOW_ID,
     AllProjects,
@@ -83,7 +82,6 @@ from sentry.seer.workflows.prompt import (
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.service_accounts.auth import resolve_service_account
 from sentry.silo.base import SiloMode
-from sentry.snuba.referrer import Referrer
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.utils import metrics
@@ -96,6 +94,10 @@ from sentry.workflow_engine.models import (
 logger = logging.getLogger(__name__)
 
 SCHEDULED_EXECUTION_FEATURE = "organizations:seer-scheduled-automations"
+# How far back a scheduled agentic triage run looks for issues when the automation has no
+# earlier successful scheduled run.
+AGENTIC_TRIAGE_FALLBACK_LOOKBACK = timedelta(hours=6)
+AGENTIC_TRIAGE_LOOKBACK_BUFFER = timedelta(minutes=1)
 
 
 class CronScheduleSettings(BaseModel):
@@ -491,16 +493,22 @@ def _start_agentic_triage(
         access = from_service_account_auth(credential, run.organization_id)
         assert isinstance(access, ServiceAccountAccess)
         assert set(access.accessible_project_ids) >= {p.id for p in config_scope_projects}
-        # TODO: The top issue by volume is a temporary input for the scheduled investigation proof
-        # of concept. Future versions will delegate issue triage and discovery to Seer.
-        issue = top_issue_by_volume(run.organization_id, config_scope_projects)
-        if issue is None:
+        issues = fetch_issue_candidates(
+            Organization.objects.get_from_cache(id=run.organization_id),
+            config_scope_projects,
+            environments=SeerWorkflowFilters.parse_obj(config.filters).environments,
+            lookback=_agentic_triage_lookback(config, run.run_id),
+        )
+        if not issues:
             logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
             run.complete_execution(
                 execution.id,
                 error=WorkflowRunError(
                     code="no_issue",
-                    message="Cancelled - No unresolved issue had events in the last 6 hours.",
+                    message=(
+                        "Cancelled - No eligible unresolved issue was seen since the last "
+                        "successful scheduled run."
+                    ),
                 ),
             )
             return
@@ -514,7 +522,11 @@ def _start_agentic_triage(
             # TODO: make this request in an outbox handler after notebook/output commit, using a util rather than api client
             response = client.post(
                 path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
-                data={"workflow": "agentic_triage", "requestId": str(request_id), "input": issue},
+                data={
+                    "workflow": "agentic_triage",
+                    "requestId": str(request_id),
+                    "input": {"issues": issues},
+                },
                 user=principal,
                 auth=credential,
             )
@@ -544,36 +556,27 @@ def _start_agentic_triage(
         )
 
 
-def top_issue_by_volume(organization_id: int, projects: list[Project]) -> dict[str, Any] | None:
-    """The unresolved issue with the most events in the last 6 hours in `projects`."""
-    if not projects:
-        return None
-    organization = Organization.objects.get_from_cache(id=organization_id)
-    search_filters = parse_and_convert_issue_search_query(
-        "is:unresolved", organization, projects, [], AnonymousUser()
-    )
-    now = timezone.now()
-    groups = list(
-        search.backend.query(
-            projects=projects,
-            date_from=now - timedelta(hours=6),
-            date_to=now,
-            search_filters=[f for f in search_filters if isinstance(f, SearchFilter)],
-            sort_by="freq",
-            limit=1,
-            referrer=Referrer.SEER_SCHEDULED_AUTOMATION_TOP_ISSUE,
+def _agentic_triage_lookback(config: SeerWorkflowConfig, run_id: int) -> timedelta:
+    """How recently an issue must have been seen for the run to pick it.
+
+    Reaches back to the automation's last successful scheduled run, so each run covers the
+    time since the one before it. Never more than the default lookback.
+    """
+    last_run_at = (
+        SeerWorkflowRun.objects.filter(
+            organization_id=config.organization_id,
+            workflow_config_id=config.id,
+            source=SeerWorkflowRunSource.CRON,
+            status=SeerWorkflowRunStatus.COMPLETE,
         )
+        .exclude(id=run_id)
+        .order_by("-date_added", "-id")
+        .values_list("date_added", flat=True)
+        .first()
     )
-    if not groups:
-        return None
-    (group,) = groups
-    return {
-        "group_id": group.id,
-        "short_id": group.qualified_short_id,
-        "title": group.title,
-        "culprit": group.culprit or None,
-        "project_id": group.project_id,
-    }
+    if last_run_at is None:
+        return AGENTIC_TRIAGE_FALLBACK_LOOKBACK
+    return min(timezone.now() - last_run_at + AGENTIC_TRIAGE_LOOKBACK_BUFFER, DEFAULT_LOOKBACK)
 
 
 def trigger_key_for(scheduled_for: datetime) -> str:
