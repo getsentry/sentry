@@ -6,6 +6,7 @@ import {IconFire} from '@sentry/icons/fire';
 import {IconSearch} from '@sentry/icons/search';
 import {IconSentry} from '@sentry/icons/sentry';
 import {IconSiren} from '@sentry/icons/siren';
+import {useQueries} from '@tanstack/react-query';
 import {parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
@@ -17,7 +18,6 @@ import {InputGroup} from '@sentry/scraps/input';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
-import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Heading, Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -34,11 +34,12 @@ import {t, tct, tn} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import type {User} from 'sentry/types/user';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {defined} from 'sentry/utils/defined';
 import {userDisplayName} from 'sentry/utils/formatters';
 import {unreachable} from 'sentry/utils/unreachable';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {useUser} from 'sentry/utils/useUser';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {getStrategyLabel, STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
@@ -82,10 +83,6 @@ type AdditionalConfig = {
 // TODO: can just be Response type once API updated
 export type AutomationConfig = SeerWorkflowConfigResponse & AdditionalConfig;
 
-const SHOW_OPTIONS = ['all', 'mine', 'sentry'] as const;
-
-type Show = (typeof SHOW_OPTIONS)[number];
-
 const LAST_RUN_OPTIONS = ['any', 'day', 'week', 'month', 'never'] as const;
 
 type LastRun = (typeof LAST_RUN_OPTIONS)[number];
@@ -123,25 +120,12 @@ function ranWithin(config: AutomationConfig, lastRun: LastRun) {
 const listParsers = {
   lastRun: parseAsStringLiteral(LAST_RUN_OPTIONS).withDefault('any'),
   query: parseAsString.withDefault(''),
-  show: parseAsStringLiteral(SHOW_OPTIONS).withDefault('all'),
+  createdBy: parseAsArrayOf(parseAsString).withDefault([]),
   type: parseAsArrayOf(parseAsString).withDefault([]),
 };
 
 function getTitle(config: AutomationConfig) {
   return config.name ?? getStrategyLabel(config.strategy);
-}
-
-function isShown(config: AutomationConfig, show: Show, user: User) {
-  switch (show) {
-    case 'all':
-      return true;
-    case 'mine':
-      return config.createdBy === user.id;
-    case 'sentry':
-      return config.createdBy === undefined;
-    default:
-      return unreachable(show);
-  }
 }
 
 // An empty selection means "My Projects"
@@ -163,6 +147,24 @@ function coversProjects(
   );
 }
 
+function useCreators(configs: AutomationConfig[]) {
+  const organization = useOrganization();
+  const ids = Array.from(new Set(configs.map(config => config.createdBy))).filter(
+    defined
+  );
+  return useQueries({
+    queries: ids.map(id => ({
+      ...apiOptions.as<User>()('/organizations/$organizationIdOrSlug/users/$userId/', {
+        path: {organizationIdOrSlug: organization.slug, userId: id},
+        staleTime: Infinity,
+      }),
+      retry: false,
+    })),
+    combine: results =>
+      results.map((result, index) => ({id: ids[index]!, user: result.data})),
+  });
+}
+
 export default function AutomationsListPage() {
   return (
     <PageFiltersContainer
@@ -177,10 +179,9 @@ export default function AutomationsListPage() {
 
 export function AutomationsList() {
   const automationsEnabled = useAutomationsEnabled();
-  const user = useUser();
   const {projects} = useProjects();
   const {selection} = usePageFilters();
-  const [{lastRun, query, show, type}, setListState] = useQueryStates(listParsers);
+  const [{createdBy, lastRun, query, type}, setListState] = useQueryStates(listParsers);
 
   const {data, isPending, isLoadingError, refetch} = useFetchConfigs(
     {},
@@ -188,6 +189,7 @@ export function AutomationsList() {
   );
 
   const configs = data ?? [];
+  const creators = useCreators(configs);
   const {data: monitorsById} = useMonitorsById(
     configs.flatMap(config => config.monitorIds),
     {refetchInterval: AUTO_REFRESH_INTERVAL}
@@ -212,7 +214,8 @@ export function AutomationsList() {
   const search = query.trim().toLowerCase();
   const visibleConfigs = configs.filter(
     config =>
-      isShown(config, show, user) &&
+      (createdBy.length === 0 ||
+        (config.createdBy !== undefined && createdBy.includes(config.createdBy))) &&
       (type.length === 0 || type.includes(config.strategy)) &&
       ranWithin(config, lastRun) &&
       coversProjects(config, selection.projects, projects) &&
@@ -265,15 +268,25 @@ export function AutomationsList() {
             <OverlayTrigger.Button {...triggerProps} prefix={t('Last run')} />
           )}
         />
-        <SegmentedControl
-          aria-label={t('Show automations')}
-          value={show}
-          onChange={value => setListState({show: value})}
-        >
-          <SegmentedControl.Item key="all">{t('All')}</SegmentedControl.Item>
-          <SegmentedControl.Item key="mine">{t('Mine')}</SegmentedControl.Item>
-          <SegmentedControl.Item key="sentry">{t('By Sentry')}</SegmentedControl.Item>
-        </SegmentedControl>
+        <CompactSelect
+          multiple
+          clearable
+          search
+          options={creators.map(({id, user}) => ({
+            value: id,
+            label: user ? userDisplayName(user, false) : t('Unknown user'),
+            leadingItems: user && <UserAvatar user={user} size={16} />,
+          }))}
+          value={createdBy}
+          onChange={selected =>
+            setListState({createdBy: selected.map(option => option.value)})
+          }
+          trigger={triggerProps => (
+            <OverlayTrigger.Button {...triggerProps} prefix={t('Created by')}>
+              {createdBy.length === 0 ? t('Anyone') : triggerProps.children}
+            </OverlayTrigger.Button>
+          )}
+        />
       </Flex>
       {visibleConfigs.length === 0 ? (
         <EmptyState title={t('No automations match.')} />

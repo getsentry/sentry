@@ -6,7 +6,6 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
-import {ConfigStore} from 'sentry/stores/configStore';
 import type {User} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {
@@ -149,12 +148,10 @@ describe('AutomationsList', () => {
   loadSnapshotProjects(PROJECTS);
 
   beforeAll(() => {
-    ConfigStore.set('user', creator);
     PageFiltersStore.onInitializeUrlState(
       PageFiltersFixture({projects: [ALL_ACCESS_PROJECTS]})
     );
-    // SSR reads each store's initial state, which has no user or selection
-    jest.spyOn(ConfigStore, 'getInitialState').mockImplementation(ConfigStore.getState);
+    // SSR reads the store's initial state, which has no selection
     jest
       .spyOn(PageFiltersStore, 'getInitialState')
       .mockImplementation(PageFiltersStore.getState);
@@ -174,7 +171,7 @@ describe('AutomationsList', () => {
         1280,
         {data: CONFIGS['long-and-unknown-content']},
         {
-          show: 'mine',
+          createdBy: '7',
           query: 'checkout',
           type: 'breached_metric_investigation',
           lastRun: 'never',

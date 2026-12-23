@@ -121,7 +121,7 @@ describe('AutomationsList', () => {
     expect(await screen.findByRole('img', {name: 'Succeeded'})).toBeInTheDocument();
   });
 
-  it('filters by search and by who created the automation', async () => {
+  it('filters by search, creator and type', async () => {
     mockConfigs([
       SeerWorkflowConfigFixture({id: '1', name: 'Checkout triage'}),
       SeerWorkflowConfigFixture({id: '2', name: 'Checkout digest', createdBy: '1'}),
@@ -148,17 +148,13 @@ describe('AutomationsList', () => {
       'Checkout digest',
     ]);
 
-    await userEvent.click(screen.getByRole('radio', {name: 'Mine'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Created by Anyone'}));
+    await userEvent.click(await screen.findByRole('option', {name: 'Foo Bar'}));
     expect(screen.getAllByRole('heading').map(h => h.textContent)).toEqual([
       'Checkout digest',
     ]);
 
-    await userEvent.click(screen.getByRole('radio', {name: 'By Sentry'}));
-    expect(screen.getAllByRole('heading').map(h => h.textContent)).toEqual([
-      'Checkout triage',
-    ]);
-
-    await userEvent.click(screen.getByRole('radio', {name: 'All'}));
+    await userEvent.keyboard('{Escape}');
     await userEvent.clear(screen.getByRole('searchbox', {name: 'Search automations'}));
     await userEvent.click(screen.getByRole('button', {name: 'Type All'}));
     await userEvent.click(screen.getByRole('option', {name: 'Breached Metrics'}));
