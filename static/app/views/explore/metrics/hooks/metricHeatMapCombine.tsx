@@ -77,7 +77,7 @@ export function mergeHeatMapChunks(
 
   // Index each column by numeric coordinates to avoid formatting and hashing
   // a timestamp and a potentially fractional y value for every cell twice.
-  const loaded = new Map<number, Map<number, number>>();
+  const loaded = new Map<number, Map<number, HeatMapItem>>();
 
   // Keep track of known Y-axis values, so we can fill the final grid.
   const yValueSet = new Set<number>();
@@ -90,7 +90,8 @@ export function mergeHeatMapChunks(
     minLoadedX = Math.min(minLoadedX, chunk.meta.xAxis.start);
     maxLoadedX = Math.max(maxLoadedX, chunk.meta.xAxis.end);
 
-    for (const {xAxis, yAxis, zAxis} of chunk.values) {
+    for (const item of chunk.values) {
+      const {xAxis, yAxis, zAxis} = item;
       yValueSet.add(yAxis);
 
       if (zAxis === null) {
@@ -105,7 +106,9 @@ export function mergeHeatMapChunks(
 
       // Overlapping windows can contain partial counts. Keep the larger one.
       const prev = column.get(yAxis);
-      column.set(yAxis, prev === undefined ? zAxis : Math.max(prev, zAxis));
+      if (!defined(prev?.zAxis) || zAxis > prev.zAxis) {
+        column.set(yAxis, item);
+      }
     }
   }
 
@@ -120,7 +123,7 @@ export function mergeHeatMapChunks(
   const gridStart = Math.min(gridEnd - width, minLoadedX);
 
   // Emit a dense grid, column-major (x outer, y inner) ascending — the shape the
-  // heat map renders. Each cell is the loaded z or a `null` placeholder for a
+  // heat map renders. Each cell is the loaded item or a `null` placeholder for a
   // bucket no chunk has covered yet (so a partial load occupies its true slice
   // instead of stretching to fill). Track the z-range over the populated cells so
   // the color scale reflects everything rendered so far.
@@ -132,9 +135,10 @@ export function mergeHeatMapChunks(
   for (let x = gridStart; x < gridEnd; x += intervalMs) {
     const column = loaded.get(x);
     for (const y of yValues) {
-      const zAxis = column?.get(y) ?? null;
+      const item = column?.get(y) ?? {xAxis: x, yAxis: y, zAxis: null};
+      const {zAxis} = item;
 
-      values.push({xAxis: x, yAxis: y, zAxis});
+      values.push(item);
 
       if (zAxis !== null) {
         zStart = zStart === null ? zAxis : Math.min(zStart, zAxis);

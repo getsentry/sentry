@@ -85,6 +85,25 @@ describe('mergeHeatMapChunks', () => {
     expect(merged.values.find(v => v.xAxis === 2 * HOUR && v.yAxis === 0)?.zAxis).toBe(3);
   });
 
+  it('Keeps the confidence of the cells it merges', () => {
+    const older = makeChunk([
+      {x: 0, z: [1, 1]},
+      {x: HOUR, z: [2, 2]}, // partial half of the seam bucket
+    ]);
+    older.values = older.values.map(item => ({...item, confidence: 'low'}));
+    const newer = makeChunk([{x: HOUR, z: [7, 7]}]);
+    newer.values = newer.values.map(item => ({...item, confidence: 'high'}));
+
+    const merged = mergeHeatMapChunks([newer, older], {start: 0, end: 2 * HOUR}, HOUR);
+
+    expect(merged.values.map(v => [v.xAxis, v.zAxis, v.confidence])).toEqual([
+      [0, 1, 'low'],
+      [0, 1, 'low'],
+      [HOUR, 7, 'high'],
+      [HOUR, 7, 'high'],
+    ]);
+  });
+
   it('preserves zero counts, fractional coordinates and empty buckets on overlaps', () => {
     const chunk = makeChunk([{x: 0, z: [0, 2]}]);
     chunk.values = [
