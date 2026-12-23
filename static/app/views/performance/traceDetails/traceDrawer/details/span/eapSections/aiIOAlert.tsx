@@ -149,7 +149,7 @@ function PythonContent({
     <Fragment>
       <Prose>
         {tct(
-          "SDK 3.x records AI inputs and outputs by default, so check that [code:data_collection] doesn't turn them off. On SDK 2.x, set [code:send_default_pii=True] in your Sentry init call.",
+          'On SDK 2.x, set [code:send_default_pii=True]. On 3.x, check your [code:data_collection] settings.',
           {code: <StyledCode />}
         )}
       </Prose>
