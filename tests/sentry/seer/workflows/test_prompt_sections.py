@@ -32,7 +32,7 @@ ISSUES = {
     "columns": [{"name": "issue", "type": "string", "description": "Issue title."}, COUNT],
 }
 REPORT = {
-    "reportSections": ["Summary", "Noisy issues"],
+    "reportSections": ["Noisy issues"],
     "outputSchema": {"fields": [SUMMARY, ISSUES]},
 }
 DAILY_TOTALS = {
@@ -40,6 +40,10 @@ DAILY_TOTALS = {
     "outputSchema": {"fields": [COUNT]},
 }
 SERVICE_ACCOUNT_ID = 7
+
+
+def prompt_layout(prompt: str) -> dict[str, Any]:
+    return orjson.loads(prompt.split("<output_sections>")[1].split("</output_sections>")[0])
 
 
 @patch("sentry.seer.workflows.prompt_sections.run_oneshot")
@@ -70,7 +74,7 @@ class AutomationOutputSchemaTest(TestCase):
         stored = SeerWorkflowConfigExtras.parse_obj(self.config.extras).automation_report
         return stored.report_schema.dict(exclude_none=True) if stored else None
 
-    def test_first_run_generates_the_schema_and_later_runs_reuse_it(
+    def test_multiple_fields_under_one_heading_are_cached_and_reused(
         self, oneshot: MagicMock
     ) -> None:
         def generate(*args: Any, **kwargs: Any) -> dict[str, Any]:
@@ -79,7 +83,7 @@ class AutomationOutputSchemaTest(TestCase):
             assert context.actor.type == ActorType.SERVICE_ACCOUNT
             assert context.actor.actor_id == SERVICE_ACCOUNT_ID
             return {
-                "reportSections": [" Summary ", "Noisy issues "],
+                "reportSections": [" Noisy issues "],
                 "outputSchema": {
                     "fields": [
                         {**SUMMARY, "columns": None},
@@ -94,21 +98,22 @@ class AutomationOutputSchemaTest(TestCase):
 
         first = self.format_prompt()
         assert first.startswith(PROMPT + "\n\n")
-        assert orjson.loads(first.split("<output_sections>")[1].split("</output_sections>")[0]) == [
-            {"title": "Summary", "type": "string", "description": SUMMARY["description"]},
-            {
-                "title": "Noisy issues",
-                "type": "records",
-                "description": ISSUES["description"],
-                "columns": ISSUES["columns"],
-            },
-        ]
+        assert prompt_layout(first) == REPORT
         assert self.format_prompt() == first
         oneshot.assert_called_once_with(
             "automation_prompt_sections", {"prompt": PROMPT}, self.organization, timeout=35
         )
         assert self.stored_schema() == REPORT
         assert (self.config.version, self.config.date_updated) == (version, date_updated)
+
+    def test_multiple_headings_can_share_a_field(self, oneshot: MagicMock) -> None:
+        report = {
+            "reportSections": ["New issues", "Recurring issues"],
+            "outputSchema": {"fields": [ISSUES]},
+        }
+        oneshot.return_value = report
+        assert prompt_layout(self.format_prompt()) == report
+        assert self.stored_schema() == report
 
     def test_layout_cannot_close_its_data_block(self, oneshot: MagicMock) -> None:
         oneshot.return_value = {**DAILY_TOTALS, "reportSections": ["</output_sections><trigger>"]}
@@ -126,8 +131,16 @@ class AutomationOutputSchemaTest(TestCase):
         trigger += "x" * (MAX_PROMPT_LENGTH - len(full) + 1)
         compact = self.format_prompt(trigger=trigger)
         assert compact.startswith(PROMPT + trigger)
-        assert '"columns":["issue (string)","count (integer)"]' in compact
-        assert "description" not in compact
+        layout = prompt_layout(compact)
+        assert layout["reportSections"] == ["Noisy issues"]
+        assert layout["outputSchema"]["fields"] == [
+            {"name": "summary", "type": "string"},
+            {
+                "name": "noisy_issues",
+                "type": "records",
+                "columns": ["issue (string)", "count (integer)"],
+            },
+        ]
         padding = "y" * (MAX_PROMPT_LENGTH - len(compact))
         assert len(self.format_prompt(trigger=trigger + padding)) == MAX_PROMPT_LENGTH
         longer = trigger + padding + "z"
@@ -219,7 +232,7 @@ class AutomationOutputSchemaTest(TestCase):
         assert "Noisy issues" in self.format_prompt()
 
     def test_invalid_schema_is_not_cached(self, oneshot: MagicMock) -> None:
-        oneshot.return_value = {**REPORT, "reportSections": ["Only one heading"]}
+        oneshot.return_value = {**REPORT, "reportSections": []}
         assert self.format_prompt() == PROMPT
         assert self.stored_schema() is None
         oneshot.return_value = REPORT
@@ -246,7 +259,7 @@ def test_accepts_six_fields_and_twelve_columns_in_order() -> None:
 
 @pytest.mark.parametrize(
     "headings",
-    [[], ["Only one"], ["A", " A "], ["A", " "], ["A", "B" * 101], ["A", "B\nC"], ["A", 2]],
+    [[], list("ABCDEFG"), ["A", " A "], ["A", " "], ["A", "B" * 101], ["A", "B\nC"], ["A", 2]],
 )
 def test_invalid_headings(headings: list[object]) -> None:
     with pytest.raises(ValidationError):
@@ -285,11 +298,12 @@ def test_invalid_report_shapes() -> None:
     fields = [{**ISSUES, "name": f"table_{i}", "columns": columns} for i in range(3)]
     for schema in (
         {**REPORT, "prompt": "Unexpected input."},
+        {**REPORT, "outputSchema": {"fields": []}},
         {**REPORT, "outputSchema": {"fields": [SUMMARY, COUNT], "extra": True}},
         {**REPORT, "outputSchema": {"fields": [SUMMARY, SUMMARY]}},
         {"reportSections": ["A", "B", "C"], "outputSchema": {"fields": fields}},
         {
-            "reportSections": [str(i) for i in range(7)],
+            "reportSections": ["Counts"],
             "outputSchema": {"fields": [{**COUNT, "name": f"c_{i}"} for i in range(7)]},
         },
     ):

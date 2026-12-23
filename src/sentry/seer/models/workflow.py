@@ -113,7 +113,7 @@ class AutomationOutputSchema(_ReportModel):
 
 
 class AutomationReportSchema(_ReportModel):
-    """Keep Seer's keys in both the cache and the workflow input."""
+    """The report's ordered headings and the fields to cover across them."""
 
     reportSections: list[StrictStr] = Field(min_items=1, max_items=6)
     outputSchema: AutomationOutputSchema
@@ -126,12 +126,6 @@ class AutomationReportSchema(_ReportModel):
         if len(set(headings)) != len(headings):
             raise ValueError("Headings must be unique")
         return headings
-
-    @root_validator(skip_on_failure=True)
-    def validate_field_count(cls, values: dict[str, Any]) -> dict[str, Any]:
-        if len(values["reportSections"]) != len(values["outputSchema"].fields):
-            raise ValueError("Each heading must have one output field in the same order")
-        return values
 
 
 class CachedAutomationReport(_ReportModel):

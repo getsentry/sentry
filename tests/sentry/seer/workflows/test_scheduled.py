@@ -398,12 +398,13 @@ class RecordScheduledAutomationRunTest(TestCase):
             "reportSections": ["Noisy issues"],
             "outputSchema": {
                 "fields": [
+                    {"name": "total", "type": "integer", "description": "Total issues."},
                     {
                         "name": "issues",
                         "type": "records",
                         "description": "Issues by event count.",
                         "columns": columns,
-                    }
+                    },
                 ]
             },
         }
@@ -429,11 +430,10 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert set(first["input"]) == {"prompt", "notebookId", "projectIds"}
         formatted = first["input"]["prompt"]
         assert formatted.startswith(f"{prompt}\n\n")
-        (section,) = orjson.loads(
+        layout = orjson.loads(
             formatted.split("<output_sections>")[1].split("</output_sections>")[0]
         )
-        assert section["title"] == "Noisy issues"
-        assert section["columns"] == columns
+        assert layout == schema
         oneshot.assert_called_once()
 
     @with_feature(["organizations:investigations", PROMPT_SECTIONS_FEATURE])
