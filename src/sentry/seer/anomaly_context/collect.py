@@ -1,9 +1,3 @@
-"""Collects the numbers an anomaly's investigation starts from.
-
-Sentry reads them before it starts the run, so the agents don't each spend their first minute
-requesting the same ones.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -63,7 +57,7 @@ logger = logging.getLogger(__name__)
 _MAX_WORKERS = 10
 # Well inside the task's 60s deadline: the run must start even when a query hangs.
 _READ_TIMEOUT = timedelta(seconds=30)
-# Outlives the task's retries, which must send Seer the same input.
+# Outlives the task's retries.
 _CACHE_TTL = timedelta(hours=1)
 _ERROR_CHARS = 300
 
@@ -77,11 +71,8 @@ def collect_anomaly_context(
     evidence: AnomalyEvidence,
     request_id: str,
 ) -> AnomalyContext | None:
-    """The context for one trigger, or None when nothing can be read.
-
-    A task retry gets the one already collected: Seer refuses a repeated request whose input
-    changed.
-    """
+    """A task retry gets the context already collected, because Seer refuses a repeated request
+    whose input changed."""
     key = f"seer:anomaly-context:{request_id}"
     if (cached := cache.get(key)) is not None:
         return cached
@@ -120,7 +111,14 @@ def _collect(reader: SentryReader, firing: MeasuredSeries, organization_id: int)
     deadline = time.monotonic() + _READ_TIMEOUT.total_seconds()
 
     def start[**P, T](read: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> Future[T]:
-        return pool.submit(lambda: _with_own_connections(read, *args, **kwargs))
+        def run() -> T:
+            try:
+                return read(*args, **kwargs)
+            finally:
+                # Django opens connections per thread and only closes the request thread's.
+                connections.close_all()
+
+        return pool.submit(run)
 
     def wait[T](read: Future[T]) -> T:
         return read.result(timeout=max(0.0, deadline - time.monotonic()))
@@ -207,18 +205,10 @@ def _collect(reader: SentryReader, firing: MeasuredSeries, organization_id: int)
 
 
 def _part[T](name: str, build: Callable[[], T], *, failed: Callable[[str], T]) -> T:
-    """One part of the context. The agents read a failed one themselves."""
+    """The agents read a failed part themselves."""
     try:
         return build()
     except Exception as error:
         logger.warning("seer.anomaly_context.part_failed", extra={"part": name}, exc_info=True)
         metrics.incr("seer.anomaly_context.part_failed", tags={"part": name}, sample_rate=1)
         return failed(f"{type(error).__name__}: {error}"[:_ERROR_CHARS])
-
-
-def _with_own_connections[**P, T](read: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> T:
-    try:
-        return read(*args, **kwargs)
-    finally:
-        # Django opens connections per thread and only closes the request thread's.
-        connections.close_all()

@@ -1,5 +1,3 @@
-"""Compares one series' incident with the hour before and the day before."""
-
 from __future__ import annotations
 
 import statistics
@@ -94,7 +92,6 @@ def failed_comparison(series: MeasuredSeries, error: str) -> SeriesComparison:
 
 
 def _divide(readings: MinuteReadings, per: MinuteReadings) -> MinuteReadings:
-    """The rate per minute, whose samples are its denominator's."""
     return MinuteReadings(
         values={
             at: value / divisor if value is not None and (divisor := per.values.get(at)) else None
@@ -105,8 +102,7 @@ def _divide(readings: MinuteReadings, per: MinuteReadings) -> MinuteReadings:
 
 
 def _every_minute(points: MinuteReadings, period: Period) -> list[float | None]:
-    """The values from the first reading to the last. A minute without one is None, so the
-    readings around it don't look consecutive."""
+    """A minute without a reading is None, so the ones around it don't look consecutive."""
     read = [at for at in points.values if at in period]
     if not read:
         return []

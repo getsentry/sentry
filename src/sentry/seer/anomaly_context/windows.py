@@ -1,5 +1,3 @@
-"""The times an anomaly is compared over, and a series' readings in them."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -58,10 +56,8 @@ class AnomalyWindows:
 
 @dataclass(frozen=True)
 class MinuteReadings:
-    """One aggregate per minute, and how many stored events each value was measured from."""
-
     values: MinuteSeries
-    samples: MinuteSeries
+    samples: MinuteSeries  # How many stored events each value was measured from.
     # Minutes whose events are still arriving, so they read low.
     incomplete: frozenset[Minute] = frozenset()
 

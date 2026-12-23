@@ -1,5 +1,3 @@
-"""Deploys, releases, flag changes and new issues around an anomaly's start."""
-
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
@@ -18,7 +16,6 @@ from sentry.seer.anomaly_context.types import (
 )
 from sentry.seer.anomaly_context.windows import AnomalyWindows, iso
 
-# How many rows of each list are read.
 PAGE = 100
 _DEPLOYS_SHOWN = 10
 _OTHER_ENVIRONMENTS_SHOWN = 5
@@ -57,16 +54,6 @@ class FlagLog(BaseModel):
     createdAt: datetime
     createdBy: str | None
     tags: dict[str, object]
-
-
-class Issue(BaseModel):
-    id: str
-    shortId: str | None
-    title: str
-    culprit: str | None
-    firstSeen: str | None
-    count: str
-    userCount: int
 
 
 def deploys_lookup(deploys: list[Deploy], windows: AnomalyWindows, environment: str) -> Lookup:
@@ -137,7 +124,6 @@ def releases_lookup(releases: list[Release], windows: AnomalyWindows, environmen
 def flags_lookup(
     logs: list[FlagLog], errors_by_flag: Mapping[str, int], environment: str
 ) -> Lookup:
-    """`errors_by_flag` is how many of the incident's errors evaluated each flag, where known."""
     changes = [
         FlagChange(
             flag=log.flag,
@@ -158,30 +144,18 @@ def flags_lookup(
     return _lookup("feature_flags", summary, changes[:_FLAG_CHANGES_SHOWN], read=len(logs))
 
 
-def new_issues_lookup(issues: list[Issue]) -> Lookup:
-    found = [
-        NewIssue(
-            id=issue.id,
-            shortId=issue.shortId,
-            title=issue.title,
-            culprit=issue.culprit,
-            firstSeen=issue.firstSeen,
-            count=issue.count,
-            userCount=issue.userCount,
-        )
-        for issue in issues
-    ]
+def new_issues_lookup(issues: list[NewIssue]) -> Lookup:
     summary = (
         _listed(
             [
                 f"{issue['shortId']} '{issue['title']}' first seen {issue['firstSeen']} "
                 f"({issue['count']} events, {issue['userCount']} users)"
-                for issue in found
+                for issue in issues
             ]
         )
         or "No issues first seen from 30 min before the start"
     )
-    return _lookup("new_issues", summary, found, read=len(issues))
+    return _lookup("new_issues", summary, issues, read=len(issues))
 
 
 def failed_lookup(name: LookupName, error: str) -> Lookup:
@@ -208,7 +182,6 @@ def _shipped_at(release: Release, environment: str) -> datetime | None:
 
 
 def _applies_to(log: FlagLog, environment: str) -> bool:
-    """Whether a flag change's tags allow this environment. Most name none."""
     if isinstance(log.tags.get("environment"), str):
         return log.tags["environment"] == environment
     named = log.tags.get("environments")

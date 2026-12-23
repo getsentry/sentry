@@ -1,5 +1,3 @@
-"""A field's top values in the incident, as shares of its events, against the hour before."""
-
 from __future__ import annotations
 
 from typing import NamedTuple

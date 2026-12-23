@@ -11,7 +11,6 @@ WINDOWS = AnomalyWindows.of(START, now=START + timedelta(minutes=10))
 
 
 def minute(offset: int) -> Minute:
-    """The minute `offset` minutes after the start."""
     return Minute(START + timedelta(minutes=offset))
 
 
@@ -22,8 +21,7 @@ def readings(
     earlier: Mapping[int, float] | None = None,
     sampled: float | None = 1,
 ) -> MinuteReadings:
-    """The incident's values, a steady hour before, and any other minute by offset. `sampled` is
-    the share of the events that were stored."""
+    """`earlier` is by minute offset, and `sampled` is the share of the events that were stored."""
     values = {
         **{minute(offset): hour_before for offset in range(-60, 0)},
         **{minute(offset): value for offset, value in (earlier or {}).items()},

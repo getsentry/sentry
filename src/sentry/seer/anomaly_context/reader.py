@@ -1,5 +1,3 @@
-"""Reads what an anomaly's context is made of from Sentry's own API endpoints."""
-
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
@@ -20,10 +18,10 @@ from sentry.seer.anomaly_context.changes import (
     PAGE,
     Deploy,
     FlagLog,
-    Issue,
     Release,
 )
 from sentry.seer.anomaly_context.queries import EventSet
+from sentry.seer.anomaly_context.types import NewIssue
 from sentry.seer.anomaly_context.windows import (
     AnomalyWindows,
     MinuteReadings,
@@ -66,7 +64,6 @@ class _FlagKey(BaseModel):
 
 
 def api_get(organization: Organization, viewer: ViewerContext) -> Get | None:
-    """GETs the organization's endpoints as the viewer, or None when it has no credential."""
     credential = authenticate_service_account(viewer)
     if credential is None:
         return None
@@ -90,7 +87,6 @@ class SentryReader:
     windows: AnomalyWindows
 
     def minutes(self, events: EventSet, aggregates: Sequence[str]) -> dict[str, MinuteReadings]:
-        """Each aggregate from a day before the start to the incident's end."""
         whole = Period(self.windows.preceding_day.start, self.windows.incident.end)
         response = self.get(
             "events-timeseries",
@@ -153,7 +149,7 @@ class SentryReader:
         keys = parse_obj_as(list[_FlagKey], response)
         return {key.key: key.totalValues for key in keys if key.totalValues is not None}
 
-    def new_issues(self) -> list[Issue]:
+    def new_issues(self) -> list[NewIssue]:
         period = self.windows.new_issues
         response = self.get(
             "issues",
@@ -164,7 +160,7 @@ class SentryReader:
                 **_between(period),
             },
         )
-        return parse_obj_as(list[Issue], response)
+        return parse_obj_as(list[NewIssue], response)
 
     def _scope(self) -> dict[str, object]:
         return {"project": self.project_ids, "environment": [self.environment]}

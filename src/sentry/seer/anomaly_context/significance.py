@@ -1,5 +1,3 @@
-"""Whether a series moved by more than chance since the hour before."""
-
 from __future__ import annotations
 
 import math

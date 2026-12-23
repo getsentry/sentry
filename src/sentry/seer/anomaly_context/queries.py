@@ -1,5 +1,3 @@
-"""Which series and breakdowns to read for an anomaly."""
-
 from __future__ import annotations
 
 import re
@@ -20,7 +18,7 @@ _BARE_VALUE = re.compile(r"[\w.@-]+")
 
 
 class EventSet(NamedTuple):
-    """The events a query measures. One request reads every aggregate over them."""
+    """One request reads every aggregate over the same events."""
 
     dataset: Literal["errors", "spans"]
     query: str
@@ -44,7 +42,6 @@ def firing_series(evidence: AnomalyEvidence) -> MeasuredSeries:
 
 
 def series_to_compare(firing: MeasuredSeries) -> list[MeasuredSeries]:
-    """The firing series, then the volume, failures and latency to read beside it."""
     if firing["dataset"] == "spans":
         # A rate's own query selects only the failures, so its operation is its denominator's.
         operation = firing["per"] if "per" in firing else row_query(firing)
@@ -68,7 +65,6 @@ def series_to_compare(firing: MeasuredSeries) -> list[MeasuredSeries]:
 
 
 def breakdowns_to_read(firing: MeasuredSeries) -> dict[str, SeriesQuery]:
-    """What to count by each field: the firing series' events, or its failures if it measures those."""
     group_by = firing.get("group_by")
     aggregate = FAILURE_COUNT if firing["aggregate"] in _FAILURE_AGGREGATES else "count()"
     fields = dict.fromkeys((*_BREAKDOWN_FIELDS, group_by, _USER_FIELD))
@@ -85,7 +81,6 @@ def breakdowns_to_read(firing: MeasuredSeries) -> dict[str, SeriesQuery]:
 
 
 def row_query(series: MeasuredSeries) -> SeriesQuery:
-    """The series' query, narrowed to its row when it is grouped."""
     query = series["query"]
     if "group_by" in series:
         condition = _row_condition(series["group_by"], series.get("dimension_value", ""))

@@ -1,8 +1,5 @@
-"""What an anomaly's investigation starts from: Seer shows this to its agents as it is.
-
-Agents can also call Seer's get_anomaly_context for a series that isn't here and read both side by
-side, so the keys and the maths match getsentry/seer src/seer/mcp/sentry_lib/anomaly.py.
-"""
+"""The keys and the maths match getsentry/seer src/seer/mcp/sentry_lib/anomaly.py: its agents can
+call that for a series that isn't here, and then read both side by side."""
 
 from __future__ import annotations
 
@@ -18,8 +15,6 @@ class MeasuredSeries(SeriesQuery):
 
 
 class Significance(TypedDict):
-    """Whether the incident moved by more than chance since the hour before."""
-
     passed: bool | None  # None when the readings can't tell.
     events: float | None
     total: float | None  # A rate's denominator.
@@ -29,16 +24,12 @@ class Significance(TypedDict):
 
 
 class Burst(TypedDict):
-    """An earlier burst at its highest minute."""
-
     at: str
     peak: float
     samples: float | None
 
 
 class EarlierBursts(TypedDict):
-    """Bursts in the 24 hours before the incident that reached about its peak."""
-
     count: int
     largest: Burst | None
     latest: list[Burst]  # Oldest first.
@@ -47,8 +38,6 @@ class EarlierBursts(TypedDict):
 
 
 class SeriesComparison(TypedDict):
-    """One series per minute in the incident, against the hour before and the day before."""
-
     series: MeasuredSeries
     ok: bool
     summary: str
@@ -77,8 +66,6 @@ class BreakdownRow(TypedDict):
 
 
 class Breakdown(TypedDict):
-    """The firing series' top values of one field in the incident, against the hour before."""
-
     field: str
     ok: bool
     summary: str
@@ -111,7 +98,7 @@ class FlagChange(TypedDict):
     action: str
     at: str
     by: str | None
-    incidentErrorsWithFlag: int | None  # None when unknown.
+    incidentErrorsWithFlag: int | None
 
 
 class NewIssue(TypedDict):
@@ -128,8 +115,6 @@ type LookupName = Literal["deploys", "releases", "feature_flags", "new_issues"]
 
 
 class Lookup(TypedDict):
-    """What changed around the start, from one of Sentry's lists."""
-
     name: LookupName
     ok: bool
     summary: str

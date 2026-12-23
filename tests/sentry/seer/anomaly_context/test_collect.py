@@ -62,8 +62,6 @@ NEW_ISSUE: AnomalyEvidence = {
 
 
 class FakeSentry:
-    """Sentry's own endpoints, with one event a minute."""
-
     def __init__(self) -> None:
         self.requests: list[tuple[str, dict[str, Any]]] = []
         self.failing: set[str] = set()
