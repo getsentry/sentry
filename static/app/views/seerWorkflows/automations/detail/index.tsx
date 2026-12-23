@@ -67,7 +67,7 @@ export default function AutomationDetail() {
     {ids: [automationId]},
     {refetchInterval: AUTO_REFRESH_INTERVAL}
   );
-  const config: AutomationConfig | undefined = data?.[0];
+  const config: AutomationConfig | undefined = data?.json.configs[0];
   const strategy = config?.strategy ?? '';
   const strategyMeta = Object.hasOwn(STRATEGY_META, strategy)
     ? STRATEGY_META[strategy as WorkflowStrategy]
