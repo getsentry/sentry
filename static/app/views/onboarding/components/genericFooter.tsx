@@ -16,10 +16,11 @@ const footerChromeProps = {
   bottom: 0,
   left: 0,
   width: '100%',
-  height: FOOTER_HEIGHT,
+  height: `calc(${FOOTER_HEIGHT} + var(--safe-area-bottom, 0px))`,
   background: 'primary',
   borderTopColor: 'secondary',
-  style: {zIndex: 100},
+  edgeGutter: '0',
+  style: {zIndex: 100, paddingBottom: 'var(--safe-area-bottom, 0px)'},
 } as const satisfies ContainerProps;
 
 // Motion defaults its second type argument to 'div', which drops the grid props.

@@ -373,6 +373,9 @@ const DrawerSlidePanel = styled(SlideOverPanel)<{minPanelWidth?: number}>`
     right: 0;
     border: none;
     box-shadow: none;
+    /* Full screen here, so clear the iOS notch and home indicator on every side. */
+    padding: 0 var(--safe-area-right, 0px) var(--safe-area-bottom, 0px)
+      var(--safe-area-left, 0px);
     /* Without this, the base SlideOverPanel's overscroll-behavior: contain blocks horizontal scroll chaining. */
     overscroll-behavior-x: auto;
   }
