@@ -12,6 +12,7 @@ from sentry.notifications.platform.templates.notebook import (
     REPLY_LABEL,
     NotebookMentioned,
     NotebookNotificationData,
+    NotebookParticipantAdded,
     get_comment_excerpt,
     get_mention_lead,
 )
@@ -55,11 +56,10 @@ class NotebookSlackRenderer(NotificationRenderer[SlackRenderable]):
             raise ValueError(f"NotebookSlackRenderer does not support {data.__class__.__name__}")
 
         url = link_decorator.decorate_url(data.url)
-        lead = cls._render_lead(data)
+        lead, label = cls._render_lead(data)
         fallback = rendered_template.subject_text
 
         if data.slack_in_thread:
-            label = REPLY_LABEL if isinstance(data, NotebookMentioned) else OPEN_LABEL
             return cls._message(f"{lead} <{url}|{label}>", fallback)
 
         if data.slack_announcement_url is not None:
@@ -83,11 +83,16 @@ class NotebookSlackRenderer(NotificationRenderer[SlackRenderable]):
         return cls._message(f"{lead}\n<{url}|{escape_slack_text(data.notebook_title)}>", fallback)
 
     @classmethod
-    def _render_lead(cls, data: NotebookNotificationData) -> str:
-        if not isinstance(data, NotebookMentioned):
-            return f"*{PARTICIPANT_ADDED_TEXT}*"
-        mention = escape_slack_text(get_mention_lead(data))
-        return f"*{mention}:* “{escape_slack_text(get_comment_excerpt(data))}”"
+    def _render_lead(cls, data: NotebookNotificationData) -> tuple[str, str]:
+        """The message's first line, and the label for a link to the investigation."""
+        match data:
+            case NotebookMentioned():
+                mention = escape_slack_text(get_mention_lead(data))
+                comment = escape_slack_text(get_comment_excerpt(data))
+                return f"*{mention}:* “{comment}”", REPLY_LABEL
+            case NotebookParticipantAdded():
+                return f"*{PARTICIPANT_ADDED_TEXT}*", OPEN_LABEL
+        raise ValueError(f"NotebookSlackRenderer does not support {data.__class__.__name__}")
 
     @classmethod
     def _message(cls, text: str, fallback: str) -> SlackRenderable:
