@@ -25,6 +25,7 @@ from sentry.integrations.types import EventLifecycleOutcome
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.models.group import Group
 from sentry.models.groupopenperiod import GroupOpenPeriod
+from sentry.models.project import Project
 from sentry.notebooks.models import Notebook, NotebookActionRequestState
 from sentry.notebooks.models.notebook import NotebookSourceType
 from sentry.notifications.models.notificationthread import (
@@ -114,6 +115,8 @@ from sentry.testutils.asserts import assert_halt_metric
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.utils import json
 from sentry.utils.locking import UnableToAcquireLock
@@ -2916,25 +2919,75 @@ class SlackInvestigationEntrypointTest(TestCase):
             for call in self.mock_post_message.call_args_list
         ]
 
+    def _automation_run_thread(self, ts: str) -> None:
+        run = Factories.create_seer_workflow_run(self.organization)
+        execution = Factories.create_seer_workflow_run_execution(run)
+        Factories.create_seer_workflow_output_link(execution, notebook=self.investigation)
+        ThreadingService.get_or_create_thread(
+            threading_config={
+                "key_type": NotificationSource.SEER_AUTOMATION_RUN_STARTED,
+                "provider_key": NotificationProviderKey.SLACK,
+                "key_data": {"run_id": run.id, "integration_id": self.integration.id},
+                "object_type": NotificationThreadObjectType.SEER_WORKFLOW_RUN,
+                "object_id": run.id,
+                "integration_id": self.integration.id,
+                "target_id": self.channel_id,
+                "thread_identifier": ts,
+                "provider_data": None,
+            }
+        )
+
+    def _set_automation_investigation(
+        self, *, projects: list[Project], granted: list[Project]
+    ) -> None:
+        with outbox_runner():
+            account = self.create_service_account(
+                organization=self.organization,
+                scope_list=["org:read", "seer:write"],
+                project_ids=[project.id for project in granted],
+            )
+        self.investigation = self.create_notebook(
+            organization=self.organization,
+            created_by_service_account_id=account.id,
+            source_type=NotebookSourceType.AUTOMATION,
+            source={"type": "automation", "ref": {"automationId": "1"}},
+            source_key="0123456789abcdef0123456789abcdef",
+            source_revision=1,
+        )
+        for project in projects:
+            self.create_notebook_project(self.investigation, project)
+        self._bind_workflow_run()
+        self._automation_run_thread("10.1")
+
+    @with_feature("organizations:investigations")
+    def test_automation_run_receives_only_its_conclusion_once(self) -> None:
+        projects = [self.project, self.create_project()]
+        self._set_automation_investigation(projects=projects, granted=projects)
+
+        self._update_alert_threads()
+        self.mock_post_message.assert_not_called()
+
+        self._complete_with_conclusion()
+        self._update_alert_threads()
+        self._update_alert_threads()
+
+        assert self._posts() == [(self.channel_id, "10.1", "conclusion")]
+
+    @with_feature("organizations:investigations")
+    def test_automation_run_never_posts_beyond_its_service_account(self) -> None:
+        self._set_automation_investigation(
+            projects=[self.project, self.create_project()], granted=[self.project]
+        )
+        self._complete_with_conclusion()
+
+        self._update_alert_threads()
+
+        self.mock_post_message.assert_not_called()
+
     def test_alert_and_linked_runs_receive_start_and_conclusion_once(self) -> None:
         self._alert_thread(self.channel_id)
         for ts in ("10.1", "20.1"):
-            run = Factories.create_seer_workflow_run(self.organization)
-            execution = Factories.create_seer_workflow_run_execution(run)
-            Factories.create_seer_workflow_output_link(execution, notebook=self.investigation)
-            ThreadingService.get_or_create_thread(
-                threading_config={
-                    "key_type": NotificationSource.SEER_AUTOMATION_RUN_STARTED,
-                    "provider_key": NotificationProviderKey.SLACK,
-                    "key_data": {"run_id": run.id, "integration_id": self.integration.id},
-                    "object_type": NotificationThreadObjectType.SEER_WORKFLOW_RUN,
-                    "object_id": run.id,
-                    "integration_id": self.integration.id,
-                    "target_id": self.channel_id,
-                    "thread_identifier": ts,
-                    "provider_data": None,
-                }
-            )
+            self._automation_run_thread(ts)
         self._update_alert_threads()
         self._complete_with_conclusion()
         self._update_alert_threads()

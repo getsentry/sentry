@@ -8,6 +8,7 @@ from pydantic import BaseModel, validator
 logger = logging.getLogger(__name__)
 
 ANOMALY_INVESTIGATION_WORKFLOW: Final = "anomaly_verification_then_full"
+AUTOMATION_PROMPT_WORKFLOW: Final = "automation_prompt"
 PARTICIPANTS_NODE = "participants"
 REPORT_READY_NODE = "notebook/metadata"
 NEXT_STEPS_NODE = "notebook/next_steps"

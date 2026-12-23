@@ -276,6 +276,9 @@ class SlackInvestigationEntrypoint(
     ) -> None:
         if run.status not in ACTIVE_INVESTIGATION_STATUSES:
             return
+        if run.investigation.source_type == NotebookSourceType.AUTOMATION:
+            # The thread's parent message already says that the run started.
+            return
 
         destinations: dict[tuple[int, str, str], str | None] = {}
         if cache_payload is not None:

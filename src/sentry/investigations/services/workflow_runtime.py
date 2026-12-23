@@ -26,7 +26,10 @@ from sentry.investigations.services.orchestration import (
     get_or_create_metric_workflow_notebook,
 )
 from sentry.investigations.tasks import enqueue_work_object_update, enqueue_workflow_run_events
-from sentry.investigations.types import ANOMALY_INVESTIGATION_WORKFLOW
+from sentry.investigations.types import (
+    ANOMALY_INVESTIGATION_WORKFLOW,
+    AUTOMATION_PROMPT_WORKFLOW,
+)
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType, NotebookWorkflowRun
 from sentry.notebooks.services import NotebookSourceNotFound, NotebookValidationError
@@ -553,11 +556,17 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
         status_changed = previous.get("status") != run.checkpoint.get("status")
         if previous.get("notebook_id") and (events or status_changed):
             notebook_id = int(previous["notebook_id"])
+            workflow_name = run.definition.get("name")
             if (
-                # For now, only update Slack and other entrypoints for alert-started breached metric investigations.
+                # For now, only update Slack and other entrypoints for alert-started breached metric
+                # investigations and automation prompts.
                 # Matches Notebook query in process_investigation_updates
-                run.definition.get("name") == "breached_metrics"
-                and run.checkpoint.get("input", {}).get("type") != "manual"
+                (
+                    workflow_name == "breached_metrics"
+                    and run.checkpoint.get("input", {}).get("type") != "manual"
+                )
+                # Automation threads only get the conclusion, so progress events don't matter.
+                or (workflow_name == AUTOMATION_PROMPT_WORKFLOW and status_changed)
             ):
                 transaction.on_commit(
                     lambda: process_investigation_updates.delay(investigation_id=notebook_id),
