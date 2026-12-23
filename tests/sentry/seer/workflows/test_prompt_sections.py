@@ -173,6 +173,22 @@ class AutomationOutputSchemaTest(TestCase):
         assert self.stored_schema() == REPORT
         oneshot.assert_called_once()
 
+    def test_shorter_instructions_keep_a_nested_layout_near_the_limit(
+        self, oneshot: MagicMock
+    ) -> None:
+        oneshot.return_value = REPORT
+        layout = AutomationReportSchema.parse_obj(REPORT).layout_json(compact=True)
+        # Leave 170 characters for the instructions and tags around the schema.
+        prompt = PROMPT.ljust(MAX_PROMPT_LENGTH - len(layout) - 170, "x")
+        self.save_prompt(prompt)
+
+        formatted = self.format_prompt(prompt)
+
+        assert formatted.startswith(prompt + "\n\n")
+        assert prompt_layout(formatted) == orjson.loads(layout)
+        assert len(formatted) <= MAX_PROMPT_LENGTH
+        assert self.stored_schema() == REPORT
+
     def test_full_prompt_skips_generation(self, oneshot: MagicMock) -> None:
         prompt = "x" * MAX_PROMPT_LENGTH
         assert self.format_prompt(prompt) == prompt
