@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.core.cache import DEFAULT_CACHE_ALIAS, caches
 from django.core.signals import request_finished
 from django.db.models import Model
 
+from sentry.cache.backends.reconnectingmemcache import ReconnectingMemcache
 from sentry.db.models.manager.base import BaseManager, _local_cache
 from sentry.db.models.manager.types import M
 from sentry.utils.cache import cache
@@ -20,6 +22,17 @@ class OptionManager(BaseManager[M]):
 
     def clear_local_cache(self, **kwargs: Any) -> None:
         self._option_cache.clear()
+
+    def evict_shared_cache(self, instance_id: int) -> bool:
+        cache_key = self._make_key(instance_id)
+        backend = caches[DEFAULT_CACHE_ALIAS]
+        if isinstance(backend, ReconnectingMemcache):
+            return backend.delete_confirmed(cache_key)
+
+        # With Django's standard delete semantics, False means the key was
+        # already absent and errors propagate to the caller.
+        backend.delete(cache_key)
+        return True
 
     def reload_task_local_cache(self, instance_id: int) -> None:
         """

@@ -120,6 +120,7 @@ class OrganizationOptionTransactionTest(TransactionTestCase):
                 organization_id=self.organization.id,
                 trigger="organizationoption.post_save",
                 transaction_db=self.using,
+                retry_option_eviction=False,
             )
         assert observed == [(False, False)]
         assert cache.get(self.cache_key) is None
@@ -204,6 +205,7 @@ class OrganizationOptionTransactionTest(TransactionTestCase):
             organization_id=self.organization.id,
             trigger="organizationoption.post_delete",
             transaction_db=self.using,
+            retry_option_eviction=False,
         )
         assert cache.get(self.cache_key) is None
         assert self.cache_key not in self.manager._option_cache
@@ -225,6 +227,7 @@ class OrganizationOptionTransactionTest(TransactionTestCase):
             organization_id=self.organization.id,
             trigger="organizationoption.unset_value",
             transaction_db=self.using,
+            retry_option_eviction=False,
         )
         assert cache.get(self.cache_key) is None
         assert self.cache_key not in self.manager._option_cache
