@@ -20,6 +20,7 @@ class ApiEnforcementToolName(StrEnum):
     FLAKE8 = "flake8"
     SCHEMA_DIFF = "schema-diff"
     OPENAPI_RESPONSE = "openapi-response"
+    DECISION_LINT = "decision-lint"
 
 
 class ApiEnforcementDeletedLineRow(TypedDict):
@@ -51,7 +52,8 @@ class ApiEnforcementFindingRow(TypedDict):
     title: str
     fix: str
     docs_url: str
-    publish_status: PublishStatus
+    # None when the tool can't tell which endpoint it's in, i.e decision lint
+    publish_status: PublishStatus | None
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,8 @@ class ApiEnforcementFinding:
     `line` None when the tool has no source line, i.e the schema diff
     `scope` where in the file, i.e "ExampleEndpoint.get" or "GET /api/0/organizations/{org}/"
     `key` what it's about within the scope, i.e "query:id", or None when the scope is enough
-    `publish_status` the endpoint's publish status
+    `publish_status` the endpoint's publish status, or None when the tool can't tell which
+    endpoint it's in, i.e decision lint, which only sees files
     `deleted` the line the PR deleted that it comes from, or None when no line matches
     """
 
@@ -71,7 +74,7 @@ class ApiEnforcementFinding:
     line: int | None
     scope: str
     key: str | None
-    publish_status: PublishStatus
+    publish_status: PublishStatus | None
     deleted: DeletedLineMatch | None = None
 
     def to_row(self) -> ApiEnforcementFindingRow:
