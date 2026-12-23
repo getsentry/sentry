@@ -34,7 +34,10 @@ from sentry.integrations.github.install_session import (
 )
 from sentry.integrations.github.install_session_views import (
     FEATURE_FLAG,
+    IMPERSONATING,
     MAX_BROWSER_NONCES,
+    NOT_ALLOWED,
+    NOT_FOUND,
     _link_installation,
     handle_install_session_callback,
 )
@@ -57,6 +60,7 @@ from sentry.utils.sdk import _get_sdk_options
 GITHUB_API = "https://api.github.com"
 INSTALLATION_ID = "123456"
 VIEWS = "sentry.integrations.github.install_session_views"
+PAGE_ENDPOINT = "sentry.integrations.api.endpoints.github_install_session_page"
 
 
 class InstallSessionBrowserTestCase(TestCase):
@@ -138,6 +142,20 @@ class InstallSessionBrowserTestCase(TestCase):
     def assert_to_page(self, response: Any) -> None:
         assert response.status_code == 302, response.content
         assert response["Location"] == self.url()
+
+    def assert_refused_on_page(
+        self, response: Any, message: str, *, status: int, session_id: str | None = None
+    ) -> None:
+        """The browser goes back to the page, which gets the reason from its own endpoint."""
+        self.assert_hardened(response)
+        session_id = session_id or self.install_session.id
+        assert response.status_code == 302, response.content
+        assert response["Location"] == self.url(session_id=session_id)
+        page = self.client.get(
+            reverse("sentry-api-0-github-install-session-page", kwargs={"session_id": session_id})
+        )
+        assert page.status_code == status
+        assert page.data == {"detail": message}
 
     def assert_hardened(self, response: Any) -> None:
         assert response["X-Frame-Options"] == "DENY"
@@ -288,8 +306,7 @@ class ConfirmAccessTest(InstallSessionBrowserTestCase):
     def test_unknown_and_malformed_ids(self) -> None:
         for session_id in ("x" * 43, "nope", "%2e%2e"):
             response = self.client.post(self.url("confirm", session_id), {"decision": "approve"})
-            assert response.status_code == 404
-            self.assert_hardened(response)
+            self.assert_refused_on_page(response, NOT_FOUND, status=404, session_id=session_id)
 
     def test_signed_out_returns_here_after_login(self) -> None:
         self.client.logout()
@@ -300,11 +317,7 @@ class ConfirmAccessTest(InstallSessionBrowserTestCase):
         assert self.client.session["_next"] == self.url()
 
     def assert_generic_refusal(self) -> None:
-        response = self.decide()
-        assert response.status_code == 403
-        self.assert_hardened(response)
-        for secret in (b"Acme Rockets", b"Carl Creator", b"creator@example.com"):
-            assert secret not in response.content
+        self.assert_refused_on_page(self.decide(), NOT_ALLOWED, status=403)
         assert self.reload().step is InstallSessionStep.CONFIRM
 
     def test_non_member(self) -> None:
@@ -324,17 +337,17 @@ class ConfirmAccessTest(InstallSessionBrowserTestCase):
     def test_member_without_scope_is_refused_before_sso(self) -> None:
         self.change_membership(self.creator, role="owner")
         self.require_sso(self.org, self.creator)
-        assert self.decide().status_code == 302
+        assert self.decide()["Location"].startswith(
+            reverse("sentry-auth-organization", args=[self.org.slug])
+        )
 
         self.change_membership(role="member")
-        response = self.decide()
-        assert response.status_code == 403
-        assert "Location" not in response
+        self.assert_refused_on_page(self.decide(), NOT_ALLOWED, status=403)
         assert self.reload() == self.install_session
 
     def test_demo_user(self) -> None:
         with self.options({"demo-mode.enabled": True, "demo-mode.users": [self.owner.id]}):
-            assert self.decide().status_code == 403
+            self.assert_refused_on_page(self.decide(), NOT_ALLOWED, status=403)
         assert self.reload() == self.install_session
 
     def test_superuser_member_without_scope(self) -> None:
@@ -409,7 +422,7 @@ class ConfirmAccessTest(InstallSessionBrowserTestCase):
 
     def test_flag_off(self) -> None:
         with self.feature({FEATURE_FLAG: False}):
-            assert self.decide().status_code == 404
+            self.assert_refused_on_page(self.decide(), NOT_FOUND, status=404)
         assert self.reload().step is InstallSessionStep.CONFIRM
 
     def test_expired(self) -> None:
@@ -456,8 +469,11 @@ class ConfirmTest(InstallSessionBrowserTestCase):
         assert self.reload().step is InstallSessionStep.CONFIRM
 
     def test_impersonation_is_refused(self) -> None:
-        with mock.patch(f"{VIEWS}.is_impersonating", return_value=True):
-            assert self.decide().status_code == 403
+        with (
+            mock.patch(f"{VIEWS}.is_impersonating", return_value=True),
+            mock.patch(f"{PAGE_ENDPOINT}.is_impersonating", return_value=True),
+        ):
+            self.assert_refused_on_page(self.decide(), IMPERSONATING, status=403)
         assert self.reload().step is InstallSessionStep.CONFIRM
 
     def test_get_is_not_allowed(self) -> None:
