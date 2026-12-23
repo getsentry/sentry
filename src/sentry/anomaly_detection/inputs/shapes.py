@@ -43,6 +43,7 @@ from sentry.anomaly_detection.contracts import (
     as_hour,
 )
 from sentry.anomaly_detection.evaluation.series import HourSeries, build, is_rate
+from sentry.anomaly_detection.frame import HOURLY
 from sentry.anomaly_detection.inputs.measurements import collect
 from sentry.anomaly_detection.inputs.query import project_map
 from sentry.anomaly_detection.state import client, org_key
@@ -332,7 +333,7 @@ def build_shapes(
 
 def _project_shapes(organization: Organization, project: Project, day: datetime) -> DailyShapes:
     """Collect and shape one project's history for `day`."""
-    history = collect(organization, [project], day - LOOKBACK, day, "1h")
+    history = collect(organization, [project], day - LOOKBACK, day, HOURLY)
     return compute(build(history), day, [project.id])
 
 

@@ -13,7 +13,7 @@ from sentry.anomaly_detection.evaluation.organization import (
     AnomalyDecision,
     OrgEvaluator,
 )
-from sentry.anomaly_detection.inputs.measurements import MAX_ENVIRONMENTS, MAX_SLICES
+from sentry.anomaly_detection.frame import MAX_ENVIRONMENTS, MAX_SLICES
 from sentry.utils import metrics
 
 # Budget two full collector cohorts per project/signal, counting active anomalies

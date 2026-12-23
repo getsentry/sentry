@@ -23,7 +23,7 @@ What detection needs from any source; breaking these raises no error, detection 
 - Send `count_sample`, the number of stored spans behind a `count`, with every span count, p95 and failure rate of the same slice. An unsampled source sends its count for both.
 - Send `requests` only for environments that serve requests: its presence turns off the raw error-count rule.
 - Send p95 in milliseconds, and `failure_rate` as the share, from 0 to 1, of spans whose `span.status` is not `ok`, `cancelled` or `unknown`. It is not the 5xx share.
-- Stay within `MAX_ENVIRONMENTS` per signal and `MAX_SLICES` per environment and signal, both from `inputs/measurements.py`, busiest first. `errors` may go over the environment limit, but only to cover environments that have `requests`. Retention evicts series beyond its budget, which is sized from them.
+- Stay within `MAX_ENVIRONMENTS` per signal and `MAX_SLICES` per environment and signal, both from `frame.py`, busiest first. `errors` may go over the environment limit, but only to cover environments that have `requests`. Retention evicts series beyond its budget, which is sized from them.
 
 These are the only signals a source sends. `error_rate` and `failed_rate` are derived from them, and `new_issue` is never a measured series.
 

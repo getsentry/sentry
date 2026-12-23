@@ -14,6 +14,7 @@ from sentry.anomaly_detection.contracts import (
     utc_hour,
 )
 from sentry.anomaly_detection.evaluation.series import HourSeries
+from sentry.anomaly_detection.frame import HOURLY
 from sentry.anomaly_detection.inputs import shapes
 from sentry.anomaly_detection.inputs.shapes import (
     DAY,
@@ -136,7 +137,7 @@ class BuildShapesTest(TestCase):
 
         assert built is not None
         collect.assert_called_once_with(
-            self.organization, [self.project], DAY0 - LOOKBACK, DAY0, "1h"
+            self.organization, [self.project], DAY0 - LOOKBACK, DAY0, HOURLY
         )
         assert built.projects == {self.project.id}
         assert list(built.series) == [
@@ -254,7 +255,7 @@ class BuildShapesTest(TestCase):
         with mock.patch.object(shapes, "collect", return_value=[]) as collect:
             built = build_shapes(self.organization, [self.project, other], DAY0)
 
-        collect.assert_called_once_with(self.organization, [other], DAY0 - LOOKBACK, DAY0, "1h")
+        collect.assert_called_once_with(self.organization, [other], DAY0 - LOOKBACK, DAY0, HOURLY)
         assert built is not None
         assert built.projects == {self.project.id, other.id}
         assert list(built.series) == [

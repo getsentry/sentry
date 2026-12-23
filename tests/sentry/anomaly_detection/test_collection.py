@@ -31,12 +31,11 @@ from sentry.anomaly_detection.correlation.footprint import (
     ServiceSlice,
     TraceFootprint,
 )
+from sentry.anomaly_detection.frame import HOURLY, MAX_ENVIRONMENTS, MAX_SLICES, MINUTELY
 from sentry.anomaly_detection.inputs import measurements, new_failures, trace_lookup
 from sentry.anomaly_detection.inputs.measurements import (
     ERROR_RELEASE,
     ERROR_USER,
-    MAX_ENVIRONMENTS,
-    MAX_SLICES,
     REQUEST_QUERY,
     ErrorInventory,
     IncompleteCollection,
@@ -101,7 +100,7 @@ class TestCollection(TestCase):
             mock.patch(RAW_SNQL, side_effect=replies) as raw,
             mock.patch.object(Spans, "filter_project", return_value=False),
         ):
-            rows = collect(self.organization, [self.project], start, start + 2 * MINUTE, "1m")
+            rows = collect(self.organization, [self.project], start, start + 2 * MINUTE, MINUTELY)
 
         project = self.project.id
         expected = [
@@ -201,7 +200,7 @@ class TestCollection(TestCase):
             mock.patch.object(Spans, "run_table_query", side_effect=discover) as table,
             mock.patch.object(snuba_rpc, "timeseries_rpc", side_effect=timeseries) as rpc,
         ):
-            rows = collect(self.organization, [self.project], START, START + 3 * MINUTE, "1m")
+            rows = collect(self.organization, [self.project], START, START + 3 * MINUTE, MINUTELY)
         assert grouping_queries == {
             "is_transaction:true",
             "span.category:db",
@@ -305,7 +304,7 @@ class TestCollection(TestCase):
             mock.patch.object(Spans, "filter_project", return_value=False),
         ):
             with pytest.raises(SnubaError, match="query failure"):
-                collect(self.organization, [self.project], START, START + MINUTE, "1m")
+                collect(self.organization, [self.project], START, START + MINUTE, MINUTELY)
 
         # LIMIT BY caps null and empty environments as separate partitions, so
         # more rows than both partitions allow means the bound was not applied.
@@ -323,7 +322,7 @@ class TestCollection(TestCase):
             mock.patch.object(snuba_rpc, "timeseries_rpc", return_value=[TimeSeriesResponse()]),
         ):
             with pytest.raises(IncompleteCollection, match="partition limit"):
-                collect(self.organization, [self.project], START, START + MINUTE, "1m")
+                collect(self.organization, [self.project], START, START + MINUTE, MINUTELY)
 
     def test_merges_null_and_empty_environment_slices(self) -> None:
         # Null and empty environments are separate LIMIT BY partitions of the ""
@@ -354,7 +353,7 @@ class TestCollection(TestCase):
             mock.patch.object(Spans, "run_table_query", side_effect=discover) as table,
             mock.patch.object(snuba_rpc, "timeseries_rpc", return_value=[TimeSeriesResponse()]),
         ):
-            rows = collect(self.organization, [self.project], START, START + MINUTE, "1m")
+            rows = collect(self.organization, [self.project], START, START + MINUTE, MINUTELY)
 
         assert table.call_args_list[1].kwargs["limit"] == 2 * MAX_SLICES + 1
         endpoints = {row.key.dim_value for row in rows if row.key.signal == Signal.ENDPOINTS}
@@ -383,7 +382,7 @@ class TestCollection(TestCase):
             mock.patch.object(Spans, "run_table_query", side_effect=discover),
             mock.patch.object(snuba_rpc, "timeseries_rpc", return_value=[TimeSeriesResponse()]),
         ):
-            rows = collect(self.organization, [self.project], START, START + MINUTE, "1m")
+            rows = collect(self.organization, [self.project], START, START + MINUTE, MINUTELY)
 
         assert {row.key.env for row in rows if row.key.signal == Signal.ERRORS} == {"", "prod"}
 
@@ -396,7 +395,7 @@ class TestCollection(TestCase):
                     [self.project, foreign],
                     START,
                     START + timedelta(hours=1),
-                    "1h",
+                    HOURLY,
                 )
             raw.assert_not_called()
         with (
@@ -412,7 +411,7 @@ class TestCollection(TestCase):
             mock.patch.object(Spans, "filter_project", return_value=False),
         ):
             rows = collect(
-                self.organization, [self.project], START, START + timedelta(hours=1), "1h"
+                self.organization, [self.project], START, START + timedelta(hours=1), HOURLY
             )
         project = self.project.id
         assert rows == [
@@ -449,9 +448,9 @@ class TestCollection(TestCase):
             mock.patch.object(Spans, "run_table_query", side_effect=discover) as table,
             mock.patch.object(snuba_rpc, "timeseries_rpc", return_value=[TimeSeriesResponse()]),
         ):
-            first = collect(self.organization, [self.project], START, START + MINUTE, "1m")
+            first = collect(self.organization, [self.project], START, START + MINUTE, MINUTELY)
             second = collect(
-                self.organization, [self.project], START + MINUTE, START + 2 * MINUTE, "1m"
+                self.organization, [self.project], START + MINUTE, START + 2 * MINUTE, MINUTELY
             )
 
         # Request scopes also keep their errors measurable, so errors show the ranking.
@@ -504,7 +503,7 @@ class TestCollection(TestCase):
             mock.patch.object(Spans, "filter_project", return_value=False),
         ):
             runs = [
-                collect(self.organization, [self.project], start, end, "1m")
+                collect(self.organization, [self.project], start, end, MINUTELY)
                 for start, end in windows
             ]
 
@@ -542,7 +541,7 @@ class TestCollection(TestCase):
             mock.patch.object(snuba_rpc, "timeseries_rpc", return_value=[TimeSeriesResponse()]),
         ):
             runs = [
-                collect(self.organization, [self.project], start, end, "1m")
+                collect(self.organization, [self.project], start, end, MINUTELY)
                 for start, end in windows
             ]
 
@@ -599,8 +598,10 @@ class TestCollection(TestCase):
             mock.patch.object(snuba_rpc, "timeseries_rpc", return_value=[TimeSeriesResponse()]),
         ):
             with bypass_environment_cache():
-                bypassed = collect(self.organization, [self.project], START, START + MINUTE, "1m")
-            cached_run = collect(self.organization, [self.project], START, START + MINUTE, "1m")
+                bypassed = collect(
+                    self.organization, [self.project], START, START + MINUTE, MINUTELY
+                )
+            cached_run = collect(self.organization, [self.project], START, START + MINUTE, MINUTELY)
 
         def error_envs(rows: list[SeriesRow[Minute]]) -> set[str]:
             return {row.key.env for row in rows if row.key.signal == Signal.ERRORS}

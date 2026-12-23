@@ -31,6 +31,7 @@ from sentry.anomaly_detection.correlation.footprint import (
 )
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
 from sentry.anomaly_detection.evaluation.series import build
+from sentry.anomaly_detection.frame import Interval
 from sentry.anomaly_detection.inputs import measurements, runs
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, compute
 from sentry.anomaly_detection.inputs.trace_lookup import LookupKey, TraceLookup, footprint_key
@@ -88,7 +89,11 @@ class TestCapture(TestCase):
         recovered: datetime | None = None,
     ) -> tuple[capture.Capture, MagicMock, MagicMock]:
         def collect(
-            org: object, projects: object, fetch_start: datetime, run_end: datetime, interval: str
+            org: object,
+            projects: object,
+            fetch_start: datetime,
+            run_end: datetime,
+            interval: Interval[Minute],
         ) -> list[SeriesRow[Minute]]:
             return users_spike(self.project, fetch_start, run_end, recovered)
 
@@ -132,7 +137,11 @@ class TestCapture(TestCase):
         cache_enabled: list[bool] = []
 
         def collect(
-            org: object, projects: object, fetch_start: datetime, run_end: datetime, interval: str
+            org: object,
+            projects: object,
+            fetch_start: datetime,
+            run_end: datetime,
+            interval: Interval[Minute],
         ) -> list[SeriesRow[Minute]]:
             cache_enabled.append(measurements._ENVIRONMENT_CACHE_ENABLED.get())
             return users_spike(self.project, fetch_start, run_end)
@@ -182,7 +191,11 @@ class TestCapture(TestCase):
         asked: list[set[LookupKey]] = []
 
         def collect(
-            org: object, projects: object, fetch_start: datetime, run_end: datetime, interval: str
+            org: object,
+            projects: object,
+            fetch_start: datetime,
+            run_end: datetime,
+            interval: Interval[Minute],
         ) -> list[SeriesRow[Minute]]:
             asked.append(set())
             return users_spike(self.project, fetch_start, run_end)

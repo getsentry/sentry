@@ -16,12 +16,12 @@ aggregate to `AGGREGATES`, and a dataset with a collector in `_collect_project`.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict, overload
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 import msgspec
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import TimeSeries
@@ -44,17 +44,14 @@ from snuba_sdk import (
 )
 
 from sentry.anomaly_detection.contracts import (
-    Hour,
     Metric,
-    Minute,
     SeriesKey,
     SeriesRow,
     SeriesSlice,
     Signal,
-    as_hour,
-    as_minute,
 )
 from sentry.anomaly_detection.evaluation.series import _DERIVED_RATES
+from sentry.anomaly_detection.frame import MAX_ENVIRONMENTS, MAX_SLICES, Interval
 from sentry.anomaly_detection.inputs.query import (
     ScopedSpans,
     error_env,
@@ -77,14 +74,11 @@ if TYPE_CHECKING:
     from sentry.models.organization import Organization
     from sentry.models.project import Project
 
-Interval = Literal["1m", "1h"]
 # A Snuba dataset that keeps its own environment inventory.
 InventoryDataset = Literal["errors", "spans"]
 # (bucket, environment) pairs that served requests.
 ServedBuckets = frozenset[tuple[datetime, str]]
 
-MAX_ENVIRONMENTS = 8
-MAX_SLICES = 10
 _BUCKETS_PER_QUERY = 96
 _ENVIRONMENT_LOOKBACK = timedelta(days=1)
 # Environment discovery scans the lookback; minute runs reuse it this long. A cached
@@ -125,40 +119,40 @@ class IncompleteCollection(RuntimeError):
 
 @dataclass(frozen=True)
 class Window[T: datetime]:
-    """One project's collection range [start, end), in buckets of `step` typed by `bucket`."""
+    """One project's collection range [start, end), in buckets of `interval`."""
 
     organization: Organization
     project: Project
     start: T
     end: T
-    step: timedelta
-    bucket: Callable[[datetime], T]  # Checks and types a bucket start, e.g. as_minute.
+    interval: Interval[T]
 
     @property
     def granularity_secs(self) -> int:
-        return int(self.step.total_seconds())
+        return int(self.interval.step.total_seconds())
 
     def buckets(self) -> list[T]:
         """The start of every bucket in the window."""
-        count = (self.end - self.start) // self.step
-        return [self.bucket(self.start + index * self.step) for index in range(count)]
+        step, as_bucket = self.interval.step, self.interval.as_bucket
+        count = (self.end - self.start) // step
+        return [as_bucket(self.start + index * step) for index in range(count)]
 
     def contains(self, timestamp: datetime) -> bool:
         return self.start <= timestamp < self.end
 
     def is_bucket(self, timestamp: datetime) -> bool:
-        return self.contains(timestamp) and not (timestamp - self.start) % self.step
+        return self.contains(timestamp) and not (timestamp - self.start) % self.interval.step
 
     def parse(self, value: datetime | str | int) -> T:
         """A response timestamp as one of the window's bucket starts."""
         timestamp = utc(value)
         if not self.is_bucket(timestamp):
             raise IncompleteCollection(f"Unexpected time series timestamp {timestamp}")
-        return self.bucket(timestamp)
+        return self.interval.as_bucket(timestamp)
 
     def chunks(self) -> Iterator[Window[T]]:
         """Split into consecutive windows of at most `_BUCKETS_PER_QUERY` buckets."""
-        width = self.step * _BUCKETS_PER_QUERY
+        width = self.interval.step * _BUCKETS_PER_QUERY
         start = self.start
         while start < self.end:
             boundary = min(start + width, self.end)
@@ -279,7 +273,7 @@ def _request_environments[T: datetime](window: Window[T]) -> tuple[str, ...]:
         _cache_inventory(key, RequestInventory(window.end, counts))
     else:
         counts = defaultdict(float, cached.counts)
-        recent = replace(window, start=window.bucket(cached.end))
+        recent = replace(window, start=window.interval.as_bucket(cached.end))
         for env, count in _span_environments(recent, REQUEST_QUERY).items():
             counts[env] += count
     return tuple(sorted(counts, key=lambda env: (-counts[env], env))[:MAX_ENVIRONMENTS])
@@ -778,61 +772,30 @@ class SpanCollector[T: datetime]:
 # Entry point
 
 
-@overload
-def collect(
-    organization: Organization,
-    projects: Sequence[Project],
-    start: datetime,
-    end: datetime,
-    interval: Literal["1m"],
-) -> list[SeriesRow[Minute]]: ...
-
-
-@overload
-def collect(
-    organization: Organization,
-    projects: Sequence[Project],
-    start: datetime,
-    end: datetime,
-    interval: Literal["1h"],
-) -> list[SeriesRow[Hour]]: ...
-
-
 @traces.trace
-def collect(
+def collect[T: datetime](
     organization: Organization,
     projects: Sequence[Project],
     start: datetime,
     end: datetime,
-    interval: Interval,
-) -> list[SeriesRow[Minute]] | list[SeriesRow[Hour]]:
+    interval: Interval[T],
+) -> list[SeriesRow[T]]:
     """Collect measurements in [start, end), with bucket-aligned UTC timestamps.
 
     Group discovery bounds the active environments and slices. Only covered
     request and error scopes can report zero; query failures propagate.
     """
-    if interval == "1m":
-        return _collect(organization, projects, start, end, timedelta(minutes=1), as_minute)
-    return _collect(organization, projects, start, end, timedelta(hours=1), as_hour)
-
-
-def _collect[T: datetime](
-    organization: Organization,
-    projects: Sequence[Project],
-    start: datetime,
-    end: datetime,
-    step: timedelta,
-    bucket: Callable[[datetime], T],
-) -> list[SeriesRow[T]]:
     start, end = utc(start), utc(end)
     if start >= end:
         return []
-    if any((value - _EPOCH) % step for value in (start, end)):
+    if any((value - _EPOCH) % interval.step for value in (start, end)):
         raise ValueError("Anomaly collection window must align with its bucket boundaries")
 
     rows: list[SeriesRow[T]] = []
     for project in project_map(organization, projects).values():
-        window = Window(organization, project, bucket(start), bucket(end), step, bucket)
+        window = Window(
+            organization, project, interval.as_bucket(start), interval.as_bucket(end), interval
+        )
         rows.extend(_collect_project(window))
     return rows
 

@@ -14,8 +14,9 @@ from sentry.anomaly_detection.contracts import (
     Signal,
 )
 from sentry.anomaly_detection.evaluation.series import build
+from sentry.anomaly_detection.frame import MAX_SLICES, MINUTELY
 from sentry.anomaly_detection.inputs import new_failures
-from sentry.anomaly_detection.inputs.measurements import ERROR_USER, MAX_SLICES, collect
+from sentry.anomaly_detection.inputs.measurements import ERROR_USER, collect
 from sentry.anomaly_detection.inputs.new_failures import NewFailureThresholds
 from sentry.anomaly_detection.inputs.query import error_where, run_errors
 from sentry.anomaly_detection.inputs.shapes import day_of
@@ -71,7 +72,7 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
         # Verify presence by event ID without depending on whether SQL returns null or ''.
         assert {row["event_id"]: row[ERROR_USER] or "" for row in stored} == users_by_event
 
-        rows = collect(self.organization, [self.project], start, end, "1m")
+        rows = collect(self.organization, [self.project], start, end, MINUTELY)
         project = self.project.id
         errors, by_release = Signal.ERRORS, Signal.ERRORS_BY_RELEASE
         count, users = Metric.COUNT, Metric.COUNT_UNIQUE_USER
@@ -97,7 +98,7 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
                 project_id=self.project.id,
             )
 
-        rows = collect(self.organization, [self.project], start, end, "1m")
+        rows = collect(self.organization, [self.project], start, end, MINUTELY)
 
         bucket = timestamp.replace(second=0)
         project = self.project.id
@@ -116,7 +117,7 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
         quiet_start = end + timedelta(minutes=1)
         quiet_end = quiet_start + timedelta(minutes=1)
         quiet_bucket = quiet_start
-        assert collect(self.organization, [self.project], quiet_start, quiet_end, "1m") == [
+        assert collect(self.organization, [self.project], quiet_start, quiet_end, MINUTELY) == [
             SeriesRow(quiet_bucket, SeriesKey(project, "production", errors, count), 0.0),
             SeriesRow(quiet_bucket, SeriesKey(project, "production", errors, users), 0.0),
         ]
@@ -145,7 +146,7 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
             ]
         )
 
-        rows = collect(self.organization, [self.project], start, end, "1m")
+        rows = collect(self.organization, [self.project], start, end, MINUTELY)
 
         bucket = timestamp.replace(second=0)
         project = self.project.id
@@ -195,7 +196,9 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
             ]
         )
 
-        rows = collect(self.organization, [self.project], start, start + timedelta(minutes=2), "1m")
+        rows = collect(
+            self.organization, [self.project], start, start + timedelta(minutes=2), MINUTELY
+        )
         bucket = start
         idle = bucket + timedelta(minutes=1)
         for metric in (Metric.COUNT, Metric.COUNT_SAMPLE):
@@ -248,7 +251,7 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
             ]
         )
 
-        series = build(collect(self.organization, [self.project], start, end, "1m"))
+        series = build(collect(self.organization, [self.project], start, end, MINUTELY))
 
         bucket = start
         project = self.project.id
@@ -293,7 +296,7 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
             ]
         )
 
-        rows = collect(self.organization, [self.project], start, end, "1m")
+        rows = collect(self.organization, [self.project], start, end, MINUTELY)
 
         assert {row.key.dim_value for row in rows if row.key.signal == "outbound_db"} == names
 
@@ -461,7 +464,7 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
         # The only error received in the window happened 25 minutes earlier.
         self._error(group, "user-late", onset + timedelta(minutes=5), received=start)
         # Counted by event time, the window has no errors at all.
-        window_rows = collect(self.organization, [self.project], start, end, "1m")
+        window_rows = collect(self.organization, [self.project], start, end, MINUTELY)
         assert not any(row.value for row in window_rows if row.key.signal == Signal.ERRORS)
 
         (episode,) = self._collect({Service(self.project.id, "prod"): 10.0}, start, end)

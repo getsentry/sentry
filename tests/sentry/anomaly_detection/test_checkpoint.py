@@ -52,8 +52,9 @@ from sentry.anomaly_detection.evaluation.organization import (
     OrgEvaluator,
 )
 from sentry.anomaly_detection.evaluation.series import build, samples_key
+from sentry.anomaly_detection.frame import MAX_ENVIRONMENTS, MAX_SLICES, MINUTELY, Interval
 from sentry.anomaly_detection.inputs import runs
-from sentry.anomaly_detection.inputs.measurements import MAX_ENVIRONMENTS, MAX_SLICES, SPAN_SLICES
+from sentry.anomaly_detection.inputs.measurements import SPAN_SLICES
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, SeriesShape, compute, day_of
 from sentry.anomaly_detection.inputs.shapes import store as store_shapes
 from sentry.anomaly_detection.inputs.trace_lookup import TraceLookup
@@ -949,11 +950,11 @@ class TestDenseWorkerCheckpoint(TestCase):
             scoped_projects: Sequence[Project],
             start: Minute,
             end: Minute,
-            interval: str,
+            interval: Interval[Minute],
         ) -> list[SeriesRow[Minute]]:
             assert organization == self.organization
             assert {project.id for project in scoped_projects} == project_ids
-            assert interval == "1m"
+            assert interval == MINUTELY
             first = max(start, START)
             return [
                 SeriesRow(

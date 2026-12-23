@@ -14,6 +14,7 @@ from sentry.anomaly_detection.endpoints import (
     project_anomaly_detection_series_evaluation as evaluation,
 )
 from sentry.anomaly_detection.endpoints import series_replay
+from sentry.anomaly_detection.frame import MINUTELY, Interval
 from sentry.anomaly_detection.inputs.measurements import IncompleteCollection
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, day_of, store
 from sentry.api.utils import TimeoutException
@@ -41,7 +42,7 @@ class ProjectAnomalyDetectionSeriesEvaluationTest(APITestCase):
         projects: Sequence[Project],
         start: datetime,
         end: datetime,
-        interval: str,
+        interval: Interval[Minute],
     ) -> list[SeriesRow[Minute]]:
         spike_start = self.detected_at - timedelta(minutes=3)
         rows = []
@@ -70,7 +71,7 @@ class ProjectAnomalyDetectionSeriesEvaluationTest(APITestCase):
 
         (_, _, start, end, interval) = collect.call_args.args
         assert start == self.detected_at - evaluation.BEFORE_DETECTION - series_replay.WARMUP
-        assert interval == "1m"
+        assert interval == MINUTELY
         data = response.data
         assert data["series"] == {
             "signal": "errors",

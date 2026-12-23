@@ -13,6 +13,12 @@ from math import isfinite
 
 from sentry.anomaly_detection.contracts import Hour, Minute, SeriesKey, as_hour, as_minute
 
+# The most a source sends per project: this many environments per signal, and this many slices
+# per environment and signal, busiest first. Errors also cover the request environments, beyond
+# this many. Retention is sized from these, and evicts series beyond them.
+MAX_ENVIRONMENTS = 8
+MAX_SLICES = 10
+
 
 class Interval[T: datetime]:
     """How long a bucket lasts, and the type of its start.
