@@ -3,7 +3,7 @@ from __future__ import annotations
 import base64
 import logging
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from copy import deepcopy
 from functools import cache
 from typing import Any
@@ -986,6 +986,14 @@ def redact_internal_sources_from_module(module: dict[str, Any]) -> None:
         module["candidates"] = [c for c in new_candidates if should_keep(c)]
 
 
+def get_source_names(sources: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """The name the UI shows for each source id: the source's own name, and
+    "Sentry" for the project's debug files."""
+    names = {source["id"]: source.get("name", "unknown") for source in sources}
+    names[INTERNAL_SOURCE_NAME] = "Sentry"
+    return names
+
+
 def sources_for_symbolication(
     project: Project, event_id: str | None = None
 ) -> tuple[list[dict[str, Any]], Callable[[dict[str, Any]], dict[str, Any]]]:
@@ -998,10 +1006,8 @@ def sources_for_symbolication(
 
     # Build some maps for use in _process_response()
     reverse_source_aliases = reverse_aliases_map(settings.SENTRY_BUILTIN_SOURCES)
-    source_names = {source["id"]: source.get("name", "unknown") for source in sources}
-
-    # Add a name for the special "sentry:project" source.
-    source_names[INTERNAL_SOURCE_NAME] = "Sentry"
+    # Builtin source ids below are not typed as str.
+    source_names: dict[Any, Any] = get_source_names(sources)
 
     # Add names for aliased sources.
     for source in settings.SENTRY_BUILTIN_SOURCES.values():

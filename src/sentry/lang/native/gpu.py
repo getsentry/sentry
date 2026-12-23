@@ -9,6 +9,7 @@ from typing import Any
 from xml.sax.saxutils import unescape as _xml_unescape
 
 from sentry.constants import MAX_CULPRIT_LENGTH, MAX_TAG_VALUE_LENGTH
+from sentry.lang.native.sources import redact_internal_sources_from_module
 from sentry.utils import metrics
 from sentry.utils.strings import truncatechars
 
@@ -36,12 +37,17 @@ _UNREAL_FIELDS: dict[str, str] = {
     "IsStall": "is_stall",
     "IsAssert": "is_assert",
 }
+# Teapot's `shader_binaries[].status` values, which are "Images Loaded" image statuses.
+_SHADER_IMAGE_STATUSES = frozenset(("found", "missing", "fetching_failed", "timeout"))
+
 _UNREAL_BOOL_KEYS = {"is_ensure", "is_stall", "is_assert"}
 _UNREAL_NUMERIC_KEYS = {"total_ram_gb", "seconds_since_start"}
 
 
 def apply_gpu_crash_symbolication(
-    data: MutableMapping[str, Any], response: Mapping[str, Any]
+    data: MutableMapping[str, Any],
+    response: Mapping[str, Any],
+    source_names: Mapping[str, str] | None = None,
 ) -> MutableMapping[str, Any] | None:
     status = response.get("status")
     if status not in ("completed", "partial"):
@@ -149,6 +155,12 @@ def apply_gpu_crash_symbolication(
     _tag("unreal.game", unreal.get("game"))
     _tag("unreal.crash_type", unreal.get("crash_type"))
     data["tags"] = _merge_tags(data.get("tags"), gpu_tags)
+
+    images = _shader_images(response, source_names or {})
+    if images:
+        debug_meta = dict(data.get("debug_meta") or {})
+        debug_meta["images"] = [*(debug_meta.get("images") or []), *images]
+        data["debug_meta"] = debug_meta
 
     marker_breadcrumbs = _markers_to_breadcrumbs(response.get("markers") or [])
     if marker_breadcrumbs:
@@ -371,6 +383,51 @@ def _to_number(value: str) -> int | float | str:
         return float(value)
     except ValueError:
         return value
+
+
+def _shader_images(
+    response: Mapping[str, Any], source_names: Mapping[str, str]
+) -> list[dict[str, Any]]:
+    """One "Images Loaded" image per shader binary teapot looked up, with what
+    each source answered, in the shape of Symbolicator's candidates. The image's
+    file is the module name the GPU frames use."""
+    images = []
+    for lookup in response.get("shader_binaries") or []:
+        if not isinstance(lookup, Mapping) or not isinstance(lookup.get("code_id"), str):
+            continue
+        code_id = lookup["code_id"]
+        status = lookup.get("status")
+        candidates = []
+        for c in lookup.get("candidates") or []:
+            if not isinstance(c, Mapping) or not isinstance(c.get("source"), str):
+                continue
+            candidate = {**c, "source_name": source_names.get(c["source"], "unknown")}
+            download = c.get("download")
+            # The UI reads the features of every "ok" download, as Symbolicator sends them.
+            if isinstance(download, Mapping) and download.get("status") == "ok":
+                candidate["download"] = {**download, "features": _shader_features(True)}
+            candidates.append(candidate)
+        image = {
+            "type": "dxil",
+            "code_id": code_id,
+            "code_file": f"shader_{code_id}",
+            "debug_status": status if status in _SHADER_IMAGE_STATUSES else "other",
+            "features": _shader_features(status == "found"),
+            "candidates": candidates,
+        }
+        redact_internal_sources_from_module(image)
+        images.append(image)
+    return images
+
+
+def _shader_features(found: bool) -> dict[str, bool]:
+    """A DXIL binary gives a shader's function names, nothing else."""
+    return {
+        "has_debug_info": found,
+        "has_sources": False,
+        "has_symbols": found,
+        "has_unwind_info": False,
+    }
 
 
 def _build_gpu_crash_context(response: Mapping[str, Any]) -> dict[str, Any]:
