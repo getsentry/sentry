@@ -1,3 +1,9 @@
+## 4.11.0
+
+### New Features ✨
+
+- (seer) Send a batch of issues to scheduled agentic triage by @aliu39 with @claude in [#135044](https://github.com/getsentry/sentry/pull/135044)
+
 ## 4.10.1
 
 ### Internal Changes 🔧
