@@ -7,7 +7,7 @@ import type {
 import {tct} from 'sentry/locale';
 import {getWizardSnippet} from 'sentry/utils/gettingStartedDocs/wizardSnippet';
 
-export function getConfigStep({organization, project}: DocsParams): ContentBlock[] {
+export function getConfigStep(params: DocsParams): ContentBlock[] {
   return [
     {
       type: 'text',
@@ -20,10 +20,6 @@ export function getConfigStep({organization, project}: DocsParams): ContentBlock
         }
       ),
     },
-    {
-      type: 'code',
-      language: 'bash',
-      code: getWizardSnippet('sveltekit', {organization, project}),
-    },
+    {type: 'code', language: 'bash', code: getWizardSnippet('sveltekit', params)},
   ];
 }

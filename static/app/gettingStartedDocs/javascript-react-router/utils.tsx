@@ -3,8 +3,8 @@ import {getFeedbackConfigOptions} from 'sentry/components/onboarding/gettingStar
 import {getReplayConfigOptions} from 'sentry/components/onboarding/gettingStartedDoc/utils/replayOnboarding';
 import {getWizardSnippet} from 'sentry/utils/gettingStartedDocs/wizardSnippet';
 
-export function getInstallSnippet({organization, project}: DocsParams) {
-  return getWizardSnippet('react-router', {organization, project});
+export function getInstallSnippet(params: DocsParams) {
+  return getWizardSnippet('react-router', params);
 }
 
 export function getClientSetupSnippet(params: DocsParams) {

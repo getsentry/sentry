@@ -1,6 +1,6 @@
 import type {DocsParams} from 'sentry/components/onboarding/gettingStartedDoc/types';
 
-import {getWizardArgs, getWizardSnippet} from './wizardSnippet';
+import {getWizardCommands, getWizardSnippet} from './wizardSnippet';
 
 export function getWizardInstallSnippet({
   platform,
@@ -9,7 +9,7 @@ export function getWizardInstallSnippet({
   params: DocsParams;
   platform: 'ios' | 'android' | 'flutter';
 }) {
-  const wizardArgs = getWizardArgs(platform, params);
+  const wizardCommands = getWizardCommands('sentry', platform, params);
 
   const isWindows =
     typeof navigator !== 'undefined' && navigator.userAgent.includes('Win');
@@ -20,7 +20,7 @@ export function getWizardInstallSnippet({
       label: 'brew',
       value: 'brew',
       language: 'bash',
-      code: `brew install getsentry/tools/sentry && sentry wizard ${wizardArgs}`,
+      code: `brew install getsentry/tools/sentry${params.isSelfHosted ? '\n' : ' && '}${wizardCommands}`,
     },
     {
       label: 'macOS / Linux',
@@ -28,7 +28,7 @@ export function getWizardInstallSnippet({
       language: 'bash',
       code: `curl https://cli.sentry.dev/install -fsS | bash
 # Then, in a new terminal:
-sentry wizard ${wizardArgs}`,
+${wizardCommands}`,
     },
     {
       label: 'npx',
@@ -42,7 +42,7 @@ sentry wizard ${wizardArgs}`,
       language: 'powershell',
       code: `irm https://cli.sentry.dev/install.ps1 | iex
 # Then, in a new terminal:
-sentry wizard ${wizardArgs}`,
+${wizardCommands}`,
     },
   ];
 

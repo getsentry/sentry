@@ -310,7 +310,12 @@ function SentryWizardCallout({
           );
         }}
       >
-        {getWizardSnippet('sourcemaps', {organization, project})}
+        {getWizardSnippet('sourcemaps', {
+          isSelfHosted: ConfigStore.get('isSelfHosted'),
+          organization,
+          project,
+          urlPrefix: ConfigStore.get('urlPrefix'),
+        })}
       </InstructionCodeSnippet>
     </Fragment>
   );

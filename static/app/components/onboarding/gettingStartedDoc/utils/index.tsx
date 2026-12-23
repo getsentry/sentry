@@ -22,11 +22,13 @@ import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 
 export function getUploadSourceMapsStep({
   guideLink,
+  isSelfHosted,
   organization,
   platformKey,
   project,
   docsFlow,
   description,
+  urlPrefix,
 }: DocsParams & {description?: React.ReactNode; guideLink?: string}): OnboardingStep {
   function trackEvent(eventName: string) {
     trackAnalytics(eventName, {
@@ -64,7 +66,12 @@ export function getUploadSourceMapsStep({
               )
             }
           >
-            {getWizardSnippet('sourcemaps', {organization, project})}
+            {getWizardSnippet('sourcemaps', {
+              isSelfHosted,
+              organization,
+              project,
+              urlPrefix,
+            })}
           </OnboardingCodeSnippet>
         ),
       },
