@@ -684,6 +684,7 @@ export function SeerExplorerContent({
     startNewSession();
     if (wasRefusedAsLegacy && requestError?.query) {
       chatDispatch({type: 'set draft query', payload: requestError.query});
+      chatDispatch({type: 'clear link prompt'});
     }
   }, [onUse, startNewSession, wasRefusedAsLegacy, requestError, chatDispatch]);
 

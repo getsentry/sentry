@@ -1101,6 +1101,9 @@ describe('SeerExplorerContent', () => {
 
       await userEvent.click(screen.getByRole('button', {name: 'New chat'}));
       expect(await getSeerExplorerInput()).toHaveTextContent('Failed message');
+      expect(
+        screen.queryByText(/This prompt came from the internet/)
+      ).not.toBeInTheDocument();
       expect(newChatPost).not.toHaveBeenCalled();
     });
 
