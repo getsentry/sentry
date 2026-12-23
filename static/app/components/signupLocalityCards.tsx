@@ -1,6 +1,6 @@
 import type * as React from 'react';
 
-import {Container, Flex, Grid} from '@sentry/scraps/layout';
+import {Flex, Grid} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {ToggleCard} from '@sentry/scraps/toggleCard';
 
@@ -30,20 +30,18 @@ interface SignupLocalityCardsProps {
  */
 export function SignupLocalityCards({Card}: SignupLocalityCardsProps) {
   return (
-    <Container containerType="inline-size">
-      <Grid columns={{zero: 'minmax(0, 1fr)', xs: 'repeat(2, minmax(0, 1fr))'}} gap="md">
-        {getSignupLocalities().map(locality => (
-          <Card key={locality.value} value={locality.value} padding="md">
-            <Flex align="center" gap="sm">
-              <ToggleCard.Indicator />
-              {typeof locality.leadingItems === 'function' ? null : locality.leadingItems}
-              <Text ellipsis>
-                {shortLocalityLabels[locality.value.toUpperCase()] ?? locality.label}
-              </Text>
-            </Flex>
-          </Card>
-        ))}
-      </Grid>
-    </Container>
+    <Grid columns="repeat(auto-fit, minmax(180px, 1fr))" gap="md">
+      {getSignupLocalities().map(locality => (
+        <Card key={locality.value} value={locality.value} padding="md">
+          <Flex align="center" gap="sm">
+            <ToggleCard.Indicator />
+            {typeof locality.leadingItems === 'function' ? null : locality.leadingItems}
+            <Text ellipsis>
+              {shortLocalityLabels[locality.value.toUpperCase()] ?? locality.label}
+            </Text>
+          </Flex>
+        </Card>
+      ))}
+    </Grid>
   );
 }
