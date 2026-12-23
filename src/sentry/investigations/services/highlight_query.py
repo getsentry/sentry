@@ -6,44 +6,10 @@ import msgspec
 from sentry.anomaly_detection.contracts import Signal
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
 from sentry.exceptions import InvalidSearchQuery
-from sentry.search.eap.occurrences.query_utils import build_escaped_term_filter
+from sentry.seer.anomaly_context.queries import FiringSeries, query_for_row
 from sentry.snuba.dataset import Dataset
 
 logger = logging.getLogger(__name__)
-
-
-class FiringSeries(SeriesQuery, total=False):
-    dimension_value: str
-
-
-def _snuba_query(
-    series: SeriesQuery, environment: str, dimension: str | None = None
-) -> dict[str, Any]:
-    filters = [series["query"]]
-    if field := series.get("group_by"):
-        if dimension is None:
-            raise ValueError("Grouped firing series needs a dimension")
-        if field == "issue.id":
-            # Numeric search fields reject quoted values.
-            filters.append(f"issue.id:{int(dimension)}")
-        elif dimension:
-            filters.append(build_escaped_term_filter(field, [dimension]))
-        else:
-            filters.append(f'(!has:{field} OR {field}:"")')
-    if environment == "":
-        filters.append('(!has:environment OR environment:"")')
-    dataset, event_types = {
-        "errors": (Dataset.Events.value, []),
-        "spans": (Dataset.EventsAnalyticsPlatform.value, ["trace_item_span"]),
-    }[series["dataset"]]
-    return {
-        "dataset": dataset,
-        "eventTypes": event_types,
-        "aggregate": series["aggregate"],
-        "query": " AND ".join(filter(None, filters)),
-        "environment": environment,
-        "timeWindow": 60,
-    }
 
 
 def anomaly_highlight(source: dict[str, Any], project_ids: list[int]) -> dict[str, Any] | None:
@@ -55,7 +21,7 @@ def anomaly_highlight(source: dict[str, Any], project_ids: list[int]) -> dict[st
         if project not in project_ids:
             return None
         series = msgspec.convert(source["firing_series"], type=FiringSeries)
-        query = _snuba_query(series, source["environment"], series.get("dimension_value"))
+        query = _snuba_query(query_for_row(series), source["environment"])
         window = source["query_windows"]
         evidence = source["evidence"]
         title = f"{evidence['signal']} · {evidence['metric']} · {evidence['change_type']}"
@@ -92,3 +58,21 @@ def anomaly_highlight(source: dict[str, Any], project_ids: list[int]) -> dict[st
             "investigations.highlight_query.invalid", extra={"error_type": type(exc).__name__}
         )
         return None
+
+
+def _snuba_query(series: SeriesQuery, environment: str) -> dict[str, Any]:
+    filters = [series["query"]]
+    if environment == "":
+        filters.append('(!has:environment OR environment:"")')
+    dataset, event_types = {
+        "errors": (Dataset.Events.value, []),
+        "spans": (Dataset.EventsAnalyticsPlatform.value, ["trace_item_span"]),
+    }[series["dataset"]]
+    return {
+        "dataset": dataset,
+        "eventTypes": event_types,
+        "aggregate": series["aggregate"],
+        "query": " AND ".join(filter(None, filters)),
+        "environment": environment,
+        "timeWindow": 60,
+    }

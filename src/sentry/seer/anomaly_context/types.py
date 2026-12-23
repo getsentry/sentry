@@ -1,17 +1,26 @@
-"""The keys and the maths match getsentry/seer src/seer/mcp/sentry_lib/anomaly.py: its agents can
-call that for a series that isn't here, and then read both side by side."""
+"""Investigation input, following Seer's get_anomaly_context tool."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Literal, NotRequired, TypedDict
+from typing import Literal, NamedTuple, TypedDict
 
-from sentry.anomaly_detection.inputs.measurements import SeriesQuery
+from sentry.anomaly_detection.contracts import Minute
+from sentry.seer.anomaly_context.queries import FiringSeries
 
 
-class MeasuredSeries(SeriesQuery):
-    # The row of `group_by` that is measured. Empty means events without the field.
-    dimension_value: NotRequired[str]
+class Reading(NamedTuple):
+    value: float | None
+    samples: float | None
+    incomplete: bool = False
+
+
+type MinuteReadings = dict[Minute, Reading]
+
+
+class ReadFailure(TypedDict):
+    ok: Literal[False]
+    error: str
 
 
 class Significance(TypedDict):
@@ -38,10 +47,10 @@ class EarlierBursts(TypedDict):
 
 
 class SeriesComparison(TypedDict):
-    series: MeasuredSeries
-    ok: bool
+    series: FiringSeries
+    ok: Literal[True]
     summary: str
-    error: str | None
+    error: None
     incident_values: list[float | None]
     incident_mean: float | None
     incident_peak: float | None
@@ -50,11 +59,20 @@ class SeriesComparison(TypedDict):
     baseline_mean: float | None
     baseline_p95: float | None
     baseline_max: float | None
-    day_before_mean: float | None
-    day_before_peak: float | None
+    preceding_24h_mean: float | None
+    preceding_24h_peak: float | None
     earlier_bursts: EarlierBursts | None
     ratio_to_baseline_mean: float | None
-    significance: Significance | None
+    significance: Significance
+
+
+class FailedComparison(ReadFailure):
+    series: FiringSeries
+
+
+class ValueCount(NamedTuple):
+    value: str | int | float | None
+    events: int
 
 
 class BreakdownRow(TypedDict):
@@ -67,10 +85,14 @@ class BreakdownRow(TypedDict):
 
 class Breakdown(TypedDict):
     field: str
-    ok: bool
+    ok: Literal[True]
     summary: str
-    error: str | None
+    error: None
     rows: list[BreakdownRow]
+
+
+class FailedBreakdown(ReadFailure):
+    field: str
 
 
 class NearbyDeploy(TypedDict):
@@ -114,14 +136,21 @@ class NewIssue(TypedDict):
 type LookupName = Literal["deploys", "releases", "feature_flags", "new_issues"]
 
 
+type LookupResult = (
+    Sequence[NearbyDeploy] | NearbyReleases | Sequence[FlagChange] | Sequence[NewIssue]
+)
+
+
 class Lookup(TypedDict):
     name: LookupName
-    ok: bool
+    ok: Literal[True]
     summary: str
-    error: str | None
-    result: (
-        Sequence[NearbyDeploy] | NearbyReleases | Sequence[FlagChange] | Sequence[NewIssue] | None
-    )
+    error: None
+    result: LookupResult
+
+
+class FailedLookup(ReadFailure):
+    name: LookupName
 
 
 class AnomalyContext(TypedDict):
@@ -129,6 +158,6 @@ class AnomalyContext(TypedDict):
     incident_start: str
     incident_end: str
     baseline_start: str
-    series: list[SeriesComparison]
-    lookups: list[Lookup]
-    breakdowns: list[Breakdown]
+    series: list[SeriesComparison | FailedComparison]
+    lookups: list[Lookup | FailedLookup]
+    breakdowns: list[Breakdown | FailedBreakdown]

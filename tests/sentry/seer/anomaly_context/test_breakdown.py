@@ -2,10 +2,9 @@ from __future__ import annotations
 
 from sentry.seer.anomaly_context.breakdown import (
     BASELINE_ROWS,
-    ValueCount,
     break_down,
 )
-from sentry.seer.anomaly_context.types import Breakdown
+from sentry.seer.anomaly_context.types import Breakdown, ValueCount
 from tests.sentry.seer.anomaly_context.test_helpers import WINDOWS, readings
 
 

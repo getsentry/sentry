@@ -4,7 +4,8 @@ from collections.abc import Mapping, Sequence
 from datetime import timedelta
 
 from sentry.anomaly_detection.contracts import Minute, utc_minute
-from sentry.seer.anomaly_context.windows import AnomalyWindows, MinuteReadings
+from sentry.seer.anomaly_context.types import MinuteReadings, Reading
+from sentry.seer.anomaly_context.windows import AnomalyWindows
 
 START = utc_minute(2025, 1, 2, 12)
 WINDOWS = AnomalyWindows.of(START, now=START + timedelta(minutes=10))
@@ -27,10 +28,7 @@ def readings(
         **{minute(offset): value for offset, value in (earlier or {}).items()},
         **{minute(offset): value for offset, value in enumerate(incident)},
     }
-    return MinuteReadings(
-        values=values,
-        samples={
-            at: None if sampled is None or value is None else value * sampled
-            for at, value in values.items()
-        },
-    )
+    return {
+        at: Reading(value, None if sampled is None or value is None else value * sampled)
+        for at, value in values.items()
+    }

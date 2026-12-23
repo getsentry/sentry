@@ -1,198 +1,266 @@
+"""Compare the incident with recent history, independently of the detector's seasonal baseline."""
+
 from __future__ import annotations
 
+import math
 import statistics
-from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import timedelta
+from operator import itemgetter
 
-from sentry.anomaly_detection.contracts import Minute
-from sentry.seer.anomaly_context.significance import check_significance
+from sentry.anomaly_detection.contracts import Metric, as_minute
+from sentry.anomaly_detection.inputs.measurements import AGGREGATES
+from sentry.seer.anomaly_context.queries import FiringSeries, query_for_row
+from sentry.seer.anomaly_context.reader import SentryReader, read_error
 from sentry.seer.anomaly_context.types import (
     Burst,
     EarlierBursts,
-    MeasuredSeries,
-    SeriesComparison,
-)
-from sentry.seer.anomaly_context.windows import (
-    ONE_MINUTE,
-    AnomalyWindows,
+    FailedComparison,
     MinuteReadings,
-    Period,
-    iso,
+    Reading,
+    SeriesComparison,
+    Significance,
 )
+from sentry.seer.anomaly_context.windows import ONE_MINUTE, AnomalyWindows, Period, iso
 
-# The share of the incident's peak an earlier burst must reach to count.
 _BURST_SHARE = 0.8
-# A longer gap between high minutes starts a new burst.
 _BURST_GAP = timedelta(minutes=5)
 _LATEST_BURSTS = 5
+_MIN_EVENTS = 10
+_MIN_SAMPLES = 100
+_SIGMAS = 3
+_METRICS = {aggregate: metric for metric, aggregate in AGGREGATES.items()}
 
 
-def compare(
-    series: MeasuredSeries,
-    readings: MinuteReadings,
-    per: MinuteReadings | None,
-    windows: AnomalyWindows,
-    *,
-    label: str,
-) -> SeriesComparison:
-    readings = readings.complete()
-    per = per.complete() if per is not None else None
-    points = readings if per is None else _divide(readings, per)
-
-    incident = points.known(windows.incident)
-    hour_before = points.known(windows.hour_before)
-    day_before = points.known(windows.day_before)
-    incident_mean = _mean(incident)
-    baseline_mean = _mean(hour_before)
-    comparison = SeriesComparison(
-        series=series,
-        ok=True,
-        summary="",
-        error=None,
-        incident_values=_every_minute(points, windows.incident),
-        incident_mean=incident_mean,
-        incident_peak=max(incident, default=None),
-        last_15m_mean=_mean(points.known(windows.recent)),
-        last_15m_samples=_samples(points, windows.recent),
-        baseline_mean=baseline_mean,
-        baseline_p95=_p95(hour_before),
-        baseline_max=max(hour_before, default=None),
-        day_before_mean=_mean(day_before),
-        day_before_peak=max(day_before, default=None),
-        earlier_bursts=_earlier_bursts(points, windows),
-        ratio_to_baseline_mean=incident_mean / baseline_mean
-        if baseline_mean and incident_mean is not None
-        else None,
-        significance=check_significance(series, readings, per, windows),
-    )
-    comparison["summary"] = f"{label} per minute: {_summarize(comparison)}"
-    return comparison
+def compare_series(
+    reader: SentryReader, series: FiringSeries
+) -> SeriesComparison | FailedComparison:
+    try:
+        numerator = reader.minutes(query_for_row(series))
+        per = series.get("per")
+        denominator = reader.minutes(per) if per else None
+        return MeasuredSeries(series, numerator, denominator).compare(reader.windows)
+    except Exception as error:
+        return FailedComparison(series=series, ok=False, error=read_error("series", error))
 
 
-def failed_comparison(series: MeasuredSeries, error: str) -> SeriesComparison:
-    return SeriesComparison(
-        series=series,
-        ok=False,
-        summary="",
-        error=error,
-        incident_values=[],
-        incident_mean=None,
-        incident_peak=None,
-        last_15m_mean=None,
-        last_15m_samples=None,
-        baseline_mean=None,
-        baseline_p95=None,
-        baseline_max=None,
-        day_before_mean=None,
-        day_before_peak=None,
-        earlier_bursts=None,
-        ratio_to_baseline_mean=None,
-        significance=None,
-    )
+@dataclass(frozen=True)
+class MeasuredSeries:
+    series: FiringSeries
+    readings: MinuteReadings
+    per: MinuteReadings | None = None
 
-
-def _divide(readings: MinuteReadings, per: MinuteReadings) -> MinuteReadings:
-    return MinuteReadings(
-        values={
-            at: value / divisor if value is not None and (divisor := per.values.get(at)) else None
-            for at, value in readings.values.items()
-        },
-        samples={at: per.samples.get(at) for at in readings.values},
-    )
-
-
-def _every_minute(points: MinuteReadings, period: Period) -> list[float | None]:
-    """A minute without a reading is None, so the ones around it don't look consecutive."""
-    read = [at for at in points.values if at in period]
-    if not read:
-        return []
-    first = min(read)
-    count = (max(read) - first) // ONE_MINUTE + 1
-    return [points.values.get(Minute(first + index * ONE_MINUTE)) for index in range(count)]
-
-
-def _samples(points: MinuteReadings, period: Period) -> float | None:
-    counts = [
-        samples
-        for at, samples in points.samples.items()
-        if at in period and samples is not None and points.values.get(at) is not None
-    ]
-    return sum(counts) if counts else None
-
-
-def _earlier_bursts(points: MinuteReadings, windows: AnomalyWindows) -> EarlierBursts | None:
-    earlier = points.known(windows.preceding_day)
-    incident = points.known(windows.incident)
-    if not earlier or not incident:
-        return None
-    typical = statistics.median(earlier)
-    high = max(incident) * _BURST_SHARE
-    # A drop has no peak to look for, and most of the day would match a peak this ordinary.
-    if typical >= high:
-        return None
-    groups: list[list[Burst]] = []
-    previous: Minute | None = None
-    for at, value in sorted(points.values.items()):
-        if at not in windows.preceding_day or value is None or value < high:
-            continue
-        if previous is None or at - previous > _BURST_GAP:
-            groups.append([])
-        groups[-1].append(Burst(at=iso(at), peak=value, samples=points.samples.get(at)))
-        previous = at
-    bursts = [max(group, key=lambda burst: burst["peak"]) for group in groups]
-    return EarlierBursts(
-        count=len(bursts),
-        largest=max(bursts, key=lambda burst: burst["peak"], default=None),
-        latest=bursts[-_LATEST_BURSTS:],
-        typical_minute=typical,
-        minutes_with_data=len(earlier),
-    )
-
-
-def _summarize(comparison: SeriesComparison) -> str:
-    samples = comparison["last_15m_samples"]
-    over = f" over {_shown(samples)} samples" if samples is not None else ""
-    significance = comparison["significance"]
-    return (
-        f"incident mean {_shown(comparison['incident_mean'])}, "
-        f"peak {_shown(comparison['incident_peak'])}, "
-        f"last 15 min mean {_shown(comparison['last_15m_mean'])}{over}; "
-        f"previous hour mean {_shown(comparison['baseline_mean'])}, "
-        f"p95 {_shown(comparison['baseline_p95'])}, max {_shown(comparison['baseline_max'])}; "
-        f"same window 24h earlier mean {_shown(comparison['day_before_mean'])}, "
-        f"peak {_shown(comparison['day_before_peak'])}; "
-        f"{_describe_bursts(comparison['earlier_bursts'])}; "
-        f"significance: {significance['reason'] if significance else 'unknown'}"
-    )
-
-
-def _describe_bursts(bursts: EarlierBursts | None) -> str:
-    if bursts is None:
-        return (
-            "earlier bursts in the 24h before: not compared (no earlier data, or the incident "
-            "does not rise well above the typical minute)"
+    def compare(self, windows: AnomalyWindows) -> SeriesComparison:
+        points = self._complete_minutes()
+        incident = _Window(points, windows.incident)
+        recent = _Window(points, windows.recent)
+        baseline = _Window(points, windows.hour_before)
+        history = _Window(points, windows.preceding_day)
+        significance = self._significance(incident, baseline)
+        bursts = history.bursts(incident.peak)
+        ratio = (
+            incident.mean / baseline.mean if baseline.mean and incident.mean is not None else None
         )
-    measured = (
-        f"typical minute {_shown(bursts['typical_minute'])}, {bursts['minutes_with_data']} of 1440 "
-        "minutes with data"
+        return SeriesComparison(
+            series=self.series,
+            ok=True,
+            error=None,
+            incident_values=incident.timeline(),
+            incident_mean=incident.mean,
+            incident_peak=incident.peak,
+            last_15m_mean=recent.mean,
+            last_15m_samples=recent.samples,
+            baseline_mean=baseline.mean,
+            baseline_p95=baseline.p95,
+            baseline_max=baseline.peak,
+            preceding_24h_mean=history.mean,
+            preceding_24h_peak=history.peak,
+            earlier_bursts=bursts,
+            ratio_to_baseline_mean=ratio,
+            significance=significance,
+            summary=(
+                f"Per-minute mean during the incident {_shown(incident.mean)}, peak {_shown(incident.peak)}. "
+                f"Previous hour mean {_shown(baseline.mean)}, p95 {_shown(baseline.p95)}. "
+                f"Preceding 24h mean {_shown(history.mean)}, peak {_shown(history.peak)} "
+                f"across {len(history.known)} measured minutes."
+            ),
+        )
+
+    def _complete_minutes(self) -> MinuteReadings:
+        """Use the same usable minutes for the displayed rate and its expected event count."""
+        points = {}
+        for at, reading in self.readings.items():
+            if reading.incomplete:
+                continue
+            if self.per is None:
+                points[at] = reading
+                continue
+            per = self.per.get(at)
+            if per is None or per.incomplete or not per.value or reading.value is None:
+                points[at] = Reading(None, None)
+            else:
+                points[at] = Reading(reading.value / per.value, per.samples)
+        return points
+
+    def _significance(self, incident: _Window, baseline: _Window) -> Significance:
+        """Seer's evidence threshold for this comparison, independent of why ADv2 fired."""
+        if not incident.known:
+            return _unknown("no complete incident buckets with usable data")
+        metric = _METRICS[self.series["aggregate"]]
+        if metric == Metric.FAILURE_RATE:
+            return _unknown("failure_rate() does not report observed failure counts")
+        if not metric.is_count:
+            if self.per is not None:
+                return _unknown("the rate numerator is not a count")
+            if incident.samples is None:
+                return _unknown("the sample count was not reported")
+            passed = incident.samples >= _MIN_SAMPLES
+            too_few = "" if passed else f", under {_MIN_SAMPLES}: too few to tell"
+            return Significance(
+                passed=passed,
+                events=None,
+                total=None,
+                expected=None,
+                samples=incident.samples,
+                reason=f"{incident.samples:g} samples in the incident{too_few}",
+            )
+        if not baseline.known:
+            return _unknown("no complete previous-hour buckets to compare with")
+
+        # Estimate counts over equal time, or over equal traffic for a per-request rate.
+        events = sum(self.readings[at].value or 0 for at in incident.known)
+        before = sum(self.readings[at].value or 0 for at in baseline.known)
+        total = None
+        if self.per is None:
+            expected = before * len(incident.known) / len(baseline.known)
+        else:
+            if not _METRICS[self.series["per"]["aggregate"]].is_count:
+                return _unknown("the rate denominator is not a count")
+            total = sum(self.per[at].value or 0 for at in incident.known)
+            expected = before * total / sum(self.per[at].value or 0 for at in baseline.known)
+
+        samples = None
+        stored_share = 1.0
+        if self.series["dataset"] == "spans" and metric != Metric.COUNT_SAMPLE:
+            # Compare at the lower sampling fraction so sampling changes cannot mimic a spike.
+            if any(
+                self.readings[at].value and self.readings[at].samples is None
+                for at in (*incident.known, *baseline.known)
+            ):
+                return _unknown(
+                    "the span count may be extrapolated and its sample count was not reported"
+                )
+            samples = sum(self.readings[at].samples or 0 for at in incident.known)
+            samples_before = sum(self.readings[at].samples or 0 for at in baseline.known)
+            stored_share = min(
+                1.0, samples / events if events else 1.0, samples_before / before if before else 1.0
+            )
+        return _count_significance(events, expected, total, samples, stored_share)
+
+
+class _Window:
+    """A slice of the series. Missing minutes are gaps, measured zeroes are observations."""
+
+    def __init__(self, points: MinuteReadings, period: Period) -> None:
+        self.start = period.start
+        self.points = {at: point for at, point in points.items() if at in period}
+        self.known = {
+            at: point.value for at, point in self.points.items() if point.value is not None
+        }
+        self.mean = statistics.fmean(self.known.values()) if self.known else None
+        self.peak = max(self.known.values(), default=None)
+
+    @property
+    def p95(self) -> float | None:
+        values = sorted(self.known.values())
+        return values[round(0.95 * (len(values) - 1))] if values else None
+
+    @property
+    def samples(self) -> float | None:
+        if not self.known:
+            return None
+        total = 0.0
+        for at in self.known:
+            samples = self.points[at].samples
+            if samples is None:
+                return None
+            total += samples
+        return total
+
+    def timeline(self) -> list[float | None]:
+        if not self.points:
+            return []
+        first = as_minute(self.start)
+        count = (max(self.points) - first) // ONE_MINUTE + 1
+        return [self.known.get(first + i * ONE_MINUTE) for i in range(count)]
+
+    def bursts(self, incident_peak: float | None) -> EarlierBursts | None:
+        if not self.known or incident_peak is None:
+            return None
+        typical = statistics.median(self.known.values())
+        high = incident_peak * _BURST_SHARE
+        if typical >= high:
+            return None
+        # A burst is a group of high minutes separated by at most five minutes.
+        bursts: list[Burst] = []
+        previous = None
+        for at, value in sorted(self.known.items()):
+            if value < high:
+                continue
+            burst = Burst(at=iso(at), peak=value, samples=self.points[at].samples)
+            if previous is None or at - previous > _BURST_GAP:
+                bursts.append(burst)
+            elif value > bursts[-1]["peak"]:
+                bursts[-1] = burst
+            previous = at
+        return EarlierBursts(
+            count=len(bursts),
+            largest=max(bursts, key=itemgetter("peak"), default=None),
+            latest=bursts[-_LATEST_BURSTS:],
+            typical_minute=typical,
+            minutes_with_data=len(self.known),
+        )
+
+
+def _count_significance(
+    events: float, expected: float, total: float | None, samples: float | None, stored_share: float
+) -> Significance:
+    stored_events = events * stored_share
+    stored_expected = expected * stored_share
+    chance = _SIGMAS * math.sqrt(stored_expected)
+    if events >= expected:
+        evidence = events if samples is None else min(events, samples)
+        unit = "events" if samples is None else "observed events"
+        moved = stored_events > stored_expected + chance
+        outcome = "more than chance"
+    else:
+        evidence, unit = stored_expected, "expected observations"
+        moved = stored_events < stored_expected - chance
+        outcome = "fewer than chance explains"
+    enough = evidence >= _MIN_EVENTS
+    if not enough:
+        outcome = f"under {_MIN_EVENTS} {unit}, too few to tell"
+    elif not moved:
+        outcome = "within what the previous hour explains"
+
+    of_total = "" if total is None else f" over a total of {total:g}"
+    observed = "" if samples is None else f" ({samples:g} observed samples in the incident)"
+    return Significance(
+        passed=enough and moved,
+        events=events,
+        total=total,
+        expected=expected,
+        samples=samples,
+        reason=f"{events:g} events{of_total} against {expected:.1f} expected from the previous "
+        f"hour{observed}: {outcome}",
     )
-    largest = bursts["largest"]
-    if largest is None:
-        return f"no earlier burst this high in the 24h before ({measured})"
-    latest = ", ".join(f"{_shown(burst['peak'])} at {burst['at']}" for burst in bursts["latest"])
-    return (
-        f"{bursts['count']} earlier bursts about this high or higher in the 24h before; largest "
-        f"{_shown(largest['peak'])} at {largest['at']}; latest {latest} ({measured})"
+
+
+def _unknown(reason: str) -> Significance:
+    return Significance(
+        passed=None, events=None, total=None, expected=None, samples=None, reason=reason
     )
-
-
-def _mean(values: Sequence[float]) -> float | None:
-    return statistics.fmean(values) if values else None
-
-
-def _p95(values: Sequence[float]) -> float | None:
-    return sorted(values)[round(0.95 * (len(values) - 1))] if values else None
 
 
 def _shown(value: float | None) -> str:
-    return f"{value:.3g}" if isinstance(value, float) else str(value)
+    return f"{value:.3g}" if value is not None else "unknown"

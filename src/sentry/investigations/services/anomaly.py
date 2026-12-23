@@ -16,7 +16,7 @@ from sentry.notebooks.services.notebooks import (
     create_notebook,
     get_or_create_source_notebook,
 )
-from sentry.seer.anomaly_context.collect import collect_anomaly_context
+from sentry.seer.anomaly_context import get_anomaly_context
 from sentry.viewer_context import ActorId, ActorType, viewer_context_scope
 from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.types import DetectorType
@@ -59,9 +59,8 @@ def start_detector_investigation_workflow(
         organization=organization, account_id=service_account_id, project_ids=project_ids
     )
     with viewer_context_scope(viewer):
-        context = collect_anomaly_context(
+        context = get_anomaly_context(
             organization=organization,
-            viewer=viewer,
             project_ids=project_ids,
             environment=input["environment"],
             evidence=input["evidence"],
@@ -71,7 +70,7 @@ def start_detector_investigation_workflow(
             {
                 "workflow": workflow,
                 "requestId": request_id,
-                "input": {**input, "anomalyContext": context},
+                "input": {**input, "anomalyContext": context} if context is not None else input,
             }
         )
     if response.status_code >= 500 or response.status_code in (408, 429):

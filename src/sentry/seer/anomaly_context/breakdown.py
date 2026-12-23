@@ -1,10 +1,16 @@
 from __future__ import annotations
 
-from typing import NamedTuple
-
+from sentry.anomaly_detection.inputs.measurements import SeriesQuery
 from sentry.seer.anomaly_context.queries import FAILURE_COUNT
-from sentry.seer.anomaly_context.types import Breakdown, BreakdownRow
-from sentry.seer.anomaly_context.windows import AnomalyWindows, MinuteReadings, Period
+from sentry.seer.anomaly_context.reader import SentryReader, read_error
+from sentry.seer.anomaly_context.types import (
+    Breakdown,
+    BreakdownRow,
+    FailedBreakdown,
+    MinuteReadings,
+    ValueCount,
+)
+from sentry.seer.anomaly_context.windows import AnomalyWindows, Period
 
 INCIDENT_ROWS = 5
 # Deeper, so a value ranked lower before the incident still gets its count.
@@ -12,9 +18,20 @@ BASELINE_ROWS = 100
 _ROWS_IN_SUMMARY = 3
 
 
-class ValueCount(NamedTuple):
-    value: str | int | float | None
-    events: int
+def read_breakdown(
+    reader: SentryReader, field: str, query: SeriesQuery
+) -> Breakdown | FailedBreakdown:
+    try:
+        return break_down(
+            field,
+            query["aggregate"],
+            readings=reader.minutes(query),
+            incident=reader.top_values(field, query, reader.windows.incident, INCIDENT_ROWS),
+            baseline=reader.top_values(field, query, reader.windows.hour_before, BASELINE_ROWS),
+            windows=reader.windows,
+        )
+    except Exception as error:
+        return FailedBreakdown(field=field, ok=False, error=read_error("breakdown", error))
 
 
 def break_down(
@@ -39,9 +56,9 @@ def break_down(
             BreakdownRow(
                 value=value,
                 incident=count,
-                incidentShare=count / incident_total,
+                incidentShare=_share(count, incident_total),
                 baseline=before,
-                baselineShare=before / baseline_total if before is not None else None,
+                baselineShare=_share(before, baseline_total) if before is not None else None,
             )
         )
     shown = "; ".join(_describe(row) for row in rows[:_ROWS_IN_SUMMARY])
@@ -55,13 +72,16 @@ def break_down(
     )
 
 
-def failed_breakdown(field: str, error: str) -> Breakdown:
-    return Breakdown(field=field, ok=False, summary="", error=error, rows=[])
-
-
 def _total(readings: MinuteReadings, period: Period) -> float:
     # The rows count events in incomplete minutes too.
-    return sum(readings.known(period)) or 1
+    return sum(p.value for at, p in readings.items() if at in period and p.value is not None)
+
+
+def _share(count: int, total: float) -> float:
+    # The top values and the total are separate reads. Late arrivals can make them disagree.
+    if count > total:
+        raise ValueError("Breakdown exceeds the measured total")
+    return count / total if total else 0.0
 
 
 def _describe(row: BreakdownRow) -> str:

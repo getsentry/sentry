@@ -59,7 +59,6 @@ EVIDENCE: AnomalyEvidence = {
     "metric": Metric.COUNT,
     "series": {"dataset": "errors", "aggregate": "count()", "query": ""},
 }
-ANOMALY_CONTEXT = {"placeholder": True}
 
 
 def test_prepare_window_keeps_last_decision_and_reconciles_every_selected_project() -> None:
@@ -112,12 +111,6 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
             config={"service_account_id": self.service_account_id},
         )
         self.produce: MagicMock = self.enterContext(patch(PRODUCE))
-        self.enterContext(
-            patch(
-                "sentry.investigations.services.anomaly.collect_anomaly_context",
-                return_value=ANOMALY_CONTEXT,
-            )
-        )
         self.seer: MagicMock = self.enterContext(
             patch(
                 "sentry.investigations.services.workflow_client.forward_workflow_request",
@@ -226,7 +219,6 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "urgency": "medium",
                     "detectedAt": MINUTE.isoformat(),
                     "evidence": EVIDENCE,
-                    "anomalyContext": ANOMALY_CONTEXT,
                 },
                 "monitoringProviders": [gcp.dict()],
                 "userOrgContext": {

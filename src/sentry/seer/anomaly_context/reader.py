@@ -1,104 +1,77 @@
+"""Read the same organization endpoints available to the investigation's service account."""
+
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+import logging
+import time
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from threading import current_thread, main_thread
+from types import FrameType
 from typing import Any
 
-from pydantic import BaseModel, parse_obj_as
+import msgspec
 from rest_framework.renderers import JSONRenderer
 
 from sentry.anomaly_detection.contracts import as_minute
-from sentry.anomaly_detection.evaluation.series import MinuteSeries
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
-from sentry.api.client import ApiClient
-from sentry.models.organization import Organization
-from sentry.seer.anomaly_context.breakdown import ValueCount
-from sentry.seer.anomaly_context.changes import (
-    PAGE,
-    Deploy,
-    FlagLog,
-    Release,
-)
+from sentry.api.client import ApiClient, ApiError
+from sentry.auth.services.auth import AuthenticatedToken
 from sentry.seer.anomaly_context.queries import EventSet
-from sentry.seer.anomaly_context.types import NewIssue
-from sentry.seer.anomaly_context.windows import (
-    AnomalyWindows,
-    MinuteReadings,
-    Period,
-    iso,
-)
-from sentry.service_accounts.auth import authenticate_service_account
-from sentry.utils import json
-from sentry.viewer_context import ViewerContext
+from sentry.seer.anomaly_context.types import MinuteReadings, Reading, ValueCount
+from sentry.seer.anomaly_context.windows import AnomalyWindows, Period
+from sentry.service_accounts.principal import ServiceAccountPrincipal
+from sentry.taskworker.timeout import timeout_alarm
+from sentry.utils import json, metrics
 
-_NEW_ISSUES = 10
+logger = logging.getLogger(__name__)
 
-type Get = Callable[[str, dict[str, object]], Any]
+# Leave the second half of the task's 60s deadline for starting the workflow.
+_READ_TIMEOUT = 30
 
 
-class _Point(BaseModel):
-    timestamp: float
-    value: int | float | None
-    sampleCount: int | float | None = None
-    incomplete: bool = False
-
-    class Config:
-        # Keeps a count an int and a latency a float, as the endpoint returned them.
-        smart_union = True
-
-
-class _SeriesMeta(BaseModel):
-    valueType: str
-
-
-class _TimeSeries(BaseModel):
-    yAxis: str
-    values: list[_Point]
-    meta: _SeriesMeta
-
-
-class _FlagKey(BaseModel):
-    key: str
-    totalValues: int | None
-
-
-def api_get(organization: Organization, viewer: ViewerContext) -> Get | None:
-    credential = authenticate_service_account(viewer)
-    if credential is None:
-        return None
-    principal, token = credential
-
-    def get(path: str, params: dict[str, object]) -> Any:
-        response = ApiClient().get(
-            f"/organizations/{organization.slug}/{path}/", user=principal, auth=token, params=params
-        )
-        # The view's own objects (datetimes, lazy strings) become what an API caller gets.
-        return json.loads(JSONRenderer().render(response.data))
-
-    return get
-
-
-@dataclass(frozen=True)
+@dataclass
 class SentryReader:
-    get: Get
+    organization_slug: str
+    principal: ServiceAccountPrincipal
+    token: AuthenticatedToken
     project_ids: list[int]
-    environment: str  # Empty means events with no environment, never all environments.
+    environment: str
     windows: AnomalyWindows
+    aggregates: dict[EventSet, set[str]]
+    _deadline: float = field(default_factory=lambda: time.monotonic() + _READ_TIMEOUT, init=False)
+    _series: dict[EventSet, dict[str, MinuteReadings] | Exception] = field(
+        default_factory=dict, init=False
+    )
 
-    def minutes(self, events: EventSet, aggregates: Sequence[str]) -> dict[str, MinuteReadings]:
-        whole = Period(self.windows.preceding_day.start, self.windows.incident.end)
+    def minutes(self, query: SeriesQuery) -> MinuteReadings:
+        """A series, its denominator and several breakdowns can share one API response."""
+        events = EventSet.of(query)
+        if events not in self._series:
+            try:
+                self._series[events] = self._timeseries(events)
+            except Exception as error:
+                # A failed read also applies to every part using these events.
+                self._series[events] = error
+        series = self._series[events]
+        if isinstance(series, Exception):
+            raise series
+        return series[query["aggregate"]]
+
+    def _timeseries(self, events: EventSet) -> dict[str, MinuteReadings]:
         response = self.get(
             "events-timeseries",
             {
                 **self._events_params(events),
-                "yAxis": aggregates,
+                "yAxis": sorted(self.aggregates[events]),
                 "interval": "1m",
-                **_between(whole),
+                **self.windows.timeseries.params(),
             },
         )
-        series = {s.yAxis: s for s in parse_obj_as(list[_TimeSeries], response["timeSeries"])}
-        return {aggregate: _readings(series[aggregate]) for aggregate in aggregates}
+        return {
+            series.yAxis: series.readings()
+            for series in msgspec.convert(response["timeSeries"], type=list[_TimeSeries])
+        }
 
     def top_values(
         self, field: str, query: SeriesQuery, period: Period, rows: int
@@ -111,58 +84,12 @@ class SentryReader:
                 "field": [field, aggregate],
                 "sort": f"-{aggregate}",
                 "per_page": rows,
-                **_between(period),
+                **period.params(),
             },
         )
         return [ValueCount(_scalar(row[field]), int(row[aggregate])) for row in response["data"]]
 
-    def deploys(self) -> list[Deploy]:
-        # In every environment: a deploy keeps the name the tool that recorded it used, which
-        # can differ from the events'.
-        response = self.get(
-            "deploys",
-            {"project": self.project_ids, "per_page": PAGE, **_between(self.windows.deploys)},
-        )
-        return parse_obj_as(list[Deploy], response)
-
-    def releases(self) -> list[Release]:
-        # The newest page: the list's dates go by creation, and a release can ship days later.
-        response = self.get("releases", {**self._scope(), "per_page": PAGE})
-        return parse_obj_as(list[Release], response)
-
-    def flag_logs(self) -> list[FlagLog]:
-        # Organization-wide, so it takes no project or environment.
-        response = self.get("flags/logs", {"per_page": PAGE, **_between(self.windows.changes)})
-        return parse_obj_as(list[FlagLog], response["data"])
-
-    def errors_by_flag(self) -> dict[str, int]:
-        """How many of the incident's errors evaluated each flag."""
-        response = self.get(
-            "tags",
-            {
-                **self._scope(),
-                "dataset": "events",
-                "useFlagsBackend": "1",
-                **_between(self.windows.incident),
-            },
-        )
-        keys = parse_obj_as(list[_FlagKey], response)
-        return {key.key: key.totalValues for key in keys if key.totalValues is not None}
-
-    def new_issues(self) -> list[NewIssue]:
-        period = self.windows.new_issues
-        response = self.get(
-            "issues",
-            {
-                **self._scope(),
-                "query": f"firstSeen:>={iso(period.start)}",
-                "limit": _NEW_ISSUES,
-                **_between(period),
-            },
-        )
-        return parse_obj_as(list[NewIssue], response)
-
-    def _scope(self) -> dict[str, object]:
+    def scope(self) -> dict[str, object]:
         return {"project": self.project_ids, "environment": [self.environment]}
 
     def _events_params(self, events: EventSet) -> dict[str, object]:
@@ -181,20 +108,60 @@ class SentryReader:
             params["sampling"] = "HIGHEST_ACCURACY"
         return params
 
+    def get(self, path: str, params: dict[str, object]) -> Any:
+        remaining = self._deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("Anomaly context read budget exhausted")
+        # Task workers use the main thread. Outside a worker, signals aren't available.
+        if current_thread() is main_thread():
+            with timeout_alarm(remaining, _read_timeout):
+                return self._request(path, params)
+        return self._request(path, params)
 
-def _readings(series: _TimeSeries) -> MinuteReadings:
-    values: MinuteSeries = {}
-    samples: MinuteSeries = {}
-    incomplete = set()
-    for point in series.values:
-        at = as_minute(datetime.fromtimestamp(point.timestamp / 1000, UTC))
-        # A latency or rate over a minute with no events comes back as 0.
-        unmeasured = point.sampleCount == 0 and series.meta.valueType != "integer"
-        values[at] = None if unmeasured else point.value
-        samples[at] = point.sampleCount
-        if point.incomplete:
-            incomplete.add(at)
-    return MinuteReadings(values, samples, frozenset(incomplete))
+    def _request(self, path: str, params: dict[str, object]) -> Any:
+        response = ApiClient().get(
+            f"/organizations/{self.organization_slug}/{path}/",
+            user=self.principal,
+            auth=self.token,
+            params=params,
+        )
+        # Render datetimes and lazy strings just as the API does for Seer.
+        return json.loads(JSONRenderer().render(response.data))
+
+
+class _Point(msgspec.Struct):
+    timestamp: float
+    value: float | None
+    sampleCount: float | None = None
+    incomplete: bool = False
+
+
+class _SeriesMeta(msgspec.Struct):
+    valueType: str
+    interval: float
+
+
+class _TimeSeries(msgspec.Struct):
+    yAxis: str
+    values: list[_Point]
+    meta: _SeriesMeta
+
+    def readings(self) -> MinuteReadings:
+        if self.meta.interval != 60_000:
+            raise ValueError("Expected one-minute buckets")
+        readings = {}
+        for point in self.values:
+            at = as_minute(datetime.fromtimestamp(point.timestamp / 1000, UTC))
+            # A latency or rate over a minute with no events comes back as 0.
+            unmeasured = point.sampleCount == 0 and self.meta.valueType != "integer"
+            readings[at] = Reading(
+                None if unmeasured else point.value, point.sampleCount, point.incomplete
+            )
+        return readings
+
+
+def _read_timeout(signum: int, frame: FrameType | None) -> None:
+    raise TimeoutError("Anomaly context read budget exhausted")
 
 
 def _scalar(value: Any) -> str | int | float | None:
@@ -202,5 +169,10 @@ def _scalar(value: Any) -> str | int | float | None:
     return ", ".join(map(str, value)) if isinstance(value, list) else value
 
 
-def _between(period: Period) -> dict[str, object]:
-    return {"start": iso(period.start), "end": iso(period.end)}
+def read_error(part: str, error: Exception) -> str:
+    # Keep exception details in Sentry. Seer only needs to know which read to retry.
+    logger.warning("seer.anomaly_context.part_failed", extra={"part": part}, exc_info=True)
+    metrics.incr("seer.anomaly_context.part_failed", tags={"part": part}, sample_rate=1)
+    if isinstance(error, ApiError):
+        return f"ApiError (HTTP {error.status_code})"
+    return type(error).__name__

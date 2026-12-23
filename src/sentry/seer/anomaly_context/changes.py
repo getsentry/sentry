@@ -1,203 +1,254 @@
+"""Changes near the start of the incident, as seen by the investigation's service account."""
+
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
-from pydantic import BaseModel
+import msgspec
 
+from sentry.seer.anomaly_context.reader import SentryReader, read_error
 from sentry.seer.anomaly_context.types import (
+    FailedLookup,
     FlagChange,
     Lookup,
     LookupName,
+    LookupResult,
     NearbyDeploy,
     NearbyRelease,
     NearbyReleases,
     NewIssue,
 )
-from sentry.seer.anomaly_context.windows import AnomalyWindows, iso
+from sentry.seer.anomaly_context.windows import iso
 
-PAGE = 100
+_PAGE = 100
 _DEPLOYS_SHOWN = 10
 _OTHER_ENVIRONMENTS_SHOWN = 5
 _RELEASES_SHOWN = 10
 _FLAG_CHANGES_SHOWN = 20
+_NEW_ISSUES = 10
 _NAMED_IN_SUMMARY = 3
 
 
-class DeployProject(BaseModel):
-    slug: str
+@dataclass(frozen=True)
+class NearbyChanges:
+    reader: SentryReader
 
+    def lookups(self) -> list[Lookup | FailedLookup]:
+        return [
+            self._lookup("deploys", self.deploys),
+            self._lookup("releases", self.releases),
+            self._lookup("feature_flags", self.feature_flags),
+            self._lookup("new_issues", self.new_issues),
+        ]
 
-class Deploy(BaseModel):
-    release: str
-    environment: str | None
-    dateFinished: datetime
-    projects: list[DeployProject]
+    def _lookup(
+        self, name: LookupName, read: Callable[[], tuple[str, LookupResult]]
+    ) -> Lookup | FailedLookup:
+        try:
+            summary, result = read()
+            return Lookup(name=name, ok=True, summary=summary, error=None, result=result)
+        except Exception as error:
+            return FailedLookup(name=name, ok=False, error=read_error(name, error))
 
-
-class LastDeploy(BaseModel):
-    environment: str | None
-    dateFinished: datetime | None
-
-
-class Release(BaseModel):
-    version: str
-    dateCreated: datetime | None
-    dateReleased: datetime | None
-    deployCount: int
-    lastDeploy: LastDeploy | None = None
-
-
-class FlagLog(BaseModel):
-    flag: str
-    action: str
-    createdAt: datetime
-    createdBy: str | None
-    tags: dict[str, object]
-
-
-def deploys_lookup(deploys: list[Deploy], windows: AnomalyWindows, environment: str) -> Lookup:
-    start = windows.incident.start
-    nearest = [
-        NearbyDeploy(
-            release=deploy.release,
-            environment=deploy.environment,
-            at=iso(deploy.dateFinished),
-            minutesBeforeStart=_minutes_before(start, deploy.dateFinished),
-            projects=[project.slug for project in deploy.projects],
+    def deploys(self) -> tuple[str, list[NearbyDeploy]]:
+        # Deploy tools may use a different environment name from events.
+        response = self.reader.get(
+            "deploys",
+            {
+                "project": self.reader.project_ids,
+                "per_page": _PAGE,
+                **self.reader.windows.deploys.params(),
+            },
         )
-        for deploy in sorted(deploys, key=lambda d: _nearest_first(start, d.dateFinished))
-    ]
-    here = []
-    elsewhere: dict[str | None, NearbyDeploy] = {}
-    for deploy in nearest:
-        # Events with no environment could come from a deploy to any.
-        if not environment or deploy["environment"] == environment:
-            here.append(deploy)
+        deploys = msgspec.convert(response, type=list[_Deploy])
+        deploys.sort(key=lambda deploy: self._nearest_first(deploy.dateFinished))
+        environment = self.reader.environment
+        here = []
+        elsewhere: dict[str | None, NearbyDeploy] = {}
+        for deploy in deploys:
+            nearby = NearbyDeploy(
+                release=deploy.release,
+                environment=deploy.environment,
+                at=iso(deploy.dateFinished),
+                minutesBeforeStart=self._minutes_before(deploy.dateFinished),
+                projects=[project.slug for project in deploy.projects],
+            )
+            if not environment or deploy.environment == environment:
+                here.append(nearby)
+            else:
+                elsewhere.setdefault(deploy.environment, nearby)
+        others = list(elsewhere.values())[:_OTHER_ENVIRONMENTS_SHOWN]
+        if here:
+            summary = _listed([_describe_deploy(deploy) for deploy in here])
+        elif environment:
+            summary = f"No deploy recorded under the environment name {environment}"
         else:
-            elsewhere.setdefault(deploy["environment"], deploy)
-    others = list(elsewhere.values())[:_OTHER_ENVIRONMENTS_SHOWN]
+            summary = "No deploy recorded"
+        if others:
+            summary += (
+                f". Nearest to other environments: {_listed([_describe_deploy(d) for d in others])}"
+            )
+        return _page_summary(summary, len(deploys)), [*here[:_DEPLOYS_SHOWN], *others]
 
-    if here:
-        summary = _listed([_describe_deploy(deploy) for deploy in here])
-    elif environment:
-        summary = f"No deploy recorded under the environment name {environment}"
-    else:
-        summary = "No deploy recorded"
-    if others:
-        summary += (
-            f". Nearest to other environments: {_listed([_describe_deploy(d) for d in others])}"
+    def releases(self) -> tuple[str, NearbyReleases]:
+        # The endpoint filters by creation date. A release can ship days later.
+        response = self.reader.get("releases", {**self.reader.scope(), "per_page": _PAGE})
+        releases = msgspec.convert(response, type=list[_Release])
+        shipped = [
+            (when, release)
+            for release in releases
+            if (when := release.shipped_at(self.reader.environment)) is not None
+            and when in self.reader.windows.changes
+        ]
+        shipped.sort(key=lambda timed: self._nearest_first(timed[0]))
+        near = [
+            NearbyRelease(
+                version=release.version,
+                at=iso(when),
+                deploys=release.deployCount,
+                minutesBeforeStart=self._minutes_before(when),
+            )
+            for when, release in shipped
+        ]
+        latest = releases[0].version if releases else None
+        summary = (
+            _listed(
+                [f"{r['version']} at {r['at']} ({_when(r['minutesBeforeStart'])})" for r in near]
+            )
+            or f"No release from 3h before the start (latest: {latest})"
         )
-    return _lookup("deploys", summary, [*here[:_DEPLOYS_SHOWN], *others], read=len(deploys))
-
-
-def releases_lookup(releases: list[Release], windows: AnomalyWindows, environment: str) -> Lookup:
-    start = windows.incident.start
-    shipped = [
-        (when, release)
-        for release in releases
-        if (when := _shipped_at(release, environment)) is not None and when in windows.changes
-    ]
-    shipped.sort(key=lambda timed: _nearest_first(start, timed[0]))
-    near = [
-        NearbyRelease(
-            version=release.version,
-            at=iso(when),
-            deploys=release.deployCount,
-            minutesBeforeStart=_minutes_before(start, when),
+        return _page_summary(summary, len(releases)), NearbyReleases(
+            near=near[:_RELEASES_SHOWN], latest=latest
         )
-        for when, release in shipped
-    ]
-    latest = releases[0].version if releases else None
-    summary = (
-        _listed([f"{r['version']} at {r['at']} ({_when(r['minutesBeforeStart'])})" for r in near])
-        or f"No release from 3h before the start (latest: {latest})"
-    )
-    return _lookup(
-        "releases",
-        summary,
-        NearbyReleases(near=near[:_RELEASES_SHOWN], latest=latest),
-        read=len(releases),
-    )
 
-
-def flags_lookup(
-    logs: list[FlagLog], errors_by_flag: Mapping[str, int], environment: str
-) -> Lookup:
-    changes = [
-        FlagChange(
-            flag=log.flag,
-            action=log.action,
-            at=iso(log.createdAt),
-            by=log.createdBy,
-            incidentErrorsWithFlag=errors_by_flag.get(log.flag),
+    def feature_flags(self) -> tuple[str, list[FlagChange]]:
+        # The audit log is organization-wide. Rank matching changes by errors in this project.
+        response = self.reader.get(
+            "flags/logs", {"per_page": _PAGE, **self.reader.windows.changes.params()}
         )
-        for log in logs
-        if _applies_to(log, environment)
-    ]
-    # Flag changes are organization-wide, so most belong to other projects.
-    changes.sort(key=lambda change: -(change["incidentErrorsWithFlag"] or 0))
-    summary = (
-        _listed([_describe_flag_change(change) for change in changes])
-        or "No matching feature flag changes from 3h before the start"
-    )
-    return _lookup("feature_flags", summary, changes[:_FLAG_CHANGES_SHOWN], read=len(logs))
+        logs = msgspec.convert(response["data"], type=list[_FlagLog])
+        matching = [log for log in logs if log.applies_to(self.reader.environment)]
+        counts = self._errors_by_flag() if matching else {}
+        changes = [
+            FlagChange(
+                flag=log.flag,
+                action=log.action,
+                at=iso(log.createdAt),
+                by=log.createdBy,
+                incidentErrorsWithFlag=counts.get(log.flag),
+            )
+            for log in matching
+        ]
+        changes.sort(key=lambda change: -(change["incidentErrorsWithFlag"] or 0))
+        summary = (
+            _listed([_describe_flag_change(change) for change in changes])
+            or "No matching feature flag changes from 3h before the start"
+        )
+        return _page_summary(summary, len(logs)), changes[:_FLAG_CHANGES_SHOWN]
 
+    def _errors_by_flag(self) -> dict[str, int]:
+        try:
+            response = self.reader.get(
+                "tags",
+                {
+                    **self.reader.scope(),
+                    "dataset": "events",
+                    "useFlagsBackend": "1",
+                    **self.reader.windows.incident.params(),
+                },
+            )
+            keys = msgspec.convert(response, type=list[_FlagKey], strict=False)
+            return {key.key: key.totalValues for key in keys if key.totalValues is not None}
+        except Exception as error:
+            # An unavailable count doesn't invalidate the flag changes.
+            read_error("errors_by_flag", error)
+            return {}
 
-def new_issues_lookup(issues: list[NewIssue]) -> Lookup:
-    summary = (
-        _listed(
+    def new_issues(self) -> tuple[str, list[NewIssue]]:
+        period = self.reader.windows.new_issues
+        response = self.reader.get(
+            "issues",
+            {
+                **self.reader.scope(),
+                "query": f"firstSeen:>={iso(period.start)}",
+                "limit": _NEW_ISSUES,
+                **period.params(),
+            },
+        )
+        issues = msgspec.convert(response, type=list[NewIssue])
+        summary = _listed(
             [
                 f"{issue['shortId']} '{issue['title']}' first seen {issue['firstSeen']} "
                 f"({issue['count']} events, {issue['userCount']} users)"
                 for issue in issues
             ]
         )
-        or "No issues first seen from 30 min before the start"
-    )
-    return _lookup("new_issues", summary, issues, read=len(issues))
+        return summary or "No issues first seen from 30 min before the start", issues
+
+    def _nearest_first(self, at: datetime) -> tuple[bool, float]:
+        """Prioritize changes before the start, since those could have caused it."""
+        start = self.reader.windows.incident.start
+        return at > start, abs((start - at).total_seconds())
+
+    def _minutes_before(self, at: datetime) -> float:
+        return round((self.reader.windows.incident.start - at).total_seconds() / 60, 1) + 0.0
 
 
-def failed_lookup(name: LookupName, error: str) -> Lookup:
-    return Lookup(name=name, ok=False, summary="", error=error, result=None)
+class _DeployProject(msgspec.Struct):
+    slug: str
 
 
-def _lookup(
-    name: LookupName,
-    summary: str,
-    result: Sequence[NearbyDeploy] | NearbyReleases | Sequence[FlagChange] | Sequence[NewIssue],
-    *,
-    read: int,
-) -> Lookup:
-    if read == PAGE:
-        summary += f" (only the newest {PAGE} were read)"
-    return Lookup(name=name, ok=True, summary=summary, error=None, result=result)
+class _Deploy(msgspec.Struct):
+    release: str
+    environment: str | None
+    dateFinished: datetime
+    projects: list[_DeployProject]
 
 
-def _shipped_at(release: Release, environment: str) -> datetime | None:
-    deploy = release.lastDeploy
-    if deploy and deploy.dateFinished and deploy.environment == environment:
-        return deploy.dateFinished
-    return release.dateReleased or release.dateCreated
+class _LastDeploy(msgspec.Struct):
+    environment: str | None
+    dateFinished: datetime | None
 
 
-def _applies_to(log: FlagLog, environment: str) -> bool:
-    if isinstance(log.tags.get("environment"), str):
-        return log.tags["environment"] == environment
-    named = log.tags.get("environments")
-    if isinstance(named, str):
-        named = [name.strip() for name in named.split(",") if name.strip()]
-    return not isinstance(named, list) or not named or environment in named
+class _Release(msgspec.Struct):
+    version: str
+    dateCreated: datetime | None
+    dateReleased: datetime | None
+    deployCount: int
+    lastDeploy: _LastDeploy | None = None
+
+    def shipped_at(self, environment: str) -> datetime | None:
+        deploy = self.lastDeploy
+        if deploy and deploy.dateFinished and deploy.environment == environment:
+            return deploy.dateFinished
+        return self.dateReleased or self.dateCreated
 
 
-def _nearest_first(start: datetime, at: datetime) -> tuple[bool, float]:
-    """Sorts what came before the start first, as only that can have caused it."""
-    return at > start, abs((start - at).total_seconds())
+class _FlagLog(msgspec.Struct):
+    flag: str
+    action: str
+    createdAt: datetime
+    createdBy: str | None
+    tags: dict[str, object]
+
+    def applies_to(self, environment: str) -> bool:
+        if isinstance(self.tags.get("environment"), str):
+            return self.tags["environment"] == environment
+        named = self.tags.get("environments")
+        if isinstance(named, str):
+            named = [name.strip() for name in named.split(",") if name.strip()]
+        return not isinstance(named, list) or not named or environment in named
 
 
-def _minutes_before(start: datetime, at: datetime) -> float:
-    # Adding 0.0 turns the -0.0 of a moment after the start into 0.0.
-    return round((start - at).total_seconds() / 60, 1) + 0.0
+class _FlagKey(msgspec.Struct):
+    key: str
+    totalValues: int | None
+
+
+def _page_summary(summary: str, read: int) -> str:
+    return f"{summary} (only the newest {_PAGE} were read)" if read == _PAGE else summary
 
 
 def _listed(items: Sequence[str]) -> str:
