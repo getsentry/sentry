@@ -22,6 +22,7 @@ from rest_framework.renderers import JSONRenderer
 from sentry.anomaly_detection.inputs.measurements import REQUEST_QUERY
 from sentry.api.client import ApiClient
 from sentry.models.organization import Organization
+from sentry.search.eap.occurrences.query_utils import build_escaped_term_filter
 from sentry.service_accounts.auth import authenticate_service_account
 from sentry.utils import json, metrics
 from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
@@ -270,9 +271,7 @@ def _row_condition(field: str, value: str) -> str:
     if _BARE_VALUE.fullmatch(value):
         # Search refuses a quoted number for a numeric field, such as issue.id.
         return f"{field}:{value}"
-    # Search reads a backslash as an escape and * as a wildcard, even in quotes.
-    escaped = re.sub(r'([\\*"])', r"\\\1", value)
-    return f'{field}:"{escaped}"'
+    return build_escaped_term_filter(field, [value])
 
 
 def _breakdown_query(firing: Series, field: str) -> Query:

@@ -25,7 +25,7 @@ OUTBOUND: AnomalyEvidence = {
     "change_type": ChangeType.SPIKE,
     "started_at": START.isoformat(),
     "metric": Metric.FAILURE_RATE,
-    "dimension_value": 'api.example.com/"*',
+    "dimension_value": 'api\\example.com/"*',
     "series": {
         "dataset": "spans",
         "aggregate": "failure_rate()",
@@ -150,7 +150,7 @@ def test_a_grouped_failure_series_is_read_on_its_row_and_split_by_its_failures(
 ) -> None:
     measured = _measure(OUTBOUND)
 
-    row = r'(span.op:http.client) AND span.domain:"api.example.com/\"\*"'
+    row = r'(span.op:http.client) AND span.domain:"api\example.com/\"\*"'
     assert [(s["series"]["aggregate"], s["series"]["query"]) for s in measured["series"]] == [
         ("failure_rate()", "span.op:http.client"),
         ("count()", row),
