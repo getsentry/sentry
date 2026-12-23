@@ -111,7 +111,7 @@ export function useChartContextDrawer(
       ),
       {
         ariaLabel: showAnnotationTabs
-          ? t('Chart Context')
+          ? t('Chart context')
           : droppedAndFilteredLabel(dataset),
         drawerKey: 'dropped-data-drawer',
         shouldCloseOnLocationChange: nextLocation =>
