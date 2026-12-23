@@ -182,7 +182,7 @@ const TOOL_LABELS: Record<Tool, string> = {
   [Tool.FLAKE8]: 'Undeclared inputs',
   [Tool.SCHEMA_DIFF]: 'Removed response fields',
   [Tool.OPENAPI_RESPONSE]: 'Undocumented responses',
-  [Tool.DECISION_LINT]: 'API design',
+  [Tool.DECISION_LINT]: 'AI Model Decision Lint API Rules',
 };
 // why each tool's findings matter, collapsed under its findings since the table is what
 // the author acts on
