@@ -216,6 +216,8 @@ def register_temporary_features(manager: FeatureManager) -> None:
     manager.add("organizations:onboarding", OrganizationFeature, FeatureHandlerStrategy.INTERNAL, api_expose=True)
     # Enable the agentic setup interstitial on the onboarding welcome step
     manager.add("organizations:onboarding-agentic-setup", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
+    # Experiment: Tracing selected by default when a free or trial org creates a project
+    manager.add("organizations:onboarding-tracing-by-default", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # 50/50 experiment: the checklist onboarding workflow against the current flow
     manager.add("organizations:onboarding-with-checklist-workflow", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Write artifact bundles exclusively to Objectstore.
