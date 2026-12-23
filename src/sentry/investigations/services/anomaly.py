@@ -8,6 +8,7 @@ from pydantic import BaseModel, ValidationError
 
 from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
 from sentry.investigations.services.actor_access import resolve_investigation_service_account
+from sentry.investigations.services.anomaly_measurements import anomaly_measurements
 from sentry.investigations.services.workflow_client import start_workflow_run
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType
@@ -58,8 +59,20 @@ def start_detector_investigation_workflow(
         organization=organization, account_id=service_account_id, project_ids=project_ids
     )
     with viewer_context_scope(viewer):
+        measurements = anomaly_measurements(
+            organization=organization,
+            viewer=viewer,
+            project_ids=project_ids,
+            environment=input["environment"],
+            evidence=input["evidence"],
+            request_id=request_id,
+        )
         response = start_workflow_run(
-            {"workflow": workflow, "requestId": request_id, "input": input}
+            {
+                "workflow": workflow,
+                "requestId": request_id,
+                "input": {**input, "measurements": measurements},
+            }
         )
     if response.status_code >= 500 or response.status_code in (408, 429):
         raise RuntimeError(f"Seer returned {response.status_code}")
