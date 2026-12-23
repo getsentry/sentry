@@ -30,7 +30,7 @@ import {ScmMessagingIntegrationAlertRule} from './scmMessagingIntegrationAlertRu
  * trial and then downgraded) would fail the rule save, and the project it just
  * created would be rolled back, so the integration option is gated on it.
  */
-const ALERT_RULE_INTEGRATION_FEATURES = [
+export const ALERT_RULE_INTEGRATION_FEATURES = [
   {featureGate: 'integrations-alert-rule', description: ''},
 ];
 

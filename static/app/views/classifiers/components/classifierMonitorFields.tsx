@@ -4,9 +4,16 @@ import {withFieldGroup} from '@sentry/scraps/form';
 import {Grid, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {ScmIssueAlertNotificationOptions} from 'sentry/components/onboarding/scm/scmIssueAlertNotificationOptions';
+import {
+  MessagingIntegrationAnalyticsView,
+  SetupMessagingIntegrationButton,
+} from 'sentry/components/messagingIntegrations/setupMessagingIntegrationButton';
+import {ALERT_RULE_INTEGRATION_FEATURES} from 'sentry/components/onboarding/scm/scmIssueAlertNotificationOptions';
+import {ScmMessagingIntegrationAlertRule} from 'sentry/components/onboarding/scm/scmMessagingIntegrationAlertRule';
 import {t} from 'sentry/locale';
 import type {IssueAlertNotificationProps} from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {getIntegrationFeatureGate} from 'sentry/utils/integrationUtil';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   AGGREGATE_OPTIONS,
   getDefaultMonitorSettings,
@@ -22,6 +29,8 @@ export const ClassifierMonitorFields = withFieldGroup({
     notificationProps: IssueAlertNotificationProps;
   },
   render: function ClassifierMonitorFieldsRender({group, dataset, notificationProps}) {
+    const organization = useOrganization();
+    const {IntegrationFeatures} = getIntegrationFeatureGate();
     const intervalChoices = useIntervalChoices({
       dataset: DetectorDataset.CLASSIFIERS,
       detectionType: 'static',
@@ -78,7 +87,25 @@ export const ClassifierMonitorFields = withFieldGroup({
             )}
           </group.AppField>
         </Stack>
-        <ScmIssueAlertNotificationOptions {...notificationProps} />
+        {notificationProps.shouldRenderSetupButton ? (
+          <SetupMessagingIntegrationButton
+            analyticsView={MessagingIntegrationAnalyticsView.ALERT_RULE_CREATION}
+            variant="scm"
+          />
+        ) : (
+          <IntegrationFeatures
+            organization={organization}
+            features={ALERT_RULE_INTEGRATION_FEATURES}
+          >
+            {({disabled, disabledReason}) =>
+              disabled ? (
+                <Text variant="muted">{disabledReason}</Text>
+              ) : (
+                <ScmMessagingIntegrationAlertRule {...notificationProps} />
+              )
+            }
+          </IntegrationFeatures>
+        )}
       </Stack>
     );
   },

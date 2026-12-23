@@ -6,6 +6,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {TelemetryClassifierFixture} from 'sentry-fixture/telemetryClassifier';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {selectEvent} from 'sentry-test/selectEvent';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 
@@ -226,7 +227,7 @@ describe('NewClassifier', () => {
     });
   });
 
-  it('creates a monitor and an email alert with the classifier', async () => {
+  it('creates a monitor and an alert that only notifies the chosen channel', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/classifiers/`,
       method: 'POST',
@@ -249,6 +250,10 @@ describe('NewClassifier', () => {
       method: 'POST',
       body: {},
     });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/integrations/15/channels/`,
+      body: {results: [{id: 'C1', name: 'alerts', display: '#alerts', type: 'public'}]},
+    });
 
     renderPage({project: '1', prebuilt: 'tool_failure'});
 
@@ -257,6 +262,11 @@ describe('NewClassifier', () => {
     const threshold = screen.getByRole('spinbutton', {name: 'Alert threshold'});
     await userEvent.clear(threshold);
     await userEvent.type(threshold, '25');
+    expect(screen.getByRole('button', {name: 'Create classifier'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    await selectEvent.select(screen.getByRole('combobox', {name: 'channel'}), '#alerts');
     await userEvent.click(screen.getByRole('button', {name: 'Create classifier'}));
 
     await waitFor(() => expect(alertMock).toHaveBeenCalled());
@@ -265,7 +275,20 @@ describe('NewClassifier', () => {
       conditionGroup: {conditions: [{comparison: 25}, {comparison: 25}]},
       config: {classifierId: 42},
     });
-    expect(alertMock.mock.calls[0][1].data).toMatchObject({detectorIds: ['7']});
+    expect(alertMock.mock.calls[0][1].data).toMatchObject({
+      detectorIds: ['7'],
+      actionFilters: [
+        {
+          actions: [
+            {
+              type: 'slack',
+              integrationId: '15',
+              config: {targetIdentifier: 'C1', targetDisplay: '#alerts'},
+            },
+          ],
+        },
+      ],
+    });
   });
 
   it('shows the enrichment prefix next to the attribute name', async () => {

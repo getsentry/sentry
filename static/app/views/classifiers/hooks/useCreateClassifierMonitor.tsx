@@ -7,7 +7,10 @@ import {
   DataConditionType,
 } from 'sentry/types/workflowEngine/dataConditions';
 import {defined} from 'sentry/utils/defined';
-import {MultipleCheckboxOptions} from 'sentry/utils/integrations/messagingIntegrationTypes';
+import {
+  buildIntegrationAction,
+  getChannelTarget,
+} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {useCreateAutomation} from 'sentry/views/automations/hooks';
 import {getMonitorFormData} from 'sentry/views/classifiers/getMonitorFormData';
 import type {
@@ -20,7 +23,6 @@ import {
 } from 'sentry/views/detectors/components/forms/metric/metricFormData';
 import {useCreateDetector} from 'sentry/views/detectors/hooks';
 import {useScmNotificationAction} from 'sentry/views/projectInstall/issueAlertNotificationOptions';
-import {getRequestDataFragment} from 'sentry/views/projectInstall/issueAlertOptions';
 
 import {CONVERSATION_COUNT_FIELD, USER_COUNT_FIELD} from './useClassifiedCounts';
 
@@ -60,7 +62,14 @@ export function getDefaultMonitorSettings(
 export function useCreateClassifierMonitor() {
   const {mutateAsync: createDetector} = useCreateDetector();
   const {mutateAsync: createAutomation} = useCreateAutomation();
-  const {integrationAction, notificationProps} = useScmNotificationAction();
+  const {notificationProps} = useScmNotificationAction();
+  const {provider, integration, channel} = notificationProps;
+  const integrationAction = buildIntegrationAction({
+    provider,
+    integrationId: integration?.id,
+    channel: getChannelTarget(provider, channel),
+    channelId: channel?.channelId,
+  });
 
   const createMonitor = async (
     classifier: TelemetryClassifier,
@@ -100,19 +109,15 @@ export function useCreateClassifierMonitor() {
         {
           logicType: DataConditionGroupLogicType.ALL,
           conditions: [],
-          actions: [...getRequestDataFragment().actions, integrationAction]
-            .filter(defined)
-            .map(translateAction),
+          actions: [integrationAction].filter(defined).map(translateAction),
         },
       ],
     }).catch(() => {});
   };
 
-  const missingChannelMessage =
-    notificationProps.actions.includes(MultipleCheckboxOptions.INTEGRATION) &&
-    !integrationAction
-      ? t('Please provide an integration channel for alert notifications')
-      : undefined;
+  const missingChannelMessage = integrationAction
+    ? undefined
+    : t('Choose a channel for notifications, or set up alerts later');
 
   return {createMonitor, missingChannelMessage, notificationProps};
 }
