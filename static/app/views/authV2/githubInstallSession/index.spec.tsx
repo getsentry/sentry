@@ -143,25 +143,60 @@ describe('GithubInstallSession', () => {
     MockApiClient.addMockResponse({url, body: GithubInstallSessionConfirmFixture()});
     render(<GithubInstallSession />, {initialRouterConfig});
     const cancel = await screen.findByRole('button', {name: 'Cancel'});
-    const isBlocked: boolean[] = [];
     // Runs after the page's own handler, and stops jsdom from trying to navigate.
-    const onSubmit = (event: Event) => {
-      isBlocked.push(event.defaultPrevented);
-      event.preventDefault();
-    };
+    const onSubmit = jest.fn((event: Event) => event.preventDefault());
     window.addEventListener('submit', onSubmit);
 
     try {
       await userEvent.click(cancel);
       await userEvent.click(cancel);
-      window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+      });
       await userEvent.click(cancel);
+      expect(onSubmit).toHaveBeenCalledTimes(2);
     } finally {
       window.removeEventListener('submit', onSubmit);
     }
-
-    expect(isBlocked).toEqual([false, true, false]);
   });
+
+  it.each([
+    {clicked: 'Continue to GitHub', other: 'Cancel', decision: 'approve'},
+    {clicked: 'Cancel', other: 'Continue to GitHub', decision: 'deny'},
+  ])(
+    'shows that $clicked was clicked, until the browser comes back to the page',
+    async ({clicked, other, decision}) => {
+      MockApiClient.addMockResponse({url, body: GithubInstallSessionConfirmFixture()});
+      render(<GithubInstallSession />, {initialRouterConfig});
+      await waitForAuthorization('Continue to GitHub');
+      const clickedButton = screen.getByRole('button', {name: clicked});
+      const otherButton = screen.getByRole('button', {name: other});
+      const onSubmit = (event: Event) => event.preventDefault();
+      window.addEventListener('submit', onSubmit);
+
+      try {
+        await userEvent.click(clickedButton);
+      } finally {
+        window.removeEventListener('submit', onSubmit);
+      }
+
+      expect(clickedButton).toHaveAttribute('aria-busy', 'true');
+      expect(otherButton).toBeDisabled();
+      // A disabled button would leave its decision out of the form.
+      expect(clickedButton).toBeEnabled();
+      expect(
+        new FormData(clickedButton.closest('form')!, clickedButton).get('decision')
+      ).toBe(decision);
+
+      act(() => {
+        window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}));
+      });
+      expect(clickedButton).not.toHaveAttribute('aria-busy', 'true');
+      expect(otherButton).toBeEnabled();
+    }
+  );
 
   it('goes where the server says to sign in', async () => {
     ConfigStore.set('user', null as any);
