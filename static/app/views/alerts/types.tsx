@@ -1,3 +1,4 @@
+import type {IncidentStatus} from 'sentry/types/alerts';
 import type {User} from 'sentry/types/user';
 
 import type {MetricRule} from './rules/metric/types';
@@ -48,13 +49,6 @@ export enum IncidentActivityType {
   STATUS_CHANGE = 2,
   COMMENT = 3,
   STARTED = 4,
-}
-
-export enum IncidentStatus {
-  OPENED = 1,
-  CLOSED = 2,
-  WARNING = 10,
-  CRITICAL = 20,
 }
 
 enum IncidentStatusMethod {
