@@ -16,6 +16,11 @@ export default createPackageConfig(import.meta.dirname, {
   },
   overrides: [
     {
+      files: ['scripts/**/*.mjs'],
+      env: {node: true},
+      rules: {'import/no-nodejs-modules': 'off'},
+    },
+    {
       files: ['src/**/*.{ts,tsx}'],
       // Retain the existing exception during the config migration.
       rules: {

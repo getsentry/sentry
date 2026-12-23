@@ -30,7 +30,8 @@ def frontend_dir(tmp_path: Path) -> Path:
         tmp_path,
         "views/navigation/secondary/sections/explore/exploreSecondaryNavigation.tsx",
         "{t('Explore')}\n"
-        "<Feature features={['ourlogs-enabled', 'tracemetrics-enabled']}>{t('Logs')}</Feature>\n",
+        "<Feature features={['ourlogs-enabled', 'tracemetrics-enabled']}>{t('Logs')}</Feature>\n"
+        "{t('Explore')}\n",
     )
     _write(tmp_path, "views/navigation/secondary/sections/issues/index.tsx", "{t('Issues')}\n")
     _write(tmp_path, "views/navigation/secondary/sections/settings/settings.tsx", "{t('Nope')}\n")
@@ -57,7 +58,8 @@ def frontend_dir(tmp_path: Path) -> Path:
 
 def test_summarize_nav(frontend_dir: Path) -> None:
     assert summarize_nav(str(frontend_dir)) == {
-        # A section dir without a SecondaryNavigation or index file is left out.
+        # A section dir without a SecondaryNavigation or index file is left out, and
+        # repeated labels are listed once.
         "sections": {"explore": ["Explore", "Logs"], "issues": ["Issues"]},
         # Only `*_TITLE` constants, not other t(...) strings.
         "prebuilt_dashboards": ["AI Agents Overview", "Mobile Vitals App Starts"],

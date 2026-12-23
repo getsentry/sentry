@@ -1,10 +1,12 @@
 import {Fragment} from 'react';
+import {Navigate, useLocation} from 'react-router';
 import styled from '@emotion/styled';
 
 import {Stack} from '@sentry/scraps/layout';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {DocumentationHint} from 'sentry/components/documentationHint';
+import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {AiQueryProvider} from 'sentry/components/searchQueryBuilder/askSeerCombobox/aiQueryContext';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
@@ -18,6 +20,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {ExploreCaseInsensitivityDefault} from 'sentry/views/explore/caseInsensitivityDefault';
 import {ExploreSavedQueryBreadcrumbs} from 'sentry/views/explore/components/exploreSavedQueryBreadcrumbs';
 import {LogsPageDataProvider} from 'sentry/views/explore/contexts/logs/logsPageData';
+import {LOGS_QUERY_KEY} from 'sentry/views/explore/contexts/logs/logsPageParams';
 import {useGetSavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
 import {useVisitQuery} from 'sentry/views/explore/hooks/useVisitQuery';
 import {
@@ -32,11 +35,43 @@ import {LogsQueryParamsProvider} from './logsQueryParamsProvider';
 import {LogsTabContent} from './logsTab';
 
 export default function LogsContent() {
+  const location = useLocation();
+  const search = new URLSearchParams(location.search);
+  const fallbackQuery = search.get('query');
+
+  // Embedded logs views can't do this: there, `query` belongs to the host page.
+  if (fallbackQuery !== null && !search.has(LOGS_QUERY_KEY)) {
+    search.delete('query');
+    search.set(LOGS_QUERY_KEY, fallbackQuery);
+    return (
+      <Navigate
+        replace
+        to={{pathname: location.pathname, search: `?${search}`, hash: location.hash}}
+      />
+    );
+  }
+
+  return <LogsPageContent />;
+}
+
+function LogsPageContent() {
   const organization = useOrganization();
   const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.LOG_BYTE]});
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
 
   const onboardingProject = useOnboardingProject({property: 'hasLogs'});
+
+  // PageFiltersContainer clamps the URL's date range on mount and never raises it,
+  // so wait until the limits are final (e.g. the subscription has loaded).
+  if (maxPickableDays.isLoading) {
+    return (
+      <SentryDocumentTitle title={t('Logs')} orgSlug={organization?.slug}>
+        <Stack flex={1} padding="2xl 3xl">
+          <LoadingIndicator />
+        </Stack>
+      </SentryDocumentTitle>
+    );
+  }
 
   return (
     <SentryDocumentTitle title={t('Logs')} orgSlug={organization?.slug}>

@@ -5,6 +5,7 @@ from typing import Any
 
 from rest_framework import status
 from rest_framework.exceptions import APIException, PermissionDenied
+from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -18,7 +19,11 @@ from sentry.auth.principal import acting_user_id
 from sentry.constants import ObjectStatus
 from sentry.models.organization import Organization
 from sentry.models.project import Project
-from sentry.notebooks.access import has_notebooks_access, service_account_reaches
+from sentry.notebooks.access import (
+    has_notebooks_access,
+    service_account_reaches,
+    service_account_reaches_notebook,
+)
 from sentry.notebooks.endpoints.schema import NotebookSchema
 from sentry.notebooks.models import Notebook, NotebookBlock, NotebookComment
 from sentry.notebooks.services import (
@@ -77,8 +82,33 @@ def require_project_access(request: Request, project_ids: Collection[int]) -> No
 
     Investigation dispatch checks the same rule, so a write that passes here can always run.
     """
-    if isinstance(request.access, ServiceAccountAccess) and not service_account_reaches(
-        request.access, project_ids
+    access = request.access
+    if not isinstance(access, ServiceAccountAccess) or service_account_reaches(access, project_ids):
+        return
+    denied = sorted(set(project_ids) - access.accessible_project_ids)
+    slugs = dict(
+        Project.objects.filter(organization_id=access.organization_id, id__in=denied).values_list(
+            "id", "slug"
+        )
+    )
+    raise PermissionDenied(
+        detail={
+            "detail": "You do not have permission to perform this action.",
+            "code": "project_access_denied",
+            # An ID outside the org has no slug key: DRF would render None as "None".
+            "projects": [
+                {"id": str(project_id), "slug": slugs[project_id]}
+                if project_id in slugs
+                else {"id": str(project_id)}
+                for project_id in denied
+            ],
+        }
+    )
+
+
+def require_notebook_project_access(request: Request, notebook: Notebook) -> None:
+    if isinstance(request.access, ServiceAccountAccess) and not service_account_reaches_notebook(
+        request.access, notebook
     ):
         raise PermissionDenied
 
@@ -91,7 +121,7 @@ def require_notebook_writer(request: Request, notebook: Notebook | None = None) 
     if not is_service_account_auth(request.auth):
         return require_authenticated_user(request)
     if notebook is not None:
-        require_project_access(request, list(notebook.projects.values_list("id", flat=True)))
+        require_notebook_project_access(request, notebook)
     return None
 
 
@@ -129,7 +159,7 @@ class OrganizationNotebooksBaseEndpoint(OrganizationEndpoint):
     schema = NotebookSchema()
 
     owner = ApiOwner.ML_AI
-    permission_classes = (NotebookPermission,)
+    permission_classes: tuple[type[BasePermission], ...] = (NotebookPermission,)
 
     def convert_args(
         self,
@@ -163,6 +193,7 @@ class OrganizationNotebookEndpoint(OrganizationNotebooksBaseEndpoint):
             )
         except (Notebook.DoesNotExist, ValueError):
             raise ResourceDoesNotExist
+        require_notebook_project_access(request, notebook)
         kwargs["notebook"] = notebook
         return args, kwargs
 

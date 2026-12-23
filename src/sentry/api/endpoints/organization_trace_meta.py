@@ -12,6 +12,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.endpoints.organization_trace_meta_types import (
     OrganizationTraceMetaResponse,
     TransactionChildCount,
@@ -160,6 +161,7 @@ def run_errors_query(trace_id: str, snuba_params: SnubaParams) -> int:
 @extend_schema(tags=["Discover"])
 @cell_silo_endpoint
 class OrganizationTraceMetaEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     owner = ApiOwner.EXPLORE
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,

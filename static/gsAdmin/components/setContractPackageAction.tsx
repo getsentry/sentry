@@ -1,48 +1,81 @@
-import {useEffect, useRef} from 'react';
+import {z} from 'zod';
 
-import {Input} from '@sentry/scraps/input';
+import {Button} from '@sentry/scraps/button';
+import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
 import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import type {AdminConfirmRenderProps} from 'admin/components/adminConfirmationModal';
+import type {AdminActionModalProps} from 'admin/components/adminConfirmationModal';
+import {
+  adminAuditDefaults,
+  adminAuditParams,
+  adminAuditSchema,
+} from 'admin/components/adminConfirmationModal';
+
+const schema = adminAuditSchema.extend({
+  packageUid: z.string().trim().min(1, 'Enter a package UID'),
+});
+
+const defaultValues: z.input<typeof schema> = {...adminAuditDefaults, packageUid: ''};
 
 /**
- * Rendered as part of a openAdminConfirmModal call
+ * Modal for pointing the current contract at another package
  */
 export function SetContractPackageAction({
+  Header,
+  Body,
+  Footer,
+  closeModal,
   onConfirm,
-  setConfirmCallback,
-  disableConfirmButton,
-}: AdminConfirmRenderProps) {
-  // Holds the latest value so the confirm callback (registered once on mount)
-  // always reads the current input.
-  const packageUidRef = useRef('');
-
-  useEffect(() => {
-    disableConfirmButton(true);
-    setConfirmCallback(params => {
-      onConfirm?.({...params, packageUid: packageUidRef.current});
-    });
-    // Only register the callback once on mount. setConfirmCallback is recreated
-    // on every parent render and updates parent state, so depending on it would
-    // cause an infinite render loop.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+}: AdminActionModalProps) {
+  const form = useScrapsForm({
+    ...defaultFormOptions,
+    defaultValues,
+    validators: {onDynamic: schema},
+    onSubmit: ({value}) =>
+      onConfirm({packageUid: value.packageUid.trim(), ...adminAuditParams(value)})
+        .then(closeModal)
+        .catch(() => {}),
+  });
 
   return (
-    <Stack gap="md">
-      <Text>
-        Point the current contract at another package immediately. This skips checkout, so
-        there is no proration, invoice, or rollover. Clear any pending changes first.
-      </Text>
-      <Input
-        aria-label="Package UID"
-        placeholder="Package UID"
-        onChange={e => {
-          packageUidRef.current = e.target.value.trim();
-          disableConfirmButton(packageUidRef.current === '');
-        }}
-      />
-    </Stack>
+    <form.AppForm form={form}>
+      <Header title="Set Contract Package" />
+      <Body>
+        <Stack gap="xl">
+          <Text>
+            Point the current contract at another package immediately. This skips
+            checkout, so there is no proration, invoice, or rollover. Clear any pending
+            changes first.
+          </Text>
+          <form.AppField name="packageUid">
+            {field => (
+              <field.Layout.Stack label="Package UID">
+                <field.Input
+                  placeholder="Package UID"
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
+          <form.AppField name="notes">
+            {field => (
+              <field.Layout.Stack label="Notes">
+                <field.TextArea
+                  autosize
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                />
+              </field.Layout.Stack>
+            )}
+          </form.AppField>
+        </Stack>
+      </Body>
+      <Footer>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Confirm</form.SubmitButton>
+      </Footer>
+    </form.AppForm>
   );
 }

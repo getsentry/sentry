@@ -30,6 +30,7 @@ def build_expected_transformed_timeseries(
     smoothed: Sequence[bool] | None = None,
     comparison_filled: Sequence[bool] | None = None,
     comparison_smoothed: Sequence[bool] | None = None,
+    exceeds_query_range: Sequence[int] = (),
 ) -> list[dict[str, object]]:
     assert isinstance(expected_values, Sequence)
     assert expected_comparison is None or isinstance(expected_comparison, Sequence)
@@ -42,6 +43,7 @@ def build_expected_transformed_timeseries(
         sample_count,
         sample_rate,
         confidence,
+        exceeds_query_range=exceeds_query_range,
     )
     for index, point in enumerate(expected):
         point["filled"] = filled[index] if filled is not None else False
@@ -77,7 +79,6 @@ class OrganizationTimeseriesTransformationsTest(OrganizationEventsEndpointTestBa
             {
                 "organizations:discover-basic": True,
                 **self.features,
-                "organizations:explore-interpolation-and-smoothing": True,
                 **(features or {}),
             }
         ):
@@ -409,6 +410,7 @@ class OrganizationTimeseriesTransformationsTest(OrganizationEventsEndpointTestBa
                 15_000,
                 expected,
                 filled=filled,
+                exceeds_query_range=[6],
             )
 
     def test_transformations_preserve_output_bucket_boundaries(self) -> None:
@@ -479,7 +481,9 @@ class OrganizationTimeseriesTransformationsTest(OrganizationEventsEndpointTestBa
 
         assert response.status_code == 200, response.content
         (timeseries,) = response.data["timeSeries"]
-        expected = build_expected_transformed_timeseries(self.start, 15_000, [None] * 7)
+        expected = build_expected_transformed_timeseries(
+            self.start, 15_000, [None] * 7, exceeds_query_range=[6]
+        )
         for point, comparison, filled in zip(
             expected, [None, 2, 2, 2, 2, 2], [False, False, True, True, True, True]
         ):
@@ -676,42 +680,6 @@ class OrganizationTimeseriesTransformationsTest(OrganizationEventsEndpointTestBa
             )
             assert timeseries["meta"]["interval"] == 60_000
 
-    def test_transformations_rejected_when_feature_disabled(self) -> None:
-        self._store_spans_in_buckets([2, 0, 6, 4, 0, 0], self.start)
-
-        response = self._do_request(
-            data={
-                "interval": "1h",
-                "yAxis": "count()",
-                "transformations[0]": ["fill(locf)", "smooth(sma,2)"],
-            },
-            features={"organizations:explore-interpolation-and-smoothing": False},
-        )
-
-        assert response.status_code == 400, response.content
-        assert response.data == {
-            "detail": "Timeseries transformations are not enabled for this organization"
-        }
-
-    def test_untransformed_query_when_feature_disabled(self) -> None:
-        self._store_spans_in_buckets([2, 0, 6, 4, 0, 0], self.start)
-
-        response = self._do_request(
-            data={"interval": "1h", "yAxis": "count()"},
-            features={"organizations:explore-interpolation-and-smoothing": False},
-        )
-
-        assert response.status_code == 200, response.content
-        (timeseries,) = response.data["timeSeries"]
-        assert timeseries["values"] == build_expected_timeseries(
-            self.start,
-            3_600_000,
-            [2, 0, 6, 4, 0, 0],
-            sample_count=[2, 0, 6, 4, 0, 0],
-            sample_rate=[1, None, 1, 1, None, None],
-            confidence=[any_confidence, None, any_confidence, any_confidence, None, None],
-        )
-
     def test_transformations_with_incremental_cache(self) -> None:
         self._store_spans_in_buckets([2, 0, 6, 4, 0, 0], self.start)
         data = {"interval": "30m", "yAxis": "count(span.duration)"}
@@ -771,6 +739,7 @@ class OrganizationTimeseriesTransformationsTest(OrganizationEventsEndpointTestBa
                 True,
             ]
 
+        # This window is start/end, so the cache does not apply. The series matches the first response.
         response = self._do_request(data, features=features)
         assert response.status_code == 200, response.content
         (timeseries,) = response.data["timeSeries"]
@@ -782,7 +751,6 @@ class OrganizationTimeseriesTransformationsTest(OrganizationEventsEndpointTestBa
             6,
             0,
             4,
-            0,
             0,
             0,
             0,

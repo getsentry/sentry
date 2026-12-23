@@ -17,6 +17,7 @@ import {useUser} from 'sentry/utils/useUser';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
 import {THEME_OPTIONS, themeSchema} from './accountDetails';
+import {ThemeVariantPicker} from './themeVariantPicker';
 
 const appearanceSchema = z.object({theme: themeSchema});
 
@@ -34,7 +35,7 @@ const themeMutationOptions = mutationOptions({
   },
 });
 
-function AccountAppearance() {
+export default function AccountAppearance() {
   const organization = useOrganization({allowNull: true});
   const user = useUser();
 
@@ -67,8 +68,9 @@ function AccountAppearance() {
           )}
         </AutoSaveForm>
       </FieldGroup>
+      <FieldGroup title={t('Themes')}>
+        <ThemeVariantPicker />
+      </FieldGroup>
     </Fragment>
   );
 }
-
-export default AccountAppearance;

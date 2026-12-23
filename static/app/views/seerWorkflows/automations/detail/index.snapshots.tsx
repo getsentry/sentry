@@ -24,12 +24,14 @@ jest.mock('sentry/views/seerWorkflows/automations/hooks/configs', () => ({
 jest.mock('@sentry/scraps/markdown', () => ({}));
 
 const editor = UserFixture({id: '7', name: 'Jane Bloggs', email: 'jane@example.com'});
+const creator = UserFixture({id: '3', name: 'Sam Rivera', email: 'sam@example.com'});
 
 const LONG_NAME_CONFIG = SeerWorkflowConfigFixture({
   id: '7',
   strategy: 'breached_metric_investigation',
   name: 'Investigate every checkout, payments and inventory metric breach',
   monitorIds: [1, 2, 3, 4, 5, 6, 7],
+  nextFireAt: null,
   dateLastRun: minutesAgo(60 * 24 * 12),
   updatedBy: editor.id,
 });
@@ -38,27 +40,31 @@ const CONFIGS: Record<string, SeerWorkflowConfigResponse> = {
   'scheduled-active': SeerWorkflowConfigFixture({
     id: '7',
     projects: [-1],
+    projectIds: [-1],
     dateLastRun: minutesAgo(90),
   }),
   'scheduled-paused-never-run': SeerWorkflowConfigFixture({
     id: '7',
     enabled: false,
+    nextFireAt: null,
     projects: [1, 2, 3],
+    projectIds: [1, 2, 3],
   }),
   'metric-active-updated-by-user': SeerWorkflowConfigFixture({
     id: '7',
     strategy: 'breached_metric_investigation',
     name: 'Checkout health',
     monitorIds: [1, 2],
+    nextFireAt: null,
     dateLastRun: minutesAgo(5),
-    createdBy: '3',
+    createdBy: creator.id,
     updatedBy: editor.id,
   }),
   'long-name': LONG_NAME_CONFIG,
   'unknown-strategy-and-user': SeerWorkflowConfigFixture({
     id: '7',
     strategy: 'not_a_known_strategy',
-    schedule: 'hourly',
+    nextFireAt: null,
     createdBy: '424242',
   }),
 };
@@ -84,6 +90,13 @@ function renderDetail(
         staleTime: Infinity,
       }).queryKey,
       {json: editor, headers: {}},
+    ],
+    [
+      apiOptions.as<User>()('/organizations/$organizationIdOrSlug/users/$userId/', {
+        path: {organizationIdOrSlug: snapshotOrganization.slug, userId: creator.id},
+        staleTime: Infinity,
+      }).queryKey,
+      {json: creator, headers: {}},
     ],
   ]);
 

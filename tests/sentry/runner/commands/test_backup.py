@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from click.testing import CliRunner
 from google_crc32c import value as crc32c

@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.urls import reverse
 
 from sentry.api.serializers.models.event import FULL_PAYLOAD_MAX_PER_PAGE
@@ -339,3 +341,30 @@ class ProjectEventsTest(APITestCase, SnubaTestCase):
         response = self.client.get(url, {"sample": "false"}, format="json")
         assert response.status_code == 200, response.content
         assert [event["eventID"] for event in response.data] == ["f" * 32, "a" * 32]
+
+
+class ProjectEventsScopeTest(APITestCase, SnubaTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.event = self.store_event(
+            data={"timestamp": before_now(minutes=1).isoformat()}, project_id=self.project.id
+        )
+        self.url = reverse(
+            "sentry-api-0-project-events",
+            kwargs={
+                "organization_id_or_slug": self.organization.slug,
+                "project_id_or_slug": self.project.slug,
+            },
+        )
+
+    def get_with_token(self, scope: str) -> Any:
+        token = self.create_user_auth_token(user=self.user, scope_list=[scope])
+        return self.client.get(self.url, HTTP_AUTHORIZATION=f"Bearer {token.token}")
+
+    def test_telemetry_read_token(self) -> None:
+        response = self.get_with_token("telemetry:read")
+        assert response.status_code == 200, response.content
+        assert [event["eventID"] for event in response.data] == [self.event.event_id]
+
+    def test_token_without_read_scope(self) -> None:
+        assert self.get_with_token("event:read").status_code == 403

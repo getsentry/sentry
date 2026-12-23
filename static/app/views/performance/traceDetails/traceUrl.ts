@@ -1,10 +1,11 @@
 import type {Location, LocationDescriptorObject} from 'history';
 
 import {PAGE_URL_PARAM} from 'sentry/components/pageFilters/constants';
-import type {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
+import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import type {DateString} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {getTimeStampFromTableDateField} from 'sentry/utils/dates';
+import type {TableDataRow} from 'sentry/utils/discover/discoverQuery';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import type {DomainView} from 'sentry/views/insights/pages/useFilters';
 import {getTransactionSummaryBaseUrl} from 'sentry/views/performance/transactionSummary/pathnames';
@@ -45,20 +46,22 @@ function getBaseTraceUrl(
 export function getTraceDetailsUrl({
   organization,
   traceSlug,
-  dateSelection,
+  location,
+  dateSelection = normalizeDateTimeParams(location.query, {
+    allowAbsolutePageDatetime: true,
+  }),
   timestamp,
   spanId,
   eventId,
   targetId,
-  location,
   source,
   view,
   tab,
 }: {
-  dateSelection: ReturnType<typeof normalizeDateTimeParams>;
-  location: Location;
+  location: Pick<Location, 'pathname' | 'query'>;
   organization: Organization;
   traceSlug: string;
+  dateSelection?: ReturnType<typeof normalizeDateTimeParams>;
   eventId?: string;
   source?: TraceViewSources;
   spanId?: string;
@@ -66,7 +69,7 @@ export function getTraceDetailsUrl({
   // targetId represents the span id of the transaction. It will replace eventId once all links
   // to trace view are updated to use spand ids of transactions instead of event ids.
   targetId?: string;
-  timestamp?: string | number;
+  timestamp?: TableDataRow[string];
   view?: DomainView;
 }): LocationDescriptorObject {
   const baseUrl = getBaseTraceUrl(organization, source, view);

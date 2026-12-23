@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {IconList} from '@sentry/icons/list';
 import {z} from 'zod';
 
@@ -268,8 +268,9 @@ function NotificationConfigurator() {
 
   // onSubmit closes over the form once, so read the latest sources via a ref.
   const imageSourcesRef = useRef(imageSources);
-  // oxlint-disable-next-line react/refs
-  imageSourcesRef.current = imageSources;
+  useEffect(() => {
+    imageSourcesRef.current = imageSources;
+  }, [imageSources]);
 
   const imageSourceOptions = useMemo(
     (): Array<{label: string; value: ImageSource; disabled?: boolean}> => [
@@ -649,7 +650,7 @@ function CodeBlock({children}: {children: React.ReactNode}) {
   return (
     <Container
       background="secondary"
-      border="primary"
+      borderColor="primary"
       radius="md"
       padding="md"
       overflow="auto"

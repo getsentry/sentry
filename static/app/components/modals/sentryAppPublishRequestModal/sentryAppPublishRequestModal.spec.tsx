@@ -5,8 +5,6 @@ import {SentryAppFixture} from 'sentry-fixture/sentryApp';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
-
 import {SentryAppPublishRequestModal} from './sentryAppPublishRequestModal';
 
 describe('SentryAppDetailsModal', () => {
@@ -24,7 +22,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        CloseButton={makeCloseButton(() => {})}
         organization={OrganizationFixture()}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
@@ -44,13 +41,13 @@ describe('SentryAppDetailsModal', () => {
     ).toBeInTheDocument();
 
     expect(
-      screen.getByRole('textbox', {
+      screen.getByRole('combobox', {
         name: 'Select what category best describes your integration. Documentation for reference.',
       })
     ).toBeInTheDocument();
 
     await userEvent.click(
-      screen.getByRole('textbox', {
+      screen.getByRole('combobox', {
         name: 'Select what category best describes your integration. Documentation for reference.',
       })
     );
@@ -92,7 +89,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        CloseButton={makeCloseButton(() => {})}
         organization={organization}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
@@ -115,7 +111,7 @@ describe('SentryAppDetailsModal', () => {
     );
 
     await userEvent.click(
-      screen.getByRole('textbox', {
+      screen.getByRole('combobox', {
         name: 'Select what category best describes your integration. Documentation for reference.',
       })
     );
@@ -188,7 +184,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        CloseButton={makeCloseButton(() => {})}
         organization={organization}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
@@ -196,11 +191,11 @@ describe('SentryAppDetailsModal', () => {
     );
 
     expect(
-      screen.getByRole('textbox', {
+      screen.getByRole('combobox', {
         name: /Select what category best describes your integration/,
       })
     ).toBeInTheDocument();
-    const categorySelect = screen.getByRole('textbox', {
+    const categorySelect = screen.getByRole('combobox', {
       name: /Select what category best describes your integration/,
     });
     await userEvent.click(categorySelect);
@@ -224,7 +219,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        CloseButton={makeCloseButton(() => {})}
         organization={OrganizationFixture()}
         app={sentryApp}
         onPublishSubmission={jest.fn()}
@@ -247,7 +241,7 @@ describe('SentryAppDetailsModal', () => {
     );
 
     await userEvent.click(
-      screen.getByRole('textbox', {
+      screen.getByRole('combobox', {
         name: 'Select what category best describes your integration. Documentation for reference.',
       })
     );
@@ -295,7 +289,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        CloseButton={makeCloseButton(() => {})}
         organization={OrganizationFixture()}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
@@ -325,7 +318,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        CloseButton={makeCloseButton(() => {})}
         organization={organization}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
@@ -348,7 +340,7 @@ describe('SentryAppDetailsModal', () => {
     );
 
     await userEvent.click(
-      screen.getByRole('textbox', {
+      screen.getByRole('combobox', {
         name: 'Select what category best describes your integration. Documentation for reference.',
       })
     );

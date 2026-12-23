@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse

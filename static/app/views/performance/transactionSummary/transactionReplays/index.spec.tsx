@@ -1,3 +1,4 @@
+import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ReplayListFixture} from 'sentry-fixture/replayList';
 import {UserFixture} from 'sentry-fixture/user';
@@ -8,21 +9,15 @@ import {resetMockDate, setMockDate} from 'sentry-test/utils';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
-import {
-  SPAN_OP_BREAKDOWN_FIELDS,
-  SPAN_OP_RELATIVE_BREAKDOWN_FIELD,
-} from 'sentry/utils/discover/fields';
+import type {Scope} from 'sentry/types/core';
+import {SPAN_OP_BREAKDOWN_FIELDS} from 'sentry/utils/discover/fields';
 import TransactionSummaryLayout from 'sentry/views/performance/transactionSummary/layout';
 import {Tab as TransactionSummaryTab} from 'sentry/views/performance/transactionSummary/tabs';
 import TransactionReplays from 'sentry/views/performance/transactionSummary/transactionReplays';
 
 type InitializeOrgProps = {
   location?: {pathname?: string; query?: Record<string, string>};
-  organizationProps?: {
-    features?: string[];
-    hasGranularReplayPermissions?: boolean;
-    replayAccessMembers?: number[];
-  };
+  organizationProps?: {access?: Scope[]; features?: string[]};
 };
 
 const mockEventsUrl = '/organizations/org-slug/events/';
@@ -114,14 +109,14 @@ describe('TransactionReplays', () => {
             field: expect.arrayContaining([
               'replayId',
               'count()',
-              'transaction.duration',
+              'span.duration',
               'trace',
               'timestamp',
               ...SPAN_OP_BREAKDOWN_FIELDS,
-              SPAN_OP_RELATIVE_BREAKDOWN_FIELD,
             ]),
             per_page: 50,
-            query: 'event.type:transaction transaction:"Settings Page" !replayId:""',
+            dataset: 'spans',
+            query: 'is_transaction:true transaction:"Settings Page" !replayId:""',
           }),
         })
       );
@@ -149,7 +144,7 @@ describe('TransactionReplays', () => {
         mockEventsUrl,
         expect.objectContaining({
           query: expect.objectContaining({
-            query: 'event.type:transaction transaction:"Settings Page" !replayId:""',
+            query: 'is_transaction:true transaction:"Settings Page" !replayId:""',
           }),
         })
       );
@@ -266,8 +261,7 @@ describe('TransactionReplays', () => {
     renderComponent({
       organizationProps: {
         features: ['session-replay'],
-        hasGranularReplayPermissions: true,
-        replayAccessMembers: [999], // User ID 1 is not in this list
+        access: OrganizationFixture().access.filter(scope => scope !== 'replay:read'),
       },
     });
 

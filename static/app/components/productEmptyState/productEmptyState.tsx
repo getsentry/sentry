@@ -1,4 +1,4 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useEffectEvent, useState, type ReactNode} from 'react';
 
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
@@ -11,9 +11,13 @@ import {Benefit} from 'sentry/components/onboarding/benefit';
 import {t, tct} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import type {ProductEmptyStateEventParameters} from 'sentry/utils/analytics/productEmptyStateAnalyticsEvents';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 type SetupMode = 'agent' | 'manual';
+
+type AgentSetupViewedParameters =
+  ProductEmptyStateEventParameters['product_empty_state.agent_setup_viewed'];
 
 interface ProductEmptyStateProps {
   /**
@@ -37,6 +41,11 @@ interface ProductEmptyStateProps {
   project: Project;
   title: string;
   footer?: ReactNode;
+  /**
+   * Shows only `manualSetup`, without the setup mode tabs, for projects the
+   * agent can't set up.
+   */
+  manualOnly?: boolean;
 }
 
 export function ProductEmptyState({
@@ -46,6 +55,7 @@ export function ProductEmptyState({
   footer,
   media,
   manualSetup,
+  manualOnly = false,
   product,
   productName,
   project,
@@ -56,14 +66,17 @@ export function ProductEmptyState({
   const context = {product, projectId: project.id};
   const platform = project.platform ?? 'unknown';
 
+  // The organization object is replaced on every store update, so it is read
+  // when the event is sent instead of triggering the effect.
+  const trackViewed = useEffectEvent((view: AgentSetupViewedParameters) =>
+    trackAnalytics('product_empty_state.agent_setup_viewed', {organization, ...view})
+  );
+
   useEffect(() => {
-    trackAnalytics('product_empty_state.agent_setup_viewed', {
-      organization,
-      platform,
-      product,
-      project_id: project.id,
-    });
-  }, [organization, platform, product, project.id]);
+    if (!manualOnly) {
+      trackViewed({platform, product, project_id: project.id});
+    }
+  }, [manualOnly, platform, product, project.id]);
 
   function handleModeChange(newMode: SetupMode) {
     setMode(newMode);
@@ -106,14 +119,19 @@ export function ProductEmptyState({
       </Flex>
 
       <Stack gap="xl">
-        <Container border="primary" radius="xl" overflow="hidden">
+        <Container
+          background="primary"
+          borderColor="primary"
+          radius="xl"
+          overflow="hidden"
+        >
           <Flex
             align="center"
             justify="between"
             gap="md"
             padding="lg xl"
             background="secondary"
-            borderBottom="primary"
+            borderBottomColor="primary"
             wrap="wrap"
           >
             <Flex align="center" gap="sm">
@@ -125,19 +143,23 @@ export function ProductEmptyState({
                 <ProjectBadge project={project} avatarSize={16} />
               </Text>
             </Flex>
-            <SegmentedControl<SetupMode>
-              value={mode}
-              onChange={handleModeChange}
-              aria-label={t('Setup mode')}
-            >
-              <SegmentedControl.Item key="agent">
-                {t('Using my coding agent')}
-              </SegmentedControl.Item>
-              <SegmentedControl.Item key="manual">{t('Manually')}</SegmentedControl.Item>
-            </SegmentedControl>
+            {!manualOnly && (
+              <SegmentedControl<SetupMode>
+                value={mode}
+                onChange={handleModeChange}
+                aria-label={t('Setup mode')}
+              >
+                <SegmentedControl.Item key="agent">
+                  {t('Using my coding agent')}
+                </SegmentedControl.Item>
+                <SegmentedControl.Item key="manual">
+                  {t('Manually')}
+                </SegmentedControl.Item>
+              </SegmentedControl>
+            )}
           </Flex>
           <Container padding="xl xl lg">
-            {mode === 'agent' ? (
+            {mode === 'agent' && !manualOnly ? (
               <AgentHandoffProductPrompt
                 agentSteps={agentSteps}
                 context={context}

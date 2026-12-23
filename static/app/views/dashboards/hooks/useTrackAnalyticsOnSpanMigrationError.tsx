@@ -21,13 +21,11 @@ export function useTrackAnalyticsOnSpanMigrationError({
 }: UseTrackAnalyticsOnErrorProps) {
   const organization = useOrganization();
   useEffect(() => {
-    if (
-      !(
-        (widget.datasetSource === DatasetSource.SPAN_MIGRATION ||
-          widget.datasetSource === DatasetSource.SPAN_MIGRATION_V2) &&
-        widget.widgetType === WidgetType.SPANS
-      )
-    ) {
+    if (!(
+      (widget.datasetSource === DatasetSource.SPAN_MIGRATION ||
+        widget.datasetSource === DatasetSource.SPAN_MIGRATION_V2) &&
+      widget.widgetType === WidgetType.SPANS
+    )) {
       return;
     }
 
@@ -47,6 +45,7 @@ export function useTrackAnalyticsOnSpanMigrationError({
     });
 
     info(
+      // oxlint-disable-next-line react/todo
       fmt`dashboards2.span_migration.results_check:
       organization: ${organization.slug}
       widgetId: ${widget.id},

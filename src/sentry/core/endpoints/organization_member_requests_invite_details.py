@@ -49,7 +49,13 @@ class ApproveInviteRequestSerializer(serializers.Serializer[dict[str, Any]]):
 
 class InviteRequestPermissions(OrganizationPermission):
     scope_map = {
-        "GET": ["member:read", "member:write", "member:admin", "membership:read"],
+        "GET": [
+            "member:read",
+            "member:write",
+            "member:admin",
+            "membership:read",
+            "member_directory:read",
+        ],
         "PUT": ["member:write", "member:admin", "membership:write"],
         "DELETE": ["member:write", "member:admin", "membership:write"],
     }
@@ -179,7 +185,7 @@ class OrganizationInviteRequestDetailsEndpoint(OrganizationMemberEndpoint):
                 request.user,
                 api_key,
                 request.META["REMOTE_ADDR"],
-                request.data.get("referrer"),
+                result.get("referrer"),
             )
 
         return Response(

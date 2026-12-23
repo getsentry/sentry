@@ -21,13 +21,13 @@ export function PermissionTable({groups}: {groups: OAuthContext['permissionGroup
       role="table"
       aria-label={t('Requested permissions')}
       columns="minmax(0, 1fr) repeat(4, max-content)"
-      borderTop="secondary"
+      borderTopColor="secondary"
     >
       <Grid
         role="rowgroup"
         column="1 / -1"
         columns="subgrid"
-        borderBottom="secondary"
+        borderBottomColor="secondary"
         padding="sm lg"
       >
         <Grid role="row" column="1 / -1" columns="subgrid" align="center" gap="md">
@@ -55,6 +55,7 @@ export function PermissionTable({groups}: {groups: OAuthContext['permissionGroup
         overflowY="auto"
         tabIndex={0}
         aria-label={t('Permission list')}
+        // oxlint-disable-next-line react/todo
         css={theme => css`
           outline: none;
 
@@ -96,7 +97,7 @@ function PermissionRow({group, isLast}: {group: PermissionGroup; isLast: boolean
       gap="md"
       minHeight={`${ROW_HEIGHT}px`}
       padding="sm lg"
-      borderBottom={isLast ? undefined : 'secondary'}
+      borderBottomColor={isLast ? undefined : 'secondary'}
     >
       <Text role="rowheader" size="sm">
         {group.label}

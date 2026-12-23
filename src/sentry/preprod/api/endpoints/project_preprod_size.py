@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any, TypeVar, cast
 
-import orjson
+import meteorjson as orjson
 import pydantic
 from django.utils import timezone
 from pydantic.tools import parse_obj_as

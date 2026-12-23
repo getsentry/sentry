@@ -1,8 +1,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import type {TooltipComponentFormatterCallbackParams} from 'echarts';
+import type {ECharts, TooltipComponentFormatterCallbackParams} from 'echarts';
 
 import type {TooltipOption} from 'sentry/components/charts/baseChart';
-import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {
   useAddSearchFilter,
@@ -13,11 +12,16 @@ import {Mode} from 'sentry/views/explore/queryParams/mode';
 const TOOLTIP_POSITION_X_OFFSET = 20;
 const TOOLTIP_POSITION_Y_OFFSET = -10;
 
+type ChartInstance = Pick<
+  ECharts,
+  'containPixel' | 'convertToPixel' | 'dispatchAction' | 'getDom'
+>;
+
 type Params = {
   /**
    * The ref to the chart component.
    */
-  chartRef: React.RefObject<ReactEchartsRef | null>;
+  chartRef: React.RefObject<{getEchartsInstance: () => ChartInstance} | null>;
   /**
    * The width of the chart. Used to dynamically position the tooltip to mitigate content fron being cut off.
    */
@@ -43,6 +47,30 @@ export enum Actions {
   ADD_TO_FILTER = 'add_value_to_filter',
   EXCLUDE_FROM_FILTER = 'exclude_value_from_filter',
   COPY_TO_CLIPBOARD = 'copy_value_to_clipboard',
+}
+
+function getChartPoint(chart: ChartInstance, event: MouseEvent): [number, number] {
+  const rect = chart.getDom().getBoundingClientRect();
+  return [event.clientX - rect.left, event.clientY - rect.top];
+}
+
+// ECharts only triggers axis tooltips inside the grid, which excludes the x axis labels.
+function toPlotAreaPoint(
+  chart: ChartInstance,
+  point: [number, number]
+): [number, number] {
+  if (chart.containPixel('grid', point)) {
+    return point;
+  }
+
+  const xAxisLineY = chart.convertToPixel({yAxisIndex: 0}, 0);
+  const pointAboveXAxisLine: [number, number] = [point[0], xAxisLineY - 1];
+
+  if (point[1] > xAxisLineY && chart.containPixel('grid', pointAboveXAxisLine)) {
+    return pointAboveXAxisLine;
+  }
+
+  return point;
 }
 
 export function useAttributeBreakdownsTooltipAction(): TooltipActions['onAction'] {
@@ -105,9 +133,20 @@ export function useAttributeBreakdownsTooltip({
 
     const dom = chartInstance.getDom();
 
+    // echarts-for-react replaces the instance after mount, so look it up on each event.
+    const getChartInstance = () => chartRef.current?.getEchartsInstance();
+
     const handleClickAnywhere = (event: MouseEvent) => {
       event.preventDefault();
-      const pixelPoint: [number, number] = [event.offsetX, event.offsetY];
+      const currentChartInstance = getChartInstance();
+      if (!currentChartInstance) {
+        return;
+      }
+
+      const pixelPoint = toPlotAreaPoint(
+        currentChartInstance,
+        getChartPoint(currentChartInstance, event)
+      );
 
       // If the tooltip is frozen, toggle the frozen state and reset the tooltip params.
       if (frozenPosition) {
@@ -136,12 +175,32 @@ export function useAttributeBreakdownsTooltip({
       setFrozenPosition(null);
     };
 
+    const handleMouseMove = (event: MouseEvent) => {
+      const currentChartInstance = getChartInstance();
+      if (!currentChartInstance) {
+        return;
+      }
+
+      const point = getChartPoint(currentChartInstance, event);
+      const plotAreaPoint = toPlotAreaPoint(currentChartInstance, point);
+
+      if (plotAreaPoint !== point) {
+        currentChartInstance.dispatchAction({
+          type: 'showTip',
+          x: plotAreaPoint[0],
+          y: plotAreaPoint[1],
+        });
+      }
+    };
+
     dom.addEventListener('click', handleClickAnywhere);
     dom.addEventListener('mouseleave', handleMouseLeave);
+    dom.addEventListener('mousemove', handleMouseMove);
 
     return () => {
       dom.removeEventListener('click', handleClickAnywhere);
       dom.removeEventListener('mouseleave', handleMouseLeave);
+      dom.removeEventListener('mousemove', handleMouseMove);
     };
   }, [chartRef, frozenPosition]);
 

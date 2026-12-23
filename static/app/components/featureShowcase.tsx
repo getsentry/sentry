@@ -29,7 +29,7 @@ type ShowcaseContextValue = {
 
 const ShowcaseContext = createContext<ShowcaseContextValue | null>(null);
 
-function useShowcaseContext(): ShowcaseContextValue {
+export function useShowcaseContext(): ShowcaseContextValue {
   const ctx = useContext(ShowcaseContext);
   if (!ctx) {
     throw new Error(
@@ -123,7 +123,12 @@ type FeatureShowcaseProps = ModalRenderProps & {
  * ));
  * ```
  */
-function FeatureShowcase({closeModal, children, onStepChange}: FeatureShowcaseProps) {
+export function FeatureShowcase({
+  closeModal,
+  Header,
+  children,
+  onStepChange,
+}: FeatureShowcaseProps) {
   const [current, setCurrent] = useState(0);
 
   const steps = Children.toArray(children).filter(
@@ -163,6 +168,7 @@ function FeatureShowcase({closeModal, children, onStepChange}: FeatureShowcasePr
 
   return (
     <Stack data-test-id="feature-showcase" gap="md">
+      <Header aria-label={t('Feature tour')} />
       <Flex justify="end">
         <Button
           variant="transparent"
@@ -185,5 +191,3 @@ FeatureShowcase.Image = StepImage;
 FeatureShowcase.StepTitle = StepTitle;
 FeatureShowcase.StepContent = StepContent;
 FeatureShowcase.StepActions = StepActions;
-
-export {FeatureShowcase, useShowcaseContext};

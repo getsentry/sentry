@@ -1,5 +1,5 @@
 from collections.abc import Callable, Collection
-from typing import Any, NotRequired, TypedDict
+from typing import Annotated, Any, NotRequired, TypedDict
 
 from rest_framework import serializers
 from rest_framework.request import Request
@@ -10,10 +10,12 @@ from sentry import features, options
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.endpoints.organization_trace_item_attributes import (
     POSSIBLE_ATTRIBUTE_TYPES,
     SCALAR_ATTRIBUTE_TYPES,
     OrganizationTraceItemAttributesEndpoint,
+    OrganizationTraceItemAttributesEndpointBase,
     adjust_start_end_window,
     attach_custom_attribute_context,
     get_column_definitions,
@@ -25,6 +27,7 @@ from sentry.api.endpoints.organization_trace_item_attributes_types import (
     TraceItemAttributeSource,
 )
 from sentry.api.paginator import ChainPaginator, GenericOffsetPaginator
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.response_types import as_validation_errors
 from sentry.auth.staff import is_active_staff
 from sentry.auth.superuser import is_active_superuser
@@ -43,11 +46,29 @@ MERGEABLE_DATASETS = [
 
 
 class MergedTraceItemAttribute(TypedDict):
-    name: str
-    attributeType: ColumnType
-    attributeSource: TraceItemAttributeSource
-    datasets: list[str]
-    context: NotRequired[TraceItemAttributeContext]
+    name: Annotated[str, ApiDescription("Display name of the attribute")]
+    attributeType: Annotated[
+        ColumnType,
+        ApiDescription("Type of the attribute: `string`, `number`, `boolean` or `array`"),
+    ]
+    attributeSource: Annotated[
+        TraceItemAttributeSource, ApiDescription("Where the attribute comes from")
+    ]
+    datasets: Annotated[
+        list[str],
+        ApiDescription(
+            "Trace item datasets the attribute was found in: `spans`, `logs`, or `tracemetrics`"
+        ),
+    ]
+    context: NotRequired[
+        Annotated[
+            TraceItemAttributeContext,
+            ApiDescription(
+                "Metadata about the attribute, from Sentry conventions, Sentry's own attribute "
+                "definitions, or user-written context. Empty when the attribute has none"
+            ),
+        ]
+    ]
 
 
 def _brief(attribute: MergedTraceItemAttribute) -> str:
@@ -113,6 +134,16 @@ def sort_merged_attributes(
     ]
 
 
+def _context_precedence(context: TraceItemAttributeContext | None) -> int:
+    if not context:
+        return -1
+    if "isConvention" in context:
+        return 3
+    if context.get("isCustom"):
+        return 2 if context.get("isProjectScoped") else 1
+    return 0
+
+
 def merge_attributes_across_datasets(
     attributes_by_dataset: dict[str, list[TraceItemAttributeKey]],
 ) -> list[MergedTraceItemAttribute]:
@@ -136,14 +167,17 @@ def merge_attributes_across_datasets(
 
             if dataset not in existing["datasets"]:
                 existing["datasets"].append(dataset)
-            if attribute.get("context") and not existing.get("context"):
-                existing["context"] = attribute["context"]
+            context = attribute.get("context")
+            if context and _context_precedence(context) > _context_precedence(
+                existing.get("context")
+            ):
+                existing["context"] = context
 
     return list(merged.values())
 
 
 def list_attributes_by_dataset(
-    endpoint: OrganizationTraceItemAttributesEndpoint,
+    endpoint: OrganizationTraceItemAttributesEndpointBase,
     request: Request,
     organization: Organization,
     snuba_params: SnubaParams,
@@ -176,9 +210,6 @@ def list_attributes_by_dataset(
 
     include_internal = is_active_superuser(request) or is_active_staff(request)
     include_internal_convention_attributes = request.user.is_staff or request.user.is_superuser
-    include_custom_context = include_context and features.has(
-        "organizations:data-browsing-attribute-context", organization, actor=request.user
-    )
     max_attributes = options.get("explore.trace-items.keys.max")
 
     tasks = []
@@ -228,7 +259,7 @@ def list_attributes_by_dataset(
             result_attributes, _ = future.result()
             attributes_by_dataset[dataset].extend(result_attributes)
 
-    if include_custom_context:
+    if include_context:
         project_ids = [project.id for project in snuba_params.projects]
         for dataset, attributes in attributes_by_dataset.items():
             attach_custom_attribute_context(
@@ -268,6 +299,7 @@ def list_merged_attributes(
 
 @cell_silo_endpoint
 class OrganizationTraceItemAttributesMergedEndpoint(OrganizationTraceItemAttributesEndpoint):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }

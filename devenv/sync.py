@@ -7,10 +7,8 @@ import re
 import shlex
 import shutil
 import subprocess
-import tempfile
+import sys
 import time
-import urllib.request
-import zipfile
 
 from devenv.lib import brew, config, fs, proc
 
@@ -162,59 +160,16 @@ failed command (code {p.returncode}):
     return all_good
 
 
-def sync_chromedriver(reporoot: str) -> int:
-    if not constants.DARWIN:
-        print(
-            "not on macOS; for acceptance testing you'll need to install Google Chrome and chromedriver of the same version"
-        )
-        return 0
-
-    CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-    install = f"{reporoot}/.devenv/bin/chromedriver"
-
+def sync_chrome_for_testing(reporoot: str) -> int:
+    # Legacy: an older sync installed an unpinned chromedriver and an
+    # in-checkout Chrome for Testing here. Remove this once every checkout
+    # has synced past it.
     try:
-        chrome_ver = subprocess.check_output([CHROME, "--version"], text=True).split()[-1]
+        os.remove(f"{reporoot}/.devenv/bin/chromedriver")
     except FileNotFoundError:
-        print(f"{CHROME} not found; install Google Chrome to enable acceptance testing")
-        return 1
-
-    major = chrome_ver.split(".")[0]
-    # ChromeDriver only has to match Chrome's major version, so skip the network when it does.
-    try:
-        installed = subprocess.check_output([install, "--version"], text=True).split()[1]
-        if installed.split(".")[0] == major:
-            return 0
-    except (OSError, subprocess.CalledProcessError, IndexError):
         pass
-
-    with urllib.request.urlopen(
-        "https://googlechromelabs.github.io/chrome-for-testing/latest-versions-per-milestone-with-downloads.json"
-    ) as r:
-        entry = json.load(r)["milestones"].get(major)
-    if not entry or "chromedriver" not in entry["downloads"]:
-        print(f"no ChromeDriver release found for Chrome {major}.x")
-        return 1
-
-    url = next(
-        (d["url"] for d in entry["downloads"]["chromedriver"] if d["platform"] == "mac-arm64"), None
-    )
-    if not url:
-        print(f"no mac-arm64 ChromeDriver download available for {entry['version']}")
-        return 1
-
-    print(f"⏳ chromedriver {entry['version']}")
-    tmpdir = tempfile.mkdtemp()
-    try:
-        tmp = os.path.join(tmpdir, "chromedriver.zip")
-        urllib.request.urlretrieve(url, tmp)
-        with zipfile.ZipFile(tmp) as zf:
-            extracted = zf.extract("chromedriver-mac-arm64/chromedriver", tmpdir)
-        shutil.move(extracted, install)
-    finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
-    os.chmod(install, 0o755)
-    print(f"✅ chromedriver {entry['version']}")
-    return 0
+    shutil.rmtree(f"{reporoot}/.devenv/chrome-for-testing", ignore_errors=True)
+    return subprocess.call((sys.executable, f"{reporoot}/tools/chrome_for_testing.py", "install"))
 
 
 def installed_pnpm(version: str, binroot: str) -> bool:
@@ -253,7 +208,53 @@ exec {binroot}/node-env/bin/pnpm "$@"
     )
 
 
+def getsentry_root(reporoot: str) -> str | None:
+    """The ../getsentry checkout that uses this checkout as ../sentry, if there is one."""
+    getsentry = os.path.realpath(f"{reporoot}/../getsentry")
+    if not os.path.isfile(f"{getsentry}/devenv/sync.py"):
+        return None
+    # A worktree's ../getsentry would sync the main checkout's venv, not this one.
+    if os.path.realpath(f"{getsentry}/../sentry") != os.path.realpath(reporoot):
+        return None
+    return getsentry
+
+
+def sync_repo(reporoot: str) -> int:
+    """Run a checkout's devenv sync with its root given explicitly, bypassing git discovery."""
+    from devenv.lib.context import Context
+    from devenv.lib.repository import Repository
+
+    from devenv.sync import main as devenv_sync
+
+    repo = Repository(reporoot)
+    context: Context = {
+        "config_path": f"{constants.home}/.config/sentry-devenv/config.ini",
+        "code_root": os.path.dirname(reporoot),
+        "repo": repo,
+    }
+    return int(devenv_sync(context, None) or 0)
+
+
+def sync_getsentry(getsentry: str) -> int:
+    print(f"\n⏳ getsentry sync ({getsentry})\n")
+    sys.stdout.flush()
+    return subprocess.run(
+        (sys.executable, "-P", os.path.abspath(__file__), getsentry), cwd=getsentry
+    ).returncode
+
+
 def main(context: dict[str, str]) -> int:
+    rc = sync_sentry(context)
+    if rc != 0:
+        return rc
+
+    getsentry = getsentry_root(context["reporoot"])
+    if getsentry is None:
+        return 0
+    return sync_getsentry(getsentry)
+
+
+def sync_sentry(context: dict[str, str]) -> int:
     reporoot = context["reporoot"]
     cfg = config.get_repo(reporoot)
 
@@ -297,8 +298,8 @@ def main(context: dict[str, str]) -> int:
     # TODO: move pnpm install into devenv
     install_pnpm(pnpm_version, reporoot)
 
-    # chromedriver required for acceptance testing
-    if sync_chromedriver(reporoot) != 0:
+    # Chrome for Testing and its chromedriver, for acceptance testing
+    if sync_chrome_for_testing(reporoot) != 0:
         return 1
 
     # no more imports from devenv past this point! if the venv is recreated
@@ -441,3 +442,7 @@ def main(context: dict[str, str]) -> int:
     stamp(reporoot, "migrations", migrated_with)
 
     return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(sync_repo(sys.argv[1]))

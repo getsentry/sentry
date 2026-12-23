@@ -4,7 +4,6 @@ from unittest.mock import MagicMock, patch
 from scm.types import CreatePullRequestCommentProtocol
 
 from sentry.seer.agent.client_models import RepoPRState, SeerRunState
-from sentry.seer.autofix.pr_iteration.out_of_credits import OUT_OF_CREDITS_EXTRA
 from sentry.seer.autofix.pr_iteration.out_of_credits_comment import (
     OUT_OF_CREDITS_COMMENT_EXTRA,
     clear_out_of_credits_comment,
@@ -13,6 +12,7 @@ from sentry.seer.autofix.pr_iteration.out_of_credits_comment import (
     queue_out_of_credits_comment,
 )
 from sentry.seer.autofix.pr_iteration.pause import PAUSED_EXTRA
+from sentry.seer.autofix.pr_iteration.run_markers import OUT_OF_CREDITS_EXTRA
 from sentry.seer.models.run import SeerRun
 from sentry.seer.webhooks import sentry_command
 from sentry.testutils.cases import TestCase
@@ -44,9 +44,9 @@ class OutOfCreditsCommentBodyTest(TestCase):
         organization = self.create_organization(slug="acme")
 
         assert out_of_credits_comment_body(organization, "not_enough_credits") == (
-            "Seer stopped working on this pull request because your organization ran out of "
-            "credits. Seer continues the next time it iterates on the pull request.\n\n"
-            "Once credits are added, comment `@sentry <instructions>` to have Seer pick it back "
+            "Seer stopped working on this pull request because your organization does not have "
+            "enough credit. Seer continues the next time it iterates on the pull request.\n\n"
+            "Once credit is added, comment `@sentry <instructions>` to have Seer pick it back "
             "up now. Set up auto-reload in "
             "[billing settings](http://acme.testserver/settings/billing/overview/) "
             "to keep Seer running."

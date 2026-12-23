@@ -9,7 +9,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {ExportQueryType} from 'sentry/components/exports/useDataExport';
-import {TraceItemDataset} from 'sentry/views/explore/types';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 
 import {ExploreExportModalButton} from './exploreExportModalButton';
 import type {ExploreExportConfig} from './types';
@@ -74,8 +74,12 @@ describe('ExploreExportModalButton', () => {
     render(<ExampleExploreExportModalButton onClose={onClose} />, {organization});
     renderGlobalModal();
 
-    await userEvent.click(screen.getByRole('button', {name: 'Export'}));
+    const exportButton = screen.getByRole('button', {name: 'Export'});
+    await userEvent.click(exportButton);
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    // The pointer is still over Export, so its tooltip would take the first
+    // Escape. In a browser the modal's focus trap blurs Export, which closes it.
+    await userEvent.unhover(exportButton);
 
     await userEvent.keyboard('{Escape}');
 

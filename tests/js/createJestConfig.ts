@@ -25,6 +25,14 @@ const swcConfig: SwcOptions = {
   },
 };
 
+// Production builds compile application code with the React Compiler (see
+// rsbuild.config.ts). Compile it the same way here so tests render the same
+// memoized components, and skip the re-renders the compiler removes.
+const reactCompilerSwcConfig: SwcOptions = {
+  ...swcConfig,
+  jsc: {...swcConfig.jsc, transform: {...swcConfig.jsc?.transform, reactCompiler: true}},
+};
+
 const {
   CI,
   CI_NODE_TOTAL,
@@ -34,6 +42,7 @@ const {
   GITHUB_RUN_ID,
   GITHUB_RUN_ATTEMPT,
   GITHUB_WORKFLOW,
+  JEST_RUN_STARTED_AT,
   SENTRY_DSN,
 } = process.env;
 
@@ -248,6 +257,7 @@ const ESM_NODE_MODULES = [
   'marked',
   '@sentry\\+sqlish',
   '@tanstack\\+(?:react-)?hotkeys@',
+  'tsrs@',
 ];
 
 const sentryConfig = {
@@ -339,6 +349,16 @@ const config: Config.InitialOptions = {
 
   unmockedModulePathPatterns: ['<rootDir>/node_modules/react'],
   transform: {
+    // Jest uses the first pattern that matches. Tests, mocks, and dependencies
+    // are not part of the production build, so they skip the React Compiler.
+    '(/node_modules/|/__mocks__/|\\.(spec|test)\\.[jt]sx?$)': [
+      fileURLToPath(import.meta.resolve('@swc/jest')),
+      swcConfig,
+    ],
+    '/static/.+\\.[jt]sx?$': [
+      fileURLToPath(import.meta.resolve('@swc/jest')),
+      reactCompilerSwcConfig,
+    ],
     '^.+\\.[mc]?[jt]sx?$': [fileURLToPath(import.meta.resolve('@swc/jest')), swcConfig],
     '^.+\\.pegjs?$': '<rootDir>/tests/js/jest-pegjs-transform.js',
   },
@@ -354,7 +374,15 @@ const config: Config.InitialOptions = {
 
   reporters: [
     'default',
-    ['<rootDir>/tests/js/sentry-test/testCountReporter.ts', sentryConfig],
+    [
+      '<rootDir>/tests/js/sentry-test/testCountReporter.ts',
+      {
+        ...sentryConfig,
+        runStartTime: JEST_RUN_STARTED_AT
+          ? Number(JEST_RUN_STARTED_AT) * 1000
+          : undefined,
+      },
+    ],
   ],
   /**
    * jest.clearAllMocks() automatically called before each test

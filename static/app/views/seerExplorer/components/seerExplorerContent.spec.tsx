@@ -1,14 +1,18 @@
-import {useEffect, useState} from 'react';
+import {Fragment, useEffect, useState} from 'react';
+import {Outlet} from 'react-router';
 import {QueryClientProvider, type QueryClient} from '@tanstack/react-query';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
+import {SeerModelsFixture} from 'sentry-fixture/seerModels';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {makeTestQueryClient} from 'sentry-test/queryClient';
 import {
   act,
+  cleanup,
+  isInaccessible,
   render,
   screen,
   userEvent,
@@ -23,10 +27,17 @@ import type {SeerOutOfCreditsCtaProps} from 'sentry/components/seer/outOfCredits
 import {registerOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import type {Organization} from 'sentry/types/organization';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {
   seerCreditCheckApiOptions,
   type SeerCreditDenialReason,
 } from 'sentry/utils/seer/useSeerCreditCheck';
+import InvestigationDetailView from 'sentry/views/investigations/detail';
+import {
+  InvestigationBlockFixture,
+  InvestigationDetailFixture,
+} from 'sentry/views/investigations/fixtures';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import {registerLLMContext} from 'sentry/views/seerExplorer/contexts/registerLLMContext';
 import * as useSeerExplorerModule from 'sentry/views/seerExplorer/hooks/useSeerExplorer';
@@ -41,6 +52,33 @@ import {INPUT_STORAGE_KEY_PREFIX, SeerExplorerContent} from './seerExplorerConte
 
 const mockGetPageReferrer = jest.fn().mockReturnValue('/issues/');
 
+/**
+ * Mocks the organization's Slack integrations and loads them into a fresh query client, so the
+ * panel's first render already knows whether Slack is installed.
+ */
+async function prefetchSlackIntegrations(
+  organization: Organization,
+  integrations: Array<ReturnType<typeof OrganizationIntegrationsFixture>>
+) {
+  MockApiClient.addMockResponse({
+    url: `/organizations/${organization.slug}/integrations/`,
+    method: 'GET',
+    body: integrations,
+  });
+  const queryClient = makeTestQueryClient();
+  await queryClient.fetchQuery(
+    apiOptions.as<typeof integrations>()(
+      '/organizations/$organizationIdOrSlug/integrations/',
+      {
+        path: {organizationIdOrSlug: organization.slug},
+        query: {providerKey: 'slack', includeConfig: 0},
+        staleTime: 0,
+      }
+    )
+  );
+  return queryClient;
+}
+
 async function getSeerExplorerInput() {
   const editor = await screen.findByRole('combobox', {name: 'Ask Seer a question'});
   // user-event does not yet recognize contenteditable="plaintext-only".
@@ -50,14 +88,16 @@ async function getSeerExplorerInput() {
 
 const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer> = {
   sessionData: null,
+  hasLoadedSession: true,
   featureId: null,
-  isPolling: false,
+  billingFeature: 1,
+  ownerOnly: true,
+  isBusy: false,
   isError: false,
   hasSessionLoadError: false,
   errorStatusCode: undefined,
   isTimedOut: false,
   runId: null,
-  overrideBashModeEnabled: false,
   hasSentInterrupt: false,
   sendMessage: jest.fn(),
   requestError: null,
@@ -65,7 +105,7 @@ const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer
   startNewSession: jest.fn(),
   interruptRun: jest.fn(),
   respondToUserInput: jest.fn(),
-  setOverrideBashModeEnabled: jest.fn(),
+  chatModelSelection: null,
 };
 
 describe('SeerExplorerContent', () => {
@@ -185,6 +225,117 @@ describe('SeerExplorerContent', () => {
       expect(
         screen.queryByRole('button', {name: 'Seer settings'})
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Response durations', () => {
+    function mockRun(runId: number, start: string, end: string) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`,
+        method: 'GET',
+        body: {
+          session: {
+            run_id: runId,
+            status: 'completed',
+            updated_at: end,
+            blocks: [
+              {
+                id: `user-${runId}`,
+                message: {role: 'user', content: `Question ${runId}`},
+                timestamp: start,
+                loading: false,
+              },
+              {
+                id: `tool-${runId}`,
+                message: {
+                  role: 'tool_use',
+                  content: null,
+                  thinking_content: 'Let me look.',
+                },
+                timestamp: start,
+                loading: false,
+              },
+              {
+                id: `answer-${runId}`,
+                message: {role: 'assistant', content: `Answer ${runId}`},
+                timestamp: end,
+                loading: false,
+              },
+            ],
+          },
+        },
+      });
+    }
+
+    function RunSwitcher() {
+      const dispatch = useSeerExplorerChatDispatch();
+      return [1, 2].map(runId => (
+        <button
+          key={runId}
+          onClick={() => dispatch({type: 'set run id', payload: runId})}
+        >{`Open run ${runId}`}</button>
+      ));
+    }
+
+    function renderContent() {
+      return render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <RunSwitcher />
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      );
+    }
+
+    beforeEach(() => {
+      jest.mocked(useSeerExplorerModule.useSeerExplorer).mockRestore();
+    });
+
+    it("shows each chat's own duration when switching between loaded chats", async () => {
+      mockRun(1, '2024-01-01T00:00:00Z', '2024-01-01T00:00:05Z');
+      mockRun(2, '2024-01-01T10:00:00Z', '2024-01-01T10:00:07Z');
+      renderContent();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open run 1'}));
+      expect(await screen.findByText('Answer 1')).toBeInTheDocument();
+      expect(screen.getByText('5.0s')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open run 2'}));
+      expect(await screen.findByText('Answer 2')).toBeInTheDocument();
+      expect(screen.getByText('7.0s')).toBeInTheDocument();
+
+      // Both chats are cached now, so this swaps the blocks without an empty state between.
+      await userEvent.click(screen.getByRole('button', {name: 'Open run 1'}));
+      expect(await screen.findByText('Answer 1')).toBeInTheDocument();
+      expect(screen.getByText('5.0s')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open run 2'}));
+      expect(await screen.findByText('Answer 2')).toBeInTheDocument();
+      expect(screen.getByText('7.0s')).toBeInTheDocument();
+    });
+
+    it('keeps the response mounted when a new chat gets its run id', async () => {
+      const postMock = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/`,
+        method: 'POST',
+        body: {run_id: 1},
+        asyncDelay: 50,
+      });
+      mockRun(1, '2024-01-01T00:00:00Z', '2024-01-01T00:00:05Z');
+      renderContent();
+
+      await userEvent.type(await getSeerExplorerInput(), 'Question 1');
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(postMock).toHaveBeenCalled());
+      const pendingResponse = screen.getByRole('button', {name: /^Thinking/});
+
+      expect(await screen.findByText('Answer 1')).toBeInTheDocument();
+      expect(pendingResponse).toBeInTheDocument();
     });
   });
 
@@ -331,6 +482,7 @@ describe('SeerExplorerContent', () => {
           runId: 123,
           isError: true,
           errorStatusCode: 444,
+          hasLoadedSession: false,
         });
 
       render(
@@ -349,6 +501,10 @@ describe('SeerExplorerContent', () => {
         await screen.findByText('There was a problem loading the conversation.')
       ).toBeInTheDocument();
       expect(screen.queryByText(/444/)).not.toBeInTheDocument();
+      expect(screen.getByTestId('seer-explorer-input')).toHaveAttribute(
+        'placeholder',
+        'Start a new chat to keep talking to Seer'
+      );
     });
 
     it('shows a load failure when the session itself came back errored', async () => {
@@ -398,7 +554,7 @@ describe('SeerExplorerContent', () => {
           runId: 123,
           isError: true,
           errorStatusCode: 500,
-          isPolling: true,
+          isBusy: true,
         });
 
       render(
@@ -480,7 +636,7 @@ describe('SeerExplorerContent', () => {
       // The explicit null run id is what forces a fresh run rather than a post
       // into the run that just failed.
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', 0, null);
+        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', undefined, null);
       });
     });
   });
@@ -528,7 +684,7 @@ describe('SeerExplorerContent', () => {
       ).not.toBeInTheDocument();
     });
 
-    it('shows the request error above a pending question', async () => {
+    it('shows a pending question instead of the request error', async () => {
       jest
         .spyOn(useSeerExplorerModule, 'useSeerExplorer')
         .mockReturnValue({
@@ -577,12 +733,10 @@ describe('SeerExplorerContent', () => {
       expect(screen.getByTestId('seer-explorer-pending-input')).toContainElement(
         question
       );
-      const alert = screen.getByText(
-        'There was an error sending your message, wait and try again.'
-      );
+      // One alert at a time, and the question bar needs its prompt on screen.
       expect(
-        alert.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING
-      ).toBeTruthy();
+        screen.queryByText('There was an error sending your message, wait and try again.')
+      ).not.toBeInTheDocument();
     });
 
     it('pins a pending write approval above the composer', async () => {
@@ -674,6 +828,130 @@ describe('SeerExplorerContent', () => {
       expect(textarea).toHaveTextContent('Test message');
     });
 
+    it('reports typing in the composer', async () => {
+      const onUse = jest.fn();
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      const textarea = await getSeerExplorerInput();
+      await userEvent.click(textarea);
+      expect(onUse).not.toHaveBeenCalled();
+
+      await userEvent.type(textarea, 'Test message');
+      expect(onUse).toHaveBeenCalled();
+    });
+
+    it('reports a sent message before Seer responds', async () => {
+      const onUse = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, sendMessage: jest.fn()});
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await userEvent.type(await getSeerExplorerInput(), 'Test message');
+      onUse.mockClear();
+      await userEvent.click(screen.getByRole('button', {name: 'Send message'}));
+
+      expect(onUse).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports opening a chat from the history', async () => {
+      const onUse = jest.fn();
+      const switchToRun = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, switchToRun});
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/runs/`,
+        method: 'GET',
+        body: [{id: 1, title: 'Flaky deploy', lastTriggeredAt: '2026-11-11T00:00:00Z'}],
+      });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      // Both the inline and overflow header variants mount a chat history trigger.
+      const [chatHistory] = await screen.findAllByRole('button', {name: 'Chat history'});
+      await userEvent.click(chatHistory!);
+      await userEvent.click(await screen.findByRole('option', {name: /Flaky deploy/}));
+
+      expect(switchToRun).toHaveBeenCalledWith(1);
+      expect(onUse).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports starting a new chat', async () => {
+      const onUse = jest.fn();
+      const startNewSession = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          startNewSession,
+          sessionData: {
+            blocks: [
+              {
+                id: 'user-1',
+                message: {role: 'user', content: 'First question'},
+                timestamp: '2024-01-01T00:00:00Z',
+              },
+            ],
+            status: 'completed',
+            updated_at: '2024-01-01T00:01:00Z',
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onUse={onUse}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'New chat'}));
+
+      expect(startNewSession).toHaveBeenCalledTimes(1);
+      expect(onUse).toHaveBeenCalledTimes(1);
+    });
+
     it('calls sendMessage and clears input when send button is clicked', async () => {
       const sendMessage = jest.fn();
       jest
@@ -696,7 +974,7 @@ describe('SeerExplorerContent', () => {
       await userEvent.type(textarea, 'Test message');
       await userEvent.click(screen.getByRole('button', {name: 'Send message'}));
 
-      expect(sendMessage).toHaveBeenCalledWith('Test message', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Test message');
       expect(textarea).toBeEmptyDOMElement();
     });
 
@@ -815,8 +1093,99 @@ describe('SeerExplorerContent', () => {
       await userEvent.type(textarea, 'Test message');
       await userEvent.keyboard('{Enter}');
 
-      expect(sendMessage).toHaveBeenCalledWith('Test message', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Test message');
       expect(textarea).toBeEmptyDOMElement();
+    });
+
+    describe('a prompt from a link', () => {
+      function LinkPrompt() {
+        const dispatch = useSeerExplorerChatDispatch();
+        useEffect(() => {
+          dispatch({type: 'set draft query', payload: 'Link prompt'});
+        }, [dispatch]);
+        return (
+          <button
+            onClick={() => dispatch({type: 'set draft query', payload: 'Second prompt'})}
+          >
+            Open another link
+          </button>
+        );
+      }
+
+      function renderWithLinkPrompt(hookReturn: Partial<typeof defaultHookReturn> = {}) {
+        const sendMessage = jest.fn();
+        jest
+          .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+          .mockReturnValue({...defaultHookReturn, sendMessage, ...hookReturn});
+        render(
+          <SeerExplorerChatStateProvider>
+            <LinkPrompt />
+            <PictureInPictureProvider>
+              <SeerExplorerSessionsProvider>
+                <SeerExplorerContent
+                  getPageReferrer={mockGetPageReferrer}
+                  onClose={() => {}}
+                />
+              </SeerExplorerSessionsProvider>
+            </PictureInPictureProvider>
+          </SeerExplorerChatStateProvider>,
+          {organization}
+        );
+        return sendMessage;
+      }
+
+      it('ignores Enter until the user clicks in the composer', async () => {
+        const sendMessage = renderWithLinkPrompt();
+        const editor = await getSeerExplorerInput();
+        await waitFor(() => expect(editor).toHaveTextContent('Link prompt'));
+        act(() => editor.focus());
+
+        await userEvent.keyboard('{Enter}{Enter}{Enter}');
+        expect(sendMessage).not.toHaveBeenCalled();
+
+        await userEvent.click(editor);
+        await userEvent.keyboard('{Enter}');
+        expect(sendMessage).toHaveBeenCalledWith('Link prompt');
+      });
+
+      it('asks for engagement again when another link fills the same chat', async () => {
+        const sendMessage = renderWithLinkPrompt();
+        const editor = await getSeerExplorerInput();
+        await waitFor(() => expect(editor).toHaveTextContent('Link prompt'));
+        await userEvent.click(editor);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Open another link'}));
+        await waitFor(() => expect(editor).toHaveTextContent('Second prompt'));
+        act(() => editor.focus());
+        await userEvent.keyboard('{Enter}');
+
+        expect(sendMessage).not.toHaveBeenCalled();
+      });
+
+      it('ignores Enter until the user presses another key', async () => {
+        const sendMessage = renderWithLinkPrompt();
+        const editor = await getSeerExplorerInput();
+        await waitFor(() => expect(editor).toHaveTextContent('Link prompt'));
+        act(() => editor.focus());
+
+        await userEvent.keyboard('{Shift>}{Enter}{/Shift}{Enter}');
+        expect(sendMessage).not.toHaveBeenCalled();
+
+        await userEvent.keyboard('{ArrowRight}{Enter}');
+        expect(sendMessage).toHaveBeenCalledWith(expect.stringContaining('Link prompt'));
+      });
+
+      it('hides the notice while a send is underway', async () => {
+        renderWithLinkPrompt({isBusy: true});
+        await waitFor(() =>
+          expect(screen.getByTestId('seer-explorer-input')).toHaveTextContent(
+            'Link prompt'
+          )
+        );
+        expect(
+          screen.queryByTestId('seer-explorer-link-prompt-notice')
+        ).not.toBeInTheDocument();
+      });
     });
 
     it('sends literal user and team references without fetching suggestions', async () => {
@@ -850,7 +1219,7 @@ describe('SeerExplorerContent', () => {
       expect(membersRequest).not.toHaveBeenCalled();
       expect(teamsRequest).not.toHaveBeenCalled();
       await userEvent.keyboard('{Enter}');
-      expect(sendMessage).toHaveBeenCalledWith('Ask @Alice #team', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Ask @Alice #team');
       expect(input).toBeEmptyDOMElement();
     });
 
@@ -877,7 +1246,7 @@ describe('SeerExplorerContent', () => {
       );
       expect(sendMessage).not.toHaveBeenCalled();
       await userEvent.keyboard('{Enter}');
-      expect(sendMessage).toHaveBeenCalledWith('First\nSecond', 0);
+      expect(sendMessage).toHaveBeenCalledWith('First\nSecond');
     });
 
     it('does not send while composing with an IME', async () => {
@@ -910,7 +1279,7 @@ describe('SeerExplorerContent', () => {
         editor.dispatchEvent(new CompositionEvent('compositionend', {bubbles: true}));
       });
       await userEvent.keyboard('{Enter}');
-      expect(sendMessage).toHaveBeenCalledWith('Draft', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Draft');
     });
 
     it('selects a slash command without sending a message', async () => {
@@ -970,6 +1339,7 @@ describe('SeerExplorerContent', () => {
         url: `/organizations/${organization.slug}/seer/explorer-chat/999/`,
         method: 'GET',
         body: {
+          billing_feature: 1,
           session: {
             blocks: [
               {
@@ -1085,7 +1455,7 @@ describe('SeerExplorerContent', () => {
       const sendMessage = jest.fn();
       jest
         .spyOn(useSeerExplorerModule, 'useSeerExplorer')
-        .mockReturnValue({...defaultHookReturn, sendMessage, isPolling: true});
+        .mockReturnValue({...defaultHookReturn, sendMessage, isBusy: true});
 
       render(
         <PictureInPictureProvider>
@@ -1105,37 +1475,23 @@ describe('SeerExplorerContent', () => {
 
       expect(sendMessage).not.toHaveBeenCalled();
     });
+  });
 
-    it('sends message with correct index when session has existing blocks', async () => {
-      const sendMessage = jest.fn();
-      jest.spyOn(useSeerExplorerModule, 'useSeerExplorer').mockReturnValue({
-        ...defaultHookReturn,
-        sendMessage,
-        sessionData: {
-          blocks: [
-            {
-              id: 'msg-1',
-              message: {role: 'user', content: 'First message'},
-              timestamp: '2024-01-01T00:00:00Z',
-              loading: false,
-            },
-            {
-              id: 'msg-2',
-              message: {role: 'assistant', content: 'First response'},
-              timestamp: '2024-01-01T00:01:00Z',
-              loading: false,
-            },
-            {
-              id: 'msg-3',
-              message: {role: 'user', content: 'Second message'},
-              timestamp: '2024-01-01T00:02:00Z',
-              loading: false,
-            },
-          ],
-          status: 'completed',
-          updated_at: '2024-01-01T00:02:00Z',
-        },
-      });
+  describe('Model picker', () => {
+    const chatModelSelection = {
+      selection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
+      defaultSelection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
+      followsDefault: true,
+      models: SeerModelsFixture().models,
+      readOnly: false,
+      sentSelection: {model: 'sonnet-5.5', reasoning_effort: 'medium'} as const,
+      setSelection: jest.fn(),
+    };
+
+    it('shows the picked model when the organization can pick one', async () => {
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, chatModelSelection});
 
       render(
         <PictureInPictureProvider>
@@ -1149,11 +1505,26 @@ describe('SeerExplorerContent', () => {
         {organization}
       );
 
-      const textarea = await getSeerExplorerInput();
-      await userEvent.type(textarea, 'New message');
-      await userEvent.keyboard('{Enter}');
+      expect(
+        await screen.findByRole('button', {name: 'Model: Sonnet 5.5, effort: Medium'})
+      ).toBeInTheDocument();
+    });
 
-      expect(sendMessage).toHaveBeenCalledWith('New message', 3);
+    it('hides the picker for organizations that cannot pick a model', async () => {
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await getSeerExplorerInput();
+      expect(screen.queryByRole('button', {name: /^Model:/})).not.toBeInTheDocument();
     });
   });
 
@@ -1185,6 +1556,7 @@ describe('SeerExplorerContent', () => {
               timestamp: '2024-01-01T00:02:00Z',
             },
           ],
+          input_revision: 1,
           status: 'error',
           updated_at: '2024-01-01T00:03:00Z',
           failure_reason: 'timeout',
@@ -1210,11 +1582,55 @@ describe('SeerExplorerContent', () => {
       );
 
       await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
-      expect(sendMessage).toHaveBeenCalledWith('Timed out question', 2, undefined, null);
+      expect(sendMessage).toHaveBeenCalledWith(
+        'Timed out question',
+        {blockId: 'user-2', inputRevision: 1, insertIndex: 2},
+        undefined,
+        null
+      );
 
       await userEvent.click(screen.getByRole('button', {name: 'New chat'}));
       expect(startNewSession).toHaveBeenCalledTimes(1);
     });
+
+    it.each(['completed', 'awaiting_user_input'] as const)(
+      'hides Retry when a timed out run is %s',
+      async status => {
+        jest
+          .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+          .mockReturnValue({
+            ...defaultHookReturn,
+            isTimedOut: true,
+            runId: 123,
+            sessionData: {
+              blocks: [
+                {
+                  id: 'user-1',
+                  message: {role: 'user', content: 'Fix it'},
+                  timestamp: '2024-01-01T00:00:00Z',
+                },
+              ],
+              status,
+              updated_at: '2024-01-01T00:01:00Z',
+            },
+          });
+
+        render(
+          <PictureInPictureProvider>
+            <SeerExplorerSessionsProvider>
+              <SeerExplorerContent
+                getPageReferrer={mockGetPageReferrer}
+                onClose={() => {}}
+              />
+            </SeerExplorerSessionsProvider>
+          </PictureInPictureProvider>,
+          {organization}
+        );
+
+        expect(await screen.findByText('Response timed out.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
+      }
+    );
 
     it('shows the question a message answered and resends it on retry', async () => {
       const sendMessage = jest.fn();
@@ -1240,9 +1656,8 @@ describe('SeerExplorerContent', () => {
                 timestamp: '2024-01-01T00:00:00Z',
               },
             ],
-            status: 'error',
+            status: 'processing',
             updated_at: '2024-01-01T00:01:00Z',
-            failure_reason: 'timeout',
           },
         });
 
@@ -1264,10 +1679,15 @@ describe('SeerExplorerContent', () => {
       expect(screen.getByText('the second one')).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
-      expect(sendMessage).toHaveBeenCalledWith('the second one', 0, undefined, {
-        text: 'What would you like to know about this widget?',
-        context: '{"title":"p95 latency"}',
-      });
+      expect(sendMessage).toHaveBeenCalledWith(
+        'the second one',
+        {blockId: 'user-1', insertIndex: 0},
+        undefined,
+        {
+          text: 'What would you like to know about this widget?',
+          context: '{"title":"p95 latency"}',
+        }
+      );
     });
   });
 
@@ -1329,7 +1749,7 @@ describe('SeerExplorerContent', () => {
 
       expect(
         await screen.findByText(
-          'Seer stopped because your organization ran out of available credits.'
+          'Seer stopped because your organization does not have enough credit.'
         )
       ).toBeInTheDocument();
       expect(screen.queryByText(/so I stopped here/)).not.toBeInTheDocument();
@@ -1384,7 +1804,7 @@ describe('SeerExplorerContent', () => {
       expect(await screen.findByText(/so I stopped here/)).toBeInTheDocument();
       expect(
         screen.queryByText(
-          'Seer stopped because your organization ran out of available credits.'
+          'Seer stopped because your organization does not have enough credit.'
         )
       ).not.toBeInTheDocument();
     });
@@ -1427,7 +1847,7 @@ describe('SeerExplorerContent', () => {
       await userEvent.click(editor);
       await userEvent.keyboard('{End} updated{Enter}');
 
-      expect(sendMessage).toHaveBeenCalledWith('Ask @Alice #team updated', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Ask @Alice #team updated');
       expect(sessionStorage.getItem('seer-explorer-draft:7')).toBeNull();
     });
 
@@ -1570,13 +1990,153 @@ describe('SeerExplorerContent', () => {
       await userEvent.type(textarea, 'hello');
       await userEvent.keyboard('{Enter}');
 
-      expect(sendMessage).toHaveBeenCalledWith('hello', 0);
+      expect(sendMessage).toHaveBeenCalledWith('hello');
       expect(textarea).toBeEmptyDOMElement();
       expect(sessionStorage.getItem(`${INPUT_STORAGE_KEY_PREFIX}:42`)).toBeNull();
     });
   });
 
   describe('Read-only State', () => {
+    it('prevents continuing a loaded run without billing attribution', async () => {
+      const sendMessage = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          billingFeature: null,
+          sendMessage,
+          sessionData: {
+            blocks: [],
+            status: 'completed',
+            updated_at: '2024-01-01T00:00:00Z',
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      const textarea = await screen.findByTestId('seer-explorer-input');
+      expect(textarea).toBeDisabled();
+      expect(textarea).toHaveAttribute(
+        'placeholder',
+        'Start a new chat to keep talking to Seer'
+      );
+      expect(sendMessage).not.toHaveBeenCalled();
+    });
+
+    it('starts a forwarded query in a new run when the open run is unattributed', async () => {
+      const sendMessage = jest.fn();
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          billingFeature: null,
+          sendMessage,
+          sessionData: {
+            blocks: [],
+            status: 'completed',
+            updated_at: '2024-01-01T00:00:00Z',
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              appendInitialQuery
+              getPageReferrer={mockGetPageReferrer}
+              initialQuery="why is this slow?"
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      await waitFor(() => {
+        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', undefined, null);
+      });
+      expect(sendMessage).not.toHaveBeenCalledWith('why is this slow?');
+    });
+
+    it('prevents continuation until the run billing state has loaded', async () => {
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          hasLoadedSession: false,
+          billingFeature: null,
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      const textarea = await screen.findByTestId('seer-explorer-input');
+      expect(textarea).toBeDisabled();
+      expect(textarea).toHaveAttribute('placeholder', 'Loading conversation…');
+    });
+
+    it('keeps a newly created optimistic session writable when its first GET fails', async () => {
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          hasLoadedSession: false,
+          billingFeature: null,
+          isError: true,
+          sessionData: {
+            blocks: [
+              {
+                id: 'optimistic-user',
+                loading: false,
+                message: {role: 'user', content: 'Why is this slow?'},
+                timestamp: '2024-01-01T00:00:00Z',
+              },
+            ],
+            status: 'processing',
+            updated_at: '2024-01-01T00:00:00Z',
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      const editor = await getSeerExplorerInput();
+      await userEvent.type(editor, 'follow up');
+      expect(editor).toHaveTextContent('follow up');
+    });
+
     it('disables input when session owner differs from current user', async () => {
       ConfigStore.set('user', UserFixture({id: '1'}));
       jest
@@ -1609,6 +2169,105 @@ describe('SeerExplorerContent', () => {
         'placeholder',
         'This conversation is owned by another user and is read-only'
       );
+    });
+
+    it('keeps write approval with the owner on a shared run', async () => {
+      ConfigStore.set('user', UserFixture({id: '1'}));
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          ownerOnly: false,
+          sessionData: {
+            blocks: [
+              {
+                id: 'message-1',
+                message: {role: 'user', content: 'Mute this monitor'},
+                timestamp: '2024-01-01T00:00:00Z',
+              },
+            ],
+            status: 'awaiting_user_input',
+            pending_user_input: {
+              id: 'input-1',
+              input_type: 'agent_write_approval',
+              data: {required_scopes: ['alerts:write'], session_id: 'session-1'},
+            },
+            updated_at: '2024-01-01T00:01:00Z',
+            owner_user_id: 2,
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      const textarea = await screen.findByTestId('seer-explorer-input');
+      await waitFor(() => expect(textarea).toBeEnabled());
+      expect(
+        screen.getByText('Waiting for the conversation owner to respond.')
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Approve'})).not.toBeInTheDocument();
+    });
+
+    it('does not check repo access or resume the run for a teammate', async () => {
+      ConfigStore.set('user', UserFixture({id: '1'}));
+      const respondToUserInput = jest.fn();
+      const repoAccess = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/repo-access/`,
+        body: {status: 'found'},
+      });
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          ownerOnly: false,
+          respondToUserInput,
+          sessionData: {
+            blocks: [
+              {
+                id: 'message-1',
+                message: {role: 'user', content: 'Fix this'},
+                timestamp: '2024-01-01T00:00:00Z',
+              },
+            ],
+            status: 'awaiting_user_input',
+            pending_user_input: {
+              id: 'input-1',
+              input_type: 'connect_scm',
+              data: {repo_name: 'acme/app', failure_reason: 'no_scm_integration'},
+            },
+            updated_at: '2024-01-01T00:01:00Z',
+            owner_user_id: 2,
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      const textarea = await screen.findByTestId('seer-explorer-input');
+      await waitFor(() => expect(textarea).toBeEnabled());
+      expect(screen.queryByTestId('seer-explorer-pending-input')).not.toBeInTheDocument();
+      expect(repoAccess).not.toHaveBeenCalled();
+      expect(respondToUserInput).not.toHaveBeenCalled();
     });
 
     it('enables input when owner id matches current user', async () => {
@@ -1697,12 +2356,19 @@ describe('SeerExplorerContent', () => {
       expect(screen.getByTestId('seer-composer-toolbar')).toContainElement(commands);
     });
 
-    it('shows settings in the composer toolbar to employees', async () => {
-      ConfigStore.set(
-        'user',
-        UserFixture({emails: [{email: 'employee@sentry.io', is_verified: true, id: '1'}]})
+    it('shows settings in the composer toolbar when Seer can be docked', async () => {
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+              onSidebarPositionChange={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
       );
-      renderContent();
       const settings = await screen.findByRole('button', {name: 'Seer settings'});
       expect(screen.getByTestId('seer-composer-toolbar')).toContainElement(settings);
     });
@@ -1718,8 +2384,7 @@ describe('SeerExplorerContent', () => {
 
   describe('Picture-in-Picture', () => {
     afterEach(() => {
-      // @ts-expect-error - cleaning up the stub
-      delete window.documentPictureInPicture;
+      delete (window as {documentPictureInPicture?: unknown}).documentPictureInPicture;
     });
 
     it('does not show the pop-out button when PiP is unsupported', async () => {
@@ -1820,6 +2485,142 @@ describe('SeerExplorerContent', () => {
     });
   });
 
+  describe('Slack agent reminder', () => {
+    it('hides the reminder while drafting and restores it when cleared', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/integrations/`,
+        method: 'GET',
+        body: [OrganizationIntegrationsFixture()],
+      });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      const reminder = await screen.findByText(/Want to chat in Slack/);
+      expect(isInaccessible(reminder)).toBe(false);
+      const editor = await getSeerExplorerInput();
+      await userEvent.type(editor, 'Investigate this');
+      expect(isInaccessible(reminder)).toBe(true);
+      await userEvent.clear(editor);
+      expect(isInaccessible(reminder)).toBe(false);
+    });
+
+    it.each([
+      {state: 'not installed', integrations: [], hook: {}},
+      {
+        state: 'outdated',
+        integrations: [OrganizationIntegrationsFixture({outOfDate: true})],
+        hook: {},
+      },
+      {
+        state: 'loading',
+        integrations: [OrganizationIntegrationsFixture()],
+        hook: {isBusy: true},
+      },
+      {
+        state: 'failed to load',
+        integrations: [OrganizationIntegrationsFixture()],
+        hook: {isError: true},
+      },
+    ])('omits the reminder when $state', async ({integrations, hook}) => {
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, ...hook});
+      const queryClient = await prefetchSlackIntegrations(organization, integrations);
+
+      render(
+        <QueryClientProvider client={queryClient}>
+          <PictureInPictureProvider>
+            <SeerExplorerSessionsProvider>
+              <SeerExplorerContent
+                getPageReferrer={mockGetPageReferrer}
+                onClose={() => {}}
+              />
+            </SeerExplorerSessionsProvider>
+          </PictureInPictureProvider>
+        </QueryClientProvider>,
+        {organization}
+      );
+
+      await screen.findByTestId('seer-explorer-input');
+      expect(screen.queryByText(/Want to chat in Slack/)).not.toBeInTheDocument();
+    });
+
+    it('shows a send error in place of the reminder', async () => {
+      const integrations = [OrganizationIntegrationsFixture()];
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({...defaultHookReturn, requestError: {query: 'Failed message'}});
+      // Loaded up front, so the reminder would already be on screen without the error.
+      const queryClient = await prefetchSlackIntegrations(organization, integrations);
+
+      render(
+        <QueryClientProvider client={queryClient}>
+          <PictureInPictureProvider>
+            <SeerExplorerSessionsProvider>
+              <SeerExplorerContent
+                getPageReferrer={mockGetPageReferrer}
+                onClose={() => {}}
+              />
+            </SeerExplorerSessionsProvider>
+          </PictureInPictureProvider>
+        </QueryClientProvider>,
+        {organization}
+      );
+
+      expect(
+        await screen.findByText(
+          'There was an error sending your message, wait and try again.'
+        )
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Want to chat in Slack/)).not.toBeInTheDocument();
+    });
+
+    it('keeps the reminder for an empty read-only conversation', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/integrations/`,
+        method: 'GET',
+        body: [OrganizationIntegrationsFixture()],
+      });
+      ConfigStore.set('user', UserFixture({id: '1'}));
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          sessionData: {
+            blocks: [],
+            status: 'completed',
+            updated_at: '2024-01-01T00:00:00Z',
+            owner_user_id: 2,
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      expect(await screen.findByText(/Want to chat in Slack/)).toBeVisible();
+      expect(screen.getByTestId('seer-explorer-input')).toBeDisabled();
+    });
+  });
+
   describe('Slack upgrade alert', () => {
     const outdatedSlackIntegration = OrganizationIntegrationsFixture({outOfDate: true});
 
@@ -1845,8 +2646,13 @@ describe('SeerExplorerContent', () => {
         {organization}
       );
 
-      expect(await screen.findByText(upgradeNudgeText)).toBeInTheDocument();
+      const nudge = await screen.findByText(upgradeNudgeText);
       expect(screen.getByRole('button', {name: 'Update Now'})).toBeInTheDocument();
+      // Shares the alert slot above the composer.
+      expect(
+        nudge.compareDocumentPosition(screen.getByTestId('seer-explorer-input')) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
     });
 
     it('hides the reinstall nudge when the user cannot manage integrations', async () => {
@@ -1971,9 +2777,100 @@ describe('SeerExplorerContent', () => {
             },
             projectIds: [1],
           },
+          query: {version: 2},
         })
       );
       expect(sendMessage).not.toHaveBeenCalled();
+    });
+
+    describe('opening the new notebook', () => {
+      afterEach(async () => {
+        try {
+          cleanup();
+          await act(() => jest.runOnlyPendingTimersAsync());
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it('shows live progress and new blocks without a reload', async () => {
+        jest.useFakeTimers();
+        const user = userEvent.setup({advanceTimers: jest.advanceTimersByTime});
+        const {slug} = investigationsOrganization;
+        const notebook = InvestigationDetailFixture({id: '4567', blocks: []});
+        const detailUrl = `/organizations/${slug}/notebooks/${notebook.id}/`;
+        const running = InvestigationDetailFixture({
+          ...notebook,
+          workflowReport: {
+            runId: 'workflow-1',
+            status: 'running',
+            phase: 'broad_scan',
+            active: true,
+            activity: [],
+            hypotheses: [],
+            hypothesisBlockKeys: [],
+            summary: null,
+          },
+        });
+
+        // Once Seer accepts the run, only the notebook GET includes its workflow report.
+        MockApiClient.addMockResponse({
+          url: `/organizations/${slug}/investigations/`,
+          method: 'POST',
+          body: notebook,
+        });
+        MockApiClient.addMockResponse({url: detailUrl, body: running});
+        MockApiClient.addMockResponse({url: `${detailUrl}comment-counts/`, body: {}});
+        MockApiClient.addMockResponse({url: `${detailUrl}comments/`, body: []});
+        MockApiClient.addMockResponse({
+          url: `${detailUrl}presence/`,
+          method: 'PUT',
+          body: {viewers: [], total: 0, heartbeatIntervalMs: 5000},
+        });
+
+        render(
+          <PictureInPictureProvider>
+            <SeerExplorerSessionsProvider>
+              <SeerExplorerContent
+                getPageReferrer={mockGetPageReferrer}
+                onClose={() => {}}
+              />
+              <Outlet />
+            </SeerExplorerSessionsProvider>
+          </PictureInPictureProvider>,
+          {
+            organization: investigationsOrganization,
+            initialRouterConfig: {
+              location: {pathname: '/'},
+              route: '/',
+              children: [
+                {
+                  path: 'organizations/:orgId/seer/investigations/:investigationId/',
+                  Component: InvestigationDetailView,
+                },
+              ],
+            },
+          }
+        );
+
+        await user.type(await getSeerExplorerInput(), '/investigate why?{Enter}');
+        expect(await screen.findByText('Seer is gathering context')).toBeInTheDocument();
+
+        MockApiClient.addMockResponse({
+          url: detailUrl,
+          body: {
+            ...running,
+            blockCount: 1,
+            blocks: [
+              InvestigationBlockFixture({content: 'Checkout queries slowed down.'}),
+            ],
+          },
+        });
+        await act(() => jest.advanceTimersByTimeAsync(2000));
+        expect(
+          await screen.findByText('Checkout queries slowed down.')
+        ).toBeInTheDocument();
+      });
     });
 
     it('uses a question typed after the command as the prompt', async () => {
@@ -2006,6 +2903,7 @@ describe('SeerExplorerContent', () => {
               }),
               projectIds: [2],
             }),
+            query: {version: 2},
           })
         )
       );
@@ -2179,7 +3077,7 @@ describe('SeerExplorerContent', () => {
       const sendMessage = jest.fn();
       jest
         .spyOn(useSeerExplorerModule, 'useSeerExplorer')
-        .mockReturnValue({...defaultHookReturn, isPolling: true, sendMessage});
+        .mockReturnValue({...defaultHookReturn, isBusy: true, sendMessage});
       const createMock = MockApiClient.addMockResponse({
         url: `/organizations/${investigationsOrganization.slug}/investigations/`,
         method: 'POST',
@@ -2238,7 +3136,7 @@ describe('SeerExplorerContent', () => {
       ).not.toBeInTheDocument();
 
       await userEvent.keyboard('investigate why?{Enter}');
-      expect(sendMessage).toHaveBeenCalledWith('/investigate why?', 0);
+      expect(sendMessage).toHaveBeenCalledWith('/investigate why?');
     });
   });
 
@@ -2249,6 +3147,17 @@ describe('SeerExplorerContent', () => {
       hideAiFeatures: false,
     });
 
+    beforeEach(() => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${creditsOrganization.slug}/seer/chat-models/`,
+        body: SeerModelsFixture(),
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${creditsOrganization.slug}/seer/chat-model-selection/`,
+        body: {last_model_selection: null, default_model_selection: null},
+      });
+    });
+
     function mockCreditCheck(
       hasEnoughCredits: boolean,
       denialReason: SeerCreditDenialReason | null = null
@@ -2256,6 +3165,22 @@ describe('SeerExplorerContent', () => {
       return MockApiClient.addMockResponse({
         url: `/organizations/${creditsOrganization.slug}/seer/credit-check/`,
         match: [MockApiClient.matchQuery({operation: 'agent_chat_message'})],
+        body: {hasEnoughCredits, denialReason},
+      });
+    }
+
+    function mockSingleRunReplyCreditCheck(
+      hasEnoughCredits: boolean,
+      denialReason: SeerCreditDenialReason | null = null
+    ) {
+      return MockApiClient.addMockResponse({
+        url: `/organizations/${creditsOrganization.slug}/seer/credit-check/`,
+        match: [
+          MockApiClient.matchQuery({
+            operation: 'autofix_single_run_reply',
+            billing_feature: 4,
+          }),
+        ],
         body: {hasEnoughCredits, denialReason},
       });
     }
@@ -2280,6 +3205,45 @@ describe('SeerExplorerContent', () => {
     }: {initialQuery?: string; org?: typeof creditsOrganization} = {}) {
       return render(contentTree(initialQuery), {organization: org});
     }
+
+    it('checks a pending restart for a new run instead of a chat message', async () => {
+      const singleRunOrganization = OrganizationFixture({
+        ...creditsOrganization,
+        features: [...creditsOrganization.features, 'autofix-single-run'],
+      });
+      mockCreditCheck(true);
+      MockApiClient.addMockResponse({
+        url: `/organizations/${creditsOrganization.slug}/seer/credit-check/`,
+        match: [MockApiClient.matchQuery({operation: 'autofix_single_run'})],
+        body: {hasEnoughCredits: false},
+      });
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue(defaultHookReturn);
+
+      function PendingRestart() {
+        const dispatch = useSeerExplorerChatDispatch();
+        useEffect(() => {
+          dispatch({type: 'set pending restart', payload: {onSubmit: jest.fn()}});
+        }, [dispatch]);
+        return null;
+      }
+
+      render(
+        <Fragment>
+          <PendingRestart />
+          {contentTree()}
+        </Fragment>,
+        {
+          organization: singleRunOrganization,
+          additionalWrapper: SeerExplorerChatStateProvider,
+        }
+      );
+
+      expect(
+        await screen.findByTestId('seer-explorer-out-of-credits')
+      ).toBeInTheDocument();
+    });
 
     it('shows the CTA above the composer and keeps the draft instead of sending', async () => {
       mockCreditCheck(false);
@@ -2361,7 +3325,7 @@ describe('SeerExplorerContent', () => {
       renderContent({initialQuery: 'why is this slow?'});
 
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', 0);
+        expect(sendMessage).toHaveBeenCalledWith('why is this slow?');
       });
       expect(creditCheck).toHaveBeenCalledTimes(1);
       expect(
@@ -2396,7 +3360,7 @@ describe('SeerExplorerContent', () => {
       answerCreditCheck();
 
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', 0);
+        expect(sendMessage).toHaveBeenCalledWith('why is this slow?');
       });
       expect(sendMessage).toHaveBeenCalledTimes(1);
       expect(textarea).toHaveTextContent('my own question');
@@ -2452,11 +3416,11 @@ describe('SeerExplorerContent', () => {
       answerCreditCheck();
 
       await waitFor(() => {
-        expect(sendMessage).toHaveBeenCalledWith('why is this slow?', 0);
+        expect(sendMessage).toHaveBeenCalledWith('why is this slow?');
       });
     });
 
-    it('disables retrying a timed out message', async () => {
+    it('shows the credits notice instead of retrying a timed out message', async () => {
       mockCreditCheck(false);
       const sendMessage = jest.fn();
       jest
@@ -2483,7 +3447,9 @@ describe('SeerExplorerContent', () => {
       renderContent();
 
       await screen.findByTestId('seer-explorer-out-of-credits');
-      expect(screen.getByRole('button', {name: 'Retry'})).toBeDisabled();
+      // One alert at a time, and a retry can't be afforded anyway.
+      expect(screen.queryByText('Response timed out.')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
     });
 
     it('does not start an investigation', async () => {
@@ -2520,7 +3486,7 @@ describe('SeerExplorerContent', () => {
       await waitFor(() => expect(creditCheck).toHaveBeenCalled());
       await userEvent.type(await getSeerExplorerInput(), 'Test message{Enter}');
 
-      expect(sendMessage).toHaveBeenCalledWith('Test message', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Test message');
       expect(
         screen.queryByTestId('seer-explorer-out-of-credits')
       ).not.toBeInTheDocument();
@@ -2531,10 +3497,12 @@ describe('SeerExplorerContent', () => {
       mockCreditCheck(false);
       const runId = 42;
       const url = `/organizations/${creditsOrganization.slug}/seer/explorer-chat/${runId}/`;
+      const replyCreditCheck = mockSingleRunReplyCreditCheck(true);
       MockApiClient.addMockResponse({
         url,
         body: {
           feature_id: 'autofix_single_run',
+          billing_feature: 4,
           session: {
             blocks: [
               {
@@ -2572,6 +3540,7 @@ describe('SeerExplorerContent', () => {
       );
 
       await screen.findByText('Autofix found the root cause.');
+      await waitFor(() => expect(replyCreditCheck).toHaveBeenCalled());
       await userEvent.type(await getSeerExplorerInput(), 'Continue with the fix{Enter}');
 
       expect(reply).toHaveBeenCalledWith(
@@ -2879,6 +3848,32 @@ describe('SeerExplorerContent', () => {
         rerender(tree());
         await waitFor(() => expect(creditCheck).toHaveBeenCalledTimes(3));
       });
+
+      it("rechecks a single run's reply credits when a reply is refused for credits", async () => {
+        const singleRun = {
+          ...defaultHookReturn,
+          runId: 42,
+          featureId: 'autofix_single_run',
+          billingFeature: 4,
+        };
+        const useSeerExplorerSpy = jest
+          .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+          .mockReturnValue(singleRun);
+        const replyCreditCheck = mockSingleRunReplyCreditCheck(true);
+        const {rerender} = render(tree(), {organization: creditsOrganization});
+        await waitFor(() => expect(replyCreditCheck).toHaveBeenCalled());
+
+        mockSingleRunReplyCreditCheck(false);
+        useSeerExplorerSpy.mockReturnValue({
+          ...singleRun,
+          requestError: {query: 'Continue with the fix', isOutOfCredits: true},
+        });
+        rerender(tree());
+
+        expect(
+          await screen.findByTestId('seer-explorer-out-of-credits')
+        ).toBeInTheDocument();
+      });
     });
 
     it('does not check credits without token-billed Seer', async () => {
@@ -2892,7 +3887,7 @@ describe('SeerExplorerContent', () => {
 
       await userEvent.type(await getSeerExplorerInput(), 'Test message{Enter}');
 
-      expect(sendMessage).toHaveBeenCalledWith('Test message', 0);
+      expect(sendMessage).toHaveBeenCalledWith('Test message');
       expect(creditCheck).not.toHaveBeenCalled();
     });
 
@@ -2959,70 +3954,6 @@ describe('SeerExplorerContent', () => {
       expect(
         screen.queryByTestId('seer-explorer-out-of-credits')
       ).not.toBeInTheDocument();
-    });
-
-    describe('usage meter', () => {
-      beforeEach(() => {
-        // getsentry fills the slot in; open source renders nothing.
-        registerOverride(
-          'component:seer-credit-usage-meter',
-          () =>
-            function UsageMeter({hasEnoughCredits}) {
-              return (
-                <div data-test-id="usage-meter">
-                  {hasEnoughCredits ? 'Enough credits' : 'Not enough credits'}
-                </div>
-              );
-            }
-        );
-      });
-
-      it('passes the chat credit check to the meter next to the send button', async () => {
-        const creditCheck = mockCreditCheck(true);
-
-        renderContent();
-
-        await waitFor(() => expect(creditCheck).toHaveBeenCalled());
-        const meter = screen.getByTestId('usage-meter');
-        expect(meter).toHaveTextContent('Enough credits');
-        expect(
-          meter.compareDocumentPosition(
-            screen.getByRole('button', {name: 'Send message'})
-          ) & Node.DOCUMENT_POSITION_FOLLOWING
-        ).toBeTruthy();
-      });
-
-      it('tells the meter when the organization is out of credits', async () => {
-        mockCreditCheck(false);
-
-        renderContent();
-
-        await screen.findByTestId('seer-explorer-out-of-credits');
-        expect(screen.getByTestId('usage-meter')).toHaveTextContent('Not enough credits');
-      });
-
-      it('leaves the meter out of a read-only conversation', async () => {
-        mockCreditCheck(true);
-        ConfigStore.set('user', UserFixture({id: '1'}));
-        jest
-          .spyOn(useSeerExplorerModule, 'useSeerExplorer')
-          .mockReturnValue({
-            ...defaultHookReturn,
-            sessionData: {
-              blocks: [],
-              status: 'completed',
-              updated_at: '2024-01-01T00:00:00Z',
-              owner_user_id: 2,
-            },
-          });
-
-        renderContent();
-
-        await waitFor(() =>
-          expect(screen.getByTestId('seer-explorer-input')).toBeDisabled()
-        );
-        expect(screen.queryByTestId('usage-meter')).not.toBeInTheDocument();
-      });
     });
   });
 });

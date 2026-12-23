@@ -3,6 +3,7 @@ import {memo, useCallback, useMemo} from 'react';
 import {Container, Grid} from '@sentry/scraps/layout';
 
 import {SearchQueryBuilderProvider} from 'sentry/components/searchQueryBuilder/context';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {
   ALLOWED_EXPLORE_VISUALIZE_AGGREGATES,
   type AggregationKey,
@@ -15,16 +16,15 @@ import {
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
 import {useTraceMetricItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
-import {useTraceMetricFilter} from 'sentry/views/explore/metrics/hooks/useTraceMetricFilter';
 import type {TraceMetric} from 'sentry/views/explore/metrics/metricQuery';
 import {MetricSelector} from 'sentry/views/explore/metrics/metricToolbar/metricSelector/metricSelector';
+import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
 import {
   useQueryParamsCrossEvents,
   useQueryParamsMode,
   useSetQueryParamsCrossEvents,
 } from 'sentry/views/explore/queryParams/context';
 import {SamplesModeAggregateFilterWarning} from 'sentry/views/explore/spans/samplesModeAggregateFilterWarning';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 interface SpansTabCrossEventMetricsSearchBarProps {
   index: number;
@@ -46,7 +46,7 @@ export const SpansTabCrossEventMetricsSearchBar = memo(
       'trace-item-array-query-support'
     );
 
-    const metricFilter = useTraceMetricFilter(metric);
+    const metricFilter = createTraceMetricFilter(metric);
     const attributeOptions = useMemo(
       () => (metricFilter ? {query: metricFilter} : {}),
       [metricFilter]

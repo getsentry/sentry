@@ -8,7 +8,13 @@ from pathlib import Path
 
 from tools.api_guidelines.entries import EXCEPTIONS_PATH, describe_entry, diff_entries
 from tools.api_guidelines.owners import UNOWNED
-from tools.api_guidelines.rules import BASELINED_RULES, RULES, ApiRule
+from tools.api_guidelines.rules import (
+    BASELINED_RULES,
+    FLAKE8_BASELINED_RULES,
+    RULES,
+    ApiRule,
+    RuleSource,
+)
 from tools.api_guidelines.scan import collect_findings
 from tools.api_guidelines.signature import BaselineSignature
 
@@ -20,7 +26,7 @@ Entry = dict[str, object]
 
 def rule_columns() -> list[str]:
     """The rules to show as columns: the ones kept in exceptions.json, in ApiRule order
-    Returns rule codes like ["S025", "S026", "S027", "S028"]
+    Returns rule codes like ["S025", "S026", "S027", "S028", "S036", "S037"]
     """
     columns: list[str] = []
     for rule in ApiRule:
@@ -29,14 +35,14 @@ def rule_columns() -> list[str]:
     return columns
 
 
-def rules_not_in_baseline() -> list[str]:
-    """The API rules the report card can't count, since exceptions.json has no baseline for them
+def rules_not_in_baseline() -> list[ApiRule]:
+    """The flake8 API rules the report card can't count, since exceptions.json has no baseline for them
     Returns rule codes like ["S021", "S022", "S023", "S034"]
     """
-    rules: list[str] = []
+    rules: list[ApiRule] = []
     for rule in ApiRule:
-        if rule not in BASELINED_RULES:
-            rules.append(str(rule))
+        if rule not in BASELINED_RULES and RULES[rule].source == RuleSource.FLAKE8:
+            rules.append(rule)
     return rules
 
 
@@ -227,7 +233,8 @@ def find_lines(entries: list[Entry], root: Path) -> dict[BaselineSignature, list
     """
     paths: set[str] = set()
     for entry in entries:
-        paths.add(str(entry["path"]))
+        if entry["rule"] in FLAKE8_BASELINED_RULES:
+            paths.add(str(entry["path"]))
 
     lines: dict[BaselineSignature, list[int]] = {}
     for path, finding in collect_findings(root, sorted(paths)):
@@ -247,7 +254,10 @@ def _describe_with_lines(entry: Entry, lines: dict[BaselineSignature, list[int]]
     Returns its description, with the plain path marked when the rescan didn't find it
     """
     found = lines.get(_signature(entry))
-    if found is None:
+    # the rescan only finds flake8 findings, so other sources' entries keep their plain path
+    if entry["rule"] not in FLAKE8_BASELINED_RULES:
+        where = str(entry["path"])
+    elif found is None:
         where = f"{entry['path']} (not in current code)"
     else:
         located: list[str] = []

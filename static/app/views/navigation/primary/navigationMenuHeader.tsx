@@ -57,7 +57,7 @@ export function NavigationMenuHeader({
           flexShrink={0}
           radius="full"
           overflow="hidden"
-          border="transparent.neutral.muted"
+          borderColor="transparent.neutral.muted"
         >
           <UserAvatar user={user} size={30} />
         </Flex>
@@ -77,7 +77,7 @@ function OrganizationHeaderAvatar({organization}: {organization: OrganizationSum
       flexShrink={0}
       radius="md"
       overflow="hidden"
-      border="transparent.neutral.muted"
+      borderColor="transparent.neutral.muted"
     >
       <ThemeProvider theme={lightTheme}>
         <OrganizationAvatar organization={organization} size={30} />
@@ -110,6 +110,7 @@ function MenuHeader({
       <Container
         radius="sm sm 0 0"
         padding="xs"
+        // oxlint-disable-next-line react/todo
         css={theme => css`
           margin: -${theme.space.sm} -${theme.space.lg};
           background: linear-gradient(90deg, ${gradient.start}, ${gradient.end});

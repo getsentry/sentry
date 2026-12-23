@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconStar} from '@sentry/icons/star';
@@ -31,7 +32,6 @@ import {
 import {FieldValueType, prettifyTagKey} from 'sentry/utils/fields';
 import {parseAsSort} from 'sentry/utils/url/parseAsSort';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {ALLOWED_CELL_ACTIONS} from 'sentry/views/dashboards/widgets/common/settings';
@@ -125,7 +125,7 @@ interface TableWidgetVisualizationProps {
    */
   onTriggerCellAction?: (
     action: Actions,
-    value: string | number,
+    value: TableDataRow[string] | undefined,
     dataRow: TabularRow
   ) => void;
   /**
@@ -301,10 +301,9 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
             return <StarColumnHeader columnKey={column.key} />;
           }
 
-          let name: React.ReactNode =
-            aliases?.[column.key] || prettifyColumnKey(column.key);
+          let name = aliases?.[column.key] || prettifyColumnKey(column.key);
           if (isEquation(column.key)) {
-            name = stripEquationPrefix(name as string);
+            name = stripEquationPrefix(name);
           }
 
           return <StyledTooltip title={name}>{name}</StyledTooltip>;
@@ -335,7 +334,7 @@ export function TableWidgetVisualization(props: TableWidgetVisualizationProps) {
               key={`${rowIndex}-${columnIndex}:${tableColumn.name}`}
               column={formattedColumn}
               dataRow={dataRow as TableDataRow}
-              handleCellAction={(action: Actions, value: string | number) => {
+              handleCellAction={(action, value) => {
                 onTriggerCellAction?.(action, value, dataRow);
                 switch (action) {
                   case Actions.COPY_TO_CLIPBOARD:

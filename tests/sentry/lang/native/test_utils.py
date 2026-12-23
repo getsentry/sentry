@@ -59,6 +59,10 @@ class _Att:
         ([_Att("event.nv_gpudmp", "d.nv-gpudmp"), _Att("event.applecrashreport", "a")], False),
         # An untyped `event.attachment` is not a GPU dump (no filename fallback).
         ([_Att("event.attachment", "d.nv-gpudmp")], False),
+        # Same rules for a CUDA core dump.
+        ([_Att("event.nv_cudmp", "cuda_fault_1.nvcudmp")], True),
+        ([_Att("event.nv_cudmp", "cuda_fault_1.nvcudmp"), _Att("event.minidump", "m")], False),
+        ([_Att("event.attachment", "cuda_fault_1.nvcudmp")], False),
     ],
 )
 def test_is_gpu_crash_event(attachments: list[_Att], expected: bool) -> None:
@@ -66,8 +70,11 @@ def test_is_gpu_crash_event(attachments: list[_Att], expected: bool) -> None:
         assert is_gpu_crash_event({}) is expected
 
 
-@patch("time.sleep")
-def test_backoff(mock_sleep: MagicMock) -> None:
+# Patch the module's own `time` reference. Patching `time.sleep` would also record the sleeps of
+# every other thread in the test process.
+@patch("sentry.lang.native.utils.time")
+def test_backoff(mock_time: MagicMock) -> None:
+    mock_sleep = mock_time.sleep
     backoff = Backoff(0.1, 5)
 
     for _ in range(3):

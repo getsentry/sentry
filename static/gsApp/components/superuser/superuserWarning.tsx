@@ -9,6 +9,7 @@ import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import type {Client} from 'sentry/api';
+import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {useApi} from 'sentry/utils/useApi';
 import {useGlobalAlerts} from 'sentry/views/app/globalAlerts';
@@ -112,12 +113,13 @@ export function SuperuserWarning({organization}: Props) {
         right="0"
         bottom="0"
         left="0"
-        border="danger.vibrant"
+        borderColor="danger.vibrant"
         display="flex"
       >
         <Tooltip
           position="bottom-start"
           containerDisplayMode="block"
+          aria-label={t('Superuser access')}
           title={
             <TooltipContent>
               <Content>{WARNING_MESSAGE}</Content>

@@ -5,6 +5,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.utils import timezone
 
 from sentry.integrations.types import EventLifecycleOutcome
+from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.notifications.platform.email.provider import EmailNotificationProvider
 from sentry.notifications.platform.provider import (
     SendFailure,
@@ -27,6 +28,7 @@ from sentry.notifications.platform.target import (
     serialize_target,
 )
 from sentry.notifications.platform.templates.data_export import DataExportFailure
+from sentry.notifications.platform.threading import ThreadingOptions, ThreadKey
 from sentry.notifications.platform.tracking import NotificationLink, NotificationTrackingContext
 from sentry.notifications.platform.types import (
     NotificationCategory,
@@ -64,6 +66,21 @@ class NotificationServiceTest(TestCase):
             organization_id=self.organization.id,
         )
         self.template = MockNotificationTemplate()
+
+    @mock.patch("sentry.notifications.platform.email.provider.EmailNotificationProvider.send")
+    def test_new_thread_keeps_provider_data(self, mock_send: mock.MagicMock) -> None:
+        mock_send.return_value = SendSuccessResult(
+            provider_message_id="msg-1", thread_provider_data={"channel_id": "D1"}
+        )
+        thread_key = ThreadKey(key_type=NotificationSource.TEST, key_data={"id": 1})
+
+        NotificationService(data=MockNotification(message="test")).notify_target(
+            target=self.target, threading_options=ThreadingOptions(thread_key=thread_key)
+        )
+
+        thread = NotificationThread.objects.get(target_id=self.target.resource_id)
+        assert thread.thread_identifier == "msg-1"
+        assert thread.provider_data == {"channel_id": "D1"}
 
     def test_basic_notify(self) -> None:
         service = NotificationService(data=MockNotification(message="this is a test notification"))
@@ -348,9 +365,7 @@ class NotificationServiceRecordSentTest(TestCase):
 
         mock_record_sent.assert_called_once_with(self.expected_context(), links=set())
 
-    @override_options(
-        {"notifications.tracking.sources": ["test"], "system.url-prefix": "https://sentry.io"}
-    )
+    @override_options({"system.url-prefix": "https://sentry.io"})
     @mock.patch("sentry.notifications.platform.email.provider.EmailNotificationProvider.send")
     def test_tracked_send_decorates_and_records_links(
         self, mock_send: mock.MagicMock, mock_record_sent: mock.MagicMock

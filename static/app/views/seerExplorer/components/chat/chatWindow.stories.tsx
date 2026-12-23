@@ -32,8 +32,8 @@ const APPROVAL_ID = '11111111-1111-4111-8111-111111111111';
 type Session = NonNullable<SeerExplorerResponse['session']>;
 
 /**
- * The organization's Seer credits, which getsentry reads for the usage meter beside the send
- * button and for the out-of-credits copy.
+ * The organization's Seer credits, which getsentry reads for the out-of-credits CTA and the
+ * auto-reload modal it opens.
  */
 interface Wallet {
   autoReloadEnabled: boolean;
@@ -113,6 +113,8 @@ interface ChatWindowProps {
    */
   hasEnoughCredits?: boolean;
   initialQuery?: string;
+  /** Text a link filled in the composer of a new chat. */
+  linkPrompt?: string;
   /** Viewed by a billing member of an organization with these credits. */
   wallet?: Wallet;
 }
@@ -121,7 +123,13 @@ interface ChatWindowProps {
  * The whole Explorer chat window — header, transcript, pending-input blocks, and composer — as
  * the sidebar renders it, for a fixed run.
  */
-function ChatWindow({session, hasEnoughCredits, initialQuery, wallet}: ChatWindowProps) {
+function ChatWindow({
+  session,
+  hasEnoughCredits,
+  initialQuery,
+  linkPrompt,
+  wallet,
+}: ChatWindowProps) {
   const organization = useOrganization();
   const [queryClient] = useState(
     () => new FixtureQueryClient(session, hasEnoughCredits ?? true, wallet)
@@ -154,14 +162,17 @@ function ChatWindow({session, hasEnoughCredits, initialQuery, wallet}: ChatWindo
           <SeerExplorerChatStateContext.Provider
             value={{
               runId: session ? RUN_ID : null,
+              newChatId: 'story-chat',
               chatPrompt: null,
               chatStates: {},
+              draftQuery: linkPrompt ?? null,
+              linkPromptChatId: linkPrompt ? 'story-chat' : null,
               pendingRestart: null,
             }}
           >
             <PictureInPictureProvider>
               <SeerExplorerSessionsProvider>
-                <Container height="720px" width="480px" border="primary" radius="md">
+                <Container height="720px" width="480px" borderColor="primary" radius="md">
                   <SeerExplorerContent
                     getPageReferrer={() => '/issues/'}
                     onClose={() => {}}
@@ -530,15 +541,23 @@ export default Storybook.story('ChatWindow', story => {
     <Fragment>
       <p>
         A new chat for an organization with credits, to compare with the out-of-credits
-        stories below: the suggested questions show and the composer sends. Billing
-        members see how much of the organization's Seer credits are used next to the send
-        button; hover it for the details. Open source renders no meter; getsentry fills it
-        in.
+        stories below: the suggested questions show and the composer sends.
+      </p>
+      <ChatWindow session={null} hasEnoughCredits />
+    </Fragment>
+  ));
+
+  story('Prompt from a link', () => (
+    <Fragment>
+      <p>
+        A link with <code>?explorerPrompt=</code> opened a new chat with its prompt in the
+        composer. Nothing is sent until the user sends it, and a warning stays up until
+        then: Seer runs the prompt with the user's access, so they need to read it first.
       </p>
       <ChatWindow
         session={null}
         hasEnoughCredits
-        wallet={{autoReloadEnabled: false, remaining: 250, total: 1000}}
+        linkPrompt="Which endpoints got slower this week, and what changed around the time they did?"
       />
     </Fragment>
   ));
@@ -547,12 +566,11 @@ export default Storybook.story('ChatWindow', story => {
     <Fragment>
       <p>
         The organization can't afford another message and auto-reload is off. The
-        out-of-credits CTA sits right above the composer, the usage meter turns
-        warning-colored, the suggested questions are gone, and nothing sends: not the send
-        button, Enter, or the /investigate command. Typing still works so a draft isn't
-        lost. A question forwarded from elsewhere in Sentry (here, the one in the
-        composer) waits there instead of being sent. Open source renders no CTA; getsentry
-        fills it in.
+        out-of-credits CTA sits right above the composer, the suggested questions are
+        gone, and nothing sends: not the send button, Enter, or the /investigate command.
+        Typing still works so a draft isn't lost. A question forwarded from elsewhere in
+        Sentry (here, the one in the composer) waits there instead of being sent. Open
+        source renders no CTA; getsentry fills it in.
       </p>
       <ChatWindow
         session={null}

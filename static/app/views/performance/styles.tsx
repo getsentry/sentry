@@ -1,7 +1,7 @@
 import styled from '@emotion/styled';
 
 export const GridCell = styled('div')`
-  font-size: 14px;
+  font-size: ${p => p.theme.font.size.md};
 `;
 
 export const GridCellNumber = styled(GridCell)`

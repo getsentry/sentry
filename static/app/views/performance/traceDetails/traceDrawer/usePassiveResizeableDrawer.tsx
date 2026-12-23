@@ -28,6 +28,7 @@ export function usePassiveResizableDrawer(options: UsePassiveResizableDrawerOpti
   const {direction, initialSize, onResize} = options;
   useLayoutEffect(() => {
     sizeRef.current = initialSize;
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     onResize(initialSize, options.min, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialSize, direction, onResize]);
@@ -81,7 +82,9 @@ export function usePassiveResizableDrawer(options: UsePassiveResizableDrawerOpti
     document.body.style.cursor = '';
     document.documentElement.style.cursor = '';
     document.removeEventListener('mousemove', onMouseMove);
+    // oxlint-disable-next-line react/immutability
     document.removeEventListener('mouseup', onMouseUp);
+    // oxlint-disable-next-line react/memo-dependencies
   }, [onMouseMove]);
 
   const onMouseDown = useCallback(

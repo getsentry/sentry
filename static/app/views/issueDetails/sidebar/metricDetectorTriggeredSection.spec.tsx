@@ -4,7 +4,14 @@ import {EventFixture} from 'sentry-fixture/event';
 import {GroupFixture} from 'sentry-fixture/group';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -15,7 +22,11 @@ import {
 } from 'sentry/types/workflowEngine/dataConditions';
 import type {MetricCondition} from 'sentry/types/workflowEngine/detectors';
 import {Dataset, EventTypes} from 'sentry/views/alerts/rules/metric/types';
-import {InvestigationOrchestrationFixture} from 'sentry/views/investigations/fixtures';
+import {
+  InvestigationDetailFixture,
+  InvestigationWorkflowReportFixture,
+} from 'sentry/views/investigations/fixtures';
+import type {WorkflowReport} from 'sentry/views/investigations/types';
 import {GroupIdProvider} from 'sentry/views/issueDetails/groupIdContext';
 
 import {
@@ -93,48 +104,6 @@ describe('MetricDetectorTriggeredSection', () => {
     });
   });
 
-  it('links to an existing investigation for the selected open period', async () => {
-    ConfigStore.set('customerDomain', {
-      subdomain: 'org-slug',
-      organizationUrl: 'https://org-slug.sentry.io',
-      sentryUrl: 'https://sentry.io',
-    });
-    const organization = OrganizationFixture({
-      slug: 'org-slug',
-      features: ['investigations'],
-      openMembership: true,
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/investigations/candidates/',
-      method: 'POST',
-      body: {items: [{status: 'view', investigationId: '4567'}]},
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/notebooks/4567/',
-      body: {
-        id: '4567',
-        summary: 'Errors rose across releases',
-        summaryDescription: 'All active releases increased together.',
-        titleGeneration: {status: 'completed'},
-      },
-    });
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
-
-    await screen.findByRole('region', {name: 'Seer Investigation'});
-    expect(await screen.findByText('Seer investigation completed')).toBeInTheDocument();
-    expect(screen.getByText('Errors rose across releases')).toBeInTheDocument();
-    expect(
-      screen.getByText('All active releases increased together.')
-    ).toBeInTheDocument();
-    expect(
-      await screen.findByRole('button', {name: 'View Investigation'})
-    ).toHaveAttribute('href', '/seer/investigations/4567/');
-    expect(screen.getByTestId('seer-status-block')).toHaveAttribute(
-      'data-variant',
-      'complete'
-    );
-  });
-
   it('shows the run status while an investigation is in progress', async () => {
     const organization = OrganizationFixture({
       slug: 'org-slug',
@@ -144,30 +113,18 @@ describe('MetricDetectorTriggeredSection', () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/investigations/candidates/',
       method: 'POST',
-      body: {items: [{status: 'view', investigationId: '4567'}]},
+      body: {items: [{status: 'investigate', workflowInvestigationId: '4567'}]},
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/notebooks/4567/',
-      body: {
+      body: InvestigationDetailFixture({
         id: '4567',
-        summary: null,
-        summaryDescription: null,
-        titleGeneration: {status: 'completed'},
-        orchestration: {
+        workflowReport: InvestigationWorkflowReportFixture({
+          active: true,
+          status: 'running',
           phase: 'broad_scan',
-          status: 'processing',
-          heartbeatAt: '2026-08-27T11:06:30Z',
-          notebookRevision: 1,
-        },
-      },
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/investigations/4567/orchestration/',
-      body: InvestigationOrchestrationFixture({
-        investigationId: '4567',
-        phase: 'broad_scan',
-        status: 'processing',
-        hypotheses: [],
+          hypotheses: [],
+        }),
       }),
     });
 
@@ -178,7 +135,13 @@ describe('MetricDetectorTriggeredSection', () => {
       'data-variant',
       'running'
     );
-    expect(screen.getByRole('button', {name: 'View Investigation'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'View Investigation'})).toHaveAttribute(
+      'href',
+      '/organizations/org-slug/seer/investigations/4567/'
+    );
+    expect(
+      screen.queryByRole('button', {name: 'Launch Investigation'})
+    ).not.toBeInTheDocument();
   });
 
   it('shows when an investigation run needs more information', async () => {
@@ -190,33 +153,17 @@ describe('MetricDetectorTriggeredSection', () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/investigations/candidates/',
       method: 'POST',
-      body: {items: [{status: 'view', investigationId: '4567'}]},
+      body: {items: [{status: 'investigate', workflowInvestigationId: '4567'}]},
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/notebooks/4567/',
-      body: {
+      body: InvestigationDetailFixture({
         id: '4567',
-        summary: null,
-        summaryDescription: null,
-        titleGeneration: {status: 'completed'},
-        orchestration: {
-          phase: 'planning',
+        workflowReport: InvestigationWorkflowReportFixture({
+          active: true,
           status: 'awaiting_input',
-          heartbeatAt: '2026-08-27T11:06:30Z',
-          notebookRevision: 1,
-        },
-      },
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/investigations/4567/orchestration/',
-      body: InvestigationOrchestrationFixture({
-        investigationId: '4567',
-        phase: 'planning',
-        status: 'awaiting_input',
-        pendingInput: {
-          prompt: 'Which service owns the checkout endpoint?',
-          missingFields: ['prompt'],
-        },
+          phase: 'workflow',
+        }),
       }),
     });
 
@@ -225,69 +172,10 @@ describe('MetricDetectorTriggeredSection', () => {
     expect(
       await screen.findByText('Seer needs more information to continue')
     ).toBeInTheDocument();
-    expect(
-      screen.getByText('Which service owns the checkout endpoint?')
-    ).toBeInTheDocument();
     expect(screen.getByTestId('seer-status-block')).toHaveAttribute(
       'data-variant',
       'awaitingInput'
     );
-  });
-
-  it("shows the run's summary when the investigation has not caught up", async () => {
-    const organization = OrganizationFixture({
-      slug: 'org-slug',
-      features: ['investigations'],
-      openMembership: true,
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/investigations/candidates/',
-      method: 'POST',
-      body: {items: [{status: 'view', investigationId: '4567'}]},
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/notebooks/4567/',
-      body: {
-        id: '4567',
-        summary: null,
-        summaryDescription: null,
-        titleGeneration: {status: 'completed'},
-        orchestration: {
-          phase: 'completed',
-          status: 'completed',
-          heartbeatAt: '2026-08-27T11:06:30Z',
-          notebookRevision: 1,
-        },
-      },
-    });
-    const projection = InvestigationOrchestrationFixture({
-      investigationId: '4567',
-      phase: 'completed',
-      status: 'completed',
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/investigations/4567/orchestration/',
-      body: {
-        ...projection,
-        report: {
-          ...projection.report,
-          metadata: {
-            ...projection.report.metadata,
-            status: 'completed',
-            summary: 'Errors rose across releases',
-            summaryDescription: 'All active releases increased together.',
-          },
-        },
-      },
-    });
-
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
-
-    expect(await screen.findByText('Errors rose across releases')).toBeInTheDocument();
-    expect(screen.getByText('Seer investigation completed')).toBeInTheDocument();
-    expect(
-      screen.getByText('All active releases increased together.')
-    ).toBeInTheDocument();
   });
 
   it('shows why an investigation run failed', async () => {
@@ -299,36 +187,17 @@ describe('MetricDetectorTriggeredSection', () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/investigations/candidates/',
       method: 'POST',
-      body: {items: [{status: 'view', investigationId: '4567'}]},
+      body: {items: [{status: 'investigate', workflowInvestigationId: '4567'}]},
     });
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/notebooks/4567/',
-      body: {
+      body: InvestigationDetailFixture({
         id: '4567',
-        summary: null,
-        summaryDescription: null,
-        titleGeneration: {status: 'completed'},
-        orchestration: {
-          phase: 'failed',
+        workflowReport: InvestigationWorkflowReportFixture({
           status: 'failed',
-          heartbeatAt: '2026-08-27T11:06:30Z',
-          notebookRevision: 1,
-        },
-      },
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/investigations/4567/orchestration/',
-      body: InvestigationOrchestrationFixture({
-        investigationId: '4567',
-        phase: 'failed',
-        status: 'failed',
-        errors: [
-          {
-            code: 'query_timeout',
-            message: 'The metric query timed out.',
-            retryable: false,
-          },
-        ],
+          phase: 'failed',
+          error: 'The metric query timed out.',
+        }),
       }),
     });
 
@@ -340,194 +209,90 @@ describe('MetricDetectorTriggeredSection', () => {
     expect(screen.getByText('The metric query timed out.')).toBeInTheDocument();
   });
 
-  it('hides an existing investigation summary until all summary fields are ready', async () => {
-    const organization = OrganizationFixture({
-      slug: 'org-slug',
-      features: ['investigations'],
-      openMembership: true,
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/investigations/candidates/',
-      method: 'POST',
-      body: {items: [{status: 'view', investigationId: '4567'}]},
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/notebooks/4567/',
-      body: {
-        id: '4567',
-        summary: 'Errors rose across releases',
-        summaryDescription: null,
-        titleGeneration: {status: 'failed'},
-      },
+  describe('polling active investigations', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
     });
 
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
-
-    expect(
-      await screen.findByRole('button', {name: 'View Investigation'})
-    ).toBeInTheDocument();
-    expect(screen.queryByTestId('seer-status-block')).not.toBeInTheDocument();
-  });
-
-  it('polls the run status until the run stops', async () => {
-    jest.useFakeTimers();
-    const organization = OrganizationFixture({
-      slug: 'org-slug',
-      features: ['investigations'],
-      openMembership: true,
-    });
-    const orchestrationUrl = '/organizations/org-slug/investigations/4567/orchestration/';
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/investigations/candidates/',
-      method: 'POST',
-      body: {items: [{status: 'view', investigationId: '4567'}]},
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/notebooks/4567/',
-      body: {
-        id: '4567',
-        summary: null,
-        summaryDescription: null,
-        titleGeneration: {status: 'completed'},
-        orchestration: {
-          phase: 'broad_scan',
-          status: 'processing',
-          heartbeatAt: '2026-08-27T11:06:30Z',
-          notebookRevision: 1,
-        },
-      },
-    });
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({
-        investigationId: '4567',
-        phase: 'broad_scan',
-        status: 'processing',
-        hypotheses: [],
-      }),
+    afterEach(async () => {
+      try {
+        cleanup();
+        await act(() => jest.runOnlyPendingTimersAsync());
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
+    it('polls the run status until the run stops', async () => {
+      const url = '/organizations/org-slug/notebooks/4567/';
+      const runBody = (report: Partial<WorkflowReport>) =>
+        InvestigationDetailFixture({
+          id: '4567',
+          workflowReport: InvestigationWorkflowReportFixture({
+            active: true,
+            status: 'running',
+            hypotheses: [],
+            ...report,
+          }),
+        });
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/investigations/candidates/',
+        method: 'POST',
+        body: {items: [{status: 'investigate', workflowInvestigationId: '4567'}]},
+      });
+      MockApiClient.addMockResponse({url, body: runBody({phase: 'broad_scan'})});
 
-    expect(await screen.findByText('Seer is gathering context')).toBeInTheDocument();
+      render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
+        organization: OrganizationFixture({
+          features: ['investigations'],
+          openMembership: true,
+        }),
+      });
 
-    MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({
-        investigationId: '4567',
-        phase: 'planning',
-        status: 'processing',
-        hypotheses: [],
-      }),
-    });
-    act(() => jest.advanceTimersByTime(2000));
-    expect(
-      await screen.findByText('Seer is looking for likely causes')
-    ).toBeInTheDocument();
+      expect(await screen.findByText('Seer is gathering context')).toBeInTheDocument();
 
-    const stoppedRequest = MockApiClient.addMockResponse({
-      url: orchestrationUrl,
-      body: InvestigationOrchestrationFixture({
-        investigationId: '4567',
-        phase: 'cancelled',
-        status: 'cancelled',
-      }),
-    });
-    act(() => jest.advanceTimersByTime(2000));
-    expect(await screen.findByText('This investigation was stopped')).toBeInTheDocument();
+      MockApiClient.addMockResponse({url, body: runBody({phase: 'investigating'})});
+      act(() => jest.advanceTimersByTime(2000));
+      expect(
+        await screen.findByText('Seer is checking for evidence')
+      ).toBeInTheDocument();
 
-    act(() => jest.advanceTimersByTime(10_000));
-    expect(stoppedRequest).toHaveBeenCalledTimes(1);
-    jest.useRealTimers();
-  });
+      const stoppedRequest = MockApiClient.addMockResponse({
+        url,
+        body: runBody({active: false, status: 'cancelled', phase: 'cancelled'}),
+      });
+      act(() => jest.advanceTimersByTime(2000));
+      expect(
+        await screen.findByText('This investigation was stopped')
+      ).toBeInTheDocument();
 
-  it('keeps polling briefly while metadata generation is starting', async () => {
-    jest.useFakeTimers();
-    const organization = OrganizationFixture({
-      slug: 'org-slug',
-      features: ['investigations'],
-      openMembership: true,
-    });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/investigations/candidates/',
-      method: 'POST',
-      body: {items: [{status: 'view', investigationId: '4567'}]},
-    });
-    const detailRequest = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/notebooks/4567/',
-      body: {
-        id: '4567',
-        summary: null,
-        summaryDescription: null,
-        titleGeneration: {status: null},
-        blocks: [
-          {
-            id: 'block-1',
-            config: {autoRun: true},
-            dependencies: [],
-            outputStatus: 'completed',
-            currentExecution: {status: 'completed'},
-          },
-        ],
-      },
+      act(() => jest.advanceTimersByTime(10_000));
+      expect(stoppedRequest).toHaveBeenCalledTimes(1);
     });
 
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
-
-    expect(
-      await screen.findByRole('button', {name: 'View Investigation'})
-    ).toBeInTheDocument();
-    act(() => jest.advanceTimersByTime(2000));
-    await waitFor(() => expect(detailRequest).toHaveBeenCalledTimes(2));
-    jest.useRealTimers();
-  });
-
-  it('keeps polling while a parallel branch is active after another branch fails', async () => {
-    jest.useFakeTimers();
-    const organization = OrganizationFixture({
-      slug: 'org-slug',
-      features: ['investigations'],
-      openMembership: true,
+    it('polls a workflow notebook slowly while waiting for an answer', async () => {
+      const url = '/organizations/org-slug/notebooks/7654/';
+      const details = MockApiClient.addMockResponse({
+        url,
+        body: {workflowReport: {active: true, status: 'awaiting_input', hypotheses: []}},
+      });
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/investigations/candidates/',
+        method: 'POST',
+        body: {items: [{status: 'investigate', workflowInvestigationId: '7654'}]},
+      });
+      render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
+        organization: OrganizationFixture({
+          features: ['investigations'],
+          openMembership: true,
+        }),
+      });
+      await screen.findByText('View Investigation');
+      await act(() => jest.advanceTimersByTimeAsync(2000));
+      expect(details).toHaveBeenCalledTimes(1);
+      await act(() => jest.advanceTimersByTimeAsync(28_000));
+      expect(details).toHaveBeenCalledTimes(2);
     });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/investigations/candidates/',
-      method: 'POST',
-      body: {items: [{status: 'view', investigationId: '4567'}]},
-    });
-    const detailRequest = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/notebooks/4567/',
-      body: {
-        id: '4567',
-        summary: null,
-        summaryDescription: null,
-        titleGeneration: {status: null},
-        blocks: [
-          {
-            id: 'block-1',
-            config: {autoRun: true},
-            dependencies: [],
-            outputStatus: 'failed',
-            currentExecution: {status: 'failed'},
-          },
-          {
-            id: 'block-2',
-            config: {autoRun: true},
-            dependencies: [],
-            outputStatus: 'running',
-            currentExecution: {status: 'running'},
-          },
-        ],
-      },
-    });
-
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
-
-    expect(
-      await screen.findByRole('button', {name: 'View Investigation'})
-    ).toBeInTheDocument();
-    act(() => jest.advanceTimersByTime(2000));
-    await waitFor(() => expect(detailRequest).toHaveBeenCalledTimes(2));
-    jest.useRealTimers();
   });
 
   it('launches an investigation for the selected open period', async () => {
@@ -576,6 +341,7 @@ describe('MetricDetectorTriggeredSection', () => {
       expect(launchMock).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
+          query: {version: 2},
           data: {
             source: {
               type: 'metric_open_period',
@@ -588,11 +354,47 @@ describe('MetricDetectorTriggeredSection', () => {
     expect(router.location.pathname).toBe('/seer/investigations/4567/');
   });
 
-  it('hides the investigation section for a closed-membership organization', () => {
+  it('reopens the existing workflow notebook directly', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/notebooks/7654/',
+      body: {workflowReport: null},
+    });
     const organization = OrganizationFixture({
-      slug: 'org-slug',
+      features: ['investigations'],
+      openMembership: true,
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/investigations/candidates/',
+      method: 'POST',
+      body: {items: [{status: 'investigate', workflowInvestigationId: '7654'}]},
+    });
+    const {router} = render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
+      organization,
+    });
+    await userEvent.click(await screen.findByText('View Investigation'));
+    await waitFor(() =>
+      expect(router.location.pathname).toBe(
+        '/organizations/org-slug/seer/investigations/7654/'
+      )
+    );
+  });
+
+  it.each([
+    {
+      scenario: 'a closed-membership organization',
       features: ['investigations'],
       openMembership: false,
+    },
+    {
+      scenario: 'an organization with investigations disabled',
+      features: [],
+      openMembership: true,
+    },
+  ])('hides the investigation section for $scenario', ({features, openMembership}) => {
+    const organization = OrganizationFixture({
+      slug: 'org-slug',
+      features,
+      openMembership,
     });
     const candidatesMock = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/investigations/candidates/',
@@ -659,12 +461,7 @@ describe('MetricDetectorTriggeredSection', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('hides the investigation section when the existing investigation cannot be loaded', async () => {
-    const organization = OrganizationFixture({
-      slug: 'org-slug',
-      features: ['investigations'],
-      openMembership: true,
-    });
+  it('offers to launch when only an old-engine investigation exists', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/investigations/candidates/',
       method: 'POST',
@@ -672,17 +469,23 @@ describe('MetricDetectorTriggeredSection', () => {
     });
     const detailMock = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/notebooks/4567/',
-      statusCode: 404,
+      body: InvestigationDetailFixture({id: '4567'}),
     });
 
-    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {organization});
-
-    await waitFor(() => {
-      expect(detailMock).toHaveBeenCalled();
-      expect(
-        screen.queryByRole('region', {name: 'Seer Investigation'})
-      ).not.toBeInTheDocument();
+    render(<MetricIssueSeerInvestigationSection {...defaultProps} />, {
+      organization: OrganizationFixture({
+        features: ['investigations'],
+        openMembership: true,
+      }),
     });
+
+    expect(
+      await screen.findByRole('button', {name: 'Launch Investigation'})
+    ).toBeEnabled();
+    expect(
+      screen.getByText(/Launch a Seer investigation to understand what happened/)
+    ).toBeInTheDocument();
+    expect(detailMock).not.toHaveBeenCalled();
   });
 
   it('hides the investigation section when the issue has no open period', async () => {
@@ -1288,61 +1091,5 @@ describe('MetricDetectorTriggeredSection', () => {
       'href',
       '/organizations/org-slug/explore/errors/results/?dataset=errors&end=2024-01-01T00%3A05%3A00.000&field=issue&field=count%28%29&field=count_unique%28user%29&interval=1m&name=Transactions&project=1&query=event.type%3Aerror%20browser.name%3AChrome%20OR%20browser.name%3AFirefox&sort=-count&start=2023-12-31T23%3A58%3A00.000&yAxis=count%28%29'
     );
-  });
-
-  describe('zoom to open period', () => {
-    it('applies detector zoom range when URL has no time period', async () => {
-      const {router} = render(
-        <MetricDetectorTriggeredSectionWithProvider {...defaultProps} />,
-        {
-          initialRouterConfig: {
-            location: {
-              pathname: `/organizations/org-slug/issues/${defaultGroup.id}/`,
-              query: {},
-            },
-            routes: [
-              '/organizations/:orgId/issues/:groupId/',
-              '/organizations/:orgId/issues/:groupId/events/:eventId/',
-            ],
-          },
-        }
-      );
-
-      await screen.findByRole('region', {name: 'Triggered Condition'});
-
-      await waitFor(() => {
-        expect(router.location.pathname).toMatch(
-          `/organizations/org-slug/issues/${defaultGroup.id}/events/${defaultEvent.id}/`
-        );
-      });
-      expect(router.location.query.statsPeriod).toBeDefined();
-    });
-
-    it('does not apply detector zoom range when URL already has a time period', async () => {
-      const {router} = render(
-        <MetricDetectorTriggeredSectionWithProvider {...defaultProps} />,
-        {
-          initialRouterConfig: {
-            location: {
-              pathname: `/organizations/org-slug/issues/${defaultGroup.id}/`,
-              query: {statsPeriod: '24h'},
-            },
-            routes: [
-              '/organizations/:orgId/issues/:groupId/',
-              '/organizations/:orgId/issues/:groupId/events/:eventId/',
-            ],
-          },
-        }
-      );
-
-      await screen.findByRole('region', {name: 'Triggered Condition'});
-
-      expect(router.location.pathname).toMatch(
-        `/organizations/org-slug/issues/${defaultGroup.id}/`
-      );
-      expect(router.location.query.statsPeriod).toBe('24h');
-      expect(router.location.query.start).toBeUndefined();
-      expect(router.location.query.end).toBeUndefined();
-    });
   });
 });

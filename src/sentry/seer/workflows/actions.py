@@ -6,17 +6,22 @@ from typing import Literal, override
 from sentry.seer.models.workflow import SeerSkill, SeerWorkflowConfig
 from sentry.seer.workflows.base import AcceptedRun, ActionAdmission, IgnoredRun, RejectedRun
 from sentry.seer.workflows.definitions import find_definition
-from sentry.services.eventstore.models import GroupEvent
 from sentry.utils import metrics
+from sentry.workflow_engine.handlers import action_validators
 from sentry.workflow_engine.models import Action
 from sentry.workflow_engine.registry import action_handler_registry
-from sentry.workflow_engine.types import ActionHandler, ActionInvocation, FeatureGate
+from sentry.workflow_engine.types import (
+    ActionHandler,
+    ActionInvocation,
+    FeatureGate,
+)
 
 logger = logging.getLogger(__name__)
 
 
 @action_handler_registry.register(Action.Type.SEER_INVESTIGATION)
 class SeerInvestigationActionHandler(ActionHandler):
+    event_validators = (action_validators.require_issue_group,)
     group = ActionHandler.Group.OTHER
     required_features = (FeatureGate("organizations:seer-automations"),)
     config_schema = {"type": "object", "properties": {}, "additionalProperties": False}
@@ -48,14 +53,13 @@ class SeerInvestigationActionHandler(ActionHandler):
     @staticmethod
     @override
     def execute(invocation: ActionInvocation) -> None:
-        event = invocation.event_data.event
-        if not isinstance(event, GroupEvent):
+        group = invocation.event_data.group
+        if group is None:
             return
-        group = invocation.event_data.require_group()
         extra: dict[str, object] = {
             "organization_id": group.project.organization_id,
             "group_id": group.id,
-            "event_id": event.event_id,
+            "event_id": invocation.event_data.event_id,
             "detector_id": invocation.detector.id,
             "workflow_id": invocation.workflow_id,
             "action_id": invocation.action.id,

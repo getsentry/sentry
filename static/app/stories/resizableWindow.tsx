@@ -27,7 +27,7 @@ export function ResizableWindow({children, className, ref}: ResizableWindowProps
       ref={getMergedRef(ref)}
       className={className}
       data-dragging={dragging || undefined}
-      border="primary"
+      borderColor="primary"
       background="secondary"
     >
       <Handle data-edge="right" onPointerDown={e => handlePointerDown(e, 'right')} />
@@ -135,7 +135,7 @@ const Handle = styled('div')`
     top: 0;
     right: calc(var(--hit) / -2);
     width: var(--hit);
-    bottom: calc(var(--sw)*-0.5);
+    bottom: calc(var(--sw) * -0.5);
     cursor: ew-resize;
 
     &::after {

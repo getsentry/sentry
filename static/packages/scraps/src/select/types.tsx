@@ -5,13 +5,26 @@ import type {SelectValue} from '@sentry/scraps/menu';
 
 export type {SelectValue} from '@sentry/scraps/menu';
 
-/** Content components receive public option data, without implementation props. */
-export interface SelectComponents<Option extends SelectValue<any> = SelectValue<any>> {
-  Indicators?: React.ComponentType<{children: React.ReactNode}> | null;
-  MultiValueLabel?: React.ComponentType<{children: React.ReactNode; option: Option}>;
-  OptionLabel?: React.ComponentType<{option: Option}>;
-  Value?: React.ComponentType<{option: Option}>;
+/**
+ * OptionLabel receives entries from `options` and can use their custom fields.
+ * With `creatable`, Value and MultiValueLabel can also receive an option built
+ * from the user's input with only a label and value.
+ */
+export interface SelectComponents<
+  TMenuOption extends SelectValue<unknown> = SelectValue<unknown>,
+  TSelectedOption extends SelectValue<unknown> = TMenuOption,
+> {
+  MultiValueLabel?: React.ComponentType<{
+    children: React.ReactNode;
+    option: TSelectedOption;
+  }>;
+  OptionLabel?: React.ComponentType<{option: TMenuOption}>;
+  Value?: React.ComponentType<{option: TSelectedOption}>;
 }
+
+export type SelectOptions<TOption> = ReadonlyArray<
+  TOption | {options: readonly TOption[]; label?: React.ReactNode}
+>;
 
 type NonArray<T> = T extends readonly unknown[] ? never : T;
 
@@ -59,10 +72,8 @@ interface SelectStyleState {
 type SelectStyleSlot =
   | 'container'
   | 'control'
-  | 'groupHeading'
   | 'input'
   | 'menu'
-  | 'menuList'
   | 'menuPortal'
   | 'multiValue'
   | 'multiValueLabel'
@@ -71,6 +82,17 @@ type SelectStyleSlot =
   | 'placeholder'
   | 'singleValue';
 
+type SelectStyleSlotState<Slot extends SelectStyleSlot, TOption> = Slot extends
+  | 'option'
+  | 'singleValue'
+  | 'multiValue'
+  | 'multiValueLabel'
+  | 'multiValueRemove'
+  ? SelectStyleState & {data: TOption}
+  : Slot extends 'control' | 'container'
+    ? Pick<SelectStyleState, 'isDisabled'>
+    : unknown;
+
 /** Style overrides receive CSS and selection state, without implementation components. */
 export type StylesConfig<
   TValue = unknown,
@@ -78,15 +100,19 @@ export type StylesConfig<
 > = {
   [Slot in SelectStyleSlot]?: (
     base: CSSObject,
-    state: Slot extends
-      | 'option'
-      | 'singleValue'
-      | 'multiValue'
-      | 'multiValueLabel'
-      | 'multiValueRemove'
-      ? SelectStyleState & {data: TOption}
-      : Slot extends 'control' | 'container'
-        ? Pick<SelectStyleState, 'isDisabled'>
-        : unknown
+    state: SelectStyleSlotState<Slot, TOption>
   ) => CSSObject;
 };
+
+export function applyStyleSlot<
+  TValue,
+  TOption extends SelectValue<TValue>,
+  Slot extends SelectStyleSlot,
+>(
+  styles: StylesConfig<TValue, TOption> | undefined,
+  slot: Slot,
+  base: CSSObject,
+  state: SelectStyleSlotState<NoInfer<Slot>, NoInfer<TOption>>
+): CSSObject {
+  return styles?.[slot]?.(base, state) ?? base;
+}

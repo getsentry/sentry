@@ -1,5 +1,5 @@
 import {useCallback, useMemo, useRef, useState} from 'react';
-import {useTheme, type Theme} from '@emotion/react';
+import type {Theme} from '@emotion/react';
 import {debounce} from '@tanstack/react-pacer';
 import type {
   CustomSeriesOption,
@@ -11,6 +11,7 @@ import type {
 
 import {useDateTimeFormatter} from '@sentry/scraps/dateTime';
 import {closeModal} from '@sentry/scraps/modal';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {isChartHovered} from 'sentry/components/charts/utils';
 import type {RawFlag} from 'sentry/components/featureFlags/utils';
@@ -358,7 +359,7 @@ export function useReleaseBubbles({
   const formatDateTime = useDateTimeFormatter();
   const navigate = useNavigate();
   const location = useLocation();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const {options} = useUser();
   const {selection} = usePageFilters();
   // `maxTime` refers to the max time on x-axis for charts.

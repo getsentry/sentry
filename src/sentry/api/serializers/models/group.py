@@ -28,8 +28,12 @@ from sentry.api.event_search import SearchFilter
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.api.serializers.models.activity_response_schemas import group_activity_schema
 from sentry.api.serializers.models.actor import ActorSerializer, ActorSerializerResponse
+from sentry.api.serializers.models.commit import CommitSerializerResponseWithReleases
 from sentry.api.serializers.models.event import SharedEventSerializerResponse
-from sentry.api.serializers.models.event_metadata import EventMetadataResponse
+from sentry.api.serializers.models.event_metadata import (
+    EventMetadataResponse,
+    serialize_event_metadata,
+)
 from sentry.api.serializers.models.project import SharedProjectSerializerResponse
 from sentry.apidocs.descriptions import ApiDescription, ApiSchema
 from sentry.apidocs.formats import NumericId, Slug, Url, absolute_url, numeric_id, slug
@@ -92,7 +96,6 @@ from sentry.utils.snuba import aliased_query, get_snuba_column_name, raw_query
 if TYPE_CHECKING:
     from sentry.api.serializers.types import ReleaseSerializerResponse
     from sentry.integrations.api.serializers.models.external_issue import ExternalIssueResponse
-    from sentry.models.groupinbox import InboxDetails
     from sentry.models.groupowner import OwnersSerialized
     from sentry.sentry_apps.api.serializers.platform_external_issue import (
         PlatformExternalIssueSerializerResponse,
@@ -142,7 +145,9 @@ class GroupStatusDetailsResponseOptional(TypedDict, total=False):
         bool, ApiDescription("Whether the issue is resolved in the next release")
     ]
     inRelease: Annotated[str, ApiDescription("Version of the release the issue is resolved in")]
-    inCommit: Annotated[str, ApiDescription("Commit the issue is resolved in")]
+    inCommit: Annotated[
+        CommitSerializerResponseWithReleases, ApiDescription("Commit the issue is resolved in")
+    ]
     pendingEvents: Annotated[
         int, ApiDescription("Number of events still waiting to be reprocessed")
     ]
@@ -299,10 +304,6 @@ class GroupDetailsResponseOptional(TypedDict, total=False):
         ),
     ]
     # Opt-in via `?expand=...`
-    inbox: Annotated[
-        InboxDetails | None,
-        ApiDescription("Why the issue is in the inbox. Only included when requested with expand"),
-    ]
     owners: Annotated[
         list[OwnersSerialized] | None,
         ApiDescription("Suggested owners of the issue. Only included when requested with expand"),
@@ -392,9 +393,7 @@ GroupStatusStr = Literal[
 ]
 
 
-def _get_status_label(group: Group) -> GroupStatusStr:
-    status = group.get_status()
-
+def get_group_status_label(status: int) -> GroupStatusStr:
     if status == GroupStatus.RESOLVED:
         return "resolved"
     elif status == GroupStatus.IGNORED:
@@ -632,7 +631,7 @@ class GroupSerializerBase(Serializer, ABC):
             "platform": obj.platform,
             "project": _make_group_project_response(obj.project),
             "type": obj.get_event_type(),
-            "metadata": cast(EventMetadataResponse, obj.get_event_metadata()),
+            "metadata": serialize_event_metadata(obj.get_event_metadata()),
             "numComments": obj.num_comments,
             "assignedTo": serialize(attrs["assigned_to"], user, ActorSerializer()),
             "isBookmarked": attrs["is_bookmarked"],
@@ -1194,7 +1193,6 @@ SKIP_SNUBA_FIELDS = frozenset(
         "monitor",
         "bookmarked_by",
         "assigned_to",
-        "for_review",
         "assigned_or_suggested",
         "unassigned",
         "linked",
@@ -1506,14 +1504,14 @@ class SimpleGroupSerializer(Serializer[SimpleGroupSerializerResponse]):
             culprit=obj.culprit,
             shortId=qualified_short_id,
             level=_get_level_label(obj),
-            status=_get_status_label(obj),
+            status=get_group_status_label(obj.get_status()),
             substatus=_get_substatus_label(obj),
             platform=obj.platform,
             project=_make_group_project_response(obj.project),
             type=obj.get_event_type(),
             issueType=obj.issue_type.slug,
             issueCategory=issue_category,
-            metadata=cast(EventMetadataResponse, obj.get_event_metadata()),
+            metadata=serialize_event_metadata(obj.get_event_metadata()),
             numComments=obj.num_comments,
             firstSeen=obj.first_seen,
             lastSeen=obj.last_seen,

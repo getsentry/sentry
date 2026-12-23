@@ -12,6 +12,11 @@ from sentry.preprod.api.models.snapshots.snapshot_status import (
     SnapshotStatusInput,
     derive_snapshot_status,
 )
+from sentry.preprod.approvals import (
+    approval_matches,
+    size_approval_result,
+    snapshot_approval_result,
+)
 from sentry.preprod.build_distribution_utils import (
     get_download_count_for_artifact,
     is_installable_artifact,
@@ -140,6 +145,7 @@ class SizeInfoCompleted(BaseModel):
     download_size_bytes: int
     size_metrics: list[SizeInfoSizeMetric]
     base_size_metrics: list[SizeInfoSizeMetric]
+    approval_status: ApprovalStatusLiteral | None = None
 
 
 class SizeInfoFailed(BaseModel):
@@ -156,6 +162,7 @@ class SizeInfoNotRan(BaseModel):
     )
     error_code: int
     error_message: str
+    approval_status: ApprovalStatusLiteral | None = None
 
 
 SizeInfo = Annotated[
@@ -331,10 +338,15 @@ def to_snapshot_comparison_info(head_artifact: PreprodArtifact) -> SnapshotCompa
                 is not None
             )
 
+    approval_result = snapshot_approval_result(comparison)
     approvals = [
         a
         for a in head_artifact.preprodcomparisonapproval_set.all()
         if a.preprod_feature_type == PreprodComparisonApproval.FeatureType.SNAPSHOTS
+        and (
+            a.approval_status != PreprodComparisonApproval.ApprovalStatus.APPROVED
+            or approval_matches(a, approval_result)
+        )
     ]
     approvals.sort(key=lambda a: a.id, reverse=True)
 
@@ -375,23 +387,37 @@ def to_snapshot_comparison_info(head_artifact: PreprodArtifact) -> SnapshotCompa
 
 def transform_preprod_artifact_to_build_details(
     artifact: PreprodArtifact,
+    size_analysis_expired: bool = False,
 ) -> BuildDetailsApiResponse:
-    size_metrics_list = list(artifact.preprodartifactsizemetrics_set.all())
-
-    base_size_metrics_list: list[PreprodArtifactSizeMetrics] = []
+    """
+    `size_analysis_expired` leaves the size analysis out of the response. The build
+    itself can outlive it, see `sentry.preprod.retention.is_size_analysis_expired`.
+    """
     base_artifact = (
         artifact.get_base_artifact_for_commit().select_related("build_configuration").first()
     )
-    base_build_info = None
-    if base_artifact:
-        base_size_metrics_qs = PreprodArtifactSizeMetrics.objects.filter(
-            preprod_artifact=base_artifact,
-            state=PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED,
-        )
-        base_size_metrics_list = list(base_size_metrics_qs)
-        base_build_info = create_build_details_app_info(base_artifact)
+    base_build_info = create_build_details_app_info(base_artifact) if base_artifact else None
 
-    size_info = to_size_info(size_metrics_list, base_size_metrics_list)
+    size_info = None
+    if not size_analysis_expired:
+        base_size_metrics_list: list[PreprodArtifactSizeMetrics] = []
+        if base_artifact:
+            base_size_metrics_list = list(
+                PreprodArtifactSizeMetrics.objects.filter(
+                    preprod_artifact=base_artifact,
+                    state=PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED,
+                )
+            )
+        size_metrics_list = list(artifact.preprodartifactsizemetrics_set.all())
+        size_info = to_size_info(size_metrics_list, base_size_metrics_list)
+        size_approval = size_approval_result(size_metrics_list)
+        if isinstance(size_info, (SizeInfoCompleted, SizeInfoNotRan)) and any(
+            a.preprod_feature_type == PreprodComparisonApproval.FeatureType.SIZE
+            and a.approval_status == PreprodComparisonApproval.ApprovalStatus.APPROVED
+            and approval_matches(a, size_approval)
+            for a in artifact.preprodcomparisonapproval_set.all()
+        ):
+            size_info.approval_status = "approved"
 
     app_info = create_build_details_app_info(artifact)
     is_installable = is_installable_artifact(artifact)

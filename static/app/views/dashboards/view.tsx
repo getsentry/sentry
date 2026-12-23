@@ -1,13 +1,12 @@
 import {useEffect} from 'react';
+import {useLocation, useNavigate, useParams} from 'react-router';
 
 import {updateDashboardVisit} from 'sentry/actionCreators/dashboards';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useParams} from 'sentry/utils/useParams';
 
 import {DashboardDetailWithInjectedProps as DashboardDetail} from './detail';
 import {OrgDashboards} from './orgDashboards';
@@ -16,8 +15,9 @@ import {DashboardState, type DashboardDetails} from './types';
 export default function ViewEditDashboard() {
   const api = useApi();
   const organization = useOrganization();
-  const {dashboardId} = useParams<{dashboardId: string}>();
+  const {dashboardId} = useParams<'dashboardId'>();
   const location = useLocation();
+  const navigate = useNavigate();
 
   const orgSlug = organization.slug;
 
@@ -30,6 +30,15 @@ export default function ViewEditDashboard() {
   // Get optimistic dashboard from location.state if available (e.g., after adding a widget)
   const optimisticDashboard = (location.state as {dashboard?: DashboardDetails} | null)
     ?.dashboard;
+
+  useEffect(() => {
+    if (optimisticDashboard) {
+      navigate(
+        {pathname: location.pathname, search: location.search, hash: location.hash},
+        {replace: true, state: null, preventScrollReset: true}
+      );
+    }
+  }, [optimisticDashboard, navigate, location.pathname, location.search, location.hash]);
 
   return (
     <OrgDashboards initialDashboard={optimisticDashboard}>

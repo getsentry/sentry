@@ -5,7 +5,7 @@ from copy import copy
 from logging import Logger, getLogger
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from sentry_sdk import traces
 from slack_sdk.errors import SlackApiError
 
@@ -28,9 +28,7 @@ from sentry.integrations.slack.message_builder.types import SlackBlock
 from sentry.integrations.slack.metrics import record_lifecycle_termination_level
 from sentry.integrations.slack.sdk_client import SlackSdkClient
 from sentry.integrations.slack.spec import SlackMessagingSpec
-from sentry.integrations.slack.threads.activity_notifications import (
-    ExternalIssueCreatedActivityNotification,
-)
+from sentry.integrations.slack.threads.activity_notifications import get_activity_thread_text
 from sentry.integrations.types import ExternalProviderEnum, ExternalProviders
 from sentry.integrations.utils.common import get_active_integration_for_organization
 from sentry.models.activity import Activity
@@ -41,28 +39,8 @@ from sentry.notifications.models.notificationthread import (
     NotificationThread,
     NotificationThreadObjectType,
 )
-from sentry.notifications.notifications.activity.archive import ArchiveActivityNotification
-from sentry.notifications.notifications.activity.assigned import AssignedActivityNotification
-from sentry.notifications.notifications.activity.base import GroupActivityNotification
-from sentry.notifications.notifications.activity.escalating import EscalatingActivityNotification
-from sentry.notifications.notifications.activity.referenced_in_commit import (
-    ReferencedInCommitActivityNotification,
-)
-from sentry.notifications.notifications.activity.regression import RegressionActivityNotification
-from sentry.notifications.notifications.activity.resolved import ResolvedActivityNotification
-from sentry.notifications.notifications.activity.resolved_in_commit import (
-    ResolvedInCommitActivityNotification,
-)
-from sentry.notifications.notifications.activity.resolved_in_pull_request import (
-    ResolvedInPullRequestActivityNotification,
-)
-from sentry.notifications.notifications.activity.resolved_in_release import (
-    ResolvedInReleaseActivityNotification,
-)
-from sentry.notifications.notifications.activity.unassigned import UnassignedActivityNotification
-from sentry.notifications.notifications.activity.unresolved import UnresolvedActivityNotification
 from sentry.notifications.notifications.base import BaseNotification
-from sentry.notifications.platform.rollout import NotificationRolloutService
+from sentry.notifications.platform.threading import INBOX_GROUP_THREAD_KEY
 from sentry.notifications.platform.types import SLACK_PROVIDERS, NotificationSource
 from sentry.notifications.utils.open_period import open_period_start_for_group
 from sentry.silo.base import SiloMode
@@ -71,25 +49,6 @@ from sentry.types.actor import Actor
 from sentry.uptime.grouptype import UptimeDomainCheckFailure
 
 _default_logger = getLogger(__name__)
-
-
-DEFAULT_SUPPORTED_ACTIVITY_THREAD_NOTIFICATION_HANDLERS: dict[
-    ActivityType, type[GroupActivityNotification]
-] = {
-    ActivityType.ASSIGNED: AssignedActivityNotification,
-    ActivityType.SET_REGRESSION: RegressionActivityNotification,
-    ActivityType.SET_RESOLVED: ResolvedActivityNotification,
-    ActivityType.SET_RESOLVED_BY_AGE: ResolvedActivityNotification,
-    ActivityType.SET_RESOLVED_IN_COMMIT: ResolvedInCommitActivityNotification,
-    ActivityType.REFERENCED_IN_COMMIT: ReferencedInCommitActivityNotification,
-    ActivityType.SET_RESOLVED_IN_PULL_REQUEST: ResolvedInPullRequestActivityNotification,
-    ActivityType.SET_RESOLVED_IN_RELEASE: ResolvedInReleaseActivityNotification,
-    ActivityType.UNASSIGNED: UnassignedActivityNotification,
-    ActivityType.SET_ESCALATING: EscalatingActivityNotification,
-    ActivityType.SET_IGNORED: ArchiveActivityNotification,
-    ActivityType.SET_UNRESOLVED: UnresolvedActivityNotification,
-    ActivityType.CREATE_ISSUE: ExternalIssueCreatedActivityNotification,
-}
 
 
 class ActionDataError(Exception):
@@ -110,12 +69,10 @@ class SlackService:
         self,
         notification_action_repository: NotificationActionNotificationMessageRepository,
         message_block_builder: BlockSlackMessageBuilder,
-        activity_thread_notification_handlers: dict[ActivityType, type[GroupActivityNotification]],
         logger: Logger,
     ) -> None:
         self._notification_action_repository = notification_action_repository
         self._slack_block_builder = message_block_builder
-        self._activity_thread_notification_handlers = activity_thread_notification_handlers
         self._logger = logger
 
     @classmethod
@@ -123,7 +80,6 @@ class SlackService:
         return SlackService(
             notification_action_repository=NotificationActionNotificationMessageRepository.default(),
             message_block_builder=BlockSlackMessageBuilder(),
-            activity_thread_notification_handlers=DEFAULT_SUPPORTED_ACTIVITY_THREAD_NOTIFICATION_HANDLERS,
             logger=_default_logger,
         )
 
@@ -255,17 +211,14 @@ class SlackService:
                     group_ids=[group.id],
                 )
 
-        # Also query platform threads for issue alerts sent via notification platform. Only orgs in
-        # a platform rollout tier have them, so skip the query for everyone else. This checks the
-        # tier, not the per-send random rollout rate, so replies reach every existing thread.
-        platform_threads = NotificationThread.objects.none()
-        if NotificationRolloutService(organization=group.organization).has_feature_flag_access():
-            platform_threads = NotificationThread.objects.filter(
-                object_type=NotificationThreadObjectType.GROUP,
-                object_id=group.id,
-                key_type=NotificationSource.ISSUE.value,
-                provider_key__in=SLACK_PROVIDERS,
-            )
+        # Also query platform threads for issue alerts sent via notification platform.
+        # Inbox DM threads share the issue's key type and object, but aren't issue alert threads.
+        platform_threads = NotificationThread.objects.filter(
+            object_type=NotificationThreadObjectType.GROUP,
+            object_id=group.id,
+            key_type=NotificationSource.ISSUE.value,
+            provider_key__in=SLACK_PROVIDERS,
+        ).exclude(key_data__has_key=INBOX_GROUP_THREAD_KEY)
         if use_open_period_start:
             # The platform thread key stores the open period start as an ISO string
             platform_threads = platform_threads.filter(
@@ -407,50 +360,15 @@ class SlackService:
     def _get_notification_message_to_send(self, activity: Activity) -> str | None:
         """
         Get the notification message that we need to send in a slack thread based on the activity type.
-
-        Apparently the get_context is a very computation heavy call, so make sure to only call this once.
         """
-        try:
-            activity_type: ActivityType = ActivityType(activity.type)
-        except ValueError as err:
-            self._logger.info(
-                "there was an error trying to get activity type, assuming activity is unsupported",
-                exc_info=err,
-                extra={
-                    "error": str(err),
-                    "activity_id": activity.id,
-                    "activity_type": activity.type,
-                },
-            )
-            return None
-
-        notification_cls = self._activity_thread_notification_handlers.get(activity_type, None)
-        if not notification_cls:
+        text = get_activity_thread_text(activity)
+        if not text:
             self._logger.info(
                 "activity type is not currently supported",
-                extra={
-                    "activity_id": activity.id,
-                    "activity_type": activity.type,
-                },
+                extra={"activity_id": activity.id, "activity_type": activity.type},
             )
             return None
-
-        notification_obj = notification_cls(activity=activity)
-        context = notification_obj.get_context(provider=ExternalProviders.SLACK)
-        text_description = context.get("text_description", None)
-        if not text_description:
-            self._logger.info(
-                "context did not contain text_description",
-                extra={
-                    "activity_id": activity.id,
-                    "notification_type": activity.type,
-                    "notification_cls": notification_cls.__name__,
-                    "context": context,
-                },
-            )
-            return None
-
-        return text_description
+        return text
 
     def notify_recipient(
         self,

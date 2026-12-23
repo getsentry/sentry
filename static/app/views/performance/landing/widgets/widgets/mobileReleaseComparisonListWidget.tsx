@@ -1,7 +1,6 @@
 import {Fragment, useMemo, useState} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import pick from 'lodash/pick';
 
 import {LinkButton} from '@sentry/scraps/button';
 import {Container} from '@sentry/scraps/layout';
@@ -19,7 +18,9 @@ import type {Series} from 'sentry/types/echarts';
 import {defined} from 'sentry/utils/defined';
 import {tooltipFormatterUsingAggregateOutputType} from 'sentry/utils/discover/charts';
 import {DiscoverQuery} from 'sentry/utils/discover/discoverQuery';
+import type {EventView} from 'sentry/utils/discover/eventView';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {pick} from 'sentry/utils/object/pick';
 import {usePageAlert} from 'sentry/utils/performance/contexts/pageAlert';
 import {useMEPSettingContext} from 'sentry/utils/performance/contexts/useMEPSettingContext';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
@@ -101,6 +102,11 @@ function transformEventsChartRequest<T extends WidgetDataConstraint>(
   return childData;
 }
 
+function applySpanSegmentConditions(eventView: EventView) {
+  eventView.additionalConditions.removeFilter('event.type');
+  eventView.additionalConditions.setFilterValues('is_transaction', ['true']);
+}
+
 export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps) {
   const api = useApi();
   const theme = useTheme();
@@ -122,10 +128,6 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
     () => ({
       fields: field,
       component: provided => {
-        if (isLoadingReleases || !primaryRelease) {
-          return null;
-        }
-
         const eventView = provided.eventView.clone();
         let extraQueryParams = queryParams;
 
@@ -143,10 +145,12 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
         eventView.sorts = [{field: sortField, kind: 'desc'}];
 
         // Change data set to metrics
+        // oxlint-disable-next-line react/memo-dependencies
         eventView.dataset = dataset;
         extraQueryParams = {...extraQueryParams, ...queryParams};
 
         // Update query
+        applySpanSegmentConditions(eventView);
         const mutableSearch = new MutableSearch(eventView.query);
         mutableSearch.addFilterValue(segmentOp, 'ui.load');
         eventView.query = appendReleaseFilters(mutableSearch, primaryRelease);
@@ -204,6 +208,7 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
           extraQueryParams = {...extraQueryParams, ...queryParams};
 
           eventView.fields = [{field}, {field: 'release'}];
+          applySpanSegmentConditions(eventView);
           const mutableSearch = new MutableSearch(eventView.query);
           mutableSearch.addFilterValue(segmentOp, 'ui.load');
           eventView.query = appendReleaseFilters(mutableSearch, primaryRelease);
@@ -215,6 +220,7 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
           return (
             <EventsRequest
               {...pick(provided, eventsRequestQueryProps)}
+              // oxlint-disable-next-line react/memo-dependencies
               api={api}
               yAxis={yAxis}
               includePrevious={includePreviousParam}
@@ -279,8 +285,6 @@ export function MobileReleaseComparisonListWidget(props: PerformanceWidgetProps)
             valueFormatter: value =>
               tooltipFormatterUsingAggregateOutputType(value, 'duration'),
           }}
-          // @ts-expect-error TS(2339): Property 'error' does not exist on type 'WidgetDat... Remove this comment to see the full error message
-          error={provided.widgetData.chart.error}
           disableXAxis
           showLegend={false}
         />

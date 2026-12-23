@@ -1,5 +1,22 @@
-import {createFilter as createReactSelectFilter} from './reactSelectWrapper';
+import {getSearchScore} from '../fzf';
+
 import type {SelectValue} from './types';
+
+function isPrimitiveText(value: unknown): value is string | number {
+  return typeof value === 'string' || typeof value === 'number';
+}
+
+export function scoreOption<TOption extends SelectValue<unknown>>(
+  option: TOption,
+  input: string,
+  stringify?: (option: TOption) => string
+) {
+  const text = stringify?.(option) ?? option.textValue;
+  const texts =
+    text === undefined ? [option.label, option.value].filter(isPrimitiveText) : [text];
+  const search = input.trim();
+  return Math.max(0, ...texts.map(part => getSearchScore(String(part), search)));
+}
 
 export function createFilter<
   TValue = unknown,
@@ -7,19 +24,5 @@ export function createFilter<
 >(config?: {
   stringify: (option: TOption) => string;
 }): (option: TOption, input: string) => boolean {
-  const filter = createReactSelectFilter({
-    stringify: ({data}: {data: TOption}) =>
-      config?.stringify(data) ??
-      data.textValue ??
-      `${typeof data.label === 'string' || typeof data.label === 'number' ? data.label : ''} ${data.value}`,
-  });
-  return (option, input) =>
-    filter(
-      {
-        data: option,
-        label: typeof option.label === 'string' ? option.label : '',
-        value: String(option.value),
-      },
-      input
-    );
+  return (option, input) => scoreOption(option, input, config?.stringify) > 0;
 }

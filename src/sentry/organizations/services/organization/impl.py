@@ -26,6 +26,7 @@ from sentry.hybridcloud.rpc import OptionValue, logger
 from sentry.incidents.models.alert_rule import AlertRule
 from sentry.integrations.models.external_actor import ExternalActor
 from sentry.models.activity import Activity
+from sentry.models.custominboundfilter import CustomInboundFilter
 from sentry.models.dashboard import (
     Dashboard,
     DashboardFavoriteUser,
@@ -475,7 +476,7 @@ class DatabaseBackedOrganizationService(OrganizationService):
             else:
                 raise TypeError(f"Invalid value received for update_flags: {name}={value!r}")
 
-        with outbox_context(transaction.atomic(router.db_for_write(Organization))):
+        with outbox_context(transaction.atomic(router.db_for_write(Organization)), flush=True):
             Organization.objects.filter(id=organization_id).update(flags=updates)
             Organization(id=organization_id).outbox_for_update().save()
 
@@ -748,6 +749,7 @@ class DatabaseBackedOrganizationService(OrganizationService):
             model_list = [
                 Activity,
                 AlertRule,
+                CustomInboundFilter,
                 Dashboard,
                 DashboardFavoriteUser,
                 DashboardLastVisited,

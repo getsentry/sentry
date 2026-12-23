@@ -35,7 +35,13 @@ from sentry.seer.agent.client_models import (
     Message,
     PendingUserInput,
     RepoPRState,
+    RunModelSelection,
     SeerRunState,
+)
+from sentry.seer.agent.client_utils import SlackThread
+from sentry.seer.agent.model_selection import (
+    ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+    set_last_chat_model_selection,
 )
 from sentry.seer.autofix.constants import AutofixReferrer
 from sentry.seer.autofix.exceptions import SeerOutOfCreditsException
@@ -70,6 +76,7 @@ from sentry.seer.entrypoints.types import (
     SeerInvestigationEntrypoint,
     SeerOperatorCacheResult,
 )
+from sentry.seer.models import SeerApiError
 from sentry.sentry_apps.event_types import SentryAppEventType
 from sentry.shared_integrations.exceptions import IntegrationError
 from sentry.testutils.asserts import assert_failure_metric, assert_halt_metric
@@ -77,6 +84,11 @@ from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.action_log import capture_action_log
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
+from sentry.testutils.helpers.seer_chat_models import (
+    CHAT_MODEL_OPTIONS,
+    OPUS_6_REPLACES_OPUS_5_5,
+    PICK_MODEL_FEATURES,
+)
 from sentry.types.activity import ActivityType
 from sentry.utils.locking import UnableToAcquireLock
 
@@ -854,6 +866,25 @@ class SeerOperatorTest(TestCase):
         assert SeerAutofixOperator.can_trigger_autofix(group=self.group) is False
         mock_check_seer_credits.assert_called_once()
 
+    @with_feature(
+        {"organizations:token-billed-seer-enabled": True, "organizations:autofix-single-run": True}
+    )
+    @patch(
+        "sentry.seer_credit.backend.check_seer_credits",
+        return_value=CheckSeerCreditsResponse(has_enough_credits=True),
+    )
+    def test_can_trigger_autofix_checks_single_run_estimate(
+        self, mock_check_seer_credits: MagicMock
+    ) -> None:
+        SeerAutofixOperator.can_trigger_autofix(group=self.group)
+        self.organization.update_option("sentry:enable_seer_coding", False)
+        SeerAutofixOperator.can_trigger_autofix(group=self.group)
+
+        estimates = [
+            c.args[0].predicted_credit_usage for c in mock_check_seer_credits.call_args_list
+        ]
+        assert estimates == [165, 75]
+
     @patch("sentry.seer_credit.backend.check_seer_credits")
     @patch("sentry.quotas.backend.check_seer_quota", return_value=True)
     def test_can_trigger_autofix_skips_credit_check_when_not_token_billed(
@@ -1101,6 +1132,44 @@ class SeerOperatorTest(TestCase):
             activity.data["pull_requests"][0]["pull_request"]["pr_url"]
             == "https://github.com/owner/repo/pull/42"
         )
+
+    @patch.object(SeerAutofixOperator, "has_access", return_value=True)
+    def test_create_seer_activity_pr_ready_records_each_pull_request_once(
+        self, _mock_has_access: MagicMock
+    ) -> None:
+        def report(run_id: int, pr_numbers: list[int]) -> None:
+            process_autofix_updates(
+                event_type=SentryAppEventType.SEER_PR_READY_FOR_REVIEW,
+                event_payload={
+                    "run_id": run_id,
+                    "group_id": self.group.id,
+                    "pull_requests": [
+                        {"pull_request": {"pr_url": f"https://github.com/owner/repo/pull/{n}"}}
+                        for n in pr_numbers
+                    ],
+                },
+                organization_id=self.organization.id,
+            )
+
+        report(MOCK_RUN_ID, [1])
+        report(MOCK_RUN_ID, [1])
+        report(MOCK_RUN_ID, [1, 2])
+        report(MOCK_RUN_ID + 1, [1])
+
+        activities = Activity.objects.filter(
+            group=self.group, type=ActivityType.SEER_PR_READY_FOR_REVIEW.value
+        ).order_by("id")
+        assert [
+            (
+                activity.data["run_id"],
+                [pr["pull_request"]["pr_url"] for pr in activity.data["pull_requests"]],
+            )
+            for activity in activities
+        ] == [
+            (MOCK_RUN_ID, ["https://github.com/owner/repo/pull/1"]),
+            (MOCK_RUN_ID, ["https://github.com/owner/repo/pull/2"]),
+            (MOCK_RUN_ID + 1, ["https://github.com/owner/repo/pull/1"]),
+        ]
 
     @patch.object(SeerAutofixOperator, "has_access", return_value=True)
     def test_create_seer_activity_iteration_completed(self, _mock_has_access: MagicMock) -> None:
@@ -1581,11 +1650,15 @@ class TestSeerAgentOperatorCodeMode(TestCase):
             prompt="hi",
             category_key="slack_thread",
             category_value="thread-123",
+            enable_turn_queue=True,
         )
 
         mock_client_cls.assert_called_once()
         assert mock_client_cls.call_args.kwargs["enable_code_mode_tools"] == "only"
+        assert mock_client_cls.call_args.kwargs["enable_investigation_tools"] is True
+        assert mock_client_cls.call_args.kwargs["enable_automation_tools"] is True
         mock_client.latest_run.assert_called_once_with(only_current_user=False)
+        assert mock_client.start_run.call_args.kwargs["enable_turn_queue"] is True
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_non_slack_category_does_not_use_code_mode(self, mock_client_cls: MagicMock) -> None:
@@ -1605,6 +1678,8 @@ class TestSeerAgentOperatorCodeMode(TestCase):
 
         mock_client_cls.assert_called_once()
         assert mock_client_cls.call_args.kwargs["enable_code_mode_tools"] == "off"
+        assert mock_client_cls.call_args.kwargs["enable_investigation_tools"] is False
+        assert mock_client_cls.call_args.kwargs["enable_automation_tools"] is False
         assert (
             mock_client.start_run.call_args.kwargs["billing_feature"]
             == SEER_BILLING_FEATURE_SEER_AGENT_SLACK
@@ -1624,22 +1699,43 @@ class TestSeerAgentOperatorCodeMode(TestCase):
         )
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_slack_thread_reaches_new_and_continued_runs(self, mock_client_cls: MagicMock) -> None:
+        slack_thread = SlackThread(integration_id=1, channel_id="C1", thread_ts="1700000000.1")
+        mock_client = Mock()
+        mock_client.start_run.return_value = Mock(seer_run_state_id=1)
+        mock_client.continue_run.return_value = Mock(seer_run_state_id=1)
+        mock_client_cls.return_value = mock_client
+
+        for latest_run in (None, Mock(run=Mock(seer_run_state_id=1))):
+            mock_client.latest_run.return_value = latest_run
+            self.operator.trigger_agent(
+                organization=self.organization,
+                user=self.user,
+                prompt="hi",
+                slack_thread=slack_thread,
+                category_key="slack_thread",
+                category_value="C1:1700000000.1",
+            )
+
+        assert mock_client.start_run.call_args.kwargs["slack_thread"] == slack_thread
+        assert mock_client.continue_run.call_args.kwargs["slack_thread"] == slack_thread
+
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_slack_create_pr_turns_on_pull_requests(self, mock_client_cls: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", True)
 
-        with self.feature("organizations:ask-seer-create-pr"):
+        with self.feature("organizations:scm-git-endpoint"):
             self._trigger_slack(mock_client_cls)
 
         kwargs = mock_client_cls.call_args.kwargs
         assert kwargs["enable_coding"] is True
-        assert kwargs["enable_bash_mode"] is True
         assert kwargs["enable_write_pull_request"] is True
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_slack_create_pr_defaults_coding_on_when_option_unset(
         self, mock_client_cls: MagicMock
     ) -> None:
-        with self.feature("organizations:ask-seer-create-pr"):
+        with self.feature("organizations:scm-git-endpoint"):
             self._trigger_slack(mock_client_cls)
 
         kwargs = mock_client_cls.call_args.kwargs
@@ -1650,7 +1746,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
     def test_slack_create_pr_needs_the_coding_option(self, mock_client_cls: MagicMock) -> None:
         self.organization.update_option("sentry:enable_seer_coding", False)
 
-        with self.feature("organizations:ask-seer-create-pr"):
+        with self.feature("organizations:scm-git-endpoint"):
             self._trigger_slack(mock_client_cls)
 
         kwargs = mock_client_cls.call_args.kwargs
@@ -1664,6 +1760,223 @@ class TestSeerAgentOperatorCodeMode(TestCase):
         kwargs = mock_client_cls.call_args.kwargs
         assert kwargs["on_completion_hook"] is SeerOperatorCompletionHook
         assert kwargs["hook_call_on_failure"] is True
+
+
+class TestSeerAgentOperatorModelSelection(TestCase):
+    def setUp(self) -> None:
+        self.operator = SeerAgentOperator(MockAgentEntrypoint())
+        self.enterContext(override_options(CHAT_MODEL_OPTIONS))
+
+    def _trigger(
+        self,
+        mock_client_cls: MagicMock,
+        *,
+        latest_run: Mock | None = None,
+        category_key: str = "slack_thread",
+        thread_model: RunModelSelection | None = None,
+        get_run_error: Exception | None = None,
+    ) -> Mock:
+        mock_client = Mock()
+        mock_client.latest_run.return_value = latest_run
+        mock_client.get_run.return_value = Mock(model_selection=thread_model)
+        mock_client.get_run.side_effect = get_run_error
+        mock_client.start_run.return_value = Mock(seer_run_state_id=1)
+        mock_client.continue_run.return_value = Mock(seer_run_state_id=5)
+        mock_client_cls.return_value = mock_client
+        self.operator.trigger_agent(
+            organization=self.organization,
+            user=self.user,
+            prompt="hi",
+            category_key=category_key,
+            category_value="thread-123",
+        )
+        return mock_client
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_new_conversation_runs_on_starters_pick(self, mock_client_cls: MagicMock) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+        set_last_chat_model_selection(
+            self.organization.id, self.user.id, {"model": "haiku-5.5", "reasoning_effort": "low"}
+        )
+
+        mock_client = self._trigger(mock_client_cls)
+
+        assert mock_client.start_run.call_args.kwargs["model_selection"] == {
+            "model": "haiku-5.5",
+            "reasoning_effort": "low",
+        }
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_new_conversation_without_pick_runs_on_org_default(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        mock_client = self._trigger(mock_client_cls)
+
+        assert mock_client.start_run.call_args.kwargs["model_selection"] == {
+            "model": "opus-5.5",
+            "reasoning_effort": "high",
+        }
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @patch(
+        "sentry.seer.agent.model_selection.get_last_chat_model_selection",
+        side_effect=RuntimeError("control silo unavailable"),
+    )
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_new_conversation_runs_on_org_default_when_reading_pick_fails(
+        self, mock_client_cls: MagicMock, mock_get_last: MagicMock
+    ) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        mock_client = self._trigger(mock_client_cls)
+
+        mock_get_last.assert_called_once()
+        assert mock_client.start_run.call_args.kwargs["model_selection"] == {
+            "model": "opus-5.5",
+            "reasoning_effort": "high",
+        }
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_new_conversation_without_org_default_runs_on_default(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        mock_client = self._trigger(mock_client_cls)
+
+        assert mock_client.start_run.call_args.kwargs["model_selection"] == {
+            "model": "sonnet-5.5",
+            "reasoning_effort": "medium",
+        }
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @override_options({"seer.chat.models": [], "seer.chat.default-selection": {}})
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_new_conversation_without_models_keeps_seer_default(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        mock_client = self._trigger(mock_client_cls)
+
+        assert mock_client.start_run.call_args.kwargs["model_selection"] is None
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_continued_conversation_keeps_its_model(self, mock_client_cls: MagicMock) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        mock_client = self._trigger(mock_client_cls, latest_run=Mock(run=Mock(seer_run_state_id=5)))
+
+        mock_client.start_run.assert_not_called()
+        mock_client.continue_run.assert_called_once()
+        assert mock_client.continue_run.call_args.kwargs["model_selection"] is None
+        # Without a retired model there's nothing to replace, so we don't read the thread.
+        mock_client.get_run.assert_not_called()
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_continued_conversation_on_retired_model_moves_to_its_successor(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
+            mock_client = self._trigger(
+                mock_client_cls,
+                latest_run=Mock(run=Mock(seer_run_state_id=5)),
+                thread_model=RunModelSelection(model="opus-5.5", reasoning_effort="max"),
+            )
+
+        mock_client.get_run.assert_called_once_with(5)
+        assert mock_client.continue_run.call_args.kwargs["model_selection"] == {
+            "model": "opus-6",
+            "reasoning_effort": "high",
+        }
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_continued_conversation_on_offered_model_keeps_it(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
+            mock_client = self._trigger(
+                mock_client_cls,
+                latest_run=Mock(run=Mock(seer_run_state_id=5)),
+                thread_model=RunModelSelection(model="haiku-5.5", reasoning_effort="low"),
+            )
+
+        assert mock_client.continue_run.call_args.kwargs["model_selection"] is None
+
+    @with_feature("organizations:token-billed-seer-enabled")
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_continued_conversation_still_sends_when_reading_its_model_fails(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
+            mock_client = self._trigger(
+                mock_client_cls,
+                latest_run=Mock(run=Mock(seer_run_state_id=5)),
+                get_run_error=SeerApiError("Seer request failed", 500),
+            )
+
+        assert mock_client.continue_run.call_args.kwargs["model_selection"] is None
+
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_continued_conversation_without_token_billing_reads_no_model(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        with override_options(OPUS_6_REPLACES_OPUS_5_5):
+            mock_client = self._trigger(
+                mock_client_cls,
+                latest_run=Mock(run=Mock(seer_run_state_id=5)),
+                thread_model=RunModelSelection(model="opus-5.5", reasoning_effort="max"),
+            )
+
+        mock_client.get_run.assert_not_called()
+        assert mock_client.continue_run.call_args.kwargs["model_selection"] is None
+
+    @with_feature(PICK_MODEL_FEATURES)
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_run_that_is_not_a_chat_keeps_its_model(self, mock_client_cls: MagicMock) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        mock_client = self._trigger(mock_client_cls, category_key="night_shift")
+
+        assert mock_client.start_run.call_args.kwargs["model_selection"] is None
+
+    @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
+    def test_sends_no_model_or_effort_without_token_billing(
+        self, mock_client_cls: MagicMock
+    ) -> None:
+        self.organization.update_option(
+            ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
+            {"model": "opus-5.5", "reasoning_effort": "high"},
+        )
+
+        mock_client = self._trigger(mock_client_cls)
+
+        assert mock_client.start_run.call_args.kwargs["model_selection"] is None
+        assert "reasoning_effort" not in mock_client_cls.call_args.kwargs
 
 
 class TestSeerInvestigationOperatorAccess(TestCase):
@@ -1704,9 +2017,12 @@ class TestSeerInvestigationOperatorAccess(TestCase):
 class TestProcessInvestigationUpdates(TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.investigation = self.create_notebook(organization=self.organization)
-        self.orchestration_run = self.create_investigation_orchestration_run(
-            investigation=self.investigation
+        self.investigation = self.create_notebook(
+            organization=self.organization,
+            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
+            source={"type": "metric_open_period", "ref": {"groupId": "1", "openPeriodId": "2"}},
+            source_key="v2:metric_open_period:1:2",
+            source_revision=1,
         )
         self.cache_payload = {"organization_id": self.organization.id}
 
@@ -1740,46 +2056,17 @@ class TestProcessInvestigationUpdates(TestCase):
         self._process({"slack": entrypoint_cls})
 
         entrypoint_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=self.cache_payload, run=self.orchestration_run
+            cache_payload=self.cache_payload, investigation=self.investigation
         )
 
-    def test_skips_on_cache_miss(self) -> None:
+    def test_calls_entrypoint_without_cache(self) -> None:
         entrypoint_cls = self._make_entrypoint()
-
-        self._process({"slack": entrypoint_cls})
-
-        entrypoint_cls.on_investigation_update.assert_not_called()
-
-    def test_calls_entrypoint_for_metric_open_period_without_cache(self) -> None:
-        entrypoint_cls = self._make_entrypoint()
-        self.investigation.update(
-            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
-            source={"type": "metric_open_period", "ref": {"groupId": "1", "openPeriodId": "2"}},
-            source_key="open-period",
-            source_revision=1,
-        )
 
         self._process({"slack": entrypoint_cls})
 
         entrypoint_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=None, run=self.orchestration_run
+            cache_payload=None, investigation=self.investigation
         )
-
-    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
-    def test_metric_open_period_records_failure_on_org_mismatch(self, mock_record: Mock) -> None:
-        entrypoint_cls = self._make_entrypoint()
-        self.investigation.update(
-            source_type=NotebookSourceType.METRIC_OPEN_PERIOD,
-            source={"type": "metric_open_period", "ref": {"groupId": "1", "openPeriodId": "2"}},
-            source_key="open-period",
-            source_revision=1,
-        )
-        self._set_cache("slack", {"organization_id": self.create_organization().id})
-
-        self._process({"slack": entrypoint_cls})
-
-        entrypoint_cls.on_investigation_update.assert_not_called()
-        assert_failure_metric(mock_record, "org_mismatch")
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     def test_halts_without_operator_access(self, mock_record: Mock) -> None:
@@ -1816,16 +2103,18 @@ class TestProcessInvestigationUpdates(TestCase):
 
         entrypoint_cls.on_investigation_update.assert_not_called()
 
-    def test_cache_miss_does_not_stop_others(self) -> None:
+    def test_each_entrypoint_gets_its_own_cache_payload(self) -> None:
         missing_cls = self._make_entrypoint()
         cached_cls = self._make_entrypoint()
         self._set_cache("cached", self.cache_payload)
 
         self._process({"missing": missing_cls, "cached": cached_cls})
 
-        missing_cls.on_investigation_update.assert_not_called()
+        missing_cls.on_investigation_update.assert_called_once_with(
+            cache_payload=None, investigation=self.investigation
+        )
         cached_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=self.cache_payload, run=self.orchestration_run
+            cache_payload=self.cache_payload, investigation=self.investigation
         )
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
@@ -1840,7 +2129,9 @@ class TestProcessInvestigationUpdates(TestCase):
         assert_failure_metric(mock_record, "org_mismatch")
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
-    def test_records_failure_when_run_is_missing(self, mock_record: Mock) -> None:
+    def test_records_failure_for_a_notebook_without_a_metric_workflow(
+        self, mock_record: Mock
+    ) -> None:
         entrypoint_cls = self._make_entrypoint()
         investigation = self.create_notebook(organization=self.organization)
 
@@ -1897,6 +2188,6 @@ class TestProcessInvestigationUpdates(TestCase):
         self._process({"failing": failing_cls, "other": other_cls})
 
         other_cls.on_investigation_update.assert_called_once_with(
-            cache_payload=self.cache_payload, run=self.orchestration_run
+            cache_payload=self.cache_payload, investigation=self.investigation
         )
         assert_failure_metric(mock_record, Exception("boom"))

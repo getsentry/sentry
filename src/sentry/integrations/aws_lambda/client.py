@@ -4,7 +4,7 @@ import logging
 from typing import Any
 
 import boto3
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 
 from sentry import options
