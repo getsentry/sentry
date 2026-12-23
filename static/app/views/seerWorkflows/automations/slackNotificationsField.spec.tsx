@@ -172,13 +172,15 @@ describe('SlackNotificationsField', () => {
       {organization}
     );
 
-    expect(
-      await screen.findByRole('textbox', {name: 'Slack channel or user name'})
-    ).toHaveValue('deploys');
+    const nameInput = await screen.findByRole('textbox', {
+      name: 'Slack channel or user name',
+    });
+    expect(nameInput).toHaveValue('deploys');
+    expect(nameInput).toHaveAttribute('data-1p-ignore');
     await userEvent.click(screen.getByRole('button', {name: 'Use a Slack ID'}));
-    expect(screen.getByRole('textbox', {name: 'Slack channel or user ID'})).toHaveValue(
-      'C123'
-    );
+    const idInput = screen.getByRole('textbox', {name: 'Slack channel or user ID'});
+    expect(idInput).toHaveValue('C123');
+    expect(idInput).toHaveAttribute('data-1p-ignore');
     await userEvent.click(screen.getByRole('button', {name: 'Use a Slack name'}));
     expect(screen.getByRole('textbox', {name: 'Slack channel or user name'})).toHaveValue(
       'deploys'
