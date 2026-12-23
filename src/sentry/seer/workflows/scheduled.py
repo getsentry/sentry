@@ -404,7 +404,9 @@ def _record_prompt_start_outcome(error: WorkflowRunError | None, **log_extra: ob
 @instrumented_task(
     name="sentry.seer.workflows.scheduled.add_prompt_sections",
     namespace=seer_tasks,
-    processing_deadline_duration=120,
+    # Longer than four connection attempts at the one-shot's timeout. Killing this task would
+    # leave the run waiting until it expires.
+    processing_deadline_duration=180,
     silo_mode=SiloMode.CELL,
 )
 def add_prompt_sections(

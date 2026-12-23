@@ -32,7 +32,8 @@ logger = logging.getLogger(__name__)
 
 PROMPT_SECTIONS_FEATURE = "organizations:seer-automation-prompt-sections"
 PROMPT_SECTIONS_ONESHOT = "automation_prompt_sections"
-SEER_TIMEOUT_SECONDS = 20
+# Seer gives each model attempt 15 seconds, so this leaves time for a fallback after a timeout.
+SEER_TIMEOUT_SECONDS = 35
 MAX_SECTION_LENGTH = 200
 
 
