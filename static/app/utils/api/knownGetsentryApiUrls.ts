@@ -12,6 +12,7 @@ export type KnownGetsentryApiUrls =
   | '/_admin/cells/$region/queue-spike-projection-batch/'
   | '/_admin/customers/$organizationIdOrSlug/balance-changes/'
   | '/_admin/customers/$organizationIdOrSlug/billing-platform-migration/'
+  | '/_admin/customers/$organizationIdOrSlug/stripe-environment/'
   | '/_admin/customers/$organizationIdOrSlug/test-flag/'
   | '/_admin/customers/$organizationIdOrSlug/queue-spike-projection/'
   | '/_admin/customers/search/'
