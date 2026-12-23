@@ -66,6 +66,7 @@ from sentry.seer.entrypoints.registry import (
     autofix_entrypoint_registry,
     investigation_entrypoint_registry,
 )
+from sentry.seer.entrypoints.slack.types import SlackMessage
 from sentry.seer.entrypoints.types import (
     SeerAgentEntrypoint,
     SeerAutofixEntrypoint,
@@ -617,6 +618,7 @@ class SeerAgentOperator[CachePayloadT]:
         user: User | RpcUser | None,
         prompt: str,
         slack_context: str | None = None,
+        slack_messages: list[SlackMessage] | None = None,
         slack_thread: SlackThread | None = None,
         category_key: str,
         category_value: str,
@@ -705,6 +707,7 @@ class SeerAgentOperator[CachePayloadT]:
                         run_id=thread_run_id,
                         prompt=prompt,
                         slack_context=slack_context,
+                        slack_messages=slack_messages,
                         slack_thread=slack_thread,
                         model_selection=(
                             _get_replaced_thread_model(client, thread_run_id)
@@ -717,6 +720,7 @@ class SeerAgentOperator[CachePayloadT]:
                     run_id = client.start_run(
                         prompt=prompt,
                         slack_context=slack_context,
+                        slack_messages=slack_messages,
                         slack_thread=slack_thread,
                         enable_turn_queue=enable_turn_queue,
                         billing_feature=(

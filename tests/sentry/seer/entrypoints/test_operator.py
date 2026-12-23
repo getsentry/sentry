@@ -69,6 +69,7 @@ from sentry.seer.entrypoints.operator import (
     refresh_agent_run,
 )
 from sentry.seer.entrypoints.registry import autofix_entrypoint_registry
+from sentry.seer.entrypoints.slack.types import SlackMessage
 from sentry.seer.entrypoints.types import (
     SeerAgentEntrypoint,
     SeerAutofixEntrypoint,
@@ -1701,6 +1702,7 @@ class TestSeerAgentOperatorCodeMode(TestCase):
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_slack_thread_reaches_new_and_continued_runs(self, mock_client_cls: MagicMock) -> None:
         slack_thread = SlackThread(integration_id=1, channel_id="C1", thread_ts="1700000000.1")
+        slack_messages = [SlackMessage(ts="1700000000.1", user="U1", text="checkout is down")]
         mock_client = Mock()
         mock_client.start_run.return_value = Mock(seer_run_state_id=1)
         mock_client.continue_run.return_value = Mock(seer_run_state_id=1)
@@ -1712,7 +1714,8 @@ class TestSeerAgentOperatorCodeMode(TestCase):
                 organization=self.organization,
                 user=self.user,
                 prompt="hi",
-                slack_context="<@U1>: checkout is down",
+                slack_context="linked message",
+                slack_messages=slack_messages,
                 slack_thread=slack_thread,
                 category_key="slack_thread",
                 category_value="C1:1700000000.1",
@@ -1721,7 +1724,8 @@ class TestSeerAgentOperatorCodeMode(TestCase):
         assert mock_client.start_run.call_args.kwargs["slack_thread"] == slack_thread
         assert mock_client.continue_run.call_args.kwargs["slack_thread"] == slack_thread
         for call in (mock_client.start_run, mock_client.continue_run):
-            assert call.call_args.kwargs["slack_context"] == "<@U1>: checkout is down"
+            assert call.call_args.kwargs["slack_context"] == "linked message"
+            assert call.call_args.kwargs["slack_messages"] == slack_messages
 
     @patch("sentry.seer.entrypoints.operator.SeerAgentClient")
     def test_slack_create_pr_turns_on_pull_requests(self, mock_client_cls: MagicMock) -> None:

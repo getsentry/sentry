@@ -42,6 +42,7 @@ from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.agent.model_selection import ModelSelection
 from sentry.seer.autofix.utils import bulk_read_preferences_from_sentry_db
+from sentry.seer.entrypoints.slack.types import SlackMessage
 from sentry.seer.models import SeerApiError, SeerUnavailableError
 from sentry.seer.models.run import SeerRun, SeerRunMirrorStatus, SeerRunType
 from sentry.seer.scm_connect import (
@@ -129,6 +130,7 @@ class AgentChatRequest(TypedDict):
     page_location: NotRequired[dict[str, Any] | None]
     slack_thread: NotRequired[SlackThread | None]
     slack_context: NotRequired[str | None]
+    slack_messages: NotRequired[list[SlackMessage] | None]
     sent_at: NotRequired[list[str] | None]
     user_org_context: NotRequired[UserOrgContext | None]
     intelligence_level: NotRequired[str]

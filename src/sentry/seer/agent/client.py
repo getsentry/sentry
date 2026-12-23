@@ -58,6 +58,7 @@ from sentry.seer.agent.on_completion_hook import (
     extract_hook_definition,
 )
 from sentry.seer.autofix.commit_author import SeerCommitAuthor
+from sentry.seer.entrypoints.slack.types import SlackMessage
 from sentry.seer.models import (
     UNKNOWN_RUN_ID_FOR_GROUP,
     SeerApiError,
@@ -398,6 +399,7 @@ class SeerAgentClient:
         page_location: dict[str, Any] | None = None,
         slack_thread: SlackThread | None = None,
         slack_context: str | None = None,
+        slack_messages: list[SlackMessage] | None = None,
         sent_at: list[str] | None = None,
         artifact_key: str | None = None,
         artifact_schema: type[BaseModel] | None = None,
@@ -418,7 +420,8 @@ class SeerAgentClient:
         Args:
             prompt: The initial task/query for the agent
             on_page_context: Optional context from the user's screen
-            slack_context: Optional messages from the Slack thread the prompt was sent in
+            slack_context: Optional background from Slack, such as messages linked in the prompt
+            slack_messages: Optional messages from the Slack thread the prompt was sent in
             artifact_key: Optional key to identify this artifact (required if artifact_schema is provided)
             artifact_schema: Optional Pydantic model to generate a structured artifact
             metadata: Optional metadata to store with the run (e.g., stopping_point). group_id is
@@ -470,6 +473,7 @@ class SeerAgentClient:
             page_location=page_location,
             slack_thread=slack_thread,
             slack_context=slack_context,
+            slack_messages=slack_messages,
             sent_at=sent_at,
             user_org_context=user_org_context,
             intelligence_level=self.intelligence_level,
@@ -770,6 +774,7 @@ class SeerAgentClient:
         page_location: dict[str, Any] | None = None,
         slack_thread: SlackThread | None = None,
         slack_context: str | None = None,
+        slack_messages: list[SlackMessage] | None = None,
         sent_at: list[str] | None = None,
         artifact_key: str | None = None,
         artifact_schema: type[BaseModel] | None = None,
@@ -787,7 +792,8 @@ class SeerAgentClient:
             retry_block_id: Optional ID of the user message being retried
             retry_input_revision: Optional input_revision of the run state being retried
             on_page_context: Optional context from the user's screen
-            slack_context: Optional messages from the Slack thread the prompt was sent in
+            slack_context: Optional background from Slack, such as messages linked in the prompt
+            slack_messages: Optional messages from the Slack thread the prompt was sent in
             artifact_key: Optional key for a new artifact to generate in this step
             artifact_schema: Optional Pydantic model for the new artifact (required if artifact_key is provided)
             model_selection: Optional model alias and reasoning effort from this message on. Without
@@ -839,6 +845,7 @@ class SeerAgentClient:
             page_location=page_location,
             slack_thread=slack_thread,
             slack_context=slack_context,
+            slack_messages=slack_messages,
             sent_at=sent_at,
             user_org_context=user_org_context,
             is_interactive=self.is_interactive,
