@@ -21,6 +21,7 @@ from sentry.agent_handoff.codes import (
     _StoredAgentHandoff,
     consume_handoff,
     issue_handoff,
+    restore_handoff,
     revoke_handoff,
 )
 from sentry.testutils.cases import TestCase
@@ -82,6 +83,19 @@ class AgentHandoffTest(TestCase):
             expires_at=issued.expires_at,
             handoff_id=issued.handoff_id,
         )
+        assert consume_handoff(issued.code) is None
+
+    def test_restored_handoff_is_claimable_once_and_keeps_its_expiry(self) -> None:
+        issued = self.issue()
+        handoff = consume_handoff(issued.code)
+        assert handoff is not None
+
+        restore_handoff(issued.code, handoff)
+
+        retention = HANDOFF_LIFETIME + EXPIRED_HANDOFF_RETENTION
+        ttl = _get_redis_client().ttl(_handoff_key(issued.code))
+        assert int(HANDOFF_LIFETIME.total_seconds()) < ttl <= int(retention.total_seconds())
+        assert consume_handoff(issued.code) == handoff
         assert consume_handoff(issued.code) is None
 
     def test_evicted_handoff_is_unavailable(self) -> None:

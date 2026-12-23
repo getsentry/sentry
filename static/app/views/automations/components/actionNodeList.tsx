@@ -226,7 +226,7 @@ const AddActionSelect = memo(function AddActionSelect({
   const organization = useOrganization();
   const {removeError} = useAutomationBuilderErrorContext();
   const menuFooter = (
-    <Container padding="md" borderTop="secondary">
+    <Container padding="md" borderTopColor="secondary">
       <LinkButton
         size="xs"
         variant="secondary"
@@ -243,8 +243,8 @@ const AddActionSelect = memo(function AddActionSelect({
     <StyledSelectControl
       aria-label={t('Add action')}
       options={options}
-      onChange={(obj: any) => {
-        onAddRow(obj.value);
+      onChange={({value}) => {
+        onAddRow(value);
         removeError(conditionGroupId);
       }}
       placeholder={placeholder}

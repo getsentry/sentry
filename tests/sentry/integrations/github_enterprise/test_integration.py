@@ -7,7 +7,7 @@ from typing import Any
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.urls import reverse
@@ -28,10 +28,13 @@ from sentry.integrations.source_code_management.commit_context import (
     FileBlameInfo,
     SourceLineInfo,
 )
+from sentry.integrations.types import EventLifecycleOutcome
 from sentry.models.group import Group
 from sentry.models.repository import Repository
-from sentry.shared_integrations.exceptions import IntegrationError
+from sentry.shared_integrations.exceptions import IntegrationError, ProxiedApiAuthorizationError
 from sentry.silo.base import SiloMode
+from sentry.silo.util import PROXY_ERROR_HEADER, PROXY_PROVIDER_STATUS_HEADER
+from sentry.testutils.asserts import assert_count_of_metric, assert_halt_metric
 from sentry.testutils.cases import APITestCase, IntegrationTestCase, TestCase
 from sentry.testutils.helpers import with_feature
 from sentry.testutils.helpers.integrations import get_installation_of_type
@@ -329,6 +332,43 @@ class GitHubEnterpriseIntegrationTest(IntegrationTestCase):
         result = installation.get_stacktrace_link(repo, path, default, version)
 
         assert result == "https://github.example.org/Test-Organization/foo/blob/master/README.md"
+
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    @patch("sentry.integrations.github_enterprise.integration.get_jwt", return_value="jwt_token_1")
+    @patch("sentry.integrations.github_enterprise.client.get_jwt", return_value="jwt_token_1")
+    @responses.activate
+    def test_get_stacktrace_link_halts_when_proxy_cannot_authorize(
+        self, get_jwt: MagicMock, _: MagicMock, mock_record: MagicMock
+    ) -> None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            repo = Repository.objects.create(
+                organization_id=self.organization.id,
+                name="Test-Organization/foo",
+                url="https://github.example.org/Test-Organization/foo",
+                provider="integrations:github_enterprise",
+                external_id=123,
+                config={"name": "Test-Organization/foo"},
+                integration_id=self.integration.id,
+            )
+        path = "README.md"
+        responses.add(
+            responses.HEAD,
+            self.base_url + f"/repos/{repo.name}/contents/{path}?ref=master",
+            status=502,
+            headers={
+                PROXY_ERROR_HEADER: "authorization_failed",
+                PROXY_PROVIDER_STATUS_HEADER: "404",
+            },
+        )
+        installation = get_installation_of_type(
+            GitHubEnterpriseIntegration, self.integration, self.organization.id
+        )
+
+        with pytest.raises(ProxiedApiAuthorizationError):
+            installation.get_stacktrace_link(repo, path, "master", None)
+
+        assert_halt_metric(mock_record, ProxiedApiAuthorizationError("unused"))
+        assert_count_of_metric(mock_record, EventLifecycleOutcome.FAILURE, 0)
 
     @patch("sentry.integrations.github_enterprise.integration.get_jwt", return_value="jwt_token_1")
     @patch("sentry.integrations.github_enterprise.client.get_jwt", return_value="jwt_token_1")
@@ -1244,17 +1284,23 @@ class GitHubEnterpriseApiPipelineTest(APITestCase):
         assert resp.data["step"] == "oauth_login"
         pipeline_signature = self._get_pipeline_signature(resp)
 
-        resp = self._advance_step({"code": "auth-code", "state": pipeline_signature})
+        with mock.patch(
+            "sentry.integrations.github_enterprise.integration.sync_repos_for_org.apply_async"
+        ) as mock_sync:
+            resp = self._advance_step({"code": "auth-code", "state": pipeline_signature})
         assert resp.status_code == 200
         assert resp.data["status"] == "complete"
         assert "data" in resp.data
 
         integration = Integration.objects.get(provider="github_enterprise")
         assert integration.metadata["installation_id"] == int(self.installation_id)
-        assert OrganizationIntegration.objects.filter(
+        org_integration = OrganizationIntegration.objects.get(
             organization_id=self.organization.id,
             integration=integration,
-        ).exists()
+        )
+        mock_sync.assert_called_once_with(
+            kwargs={"organization_integration_id": org_integration.id, "track_status": True}
+        )
 
     @responses.activate
     @mock.patch(

@@ -5,10 +5,10 @@ import uuid
 from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
 from contextlib import closing
 from datetime import datetime
-from typing import TYPE_CHECKING, Annotated, NotRequired, TypedDict, TypeGuard, cast
+from typing import TYPE_CHECKING, Annotated, Any, NotRequired, TypedDict, TypeGuard, cast
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 from django.core.files.uploadedfile import UploadedFile
 from django.db import IntegrityError, router
 from django.db.models import Case, Exists, F, IntegerField, Q, QuerySet, TextField, Value, When
@@ -32,7 +32,7 @@ from sentry import ratelimits
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
+from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
@@ -56,6 +56,7 @@ from sentry.debug_files.debug_files import maybe_renew_debug_files
 from sentry.debug_files.upload import find_missing_chunks
 from sentry.lang.native.sources import record_last_upload
 from sentry.models.debugfile import (
+    SHADER_GROUP_MAX_LENGTH,
     ProguardArtifactRelease,
     ProjectDebugFile,
     build_proguard_reupload_dif_meta,
@@ -64,6 +65,7 @@ from sentry.models.debugfile import (
     find_existing_dif,
     get_debug_id_from_dif_request,
     get_dif_download_filename,
+    normalize_shader_code_id,
     wasm_legacy_code_id,
     wasm_legacy_debug_id,
 )
@@ -146,7 +148,7 @@ class ProguardArtifactReleasesEndpoint(ProjectEndpoint):
         "GET": ApiPublishStatus.PRIVATE,
         "POST": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     def post(self, request: Request, project: Project) -> Response:
         release_name = request.data.get("release_name")
@@ -326,7 +328,7 @@ class DebugFilesEndpoint(ProjectEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     def download(
         self, debug_file_id: int, project: Project
@@ -532,7 +534,7 @@ class DebugFilesEndpoint(ProjectEndpoint):
             difs: Sequence[ProjectDebugFile],
         ) -> list[DebugFileSerializerResponse]:
             # NOTE: we are only refreshing files if there is direct query for specific files
-            if debug_id and not query and not file_formats:
+            if (debug_id or code_id) and not query and not file_formats:
                 maybe_renew_debug_files(difs)
 
             # Count how many debug files were found using which ID ("debug_id" or "code_id")
@@ -623,7 +625,7 @@ class UnknownDebugFilesEndpoint(ProjectEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     def get(self, request: Request, project: Project) -> Response:
         checksums = request.GET.getlist("checksums")
@@ -637,7 +639,7 @@ class AssociateDSymFilesEndpoint(ProjectEndpoint):
     publish_status = {
         "POST": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     # Legacy endpoint, kept for backwards compatibility
     def post(self, request: Request, project: Project) -> Response:
@@ -650,6 +652,8 @@ class AssembleRequestFile(TypedDict):
     name: str
     chunks: list[str]
     debug_id: NotRequired[str]
+    code_id: NotRequired[str]
+    shader_group: NotRequired[str]
 
 
 AssembleRequestPayload = dict[str, AssembleRequestFile]
@@ -671,6 +675,16 @@ _ASSEMBLE_REQUEST_FILE_SCHEMA: dict[str, object] = {
             "type": "string",
             "pattern": "^[A-Fa-f0-9-]+$",
             "description": "The debug ID to store the file under, overriding the one read from the file.",
+        },
+        "code_id": {
+            "type": "string",
+            "pattern": "^[A-Fa-f0-9]+$",
+            "description": "The code ID to store the file under, for file types the server cannot read it from.",
+        },
+        "shader_group": {
+            "type": "string",
+            "maxLength": SHADER_GROUP_MAX_LENGTH,
+            "description": "For `dxil` files: the shader group the binary belongs to, as recorded by the engine's shader symbol export.",
         },
         "chunks": {
             "type": "array",
@@ -736,6 +750,19 @@ def get_file_info(file: AssembleRequestFile) -> tuple[str, str | None, list[str]
     return name, debug_id, chunks
 
 
+def _cached_dif_lacks_shader_metadata(file: AssembleRequestFile, detail: object) -> bool:
+    """The request has a shader group or a shader code id that the cached file does not."""
+    cached = detail if isinstance(detail, Mapping) else {}
+    data = cached.get("data")
+    lacks_group = bool(file.get("shader_group")) and not (
+        isinstance(data, Mapping) and data.get("shader_group")
+    )
+    lacks_code_id = normalize_shader_code_id(file.get("code_id")) is not None and not cached.get(
+        "codeId"
+    )
+    return lacks_group or lacks_code_id
+
+
 def batch_assemble(
     project: Project, files: AssembleRequestPayload
 ) -> dict[str, DifAssembleFileResponse]:
@@ -754,10 +781,16 @@ def batch_assemble(
         requested_debug_id = _get_requested_debug_id(file)
         cached_debug_id = detail.get("uuid") if isinstance(detail, Mapping) else None
 
-        if state == ChunkFileState.OK and not _is_proguard_reupload_clone_request(
-            file=file,
-            requested_debug_id=requested_debug_id,
-            selected_debug_id=cached_debug_id,
+        # A shader group or code id the cached file lacks goes through the database
+        # lookup below, so it can be stored on the already assembled file.
+        if (
+            state == ChunkFileState.OK
+            and not _cached_dif_lacks_shader_metadata(file, detail)
+            and not _is_proguard_reupload_clone_request(
+                file=file,
+                requested_debug_id=requested_debug_id,
+                selected_debug_id=cached_debug_id,
+            )
         ):
             file_response[checksum] = {
                 "state": state,
@@ -798,6 +831,20 @@ def batch_assemble(
                 is_proguard_clone_source=bool(debug_file.proguard_clone_source_match),
             )
             continue
+
+        # A file first uploaded without a manifest entry gets its shader group and
+        # code id when it is uploaded again with one; without the code id the
+        # shader binary lookup can never find it.
+        if debug_file.file_format == "dxil":
+            updates: dict[str, Any] = {}
+            shader_group = file.get("shader_group")
+            if shader_group and not (debug_file.data or {}).get("shader_group"):
+                updates["data"] = {**(debug_file.data or {}), "shader_group": shader_group}
+            code_id = normalize_shader_code_id(file.get("code_id"))
+            if code_id and not debug_file.code_id:
+                updates["code_id"] = code_id
+            if updates:
+                debug_file.update(**updates)
 
         file_response[checksum] = {
             "state": ChunkFileState.OK,
@@ -848,15 +895,17 @@ def batch_assemble(
         set_assemble_status(AssembleTask.DIF, project.id, checksum, ChunkFileState.CREATED)
 
         name, debug_id, chunks = get_file_info(file)
-        assemble_dif.apply_async(
-            kwargs={
-                "project_id": project.id,
-                "name": name,
-                "debug_id": debug_id,
-                "checksum": checksum,
-                "chunks": chunks,
-            }
-        )
+        kwargs: dict[str, Any] = {
+            "project_id": project.id,
+            "name": name,
+            "debug_id": debug_id,
+            "checksum": checksum,
+            "chunks": chunks,
+        }
+        for key in ("code_id", "shader_group"):
+            if key in file:
+                kwargs[key] = file[key]
+        assemble_dif.apply_async(kwargs=kwargs)
 
         file_response[checksum] = {"state": ChunkFileState.CREATED, "missingChunks": []}
 
@@ -1098,7 +1147,7 @@ class DifAssembleEndpoint(ProjectEndpoint):
     # Assemble state is cached per checksum, so a resend reports it instead of
     # starting a second job.
     idempotent_methods = frozenset({"POST"})
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     @extend_schema(
         operation_id="assembleProjectDebugFiles",
@@ -1145,7 +1194,7 @@ class SourceMapsEndpoint(ProjectEndpoint):
         "DELETE": ApiPublishStatus.PRIVATE,
         "GET": ApiPublishStatus.PRIVATE,
     }
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     def get(self, request: Request, project: Project) -> Response:
         """

@@ -34,10 +34,12 @@ def _record_replication(category: OutboxCategory, direction: str) -> Generator[M
     # metrics.timer yields a copy of the tags and sets result=success|failure on
     # exit; the counter reuses that dict so both carry the receiver's action.
     try:
-        with metrics.timer("hybridcloud.replication.handler.duration", tags=base_tags) as tags:
+        with metrics.timer(
+            "hybridcloud.replication.handler.duration", tags=base_tags, sample_rate=1.0
+        ) as tags:
             yield tags
     finally:
-        metrics.incr("hybridcloud.replication.processed", tags=tags)
+        metrics.incr("hybridcloud.replication.processed", tags=tags, sample_rate=1.0)
 
 
 class OutboxCategory(IntEnum):
@@ -90,7 +92,7 @@ class OutboxCategory(IntEnum):
     SENTRY_APP_INSTALLATION_DELETE = 42
     IDENTITY_UPDATE = 43
     SENTRY_APP_NORMALIZE_ACTIONS = 44
-    PROJECT_KEY_UPDATE = 45
+    UNUSED_NINE = 45  # was PROJECT_KEY_UPDATE, no longer in use
     SCM_INTEGRATION_CONFIG_BACKFILL = 46
     ORGANIZATION_AVATAR_UPDATE = 47
     SEER_RUN_CREATE = 48
@@ -100,6 +102,7 @@ class OutboxCategory(IntEnum):
     SERVICE_ACCOUNT_CREATE = 52
     SERVICE_ACCOUNT_TOKEN_UPDATE = 53
     SERVICE_ACCOUNT_GRANT_UPDATE = 54
+    SERVICE_ACCOUNT_TOKEN_UPDATE_USED = 55
 
     @classmethod
     def as_choices(cls) -> Sequence[tuple[int, int]]:
@@ -315,7 +318,6 @@ class OutboxScope(IntEnum):
             OutboxCategory.PROJECT_UPDATE,
             OutboxCategory.ORGANIZATION_INTEGRATION_UPDATE,
             OutboxCategory.SEND_SIGNAL,
-            OutboxCategory.ORGAUTHTOKEN_UPDATE_USED,
             OutboxCategory.POST_ORGANIZATION_PROVISION,
             OutboxCategory.ORGANIZATION_PROVISION_ANALYTICS,
             OutboxCategory.DISABLE_AUTH_PROVIDER,
@@ -333,7 +335,7 @@ class OutboxScope(IntEnum):
             OutboxCategory.ISSUE_COMMENT_UPDATE,
             OutboxCategory.SEND_VERCEL_INVOICE,
             OutboxCategory.FTC_CONSENT,
-            OutboxCategory.PROJECT_KEY_UPDATE,
+            OutboxCategory.UNUSED_NINE,
             OutboxCategory.SCM_INTEGRATION_CONFIG_BACKFILL,
             OutboxCategory.ORGANIZATION_AVATAR_UPDATE,
         },
@@ -390,8 +392,14 @@ class OutboxScope(IntEnum):
     GROUP_SCOPE = scope_categories(14, {OutboxCategory.GROUP_ACTION_LOG_EVENT})
     SERVICE_ACCOUNT_SCOPE = scope_categories(
         15,
-        {OutboxCategory.SERVICE_ACCOUNT_CREATE, OutboxCategory.SERVICE_ACCOUNT_GRANT_UPDATE},
+        {
+            OutboxCategory.SERVICE_ACCOUNT_CREATE,
+            OutboxCategory.SERVICE_ACCOUNT_GRANT_UPDATE,
+            OutboxCategory.SERVICE_ACCOUNT_TOKEN_UPDATE_USED,
+        },
     )
+    # Sharded per token so org writers don't drain token last-used updates inline.
+    ORG_AUTH_TOKEN_SCOPE = scope_categories(16, {OutboxCategory.ORGAUTHTOKEN_UPDATE_USED})
 
     def __str__(self) -> str:
         return self.name
@@ -420,6 +428,8 @@ class OutboxScope(IntEnum):
             return "group_id"
         if scope == OutboxScope.SERVICE_ACCOUNT_SCOPE:
             return "organization_id"
+        if scope == OutboxScope.ORG_AUTH_TOKEN_SCOPE:
+            return "org_auth_token_id"
 
         return "shard_identifier"
 

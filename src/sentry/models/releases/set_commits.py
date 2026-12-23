@@ -17,6 +17,7 @@ from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionType,
     SCMResolutionHaltReason,
 )
+from sentry.issues import grouptype
 from sentry.issues.action_log import SYSTEM_ACTOR, ActionSource, action_context_scope
 from sentry.locks import locks
 from sentry.models.activity import Activity
@@ -24,7 +25,6 @@ from sentry.models.commit import Commit
 from sentry.models.commitauthor import COMMIT_AUTHOR_EMAIL_LENGTH, CommitAuthor
 from sentry.models.commitfilechange import CommitFileChange
 from sentry.models.grouphistory import GroupHistoryStatus, record_group_history
-from sentry.models.groupinbox import GroupInbox, GroupInboxRemoveAction, remove_group_from_inbox
 from sentry.models.release import Release
 from sentry.models.releases.exceptions import ReleaseCommitError
 from sentry.signals import issue_resolved
@@ -357,10 +357,21 @@ def update_group_resolutions(
             id__in=[
                 group_id for group_id, _author, _interaction_type, _repo_id in resolution_attempts
             ]
-        ).values_list("id", "project_id")
+        )
+        .exclude(
+            type__in=[
+                group_type.type_id
+                for group_type in grouptype.registry.all()
+                if not group_type.enable_user_resolution
+            ]
+        )
+        .values_list("id", "project_id")
     )
 
     for group_id, author, interaction_type, repo_id in resolution_attempts:
+        if group_id not in group_project_lookup:
+            continue
+
         if author is not None and author not in user_by_author:
             try:
                 user_by_author[author] = author.find_users()[0]
@@ -390,8 +401,6 @@ def update_group_resolutions(
                 using=(
                     router.db_for_write(GroupResolution),
                     router.db_for_write(Group),
-                    # inside the remove_group_from_inbox
-                    router.db_for_write(GroupInbox),
                     router.db_for_write(Activity),
                 )
             ):
@@ -419,7 +428,6 @@ def update_group_resolutions(
                     ).exists()
                 )
                 group.update(status=GroupStatus.RESOLVED, substatus=None)
-                remove_group_from_inbox(group, action=GroupInboxRemoveAction.RESOLVED, user=actor)
                 if should_create_resolution_activity:
                     activity_data: dict[str, Any] = {"version": release.version}
                     resolution_commit_id = commit_id_by_group.get(group_id)

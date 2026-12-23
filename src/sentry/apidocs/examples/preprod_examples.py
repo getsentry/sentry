@@ -36,6 +36,7 @@ _BASE_RESPONSE = {
     "baseBuildId": None,
     "baseAppInfo": None,
     "comparisons": None,
+    "status": None,
 }
 
 
@@ -388,6 +389,7 @@ class PreprodExamples:
         "diff_threshold": 0.01,
         "comparison_state": "success",
         "approval_status": "requires_approval",
+        "status": "action_required",
         "comparison_error_message": None,
         "approvers": [],
     }
@@ -429,6 +431,7 @@ class PreprodExamples:
         "diff_threshold": 0.01,
         "comparison_state": None,
         "approval_status": None,
+        "status": None,
         "comparison_error_message": None,
         "approvers": [],
     }
@@ -569,6 +572,36 @@ class PreprodExamples:
         OpenApiExample(
             "Latest Base Snapshot",
             value=EXAMPLE_LATEST_BASE_SNAPSHOT,
+            status_codes=["200"],
+            response_only=True,
+        ),
+    ]
+
+    LIST_SNAPSHOTS = [
+        OpenApiExample(
+            "Snapshots",
+            value=[
+                {
+                    "head_artifact_id": "101",
+                    "project_id": "1",
+                    "project_slug": "my-project",
+                    "app_id": "com.example.app",
+                    "state": "PROCESSED",
+                    "image_count": 42,
+                    "is_selective": False,
+                    "date_added": "2025-01-16T09:12:00+00:00",
+                    "vcs_info": {
+                        "head_sha": "def456abc789",
+                        "base_sha": "abc123def456",
+                        "provider": "github",
+                        "head_repo_name": "org/repo",
+                        "base_repo_name": "org/repo",
+                        "head_ref": "feature/new-onboarding",
+                        "base_ref": "main",
+                        "pr_number": 123,
+                    },
+                },
+            ],
             status_codes=["200"],
             response_only=True,
         ),

@@ -3,9 +3,12 @@ import {css, keyframes, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 // eslint-disable-next-line no-restricted-imports
 import modifyColor from 'color';
-import {useReducedMotion} from 'framer-motion';
+import {useReducedMotion} from 'motion/react';
 
+import {resolveTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
+
+import {t} from 'sentry/locale';
 
 import type {ParseResult, TokenResult} from './parser';
 import {Token} from './parser';
@@ -34,7 +37,7 @@ export function HighlightQuery({parsedQuery, cursorPosition}: Props) {
 
 function renderResult(result: ParseResult, cursor: number) {
   return result
-    .map(t => renderToken(t, cursor))
+    .map(token => renderToken(token, cursor))
     .map((renderedToken, i) => <Fragment key={i}>{renderedToken}</Fragment>);
 }
 
@@ -127,7 +130,7 @@ function useTokenValidation(
     const style = tokenElementRef.current.style;
 
     style.animation = 'none';
-    void tokenElementRef.current.offsetTop;
+    tokenElementRef.current.getBoundingClientRect();
 
     window.requestAnimationFrame(
       () => (style.animation = `${shakeAnimation.name} 300ms`)
@@ -150,6 +153,7 @@ function FilterToken({
   return (
     <Tooltip
       disabled={!showTooltip}
+      aria-label={t('Search filter warning')}
       title={filter.invalid?.reason ?? filter.warning}
       maxWidth={350}
       forceVisible
@@ -294,32 +298,33 @@ const colorType = (p: TokenGroupProps) =>
  * NOTE: Not being used anymore in the new Search UI
  */
 function makeSearchTokenVariants(theme: Theme) {
+  const literalTokens = resolveTheme(theme).tokens;
   return {
     searchTokenBorder: {
       valid: theme.tokens.border.transparent.accent.muted,
-      validActive: modifyColor(theme.tokens.border.transparent.accent.moderate)
+      validActive: modifyColor(literalTokens.border.transparent.accent.moderate)
         .opaquer(1)
         .string(),
       invalid: theme.tokens.border.transparent.danger.muted,
-      invalidActive: modifyColor(theme.tokens.border.transparent.danger.moderate)
+      invalidActive: modifyColor(literalTokens.border.transparent.danger.moderate)
         .opaquer(1)
         .string(),
       warning: theme.tokens.border.transparent.warning.muted,
-      warningActive: modifyColor(theme.tokens.border.transparent.warning.moderate)
+      warningActive: modifyColor(literalTokens.border.transparent.warning.moderate)
         .opaquer(1)
         .string(),
     },
     searchTokenBackground: {
       valid: theme.tokens.background.transparent.accent.muted,
-      validActive: modifyColor(theme.tokens.background.transparent.accent.muted)
+      validActive: modifyColor(literalTokens.background.transparent.accent.muted)
         .opaquer(1)
         .string(),
       invalid: theme.tokens.background.transparent.danger.muted,
-      invalidActive: modifyColor(theme.tokens.background.transparent.danger.muted)
+      invalidActive: modifyColor(literalTokens.background.transparent.danger.muted)
         .opaquer(0.8)
         .string(),
       warning: theme.tokens.background.transparent.warning.muted,
-      warningActive: modifyColor(theme.tokens.background.transparent.warning.muted)
+      warningActive: modifyColor(literalTokens.background.transparent.warning.muted)
         .opaquer(0.8)
         .string(),
     },

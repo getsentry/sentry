@@ -1,9 +1,9 @@
 import 'react-grid-layout/css/styles.css';
 
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import type {Layout} from 'react-grid-layout';
 import {Responsive, WidthProvider} from 'react-grid-layout';
-import {forceCheck} from 'react-lazyload';
+import {useLocation} from 'react-router';
 import {useTheme, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconResize} from '@sentry/icons/resize';
@@ -23,8 +23,8 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {scheduleMicroTask} from 'sentry/utils/scheduleMicroTask';
+import * as qs from 'sentry/utils/url/qs';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useGlobalAlerts} from 'sentry/views/app/globalAlerts';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
@@ -35,6 +35,7 @@ import {
 } from 'sentry/views/seerExplorer/utils/selectedProjectsForLLMContext';
 
 import {WidgetSyncContextProvider} from './contexts/widgetSyncContext';
+import {enforceLayoutMinHeight} from './utils/enforceLayoutMinHeight';
 import {widgetCanUseTimeSeriesVisualization} from './utils/widgetCanUseTimeSeriesVisualization';
 import {useWidgetQueryQueue} from './utils/widgetQueryQueue';
 import type {DataSet} from './widgetBuilder/utils';
@@ -117,7 +118,7 @@ function DashboardInner({
   widgetInterval,
 }: Props) {
   const theme = useTheme();
-  const location = useLocation();
+  const {search} = useLocation();
   const organization = useOrganization();
   const api = useApi();
   const {addAlert} = useGlobalAlerts();
@@ -175,7 +176,6 @@ function DashboardInner({
   }, [dashboard.widgets]);
   const [isMobile, setIsMobile] = useState(false);
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
-  const forceCheckTimeout = useRef<number | undefined>(undefined);
   const [seerRunId] = useQueryState('seerRunId');
   const isGeneratedDashboard = seerRunId !== null;
 
@@ -218,9 +218,8 @@ function DashboardInner({
         queue.clear();
       }
       window.removeEventListener('resize', debouncedHandleResize);
-      window.clearTimeout(forceCheckTimeout.current);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const handleDeleteWidget = useCallback(
@@ -261,8 +260,10 @@ function DashboardInner({
         assignTempId({...widget, id: undefined, tempId: undefined})
       );
 
-      let nextList = [...dashboard.widgets, widgetCopy];
-      nextList = generateWidgetsAfterCompaction(nextList);
+      const nextList = enforceLayoutMinHeight(
+        [...dashboard.widgets, widgetCopy],
+        w => w === widgetCopy
+      );
 
       onUpdate(nextList);
       if (!isEditingDashboard) {
@@ -342,12 +343,6 @@ function DashboardInner({
       });
 
       onUpdate(newWidgets);
-
-      // Force check lazyLoad elements that might have shifted into view after (re)moving an upper widget
-      // Unfortunately need to use window.setTimeout since React Grid Layout animates widgets into view when layout changes
-      // RGL doesn't provide a handler for post animation layout change
-      window.clearTimeout(forceCheckTimeout.current);
-      forceCheckTimeout.current = window.setTimeout(forceCheck, 400);
     },
     [dashboard.widgets, isMobile, onUpdate, isEditingDashboard]
   );
@@ -372,6 +367,7 @@ function DashboardInner({
 
   const columnDepths = calculateColumnDepths(layouts[DESKTOP]);
   const widgetsWithLayout = assignDefaultLayout(dashboard.widgets, columnDepths);
+  const dashboardFilters = getMergedDashboardFilters(dashboard.filters, qs.parse(search));
   const canModifyLayout = !isMobile && isEditingDashboard;
 
   return (
@@ -423,7 +419,7 @@ function DashboardInner({
               isPreview={isPreview}
               isPrebuiltDashboard={defined(dashboard.prebuiltId)}
               isGeneratedDashboard={isGeneratedDashboard}
-              dashboardFilters={getMergedDashboardFilters(dashboard.filters, location)}
+              dashboardFilters={dashboardFilters}
               dashboardPermissions={dashboard.permissions}
               dashboardCreator={dashboard.createdBy}
               isMobile={isMobile}

@@ -1,6 +1,7 @@
 import {Container, Stack} from '@sentry/scraps/layout';
 
 import * as Storybook from 'sentry/stories';
+import {commentStoryAuthors} from 'sentry/views/investigations/__stories__/commentStoryFixtures';
 import {CrashReportPreviewButton} from 'sentry/views/investigations/__stories__/crashReportPreviewButton';
 import {
   InvestigationFixtureApi,
@@ -15,14 +16,13 @@ import {
   InvestigationBreachedMetricDetailFixture,
   InvestigationDetailFixture,
   InvestigationFailedDetailFixture,
-  InvestigationOrchestrationFixture,
   InvestigationAwaitingInputExecutionFixture,
   InvestigationExecutionDetailFixture,
   InvestigationMetricSourceFixture,
   InvestigationQueryOutputFixture,
   InvestigationRunningDetailFixture,
-  InvestigationTitleGenerationFixture,
   InvestigationTranscriptBlockFixture,
+  InvestigationWorkflowReportFixture,
 } from 'sentry/views/investigations/fixtures';
 import {RouteError} from 'sentry/views/routeError';
 
@@ -181,24 +181,11 @@ const agenticReportInvestigation = {
   ...completedInvestigation,
   id: 'completed-agentic-report',
   status: 'active',
-  orchestration: {
-    phase: 'completed',
-    status: 'completed',
-    heartbeatAt: '2026-08-18T16:19:42Z',
-    notebookRevision: 8,
-  },
+  workflowReport: InvestigationWorkflowReportFixture({
+    activeSeconds: 245,
+    clockRunning: false,
+  }),
 };
-
-const agenticReportOrchestration = InvestigationOrchestrationFixture({
-  investigationId: agenticReportInvestigation.id,
-  phase: 'completed',
-  status: 'completed',
-  startedAt: '2026-08-18T16:02:14Z',
-  finishedAt: '2026-08-18T16:06:19Z',
-  activeSince: null,
-  activeTimeElapsedSeconds: 245,
-  report: {...InvestigationOrchestrationFixture().report, status: 'completed'},
-});
 
 function reportTextBlock(id: string, position: number, title: string, markdown: string) {
   return InvestigationBlockFixture({
@@ -297,7 +284,6 @@ const runningInvestigation = InvestigationRunningDetailFixture({
   sourceType: 'metric_open_period',
   dateCreated: '2026-08-27T15:31:00Z',
   dateUpdated: '2026-08-27T15:31:22Z',
-  titleGeneration: {status: 'running'},
   blocks: [
     InvestigationBlockFixture({
       id: 'running-summary',
@@ -373,12 +359,11 @@ const reportingInvestigation = InvestigationDetailFixture({
   title: 'Checkout latency after the payments-api deploy',
   status: 'active',
   sourceType: 'metric_open_period',
-  orchestration: {
+  workflowReport: InvestigationWorkflowReportFixture({
+    active: true,
+    status: 'running',
     phase: 'reporting',
-    status: 'processing',
-    heartbeatAt: '2026-08-27T15:31:22Z',
-    notebookRevision: 5,
-  },
+  }),
   blocks: [
     InvestigationBlockFixture({
       id: 'reporting-summary',
@@ -404,12 +389,21 @@ const awaitingInputRunInvestigation = InvestigationDetailFixture({
   title: 'Checkout latency after the payments-api deploy',
   status: 'active',
   sourceType: 'manual',
-  orchestration: {
-    phase: 'intake',
+  workflowReport: InvestigationWorkflowReportFixture({
+    active: true,
+    canCommand: true,
     status: 'awaiting_input',
-    heartbeatAt: '2026-08-27T15:31:22Z',
-    notebookRevision: 1,
-  },
+    phase: 'workflow',
+    hypotheses: [],
+    primaryHypothesisId: null,
+    pendingInputs: [
+      {
+        inputId: 'input-1',
+        nodeId: 'node-1',
+        questions: ['What should Seer investigate?'],
+      },
+    ],
+  }),
   blocks: [],
 });
 
@@ -491,23 +485,14 @@ const gatheringContextInvestigation = InvestigationDetailFixture({
   title: 'New breached metrics investigation',
   status: 'active',
   sourceType: 'metric_open_period',
-  orchestration: {
-    phase: 'broad_scan',
-    status: 'processing',
-    heartbeatAt: '2026-10-19T22:34:00Z',
-    notebookRevision: 1,
-  },
-  blocks: [],
-});
-
-const gatheringContextOrchestration = InvestigationOrchestrationFixture({
-  investigationId: gatheringContextInvestigation.id,
-  phase: 'broad_scan',
-  status: 'processing',
-  broadScan: {
+  workflowReport: InvestigationWorkflowReportFixture({
+    active: true,
+    awaitingHypotheses: true,
     status: 'running',
-    summary: null,
-    toolActivity: [
+    phase: 'broad_scan',
+    hypotheses: [],
+    primaryHypothesisId: null,
+    currentActivity: [
       {
         id: 'gathering-releases',
         kind: 'tool',
@@ -521,29 +506,88 @@ const gatheringContextOrchestration = InvestigationOrchestrationFixture({
         title: 'Querying spans for transaction:sentry.tasks.relay.build_project_config',
       },
     ],
-    error: null,
-  },
-  hypotheses: [],
+  }),
+  blocks: [],
 });
+
+const peopleInvestigation = InvestigationDetailFixture({
+  id: 'workflow-checkout-people',
+  title: 'Checkout error rate breach in eu-west-1',
+  status: 'active',
+  sourceType: 'metric_open_period',
+  source: InvestigationMetricSourceFixture(),
+  dateCreated: '2026-08-27T14:02:00Z',
+  dateUpdated: '2026-08-27T14:19:42Z',
+  blocks: [],
+  workflowReport: {
+    runId: 'workflow-checkout-people',
+    status: 'succeeded',
+    phase: 'reporting',
+    active: false,
+    clockRunning: false,
+    activeSeconds: 754.3,
+    elapsedSeconds: 1062,
+    activity: [],
+    hypotheses: [],
+    hypothesisBlockKeys: [],
+    summary: null,
+    participants: [
+      {name: 'Grace Hopper', email: 'grace@example.com'},
+      {name: 'Katherine Johnson', email: 'katherine@example.com'},
+      {name: 'Dorothy Vaughan'},
+      {name: 'Payments on-call', email: 'oncall-payments@example.com'},
+    ],
+  },
+});
+
+const runningWorkflowInvestigation = InvestigationDetailFixture({
+  ...peopleInvestigation,
+  id: 'workflow-checkout-running',
+  workflowReport: {
+    ...peopleInvestigation.workflowReport!,
+    runId: 'workflow-checkout-running',
+    status: 'running',
+    phase: 'investigating',
+    active: true,
+    clockRunning: true,
+    activeSeconds: 4,
+    elapsedSeconds: 4,
+  },
+});
+
+const HOUR_MS = 60 * 60 * 1000;
+
+const peoplePresence = {
+  [peopleInvestigation.id]: {
+    total: 6,
+    viewers: [
+      {user: commentStoryAuthors.GRACE, active: true, lastSeen: new Date().toISOString()},
+      {
+        user: commentStoryAuthors.KATHERINE,
+        active: false,
+        lastSeen: new Date(Date.now() - 2 * HOUR_MS).toISOString(),
+      },
+      {
+        user: commentStoryAuthors.ADA,
+        active: false,
+        lastSeen: new Date(Date.now() - 26 * HOUR_MS).toISOString(),
+      },
+    ],
+  },
+};
 
 export default Storybook.story('Investigations — Detail', story => {
   story('Completed report with an outline', () => (
     <InvestigationFixtureApi
       organizationSlug="storybook-investigation-outlined-report"
       details={[outlinedReportInvestigation]}
-      orchestration={{
-        [outlinedReportInvestigation.id]: {
-          ...agenticReportOrchestration,
-          investigationId: outlinedReportInvestigation.id,
-        },
-      }}
     >
       {/*
        * Measured the way the app's main column is, so the outline only shows
        * once this is at least 1152px wide. Nothing clips it, so it sticks as the
        * story scrolls.
        */}
-      <Container containerType="inline-size" border="primary" radius="md">
+      <Container containerType="inline-size" borderColor="primary" radius="md">
         <InvestigationBootstrapPage investigationId={outlinedReportInvestigation.id} />
       </Container>
     </InvestigationFixtureApi>
@@ -553,10 +597,35 @@ export default Storybook.story('Investigations — Detail', story => {
     <InvestigationFixtureApi
       organizationSlug="storybook-investigation-agentic-report"
       details={[agenticReportInvestigation]}
-      orchestration={{[agenticReportInvestigation.id]: agenticReportOrchestration}}
     >
-      <Container minHeight="720px" border="primary" radius="md" overflow="hidden">
+      <Container minHeight="720px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={agenticReportInvestigation.id} />
+      </Container>
+    </InvestigationFixtureApi>
+  ));
+
+  story('Completed workflow with viewers and participants', () => (
+    <InvestigationFixtureApi
+      organizationSlug="storybook-investigation-people"
+      details={[peopleInvestigation]}
+      presence={peoplePresence}
+    >
+      <Container minHeight="480px" borderColor="primary" radius="md" overflow="hidden">
+        <InvestigationBootstrapPage investigationId={peopleInvestigation.id} />
+      </Container>
+    </InvestigationFixtureApi>
+  ));
+
+  story('Running workflow', () => (
+    <InvestigationFixtureApi
+      organizationSlug="storybook-investigation-running-workflow"
+      details={[runningWorkflowInvestigation]}
+      presence={{
+        [runningWorkflowInvestigation.id]: peoplePresence[peopleInvestigation.id]!,
+      }}
+    >
+      <Container minHeight="480px" borderColor="primary" radius="md" overflow="hidden">
+        <InvestigationBootstrapPage investigationId={runningWorkflowInvestigation.id} />
       </Container>
     </InvestigationFixtureApi>
   ));
@@ -566,7 +635,7 @@ export default Storybook.story('Investigations — Detail', story => {
       organizationSlug="storybook-investigation-completed"
       details={[completedInvestigation]}
     >
-      <Container minHeight="720px" border="primary" radius="md" overflow="hidden">
+      <Container minHeight="720px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={completedInvestigation.id} />
       </Container>
     </InvestigationFixtureApi>
@@ -577,22 +646,16 @@ export default Storybook.story('Investigations — Detail', story => {
       organizationSlug="storybook-investigation-manual"
       details={[manualInvestigation]}
     >
-      <Container minHeight="680px" border="primary" radius="md" overflow="hidden">
+      <Container minHeight="680px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={manualInvestigation.id} />
       </Container>
     </InvestigationFixtureApi>
   ));
 
-  story('Running with generated title and agent activity', () => (
+  story('Running with agent activity', () => (
     <InvestigationFixtureApi
       organizationSlug="storybook-investigation-running"
       details={[runningInvestigation]}
-      titleGenerations={{
-        [runningInvestigation.id]: InvestigationTitleGenerationFixture({
-          status: 'running',
-          preview: 'Checkout failures after payments-api deploy',
-        }),
-      }}
       executions={{
         [investigationExecutionFixtureKey('running-summary', runningSummaryExecutionId)]:
           InvestigationExecutionDetailFixture({
@@ -630,7 +693,7 @@ export default Storybook.story('Investigations — Detail', story => {
           }),
       }}
     >
-      <Container minHeight="760px" border="primary" radius="md" overflow="hidden">
+      <Container minHeight="760px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={runningInvestigation.id} />
       </Container>
     </InvestigationFixtureApi>
@@ -658,7 +721,7 @@ export default Storybook.story('Investigations — Detail', story => {
           }),
       }}
     >
-      <Container minHeight="520px" border="primary" radius="md" overflow="hidden">
+      <Container minHeight="520px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={skeletonInvestigation.id} />
       </Container>
     </InvestigationFixtureApi>
@@ -668,15 +731,8 @@ export default Storybook.story('Investigations — Detail', story => {
     <InvestigationFixtureApi
       organizationSlug="storybook-investigation-reporting"
       details={[reportingInvestigation]}
-      orchestration={{
-        [reportingInvestigation.id]: InvestigationOrchestrationFixture({
-          investigationId: reportingInvestigation.id,
-          phase: 'reporting',
-          status: 'processing',
-        }),
-      }}
     >
-      <Container minHeight="720px" border="primary" radius="md" overflow="hidden">
+      <Container minHeight="720px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={reportingInvestigation.id} />
       </Container>
     </InvestigationFixtureApi>
@@ -686,9 +742,8 @@ export default Storybook.story('Investigations — Detail', story => {
     <InvestigationFixtureApi
       organizationSlug="storybook-investigation-gathering-context"
       details={[gatheringContextInvestigation]}
-      orchestration={{[gatheringContextInvestigation.id]: gatheringContextOrchestration}}
     >
-      <Container minHeight="720px" border="primary" radius="md" overflow="hidden">
+      <Container minHeight="720px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={gatheringContextInvestigation.id} />
       </Container>
     </InvestigationFixtureApi>
@@ -698,21 +753,8 @@ export default Storybook.story('Investigations — Detail', story => {
     <InvestigationFixtureApi
       organizationSlug="storybook-investigation-awaiting-input-run"
       details={[awaitingInputRunInvestigation]}
-      orchestration={{
-        [awaitingInputRunInvestigation.id]: InvestigationOrchestrationFixture({
-          investigationId: awaitingInputRunInvestigation.id,
-          phase: 'intake',
-          status: 'awaiting_input',
-          sourceType: 'manual',
-          hypotheses: [],
-          pendingInput: {
-            missingFields: ['prompt'],
-            prompt: 'Provide the missing investigation context to begin the broad scan.',
-          },
-        }),
-      }}
     >
-      <Container minHeight="720px" border="primary" radius="md" overflow="hidden">
+      <Container minHeight="720px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={awaitingInputRunInvestigation.id} />
       </Container>
     </InvestigationFixtureApi>
@@ -765,7 +807,7 @@ export default Storybook.story('Investigations — Detail', story => {
         }),
       }}
     >
-      <Container minHeight="700px" border="primary" radius="md" overflow="hidden">
+      <Container minHeight="700px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={awaitingInputInvestigation.id} />
       </Container>
     </InvestigationFixtureApi>
@@ -776,7 +818,7 @@ export default Storybook.story('Investigations — Detail', story => {
       organizationSlug="storybook-investigation-failures"
       details={[failureInvestigation]}
     >
-      <Container minHeight="720px" border="primary" radius="md" overflow="hidden">
+      <Container minHeight="720px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId={failureInvestigation.id} />
       </Container>
     </InvestigationFixtureApi>
@@ -787,7 +829,7 @@ export default Storybook.story('Investigations — Detail', story => {
       organizationSlug="storybook-investigation-archived"
       details={[archivedInvestigation]}
     >
-      <Container minHeight="360px" border="primary" radius="md" overflow="hidden">
+      <Container minHeight="360px" borderColor="primary" radius="md" overflow="hidden">
         {/* The top bar shows the disabled Comment button. */}
         <StoryTopBar>
           <InvestigationBootstrapPage investigationId={archivedInvestigation.id} />
@@ -801,7 +843,7 @@ export default Storybook.story('Investigations — Detail', story => {
       organizationSlug="storybook-investigation-detail-loading"
       mode="loading"
     >
-      <Container minHeight="360px" border="primary" radius="md" overflow="hidden">
+      <Container minHeight="360px" borderColor="primary" radius="md" overflow="hidden">
         <InvestigationBootstrapPage investigationId="loading-investigation" />
       </Container>
     </InvestigationFixtureApi>
@@ -814,7 +856,7 @@ export default Storybook.story('Investigations — Detail', story => {
         minHeight="420px"
         width="100%"
         padding="2xl 3xl"
-        border="primary"
+        borderColor="primary"
         radius="md"
       >
         <RouteError />

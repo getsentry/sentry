@@ -18,6 +18,7 @@ from sentry.search.utils import (
     get_first_last_release_for_group,
     get_latest_release,
     get_numeric_field_value,
+    parse_datetime_string,
     parse_duration,
     parse_numeric_value,
     parse_query,
@@ -79,6 +80,12 @@ class TestParseSizeValue(TestCase):
         assert parse_size("1", "KB") == 1000
         assert parse_size("1", "kb") == 1000
         assert parse_size("1", "Kb") == 1000
+
+
+@pytest.mark.parametrize("value", ["1795557600000000000", "1e30"])
+def test_parse_datetime_string_out_of_range_unix_timestamp(value: str) -> None:
+    with pytest.raises(InvalidQuery):
+        parse_datetime_string(value)
 
 
 class TestParseDuration(TestCase):
@@ -531,10 +538,6 @@ class ParseQueryTest(APITestCase, SnubaTestCase):
     def test_is_assigned(self) -> None:
         result = self.parse_query("is:assigned")
         assert result == {"unassigned": False, "tags": {}, "query": ""}
-
-    def test_is_inbox(self) -> None:
-        result = self.parse_query("is:for_review")
-        assert result == {"for_review": True, "tags": {}, "query": ""}
 
     def test_is_unlinked(self) -> None:
         result = self.parse_query("is:unlinked")

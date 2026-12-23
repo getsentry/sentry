@@ -1,7 +1,8 @@
 import moment from 'moment-timezone';
 
+import {Table} from '@sentry/scraps/table';
+
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {Truncate} from 'sentry/components/truncate';
 
 import type {BeaconData} from 'admin/components/beacons/beaconOverview';
@@ -9,19 +10,19 @@ import type {BeaconData} from 'admin/components/beacons/beaconOverview';
 type Props = {data: BeaconData};
 
 const getRow = (row: any) => [
-  <SimpleTable.RowCell key="id">{moment(row.dateCreated).fromNow()}</SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="version" justify="center" overflow="visible">
+  <Table.RowCell key="id">{moment(row.dateCreated).fromNow()}</Table.RowCell>,
+  <Table.RowCell key="version" justify="center" overflow="visible">
     <Truncate maxLength={100} value={row.version} />
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="events" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="events" justify="center">
     {row.events24h === null ? '' : row.events24h.toLocaleString()}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="users" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="users" justify="center">
     {row.totalUsers === null ? '' : row.totalUsers.toLocaleString()}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="projects" justify="center">
+  </Table.RowCell>,
+  <Table.RowCell key="projects" justify="center">
     {row.totalProjects === null ? '' : row.totalProjects.toLocaleString()}
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function BeaconCheckins({data}: Props) {

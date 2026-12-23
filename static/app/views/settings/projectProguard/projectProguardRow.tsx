@@ -7,12 +7,12 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
 import {Grid} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {Table} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Access} from 'sentry/components/acl/access';
 import {useRole} from 'sentry/components/acl/useRole';
 import {FileSize} from 'sentry/components/fileSize';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct} from 'sentry/locale';
 import type {DebugFile} from 'sentry/types/debugFiles';
@@ -33,20 +33,21 @@ export function ProjectProguardRow({mapping, onDelete, downloadUrl, orgSlug}: Pr
   };
 
   return (
-    <SimpleTable.Row>
-      <SimpleTable.RowCell align="start">
+    <Table.Row>
+      <Table.RowCell align="start">
         <Name>{debugId || uuid || `(${t('empty')})`}</Name>
         <TimeWrapper>
           <IconClock size="sm" />
           <TimeSince date={dateCreated} />
         </TimeWrapper>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         <FileSize bytes={size} />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         <Grid flow="column" align="center" gap="xs">
           <Tooltip
+            aria-label={t('Mapping file permissions')}
             title={tct(
               'Mappings can only be downloaded by users with organization [downloadRole] role[orHigher]. This can be changed in [settingsLink:Debug Files Access] settings.',
               {
@@ -90,8 +91,8 @@ export function ProjectProguardRow({mapping, onDelete, downloadUrl, orgSlug}: Pr
             )}
           </Access>
         </Grid>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 

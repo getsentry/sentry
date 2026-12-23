@@ -28,7 +28,11 @@ import {
   type BillingMetricHistory,
   type Subscription,
 } from 'getsentry/types';
-import {getBestActionToIncreaseEventLimits, UsageAction} from 'getsentry/utils/billing';
+import {
+  getBestActionToIncreaseEventLimits,
+  isTokenBilledSeer,
+  UsageAction,
+} from 'getsentry/utils/billing';
 import {
   getCategoryInfoFromPlural,
   getSingularCategoryName,
@@ -418,9 +422,13 @@ export function PrimaryNavigationQuotaExceeded({
       [DataCategory, BillingMetricHistory]
     >
   )
+    // The Seer wallet card on the subscription page covers Seer credits: more
+    // quota or a plan upgrade doesn't add credits, auto-reload does.
     .filter(
-      ([category]) =>
-        category !== DataCategory.SPANS_INDEXED || subscription?.hadCustomDynamicSampling
+      ([category, metricHistory]) =>
+        !isTokenBilledSeer(metricHistory) &&
+        (category !== DataCategory.SPANS_INDEXED ||
+          subscription?.hadCustomDynamicSampling)
     )
     .reduce<DataCategory[]>((acc, [category, currentHistory]) => {
       if (currentHistory.usageExceeded) {

@@ -1,9 +1,17 @@
 import type {Location} from 'history';
-import type {inferParserType} from 'nuqs';
+import {parseAsString, type inferParserType} from 'nuqs';
 
 import {defined} from 'sentry/utils/defined';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
+import {parseAsSingleScalar} from 'sentry/utils/url/parseAsSingleScalar';
+import {
+  applyQueryParamsUpdates,
+  loadQueryParams,
+  type QueryParamsUpdates,
+} from 'sentry/utils/url/queryParamsFromLocation';
 import {DEFAULT_VISUALIZATION} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
 import type {AggregateField} from 'sentry/views/explore/queryParams/aggregateField';
 import {getAggregateFields} from 'sentry/views/explore/queryParams/aggregateField';
@@ -14,16 +22,7 @@ import {getFields} from 'sentry/views/explore/queryParams/field';
 import type {GroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {getGroupBys, isGroupBy} from 'sentry/views/explore/queryParams/groupBy';
 import {defaultMode} from 'sentry/views/explore/queryParams/mode';
-import {
-  applyQueryParamsUpdates,
-  loadQueryParamsFromLocation,
-  parseAsFieldList,
-  parseAsMode,
-  parseAsRawList,
-  parseAsScalar,
-  parseAsSingleScalar,
-  type QueryParamsUpdates,
-} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsFieldList, parseAsMode} from 'sentry/views/explore/queryParams/parsers';
 import {ReadableQueryParams} from 'sentry/views/explore/queryParams/readableQueryParams';
 import {ID_KEY, TITLE_KEY} from 'sentry/views/explore/queryParams/savedQuery';
 import {getSortBys} from 'sentry/views/explore/queryParams/sortBy';
@@ -64,10 +63,10 @@ export function useSpansDataset(): DiscoverDatasets {
 export const SPANS_QUERY_PARSERS = {
   [SPANS_EXTRAPOLATE_KEY]: parseAsScalar,
   [SPANS_MODE_KEY]: parseAsMode,
-  [SPANS_QUERY_KEY]: parseAsScalar,
+  [SPANS_QUERY_KEY]: parseAsString,
   [SPANS_CURSOR_KEY]: parseAsScalar,
   [SPANS_BREAKDOWN_CURSOR_KEY]: parseAsScalar,
-  [SPANS_BREAKDOWN_QUERY_KEY]: parseAsScalar,
+  [SPANS_BREAKDOWN_QUERY_KEY]: parseAsString,
   [SPANS_FIELD_KEY]: parseAsFieldList,
   [SPANS_SORT_KEY]: parseAsRawList,
   [SPANS_AGGREGATE_CURSOR]: parseAsScalar,
@@ -96,7 +95,7 @@ export function getReadableSpansQueryParams(
 
   const cursor = values[SPANS_CURSOR_KEY] ?? defaultCursor();
   const breakdownCursor = values[SPANS_BREAKDOWN_CURSOR_KEY] ?? undefined;
-  const breakdownQuery = values[SPANS_BREAKDOWN_QUERY_KEY] ?? undefined;
+  const breakdownQuery = values[SPANS_BREAKDOWN_QUERY_KEY] || undefined;
   const fields = fieldsOverride ?? getFields(values[SPANS_FIELD_KEY]) ?? defaultFields();
   const sortBys = getSortBys(values[SPANS_SORT_KEY], fields) ?? defaultSortBys(fields);
 
@@ -139,7 +138,7 @@ export function getReadableQueryParamsFromLocation(
   fieldsOverride?: string[]
 ): ReadableQueryParams {
   return getReadableSpansQueryParams(
-    loadQueryParamsFromLocation(SPANS_QUERY_PARSERS, location),
+    loadQueryParams(SPANS_QUERY_PARSERS, location.query),
     fieldsOverride
   );
 }
@@ -151,25 +150,22 @@ function encodeSorts(sortBys: readonly Sort[]): string[] {
 export function getSpansQueryParamsUpdates(
   writableQueryParams: WritableQueryParams
 ): QueryParamsUpdates<typeof SPANS_QUERY_PARSERS> {
-  const {extrapolate, crossEvents} = writableQueryParams;
+  const {extrapolate, crossEvents, cursor, fields, query, sortBys} = writableQueryParams;
+  const preserveSamplePage =
+    cursor === null && defined(fields) && query === undefined && sortBys === undefined;
   return {
     [SPANS_EXTRAPOLATE_KEY]: defined(extrapolate)
       ? extrapolate
         ? null
         : '0'
       : undefined,
-    [SPANS_QUERY_KEY]: writableQueryParams.query,
+    [SPANS_QUERY_KEY]: query,
+    [SPANS_CURSOR_KEY]: preserveSamplePage ? undefined : cursor,
     [SPANS_MODE_KEY]: writableQueryParams.mode,
     [SPANS_BREAKDOWN_CURSOR_KEY]: writableQueryParams.breakdownCursor,
     [SPANS_BREAKDOWN_QUERY_KEY]: writableQueryParams.breakdownQuery,
-    [SPANS_FIELD_KEY]:
-      writableQueryParams.fields === null
-        ? null
-        : writableQueryParams.fields?.filter(Boolean),
-    [SPANS_SORT_KEY]:
-      writableQueryParams.sortBys === null
-        ? null
-        : writableQueryParams.sortBys && encodeSorts(writableQueryParams.sortBys),
+    [SPANS_FIELD_KEY]: fields === null ? null : fields?.filter(Boolean),
+    [SPANS_SORT_KEY]: sortBys === null ? null : sortBys && encodeSorts(sortBys),
     [SPANS_AGGREGATE_CURSOR]: writableQueryParams.aggregateCursor,
     [SPANS_AGGREGATE_FIELD_KEY]: writableQueryParams.aggregateFields?.map(
       aggregateField => JSON.stringify(aggregateField)

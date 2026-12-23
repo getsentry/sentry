@@ -9,16 +9,20 @@ import {
 
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {
+  MESSAGE_BUBBLES,
+  type MessageBubble,
+} from 'sentry/views/explore/conversations/utils/conversationMessages';
 
 const MATCH_HIGHLIGHT = 'conversation-search-match';
 const CURRENT_HIGHLIGHT = 'conversation-search-current';
 
 type TranscriptSearchStatus = 'idle' | 'searching' | 'found' | 'no-results';
 
-interface TranscriptMatch {
-  element: HTMLElement;
+export interface TranscriptMatch {
   range: Range;
   spanId: string;
+  message?: MessageBubble;
 }
 
 interface UseTranscriptSearchOptions {
@@ -26,7 +30,7 @@ interface UseTranscriptSearchOptions {
   hasReachedPageLimit: boolean;
   isLoadingMore: boolean;
   loadMore: () => void;
-  onSelectMatch: (spanId: string, element: HTMLElement) => void;
+  onSelectMatch: (match: TranscriptMatch) => void;
   rootRef: RefObject<HTMLElement | null>;
 }
 
@@ -39,15 +43,17 @@ function findMatches(root: HTMLElement, query: string): TranscriptMatch[] {
     // collapsed blocks' titles: they preview the block's own text, so it would count
     // twice until the block opens.
     const element = node.parentElement;
-    const spanId = element?.closest('[data-node-id]')?.getAttribute('data-node-id');
-    if (!element || !spanId || element.closest('summary')) {
+    const block = element?.closest<HTMLElement>('[data-node-id]');
+    const spanId = block?.dataset.nodeId;
+    if (!spanId || element?.closest('summary')) {
       continue;
     }
+    const message = MESSAGE_BUBBLES.find(bubble => bubble === block.dataset.message);
     for (const match of (node.nodeValue ?? '').matchAll(pattern)) {
       const range = document.createRange();
       range.setStart(node, match.index);
       range.setEnd(node, match.index + match[0].length);
-      matches.push({element, range, spanId});
+      matches.push({range, spanId, message});
     }
   }
   return matches;
@@ -100,9 +106,7 @@ export function useTranscriptSearch({
   const reportPageLimit = useEffectEvent(() =>
     trackAnalytics('conversations.detail.span-limit-reached', {organization})
   );
-  const selectMatch = useEffectEvent((match: TranscriptMatch) =>
-    onSelectMatch(match.spanId, match.element)
-  );
+  const selectMatch = useEffectEvent((match: TranscriptMatch) => onSelectMatch(match));
 
   const step = useCallback(
     (direction: 1 | -1) => {

@@ -13,6 +13,11 @@ export function PrCommentRules() {
   return (
     <SizeRulesPanel
       config={{
+        repositoryGate: {
+          connectRepoText: t(
+            'Connect at least one repository to get Size Analysis PR comments'
+          ),
+        },
         rules: {
           enabledField: 'preprodSizePrCommentsEnabled',
           enabledOptionKey: 'sentry:preprod_size_pr_comments_enabled',
@@ -37,9 +42,6 @@ export function PrCommentRules() {
           disabledTooltip: t("PR comments won't be posted, but your rules are saved."),
           emptyRulesText: t('No PR comment rules configured. Create one to get started.'),
           addRuleButtonLabel: t('Create PR Comment Rule'),
-          connectRepoText: t(
-            'Connect at least one repository to get Size Analysis PR comments'
-          ),
           form: {
             headerLabel: t('Comment on PR When'),
             deleteConfirmHeader: t(

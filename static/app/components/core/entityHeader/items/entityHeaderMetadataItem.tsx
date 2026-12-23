@@ -8,8 +8,8 @@ import type {UserAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
 import {DateTime, parseDate} from '@sentry/scraps/dateTime';
 import {
-  METADATA_ROW_HEIGHT,
-  METADATA_TEXT_HEIGHT,
+  CONTEXT_ROW_HEIGHT,
+  CONTEXT_TEXT_HEIGHT,
   METADATA_TEXT_STYLES,
 } from '@sentry/scraps/entityHeader/constants';
 import {InfoText} from '@sentry/scraps/info';
@@ -97,8 +97,6 @@ type EntityHeaderMetadataValueProps = EntityHeaderMetadataItemShared &
          * @default 'absolute'
          */
         format?: 'absolute' | 'relative';
-        // Banned outright, so an object declared before it is passed, which
-        // skips the excess property check, cannot carry them in.
         secondary?: never;
         tooltip?: never;
         value?: never;
@@ -174,8 +172,6 @@ type ResolvedMetadataListProps = Omit<EntityHeaderMetadataListProps, 'items'> & 
 
 export type ResolvedMetadataItem = ResolvedMetadataValue | ResolvedMetadataListProps;
 
-// The types say `string`, but data mapped from an API can still put a node or
-// `null` here, and `.trim()` would throw on it.
 function isDrawableValue(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== '';
 }
@@ -227,7 +223,7 @@ export function MetadataDivider() {
       width="1px"
       height="14px"
       flexShrink={0}
-      borderLeft="primary"
+      borderLeftColor="primary"
       aria-hidden
       data-test-id="metadata-divider"
     />
@@ -242,7 +238,7 @@ function MetadataGraphic({children}: {children?: React.ReactNode}) {
   return (
     <Flex
       width="16px"
-      height={METADATA_TEXT_HEIGHT}
+      height={CONTEXT_TEXT_HEIGHT}
       align="center"
       justify="center"
       flexShrink={0}
@@ -263,9 +259,6 @@ interface MetadataItemFrameProps {
   trailing?: React.ReactNode;
 }
 
-// One named list item rather than a `dt`/`dd` pair: as a description list,
-// VoiceOver narrated the pairing — "term", "selectable list item", "end of
-// term" — before it ever reached the value.
 function MetadataItemFrame({children, ref, tabIndex, trailing}: MetadataItemFrameProps) {
   return (
     <Flex
@@ -275,7 +268,7 @@ function MetadataItemFrame({children, ref, tabIndex, trailing}: MetadataItemFram
       align="center"
       gap="md"
       minWidth={0}
-      minHeight={METADATA_ROW_HEIGHT}
+      minHeight={CONTEXT_ROW_HEIGHT}
     >
       <Flex align="center" gap="xs" minWidth={0}>
         {children}
@@ -298,7 +291,7 @@ export function EntityHeaderMetadataItemSkeleton({
   return (
     <MetadataItemFrame trailing={trailing}>
       {hasGraphic && <MetadataGraphic />}
-      <Placeholder width="120px" height={METADATA_TEXT_HEIGHT} />
+      <Placeholder width="120px" height={CONTEXT_TEXT_HEIGHT} />
     </MetadataItemFrame>
   );
 }
@@ -314,8 +307,6 @@ interface MetadataRelativeDateProps {
   label?: string;
 }
 
-// The render prop puts the value's styles on `TimeSince`'s own trigger, so it
-// truncates without a clipping wrapper cutting off its focus ring.
 function MetadataRelativeDate({date, label}: MetadataRelativeDateProps) {
   return (
     <Text {...VALUE_STYLES}>
@@ -360,7 +351,6 @@ function MetadataDisplayValue({value: props}: {value: ResolvedMetadataValue}) {
 
 function MetadataValue({value: props}: {value: ResolvedMetadataValue}) {
   const {label, mode = 'compact', secondary} = props;
-  // A link names itself from `label`; text and dates need the label beside it.
   const needsOwnLabel = Boolean(label) && (props.type !== 'link' || mode === 'full');
   const secondaryLabel = secondary
     ? label
@@ -387,11 +377,6 @@ function MetadataValue({value: props}: {value: ResolvedMetadataValue}) {
       <MetadataDisplayValue value={props} />
       {secondary && (
         <Fragment>
-          {/*
-            The composed key is real text and not only the tooltip's,
-            because a tooltip reaches assistive technology through
-            `aria-describedby`, which is not announced on focus.
-          */}
           <VisuallyHidden>{secondaryLabel}</VisuallyHidden>
           <InfoText
             title={secondaryLabel}
@@ -430,15 +415,13 @@ function MetadataEntry({
   tabIndex,
   trailing,
 }: MetadataEntryProps) {
+  const graphic = entry.leadingGraphic ? (
+    <MetadataGraphic>{entry.leadingGraphic}</MetadataGraphic>
+  ) : null;
   return (
     <MetadataItemFrame ref={ref} tabIndex={tabIndex} trailing={trailing}>
       {leadGraphic}
-      {entry.leadingGraphic && <MetadataGraphic>{entry.leadingGraphic}</MetadataGraphic>}
-      {/*
-        Each text part takes its natural width while there is room. In a
-        narrow header the long parts share what is left equally and truncate,
-        so short ones stay whole and the pipe follows the text that shows.
-      */}
+      {!leadLabel && graphic}
       <Grid
         flow="column"
         autoColumns="minmax(0, max-content)"
@@ -447,6 +430,7 @@ function MetadataEntry({
         minWidth={0}
       >
         {leadLabel}
+        {leadLabel && graphic}
         <MetadataValue value={entry} />
       </Grid>
     </MetadataItemFrame>
@@ -463,13 +447,7 @@ function MetadataList({
 }: ResolvedMetadataListProps & {trailing: React.ReactNode}) {
   const {t} = useTranslation();
   const cut = useResponsivePropValue(maxVisible) ?? items.length;
-  // Where the list was cut when "+N more" was pressed; null while collapsed.
-  // Kept rather than re-read from `cut`, so a later resize neither collapses
-  // the list again nor moves focus.
   const [revealedFrom, setRevealedFrom] = useState<number | null>(null);
-  // Set by the click that reveals the rest and cleared by the first focus, so
-  // a later change to `items` that moves another entry to `revealedFrom`
-  // cannot pull focus back into the header.
   const pendingFocusRef = useRef(false);
   const focusIfPending = useCallback((element: HTMLElement | null) => {
     if (element && pendingFocusRef.current) {
@@ -480,12 +458,9 @@ function MetadataList({
   const isCollapsed = revealedFrom === null && cut < items.length;
   const shown = isCollapsed ? items.slice(0, cut) : items;
 
-  // The list's graphic and label travel with its first drawn item, so they
-  // wrap with it: the first entry, or "+N more" when every entry collapses.
   const leadGraphic = leadingGraphic ? (
     <MetadataGraphic>{leadingGraphic}</MetadataGraphic>
   ) : undefined;
-  // The nested list's name already speaks the label.
   const leadLabel =
     mode === 'full' ? (
       <Text size="md" density="comfortable" ellipsis variant="muted" aria-hidden>
@@ -500,9 +475,6 @@ function MetadataList({
   );
 
   return (
-    // Both wrappers drop out of layout, so each entry is an item of the
-    // metadata row and wraps with it, while the list stays in the
-    // accessibility tree.
     <Container role="listitem" display="contents">
       <Container role="list" aria-label={label} display="contents">
         {shown.map((entry, index) => (
@@ -512,16 +484,10 @@ function MetadataList({
             leadGraphic={index === 0 ? leadGraphic : undefined}
             leadLabel={index === 0 ? leadLabel : undefined}
             trailing={!isCollapsed && index === shown.length - 1 ? trailing : undefined}
-            // "+N more" unmounts as it reveals the rest, so focus moves to
-            // the first revealed entry rather than falling to the page.
             ref={index === revealedFrom ? focusIfPending : undefined}
             tabIndex={index === revealedFrom ? -1 : undefined}
           />
         ))}
-        {/*
-          A button rather than a `Disclosure`, which lays out its own row and
-          so cannot sit inline in the wrapping metadata row.
-        */}
         {isCollapsed && (
           <MetadataItemFrame trailing={trailing}>
             {shown.length === 0 && lead}

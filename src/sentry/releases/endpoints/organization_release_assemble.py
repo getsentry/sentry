@@ -1,7 +1,7 @@
 from typing import NotRequired, TypedDict
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.request import Request
@@ -10,7 +10,10 @@ from rest_framework.response import Response
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationReleasesBaseEndpoint
+from sentry.api.bases.organization import (
+    OrganizationArtifactPermission,
+    OrganizationReleasesBaseEndpoint,
+)
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
@@ -58,6 +61,7 @@ class _AssembleErrorResponse(TypedDict):
 @cell_silo_endpoint
 class OrganizationReleaseAssembleEndpoint(OrganizationReleasesBaseEndpoint):
     owner = ApiOwner.COMMUNITY
+    permission_classes = (OrganizationArtifactPermission,)
     publish_status = {
         "POST": ApiPublishStatus.PRIVATE,
     }

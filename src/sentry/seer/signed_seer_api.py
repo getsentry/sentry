@@ -1,12 +1,14 @@
 import hashlib
 import hmac
 import logging
-from collections.abc import Mapping
+import traceback
+from collections.abc import Generator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from typing import Any, Literal, NotRequired, TypedDict
 from urllib.parse import quote, urlencode, urlparse
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from sentry_sdk import traces
 from urllib3 import BaseHTTPResponse, HTTPConnectionPool, Retry, Timeout
@@ -155,7 +157,24 @@ def _resolve_viewer_context(
     return replace(vc, organization_id=org_id, actor=actor)
 
 
+@contextmanager
+def _clear_locals_on_error() -> Generator[None]:
+    try:
+        yield
+    except BaseException as error:
+        seen: set[int] = set()
+        pending: list[BaseException | None] = [error]
+        while pending:
+            exc = pending.pop()
+            if exc is not None and id(exc) not in seen:
+                seen.add(id(exc))
+                traceback.clear_frames(exc.__traceback__)
+                pending += [exc.__cause__, exc.__context__]
+        raise
+
+
 @traces.trace
+@_clear_locals_on_error()
 def make_signed_seer_api_request(
     connection_pool: HTTPConnectionPool,
     path: str,
@@ -442,6 +461,11 @@ class SupergroupsGetByGroupIdsRequest(TypedDict):
     group_ids: list[int]
 
 
+class SupergroupsDeleteByGroupIdsRequest(TypedDict):
+    project_id: int
+    group_ids: Sequence[int]
+
+
 class SupergroupDetailData(TypedDict):
     id: int
     title: str
@@ -566,6 +590,16 @@ def make_supergroups_get_by_group_ids_request(
     )
 
 
+def make_supergroups_delete_by_group_ids_request(
+    body: SupergroupsDeleteByGroupIdsRequest,
+) -> BaseHTTPResponse:
+    return make_signed_seer_api_request(
+        seer_autofix_default_connection_pool,
+        "/v0/issues/supergroups/delete-by-group-ids",
+        body=orjson.dumps(body),
+    )
+
+
 def make_service_map_update_request(
     body: ServiceMapUpdateRequest,
     timeout: int | float | None = None,
@@ -657,12 +691,29 @@ def make_delete_grouping_records_by_project_request(
     )
 
 
+def make_agent_details_request(
+    agent: str,
+    *,
+    timeout: int | float | None = None,
+    viewer_context: SeerViewerContext | None = None,
+) -> BaseHTTPResponse:
+    return make_signed_seer_api_request(
+        seer_autofix_default_connection_pool,
+        f"/v1/agents/{quote(agent, safe='')}/",
+        body=b"",
+        method="GET",
+        timeout=timeout,
+        viewer_context=viewer_context,
+        metrics_endpoint="/v1/agents/:agent/",
+    )
+
+
 def make_agent_conversations_request(
     method: Literal["GET", "POST"],
     agent: str,
     conversation_id: str | None = None,
     *,
-    messages: bool = False,
+    suffix: Literal["messages", "cancel"] | None = None,
     query: dict[str, str] | None = None,
     body: dict[str, Any] | None = None,
     timeout: int | float | None = None,
@@ -674,9 +725,9 @@ def make_agent_conversations_request(
     if conversation_id is not None:
         path += f"{quote(conversation_id, safe='')}/"
         metrics_endpoint += ":conversation_id/"
-    if messages:
-        path += "messages/"
-        metrics_endpoint += "messages/"
+    if suffix is not None:
+        path += f"{suffix}/"
+        metrics_endpoint += f"{suffix}/"
     if query:
         path += f"?{urlencode(query)}"
     return make_signed_seer_api_request(

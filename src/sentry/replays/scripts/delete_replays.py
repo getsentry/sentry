@@ -18,7 +18,6 @@ from snuba_sdk import (
     Query,
 )
 
-from sentry import features
 from sentry.api.event_search import QueryToken, parse_search_query
 from sentry.models.organization import Organization
 from sentry.replays.query import replay_url_parser_config
@@ -59,8 +58,6 @@ def delete_replays(
     end_utc = end_utc.replace(tzinfo=timezone.utc)
 
     organization = Organization.objects.filter(project__id=project_id).get()
-    has_seer_data = features.has("organizations:replay-ai-summaries", organization)
-
     # Running tally of replays to be deleted, accumulated across windows and pages
     total_replays = 0
 
@@ -107,7 +104,7 @@ def delete_replays(
                         project_id,
                         organization_id=organization.id,
                         rows=replays,
-                        has_seer_data=has_seer_data,
+                        has_seer_data=True,
                         total_replays=total_replays,
                         archive=archive,
                         delete_seer_data=delete_seer_data,

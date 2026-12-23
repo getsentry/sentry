@@ -20,13 +20,11 @@ import {
 import {
   InvestigationActionRequestFixture,
   InvestigationDetailFixture,
-  InvestigationOrchestrationFixture,
 } from 'sentry/views/investigations/fixtures';
 import type {
   InvestigationAction,
   InvestigationActionRequest,
   InvestigationDetail,
-  InvestigationOrchestration,
   InvestigationUpdateDetectorAction,
 } from 'sentry/views/investigations/types';
 import {
@@ -34,7 +32,7 @@ import {
   useSeerExplorerContext,
 } from 'sentry/views/seerExplorer/useSeerExplorerContext';
 
-import {getPrimaryActionRequest, NextStepCard} from './nextStepCard';
+import {NextStepCard} from './nextStepCard';
 
 jest.mock('sentry/utils/analytics');
 
@@ -68,23 +66,6 @@ function changeOf(
   return {kind: 'update_detector', detectorId: '789', before, changes};
 }
 
-const completedRun = InvestigationOrchestrationFixture({
-  phase: 'completed',
-  status: 'completed',
-});
-
-function runWith(
-  nextStep: NonNullable<InvestigationOrchestration['report']['nextStep']>,
-  overrides: Partial<InvestigationOrchestration> = {},
-  report: Partial<InvestigationOrchestration['report']> = {}
-) {
-  return InvestigationOrchestrationFixture({
-    ...completedRun,
-    ...overrides,
-    report: {...completedRun.report, ...report, nextStep},
-  });
-}
-
 const staleRequest = InvestigationActionRequestFixture({
   state: 'superseded',
   canApply: false,
@@ -97,18 +78,6 @@ const staleBody = {
   detail: 'This changed since Seer suggested it.',
   current: {timeWindowSeconds: 600},
 };
-
-const finishingRun = runWith(
-  {status: 'generating', error: null},
-  {phase: 'metadata', status: 'processing'},
-  {status: 'completed'}
-);
-
-const rerunningRun = runWith(
-  {status: 'not_started', error: null},
-  {phase: 'investigating', status: 'processing'},
-  {revision: completedRun.report.revision + 1}
-);
 
 function connectRequest(overrides: Partial<InvestigationActionRequest> = {}) {
   return InvestigationActionRequestFixture({
@@ -182,13 +151,13 @@ describe('NextStepCard', () => {
 
   afterEach(() => {
     focusManager.setFocused(undefined);
+    ConfigStore.set('customerDomain', null);
   });
 
   it('renders the primary request', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             id: '313',
@@ -218,7 +187,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             action: {
@@ -248,7 +216,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             title: 'Instrument checkout retries',
@@ -268,7 +235,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             title: 'Widen the interval (to 15 minutes).',
@@ -284,7 +250,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture({primary: false})]}
       />
     );
@@ -298,7 +263,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={runWith({status: 'completed', error: null}, {}, {revision: 3})}
         actionRequests={[
           InvestigationActionRequestFixture({
             id: '314',
@@ -325,7 +289,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture({state: 'archived'})]}
       />
     );
@@ -339,7 +302,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             title: '**Widen** [the interval](https://example.com)',
@@ -363,7 +325,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             state: 'withdrawn',
@@ -386,7 +347,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture({state: 'withdrawn'})]}
       />
     );
@@ -396,70 +356,27 @@ describe('NextStepCard', () => {
     );
   });
 
-  it('holds space while the next step generates', () => {
-    render(
-      <NextStepCard
-        investigationId="investigation-1"
-        actionRequests={[]}
-        orchestration={runWith(
-          {status: 'generating', error: null},
-          {phase: 'metadata', status: 'processing'}
-        )}
-      />
-    );
+  it.each(['pending', 'running'] as const)(
+    'holds space while the next step is %s',
+    workflowNextStepStatus => {
+      render(
+        <NextStepCard
+          investigationId="investigation-1"
+          actionRequests={[]}
+          workflowNextStepStatus={workflowNextStepStatus}
+        />
+      );
 
-    expect(getCard()).toHaveAttribute('aria-busy', 'true');
-  });
-
-  it('holds space before the next step starts', () => {
-    render(
-      <NextStepCard
-        investigationId="investigation-1"
-        actionRequests={[]}
-        orchestration={runWith(
-          {status: 'not_started', error: null},
-          {phase: 'metadata', status: 'processing'}
-        )}
-      />
-    );
-
-    expect(getCard()).toHaveAttribute('aria-busy', 'true');
-  });
-
-  it('holds space for a completed next step until its request arrives', () => {
-    render(
-      <NextStepCard
-        investigationId="investigation-1"
-        actionRequests={[]}
-        actionRequestsStale
-        orchestration={runWith({status: 'completed', error: null})}
-      />
-    );
-
-    expect(getCard()).toHaveAttribute('aria-busy', 'true');
-  });
+      expect(getCard()).toHaveAttribute('aria-busy', 'true');
+    }
+  );
 
   it('renders nothing for a completed next step that suggested nothing', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
         actionRequests={[]}
-        orchestration={runWith({status: 'completed', error: null})}
-      />
-    );
-
-    expect(
-      screen.queryByRole('region', {name: 'Recommended action'})
-    ).not.toBeInTheDocument();
-  });
-
-  it('renders nothing while the run is loading', () => {
-    render(
-      <NextStepCard
-        investigationId="investigation-1"
-        actionRequests={[InvestigationActionRequestFixture()]}
-        orchestration={undefined}
-        orchestrationLoading
+        workflowNextStepStatus="succeeded"
       />
     );
 
@@ -472,7 +389,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             id: '311',
@@ -491,18 +407,31 @@ describe('NextStepCard', () => {
   });
 
   it('still counts an applied primary as the next step', () => {
-    const applied = InvestigationActionRequestFixture({id: '313', state: 'applied'});
+    render(
+      <NextStepCard
+        investigationId="investigation-1"
+        actionRequests={[
+          InvestigationActionRequestFixture(),
+          InvestigationActionRequestFixture({
+            id: '313',
+            state: 'applied',
+            canApply: false,
+            cannotApplyReason: 'not_suggested',
+          }),
+        ]}
+      />
+    );
 
+    expect(getCard()).toBeInTheDocument();
     expect(
-      getPrimaryActionRequest([InvestigationActionRequestFixture(), applied], undefined)
-    ).toBe(applied);
+      screen.queryByRole('button', {name: 'Update monitor'})
+    ).not.toBeInTheDocument();
   });
 
   it('shows the live primary over a newer one Seer replaced', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture(),
           InvestigationActionRequestFixture({
@@ -518,34 +447,12 @@ describe('NextStepCard', () => {
     expect(getCard()).toHaveTextContent('Widen the interval.');
   });
 
-  it('holds space for a new next step over a withdrawn one', () => {
-    render(
-      <NextStepCard
-        investigationId="investigation-1"
-        actionRequests={[
-          InvestigationActionRequestFixture({
-            reportRevision: 1,
-            state: 'withdrawn',
-            reason: 'The spikes are real breaches.',
-          }),
-        ]}
-        orchestration={runWith(
-          {status: 'generating', error: null},
-          {phase: 'metadata', status: 'processing'}
-        )}
-      />
-    );
-
-    expect(getCard()).toHaveAttribute('aria-busy', 'true');
-    expect(getCard()).not.toHaveTextContent('no longer recommends');
-  });
-
   it('explains a next step that failed', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
         actionRequests={[]}
-        orchestration={runWith({status: 'failed', error: null})}
+        workflowNextStepStatus="failed"
       />
     );
 
@@ -554,35 +461,10 @@ describe('NextStepCard', () => {
     );
   });
 
-  it('hides an old primary while a new report is written', () => {
-    render(
-      <NextStepCard
-        investigationId="investigation-1"
-        actionRequests={[
-          InvestigationActionRequestFixture({
-            reportRevision: 2,
-            state: 'withdrawn',
-            reason: 'The spikes are real breaches.',
-          }),
-        ]}
-        orchestration={runWith(
-          {status: 'not_started', error: null},
-          {phase: 'reporting', status: 'processing'},
-          {status: 'composing', revision: 3}
-        )}
-      />
-    );
-
-    expect(
-      screen.queryByRole('region', {name: 'Recommended action'})
-    ).not.toBeInTheDocument();
-  });
-
   it('names the monitor and what it measures', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith()}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
@@ -601,7 +483,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith()}
         actionRequests={[
           InvestigationActionRequestFixture({
@@ -628,7 +509,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith()}
         actionRequests={[
           InvestigationActionRequestFixture({
@@ -651,7 +531,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith()}
         actionRequests={[
           InvestigationActionRequestFixture({
@@ -675,7 +554,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith({
           ...latencyMonitor,
           detectionType: 'percent',
@@ -699,7 +577,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith({
           ...latencyMonitor,
           detectionType: 'percent',
@@ -722,7 +599,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith({...latencyMonitor, detectionType: undefined})}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
@@ -735,7 +611,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith({
           ...latencyMonitor,
           detectionType: undefined,
@@ -755,7 +630,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith({
           ...latencyMonitor,
           detectionType: 'dynamic',
@@ -780,7 +654,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith({
           ...latencyMonitor,
           conditions: [{type: 'between', comparison: 800, result: 75}],
@@ -798,7 +671,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith({id: '789', name: 'Another monitor'})}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
@@ -815,7 +687,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith({...latencyMonitor, id: '42', name: 'Another monitor'})}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
@@ -830,7 +701,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith()}
         actionRequests={[
           InvestigationActionRequestFixture({
@@ -878,11 +748,7 @@ describe('NextStepCard', () => {
       }),
     });
     render(
-      <NextStepCard
-        investigationId="investigation-1"
-        orchestration={completedRun}
-        actionRequests={[actionRequest]}
-      />,
+      <NextStepCard investigationId="investigation-1" actionRequests={[actionRequest]} />,
       {
         additionalWrapper: ({children}) => (
           <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -908,7 +774,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -947,11 +812,7 @@ describe('NextStepCard', () => {
       }),
     });
     const {rerender} = render(
-      <NextStepCard
-        investigationId="investigation-1"
-        orchestration={completedRun}
-        actionRequests={[actionRequest]}
-      />,
+      <NextStepCard investigationId="investigation-1" actionRequests={[actionRequest]} />,
       {
         additionalWrapper: ({children}) => (
           <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
@@ -962,7 +823,6 @@ describe('NextStepCard', () => {
     rerender(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             state: 'applied',
@@ -989,7 +849,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -1015,7 +874,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -1042,7 +900,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture()]}
       />,
       {
@@ -1072,7 +929,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({canApply: false, cannotApplyReason}),
         ]}
@@ -1089,7 +945,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -1104,7 +959,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -1135,7 +989,6 @@ describe('NextStepCard', () => {
       render(
         <NextStepCard
           investigationId="investigation-1"
-          orchestration={completedRun}
           actionRequests={[InvestigationActionRequestFixture()]}
         />
       );
@@ -1155,7 +1008,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -1172,18 +1024,13 @@ describe('NextStepCard', () => {
     const dryRun = mockDryRun();
     const actionRequest = InvestigationActionRequestFixture();
     const {rerender} = render(
-      <NextStepCard
-        investigationId="investigation-1"
-        orchestration={completedRun}
-        actionRequests={[actionRequest]}
-      />
+      <NextStepCard investigationId="investigation-1" actionRequests={[actionRequest]} />
     );
     await waitFor(() => expect(dryRun).toHaveBeenCalledTimes(1));
 
     rerender(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           {
             ...actionRequest,
@@ -1200,11 +1047,7 @@ describe('NextStepCard', () => {
     mockDryRun();
     const actionRequest = InvestigationActionRequestFixture();
     const {rerender} = render(
-      <NextStepCard
-        investigationId="investigation-1"
-        orchestration={completedRun}
-        actionRequests={[actionRequest]}
-      />
+      <NextStepCard investigationId="investigation-1" actionRequests={[actionRequest]} />
     );
     await findApplyButton();
 
@@ -1213,7 +1056,6 @@ describe('NextStepCard', () => {
     rerender(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           {
             ...actionRequest,
@@ -1232,7 +1074,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             canApply: false,
@@ -1249,7 +1090,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             action: null,
@@ -1278,7 +1118,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -1304,7 +1143,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -1323,7 +1161,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith()}
         actionRequests={[
           InvestigationActionRequestFixture({
@@ -1366,7 +1203,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             state: 'applied',
@@ -1392,7 +1228,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             state: 'applied',
@@ -1415,7 +1250,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[connectRequest()]}
       />
     );
@@ -1436,7 +1270,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[connectRequest()]}
       />
     );
@@ -1463,7 +1296,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[connectRequest({canApply: false, cannotApplyReason: reason})]}
       />
     );
@@ -1485,7 +1317,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[connectRequest()]}
       />
     );
@@ -1505,7 +1336,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[connectRequest()]}
       />
     );
@@ -1522,7 +1352,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[connectRequest()]}
       />
     );
@@ -1544,7 +1373,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[connectRequest()]}
       />
     );
@@ -1569,7 +1397,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[connectRequest()]}
       />
     );
@@ -1612,7 +1439,6 @@ describe('NextStepCard', () => {
       render(
         <NextStepCard
           investigationId="investigation-1"
-          orchestration={completedRun}
           actionRequests={[
             connectedRequest({status, reason: null, rerun, retryable: false}),
           ]}
@@ -1627,16 +1453,21 @@ describe('NextStepCard', () => {
     }
   );
 
-  it('drops a connected provider from an older report once the re-run starts', () => {
+  it('links a connected provider to its integration settings on customer domains', () => {
+    ConfigStore.set('customerDomain', {
+      subdomain: 'org-slug',
+      organizationUrl: 'https://org-slug.sentry.io',
+      sentryUrl: 'https://sentry.io',
+    });
+
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={rerunningRun}
         actionRequests={[
           connectedRequest({
-            status: 'acknowledged',
+            status: 'dispatched',
             reason: null,
-            rerun: 'started',
+            rerun: null,
             retryable: false,
           }),
         ]}
@@ -1644,15 +1475,16 @@ describe('NextStepCard', () => {
     );
 
     expect(
-      screen.queryByRole('region', {name: 'Recommended action'})
-    ).not.toBeInTheDocument();
+      within(getCard()).getByRole('button', {
+        name: 'View integration (opens in a new tab)',
+      })
+    ).toHaveAttribute('href', '/settings/integrations/datadog/');
   });
 
   it('shows only that a provider connected when no re-run follows', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[connectedRequest(null)]}
       />
     );
@@ -1666,7 +1498,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           connectedRequest({
             status: 'failed',
@@ -1687,7 +1518,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           connectedRequest({
             status: 'acknowledged',
@@ -1708,7 +1538,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           connectedRequest({
             status: 'failed',
@@ -1744,15 +1573,11 @@ describe('NextStepCard', () => {
       rerun: null,
       retryable: true,
     });
-    render(
-      <NextStepCard
-        investigationId="investigation-1"
-        orchestration={completedRun}
-        actionRequests={[failed]}
-      />
-    );
+    render(<NextStepCard investigationId="investigation-1" actionRequests={[failed]} />);
 
-    await userEvent.click(within(getCard()).getByRole('button', {name: 'Try again'}));
+    await userEvent.click(
+      within(getCard()).getByRole('button', {name: 'Retry follow-up'})
+    );
 
     expect(retry).toHaveBeenCalledWith(
       retryFollowUpUrl,
@@ -1770,7 +1595,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           connectedRequest({
             status: 'failed',
@@ -1782,14 +1606,16 @@ describe('NextStepCard', () => {
       />
     );
 
-    await userEvent.click(within(getCard()).getByRole('button', {name: 'Try again'}));
+    await userEvent.click(
+      within(getCard()).getByRole('button', {name: 'Retry follow-up'})
+    );
 
     expect(
       await screen.findByText("This can't be sent to Seer again.")
     ).toBeInTheDocument();
   });
 
-  it('sends a retry once when Try again is clicked twice', async () => {
+  it('sends a retry once when Retry follow-up is clicked twice', async () => {
     let respond!: () => void;
     const retry = MockApiClient.addMockResponse({
       url: retryFollowUpUrl,
@@ -1809,7 +1635,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           connectedRequest({
             status: 'failed',
@@ -1821,7 +1646,7 @@ describe('NextStepCard', () => {
       />
     );
 
-    const button = within(getCard()).getByRole('button', {name: 'Try again'});
+    const button = within(getCard()).getByRole('button', {name: 'Retry follow-up'});
     await userEvent.click(button);
     await waitFor(() => expect(button).toBeDisabled());
     await userEvent.click(button);
@@ -1835,7 +1660,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           connectedRequest({
             status: 'failed',
@@ -1848,7 +1672,7 @@ describe('NextStepCard', () => {
     );
 
     expect(
-      within(getCard()).queryByRole('button', {name: 'Try again'})
+      within(getCard()).queryByRole('button', {name: 'Retry follow-up'})
     ).not.toBeInTheDocument();
   });
 
@@ -1856,7 +1680,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           {
             ...connectedRequest({
@@ -1872,7 +1695,7 @@ describe('NextStepCard', () => {
     );
 
     expect(
-      within(getCard()).queryByRole('button', {name: 'Try again'})
+      within(getCard()).queryByRole('button', {name: 'Retry follow-up'})
     ).not.toBeInTheDocument();
   });
 
@@ -1880,7 +1703,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           connectedRequest({
             status: 'failed',
@@ -1893,7 +1715,7 @@ describe('NextStepCard', () => {
     );
 
     expect(
-      within(getCard()).queryByRole('button', {name: 'Try again'})
+      within(getCard()).queryByRole('button', {name: 'Retry follow-up'})
     ).not.toBeInTheDocument();
   });
 
@@ -1901,7 +1723,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             title: 'Open a ticket',
@@ -1926,7 +1747,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         source={sourceWith()}
         actionRequests={[
           InvestigationActionRequestFixture({
@@ -1958,7 +1778,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -1970,11 +1789,7 @@ describe('NextStepCard', () => {
 
   it('explains a suggestion that went stale', () => {
     render(
-      <NextStepCard
-        investigationId="investigation-1"
-        orchestration={completedRun}
-        actionRequests={[staleRequest]}
-      />
+      <NextStepCard investigationId="investigation-1" actionRequests={[staleRequest]} />
     );
 
     expect(screen.getByRole('status')).toHaveTextContent(
@@ -1991,7 +1806,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture({state: 'superseded'})]}
       />
     );
@@ -2013,11 +1827,7 @@ describe('NextStepCard', () => {
     }
     render(
       <WithSeerExplorer>
-        <NextStepCard
-          investigationId="investigation-1"
-          orchestration={completedRun}
-          actionRequests={[staleRequest]}
-        />
+        <NextStepCard investigationId="investigation-1" actionRequests={[staleRequest]} />
       </WithSeerExplorer>,
       {
         organization: OrganizationFixture({
@@ -2040,7 +1850,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -2071,7 +1880,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -2098,7 +1906,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -2126,7 +1933,6 @@ describe('NextStepCard', () => {
         render(
           <NextStepCard
             investigationId="investigation-1"
-            orchestration={completedRun}
             actionRequests={[
               recheckedRequest({status, reason: null, rerun: null, retryable: false}),
             ]}
@@ -2145,7 +1951,6 @@ describe('NextStepCard', () => {
       render(
         <NextStepCard
           investigationId="investigation-1"
-          orchestration={completedRun}
           actionRequests={[
             recheckedRequest({
               status: 'acknowledged',
@@ -2162,40 +1967,33 @@ describe('NextStepCard', () => {
       );
     });
 
-    it.each(['pending', 'processing'] as const)(
-      'says Seer is updating its suggestion while the run is %s',
-      status => {
-        render(
-          <NextStepCard
-            investigationId="investigation-1"
-            orchestration={runWith(
-              {status: 'generating', error: null},
-              {phase: 'metadata', status}
-            )}
-            actionRequests={[
-              recheckedRequest({
-                status: 'acknowledged',
-                reason: null,
-                rerun: null,
-                retryable: false,
-              }),
-            ]}
-          />
-        );
+    it('says Seer is updating its suggestion while the run works', () => {
+      render(
+        <NextStepCard
+          investigationId="investigation-1"
+          waitingOnRun
+          actionRequests={[
+            recheckedRequest({
+              status: 'acknowledged',
+              reason: null,
+              rerun: null,
+              retryable: false,
+            }),
+          ]}
+        />
+      );
 
-        const notice = screen.getByRole('status');
-        expect(notice).toHaveTextContent(
-          'The monitor changed since Seer suggested this. Seer is updating its suggestion…'
-        );
-        expect(notice).not.toHaveTextContent('Ask Seer');
-      }
-    );
+      const notice = screen.getByRole('status');
+      expect(notice).toHaveTextContent(
+        'The monitor changed since Seer suggested this. Seer is updating its suggestion…'
+      );
+      expect(notice).not.toHaveTextContent('Ask Seer');
+    });
 
     it('says the re-check failed when Seer gives no reason', () => {
       render(
         <NextStepCard
           investigationId="investigation-1"
-          orchestration={completedRun}
           actionRequests={[
             recheckedRequest({
               status: 'failed',
@@ -2229,7 +2027,6 @@ describe('NextStepCard', () => {
       render(
         <NextStepCard
           investigationId="investigation-1"
-          orchestration={completedRun}
           actionRequests={[
             recheckedRequest({
               status: 'failed',
@@ -2254,7 +2051,6 @@ describe('NextStepCard', () => {
       render(
         <NextStepCard
           investigationId="investigation-1"
-          orchestration={completedRun}
           actionRequests={[
             recheckedRequest({
               status: 'failed',
@@ -2276,7 +2072,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             ...staleRequest,
@@ -2300,7 +2095,6 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={completedRun}
         actionRequests={[
           InvestigationActionRequestFixture({
             ...staleRequest,
@@ -2324,7 +2118,7 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={finishingRun}
+        workflowNextStepStatus="running"
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -2337,10 +2131,8 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={runWith(
-          {status: 'completed', error: null},
-          {phase: 'metadata', status: 'processing'}
-        )}
+        waitingOnRun
+        workflowNextStepStatus="succeeded"
         actionRequests={[InvestigationActionRequestFixture()]}
       />
     );
@@ -2355,7 +2147,7 @@ describe('NextStepCard', () => {
     render(
       <NextStepCard
         investigationId="investigation-1"
-        orchestration={finishingRun}
+        workflowNextStepStatus="running"
         actionRequests={[InvestigationActionRequestFixture({state: 'applied'})]}
       />
     );

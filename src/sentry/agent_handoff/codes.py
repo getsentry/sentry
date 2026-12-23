@@ -14,7 +14,6 @@ from pydantic import (
     BaseModel,
     Extra,
     Field,
-    StrictBool,
     StrictInt,
     StrictStr,
 )
@@ -22,7 +21,7 @@ from sentry_redis_tools.clients import RedisCluster, StrictRedis
 
 from sentry.utils import hashlib, redis
 
-HANDOFF_LIFETIME = timedelta(minutes=5)
+HANDOFF_LIFETIME = timedelta(minutes=15)
 """Time available to claim a handoff after it is issued."""
 
 EXPIRED_HANDOFF_RETENTION = timedelta(days=1)
@@ -40,6 +39,18 @@ class HandoffFlow(StrEnum):
 
 class AddFeatureProduct(StrEnum):
     TRACING = "tracing"
+    AGENT_TRACING = "agent_tracing"
+
+    @property
+    def label(self) -> str:
+        """The product name shown to the user and the agent."""
+        return _ADD_FEATURE_PRODUCT_LABELS[self]
+
+
+_ADD_FEATURE_PRODUCT_LABELS = {
+    AddFeatureProduct.TRACING: "tracing",
+    AddFeatureProduct.AGENT_TRACING: "AI agent tracing",
+}
 
 
 class AddFeatureContext(BaseModel):
@@ -71,7 +82,6 @@ class _AgentHandoff(BaseModel):
     application_id: StrictInt
     scope_list: tuple[StrictStr, ...]
     ip_address: StrictStr | None = None
-    disable_ip_pinning: StrictBool = False
     expires_at: datetime
 
     class Config:
@@ -142,6 +152,17 @@ def normalize_handoff_ip(address: str | None) -> str | None:
         return None
 
 
+def _store_handoff(code: str, handoff: AgentHandoff, ttl: timedelta) -> bool:
+    return bool(
+        _get_redis_client().set(
+            _handoff_key(code),
+            handoff.json(exclude_defaults=True),
+            ex=int(ttl.total_seconds()),
+            nx=True,
+        )
+    )
+
+
 def issue_handoff(
     *,
     flow: HandoffFlow,
@@ -150,7 +171,6 @@ def issue_handoff(
     application_id: int,
     scope_list: Sequence[str],
     ip_address: str | None,
-    disable_ip_pinning: bool = False,
     context: HandoffContext = None,
 ) -> IssuedAgentHandoff:
     handoff_id = uuid.uuid4().hex
@@ -164,19 +184,12 @@ def issue_handoff(
             "application_id": application_id,
             "scope_list": tuple(scope_list),
             "ip_address": normalize_handoff_ip(ip_address),
-            "disable_ip_pinning": disable_ip_pinning,
             "context": context,
             "expires_at": expires_at,
         },
     ).__root__
     code = f"sntryh_{secrets.token_urlsafe(32)}"
-    stored = _get_redis_client().set(
-        _handoff_key(code),
-        handoff.json(exclude_defaults=True),
-        ex=int((HANDOFF_LIFETIME + EXPIRED_HANDOFF_RETENTION).total_seconds()),
-        nx=True,
-    )
-    if not stored:
+    if not _store_handoff(code, handoff, HANDOFF_LIFETIME + EXPIRED_HANDOFF_RETENTION):
         raise RuntimeError("Unable to create an agent handoff")
 
     return IssuedAgentHandoff(handoff_id=handoff_id, code=code, expires_at=expires_at)
@@ -200,6 +213,12 @@ def consume_handoff(code: str) -> AgentHandoff | None:
         return None
 
     return handoff
+
+
+def restore_handoff(code: str, handoff: AgentHandoff) -> None:
+    """Make a consumed handoff claimable again for the rest of its lifetime."""
+    retained_until = handoff.expires_at + EXPIRED_HANDOFF_RETENTION
+    _store_handoff(code, handoff, retained_until - timezone.now())
 
 
 def revoke_handoff(code: str) -> None:

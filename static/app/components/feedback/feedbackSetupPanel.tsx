@@ -5,6 +5,7 @@ import feedbackOnboardingImg from 'sentry-images/spot/feedback-onboarding.svg';
 import {Button} from '@sentry/scraps/button';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {Image} from '@sentry/scraps/image';
+import {Text} from '@sentry/scraps/text';
 
 import {Panel} from 'sentry/components/panels/panel';
 import {t} from 'sentry/locale';
@@ -38,9 +39,13 @@ export function FeedbackSetupPanel() {
             )}
           />
         }
-        title={t('Set Up User Feedback')}
+        title={
+          <Text display="block" size="lg" textWrap="balance">
+            {t('Collect Feedback from Users and Agents')}
+          </Text>
+        }
         description={t(
-          'Allow your users to create bug reports so they can let you know about these sneaky issues right away. Every report will automatically include related replays, tags, and errors, making fixing the issue dead simple.'
+          'Give your users a way to report those sneaky bugs right from your app. Building an MCP server? Let AI agents report missing or broken tools, too. Get all your feedback in one place, alongside related replays, traces, and errors.'
         )}
         action={
           <Button

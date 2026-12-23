@@ -115,7 +115,7 @@ describe('RadioGroupField types', () => {
         </form.AppField>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('infers the schema union for auto-save fields', () => {
@@ -151,7 +151,7 @@ describe('RadioGroupField types', () => {
         </AutoSaveForm>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('rejects item values outside the field union even with a wider onChange', () => {
@@ -176,7 +176,7 @@ describe('RadioGroupField types', () => {
         </form.AppField>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('rejects an onChange callback that only accepts part of the field union', () => {
@@ -197,7 +197,7 @@ describe('RadioGroupField types', () => {
         </form.AppField>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 
   it('supports fields with unrestricted string values', () => {
@@ -225,7 +225,7 @@ describe('RadioGroupField types', () => {
         </form.AppField>
       );
     }
-    void TypeTest;
+    expect(TypeTest).toBeDefined();
   });
 });
 
@@ -386,5 +386,54 @@ describe('RadioGroupField a11y', () => {
 
     const radios = screen.getAllByRole('radio');
     expect(radios[2]!).toBeChecked(); // high should be selected
+  });
+});
+
+describe('RadioGroupField cards', () => {
+  function CardForm({disabled}: {disabled?: boolean}) {
+    const form = useScrapsForm({
+      ...defaultFormOptions,
+      defaultValues: {priority: 'low' as Priority},
+    });
+
+    return (
+      <form.AppForm form={form}>
+        <form.AppField name="priority">
+          {field => (
+            <field.RadioGroup
+              value={field.state.value}
+              onChange={field.handleChange}
+              disabled={disabled}
+            >
+              {({Card}) => (
+                <field.Layout.Stack label="Priority">
+                  <Card value="low">Low</Card>
+                  <Card value="high">High</Card>
+                </field.Layout.Stack>
+              )}
+            </field.RadioGroup>
+          )}
+        </form.AppField>
+      </form.AppForm>
+    );
+  }
+
+  it('renders cards as radios in the labelled group', async () => {
+    render(<CardForm />);
+
+    const group = screen.getByRole('radiogroup', {name: 'Priority'});
+    expect(group).toBeInTheDocument();
+    expect(screen.getByRole('radio', {name: 'Low'})).toBeChecked();
+
+    await userEvent.click(screen.getByText('High'));
+    expect(screen.getByRole('radio', {name: 'High'})).toBeChecked();
+    expect(screen.getByRole('radio', {name: 'Low'})).not.toBeChecked();
+  });
+
+  it('does not change value when disabled', async () => {
+    render(<CardForm disabled />);
+
+    await userEvent.click(screen.getByText('High'));
+    expect(screen.getByRole('radio', {name: 'Low'})).toBeChecked();
   });
 });

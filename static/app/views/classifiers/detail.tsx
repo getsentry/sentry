@@ -5,7 +5,8 @@ import {DateTime} from '@sentry/scraps/dateTime';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
-import {Heading} from '@sentry/scraps/text';
+import {Heading, Text} from '@sentry/scraps/text';
+import {toast} from '@sentry/scraps/toast';
 
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import * as Layout from 'sentry/components/layouts/thirds';
@@ -15,7 +16,6 @@ import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {DatePageFilter} from 'sentry/components/pageFilters/date/datePageFilter';
 import {EnvironmentPageFilter} from 'sentry/components/pageFilters/environment/environmentPageFilter';
 import {PageFilterBar} from 'sentry/components/pageFilters/pageFilterBar';
-import {Placeholder} from 'sentry/components/placeholder';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tn} from 'sentry/locale';
@@ -24,22 +24,32 @@ import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
+import {ConversationsTable} from 'sentry/views/explore/conversations/components/conversationsTable';
+import {useConversations} from 'sentry/views/explore/conversations/hooks/useConversations';
 import {TableUrlParams} from 'sentry/views/insights/pages/agents/utils/urlParams';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
-import {ClassifiedConversationsTable} from './components/classifiedConversationsTable';
 import {ClassifierFilters} from './components/classifierFilters';
 import {ClassifierInstancesChart} from './components/classifierInstancesChart';
+import {ClassifierMonitors} from './components/classifierMonitors';
 import {ClassifierResultFilterSelect} from './components/classifierResultFilterSelect';
 import {
   ClassifierDisabledAlert,
   ClassifierStatusToggle,
 } from './components/classifierStatus';
+import {ConversationSearch} from './components/conversationSearch';
 import {DeleteClassifierButton} from './components/deleteClassifierButton';
 import {ResultAttributeName} from './components/resultAttributeName';
-import {useClassifier} from './hooks/useClassifier';
-import {usePrebuiltClassifiers} from './hooks/usePrebuiltClassifiers';
-import {CLASSIFIER_DETAIL_DEFAULT_SELECTION} from './constants';
+import {useCanEditClassifier} from './hooks/useCanEditClassifier';
+import {useClassifier, useUpdateClassifier} from './hooks/useClassifier';
+import {useClassifierOutput} from './hooks/useClassifierOutput';
+import {useClassifierPageFilters} from './hooks/useClassifierPageFilters';
+import {MATCHES} from './output/binary';
+import {
+  ALL_RESULTS,
+  CLASSIFIER_DETAIL_DEFAULT_SELECTION,
+  CLASSIFIER_MAX_PICKABLE_DAYS,
+} from './constants';
 import type {TelemetryClassifier} from './types';
 import {
   getClassifiersPath,
@@ -47,6 +57,7 @@ import {
   getClassifierFilterParts,
   getDatasetLabel,
   getOutputTypeLabel,
+  getResultAttributeKey,
 } from './utils';
 
 const RESET_PARAMS_ON_CHANGE = [TableUrlParams.CURSOR];
@@ -59,39 +70,32 @@ function OverflowValue({value}: {value: string}) {
   );
 }
 
-function useClassifierTypeLabel(classifier: TelemetryClassifier) {
-  const prebuiltKey = classifier.prebuiltClassifierKey;
-  const {data: prebuiltClassifiers, isPending} = usePrebuiltClassifiers(
-    classifier.dataset,
-    {enabled: prebuiltKey !== null}
-  );
-
-  if (prebuiltKey === null) {
-    return {isPending: false, label: t('Custom')};
-  }
-  const prebuilt = prebuiltClassifiers?.find(({key}) => key === prebuiltKey);
-  return {isPending, label: prebuilt?.name ?? prebuiltKey};
-}
-
-function ClassifierDetails({
-  classifier,
-  typeLabel,
-}: {
-  classifier: TelemetryClassifier;
-  typeLabel: string;
-}) {
+function ClassifierDetails({classifier}: {classifier: TelemetryClassifier}) {
   const project = useProjectFromId({project_id: classifier.projectId});
   const {environments, agents} = getClassifierFilterParts(classifier.filterQuery);
+  const description =
+    classifier.prebuiltClassifierDescription ?? classifier.naturalLanguagePrompt;
 
   return (
     <Stack as="section" gap="md">
       <Heading as="h3" size="md">
         {t('Details')}
       </Heading>
+      {description && (
+        <Text
+          variant="muted"
+          density="comfortable"
+          wrap="pre-wrap"
+          wordBreak="break-word"
+          trim={false}
+        >
+          {description}
+        </Text>
+      )}
       <DescriptionList striped columns="min-content auto">
         <DescriptionList.Term>{t('Type')}</DescriptionList.Term>
         <DescriptionList.Details>
-          <OverflowValue value={typeLabel} />
+          <OverflowValue value={classifier.prebuiltClassifierName ?? t('Custom')} />
         </DescriptionList.Details>
         <DescriptionList.Term>{t('Dataset')}</DescriptionList.Term>
         <DescriptionList.Details>
@@ -162,36 +166,19 @@ function ClassifierDetails({
   );
 }
 
-function ClassifierSidebarSkeleton() {
-  return (
-    <Stack gap="md">
-      <Placeholder width="80px" height="20px" />
-      <Stack gap="sm">
-        {Array.from({length: 8}, (_, index) => (
-          <Placeholder key={index} height="20px" />
-        ))}
-      </Stack>
-    </Stack>
-  );
-}
-
-function ClassifierSidebar({classifier}: {classifier: TelemetryClassifier}) {
-  const type = useClassifierTypeLabel(classifier);
-
-  if (type.isPending) {
-    return <ClassifierSidebarSkeleton />;
-  }
-
-  return (
-    <Stack gap="2xl">
-      <ClassifierDetails classifier={classifier} typeLabel={type.label} />
-      <ClassifierFilters classifier={classifier} />
-    </Stack>
-  );
-}
-
 function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}) {
   const showEnvironmentFilter = !filterQueryHasEnvironment(classifier.filterQuery);
+  const selection = useClassifierPageFilters(classifier);
+  const {filter} = useClassifierOutput(classifier);
+  const resultKey = getResultAttributeKey(classifier.resultAttribute);
+  const conversations = useConversations({
+    baseQuery:
+      filter === ALL_RESULTS
+        ? `(${resultKey}:true OR ${resultKey}:false)`
+        : `${resultKey}:${filter === MATCHES}`,
+    pageFilters: {...selection, projects: [Number(classifier.projectId)]},
+    perPage: 20,
+  });
 
   return (
     <Layout.Body gap="2xl">
@@ -203,7 +190,10 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
                 {showEnvironmentFilter && (
                   <EnvironmentPageFilter resetParamsOnChange={RESET_PARAMS_ON_CHANGE} />
                 )}
-                <DatePageFilter resetParamsOnChange={RESET_PARAMS_ON_CHANGE} />
+                <DatePageFilter
+                  maxPickableDays={CLASSIFIER_MAX_PICKABLE_DAYS}
+                  resetParamsOnChange={RESET_PARAMS_ON_CHANGE}
+                />
               </PageFilterBar>
               <ClassifierResultFilterSelect classifier={classifier} />
             </Flex>
@@ -218,12 +208,20 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
             <Heading as="h3" size="md">
               {t('Classification results')}
             </Heading>
-            <ClassifiedConversationsTable classifier={classifier} />
+            <ConversationSearch />
+            <ConversationsTable
+              conversations={conversations}
+              columns={['conversation', 'age']}
+            />
           </Stack>
         </Stack>
       </Layout.Main>
       <Layout.Side>
-        <ClassifierSidebar classifier={classifier} />
+        <Stack gap="2xl">
+          <ClassifierMonitors classifier={classifier} />
+          <ClassifierDetails classifier={classifier} />
+          <ClassifierFilters classifier={classifier} />
+        </Stack>
       </Layout.Side>
     </Layout.Body>
   );
@@ -242,6 +240,7 @@ function ClassifierDetailPageFilters({
       shouldForceProject
       forceProject={project}
       defaultSelection={CLASSIFIER_DETAIL_DEFAULT_SELECTION}
+      maxPickableDays={CLASSIFIER_MAX_PICKABLE_DAYS}
     >
       {children}
     </PageFiltersContainer>
@@ -259,6 +258,8 @@ export default function ClassifierDetail() {
     error,
     refetch,
   } = useClassifier(classifierId);
+  const canEdit = useCanEditClassifier(classifier);
+  const {mutate: updateClassifier} = useUpdateClassifier(classifierId);
 
   return (
     <SentryDocumentTitle
@@ -267,7 +268,22 @@ export default function ClassifierDetail() {
     >
       <TopBar.Slot
         name="breadcrumbs"
-        title={{type: 'page-title', label: classifier?.name ?? t('Classifier')}}
+        title={
+          classifier && canEdit
+            ? {
+                type: 'editable-title',
+                value: classifier.name,
+                onChange: name =>
+                  updateClassifier(
+                    {name},
+                    {onError: () => toast.error(t('Failed to rename classifier'))}
+                  ),
+                maxLength: 256,
+                errorMessage: t('Please set a name for this classifier'),
+                'aria-label': t('Edit classifier name'),
+              }
+            : {type: 'page-title', label: classifier?.name ?? t('Classifier')}
+        }
         items={[
           {
             type: 'link',

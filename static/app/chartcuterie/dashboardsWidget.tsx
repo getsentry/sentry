@@ -16,7 +16,7 @@ import {ChartType} from './types';
 /**
  * a tuple of a TimeSeries and the index of the widget query that produced it
  */
-export type WidgetQueryTimeSeries = [timeSeries: TimeSeries, widgetQueryIndex: number];
+type WidgetQueryTimeSeries = [timeSeries: TimeSeries, widgetQueryIndex: number];
 
 type ChartData = {timeSeries: WidgetQueryTimeSeries[]; widget: Widget};
 

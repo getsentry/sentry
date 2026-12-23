@@ -2,11 +2,16 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
 
+import {renderWithOnboardingLayout} from 'sentry-test/onboarding/renderWithOnboardingLayout';
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {LogsTabOnboarding} from 'sentry/views/explore/logs/logsOnboarding';
+
+import {logs} from './logs';
+import {CloudflareSetupType} from './utils';
+import {docs} from '.';
 
 function renderMockRequests({
   organization,
@@ -66,5 +71,15 @@ describe('cloudflare logs onboarding', () => {
 
     await userEvent.click(screen.getByRole('button', {name: 'Manual'}));
     expect(await screen.findByText(/Sentry\.withSentry\(/)).toBeInTheDocument();
+  });
+
+  it('shows the instrument.server.ts snippet for the Vite and Wrangler setup', () => {
+    renderWithOnboardingLayout(
+      {...docs, onboarding: logs},
+      {selectedOptions: {setupType: CloudflareSetupType.VITE_WRANGLER}}
+    );
+
+    expect(screen.getByText(/Sentry\.defineCloudflareOptions/)).toBeInTheDocument();
+    expect(screen.queryByText(/Sentry\.withSentry\(/)).not.toBeInTheDocument();
   });
 });

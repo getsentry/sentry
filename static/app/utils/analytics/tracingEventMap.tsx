@@ -2,7 +2,12 @@ import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import type {BaseVisualize} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
 import type {CrossEventType} from 'sentry/views/explore/queryParams/crossEvent';
-import type {TraceTreeSource} from 'sentry/views/performance/traceDetails/traceAnalytics';
+import type {
+  TraceTreeSource,
+  TracingEmptyStateVariant,
+  TracingOnboardingDocsViewedParams,
+} from 'sentry/views/performance/traceDetails/traceAnalytics';
+import type {TraceDrawerSectionKey} from 'sentry/views/performance/traceDetails/traceDrawer/details/traceDrawerSection';
 import type {TraceDrawerActionKind} from 'sentry/views/performance/traceDetails/traceDrawer/details/utils';
 
 export type TracingEventParameters = {
@@ -73,6 +78,7 @@ export type TracingEventParameters = {
     trace_duration_seconds: number;
   };
   'trace.preferences.autogrouping_change': {enabled: boolean};
+  'trace.preferences.clock_drift_correction_change': {enabled: boolean};
   'trace.preferences.compressed_timeline_change': {enabled: boolean};
   'trace.preferences.missing_instrumentation_change': {enabled: boolean};
   'trace.quality.missing_spans.doc_link_clicked': Record<string, unknown>;
@@ -87,6 +93,11 @@ export type TracingEventParameters = {
     has_profile_details: boolean;
   };
   'trace.trace_drawer_details.gen_ai_span_details_viewed': {operation_type: string};
+  'trace.trace_drawer_details.section_fold': {
+    // State after the click
+    open: boolean;
+    sectionKey: TraceDrawerSectionKey;
+  };
   'trace.trace_drawer_explore_search': {
     key: string;
     kind: TraceDrawerActionKind;
@@ -97,6 +108,10 @@ export type TracingEventParameters = {
   'trace.trace_layout.attribute_pin_changed': {action: 'added' | 'removed'};
   'trace.trace_layout.change': {layout: string};
   'trace.trace_layout.drawer_minimize': Record<string, unknown>;
+  'trace.trace_layout.expand_collapse_all': {
+    action: 'expand' | 'collapse';
+    changed: boolean;
+  };
   'trace.trace_layout.reset_zoom': Record<string, unknown>;
   'trace.trace_layout.search_clear': Record<string, unknown>;
   'trace.trace_layout.search_focus': Record<string, unknown>;
@@ -116,11 +131,13 @@ export type TracingEventParameters = {
   'trace.trace_warning_type': {type: string};
   'trace.tracing_onboarding': {
     platform: PlatformKey;
+    project_id: string;
     supports_onboarding_checklist: boolean;
     supports_performance: boolean;
+    variant: TracingEmptyStateVariant;
   };
-  'trace.tracing_onboarding_performance_docs_viewed': {platform: string};
-  'trace.tracing_onboarding_platform_docs_viewed': {platform: string};
+  'trace.tracing_onboarding_performance_docs_viewed': TracingOnboardingDocsViewedParams;
+  'trace.tracing_onboarding_platform_docs_viewed': TracingOnboardingDocsViewedParams;
   'trace_explorer.delete_query': Record<string, unknown>;
   'trace_explorer.open_saved_query': {
     is_prebuilt: boolean;
@@ -170,6 +187,7 @@ export const tracingEventMap: Record<TracingEventKey, string | null> = {
   'trace.trace_drawer_details.eap_span_has_details': 'EAP Span has Details',
   'trace.trace_drawer_details.gen_ai_span_details_viewed':
     'Viewed Gen AI Span Details in Trace',
+  'trace.trace_drawer_details.section_fold': 'Trace Drawer: Section Fold',
   'trace.trace_layout.ai_tab_clicked': 'Clicked AI Tab in Trace',
   'trace.trace_layout.attribute_pin_changed': 'Trace Waterfall: Attribute Pin Changed',
   'trace.tracing_onboarding': 'Tracing Onboarding UI',
@@ -183,6 +201,7 @@ export const tracingEventMap: Record<TracingEventKey, string | null> = {
   'trace.trace_layout.tab_view': 'Viewed Trace Tab',
   'trace.trace_layout.search_focus': 'Focused Trace Search',
   'trace.trace_layout.reset_zoom': 'Reset Trace Zoom',
+  'trace.trace_layout.expand_collapse_all': 'Expanded or Collapsed All Trace Spans',
   'trace.quality.performance_setup.checklist_triggered':
     'Triggered Performance Setup Checklist',
   'trace.quality.missing_spans.doc_link_clicked':
@@ -210,6 +229,8 @@ export const tracingEventMap: Record<TracingEventKey, string | null> = {
   'trace_explorer.toggle_trace_details': 'Trace Explorer: Toggle Trace Details in Table',
   'trace_explorer.toggle_span_details': 'Trace Explorer: Toggle Span Details in Table',
   'trace.preferences.autogrouping_change': 'Changed Autogrouping Preference',
+  'trace.preferences.clock_drift_correction_change':
+    'Changed Clock Drift Correction Preference',
   'trace.preferences.compressed_timeline_change':
     'Changed Compressed Timeline Preference',
   'trace.preferences.missing_instrumentation_change':

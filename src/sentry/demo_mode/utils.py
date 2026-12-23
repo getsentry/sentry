@@ -19,6 +19,8 @@ READONLY_SCOPES = frozenset(
         "team:read",
         "project:releases",
         "alerts:read",
+        "inbox:read",
+        "user_preference:read",
     ]
 )
 

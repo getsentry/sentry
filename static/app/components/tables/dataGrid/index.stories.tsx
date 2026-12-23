@@ -30,13 +30,13 @@ export default Storybook.story('DataGrid', story => {
       <Fragment>
         <p>
           <Storybook.JSXNode name="DataGrid" /> builds a{' '}
-          <Link to="/scraps/product/components/tables/simpletable/simpletable/">
-            <Storybook.JSXNode name="SimpleTable" />
+          <Link to="/scraps/core/table/">
+            <Storybook.JSXNode name="Table" />
           </Link>{' '}
           from a list of columns and a few render functions, instead of you writing out
           each row and cell. Reach for it when your columns come from data, like a saved
           query, or need sorting and resizing. For a table you lay out by hand, use{' '}
-          <Storybook.JSXNode name="SimpleTable" /> directly.
+          <Storybook.JSXNode name="Table" /> directly.
         </p>
         <DataGrid data={[]} columnOrder={columns} grid={{}} />
       </Fragment>
@@ -59,10 +59,9 @@ export default Storybook.story('DataGrid', story => {
     rowIndex: number,
     columnIndex: number
   ) =>
-    column.key in dataRow
-      ? // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-        dataRow[column.key]
-      : JSON.stringify({column, dataRow, rowIndex, columnIndex});
+    column.key === 'other'
+      ? JSON.stringify({column, dataRow, rowIndex, columnIndex})
+      : dataRow[column.key];
 
   story('Basic', () => {
     return (

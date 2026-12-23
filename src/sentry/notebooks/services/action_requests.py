@@ -14,8 +14,8 @@ from sentry.notebooks.contracts import ActionRequestItem
 from sentry.notebooks.models import (
     Notebook,
     NotebookActionRequest,
-    NotebookActionRequestAnchorType,
     NotebookActionRequestState,
+    NotebookWorkflowRun,
 )
 from sentry.notebooks.services.action_kinds import get_action_kind, shared_cannot_apply_reason
 from sentry.notebooks.services.action_kinds.base import (
@@ -74,24 +74,6 @@ def _supersede(queryset: QuerySet[NotebookActionRequest]) -> int:
     )
 
 
-def supersede_action_requests_before(notebook: Notebook, report_revision: int) -> int:
-    """Supersede requests that belonged to an older report.
-
-    Only the primary and block-anchored requests go away with the old report. A re-run can
-    ask for hypothesis and unanchored requests before its new report starts, so we keep
-    those until Seer re-sends, withdraws, or leaves them out of a snapshot. Stale requests
-    all go, since the re-check was for the old report.
-    """
-
-    older = NotebookActionRequest.objects.filter(
-        notebook=notebook, producer_revision__lt=report_revision
-    )
-    _drop_stale(older)
-    return _supersede(
-        older.filter(Q(primary=True) | Q(anchor_type=NotebookActionRequestAnchorType.BLOCK))
-    )
-
-
 def _replace_primary(notebook: Notebook, row: NotebookActionRequest) -> None:
     """Make `row` the only live primary.
 
@@ -99,9 +81,9 @@ def _replace_primary(notebook: Notebook, row: NotebookActionRequest) -> None:
     an anchor is superseded, and a stale one stops being listed.
     """
 
-    others = NotebookActionRequest.objects.filter(notebook=notebook, primary=True).exclude(
-        id=row.id
-    )
+    others = NotebookActionRequest.objects.filter(
+        notebook=notebook, workflow_run_id=row.workflow_run_id, primary=True
+    ).exclude(id=row.id)
     _drop_stale(others)
     others.filter(anchor_type__isnull=False, state__in=LIVE_STATES).update(
         primary=False, date_updated=timezone.now()
@@ -122,23 +104,9 @@ def _after_upsert(rows: Sequence[NotebookActionRequest]) -> None:
             kind.after_upsert(row)
 
 
-def upsert_action_request(notebook: Notebook, item: ActionRequestItem) -> NotebookActionRequest:
-    """Create or update the request with this key. Callers must hold the investigation and
-    run locks.
-
-    Applied requests are never touched. Failed, withdrawn, or errored requests only come back
-    if Seer changes the action, so replaying an event can't bring them back.
-    """
-
-    row, changed = _upsert(notebook, item)
-    if item["primary"]:
-        _replace_primary(notebook, row)
-    if changed:
-        _after_upsert([row])
-    return row
-
-
-def _upsert(notebook: Notebook, item: ActionRequestItem) -> tuple[NotebookActionRequest, bool]:
+def _upsert(
+    notebook: Notebook, item: ActionRequestItem, workflow_run: NotebookWorkflowRun
+) -> tuple[NotebookActionRequest, bool]:
     """Create or update the request with this key, and say whether Seer changed it."""
 
     anchor = item["anchor"]
@@ -152,11 +120,14 @@ def _upsert(notebook: Notebook, item: ActionRequestItem) -> tuple[NotebookAction
         "rationale": item["rationale"],
         "impact": item["impact"],
     }
-    row = NotebookActionRequest.objects.get_or_none(notebook=notebook, key=item["key"])
+    row = NotebookActionRequest.objects.get_or_none(
+        notebook=notebook, workflow_run=workflow_run, key=item["key"]
+    )
     changed = True
     if row is None:
         row = NotebookActionRequest.objects.create(
             notebook=notebook,
+            workflow_run=workflow_run,
             key=item["key"],
             action_kind=action["kind"] if action is not None else None,
             action_payload=action,
@@ -195,6 +166,7 @@ def _upsert(notebook: Notebook, item: ActionRequestItem) -> tuple[NotebookAction
         _drop_stale(
             NotebookActionRequest.objects.filter(
                 notebook=notebook,
+                workflow_run=workflow_run,
                 anchor_type=anchor["type"],
                 anchor_id=anchor["id"],
                 id__lt=row.id,
@@ -210,33 +182,18 @@ def _upsert(notebook: Notebook, item: ActionRequestItem) -> tuple[NotebookAction
     return row, changed
 
 
-def withdraw_action_request(notebook: Notebook, key: str, reason: str) -> bool:
-    """Withdraw a suggested or stale request that Seer no longer stands behind. Applied and
-    failed requests are left alone.
-    """
-
-    return bool(
-        NotebookActionRequest.objects.filter(
-            Q(state=NotebookActionRequestState.SUGGESTED) | STALE,
-            notebook=notebook,
-            key=key,
-        ).update(
-            state=NotebookActionRequestState.WITHDRAWN,
-            reason=reason,
-            date_updated=timezone.now(),
-        )
-    )
-
-
-def sync_snapshot_action_requests(notebook: Notebook, items: Sequence[ActionRequestItem]) -> None:
-    """Treat the snapshot as the full list: any live request it leaves out is superseded, and
-    any stale one stops being listed.
-    """
+def sync_snapshot_action_requests(
+    notebook: Notebook,
+    items: Sequence[ActionRequestItem],
+    *,
+    workflow_run: NotebookWorkflowRun,
+) -> None:
+    """Replace this producer's suggestions."""
 
     primaries: list[NotebookActionRequest] = []
     changed: list[NotebookActionRequest] = []
     for item in items:
-        row, row_changed = _upsert(notebook, item)
+        row, row_changed = _upsert(notebook, item, workflow_run)
         if item["primary"]:
             primaries.append(row)
         if row_changed:
@@ -256,25 +213,11 @@ def sync_snapshot_action_requests(notebook: Notebook, items: Sequence[ActionRequ
             ),
         )
     _supersede(
-        NotebookActionRequest.objects.filter(notebook=notebook).exclude(
+        NotebookActionRequest.objects.filter(notebook=notebook, workflow_run=workflow_run).exclude(
             key__in=[item["key"] for item in items]
         )
     )
     _after_upsert(changed)
-
-
-def supersede_block_action_requests(notebook: Notebook, block_keys: Sequence[str]) -> int:
-    """Supersede the requests anchored to blocks that were just removed, since their anchor is
-    gone and the UI would have nowhere to show them.
-    """
-
-    return _supersede(
-        NotebookActionRequest.objects.filter(
-            notebook=notebook,
-            anchor_type=NotebookActionRequestAnchorType.BLOCK,
-            anchor_id__in=block_keys,
-        )
-    )
 
 
 _REASON_DETAILS = {
@@ -346,7 +289,6 @@ def _complete_action_request(
     applied it for the user. Callers hold the investigation, run, and request locks.
     """
 
-    run.record_applied(action_request, applied_by=applied_by)
     kind = get_action_kind(action_request.action_kind)
     assert kind is not None
     command = kind.follow_up_command(action_request)
@@ -387,9 +329,15 @@ def complete_action_requests(
             producer = get_producer(notebook.source_type)
             if producer is None:
                 continue
-            run = producer.lock_run(notebook, lock=True)
             for row in action_requests.filter(notebook=notebook).select_for_update():
                 if shared_cannot_apply_reason(notebook, row) is None:
+                    try:
+                        run = producer.lock_run(
+                            notebook, lock=True, workflow_binding_id=row.workflow_run_id
+                        )
+                    except ApplyFailed:
+                        # An expired or superseded producer cannot act on this request.
+                        continue
                     _complete_action_request(run, row, applied_by=applied_by, details=details)
 
 
@@ -475,7 +423,9 @@ def _locked_context(
         raise ResourceDoesNotExist
     return ApplyContext(
         notebook=locked,
-        run=producer.lock_run(locked, lock=lock),
+        run=producer.lock_run(
+            locked, lock=lock, workflow_binding_id=action_request.workflow_run_id
+        ),
         action_request=action_requests.get(id=action_request.id),
         request=request,
         actor_id=actor_id,
@@ -533,9 +483,8 @@ def _recheck(
     if _failed_recheck(context):
         _check_can_apply(context.notebook, action_request, request, retry=True)
         _check_action_unchanged(action_request, expected_action)
-        if not context.run.retry_recheck(action_request, context.actor_id):
-            assert action_request.error is not None
-            _record_stale(context, action_request.error["current"])
+        assert action_request.error is not None
+        _record_stale(context, action_request.error["current"])
         return action_request
     kind = _check_can_apply(context.notebook, action_request, request)
     _check_action_unchanged(action_request, expected_action)

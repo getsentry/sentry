@@ -123,7 +123,7 @@ export function DroppedDataPanel({
 
   return (
     <Fragment>
-      <Container background="primary" padding="xl 3xl lg">
+      <Container background="primary" padding="xl 2xl lg">
         <DroppedDataChart
           droppedEvents={scopedDroppedEvents}
           colors={outcomeColors}
@@ -146,7 +146,7 @@ export function DroppedDataPanel({
           }}
         />
       </Container>
-      <Stack flex="1" gap="2xl" background="secondary" padding="2xl xl">
+      <Stack flex="1" gap="2xl" background="secondary" padding="2xl">
         {selectedUnintentional.length > 0 && (
           <Stack gap="xl">
             <Container padding="0 xl">
@@ -163,7 +163,7 @@ export function DroppedDataPanel({
         {selectedIntentional.length > 0 && (
           <Stack gap="xl">
             <Stack gap="2xl">
-              <Separator orientation="horizontal" border="primary" />
+              <Separator orientation="horizontal" borderColor="primary" />
               <Container padding="0 xl">
                 <Heading as="h3" size="xl">
                   {t('Expected Drops')}

@@ -1,9 +1,10 @@
-import {captureException} from '@sentry/core';
+import {captureException, logger} from '@sentry/core';
 import {useQuery} from '@tanstack/react-query';
 
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
+import {getErrorLogAttributes} from 'sentry/utils/getErrorLogAttributes';
 import type {LoadableChartWidgetProps} from 'sentry/views/insights/common/components/widgets/types';
 import {EVENT_GRAPH_WIDGET_ID} from 'sentry/views/issueDetails/constants';
 
@@ -34,7 +35,6 @@ const CHART_MAP = {
  */
 export function ChartWidgetLoader(props: Props) {
   const query = useQuery<{default: React.FC<LoadableChartWidgetProps>}>({
-    // oxlint-disable-next-line react/refs
     queryKey: [`widget-${props.id}`],
     queryFn: () => {
       if (Object.hasOwn(CHART_MAP, props.id)) {
@@ -60,8 +60,7 @@ export function ChartWidgetLoader(props: Props) {
       new Error(
         'Unable to import widget: widget file not found or widget not exported as default export.'
       );
-    // eslint-disable-next-line no-console
-    console.error(error);
+    logger.error('Failed to load chart widget', getErrorLogAttributes(error));
     captureException(error);
     return <Placeholder height="100%" error={t('Error loading widget')} />;
   }

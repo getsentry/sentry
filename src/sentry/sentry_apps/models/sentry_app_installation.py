@@ -72,6 +72,7 @@ class SentryAppInstallationForProviderManager(ParanoidManager["SentryAppInstalla
 class SentryAppInstallation(ReplicatedControlModel, ParanoidModel):
     __relocation_scope__ = RelocationScope.Global
     category = OutboxCategory.SENTRY_APP_INSTALLATION_UPDATE
+    default_flush = True
 
     sentry_app = FlexibleForeignKey("sentry.SentryApp", related_name="installations")
 
@@ -144,7 +145,14 @@ class SentryAppInstallation(ReplicatedControlModel, ParanoidModel):
     def delete(
         self, using: str | None = None, keep_parents: bool = False
     ) -> tuple[int, dict[str, int]]:
-        with outbox_context(transaction.atomic(using=router.db_for_write(SentryAppInstallation))):
+        flush = (
+            False
+            if options.get("hybridcloud.outbox.sentry_app_installation_delete_async.enabled")
+            else None
+        )
+        with outbox_context(
+            transaction.atomic(using=router.db_for_write(SentryAppInstallation)), flush=flush
+        ):
             for outbox in self.outboxes_for_delete():
                 outbox.save()
 

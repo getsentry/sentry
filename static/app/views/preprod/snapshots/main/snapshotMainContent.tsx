@@ -1,5 +1,6 @@
 import type React from 'react';
 import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 
@@ -110,6 +111,7 @@ export function SnapshotMainContent({
   navButtonRefs,
 }: SnapshotMainContentProps) {
   const organization = useOrganization();
+  const location = useLocation();
   const showSplit = useResponsivePropValue({zero: false, xl: true});
   const selectedImage = useMemo(() => {
     if (!selectedItem) {
@@ -306,7 +308,7 @@ export function SnapshotMainContent({
           status: isChanged ? DiffStatus.CHANGED : DiffStatus.ERRORED,
           diffPercent: currentPair.diff,
           copyData: currentPair,
-          copyUrl: buildSnapshotLink(image.image_file_name),
+          copyUrl: buildSnapshotLink(location, image.image_file_name),
 
           onCopyLink: () =>
             trackAnalytics('preprod.snapshots.details.image_link_copied', {
@@ -362,7 +364,7 @@ export function SnapshotMainContent({
           tags: image.tags,
           status: DiffStatus.RENAMED,
           copyData: currentPair,
-          copyUrl: buildSnapshotLink(image.image_file_name),
+          copyUrl: buildSnapshotLink(location, image.image_file_name),
 
           onCopyLink: () =>
             trackAnalytics('preprod.snapshots.details.image_link_copied', {
@@ -423,7 +425,7 @@ export function SnapshotMainContent({
         tags: currentImage.tags,
         status,
         copyData: currentImage,
-        copyUrl: buildSnapshotLink(currentImage.image_file_name),
+        copyUrl: buildSnapshotLink(location, currentImage.image_file_name),
         onCopyLink: () =>
           trackAnalytics('preprod.snapshots.details.image_link_copied', {
             organization,
@@ -596,7 +598,6 @@ function SingleViewLayout({
               </Tooltip>
               <Tooltip title={t('Next (↓)')} skipWrapper>
                 <Button
-                  // oxlint-disable-next-line react/refs
                   ref={navButtonRefs.next}
                   size="sm"
                   icon={<IconArrow direction="down" />}

@@ -5,11 +5,9 @@ import {Heading, Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 import {PlaceholderBar} from 'sentry/views/investigations/hypotheses/hypothesisPlaceholder';
-import {isWritingMetadata} from 'sentry/views/investigations/runState';
 import type {
   InvestigationActionRequest,
   InvestigationDetail,
-  InvestigationOrchestration,
 } from 'sentry/views/investigations/types';
 
 import {ActionRequestCard, isStaleActionRequest} from './actionRequestCard';
@@ -17,69 +15,50 @@ import {ActionRequestCard, isStaleActionRequest} from './actionRequestCard';
 type NextStepCardProps = {
   actionRequests: InvestigationActionRequest[] | undefined;
   investigationId: string;
-  orchestration: InvestigationOrchestration | undefined;
-  /** The action requests predate the run's current next step. */
-  actionRequestsStale?: boolean;
-  orchestrationLoading?: boolean;
   source?: InvestigationDetail['source'];
   waitingOnRun?: boolean;
+  workflowNextStepStatus?: string | null;
 };
 
 export function NextStepCard({
   actionRequests,
-  actionRequestsStale = false,
   investigationId,
-  orchestration,
-  orchestrationLoading = false,
   source,
   waitingOnRun = false,
+  workflowNextStepStatus,
 }: NextStepCardProps) {
   const heading = t('Recommended action');
 
-  if (orchestrationLoading) {
-    return null;
-  }
-
-  const actionRequest = getPrimaryActionRequest(
-    actionRequests ?? [],
-    orchestration?.report.revision
-  );
+  const actionRequest = getPrimaryActionRequest(actionRequests ?? []);
 
   if (actionRequest) {
     return (
       <ActionRequestCard
         actionRequest={actionRequest}
-        finishing={orchestration?.report.nextStep?.status === 'generating'}
+        finishing={workflowNextStepStatus === 'running'}
         heading={heading}
         investigationId={investigationId}
-        runProcessing={isRunWorking(orchestration) || waitingOnRun}
+        runProcessing={waitingOnRun}
         source={source}
       />
     );
   }
 
-  if (isNextStepPending(orchestration, actionRequestsStale)) {
+  if (['ready', 'pending', 'running'].includes(workflowNextStepStatus ?? '')) {
     return <NextStepPlaceholder heading={heading} />;
   }
 
-  if (orchestration?.report.nextStep?.status === 'failed') {
+  if (workflowNextStepStatus === 'failed') {
     return <NextStepFailed heading={heading} />;
   }
 
   return null;
 }
 
-export function isRunWorking(orchestration: InvestigationOrchestration | undefined) {
-  return orchestration?.status === 'pending' || orchestration?.status === 'processing';
-}
-
-export function getPrimaryActionRequest(
-  actionRequests: InvestigationActionRequest[],
-  reportRevision: number | undefined
-) {
-  const revision =
-    reportRevision ??
-    Math.max(...actionRequests.map(actionRequest => actionRequest.reportRevision));
+function getPrimaryActionRequest(actionRequests: InvestigationActionRequest[]) {
+  const revision = Math.max(
+    ...actionRequests.map(actionRequest => actionRequest.reportRevision)
+  );
   return actionRequests
     .filter(
       actionRequest =>
@@ -92,21 +71,6 @@ export function getPrimaryActionRequest(
         Number(a.state === 'withdrawn') - Number(b.state === 'withdrawn') ||
         Number(b.id) - Number(a.id)
     )[0];
-}
-
-function isNextStepPending(
-  orchestration: InvestigationOrchestration | undefined,
-  actionRequestsStale: boolean
-) {
-  const status = orchestration?.report.nextStep?.status;
-  if (status === 'generating' || (status === 'completed' && actionRequestsStale)) {
-    return true;
-  }
-  return (
-    orchestration !== undefined &&
-    isWritingMetadata(orchestration) &&
-    (status === 'not_started' || status === 'completed')
-  );
 }
 
 function NextStepFailed({heading}: {heading: string}) {

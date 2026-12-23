@@ -36,11 +36,7 @@ jest.mock('lodash/debounce', () =>
       callback();
     });
 
-    // @ts-expect-error mock lodash debounce
-    debounced.cancel = cancel;
-    // @ts-expect-error mock lodash debounce
-    debounced.flush = flush;
-    return debounced;
+    return Object.assign(debounced, {cancel, flush});
   })
 );
 

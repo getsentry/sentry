@@ -10,8 +10,11 @@ logger = logging.getLogger(__name__)
 
 @unique
 class Referrer(StrEnum):
+    AI_MONITORING_MODEL_DEPRECATION_DETECTION = "ai_monitoring.model_deprecation_detection"
     ALERTRULESERIALIZER_TEST_QUERY_PRIMARY = "alertruleserializer.test_query.primary"
     ALERTRULESERIALIZER_TEST_QUERY = "alertruleserializer.test_query"
+    ANOMALY_DETECTION_COLLECT = "anomaly-detection.collect"
+    ANOMALY_DETECTION_ENRICH = "anomaly-detection.enrich"
     ANOMALY_DETECTION_HISTORICAL_DATA_QUERY = "anomaly_detection_historical_data_query"
     ANOMALY_DETECTION_RETURN_HISTORICAL_ANOMALIES = (
         "anomaly_detection_get_historical_anomalies_query"
@@ -154,73 +157,6 @@ class Referrer(StrEnum):
 
     # ** Insights **
 
-    # General
-    API_INSIGHTS_USER_GEO_SUBREGION_SELECTOR = "api.insights.user-geo-subregion-selector"
-
-    # Resource
-    API_INSIGHTS_RESOURCE_PAGE_QUERY = "api.insights.resource-page-query"
-    API_INSIGHTS_RESOURCE_LANDING = "api.insights.resource.resource-landing"
-    API_INSIGHTS_RESOURCE_LANDING_SERIES = "api.insights.resource.resource-landing-series"
-    API_INSIGHTS_RESOURCE_SUMMARY_METRICS_RIBBON = (
-        "api.insights.browser.resources.resource-summary-metrics-ribbon"
-    )
-    API_INSIGHTS_RESOURCE_SUMMARY_AVERAGE_SIZE_CHART = (
-        "api.insights.browser.resources.resource-summary-average-size-chart"
-    )
-    API_INSIGHTS_RESOURCE_SUMMARY_DURATION_CHART = (
-        "api.insights.browser.resources.resource-summary-duration-chart"
-    )
-    API_INSIGHTS_RESOURCE_SUMMARY_THROUGHPUT_CHART = (
-        "api.insights.browser.resources.resource-summary-throughput-chart"
-    )
-
-    # Database
-    API_INSIGHTS_DATABASE_LANDING_DURATION_CHART = "api.insights.database.landing-duration-chart"
-    API_INSIGHTS_DATABASE_LANDING_THROUGHPUT_CHART = (
-        "api.insights.database.landing-throughput-chart"
-    )
-    API_INSIGHTS_DATABASE_SUMMARY_DURATION_CHART = "api.insights.database.summary-duration-chart"
-    API_INSIGHTS_DATABASE_SUMMARY_THROUGHPUT_CHART = (
-        "api.insights.database.summary-throughput-chart"
-    )
-
-    # HTTP
-    API_INSIGHTS_HTTP_LANDING_DOMAINS = "api.insights.http.landing-domains"
-    API_INSIGHTS_HTTP_LANDING_DOMAINS_LIST = "api.insights.http.landing-domains-list"
-    API_INSIGHTS_HTTP_LANDING_DURATION_CHART = "api.insights.http.landing-duration-chart"
-    API_INSIGHTS_HTTP_LANDING_RESPONSE_CODE_CHART = "api.insights.http.landing-response-code-chart"
-    API_INSIGHTS_HTTP_LANDING_THROUGHPUT_CHART = "api.insights.http.landing-throughput-chart"
-    API_INSIGHTS_HTTP_DOMAIN_SUMMARY_DURATION_CHART = (
-        "api.insights.http.domain-summary-duration-chart"
-    )
-    API_INSIGHTS_HTTP_DOMAIN_SUMMARY_METRICS_RIBBON = (
-        "api.insights.http.domain-summary-metrics-ribbon"
-    )
-    API_INSIGHTS_HTTP_DOMAIN_SUMMARY_RESPONSE_CODE_CHART = (
-        "api.insights.http.domain-summary-response-code-chart"
-    )
-    API_INSIGHTS_HTTP_DOMAIN_SUMMARY_THROUGHPUT_CHART = (
-        "api.insights.http.domain-summary-throughput-chart"
-    )
-    API_INSIGHTS_HTTP_DOMAIN_SUMMARY_TRANSACTIONS_LIST = (
-        "api.insights.http.domain-summary-transactions-list"
-    )
-    API_INSIGHTS_HTTP_SAMPLES_PANEL_DURATION_CHART = (
-        "api.insights.http.samples-panel-duration-chart"
-    )
-    API_INSIGHTS_HTTP_SAMPLES_PANEL_DURATION_SAMPLES = (
-        "api.insights.http.samples-panel-duration-samples"
-    )
-    API_INSIGHTS_HTTP_SAMPLES_PANEL_METRICS_RIBBON = (
-        "api.insights.http.samples-panel-metrics-ribbon"
-    )
-    API_INSIGHTS_HTTP_SAMPLES_PANEL_RESPONSE_CODE_CHART = (
-        "api.insights.http.samples-panel-response-code-chart"
-    )
-    API_INSIGHTS_HTTP_SAMPLES_PANEL_RESPONSE_CODE_SAMPLES = (
-        "api.insights.http.samples-panel-response-code-samples"
-    )
-
     # Web vitals
     API_INSIGHTS_WEB_VITAL_STATUS_LINE_CHART = "api.insights.web-vitals.vital-card-sidebar-chart"
     API_INSIGHTS_WEB_VITAL_SPANS = "api.insights.web-vitals.spans"
@@ -233,113 +169,13 @@ class Referrer(StrEnum):
     API_INSIGHTS_WEB_VITAL_PROFILE_EXISTS = "api.insights.web-vitals.profile-exists"
     API_INSIGHTS_WEB_VITAL_NAVIGATION_TYPE_COUNTS = "api.insights.web-vitals.navigation-type-counts"
 
-    # Mobile vitals
-    API_INSIGHTS_MOBILE_UI_SPAN_OPERATION_TABLE = "api.insights.mobile.ui.span-table"
-
-    # App Starts
-    API_INSIGHTS_APP_STARTS_DEVICE_CLASS_BREAKDOWN_BAR_CHART = (
-        "api.insights.appstarts.device-class-breakdown-bar-chart"
-    )
-    API_INSIGHTS_APP_STARTS_MOBILE_STARTUP_BAR_CHART = (
-        "api.insights.app-starts.mobile-startup-bar-chart"
-    )
-
-    # Screenload
-    API_INSIGHTS_SCREENLOAD_SCREEN_BAR_CHART = "api.insights.screenload.screen-bar-chart"
-    API_INSIGHTS_SCREENLOAD_LANDING_DURATION_CHART = "api.insights.screenload.screen-charts"
-
-    # Caches
-    API_INSIGHTS_CACHE_LANDING_CACHE_ONBOARDING = "api.insights.cache.landing-cache-onboarding"
-
-    API_INSIGHTS_CACHE_LANDING_CACHE_HIT_MISS_CHART = (
-        "api.insights.cache.landing-cache-hit-miss-chart"
-    )
-    API_INSIGHTS_CACHE_LANDING_CACHE_THROUGHPUT_CHART = (
-        "api.insights.cache.landing-cache-throughput-chart"
-    )
-    API_INSIGHTS_CACHE_LANDING_CACHE_TRANSACTION_LIST = (
-        "api.insights.cache.landing-cache-transaction-list"
-    )
-    API_INSIGHTS_CACHE_LANDING_CACHE_TRANSACTION_DURATION = (
-        "api.insights.cache.landing-cache-transaction-duration"
-    )
-
-    API_INSIGHTS_CACHE_SAMPLES_CACHE_METRICS_RIBBON = (
-        "api.insights.cache.samples-cache-metrics-ribbon"
-    )
-    API_INSIGHTS_CACHE_SAMPLES_CACHE_TRANSACTION_DURATION_CHART = (
-        "api.insights.cache.samples-cache-transaction-duration-chart"
-    )
-    API_INSIGHTS_CACHE_SAMPLES_CACHE_TRANSACTION_DURATION = (
-        "api.insights.cache.samples-cache-transaction-duration"
-    )
-    API_INSIGHTS_CACHE_SAMPLES_CACHE_SPAN_SAMPLES = "api.insights.cache.samples-cache-span-samples"
-    API_INSIGHTS_CACHE_SAMPLES_CACHE_HIT_MISS_CHART = (
-        "api.insights.cache.samples-cache-hit-miss-chart"
-    )
-
-    # Queues
-    API_INSIGHTS_QUEUES_LANDING_ONBOARDING = "api.insights.queues.landing-onboarding"
-    API_INSIGHTS_QUEUES_LANDING_LATENCY_CHART = "api.insights.queues.landing-latency-chart"
-    API_INSIGHTS_QUEUES_LANDING_THROUGHPUT_CHART = "api.insights.queues.landing-throughput-chart"
-    API_INSIGHTS_QUEUES_LANDING_DESTINATIONS_TABLE = (
-        "api.insights.queues.landing-destinations-table"
-    )
-    API_INSIGHTS_QUEUES_SUMMARY = "api.insights.queues.summary"
-    API_INSIGHTS_QUEUES_SUMMARY_LATENCY_CHART = "api.insights.queues.summary-latency-chart"
-    API_INSIGHTS_QUEUES_SUMMARY_THROUGHPUT_CHART = "api.insights.queues.summary-throughput-chart"
-    API_INSIGHTS_QUEUES_SUMMARY_TRANSACTIONS_TABLE = (
-        "api.insights.queues.summary-transactions-table"
-    )
-    API_INSIGHTS_QUEUES_SAMPLES_PANEL = "api.insights.queues.samples-panel"
-    API_INSIGHTS_QUEUES_SAMPLES_PANEL_TABLE = "api.insights.queues.samples-panel-table"
-    API_INSIGHTS_QUEUES_SAMPLES_PANEL_DURATION_CHART = (
-        "api.insights.queues.samples-panel-duration-chart"
-    )
-
     # Transaction Summary
-    API_INSIGHTS_VITAL_DETAIL = "api.insights.vital-detail"
-    API_INSIGHTS_TAG_PAGE = "api.insights.tag-page"
-    API_INSIGHTS_SPAN_SUMMARY_HEADER_DATA = "api.insights.span-summary-header-data"
-    API_INSIGHTS_SPAN_SUMMARY_TABLE = "api.insights.span-summary-table"
-    API_INSIGHTS_SPAN_SUMMARY_DURATION_CHART = "api.insights.span-summary-duration-chart"
-    API_INSIGHTS_SPAN_SUMMARY_THROUGHPUT_CHART = "api.insights.span-summary-throughput-chart"
-    API_INSIGHTS_SPAN_SUMMARY_TRANSACTION_THROUGHPUT_CHART = (
-        "api.insights.span-summary-transaction-throughput-chart"
-    )
-    API_INSIGHTS_TRANSACTION_SPANS = "api.insights.transaction-spans"
     API_INSIGHTS_TRANSACTION_SUMMARY = "api.insights.transaction-summary"
-    API_INSIGHTS_TRANSACTION_SUMMARY_DURATION_CHART = (
-        "api.insights.transaction-summary.duration-chart"
-    )
-    API_INSIGHTS_TRANSACTION_SUMMARY_TRENDS_CHART = "api.insights.transaction-summary.trends-chart"
-    API_INSIGHTS_TRANSACTION_SUMMARY_SIDEBAR_CHART = (
-        "api.insights.transaction-summary.sidebar-chart"
-    )
-    API_INSIGHTS_TRANSACTION_SUMMARY_VITALS_CHART = "api.insights.transaction-summary.vitals-chart"
-    API_INSIGHTS_TRANSACTION_SUMMARY_USER_MISERY_CHART = (
-        "api.insights.transaction-summary.user-misery-chart"
-    )
     API_INSIGHTS_TRANSACTION_EVENTS = "api.insights.transaction-events"
     API_INSIGHTS_LANDING_TABLE = "api.insights.landing-table"
-    API_INSIGHTS_LANDING_TABLE_METRICS_ENHANCED_PRIMARY = (
-        "api.insights.landing-table.metrics-enhanced.primary"
-    )
     API_INSIGHTS_STATUS_BREAKDOWN = "api.insights.status-breakdown"
-    API_INSIGHTS_DURATIONPERCENTILECHART = "api.insights.durationpercentilechart"
 
     # Mobile Insights
-    API_INSIGHTS_MOBILE_STARTUP_TOTALS = "api.insights.mobile-startup-totals"
-    API_INSIGHTS_MOBILE_STARTUP_EVENT_SAMPLES = "api.insights.mobile-startup-event-samples"
-    API_INSIGHTS_MOBILE_SPARTUP_SPAN_TABLE = "api.insights.mobile-spartup-span-table"
-    API_INSIGHTS_MOBILE_SCREENS_METRICS = "api.insights.mobile-screens-metrics"
-    API_INSIGHTS_MOBILE_SCREENS_SPAN_METRICS = "api.insights.mobile-screens-span-metrics"
-    API_INSIGHTS_MOBILE_SCREENS_SCREEN_TABLE_SPAN_METRICS = (
-        "api.insights.mobile-screens-screen-table-span-metrics"
-    )
-    API_INSIGHTS_MOBILE_SCREEN_TOTALS = "api.insights.mobile-screen-totals"
-    API_INSIGHTS_MOBILE_EVENT_SAMPLES = "api.insights.mobile-event-samples"
-    API_INSIGHTS_MOBILE_SPAN_TABLE = "api.insights.mobile-span-table"
     API_INSIGHTS_MOBILE_LANDING_TABLE = "api.insights.mobile.landing-table"
 
     # Segment Spans
@@ -349,58 +185,11 @@ class Referrer(StrEnum):
     )
     API_INSIGHTS_SEGMENT_SPANS_TABLE_COUNT = "api.insights.segment-spans-table-count"
 
-    # Trace Panel
-    API_INSIGHTS_TRACE_PANEL_LEFT_TRACE_LINK = "api.insights.trace-panel-left-trace-link"
-    API_INSIGHTS_TRACE_PANEL_RIGHT_TRACE_LINK = "api.insights.trace-panel-right-trace-link"
-    API_INSIGHTS_TRACE_DRAWER_TRANSACTION_CACHE_METRICS = (
-        "api.insights.trace.trace-drawer-transaction-cache-metrics"
-    )
-
     # Frontend and Backend Overview
-    API_INSIGHTS_FRONTEND_LANDING_TABLE = "api.insights.frontend.landing-table"
     API_INSIGHTS_BACKEND_LANDING_TABLE = "api.insights.backend.landing-table"
-    API_INSIGHTS_FRONTEND_OVERVIEW_ASSETS_BY_TIME_SPENT = (
-        "api.insights.frontend.overview.assets-by-time-spent"
-    )
-    API_INSIGHTS_FRONTEND_OVERVIEW_TIME_CONSUMING_DOMAINS = (
-        "api.insights.frontend.overview.time-consuming-domains"
-    )
-    API_INSIGHTS_FRONTEND_OVERVIEW_TRANSACTION_THROUGHPUT = (
-        "api.insights.frontend.overview.transaction-throughput"
-    )
-    API_INSIGHTS_FRONTEND_OVERVIEW_TRANSACTION_DURATION = (
-        "api.insights.frontend.overview.transaction-duration"
-    )
-    API_INSIGHTS_BACKEND_OVERVIEW_REQUESTS_CHART = "api.insights.backend.overview.requests-chart"
-    API_INSIGHTS_BACKEND_OVERVIEW_DURATION_CHART = "api.insights.backend.overview.duration-chart"
-    API_INSIGHTS_BACKEND_OVERVIEW_JOBS_CHART = "api.insights.backend.overview.jobs-chart"
-    API_INSIGHTS_BACKEND_OVERVIEW_QUERIES_CHART = "api.insights.backend.overview.queries-chart"
-    API_INSIGHTS_BACKEND_OVERVIEW_CACHE_CHART = "api.insights.backend.overview.cache-chart"
-    API_INSIGHTS_BACKEND_OVERVIEW_WEB_VITALS_CHART = (
-        "api.insights.backend.overview.web-vitals-chart"
-    )
-    API_INSIGHTS_BACKEND_OVERVIEW_PATHS_TABLE = "api.insights.backend.overview.paths-table"
-    API_INSIGHTS_BACKEND_OVERVIEW_SLOW_SSR_CHART = "api.insights.backend.overview.slow-ssr-chart"
-    API_INSIGHTS_BACKEND_OVERVIEW_CLIENT_TABLE = "api.insights.backend.overview.client-table"
-    API_INSIGHTS_BACKEND_OVERVIEW_API_TABLE = "api.insights.backend.overview.api-table"
-    API_INSIGHTS_NEXTJS_OVERVIEW_API_TREE = "api.insights.nextjs.overview.api-tree"
-
-    # App Starts
-    API_INSIGHTS_APPSTARTS_START_DURATION_WIDGET = "api.insights.appstarts.start-duration-widget"
 
     # Span Operations and Descriptions
-    API_INSIGHTS_GET_SPAN_ACTIONS = "api.insights.get-span-actions"
-    API_INSIGHTS_GET_SPAN_DOMAINS = "api.insights.get-span-domains"
-    API_INSIGHTS_USE_SPAN_LIST = "api.insights.use-span-list"
     API_INSIGHTS_SPAN_DESCRIPTION = "api.insights.span-description"
-    API_INSIGHTS_SPAN_TRANSACTION_METRICS = "api.insights.span-transaction-metrics"
-    API_INSIGHTS_SPAN_SUMMARY_PAGE_METRICS = "api.insights.span-summary-page-metrics"
-    API_INSIGHTS_GET_SPAN_OPERATIONS = "api.insights.get-span-operations"
-    API_INSIGHTS_DATABASE_SYSTEM_SELECTOR = "api.insights.database-system-selector"
-    API_INSIGHTS_SPAN_SUMMARY_PANEL_SAMPLES_TABLE_AVG = (
-        "api.insights.span-summary-panel-samples-table-avg"
-    )
-    API_INSIGHTS_BROWSER_RESOURCES_PAGE_SELECTOR = "api.insights.browser.resources.page-selector"
 
     # AI Agents
     API_INSIGHTS_AGENTS_SPAN_DETAILS = "api.insights.agent-monitoring.span-details"
@@ -412,21 +201,6 @@ class Referrer(StrEnum):
 
     # MCP (Model Context Protocol)
     API_INSIGHTS_MCP_ONBOARDING = "api.insights.mcp.onboarding"
-    API_INSIGHTS_MCP_PROMPT_DURATION_WIDGET = "api.insights.mcp.prompt-duration-widget"
-    API_INSIGHTS_MCP_PROMPT_ERROR_RATE_WIDGET = "api.insights.mcp.prompt-error-rate-widget"
-    API_INSIGHTS_MCP_PROMPT_TABLE = "api.insights.mcp.prompt-table"
-    API_INSIGHTS_MCP_PROMPT_TRAFFIC_WIDGET = "api.insights.mcp.prompt-traffic-widget"
-    API_INSIGHTS_MCP_RESOURCE_DURATION_WIDGET = "api.insights.mcp.resource-duration-widget"
-    API_INSIGHTS_MCP_RESOURCE_ERROR_RATE_WIDGET = "api.insights.mcp.resource-error-rate-widget"
-    API_INSIGHTS_MCP_RESOURCE_TABLE = "api.insights.mcp.resource-table"
-    API_INSIGHTS_MCP_RESOURCE_TRAFFIC_WIDGET = "api.insights.mcp.resource-traffic-widget"
-    API_INSIGHTS_MCP_TOOL_DURATION_WIDGET = "api.insights.mcp.tool-duration-widget"
-    API_INSIGHTS_MCP_TOOL_ERROR_RATE_WIDGET = "api.insights.mcp.tool-error-rate-widget"
-    API_INSIGHTS_MCP_TOOL_TABLE = "api.insights.mcp.tool-table"
-    API_INSIGHTS_MCP_TOOL_TRAFFIC_WIDGET = "api.insights.mcp.tool-traffic-widget"
-    API_INSIGHTS_MCP_TRAFFIC_BY_CLIENT_WIDGET = "api.insights.mcp.traffic-by-client-widget"
-    API_INSIGHTS_MCP_TRAFFIC_WIDGET = "api.insights.mcp.traffic-widget"
-    API_INSIGHTS_MCP_TRANSPORT_WIDGET = "api.insights.mcp.transport-widget"
     API_MCP_SEARCH_EVENTS = "api.mcp.search-events"
 
     # Misc
@@ -492,10 +266,10 @@ class Referrer(StrEnum):
     API_ORGANIZATION_VITALS_PER_PROJECT = "api.organization-vitals-per-project"
     API_ORGANIZATION_VITALS = "api.organization-vitals"
     API_AI_CONVERSATIONS = "api.ai-conversations"
+    API_AI_CONVERSATIONS_CLASSIFIERS = "api.ai-conversations.classifiers"
     API_AI_CONVERSATIONS_COMPLETE = "api.ai-conversations.complete"
     API_AI_CONVERSATION_DETAILS = "api.ai-conversation-details"
     API_AI_CONVERSATION_DETAILS_ISSUES = "api.ai-conversation-details.issues"
-    API_AI_CONVERSATION_DETAILS_RELATED = "api.ai-conversation-details.related"
     API_AI_PIPELINES_VIEW = "api.ai-pipelines.view"
     API_AI_PIPELINES_DETAILS_VIEW = "api.ai-pipelines.details.view"
     API_PROFILING_ONBOARDING = "profiling-onboarding"
@@ -635,6 +409,7 @@ class Referrer(StrEnum):
     API_UPTIME_CHECKS_GRID = "api.uptime-checks-grid"
     API_VROOM = "api.vroom"
     BACKFILL_PERF_ISSUE_EVENTS = "migration.backfill_perf_issue_events_issue_platform"
+    COUNT_EVENTS_FOR_DELETION = "count_events_for_deletion"
     DATA_EXPORT_TASKS_DISCOVER = "data_export.tasks.discover"
     DELETIONS_GROUP = "deletions.group"
     DISCOVER = "discover"
@@ -657,6 +432,8 @@ class Referrer(StrEnum):
     EVENTSTORE_GET_UNFETCHED_TRANSACTIONS = "eventstore.get_unfetched_transactions"
     EXPORT_EVENTS = "export-events"
     FETCH_EVENTS_FOR_DELETION = "fetch_events_for_deletion"
+    FETCH_GROUPS_FOR_DELETION = "fetch_groups_for_deletion"
+    FETCH_LAST_GROUP_FOR_DELETION = "delete.fetch_last_group"
     GETSENTRY_API_CUSTOMER_LLM_COST_STATS = "getsentry.api.customer-llm-cost-stats"
     GETSENTRY_API_CUSTOMER_SEER_USAGE_STATS = "getsentry.api.customer-seer-usage-stats"
     GETSENTRY_API_PENDO_DETAILS = "getsentry.api.pendo-details"
@@ -681,13 +458,14 @@ class Referrer(StrEnum):
     ISSUES_LLM_ISSUE_DETECTION_TRANSACTION = "issues.llm_issue_detection.transaction"
     ISSUES_LLM_ISSUE_DETECTION_TRACE = "issues.llm_issue_detection.trace"
     ISSUES_LLM_ISSUE_DETECTION_SPAN_COUNT = "issues.llm_issue_detection.span_count"
+    ISSUES_MERGE_COMPLETION = "issues.merge.completion"
+    ISSUES_UNMERGE_COMPLETION = "issues.unmerge.completion"
 
     INSIGHTS_MOBILE_HAS_TTFDCONFIGURED = "insights.mobile.hasTTFDConfigured"
     INSIGHTS_TIME_SPENT_TOTAL_TIME = "insights.time_spent.total_time"
 
     LOW_VALUE_TELEMETRY_DETECTOR = "configuration.low_value_telemetry_detector"
 
-    METRIC_EXTRACTION_CARDINALITY_CHECK = "metric_extraction.cardinality_check"
     BILLING_USAGE_SERVICE_CLICKHOUSE = "billing.usage_service.clickhouse"
     OUTCOMES_TIMESERIES = "outcomes.timeseries"
     OUTCOMES_TOTALS = "outcomes.totals"
@@ -803,7 +581,9 @@ class Referrer(StrEnum):
     SEER_EXPLORER_SERVICE_MAP = "seer.explorer_service_map"
     SEER_EXPLORER_TOOLS = "seer.explorer_tools"
     SEER_AUTOFIX_GET_TRACE_EVENTS = "seer.autofix.trace.get-events"
+    SEER_SCHEDULED_AUTOMATION_TOP_ISSUE = "seer.scheduled_automation.top_issue"
     SEER_AGENT_IN_CHAT_LINK = "seer.agent.in-chat-link"
+    SEER_DASHBOARDS_GENERATE_DRY_RUN = "seer.dashboards.generate.dry-run"
     SUPERGROUPS_BACKFILL_LIGHTWEIGHT_GET_LATEST_EVENTS = (
         "supergroups_backfill_lightweight.get_latest_events"
     )

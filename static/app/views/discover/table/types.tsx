@@ -1,4 +1,4 @@
-import type {GridColumnOrder, GridColumnSortBy} from 'sentry/components/tables/dataGrid';
+import type {GridColumnOrder} from 'sentry/components/tables/dataGrid';
 import type {
   AggregateParameter,
   Column,
@@ -13,14 +13,12 @@ export type TableColumn<K> = GridColumnOrder<K> & {
   // key: K                     From GridColumn
   // name: string               From GridColumnHeader
   column: Readonly<Column>;
-  isSortable: boolean;
+  isSortable: boolean | undefined;
 
   type: ColumnValueType;
   width?: number;
   // isPrimary: boolean         From GridColumnHeader
 };
-
-export type TableColumnSort<K> = GridColumnSortBy<K>;
 
 export enum FieldValueKind {
   TAG = 'tag',

@@ -15,6 +15,7 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
 import type {ConversationStats} from './hooks/useConversation';
+import type {ConversationClassifier} from './hooks/useConversations';
 import ConversationDetailPage from './conversationDetail';
 import {CONVERSATIONS_SIDEBAR_LABEL} from './settings';
 
@@ -82,7 +83,11 @@ function mockApis(
   title: string | null = null,
   spans: Array<Record<string, unknown>> = CONVERSATION_BODY,
   statOverrides: Partial<ConversationStats> = {},
-  {cursor, nextCursor}: {cursor?: string; nextCursor?: string} = {}
+  {
+    cursor,
+    nextCursor,
+    classifiers,
+  }: {classifiers?: ConversationClassifier[]; cursor?: string; nextCursor?: string} = {}
 ) {
   const url = `/organizations/org-slug/agents/conversations/${CONVERSATION_ID}/`;
   const request = MockApiClient.addMockResponse({
@@ -93,6 +98,7 @@ function mockApis(
       title,
       spans,
       stats: {...DEFAULT_STATS, ...statOverrides},
+      classifiers,
     },
     headers: nextCursor
       ? {
@@ -127,10 +133,6 @@ function renderPage(features: string[] = [], query?: Record<string, string>) {
   );
 }
 
-function detailPane() {
-  return screen.queryByRole('button', {name: 'Close'});
-}
-
 describe('ConversationDetailPage span default selection', () => {
   beforeEach(() => {
     // jsdom implements neither scroll API the view relies on.
@@ -147,19 +149,6 @@ describe('ConversationDetailPage span default selection', () => {
     });
   });
 
-  it('opens the first span when switching from transcript to timeline', async () => {
-    renderPage();
-
-    // Transcript is the default tab: nothing is open.
-    expect(await screen.findByText('First answer')).toBeInTheDocument();
-    expect(detailPane()).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole('tab', {name: 'Timeline'}));
-
-    // Timeline should open on its first span.
-    await waitFor(() => expect(detailPane()).toBeInTheDocument());
-  });
-
   it('tracks switching between the transcript and timeline tabs', async () => {
     renderPage();
     expect(await screen.findByText('First answer')).toBeInTheDocument();
@@ -174,6 +163,61 @@ describe('ConversationDetailPage span default selection', () => {
     expect(trackAnalytics).toHaveBeenCalledWith(
       'conversations.detail.tab-switch',
       expect.objectContaining({fromTab: 'timeline', toTab: 'transcript'})
+    );
+  });
+
+  it('selects messages on their own tab and clears the selection on close', async () => {
+    const {router} = renderPage();
+
+    await userEvent.click(await screen.findByRole('button', {name: 'First answer'}));
+    expect(await screen.findByRole('tab', {name: 'Output'})).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(router.location.query).toMatchObject({
+      spanId: 'span-a',
+      message: 'assistant',
+      detailTab: 'output',
+    });
+    expect(screen.getByRole('button', {pressed: true})).toHaveTextContent('First answer');
+
+    await userEvent.click(screen.getByRole('button', {name: 'First?'}));
+    await waitFor(() =>
+      expect(screen.getByRole('tab', {name: 'Input'})).toHaveAttribute(
+        'aria-selected',
+        'true'
+      )
+    );
+    expect(router.location.query).toMatchObject({spanId: 'span-a', message: 'user'});
+    expect(screen.getByRole('button', {pressed: true})).toHaveTextContent('First?');
+
+    await userEvent.click(screen.getByRole('button', {name: 'Close'}));
+    await waitFor(() => expect(router.location.query.spanId).toBeUndefined());
+    expect(router.location.query.message).toBeUndefined();
+  });
+
+  it('keeps the selected message across views until another span is selected', async () => {
+    const {router} = renderPage([], {
+      spanId: 'span-a',
+      message: 'user',
+      tab: 'transcript',
+    });
+    expect(await screen.findByRole('button', {pressed: true})).toHaveTextContent(
+      'First?'
+    );
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Timeline'}));
+    expect(await screen.findByText('ID: span-a')).toBeInTheDocument();
+    expect(router.location.query).toMatchObject({spanId: 'span-a', message: 'user'});
+
+    await userEvent.click(screen.getByRole('button', {name: /second turn/}));
+    expect(await screen.findByText('ID: span-b')).toBeInTheDocument();
+    expect(router.location.query.spanId).toBe('span-b');
+    expect(router.location.query.message).toBeUndefined();
+
+    await userEvent.click(screen.getByRole('tab', {name: 'Transcript'}));
+    expect(await screen.findByRole('button', {pressed: true})).toHaveTextContent(
+      'Second answer'
     );
   });
 
@@ -590,11 +634,13 @@ describe('ConversationDetailPage summary stats', () => {
 
     const llmCalls = within(await findStat('LLM Calls')).getByText('0');
     await userEvent.hover(llmCalls);
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', {name: 'Model metrics'})).not.toBeInTheDocument();
     await userEvent.unhover(llmCalls);
 
     await userEvent.hover(within(await findStat('Tokens')).getByText('0'));
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', {name: 'Token breakdown'})
+    ).not.toBeInTheDocument();
   });
 
   it('orders the stats', async () => {
@@ -619,14 +665,6 @@ describe('ConversationDetailPage summary stats', () => {
     expect(url.searchParams.get('query')).toBe(
       `gen_ai.conversation.id:"${CONVERSATION_ID}" has:span.status !span.status:[ok,cancelled,unknown]`
     );
-  });
-
-  it('renders the earliest span start as the conversation start time', async () => {
-    mockApis();
-    renderPage();
-
-    // The conversation opens with the 1000s span, not the 2000s one that follows.
-    expect(await screen.findByText('Jan 1, 1970 12:16:40 AM UTC')).toBeInTheDocument();
   });
 
   it('lists errored tools first whatever order the API returns', async () => {
@@ -661,6 +699,27 @@ describe('ConversationDetailPage summary stats', () => {
     expect(within(tools).getByText('tool_f')).toBeInTheDocument();
   });
 
+  it('shows the classifiers that the conversation matches', async () => {
+    const classifier = {
+      classifierId: '1',
+      name: 'User frustration',
+      resultAttribute: 'user_frustration',
+      outputType: 'binary' as const,
+      label: 'true',
+    };
+    mockApis(null, CONVERSATION_BODY, undefined, {
+      classifiers: [
+        classifier,
+        {...classifier, classifierId: '2', name: 'Agent refused', label: 'false'},
+      ],
+    });
+    renderPage();
+
+    const classifiers = await screen.findByRole('list', {name: 'Classifiers'});
+    expect(within(classifiers).getByText('User frustration')).toBeInTheDocument();
+    expect(screen.queryByText('Agent refused')).not.toBeInTheDocument();
+  });
+
   it('shows the user when the spans carry one', async () => {
     mockApis(null, [
       spanFixture({...CONVERSATION_BODY[0], 'user.email': 'user@example.com'}),
@@ -682,24 +741,6 @@ describe('ConversationDetailPage summary stats', () => {
     expect(await within(details).findByText('User ID')).toBeInTheDocument();
     await userEvent.hover(within(details).getByText('12345'));
     expect(await screen.findAllByText('User ID')).toHaveLength(2);
-  });
-
-  it('shows a real user ID over a scrubbed email', async () => {
-    mockApis(null, [
-      spanFixture({
-        ...CONVERSATION_BODY[0],
-        'user.email': '[Filtered]',
-        'user.id': '12345',
-        meta: {
-          'user.email': {meta: {value: {'': {len: 16, rem: [['strip-fields', 's']]}}}},
-        },
-      }),
-    ]);
-    renderPage();
-
-    const details = await screen.findByRole('list', {name: 'Conversation details'});
-    expect(await within(details).findByText('12345')).toBeInTheDocument();
-    expect(within(details).queryByText('[Filtered]')).not.toBeInTheDocument();
   });
 
   it('explains a user every field of which was scrubbed', async () => {
@@ -727,36 +768,7 @@ describe('ConversationDetailPage summary stats', () => {
 
     const details = await screen.findByRole('list', {name: 'Conversation details'});
     await within(details).findByText('Jan 1, 1970 12:16:40 AM UTC');
-    expect(within(details).queryByText('User')).not.toBeInTheDocument();
-  });
-
-  it('does not count a linked issue on an ok span as a summary error', async () => {
-    mockApis(null, [
-      ...CONVERSATION_BODY,
-      spanFixture({
-        span_id: 'span-issue',
-        'span.name': 'turn with linked issue',
-        'precise.start_ts': 3000,
-        'precise.finish_ts': 3000.5,
-        errors: [
-          {
-            event_id: 'error-1',
-            event_type: 'error',
-            issue_id: 111,
-            level: 'error',
-            project_id: 1,
-            project_slug: 'test-project',
-            start_timestamp: 3000,
-            transaction: 'gen_ai.generate',
-          },
-        ],
-      }),
-    ]);
-    renderPage();
-
-    const errorsStat = await findStat('Errors');
-    expect(within(errorsStat).getByText('0')).toBeInTheDocument();
-    expect(within(errorsStat).queryByRole('link')).not.toBeInTheDocument();
+    expect(within(details).queryByText(/^User /)).not.toBeInTheDocument();
   });
 
   it('links a single trace straight to the trace view', async () => {

@@ -49,7 +49,7 @@ export function EvaluationTab({evaluation}: {evaluation: Evaluation}) {
   }
 
   const sections: SectionProps[] = [];
-  if (input) {
+  if (input?.state) {
     sections.push({
       title: t('Evaluated Content'),
       children: <EvaluatedContent state={input.state} />,
@@ -62,6 +62,10 @@ export function EvaluationTab({evaluation}: {evaluation: Evaluation}) {
         <EvaluationResults questions={input?.questions} answers={answers ?? undefined} />
       ),
     });
+  }
+
+  if (sections.length === 0) {
+    return <Sections sections={getRawSections(rawInput, rawOutput, false)} />;
   }
 
   return <Sections sections={sections} toggle={toggle} />;

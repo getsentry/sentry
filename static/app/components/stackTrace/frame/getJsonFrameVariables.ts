@@ -31,20 +31,20 @@ function isNativeVariable(value: unknown): value is NativeFrameVariable {
 }
 
 /**
- * Convert a Symbolicator value into a tree node. A pointer becomes the value it points to,
- * with the addresses that lead there; a pointer that could not be dereferenced becomes
- * its last address, or null when that address is zero.
+ * Convert a Symbolicator value into a tree node. A pointer becomes the value it points
+ * to, without the addresses that lead there. A pointer that could not be dereferenced
+ * becomes the address its chain ends at, or null when that address is zero.
  */
 function toNativeVariable(
   name: string,
   value: NativeFrameVariableValue,
   meta: unknown
 ): FrameVariable {
-  const addresses: string[] = [];
+  let lastAddress: string | undefined;
   let target = value;
   let targetMeta = isRecord(meta) ? meta : undefined;
   for (;;) {
-    addresses.push(...[target.pointer_address ?? []].flat());
+    lastAddress = [target.pointer_address ?? []].flat().at(-1) ?? lastAddress;
     // TODO: Remove once https://github.com/getsentry/symbolicator/pull/2211 is deployed
     // and pointees are part of the pointer's own value.
     if (!isNativeValue(target.pointee)) {
@@ -60,14 +60,12 @@ function toNativeVariable(
     type: value.type || undefined,
     meta: isRecord(ownMeta) ? (ownMeta as Partial<Meta>) : undefined,
   };
-  const pointer = addresses.length > 0 ? {pointerAddresses: addresses} : undefined;
 
   if (isRecord(target.members) && Object.keys(target.members).length > 0) {
     const membersMeta = isRecord(targetMeta?.members) ? targetMeta.members : undefined;
     const collectionMeta = membersMeta?.[''];
     return {
       ...base,
-      ...pointer,
       meta: isRecord(collectionMeta) ? (collectionMeta as Partial<Meta>) : base.meta,
       kind: 'object',
       // Keep the order of the payload. Symbolicator lists members in declaration order,
@@ -86,21 +84,15 @@ function toNativeVariable(
       ? [target[serialized], targetMeta?.[serialized]]
       : [target.value, targetMeta?.value];
   if (formatted !== undefined) {
-    return {
-      ...toVariable(name, formatted, formattedMeta, 'native'),
-      ...pointer,
-      type: base.type,
-    };
+    return {...toVariable(name, formatted, formattedMeta, 'native'), type: base.type};
   }
 
-  const lastAddress = addresses.at(-1);
   if (lastAddress === undefined) {
     return {...base, kind: 'unavailable'};
   }
-  const leading = addresses.length > 1 ? {pointerAddresses: addresses.slice(0, -1)} : {};
   return NULL_ADDRESS_REGEX.test(lastAddress)
-    ? {...base, ...leading, kind: 'null'}
-    : {...base, ...leading, kind: 'unformatted', value: lastAddress};
+    ? {...base, kind: 'null'}
+    : {...base, kind: 'unformatted', value: lastAddress};
 }
 
 function toNativeMember(

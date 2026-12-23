@@ -7,6 +7,7 @@ from typing import Any
 
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
+from django.core.exceptions import ImproperlyConfigured
 from django.http.request import HttpRequest
 from django.utils.crypto import constant_time_compare
 from django.utils.functional import cached_property
@@ -26,6 +27,10 @@ def is_internal_ip(request: HttpRequest) -> bool:
 
 
 def get_system_token() -> str:
+    if settings.SENTRY_SYSTEM_TOKEN:
+        return settings.SENTRY_SYSTEM_TOKEN
+    if not settings.SENTRY_SELF_HOSTED:
+        raise ImproperlyConfigured("SENTRY_SYSTEM_TOKEN is required outside self-hosted")
     token = options.get("sentry:system-token")
     if not token:
         token = secrets.token_hex()
@@ -51,6 +56,8 @@ class SystemToken:
     @classmethod
     def from_request(cls, request: HttpRequest, token: str) -> SystemToken | None:
         """Returns a system token if this is a valid system request."""
+        if not settings.SENTRY_SELF_HOSTED and not settings.SENTRY_SYSTEM_TOKEN:
+            return None
         system_token = get_system_token()
         if constant_time_compare(system_token, token):
             if is_internal_ip(request):

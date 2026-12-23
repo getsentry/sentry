@@ -369,12 +369,7 @@ describe('utils', () => {
         widget,
         0,
         PageFiltersFixture(),
-        DiscoverDatasets.SPANS,
-        {
-          organization: OrganizationFixture({
-            features: ['explore-interpolation-and-smoothing'],
-          }),
-        }
+        DiscoverDatasets.SPANS
       );
 
       expect(params.yAxis).toEqual(['count()', 'count()']);
@@ -398,12 +393,7 @@ describe('utils', () => {
         widget,
         0,
         PageFiltersFixture(),
-        DiscoverDatasets.SPANS,
-        {
-          organization: OrganizationFixture({
-            features: ['explore-interpolation-and-smoothing'],
-          }),
-        }
+        DiscoverDatasets.SPANS
       );
 
       expect(params.yAxis).toEqual(['count()', 'equation|count() * 2']);
@@ -427,12 +417,7 @@ describe('utils', () => {
         widget,
         0,
         PageFiltersFixture(),
-        DiscoverDatasets.SPANS,
-        {
-          organization: OrganizationFixture({
-            features: ['explore-interpolation-and-smoothing'],
-          }),
-        }
+        DiscoverDatasets.SPANS
       );
 
       expect(params.yAxis).toEqual(['count()', 'count()']);
@@ -440,13 +425,9 @@ describe('utils', () => {
       expect(params).not.toHaveProperty(['transformations[2]']);
     });
 
-    it.each([
-      {displayType: DisplayType.LINE, features: []},
-      {displayType: DisplayType.TABLE, features: ['explore-interpolation-and-smoothing']},
-      {displayType: DisplayType.TOP_N, features: ['explore-interpolation-and-smoothing']},
-    ])(
-      'omits transformations for $displayType with features $features',
-      ({displayType, features}) => {
+    it.each([DisplayType.TABLE, DisplayType.TOP_N])(
+      'omits transformations for %s',
+      displayType => {
         const widget = WidgetFixture({
           widgetType: WidgetType.SPANS,
           displayType,
@@ -462,8 +443,7 @@ describe('utils', () => {
           widget,
           0,
           PageFiltersFixture(),
-          DiscoverDatasets.SPANS,
-          {organization: OrganizationFixture({features})}
+          DiscoverDatasets.SPANS
         );
 
         expect(params.yAxis).toEqual(['count()']);
@@ -565,6 +545,38 @@ describe('utils', () => {
         })
       );
       expect(params).not.toHaveProperty('statsPeriod');
+    });
+
+    it('adds skipCache only when requested', () => {
+      const widget = WidgetFixture({displayType: DisplayType.LINE});
+
+      const unchanged = getTimeseriesRequestQuery(
+        widget,
+        0,
+        PageFiltersFixture(),
+        DiscoverDatasets.ERRORS
+      );
+      expect(unchanged).not.toHaveProperty('skipCache');
+
+      const skipped = getTimeseriesRequestQuery(
+        widget,
+        0,
+        PageFiltersFixture(),
+        DiscoverDatasets.ERRORS,
+        {skipCache: false}
+      );
+      expect(skipped).not.toHaveProperty('skipCache');
+      expect(skipped).toEqual(unchanged);
+
+      expect(
+        getTimeseriesRequestQuery(
+          widget,
+          0,
+          PageFiltersFixture(),
+          DiscoverDatasets.ERRORS,
+          {skipCache: true}
+        ).skipCache
+      ).toBe('1');
     });
   });
 });

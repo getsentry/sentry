@@ -273,6 +273,7 @@ function OverviewAction({
           <HoverOverlayGroupProvider>
             <Tooltip
               disabled={failedChecks.length === 0}
+              aria-label={t('Failing checks')}
               title={
                 <Stack gap="xs" align="start">
                   <Text size="sm" bold align="left">
@@ -734,7 +735,7 @@ function CardFrame({
     <Container
       ref={containerRef}
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
       padding="xl"
     >

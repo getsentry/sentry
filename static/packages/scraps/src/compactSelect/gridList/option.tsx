@@ -136,8 +136,8 @@ export function GridListOption<T extends ListItemBase>({
         ) : null}
       </Fragment>
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    checkboxProps,
     multiple,
     isSelected,
     isDisabled,

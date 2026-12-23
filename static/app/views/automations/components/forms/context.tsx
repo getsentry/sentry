@@ -16,13 +16,17 @@ const AutomationFormContext = createContext<AutomationFormContextValue | undefin
 interface AutomationFormProviderProps {
   children: ReactNode;
   automation?: Automation;
+  initialHasSetAutomationName?: boolean;
 }
 
 export function AutomationFormProvider({
   children,
   automation,
+  initialHasSetAutomationName = false,
 }: AutomationFormProviderProps) {
-  const [hasSetAutomationName, setHasSetAutomationName] = useState(false);
+  const [hasSetAutomationName, setHasSetAutomationName] = useState(
+    initialHasSetAutomationName
+  );
 
   return (
     <AutomationFormContext.Provider

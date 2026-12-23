@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 from urllib.parse import urlsplit
 
-import orjson
+import meteorjson as orjson
 from requests import HTTPError, RequestException
 
 from sentry.exceptions import RestrictedIPAddress

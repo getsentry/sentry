@@ -6,9 +6,9 @@ import * as Sentry from '@sentry/react';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
 
 import {t, tct} from 'sentry/locale';
+import type {ReplayRecord} from 'sentry/types/replay';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {ReplayRecord} from 'sentry/views/explore/replays/types';
 
 export function useConfigureReplayMenuItem({
   isMobile,
@@ -63,6 +63,7 @@ function getPath(sdkName: string) {
     case 'sentry.cocoa.capacitor':
     case 'sentry.java.android.capacitor':
       return 'javascript/guides/capacitor'; // https://docs.sentry.io/platforms/javascript/guides/capacitor/session-replay/
+    case 'sentry.dotnet':
     case 'sentry.cocoa.dotnet':
     case 'sentry.java.android.dotnet':
       // .NET can record replays through the native SDKs but has no Session Replay docs to link to yet.

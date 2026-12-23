@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Callable
 from typing import Any, Literal
 
 from django.conf import settings
-from rest_framework.exceptions import NotFound, PermissionDenied
+from rest_framework.exceptions import NotFound
 from rest_framework.request import Request
 from rest_framework.response import Response
+from urllib3 import BaseHTTPResponse
 from urllib3.exceptions import HTTPError
 
 from sentry import features
@@ -18,9 +20,14 @@ from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPerm
 from sentry.auth.principal import acting_user_id
 from sentry.models.organization import Organization
 from sentry.ratelimits.config import RateLimitConfig
-from sentry.seer.agent.client_utils import has_seer_agent_access_with_detail
+from sentry.seer.agent.agent_access_rules import BaseAgentAccessRules
+from sentry.seer.agent.agent_registry import AGENT_ACCESS_RULES
 from sentry.seer.endpoints.utils import refuse_service_account_token
-from sentry.seer.signed_seer_api import SeerViewerContext, make_agent_conversations_request
+from sentry.seer.signed_seer_api import (
+    SeerViewerContext,
+    make_agent_conversations_request,
+    make_agent_details_request,
+)
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 
 logger = logging.getLogger(__name__)
@@ -60,12 +67,15 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         }
     )
 
-    def check_access(self, request: Request, organization: Organization) -> None:
-        if not features.has("organizations:enable-harness-v2", organization, actor=request.user):
+    def get_access_rules(
+        self, request: Request, organization: Organization, agent: str
+    ) -> BaseAgentAccessRules:
+        rules_class = AGENT_ACCESS_RULES.get(agent)
+        if rules_class is None or not features.has(
+            "organizations:enable-harness-v2", organization, actor=request.user
+        ):
             raise NotFound
-        has_access, detail = has_seer_agent_access_with_detail(organization, request.user)
-        if not has_access:
-            raise PermissionDenied(detail)
+        return rules_class(request, organization)
 
     def proxy(
         self,
@@ -75,9 +85,10 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         agent: str,
         conversation_id: str | None = None,
         *,
-        messages: bool = False,
+        suffix: Literal["messages", "cancel"] | None = None,
     ) -> Response:
-        self.check_access(request, organization)
+        access_rules = self.get_access_rules(request, organization, agent)
+        access_rules.check_access()
         if conversation_id is not None and not CONVERSATION_ID_RE.fullmatch(conversation_id):
             raise NotFound
 
@@ -90,27 +101,40 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
             idempotency_key = request.headers.get("Idempotency-Key")
             if not idempotency_key:
                 return Response({"detail": "The Idempotency-Key header is required."}, status=400)
-            body = data
+            body = (
+                access_rules.validate_create_request(self, data)
+                if conversation_id is None
+                else data
+            )
 
         query = request.GET.dict()
 
+        return self.forward(
+            agent,
+            lambda: make_agent_conversations_request(
+                method,
+                agent,
+                conversation_id,
+                suffix=suffix,
+                query=query,
+                body=body,
+                timeout=SEER_TIMEOUT,
+                viewer_context=self.viewer_context(request, organization),
+                idempotency_key=idempotency_key,
+            ),
+        )
+
+    def viewer_context(self, request: Request, organization: Organization) -> SeerViewerContext:
+        return SeerViewerContext(
+            organization_id=organization.id, user_id=acting_user_id(request.user)
+        )
+
+    def forward(self, agent: str, send: Callable[[], BaseHTTPResponse]) -> Response:
         if not settings.SEER_AUTOFIX_URL:
             return Response({"detail": "Seer is not configured."}, status=503)
 
         try:
-            response = make_agent_conversations_request(
-                method,
-                agent,
-                conversation_id,
-                messages=messages,
-                query=query,
-                body=body,
-                timeout=SEER_TIMEOUT,
-                viewer_context=SeerViewerContext(
-                    organization_id=organization.id, user_id=acting_user_id(request.user)
-                ),
-                idempotency_key=idempotency_key,
-            )
+            response = send()
         except HTTPError:
             logger.warning("seer.agent_conversations.request_failed", exc_info=True)
             return Response({"detail": "Seer is unavailable."}, status=502)
@@ -135,6 +159,24 @@ class OrganizationSeerAgentConversationEndpointBase(OrganizationEndpoint):
         except ValueError:
             data = {"detail": "Seer returned an error."}
         return Response(data, status=response.status)
+
+
+@cell_silo_endpoint
+class OrganizationSeerAgentDetailsEndpoint(OrganizationSeerAgentConversationEndpointBase):
+    publish_status = {
+        "GET": ApiPublishStatus.PRIVATE,
+    }
+
+    def get(self, request: Request, organization: Organization, agent: str) -> Response:
+        self.get_access_rules(request, organization, agent).check_access()
+        return self.forward(
+            agent,
+            lambda: make_agent_details_request(
+                agent,
+                timeout=SEER_TIMEOUT,
+                viewer_context=self.viewer_context(request, organization),
+            ),
+        )
 
 
 @cell_silo_endpoint
@@ -177,9 +219,23 @@ class OrganizationSeerAgentConversationMessagesEndpoint(
     def get(
         self, request: Request, organization: Organization, agent: str, conversation_id: str
     ) -> Response:
-        return self.proxy(request, organization, "GET", agent, conversation_id, messages=True)
+        return self.proxy(request, organization, "GET", agent, conversation_id, suffix="messages")
 
     def post(
         self, request: Request, organization: Organization, agent: str, conversation_id: str
     ) -> Response:
-        return self.proxy(request, organization, "POST", agent, conversation_id, messages=True)
+        return self.proxy(request, organization, "POST", agent, conversation_id, suffix="messages")
+
+
+@cell_silo_endpoint
+class OrganizationSeerAgentConversationCancelEndpoint(
+    OrganizationSeerAgentConversationEndpointBase
+):
+    publish_status = {
+        "POST": ApiPublishStatus.PRIVATE,
+    }
+
+    def post(
+        self, request: Request, organization: Organization, agent: str, conversation_id: str
+    ) -> Response:
+        return self.proxy(request, organization, "POST", agent, conversation_id, suffix="cancel")

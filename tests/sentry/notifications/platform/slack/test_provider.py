@@ -8,10 +8,12 @@ from slack_sdk.models.blocks import (
     ButtonElement,
     HeaderBlock,
     LinkButtonElement,
+    MarkdownBlock,
     MarkdownTextObject,
     PlainTextObject,
     SectionBlock,
 )
+from slack_sdk.models.metadata import EntityMetadata, EventAndEntityMetadata
 from slack_sdk.web import SlackResponse
 
 from sentry.constants import ObjectStatus
@@ -46,12 +48,14 @@ from sentry.notifications.platform.target import (
 from sentry.notifications.platform.templates.metric_alert import MetricAlertNotificationData
 from sentry.notifications.platform.threading import ThreadContext, ThreadKey
 from sentry.notifications.platform.tracking import (
+    TRACKING_KILLSWITCH_OPTION_KEY,
     NotificationLinkDecorator,
     NotificationTrackingContext,
 )
 from sentry.notifications.platform.types import (
     BlockQuoteSection,
     CodeSection,
+    MarkdownSection,
     NotificationCategory,
     NotificationProviderKey,
     NotificationRenderedAction,
@@ -154,6 +158,23 @@ class SlackRendererTest(TestCase):
         assert len(quote["text"]["text"]) == 3000
         assert quote["text"]["text"].startswith(">")
 
+    def test_markdown_section(self) -> None:
+        markdown = "**@Jane Doe** take a look"
+
+        [block] = SlackRenderer._render_body(
+            [MarkdownSection(blocks=[PlainTextBlock(text=markdown)])]
+        )
+
+        assert block == MarkdownBlock(text=markdown)
+
+    def test_markdown_section_truncates_to_slack_limit(self) -> None:
+        [block] = SlackRenderer._render_body(
+            [MarkdownSection(blocks=[PlainTextBlock(text="x" * 13000)])]
+        )
+
+        # to_dict() runs slack_sdk's validation, which raises on over-length text
+        assert len(block.to_dict()["text"]) == MarkdownBlock.text_max_length
+
     def test_default_renderer_caps_block_count(self) -> None:
         data = MockNotification(message="test")
         rendered_template = NotificationRenderedTemplate(
@@ -229,7 +250,6 @@ class SlackNotificationProviderTest(TestCase):
         )
 
 
-@override_options({"notifications.tracking.sources": [NotificationSource.SEER_AUTOFIX_UPDATE]})
 class SlackNotificationProviderTrackActionsTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -347,10 +367,12 @@ class SlackNotificationProviderTrackActionsTest(TestCase):
         investigate = renderable["attachments"][0]["blocks"][0]["elements"][0]
         assert decode_action_id(investigate["action_id"]).tracking == self.tracking
 
-    def test_tracks_nothing_when_tracking_is_disabled(self) -> None:
+    def test_tracks_nothing_when_source_is_killswitched(self) -> None:
         renderable = self._renderable()
 
-        with override_options({"notifications.tracking.sources": []}):
+        with override_options(
+            {TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.SEER_AUTOFIX_UPDATE]}
+        ):
             tracked = SlackNotificationProvider.track_actions(
                 renderable=renderable, context=self.context
             )
@@ -452,6 +474,7 @@ class SlackNotificationProviderSendTest(TestCase):
             blocks=renderable["blocks"],
             text=renderable["text"],
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )
@@ -530,6 +553,7 @@ class SlackNotificationProviderSendTest(TestCase):
             blocks=renderable["blocks"],
             text=renderable["text"],
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )
@@ -625,6 +649,7 @@ class SlackNotificationProviderThreadingTest(TestCase):
             text=renderable["text"],
             thread_ts="1111111111.111111",
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )
@@ -666,6 +691,7 @@ class SlackNotificationProviderThreadingTest(TestCase):
             thread_ts="1111111111.111111",
             reply_broadcast=True,
             attachments=None,
+            metadata=None,
             unfurl_links=False,
             unfurl_media=False,
         )
@@ -702,7 +728,59 @@ class SlackNotificationProviderThreadingTest(TestCase):
             blocks=renderable["blocks"],
             text=renderable["text"],
             attachments=None,
+            metadata=None,
             unfurl_links=False,
+            unfurl_media=False,
+        )
+
+    @patch("sentry.integrations.slack.integration.SlackSdkClient")
+    def test_send_with_threading_keeps_dm_channel_and_work_object(
+        self, mock_slack_client: Mock
+    ) -> None:
+        mock_client_instance = mock_slack_client.return_value
+        mock_client_instance.chat_postMessage.return_value = SlackResponse(
+            client=mock_client_instance,
+            http_verb="POST",
+            api_url="https://slack.com/api/chat.postMessage",
+            req_args={},
+            data={"ok": True, "ts": "3333333333.333333", "channel": "D1234567890"},
+            headers={},
+            status_code=200,
+        )
+        metadata = EventAndEntityMetadata(
+            entities=[
+                EntityMetadata(
+                    entity_type="slack#/entities/item",
+                    entity_payload={},
+                    external_ref={"id": "1"},
+                    url="https://example.sentry.io/inbox/notebook/1/?referrer=notebook-slack",
+                )
+            ]
+        )
+        renderable: SlackRenderable = {
+            **self._create_renderable(),
+            "metadata": metadata,
+            "unfurl_links": True,
+        }
+
+        result = SlackNotificationProvider.send(
+            target=self._create_target(resource_id="U1234567890"),
+            renderable=renderable,
+            thread_context=ThreadContext(thread_key=self.thread_key, thread=None),
+        )
+
+        assert isinstance(result, SendSuccessResult)
+        assert result.thread_provider_data == {
+            "channel_id": "D1234567890",
+            "work_object_url": "https://example.sentry.io/inbox/notebook/1/?referrer=notebook-slack",
+        }
+        mock_client_instance.chat_postMessage.assert_called_once_with(
+            channel="U1234567890",
+            blocks=renderable["blocks"],
+            text=renderable["text"],
+            attachments=None,
+            metadata=metadata,
+            unfurl_links=True,
             unfurl_media=False,
         )
 

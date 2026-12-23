@@ -129,7 +129,7 @@ their own alerts to be notified of new issues.
 
 class TeamProjectPermission(TeamPermission):
     scope_map = {
-        "GET": ["project:read", "project:write", "project:admin"],
+        "GET": ["project:read", "project:write", "project:admin", "project_meta:read"],
         "POST": ["project:write", "project:admin"],
         "PUT": ["project:write", "project:admin"],
         "DELETE": ["project:admin"],
@@ -190,6 +190,7 @@ class TeamProjectsEndpoint(TeamEndpoint):
         "GET": ApiPublishStatus.PUBLIC,
         "POST": ApiPublishStatus.PUBLIC,
     }
+    project_scope = {"GET": "org-metadata"}
     idempotent_methods = frozenset()
     permission_classes = (TeamProjectPermission,)
     owner = ApiOwner.FOUNDATIONS

@@ -2,6 +2,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 
 import type {
   DocsParams,
+  NextStep,
   OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
@@ -26,12 +27,6 @@ if err := sentry.Init(sentry.ClientOptions{
   // of transactions for tracing.
   // We recommend adjusting this value in production,
   TracesSampleRate: 1.0,`
-      : ''
-  }${
-    params.isLogsSelected
-      ? `
-  // Enable structured logs to Sentry
-  EnableLogs: true,`
       : ''
   }
 }); err != nil {
@@ -215,7 +210,7 @@ export const onboarding: OnboardingConfig = {
       ? [{type: StepType.VERIFY, content: [metricsVerify(params)]}]
       : [],
   nextSteps: (params: DocsParams) => {
-    const steps = [];
+    const steps: NextStep[] = [];
 
     if (params.isLogsSelected) {
       steps.push({

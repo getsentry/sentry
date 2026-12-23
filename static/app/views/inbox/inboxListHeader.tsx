@@ -1,30 +1,24 @@
 import {useTheme} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
-import {IconDelete} from '@sentry/icons/delete';
+import {IconClock} from '@sentry/icons/clock';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconSettings} from '@sentry/icons/settings';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex} from '@sentry/scraps/layout';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {t, tn} from 'sentry/locale';
 import {useListItemCheckboxContext} from 'sentry/utils/list/useListItemCheckboxState';
-import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {
-  removeInboxItemsMutationOptions,
-  updateInboxItemsMutationOptions,
-} from './inboxApiOptions';
-import {InboxFilterMenu, InboxFilterPills} from './inboxFilters';
-import type {InboxFilters} from './types';
-import type {SetInboxFilters} from './useInboxFilters';
+import {InboxFilterMenu} from './inboxFilters';
+import type {InboxFilters, SetInboxFilters} from './useInboxFilters';
+import {useInboxItemActions} from './useInboxItemActions';
 
 interface InboxListHeaderProps {
   filters: InboxFilters;
@@ -33,98 +27,83 @@ interface InboxListHeaderProps {
 
 export function InboxListHeader({filters, setFilters}: InboxListHeaderProps) {
   const theme = useTheme();
-  const organization = useOrganization();
-  const queryClient = useQueryClient();
-  const {
-    countSelected,
-    deselectAll,
-    isAllSelected,
-    isAnySelected,
-    knownIds,
-    selectAll,
-    selectedIds,
-  } = useListItemCheckboxContext();
-
-  const {mutate: updateInboxItems, mutateAsync: updateInboxItemsAsync} = useMutation(
-    updateInboxItemsMutationOptions({organization, queryClient})
-  );
-  const {mutate: removeInboxItems, mutateAsync: removeInboxItemsAsync} = useMutation(
-    removeInboxItemsMutationOptions({organization, queryClient})
-  );
-
-  const getSelectedIds = () => (selectedIds === 'all' ? knownIds : selectedIds);
+  const {deselectAll, isSelected, knownIds, selectAll} = useListItemCheckboxContext();
+  // A refetch can remove checked rows without resetting the selection.
+  const selectedIds = knownIds.filter(isSelected);
+  const hasSelection = selectedIds.length > 0;
+  const allSelected = hasSelection && selectedIds.length === knownIds.length;
+  const {setArchived, updateInboxItems, updateInboxItemsAsync} = useInboxItemActions();
 
   const confirmMarkAllRead = () =>
     openConfirmModal({
-      message: t(
-        'Mark all items in your inbox as read, including items hidden by filters?'
-      ),
+      message: filters.archived
+        ? t('Mark all archived items as read, including items hidden by filters?')
+        : t('Mark all items in your inbox as read, including items hidden by filters?'),
       confirmText: t('Mark all as read'),
       onConfirm: async () => {
-        await updateInboxItemsAsync({selection: 'all', update: {isRead: true}});
+        await updateInboxItemsAsync({
+          target: 'all',
+          archived: filters.archived,
+          isRead: true,
+        });
       },
       errorMessage: t('Unable to mark all items as read.'),
     });
 
-  const confirmRemoveAllRead = () =>
+  const confirmArchiveAllRead = () =>
     openConfirmModal({
       message: t(
-        'Remove all read items from your inbox, including items hidden by filters?'
+        'Archive all read items in your inbox, including items hidden by filters?'
       ),
-      confirmText: t('Remove all read'),
-      priority: 'danger',
-      isDangerous: true,
-      onConfirm: () => removeInboxItemsAsync('all-read'),
-      errorMessage: t('Unable to remove read items.'),
+      confirmText: t('Archive all read'),
+      onConfirm: async () => {
+        const {updatedCount} = await updateInboxItemsAsync({
+          target: 'all-read',
+          isArchived: true,
+        });
+        toast.success(tn('Archived %s item', 'Archived %s items', updatedCount));
+      },
+      errorMessage: t('Unable to archive read items.'),
     });
 
   const handleMarkRead = () => {
-    updateInboxItems({selection: getSelectedIds(), update: {isRead: true}});
+    updateInboxItems({target: selectedIds, archived: filters.archived, isRead: true});
     deselectAll();
   };
 
-  const handleRemove = () => {
-    const ids = getSelectedIds();
-    removeInboxItems(
-      {ids},
-      {
-        onSuccess: () =>
-          toast.success(tn('Removed %s item', 'Removed %s items', ids.length), {
-            action: {
-              label: t('Undo'),
-              onClick: () =>
-                updateInboxItems({selection: ids, update: {undoRemoval: true}}),
-            },
-          }),
-        onError: () => toast.error(t('Unable to remove items')),
-      }
-    );
+  const handleArchive = () => {
+    void setArchived(selectedIds, !filters.archived);
     deselectAll();
   };
 
   return (
-    <Stack gap="md" padding="md xl" borderBottom="primary">
+    <Container padding="md xl" borderBottomColor="primary" flexShrink={0}>
       <Flex align="center" justify="between" gap="md" minHeight={theme.form.sm.height}>
         <Flex align="center" gap="2xl" minWidth={0}>
           <Checkbox
             aria-label={t('Select all')}
-            checked={isAllSelected}
+            checked={hasSelection && !allSelected ? 'indeterminate' : allSelected}
             disabled={knownIds.length === 0}
-            onChange={() => (isAllSelected === true ? deselectAll() : selectAll())}
+            onChange={allSelected ? deselectAll : selectAll}
           />
-          {isAnySelected && (
+          {filters.archived && !hasSelection && (
+            <Text size="sm" variant="muted">
+              {t('Archived')}
+            </Text>
+          )}
+          {hasSelection && (
             <Text size="sm" variant="muted" wrap="nowrap">
-              {t('%s selected', countSelected)}
+              {t('%s selected', selectedIds.length)}
             </Text>
           )}
         </Flex>
-        {isAnySelected ? (
+        {hasSelection ? (
           <Flex align="center" gap="md">
             <Button size="xs" onClick={handleMarkRead}>
               {t('Mark as read')}
             </Button>
-            <Button size="xs" onClick={handleRemove}>
-              {t('Remove')}
+            <Button size="xs" onClick={handleArchive}>
+              {filters.archived ? t('Restore') : t('Archive')}
             </Button>
           </Flex>
         ) : (
@@ -153,10 +132,11 @@ export function InboxListHeader({filters, setFilters}: InboxListHeaderProps) {
                       onAction: confirmMarkAllRead,
                     },
                     {
-                      key: 'remove-all-read',
-                      label: t('Remove all read'),
-                      leadingItems: <IconDelete />,
-                      onAction: confirmRemoveAllRead,
+                      key: 'archive-all-read',
+                      label: t('Archive all read'),
+                      leadingItems: <IconClock />,
+                      onAction: confirmArchiveAllRead,
+                      hidden: filters.archived,
                     },
                   ],
                 },
@@ -171,7 +151,6 @@ export function InboxListHeader({filters, setFilters}: InboxListHeaderProps) {
           </Flex>
         )}
       </Flex>
-      <InboxFilterPills filters={filters} setFilters={setFilters} />
-    </Stack>
+    </Container>
   );
 }

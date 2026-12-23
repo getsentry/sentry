@@ -770,7 +770,7 @@
         "description": "Version of the release the issue is resolved in."
       },
       "inCommit": {
-        "type": "string",
+        "allOf": [{ "$ref": "./releases/commit.json#/MinimalCommit" }],
         "description": "Commit the issue is resolved in."
       },
       "pendingEvents": {

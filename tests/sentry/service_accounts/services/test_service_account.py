@@ -1,3 +1,5 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from django.db import router, transaction
 
@@ -9,6 +11,7 @@ from sentry.service_accounts.models import (
     ServiceAccountProject,
     ServiceAccountProjectReplica,
     ServiceAccountReplica,
+    ServiceAccountToken,
     parse_grantable_scopes,
 )
 from sentry.service_accounts.outbox import service_account_grant_update_outbox
@@ -347,3 +350,56 @@ class ServiceAccountServiceTest(TestCase):
             )
             is None
         )
+
+    def create_token(self) -> ServiceAccountToken:
+        account_id = self.create()
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            return ServiceAccountToken.objects.create(
+                service_account_id=account_id,
+                organization_id=self.organization.id,
+                name="ci",
+                token_hashed="hashed",
+                token_last_characters="abcd",
+                scope_list=["event:read"],
+            )
+
+    def date_last_used(self, token: ServiceAccountToken) -> datetime | None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token.refresh_from_db()
+        return token.date_last_used
+
+    def test_record_token_used(self) -> None:
+        token = self.create_token()
+        used_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+
+        service_account_service.record_token_used(
+            organization_id=self.organization.id, token_id=token.id, date_last_used=used_at
+        )
+
+        assert self.date_last_used(token) == used_at
+
+    def test_record_token_used_keeps_a_later_use(self) -> None:
+        token = self.create_token()
+        used_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+        service_account_service.record_token_used(
+            organization_id=self.organization.id, token_id=token.id, date_last_used=used_at
+        )
+
+        service_account_service.record_token_used(
+            organization_id=self.organization.id,
+            token_id=token.id,
+            date_last_used=used_at - timedelta(minutes=5),
+        )
+
+        assert self.date_last_used(token) == used_at
+
+    def test_record_token_used_only_in_its_organization(self) -> None:
+        token = self.create_token()
+
+        service_account_service.record_token_used(
+            organization_id=self.create_organization().id,
+            token_id=token.id,
+            date_last_used=datetime(2026, 1, 1, 12, 0, tzinfo=UTC),
+        )
+
+        assert self.date_last_used(token) is None

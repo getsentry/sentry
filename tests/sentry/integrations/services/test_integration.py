@@ -4,12 +4,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
+import pytest
 import responses
 from django.test import override_settings
 from responses import matchers
 
 from sentry.constants import ObjectStatus
 from sentry.db.models.fields.encryption import EncryptedJSONField
+from sentry.hybridcloud.models.outbox import ControlOutbox
 from sentry.integrations.base import IntegrationFeatures
 from sentry.integrations.linear.client import LINEAR_TOKEN_URL
 from sentry.integrations.models.integration import Integration
@@ -19,11 +21,18 @@ from sentry.integrations.services.integration import (
     RpcAccessToken,
     RpcIntegration,
     RpcOrganizationIntegration,
+    RpcScmRepoSyncState,
     integration_service,
 )
 from sentry.integrations.services.integration.serial import (
     serialize_integration,
     serialize_organization_integration,
+)
+from sentry.integrations.source_code_management.repo_sync_status import (
+    FEATURE,
+    RepoSyncTrigger,
+    record_sync_failed,
+    record_sync_requested,
 )
 from sentry.integrations.types import EventLifecycleOutcome, ExternalProviders
 from sentry.sentry_apps.models.sentry_app import SentryApp
@@ -32,6 +41,7 @@ from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_count_of_metric, assert_failure_metric
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import all_silo_test, assume_test_silo_mode
 from sentry.users.models.identity import Identity
 from sentry.utils.http import absolute_uri
@@ -195,6 +205,17 @@ class IntegrationServiceTest(BaseIntegrationServiceTest):
             == service_account_email
         )
         assert integration_service.get_gcp_service_account_email(organization_id=-1) is None
+
+    def test_get_jira_integration_by_client_key(self) -> None:
+        connect = self.create_provider_integration(provider="jira", external_id="client-key-1")
+        rekeyed = self.create_provider_integration(provider="jira", external_id="cloud-id-2")
+        self.create_jira_connect_client_key(integration=rekeyed, client_key="client-key-2")
+
+        result = integration_service.get_jira_integration_by_client_key(client_key="client-key-1")
+        assert result is not None and result.id == connect.id
+        result = integration_service.get_jira_integration_by_client_key(client_key="client-key-2")
+        assert result is not None and result.id == rekeyed.id
+        assert integration_service.get_jira_integration_by_client_key(client_key="unknown") is None
 
     def test_update_integrations(self) -> None:
         new_metadata = {"new": "data"}
@@ -409,6 +430,67 @@ class OrganizationIntegrationServiceTest(BaseIntegrationServiceTest):
             result=result.organization_integration, expected=org_integration
         )
 
+    def test_update_if_config_matches(self) -> None:
+        oi = self.org_integration1
+        new_config = {"nested": {"value": 1}}
+        now = datetime.now(timezone.utc)
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            outboxes = ControlOutbox.objects.filter(
+                category=oi.category, shard_identifier=oi.organization_id, object_identifier=oi.id
+            )
+            outboxes.delete()  # Ignore installation outboxes.
+
+        result = integration_service.update_organization_integration(
+            org_integration_id=oi.id,
+            expected_config={},
+            config=new_config,
+            status=ObjectStatus.DISABLED,
+            grace_period_end=now,
+        )
+        assert result is not None
+        assert result.config == new_config
+        assert result.status == ObjectStatus.DISABLED
+        assert result.grace_period_end == now
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            assert outboxes.count() == 1
+
+        # Neither a stale write nor a matching read-only call should queue an outbox.
+        assert (
+            integration_service.update_organization_integration(
+                org_integration_id=oi.id, expected_config={}, config={"stale": True}
+            )
+            is None
+        )
+        assert (
+            integration_service.update_organization_integration(
+                org_integration_id=oi.id, expected_config=new_config
+            )
+            == result
+        )
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            assert outboxes.count() == 1
+
+        cleared = integration_service.update_organization_integration(
+            org_integration_id=oi.id, expected_config=new_config, set_grace_period_end_null=True
+        )
+        assert cleared is not None
+        assert cleared.config == new_config
+        assert cleared.status == ObjectStatus.DISABLED
+        assert cleared.grace_period_end is None
+
+    def test_conditional_update_rolls_back_on_outbox_failure(self) -> None:
+        oi = self.org_integration1
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            with (
+                patch.object(ControlOutbox, "save", side_effect=RuntimeError("outbox failure")),
+                pytest.raises(RuntimeError, match="outbox failure"),
+            ):
+                OrganizationIntegration.update_if_config_matches(
+                    org_integration_id=oi.id, expected_config={}, config={"updated": True}
+                )
+            oi.refresh_from_db()
+            assert oi.config == {}
+
     @freeze_time()
     def test_update_organization_integrations(self) -> None:
         now = datetime.now(timezone.utc)
@@ -464,6 +546,55 @@ class OrganizationIntegrationServiceTest(BaseIntegrationServiceTest):
 
 
 @all_silo_test
+@with_feature(FEATURE)
+class GetScmRepoSyncStateTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        with assume_test_silo_mode(SiloMode.CELL):
+            organization = self.organization
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.integration = self.create_integration(
+                organization=organization, provider="github", external_id="github:1"
+            )
+
+    def test_no_integration_from_these_providers(self) -> None:
+        state = integration_service.get_scm_repo_sync_state(
+            organization_id=self.organization.id, providers=["gitlab"]
+        )
+        assert state == RpcScmRepoSyncState(has_integration=False, syncing=False)
+
+    def test_syncing(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            record_sync_requested(
+                self.organization.id, self.integration.id, RepoSyncTrigger.INSTALL
+            )
+
+        state = integration_service.get_scm_repo_sync_state(
+            organization_id=self.organization.id, providers=["github"]
+        )
+        assert state == RpcScmRepoSyncState(has_integration=True, syncing=True)
+
+        excluded = integration_service.get_scm_repo_sync_state(
+            organization_id=self.organization.id, providers=["github"], sync_integration_ids=[]
+        )
+        assert excluded == RpcScmRepoSyncState(has_integration=True, syncing=False)
+
+    def test_a_failed_sync_is_not_syncing(self) -> None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            record_sync_requested(
+                self.organization.id, self.integration.id, RepoSyncTrigger.INSTALL
+            )
+            record_sync_failed(self.organization.id, self.integration.id, "rate_limited")
+
+        state = integration_service.get_scm_repo_sync_state(
+            organization_id=self.organization.id, providers=["github"]
+        )
+        assert state == RpcScmRepoSyncState(
+            has_integration=True, syncing=False, failure_reason="rate_limited"
+        )
+
+
+@all_silo_test
 class StartGracePeriodForProviderTest(TestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -489,22 +620,17 @@ class StartGracePeriodForProviderTest(TestCase):
                 status=ObjectStatus.ACTIVE,
             )
 
-            now = datetime.now(timezone.utc)
             # Add the same GitHub integrations to other orgs (multi-org scenario)
-            # Org2 uses github_integration_1 and is older than org1's so org1 should get the grace period
             self.org1_github_oi_1 = self.create_organization_integration(
                 integration=self.github_integration_1,
                 organization_id=self.org1.id,
                 status=ObjectStatus.ACTIVE,
-                date_added=now,  # Older than org 2
             )
 
-            # Org3 uses github_integration_2 and is newer than org1's
             self.org3_github_oi_2 = self.create_organization_integration(
                 integration=self.github_integration_2,
                 organization_id=self.org3.id,
                 status=ObjectStatus.ACTIVE,
-                date_added=now + timedelta(days=5),  # Newer than org1
             )
 
             # Get org2's OrganizationIntegration for github_integration_1
@@ -516,46 +642,7 @@ class StartGracePeriodForProviderTest(TestCase):
                 organization_id=self.org1.id, integration_id=self.github_integration_2.id
             )
 
-    @freeze_time()
-    def test_start_grace_period_for_provider_github_with_skip_oldest(self) -> None:
-        grace_period_end = datetime.now(timezone.utc) + timedelta(days=7)
-        with assume_test_silo_mode(SiloMode.CELL):
-            grace_perioded_ois = integration_service.start_grace_period_for_provider(
-                organization_id=self.org1.id,
-                provider="github",
-                grace_period_end=grace_period_end,
-                status=ObjectStatus.ACTIVE,
-                skip_oldest=True,
-            )
-
-        # Expected behavior with skip_oldest=True:
-        # - org1_github_oi_1 should get grace perioded since org 2's OI is older
-        # - org1_github_oi_2 should not get grace perioded (since it's the oldest OI for this integration)
-        # - org3_github_oi_2 should not get grace perioded (OIs that aren't from the downgrading org should be untouched)
-
-        lof_grace_perioded_ois = [oi.id for oi in grace_perioded_ois]
-
-        with assume_test_silo_mode(SiloMode.CONTROL):
-            self.org1_github_oi_1.refresh_from_db()
-            self.org1_github_oi_2.refresh_from_db()
-            self.org3_github_oi_2.refresh_from_db()
-            self.org2_github_oi_1.refresh_from_db()
-
-        # Assertions for github_integration_1
-        assert self.org1_github_oi_1.id in lof_grace_perioded_ois
-        assert self.org1_github_oi_1.grace_period_end == grace_period_end
-        assert self.org2_github_oi_1.grace_period_end is None
-        assert self.org2_github_oi_1.id not in lof_grace_perioded_ois
-
-        # Assertions for github_integration_2
-        assert self.org1_github_oi_2.id not in lof_grace_perioded_ois
-        assert self.org1_github_oi_2.grace_period_end is None
-        assert self.org3_github_oi_2.id not in lof_grace_perioded_ois
-        assert self.org3_github_oi_2.grace_period_end is None
-
-        assert len(lof_grace_perioded_ois) == 1, "Should only include org1_github_oi_1"
-
-    def test_start_grace_period_for_provider_github_without_skip_oldest(self) -> None:
+    def test_start_grace_period_for_provider_github(self) -> None:
         grace_period_end = datetime.now(timezone.utc) + timedelta(days=7)
 
         grace_perioded_ois = integration_service.start_grace_period_for_provider(
@@ -563,10 +650,9 @@ class StartGracePeriodForProviderTest(TestCase):
             provider="github",
             grace_period_end=grace_period_end,
             status=ObjectStatus.ACTIVE,
-            skip_oldest=False,
         )
 
-        # Expected behavior with skip_oldest=False:
+        # Expected behavior:
         # - Both org1's GitHub OrganizationIntegrations should get grace perioded
         # - Other orgs' OIs should NOT be included
 
@@ -613,10 +699,9 @@ class StartGracePeriodForProviderTest(TestCase):
             provider="github",
             grace_period_end=grace_period_end,
             status=None,
-            skip_oldest=False,
         )
 
-        # Expected behavior with skip_oldest=False:
+        # Expected behavior:
         # - Both org1's GitHub OrganizationIntegrations should get grace perioded
         # - Other orgs' OIs should NOT be included
 
@@ -637,60 +722,6 @@ class StartGracePeriodForProviderTest(TestCase):
             assert oi.grace_period_end == grace_period_end
 
         assert len(lof_grace_perioded_ois) == 3, "All org1's GitHub OIs should be grace perioded"
-
-    def test_start_grace_period_for_provider_github_for_all_statuses_with_skip_oldest(self) -> None:
-        grace_period_end = datetime.now(timezone.utc) + timedelta(days=7)
-        self.github_integration_3 = self.create_integration(
-            organization=self.org1,
-            name="GitHub Integration 3",
-            provider="github",
-            external_id="github:repo3",
-            status=None,
-        )
-        with assume_test_silo_mode(SiloMode.CONTROL):
-            self.org1_github_oi_3 = OrganizationIntegration.objects.get(
-                organization_id=self.org1.id, integration_id=self.github_integration_3.id
-            )
-            self.org1_github_oi_3.status = ObjectStatus.HIDDEN
-            self.org1_github_oi_3.save()
-
-        grace_perioded_ois = integration_service.start_grace_period_for_provider(
-            organization_id=self.org1.id,
-            provider="github",
-            grace_period_end=grace_period_end,
-            status=None,
-            skip_oldest=True,
-        )
-
-        # Expected behavior with skip_oldest=False:
-        # - Both org1's GitHub OrganizationIntegrations should get grace perioded
-        # - Other orgs' OIs should NOT be included
-
-        lof_grace_perioded_ois = [oi.id for oi in grace_perioded_ois]
-
-        with assume_test_silo_mode(SiloMode.CONTROL):
-            self.org1_github_oi_1.refresh_from_db()
-            self.org1_github_oi_2.refresh_from_db()
-            self.org1_github_oi_3.refresh_from_db()
-            ois_grace_perioded = OrganizationIntegration.objects.filter(
-                organization_id=self.org1.id,
-                grace_period_end__isnull=False,
-            )
-
-        for oi in ois_grace_perioded:
-            assert oi.id in lof_grace_perioded_ois
-            assert oi.grace_period_end == grace_period_end
-
-        assert len(lof_grace_perioded_ois) == 1, (
-            "Only org1_github_oi_1 should be grace perioded since it's NOT the oldest OI for its integration"
-        )
-
-        assert self.org1_github_oi_1.id in lof_grace_perioded_ois
-        assert self.org1_github_oi_1.grace_period_end == grace_period_end
-        assert self.org1_github_oi_2.id not in lof_grace_perioded_ois
-        assert self.org1_github_oi_2.grace_period_end is None
-        assert self.org1_github_oi_3.id not in lof_grace_perioded_ois
-        assert self.org1_github_oi_3.grace_period_end is None
 
 
 @all_silo_test

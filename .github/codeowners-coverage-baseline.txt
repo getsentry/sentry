@@ -181,7 +181,6 @@ src/sentry/runner/__init__.py
 src/sentry/runner/commands/__init__.py
 src/sentry/runner/commands/cleanup.py
 src/sentry/runner/commands/config.py
-src/sentry/runner/commands/configoptions.py
 src/sentry/runner/commands/createflag.py
 src/sentry/runner/commands/createuser.py
 src/sentry/runner/commands/devserver.py
@@ -196,12 +195,6 @@ src/sentry/runner/commands/migrations.py
 src/sentry/runner/commands/notifications.py
 src/sentry/runner/commands/performance.py
 src/sentry/runner/commands/permissions.py
-src/sentry/runner/commands/presenters/__init__.py
-src/sentry/runner/commands/presenters/audit_log_presenter.py
-src/sentry/runner/commands/presenters/consolepresenter.py
-src/sentry/runner/commands/presenters/optionspresenter.py
-src/sentry/runner/commands/presenters/presenterdelegator.py
-src/sentry/runner/commands/presenters/webhookpresenter.py
 src/sentry/runner/commands/repair.py
 src/sentry/runner/commands/rpcschema.py
 src/sentry/runner/commands/run.py
@@ -284,9 +277,6 @@ src/sentry/web/forms/accounts.py
 src/sentry/web/forms/fields.py
 src/sentry/web/helpers.py
 src/sentry/web/urls.py
-src/sentry/web_vitals/issue_platform_adapter.py
-src/sentry/web_vitals/query.py
-src/sentry/web_vitals/types.py
 src/sentry/wsgi.py
 src/sudo/LICENSE
 src/sudo/__init__.py
@@ -878,16 +868,6 @@ static/app/components/platformList.tsx
 static/app/components/pluginConfig.spec.tsx
 static/app/components/pluginConfig.tsx
 static/app/components/pluginList.tsx
-static/app/components/preprod/constants.ts
-static/app/components/preprod/preprodBuildsDisplay.ts
-static/app/components/preprod/preprodBuildsDistributionTable.tsx
-static/app/components/preprod/preprodBuildsSearchControls.tsx
-static/app/components/preprod/preprodBuildsSizeTable.tsx
-static/app/components/preprod/preprodBuildsTable.spec.tsx
-static/app/components/preprod/preprodBuildsTable.tsx
-static/app/components/preprod/preprodBuildsTableCommon.tsx
-static/app/components/preprod/preprodOnboardingPanel.tsx
-static/app/components/preprod/preprodSearchBar.tsx
 static/app/components/previewFeature.tsx
 static/app/components/progressBar.spec.tsx
 static/app/components/progressBar.stories.tsx
@@ -1170,7 +1150,6 @@ static/app/types/fileLoader.d.ts
 static/app/types/group.tsx
 static/app/types/hooks.tsx
 static/app/types/integrations.tsx
-static/app/types/legacyReactRouter.tsx
 static/app/types/notificationActions.tsx
 static/app/types/organization.tsx
 static/app/types/profiling/core.tsx
@@ -1398,8 +1377,6 @@ static/gsAdmin/components/customers/pendingChanges.tsx
 static/gsAdmin/components/customers/updateRetentionSettingsModal.spec.tsx
 static/gsAdmin/components/customers/updateRetentionSettingsModal.tsx
 static/gsAdmin/components/debounceSearch.tsx
-static/gsAdmin/components/deleteBillingMetricHistory.spec.tsx
-static/gsAdmin/components/deleteBillingMetricHistory.tsx
 static/gsAdmin/components/detailLabel.tsx
 static/gsAdmin/components/detailList.tsx
 static/gsAdmin/components/detailsContainer.tsx
@@ -1453,8 +1430,6 @@ static/gsAdmin/utils.tsx
 static/gsAdmin/views/beaconDetails.tsx
 static/gsAdmin/views/beacons.tsx
 static/gsAdmin/views/billingAdmins.tsx
-static/gsAdmin/views/billingPlans.spec.tsx
-static/gsAdmin/views/billingPlans.tsx
 static/gsAdmin/views/broadcastDetails.spec.tsx
 static/gsAdmin/views/broadcastDetails.tsx
 static/gsAdmin/views/broadcasts.spec.tsx
@@ -1917,9 +1892,6 @@ tests/sentry/loader/test_dynamic_sdk_options.py
 tests/sentry/logging/__init__.py
 tests/sentry/logging/test_handler.py
 tests/sentry/mail/__init__.py
-tests/sentry/mail/activity/__init__.py
-tests/sentry/mail/activity/test_note.py
-tests/sentry/mail/activity/test_release.py
 tests/sentry/mail/test_actions.py
 tests/sentry/mail/test_adapter.py
 tests/sentry/management/commands/test_generate_controlsilo_urls.py
@@ -2007,7 +1979,6 @@ tests/sentry/models/test_group.py
 tests/sentry/models/test_groupassignee.py
 tests/sentry/models/test_grouphash.py
 tests/sentry/models/test_grouphistory.py
-tests/sentry/models/test_groupinbox.py
 tests/sentry/models/test_groupmeta.py
 tests/sentry/models/test_groupowner.py
 tests/sentry/models/test_groupreaction.py
@@ -2078,7 +2049,6 @@ tests/sentry/processing/backpressure/__init__.py
 tests/sentry/processing/backpressure/test_checking.py
 tests/sentry/processing/backpressure/test_monitoring.py
 tests/sentry/processing/backpressure/test_redis.py
-tests/sentry/processing/eventstore/test_processing.py
 tests/sentry/projectoptions/__init__.py
 tests/sentry/projectoptions/test_basic.py
 tests/sentry/projects/project_rules/test_creator.py
@@ -2117,20 +2087,13 @@ tests/sentry/roles/__init__.py
 tests/sentry/roles/test_manager.py
 tests/sentry/runner/__init__.py
 tests/sentry/runner/commands/__init__.py
-tests/sentry/runner/commands/badpatch.json
-tests/sentry/runner/commands/badsync.json
-tests/sentry/runner/commands/presenters/test_presenterdelegator.py
-tests/sentry/runner/commands/presenters/test_webhookpresenter.py
 tests/sentry/runner/commands/test_cleanup.py
 tests/sentry/runner/commands/test_config.py
-tests/sentry/runner/commands/test_configoptions.py
 tests/sentry/runner/commands/test_createflag.py
 tests/sentry/runner/commands/test_createuser.py
 tests/sentry/runner/commands/test_init.py
 tests/sentry/runner/commands/test_migrations.py
 tests/sentry/runner/commands/test_run.py
-tests/sentry/runner/commands/unsetsync.json
-tests/sentry/runner/commands/valid_patch.json
 tests/sentry/runner/test_initializer.py
 tests/sentry/security/__init__.py
 tests/sentry/security/test_csp.py
@@ -2161,7 +2124,6 @@ tests/sentry/snuba/metrics/fields/__init__.py
 tests/sentry/snuba/metrics/fields/test_base.py
 tests/sentry/snuba/metrics/fields/test_histogram.py
 tests/sentry/snuba/metrics/test_datasource.py
-tests/sentry/snuba/metrics/test_extraction.py
 tests/sentry/snuba/metrics/test_metrics_layer/__init__.py
 tests/sentry/snuba/metrics/test_metrics_layer/test_metrics_enhanced_performance.py
 tests/sentry/snuba/metrics/test_metrics_layer/test_release_health.py
@@ -2229,7 +2191,6 @@ tests/sentry/tasks/test_store.py
 tests/sentry/tasks/test_symbolication.py
 tests/sentry/tasks/test_update_code_owners_schema.py
 tests/sentry/tasks/test_user_report.py
-tests/sentry/tasks/test_web_vitals_issue_detection.py
 tests/sentry/tasks/test_weekly_reports.py
 tests/sentry/templatetags/test_sentry_api.py
 tests/sentry/templatetags/test_sentry_assets.py

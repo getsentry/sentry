@@ -2,7 +2,7 @@ import functools
 import os
 from urllib.parse import urlsplit
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.http import HttpRequest
 from openapi_core.contrib.django import DjangoOpenAPIRequest, DjangoOpenAPIResponse

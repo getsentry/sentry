@@ -53,10 +53,6 @@ describe('AutomationsList', () => {
       url: '/organizations/org-slug/users/1/',
       body: UserFixture(),
     });
-    MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/prompts-activity/',
-      body: {},
-    });
     MockApiClient.addMockResponse({url: '/organizations/org-slug/members/', body: []});
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/workflows/',
@@ -328,10 +324,6 @@ describe('AutomationsList', () => {
         url: '/organizations/org-slug/users/1/',
         body: UserFixture(),
       });
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/prompts-activity/',
-        body: {},
-      });
       // Set up multiple automations with different states
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/workflows/',
@@ -361,6 +353,36 @@ describe('AutomationsList', () => {
         body: [detector],
       });
       PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [1]}));
+    });
+
+    it('tells Seer which alerts are selected', async () => {
+      let getLLMContext: ReturnType<typeof useLLMContext>['getLLMContext'] | undefined;
+      function Component() {
+        ({getLLMContext} = useLLMContext());
+        return <AutomationsList />;
+      }
+      const readSelection = () =>
+        getLLMContext!()
+          .nodes.find(node => node.nodeType === 'alert-list')
+          ?.children.find(node => node.nodeType === 'selection')?.data;
+
+      render(<Component />, {organization});
+      await screen.findByText('Enabled Automation');
+      expect(readSelection()).toBeUndefined();
+
+      const rows = screen.getAllByTestId('automation-list-row');
+      await userEvent.click(within(rows[0]!).getByRole('checkbox'));
+
+      await waitFor(() =>
+        expect(readSelection()).toEqual(
+          expect.objectContaining({
+            itemType: 'alert',
+            selectedCount: 1,
+            allSelected: false,
+            selectedItems: [{id: '1', name: 'Enabled Automation', enabled: true}],
+          })
+        )
+      );
     });
 
     it('can select automations', async () => {
@@ -610,10 +632,6 @@ describe('AutomationsList', () => {
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/users/1/',
         body: UserFixture(),
-      });
-      MockApiClient.addMockResponse({
-        url: '/organizations/org-slug/prompts-activity/',
-        body: {},
       });
       MockApiClient.addMockResponse({
         url: '/organizations/org-slug/workflows/',

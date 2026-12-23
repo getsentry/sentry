@@ -1,9 +1,15 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from enum import Enum
 from typing import Any
 
 from django.db import models
+
+from sentry import features
+from sentry.features.base import OrganizationFeature
+from sentry.models.organization import Organization
+from sentry.telemetry_classifiers.processors import Processor
 
 
 class Dataset(models.TextChoices):
@@ -27,6 +33,17 @@ class TelemetryClassifierStatus(models.TextChoices):
     ENABLED = "enabled", "Enabled"
 
 
+class PrebuiltClassifierAvailability(Enum):
+    # Only offered to organizations and users with the classifier's feature flag.
+    EXPERIMENTAL = "experimental"
+
+    # Offered to everyone.
+    RELEASED = "released"
+
+    # No longer offered, but existing classifiers keep running.
+    DEPRECATED = "deprecated"
+
+
 @dataclass(frozen=True)
 class PrebuiltClassifier:
     key: str  # The exact Seer classifier model ID. Prompts live in Seer.
@@ -36,8 +53,24 @@ class PrebuiltClassifier:
     description: str
     # Suggested result attribute name, without RESULT_ATTRIBUTE_PREFIX. Customers can change it.
     result_attribute: str
+    # Turns loaded spans into what the model sees. See processors.py.
+    processor: Processor
     # Only set for binary classifiers.
     binary_threshold: float | None = None
+    availability: PrebuiltClassifierAvailability = PrebuiltClassifierAvailability.EXPERIMENTAL
+
+    def __post_init__(self) -> None:
+        if self.availability is PrebuiltClassifierAvailability.EXPERIMENTAL:
+            features.add(self.build_visible_feature_name(), OrganizationFeature, True)
+
+    def build_visible_feature_name(self) -> str:
+        return f"organizations:classifier-{self.key.replace('_', '-')}-visible"
+
+    def is_visible(self, organization: Organization, actor: Any) -> bool:
+        """Whether new classifiers can use this. Existing ones run regardless."""
+        if self.availability is PrebuiltClassifierAvailability.EXPERIMENTAL:
+            return features.has(self.build_visible_feature_name(), organization, actor=actor)
+        return self.availability is PrebuiltClassifierAvailability.RELEASED
 
 
 @dataclass(frozen=True)
@@ -49,6 +82,7 @@ class ResolvedDefinition:
     dataset: Dataset
     output_type: TelemetryClassifierOutputType
     binary_threshold: float | None
+    processor: Processor
 
 
 # A JSON-serializable telemetry item to classify. Datasets decide what it contains.
@@ -68,7 +102,7 @@ class PreparedInput:
 class TelemetryInput:
     """One entity's telemetry, loaded for classification."""
 
-    # Oldest first.
+    # Oldest first. A processor turns them into the model's input.
     events: list[Event]
     # Loading hit its limits, so some telemetry is missing or shortened.
     truncated: bool

@@ -12,7 +12,7 @@ import {DataCategory} from 'sentry/types/core';
 
 import {PrimaryNavigationQuotaExceeded} from 'getsentry/components/navBillingStatus';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
-import {OnDemandBudgetMode} from 'getsentry/types';
+import {LineItemTag, OnDemandBudgetMode} from 'getsentry/types';
 
 // Jun 06 2022 - with milliseconds
 const MOCK_TODAY = 1654492173000;
@@ -183,6 +183,30 @@ describe('PrimaryNavigationQuotaExceeded', () => {
       screen.queryByRole('button', {name: 'Billing Status'})
     ).not.toBeInTheDocument();
     expect(screen.queryByText('Quotas Exceeded')).not.toBeInTheDocument();
+  });
+
+  it('should not render when only Seer credits are exceeded', () => {
+    const seerCreditsUid = '8ee96181-c10a-4fe1-8e00-08af59522463' as DataCategory;
+    const newSub = SubscriptionFixture({organization, plan: 'am3_business'});
+    newSub.categories[seerCreditsUid] = MetricHistoryFixture({
+      category: seerCreditsUid,
+      usageExceeded: true,
+      tags: [LineItemTag.GEN_AI_USAGE],
+    });
+    SubscriptionStore.set(organization.slug, newSub);
+    localStorage.clear();
+    const promptsActivityMock = MockApiClient.addMockResponse({
+      method: 'GET',
+      url: `/organizations/${organization.slug}/prompts-activity/`,
+      body: {},
+    });
+    render(<PrimaryNavigationQuotaExceeded organization={organization} />);
+
+    // no overage prompt to look up, so the nav never shows the alert
+    expect(promptsActivityMock).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole('button', {name: 'Billing Status'})
+    ).not.toBeInTheDocument();
   });
 
   it('should render PAYG categories when there is shared PAYG', async () => {

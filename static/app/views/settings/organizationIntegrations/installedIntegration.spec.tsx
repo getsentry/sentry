@@ -1,4 +1,5 @@
 import {GitHubIntegrationProviderFixture} from 'sentry-fixture/githubIntegrationProvider';
+import {IntegrationProviderFixture} from 'sentry-fixture/integrationProvider';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OrganizationIntegrationsFixture} from 'sentry-fixture/organizationIntegrations';
 import {UserFixture} from 'sentry-fixture/user';
@@ -21,6 +22,12 @@ describe('InstalledIntegration', () => {
     onDisable: jest.fn(),
     trackIntegrationAnalytics: jest.fn(),
   };
+
+  beforeEach(() => {
+    // The superuser test grants org:superuser through these stores.
+    OrganizationStore.reset();
+    ConfigStore.set('user', UserFixture());
+  });
 
   it('shows the Configure button normally', () => {
     render(<InstalledIntegration {...defaultProps} />);
@@ -118,5 +125,100 @@ describe('InstalledIntegration', () => {
     );
 
     expect(screen.getByRole('button', {name: 'Update Now'})).toBeEnabled();
+  });
+
+  describe('when the integration is disabled', () => {
+    const planetScale = IntegrationProviderFixture({
+      key: 'planetscale',
+      slug: 'planetscale',
+      name: 'PlanetScale for Seer',
+    });
+
+    function integrationWithStatus(params: {
+      providerKey: string;
+      organizationIntegrationStatus?: 'active' | 'disabled';
+      status?: 'active' | 'disabled';
+    }) {
+      return OrganizationIntegrationsFixture({
+        id: '42',
+        status: params.status ?? 'disabled',
+        organizationIntegrationStatus: params.organizationIntegrationStatus ?? 'active',
+        provider: {
+          ...OrganizationIntegrationsFixture().provider,
+          key: params.providerKey,
+          slug: params.providerKey,
+        },
+      });
+    }
+
+    it('links to the configure page so a PlanetScale grant can be reconnected', () => {
+      render(
+        <InstalledIntegration
+          {...defaultProps}
+          provider={planetScale}
+          integration={integrationWithStatus({providerKey: 'planetscale'})}
+        />
+      );
+
+      expect(screen.getByRole('button', {name: 'Configure'})).toHaveAttribute(
+        'href',
+        `/settings/${organization.slug}/integrations/planetscale/42/`
+      );
+    });
+
+    it('keeps Configure disabled for a provider that cannot be reconnected', () => {
+      const provider = IntegrationProviderFixture();
+
+      render(
+        <InstalledIntegration
+          {...defaultProps}
+          provider={provider}
+          integration={integrationWithStatus({providerKey: provider.key})}
+        />
+      );
+
+      expect(screen.getByRole('button', {name: 'Configure'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it("keeps Configure disabled when the organization's link is disabled", () => {
+      render(
+        <InstalledIntegration
+          {...defaultProps}
+          provider={planetScale}
+          integration={integrationWithStatus({
+            providerKey: 'planetscale',
+            status: 'active',
+            organizationIntegrationStatus: 'disabled',
+          })}
+        />
+      );
+
+      expect(screen.getByRole('button', {name: 'Configure'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it('keeps Configure disabled for members who cannot manage integrations', () => {
+      const lowerAccessOrg = OrganizationFixture({access: ['org:read']});
+
+      render(
+        <InstalledIntegration
+          {...defaultProps}
+          organization={lowerAccessOrg}
+          provider={planetScale}
+          integration={integrationWithStatus({providerKey: 'planetscale'})}
+        />,
+        {organization: lowerAccessOrg}
+      );
+
+      expect(screen.getByRole('button', {name: 'Configure'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
   });
 });

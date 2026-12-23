@@ -137,6 +137,26 @@ describe('DetectorEdit', () => {
       const trail = monitorsCrumb.closest('ol')!;
       expect(within(trail).queryByText(mockDetector.name)).not.toBeInTheDocument();
     });
+
+    it('keeps the rename modal open when the name is blank', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/detectors/${mockDetector.id}/`,
+        body: mockDetector,
+      });
+
+      render(<DetectorEdit />, {organization, initialRouterConfig});
+      renderGlobalModal();
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Rename monitor'}));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.clear(within(dialog).getByRole('textbox', {name: 'Name'}));
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
+
+      expect(
+        await screen.findByText('Please set a name for this monitor')
+      ).toBeInTheDocument();
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
   });
 
   describe('EditDetectorActions', () => {
@@ -324,6 +344,7 @@ describe('DetectorEdit', () => {
       );
       const drawer = await screen.findByRole('complementary', {name: 'Connect Alerts'});
       await userEvent.click(await within(drawer).findByRole('button', {name: 'Connect'}));
+      await userEvent.click(within(drawer).getByRole('button', {name: 'Close Drawer'}));
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
       await waitFor(() => {
@@ -447,24 +468,21 @@ describe('DetectorEdit', () => {
 
       await screen.findAllByText(name);
 
-      // Find the editable name field and change it
-      const nameInput = screen.getByTestId('editable-text-label');
-      expect(nameInput).toHaveTextContent(name);
-      // Input appears on click
-      await userEvent.click(nameInput);
-
-      const nameInputField = await screen.findByRole('textbox', {name: /monitor name/i});
+      renderGlobalModal();
+      await userEvent.click(screen.getByRole('button', {name: 'Rename monitor'}));
+      const dialog = await screen.findByRole('dialog');
+      const nameInputField = within(dialog).getByRole('textbox', {name: 'Name'});
+      expect(nameInputField).toHaveValue(name);
       await userEvent.clear(nameInputField);
       await userEvent.type(nameInputField, 'Updated Detector Name');
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
       const descriptionField = await screen.findByRole('textbox', {name: 'description'});
       await userEvent.type(descriptionField, 'This is the description');
 
       // Update environment
       await userEvent.click(screen.getByText('All Environments'));
-      await userEvent.click(
-        await screen.findByRole('menuitemradio', {name: 'production'})
-      );
+      await userEvent.click(await screen.findByRole('option', {name: 'production'}));
 
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
@@ -525,11 +543,11 @@ describe('DetectorEdit', () => {
       // Start with errors dataset and select 1 minute interval
       const datasetField = screen.getByLabelText('Dataset');
       await userEvent.click(datasetField);
-      await userEvent.click(screen.getByRole('menuitemradio', {name: 'Errors'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Errors'}));
 
       const intervalField = screen.getByLabelText('Interval');
       await userEvent.click(intervalField);
-      await userEvent.click(screen.getByRole('menuitemradio', {name: '1 minute'}));
+      await userEvent.click(screen.getByRole('option', {name: '1 minute'}));
 
       // For errors dataset with 1 minute interval, verify the display options
       const initialDisplayButton = screen.getByRole('button', {name: /Display/});
@@ -544,7 +562,7 @@ describe('DetectorEdit', () => {
 
       // Switch to spans dataset
       await userEvent.click(datasetField);
-      await userEvent.click(screen.getByRole('menuitemradio', {name: 'Spans'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Spans'}));
 
       // Verify interval automatically changed from 1 minute to 5 minutes (spans excludes 1 minute)
       expect(await screen.findByText('5 minutes')).toBeInTheDocument();
@@ -719,7 +737,7 @@ describe('DetectorEdit', () => {
       // Change dataset to releases
       const datasetField = screen.getByLabelText('Dataset');
       await userEvent.click(datasetField);
-      await userEvent.click(screen.getByRole('menuitemradio', {name: 'Releases'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Releases'}));
 
       // Verify detection type options are no longer available
       expect(screen.queryByText('Change')).not.toBeInTheDocument();
@@ -784,7 +802,7 @@ describe('DetectorEdit', () => {
       // Set interval to 1 day
       const intervalField = screen.getByLabelText('Interval');
       await userEvent.click(intervalField);
-      await userEvent.click(screen.getByRole('menuitemradio', {name: '1 day'}));
+      await userEvent.click(screen.getByRole('option', {name: '1 day'}));
 
       // Switch to dynamic detection
       await userEvent.click(screen.getByRole('radio', {name: 'Dynamic'}));
@@ -943,7 +961,7 @@ describe('DetectorEdit', () => {
         // Change dataset to releases
         const datasetField = screen.getByLabelText('Dataset');
         await userEvent.click(datasetField);
-        await userEvent.click(screen.getByRole('menuitemradio', {name: 'Releases'}));
+        await userEvent.click(screen.getByRole('option', {name: 'Releases'}));
 
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
@@ -1012,14 +1030,12 @@ describe('DetectorEdit', () => {
       await userEvent.click(datasetField);
 
       // Verify transactions option IS available when editing existing transactions detector
-      expect(
-        screen.getByRole('menuitemradio', {name: 'Transactions'})
-      ).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Transactions'})).toBeInTheDocument();
 
       // Verify other datasets are also available
-      expect(screen.getByRole('menuitemradio', {name: 'Errors'})).toBeInTheDocument();
-      expect(screen.getByRole('menuitemradio', {name: 'Spans'})).toBeInTheDocument();
-      expect(screen.getByRole('menuitemradio', {name: 'Releases'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Errors'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Spans'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Releases'})).toBeInTheDocument();
     });
 
     it('disables interval, aggregate, and query when using the transactions dataset', async () => {
@@ -1138,10 +1154,14 @@ describe('DetectorEdit', () => {
       });
 
       // Make a change to trigger save
-      const nameInput = screen.getByTestId('editable-text-label');
-      await userEvent.click(nameInput);
-      const nameInputField = await screen.findByRole('textbox', {name: /monitor name/i});
-      await userEvent.type(nameInputField, ' Updated');
+      renderGlobalModal();
+      await userEvent.click(screen.getByRole('button', {name: 'Rename monitor'}));
+      const dialog = await screen.findByRole('dialog');
+      await userEvent.type(
+        within(dialog).getByRole('textbox', {name: 'Name'}),
+        ' Updated'
+      );
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Save'}));
 
       await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
@@ -1161,6 +1181,47 @@ describe('DetectorEdit', () => {
           })
         );
       });
+    });
+  });
+
+  it('hides the query settings of a monitor created from a classifier', async () => {
+    const dataSource = SnubaQueryDataSourceFixture();
+    dataSource.queryObj.snubaQuery = {
+      ...dataSource.queryObj.snubaQuery,
+      aggregate: 'count_unique(gen_ai.conversation.id)',
+      dataset: Dataset.EVENTS_ANALYTICS_PLATFORM,
+      eventTypes: [EventTypes.TRACE_ITEM_ENRICHMENT],
+      query: 'tags[sentry.enrichment.user_frustration,number]:>=0.8',
+    };
+    const detector = MetricDetectorFixture({dataSources: [dataSource], projectId: '1'});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/detectors/1/`,
+      body: detector,
+    });
+    const updateMock = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/detectors/1/`,
+      method: 'PUT',
+      body: detector,
+    });
+
+    render(<DetectorEdit />, {organization, initialRouterConfig});
+
+    expect(await screen.findByText('2. Issue Detection')).toBeInTheDocument();
+    expect(screen.queryByText('Dataset')).not.toBeInTheDocument();
+
+    const high = screen.getByRole('spinbutton', {name: 'High threshold'});
+    await userEvent.clear(high);
+    await userEvent.type(high, '50');
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+    await waitFor(() => expect(updateMock).toHaveBeenCalled());
+    const {data} = updateMock.mock.calls[0][1];
+    expect(data.conditionGroup.conditions[0].comparison).toBe(50);
+    expect(data.dataSources[0]).toMatchObject({
+      aggregate: 'count_unique(gen_ai.conversation.id)',
+      dataset: 'events_analytics_platform',
+      eventTypes: ['trace_item_enrichment'],
+      query: 'tags[sentry.enrichment.user_frustration,number]:>=0.8',
     });
   });
 });

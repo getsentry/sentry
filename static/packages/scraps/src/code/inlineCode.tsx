@@ -39,7 +39,7 @@ export const inlineCodeStyles = (theme: Theme, props?: InlineCodeProps) => css`
   text-box-trim: trim-both;
 `;
 
-interface InlineCodeProps extends React.HTMLProps<HTMLElementTagNameMap['code']> {
+export interface InlineCodeProps extends React.HTMLProps<HTMLElementTagNameMap['code']> {
   variant?: 'neutral' | 'accent';
 }
 export function InlineCode(props: InlineCodeProps) {
