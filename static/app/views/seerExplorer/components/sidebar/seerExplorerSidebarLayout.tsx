@@ -1,10 +1,12 @@
 import {useCallback, useLayoutEffect, useMemo, useRef} from 'react';
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
 
 import {useDrawer, useDrawerPlacement} from '@sentry/scraps/drawer';
 import {Stack} from '@sentry/scraps/layout';
 import {SplitPanel, type SplitPanelHandle} from '@sentry/scraps/splitPanel';
+import {useMedia} from '@sentry/scraps/useMedia';
 
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useIsSeerExplorerSidebarEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
@@ -17,7 +19,6 @@ import {
   getSeerExplorerAnalyticsBrowserSize,
   roundSeerExplorerAnalyticsPixels,
   SEER_EXPLORER_SIDEBAR_SEER_SIZE_KEY,
-  useSeerExplorerSidebarOrientation,
 } from 'sentry/views/seerExplorer/utils';
 
 import {SeerExplorerPanel} from './seerExplorerPanel';
@@ -25,6 +26,8 @@ import {SeerExplorerPanel} from './seerExplorerPanel';
 // Minimum widths/heights so neither the app content nor Seer collapses to nothing.
 const MIN_CONTENT_WIDTH = 480;
 const MIN_SEER_WIDTH = 320;
+// A narrower Seer beside the app still beats covering it when there's little height.
+const MIN_SEER_WIDTH_SHORT_LANDSCAPE = 240;
 const DEFAULT_SEER_WIDTH = 420;
 const MIN_CONTENT_HEIGHT = 200;
 const MIN_SEER_HEIGHT = 240;
@@ -87,15 +90,28 @@ function SeerExplorerSidebarLayoutInSidebarMode({
     () => mergeRefs<HTMLDivElement>(sidebarContainerRef, measureSidebarContainerRef),
     [sidebarContainerRef, measureSidebarContainerRef]
   );
-  // A phone-width container can't hold the app's minimum width, let alone Seer
-  // beside it: a right dock would push Seer out of view. Dock to the bottom and
-  // let Seer cover the whole pane; the divider stays, so the app can still be
-  // dragged back into view.
-  const isCompact = width > 0 && width < MIN_CONTENT_WIDTH;
-  const orientation = useSeerExplorerSidebarOrientation(
-    isCompact ? 'bottom' : sidebarPosition,
-    width >= MIN_CONTENT_WIDTH + MIN_SEER_WIDTH
+  const theme = useTheme();
+  const isShortLandscape = useMedia(
+    `(orientation: landscape) and (max-height: ${theme.breakpoints.xs})`
   );
+  // Measured on the container that wraps both panes: the app pane shrinks when
+  // Seer docks right, so gating on its width would flip the dock back and forth.
+  const fitsSideBySide =
+    width >=
+    MIN_CONTENT_WIDTH +
+      (isShortLandscape ? MIN_SEER_WIDTH_SHORT_LANDSCAPE : MIN_SEER_WIDTH);
+  // Some phones have no room for both panes: portrait is narrower than the app's
+  // minimum width, and a small phone in landscape is too narrow for a right dock
+  // and too short for a bottom one. Open Seer as a bottom sheet over the whole
+  // pane; the divider stays, so the app can still be dragged back into view.
+  const isCompact =
+    width > 0 && (width < MIN_CONTENT_WIDTH || (isShortLandscape && !fitsSideBySide));
+  const autoOrientation = fitsSideBySide ? 'right' : 'bottom';
+  const orientation = isCompact
+    ? 'bottom'
+    : sidebarPosition === 'auto'
+      ? autoOrientation
+      : sidebarPosition;
 
   const isRight = orientation === 'right';
   const available = isRight ? width : height;
