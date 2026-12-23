@@ -564,6 +564,28 @@ describe('IssueListActions', () => {
       );
     });
 
+    it.each(['An issue in this request has an unfinished merge or unmerge.', undefined])(
+      'shows the merge conflict message or a fallback for detail %s',
+      async detail => {
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/issues/',
+          method: 'PUT',
+          statusCode: 409,
+          body: {detail},
+        });
+        render(<WrappedComponent selectedIds={['1', '2']} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Merge Selected'}));
+        await userEvent.click(
+          screen.getByRole('button', {name: 'Merge 2 selected issues'})
+        );
+
+        expect(
+          await screen.findByText(detail ?? 'Unable to merge events. Please try again.')
+        ).toBeInTheDocument();
+      }
+    );
+
     it('keeps the confirmation and request for multiple selected issues', async () => {
       const merge = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/issues/',

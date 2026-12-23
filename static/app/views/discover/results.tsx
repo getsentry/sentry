@@ -782,7 +782,7 @@ class ResultsContent extends Component<Props, State> {
             ) : null}
             <Confirm
               priority="primary"
-              header={t('May lead to thumb twiddling')}
+              title={t('May lead to thumb twiddling')}
               confirmText={t('Do it')}
               cancelText={t('Nevermind')}
               onConfirm={this.handleConfirmed}
@@ -1543,6 +1543,14 @@ export default function ResultsContainer() {
    * exception is if we are showing a prebuilt saved query in which case we want to
    * respect pinned filters.
    */
+
+  // PageFiltersContainer clamps the date range on mount and never raises it, so wait
+  // until the limits are final (e.g. the subscription has loaded). With
+  // skipInitializeUrlParams the clamp only reaches the store, so an early clamp leaves
+  // the picker out of sync with the range the URL queries.
+  if (maxPickableDays.isLoading) {
+    return <LoadingIndicator />;
+  }
 
   return (
     <PageFiltersContainer

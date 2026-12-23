@@ -44,8 +44,6 @@ const props: EntityHeaderProps = {
   },
 };
 
-// Only sizes on the container scale type-check, so a header can only be capped
-// to a width a body column can share.
 const maxWidths = {
   token: '2xl',
   // @ts-expect-error The cap is a single size, not a responsive object.
@@ -99,9 +97,6 @@ function ToolsHeader({maxVisible}: {maxVisible?: {md: number; zero: number}}) {
 }
 
 describe('EntityHeader', () => {
-  // The stats sit beside the title above the `xl` container breakpoint (768px)
-  // and drop below the metadata under it. The header establishes its own query
-  // container at full width, so the viewport drives the reflow here.
   it.snapshot('stacked', () => <EntityHeader {...props} />, {
     viewport: 480,
     tags: {layout: 'stacked', area: 'core'},
@@ -112,14 +107,11 @@ describe('EntityHeader', () => {
     tags: {layout: 'side-by-side', area: 'core'},
   });
 
-  // The content is capped to 896px and centered, while the band's background
-  // and border still span the page.
   it.snapshot('max width', () => <EntityHeader {...props} maxWidth={maxWidths.token} />, {
     viewport: 1280,
     tags: {layout: 'max-width', area: 'core'},
   });
 
-  // Below the cap nothing changes: this should match `stacked`.
   it.snapshot(
     'max width stacked',
     () => <EntityHeader {...props} maxWidth={maxWidths.token} />,
@@ -169,8 +161,6 @@ describe('EntityHeader', () => {
     {viewport: 900, tags: {area: 'core'}}
   );
 
-  // An empty value keeps the value's typography, so it should sit on the same
-  // baseline and row height as the populated stats beside it.
   it.snapshot(
     'empty stats',
     () => (
@@ -224,27 +214,17 @@ describe('EntityHeader', () => {
     );
   });
 
-  // Past `maxVisible` the entries collapse into "+N more"; the rest wrap onto
-  // further lines rather than overflow a narrow header, under a label that
-  // stays on the first line. The harness renders on the server, where there is
-  // no container to measure, so `maxVisible` resolves to its `zero` value at
-  // every width.
   it.snapshot.each([480, 900])(
     'metadata list at %s',
     () => <ToolsHeader maxVisible={{zero: 6, md: 8}} />,
     viewport => ({viewport, tags: {area: 'core'}})
   );
 
-  // What "+N more" expands to. The harness cannot click, so a list with no
-  // `maxVisible` draws the same entries; beside the collapsed case at the same
-  // width, only the added lines may differ.
   it.snapshot('metadata list expanded', () => <ToolsHeader />, {
     viewport: 480,
     tags: {area: 'core'},
   });
 
-  // The list's label comes before the first entry's graphic, so every graphic
-  // sits beside its own value.
   it.snapshot.each([240, 480])(
     'metadata list with entry graphics at %s',
     () => (
@@ -276,8 +256,6 @@ describe('EntityHeader', () => {
     viewport => ({viewport, tags: {area: 'core'}})
   );
 
-  // A value wider than the header truncates, so the pipe after it follows the
-  // text that shows rather than landing on top of it.
   it.snapshot(
     'long value',
     () => (
@@ -300,8 +278,6 @@ describe('EntityHeader', () => {
     {viewport: 240, tags: {area: 'core'}}
   );
 
-  // Long parts of a property share the space and truncate, while short ones
-  // such as "id" keep their width, so no part overflows under the pipe.
   it.snapshot(
     'long parts',
     () => (
@@ -340,9 +316,6 @@ describe('EntityHeader', () => {
     {viewport: 240, tags: {area: 'core'}}
   );
 
-  // The harness does not freeze time, so the relative date is anchored to the
-  // render rather than fixed: it always reads "5min ago". The provider pins
-  // the absolute one's timezone and clock.
   it.snapshot(
     'dates',
     () => (

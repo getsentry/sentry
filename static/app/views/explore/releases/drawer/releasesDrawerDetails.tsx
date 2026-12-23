@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import {IconExpand} from '@sentry/icons/expand';
 import {createSerializer, useQueryState} from 'nuqs';
@@ -29,7 +30,6 @@ import type {Project} from 'sentry/types/project';
 import type {ReleaseMeta} from 'sentry/types/release';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';

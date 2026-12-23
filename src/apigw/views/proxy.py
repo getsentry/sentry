@@ -101,6 +101,7 @@ proxy.route(
         "/api/0/organizations/<str:org>/integrations/<str:subp>/channel-validate",
         "/api/0/organizations/<str:org>/integrations/<str:subp>/channels",
         "/api/0/organizations/<str:org>/integrations/<str:subp>/repo-sync",
+        "/api/0/organizations/<str:org>/integrations/<str:subp>/vercel/rotate-token",
         "/api/0/organizations/<str:org>/integrations/direct-enable(/<any:subp>)?",
         "/api/0/organizations/<str:org>/intercom-jwt",
         "/api/0/organizations/<str:org>/agent-handoff/prompts",

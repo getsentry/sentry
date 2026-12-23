@@ -270,8 +270,8 @@ function AttributeRow({attribute}: {attribute: Attribute}) {
             </Text>
           </Link>
           {attribute.attributeSource.source_type === 'sentry' && (
-            <Tooltip title={t('Added by Sentry')} skipWrapper>
-              <IconSentry size="xs" aria-label={t('Added by Sentry')} />
+            <Tooltip title={t('Sentry Attribute')} skipWrapper>
+              <IconSentry size="xs" aria-label={t('Sentry Attribute')} />
             </Tooltip>
           )}
           {attribute.context?.isDeprecated && (

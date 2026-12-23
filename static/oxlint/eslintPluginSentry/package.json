@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@oxlint/plugins": "catalog:",
-    "tsrs": "7.1.0-rc.5"
+    "tsrs": "catalog:"
   },
   "devDependencies": {
     "oxlint": "catalog:"

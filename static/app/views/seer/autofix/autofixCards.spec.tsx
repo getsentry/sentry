@@ -173,6 +173,7 @@ const mockAutofixWithRunState: ReturnType<typeof useExplorerAutofix> = {
   ...mockAutofix,
   runState: {
     run_id: 123,
+    billing_feature: 1,
     blocks: [],
     status: 'completed' as const,
     updated_at: '2026-01-01T00:00:00Z',
@@ -369,6 +370,7 @@ describe('ArtifactCard', () => {
             ...mockAutofix,
             runState: {
               run_id: 123,
+              billing_feature: 1,
               blocks: [],
               status: 'processing',
               updated_at: '2026-01-01T00:00:00Z',
@@ -422,6 +424,7 @@ describe('ArtifactCard', () => {
             startStep: startStepMock,
             runState: {
               run_id: 776,
+              billing_feature: 1,
               feature_id: 'autofix_single_run',
               status: 'completed',
               updated_at: '2026-01-01T00:00:00Z',
@@ -456,6 +459,7 @@ describe('ArtifactCard', () => {
               ...mockAutofix,
               runState: {
                 run_id: 776,
+                billing_feature: 1,
                 feature_id: 'autofix_single_run',
                 status: 'completed',
                 updated_at: '2026-01-01T00:00:00Z',
@@ -746,6 +750,7 @@ describe('ArtifactCard', () => {
             startStep: startStepMock,
             runState: {
               run_id: 776,
+              billing_feature: 1,
               feature_id: 'autofix_single_run',
               status: 'error',
               updated_at: '2026-01-01T00:00:00Z',
@@ -780,6 +785,7 @@ describe('ArtifactCard', () => {
               ...mockAutofix,
               runState: {
                 run_id: 776,
+                billing_feature: 1,
                 feature_id: 'autofix_single_run',
                 status: 'error',
                 updated_at: '2026-01-01T00:00:00Z',
@@ -1032,6 +1038,7 @@ describe('ArtifactCard', () => {
         startStep: startStepMock,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed' as const,
           updated_at: '2026-01-01T00:00:00Z',
@@ -1248,6 +1255,7 @@ describe('ArtifactCard', () => {
         startStep: startStepMock,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1305,6 +1313,7 @@ describe('ArtifactCard', () => {
               ...mockAutofixWithRunState,
               runState: {
                 run_id: 123,
+                billing_feature: 1,
                 blocks: [],
                 status: 'completed',
                 updated_at: '2026-01-01T00:00:00Z',
@@ -1330,7 +1339,7 @@ describe('ArtifactCard', () => {
       await waitFor(() =>
         expect(
           queryClient.getQueryState(
-            seerCreditCheckApiOptions(creditsOrganization, 'autofix_pr_iteration')
+            seerCreditCheckApiOptions(creditsOrganization, 'autofix_pr_iteration', 1)
               .queryKey
           )?.status
         ).toBe('success')
@@ -1345,6 +1354,7 @@ describe('ArtifactCard', () => {
         startStep: startStepMock,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1382,6 +1392,7 @@ describe('ArtifactCard', () => {
         ...mockAutofixWithRunState,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1496,6 +1507,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1532,6 +1544,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1562,6 +1575,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1588,6 +1602,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1615,6 +1630,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1651,6 +1667,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1693,6 +1710,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1731,6 +1749,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1759,6 +1778,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1831,6 +1851,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1877,6 +1898,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1918,6 +1940,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1959,6 +1982,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -1998,6 +2022,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -2041,6 +2066,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -2158,6 +2184,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -2212,6 +2239,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -2239,6 +2267,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -2271,6 +2300,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -2296,6 +2326,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'processing',
           updated_at: '2026-01-01T00:00:00Z',
@@ -2321,6 +2352,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'processing',
           updated_at: '2026-01-01T00:00:00Z',
@@ -2346,6 +2378,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'completed',
           updated_at: '2026-01-01T00:00:00Z',
@@ -2371,6 +2404,7 @@ describe('ArtifactCard', () => {
         ...mockAutofix,
         runState: {
           run_id: 123,
+          billing_feature: 1,
           blocks: [],
           status: 'processing',
           updated_at: '2026-01-01T00:00:00Z',
@@ -2869,6 +2903,7 @@ describe('out of credits', () => {
 
   const stoppedRunState = {
     run_id: 123,
+    billing_feature: 1,
     blocks: [],
     status: 'error' as const,
     failure_reason: 'out_of_credits' as const,
@@ -3461,6 +3496,7 @@ describe('out of credits', () => {
           ...mockAutofix,
           runState: {
             run_id: 123,
+            billing_feature: 1,
             blocks: [],
             status: 'completed',
             updated_at: '2026-01-01T00:00:00Z',

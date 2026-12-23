@@ -319,7 +319,7 @@ class NotificationService[T: NotificationData]:
                     provider_key=target.provider_key,
                     target_id=target.resource_id,
                     thread_identifier=result.provider_message_id,
-                    provider_data=None,
+                    provider_data=result.thread_provider_data,
                     object_type=threading_options.thread_key.object_type,
                     object_id=threading_options.thread_key.object_id,
                     integration_id=(

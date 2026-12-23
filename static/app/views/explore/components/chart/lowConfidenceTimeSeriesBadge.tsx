@@ -21,6 +21,7 @@ export function LowConfidenceTimeSeriesBadge() {
       <InfoText
         variant="muted"
         position="top"
+        aria-label={t('Low confidence')}
         title={
           <Stack gap="xs">
             <Text bold align="left">

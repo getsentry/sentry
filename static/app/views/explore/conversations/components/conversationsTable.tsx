@@ -1,4 +1,5 @@
 import {useCallback, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconUser} from '@sentry/icons/user';
 import {parseAsString, useQueryState} from 'nuqs';
@@ -34,7 +35,6 @@ import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {useClassifiersEnabled} from 'sentry/views/classifiers/utils';
@@ -226,11 +226,13 @@ type ConversationsTableSource = Pick<
 
 interface ConversationsTableProps {
   conversations: ConversationsTableSource;
+  columns?: ColumnKey[];
   hidePagination?: boolean;
 }
 
 export function ConversationsTable({
   conversations,
+  columns = COLUMN_ORDER,
   hidePagination = false,
 }: ConversationsTableProps) {
   const organization = useOrganization();
@@ -253,14 +255,14 @@ export function ConversationsTable({
   const classifiersEnabled = useClassifiersEnabled();
   const columnOrder = useMemo<Array<GridColumnOrder<ColumnKey>>>(
     () =>
-      COLUMN_ORDER.filter(key => key !== 'classifiers' || classifiersEnabled).map(
-        key => ({
+      columns
+        .filter(key => key !== 'classifiers' || classifiersEnabled)
+        .map(key => ({
           key,
           name: COLUMN_DEFAULTS[key].name,
           width: columnWidths[key] ?? COLUMN_DEFAULTS[key].width,
-        })
-      ),
-    [classifiersEnabled, columnWidths]
+        })),
+    [classifiersEnabled, columns, columnWidths]
   );
 
   const handleResizeColumn = useCallback(
@@ -575,7 +577,7 @@ function getConversationTitle(
   return plainText.length > 0 ? plainText : null;
 }
 
-export function ConversationCell({conversation}: {conversation: Conversation}) {
+function ConversationCell({conversation}: {conversation: Conversation}) {
   // Flattening markdown to plain text renders HTML + parses it, so memoize on
   // the inputs to avoid recomputing on unrelated re-renders (hover, resize).
   const title = useMemo(
@@ -627,7 +629,11 @@ function ConversationUserLabel({user}: {user: Conversation['user']}) {
   }
 
   return (
-    <Tooltip title={<UserNotInstrumentedTooltip />} skipWrapper>
+    <Tooltip
+      aria-label={t('User instrumentation')}
+      title={<UserNotInstrumentedTooltip />}
+      skipWrapper
+    >
       <Flex align="center" gap="xs">
         <UserIcon size="xs" />
         <Text size="sm" variant="muted">

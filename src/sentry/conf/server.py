@@ -850,20 +850,6 @@ SENTRY_FALLBACK_CELL: str = "--monolith--"
 SENTRY_SUBNET_SECRET = os.environ.get("SENTRY_SUBNET_SECRET", None)
 
 
-# We prefer using crontab, as the time for timedelta will reset on each deployment.
-TIMEDELTA_ALLOW_LIST = {
-    "cadence-tick",
-    "outage-detector-detect",
-    "deliver-from-outbox-control",
-    "deliver-webhooks-control",
-    "flush-buffers",
-    "flush-delayed-workflows",
-    "sync-options",
-    "sync-options-control",
-    "schedule-digests",
-    "snuba-broken-subscription-recheck",
-}
-
 BGTASKS: dict[str, BgTaskConfig] = {
     "sentry.bgtasks.clean_dsymcache:clean_dsymcache": {
         "interval": 5 * 60,
@@ -922,6 +908,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.deletions.tasks.seer",
     "sentry.demo_mode.tasks",
     "sentry.outage_detector.detector_tasks",
+    "sentry.outage_detector.domain_tasks",
     "sentry.dynamic_sampling.per_org.feature_cache",
     "sentry.dynamic_sampling.per_org.scheduler",
     "sentry.feedback.tasks.spam_shadow",
@@ -967,6 +954,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.monitors.tasks.clock_pulse",
     "sentry.monitors.tasks.detect_broken_monitor_envs",
     "sentry.notebooks.tasks",
+    "sentry.notifications.platform.inbox",
     "sentry.notifications.platform.service",
     "sentry.notifications.utils.tasks",
     "sentry.preprod.size_analysis.tasks",
@@ -1086,6 +1074,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "selfhosted:sentry.tasks.send_beacon",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
     },
+    "backfill-bitbucket-repository-webhooks": {
+        "task": "integrations:sentry.integrations.bitbucket.tasks.backfill_repository_webhooks",
+        "schedule": crontab("15", "*", "*", "*", "*"),
+    },
     "cadence-tick": {
         "task": "cadence:sentry.cadence.tasks.cadence_tick",
         "schedule": timedelta(seconds=10),
@@ -1093,6 +1085,14 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "cadence-sweep": {
         "task": "cadence:sentry.cadence.tasks.cadence_sweep",
         "schedule": crontab("*/1", "*", "*", "*", "*"),
+    },
+    "outage-detector-trim-domain-ranking": {
+        "task": "outage_detector:sentry.outage_detector.domain_tasks.trim_domain_ranking",
+        "schedule": crontab("0", "*/1", "*", "*", "*"),
+    },
+    "outage-detector-log-domain-ranking": {
+        "task": "outage_detector:sentry.outage_detector.domain_tasks.log_domain_ranking",
+        "schedule": crontab("0", "15", "*", "*", "*"),
     },
     "flush-buffers": {
         "task": "buffer:sentry.tasks.process_buffer.process_pending",
@@ -1332,6 +1332,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "fetch-ai-model-metadata": {
         "task": "ai_agent_monitoring:sentry.tasks.ai_agent_monitoring.fetch_ai_model_metadata",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
+    },
+    "fetch-deprecated-ai-models": {
+        "task": "ai_agent_monitoring:sentry.ai_monitoring.tasks.fetch_deprecated_ai_models",
+        "schedule": crontab("45", "3", "*", "*", "*"),
     },
     "preprod-detect-expired-artifacts": {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",
@@ -1785,8 +1789,14 @@ SENTRY_ENABLE_INVITES = True
 SENTRY_ALLOW_ORIGIN: str | None = None
 
 # Origins that are allowed to use credentials. This list is in addition
-# to all subdomains of system.url-prefix
+# to SENTRY_BASE_HOSTNAME, its locality subdomains, and its single-label
+# subdomains not in SENTRY_NON_APP_SUBDOMAINS. See is_credentialed_origin.
 ALLOWED_CREDENTIAL_ORIGINS: Sequence[str] = []
+
+# Single-label subdomains of SENTRY_BASE_HOSTNAME served by something other
+# than Sentry (marketing, status page, third parties). They never get
+# credentialed CORS, even if an organization has the same slug.
+SENTRY_NON_APP_SUBDOMAINS: frozenset[str] = frozenset()
 
 # Buffer backend
 SENTRY_BUFFER = "sentry.buffer.Buffer"
@@ -1804,19 +1814,6 @@ SENTRY_CACHE_OPTIONS: dict[str, Any] = {"is_default_cache": True}
 # Attachment blob cache backend
 SENTRY_ATTACHMENTS = "sentry.attachments.default.DefaultAttachmentCache"
 SENTRY_ATTACHMENTS_OPTIONS: dict[str, str] = {}
-
-# Events blobs processing backend
-SENTRY_EVENT_PROCESSING_STORE = (
-    "sentry.services.eventstore.processing.redis.RedisClusterEventProcessingStore"
-)
-SENTRY_EVENT_PROCESSING_STORE_OPTIONS: dict[str, str] = {}
-
-# Transactions processing backend
-# If these are set, transactions will be written to a different processing store
-# than errors. If these are set to none, Events(errors) and transactions will
-# both write to the EVENT_PROCESSING_STORE.
-SENTRY_TRANSACTION_PROCESSING_STORE: str | None = None
-SENTRY_TRANSACTION_PROCESSING_STORE_OPTIONS: dict[str, str] = {}
 
 
 # The internal Django cache is still used in many places
@@ -2474,9 +2471,10 @@ SENTRY_SCOPE_SETS = (
     (
         (
             "bundle:read_only",
-            "Read access to alerts, dashboards, events and issues, releases, saved queries, "
-            "session replays, Seer automations, teams, and your own inbox, stars, recent searches, "
-            "and dismissed prompts. Sentry may add more read-only access to this bundle.",
+            "Read-only access to the data you need to investigate issues: errors, traces, logs, "
+            "replays, releases, alerts, dashboards, and project and organization details. It "
+            "can't create, edit, or delete anything. Sentry may add more read-only access to this "
+            "bundle over time.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
@@ -3098,7 +3096,7 @@ SENTRY_API_DEPRECATION_BROWNOUTS = True
 
 # only referenced in getsentry to provide the stable beacon version
 # updated with scripts/bump-version.sh
-SELF_HOSTED_STABLE_VERSION = "26.12.0"
+SELF_HOSTED_STABLE_VERSION = "26.12.1"
 
 # Whether we should look at X-Forwarded-For header or not
 # when checking REMOTE_ADDR ip addresses
@@ -3805,12 +3803,12 @@ SENTRY_USE_GRANIAN = True
 # Configure service wrapper for reprocessing2 state
 SENTRY_REPROCESSING_STORE = "sentry.services.eventstore.reprocessing.redis.RedisReprocessingStore"
 # Which cluster is used to store auxiliary data for reprocessing. Note that
-# this cluster is not used to store attachments etc, that still happens on
-# rc-processing. This is just for buffering up event IDs and storing a counter
-# for synchronization/progress report.
+# this cluster is not used to store attachments, which live in the attachment
+# cache. This is just for buffering up event IDs and storing a counter for
+# synchronization/progress report.
 SENTRY_REPROCESSING_STORE_OPTIONS: dict[str, Any] = {"cluster": "default"}
 
-# When copying attachments for to-be-reprocessed events into processing store,
+# When copying attachments for to-be-reprocessed events into the attachment cache,
 # how large is an individual file chunk? Each chunk is stored as Redis key.
 SENTRY_REPROCESSING_ATTACHMENT_CHUNK_SIZE = 2**20
 
@@ -4155,7 +4153,6 @@ APIGATEWAY_PROXY_MAX_FAILURES = int(os.environ.get("SENTRY_APIGW_PROXY_MAX_FAILU
 APIGATEWAY_PROXY_FAILURE_WINDOW = int(os.environ.get("SENTRY_APIGW_PROXY_FAILURE_WINDOW", 60))
 
 # Shared resource ids for accounting
-EVENT_PROCESSING_STORE = "rc_processing_redis"
 COGS_EVENT_STORE_LABEL = "bigtable_nodestore"
 
 SEER_SIMILARITY_MODEL_VERSION = "v0"
