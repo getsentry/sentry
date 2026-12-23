@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from typing import Any
+from unittest.mock import patch
 
 from sentry.inbox.notebook import NOTEBOOK
 from sentry.notifications.models.notificationthread import NotificationThread
@@ -26,6 +27,7 @@ SLACK_USER_ID = "UXXXXXXXXX1"
 INBOX_URL = (
     "http://testserver/organizations/baz/inbox/notebook/1/?referrer=notebook-mentioned-slack"
 )
+PRIVATE_CHANNEL_ID = "GXXXXXXXXX4"
 PERMALINK = "https://example.slack.com/archives/CXXXXXXXXX3/p1712345678111111"
 
 
@@ -54,14 +56,20 @@ class AnnouncementTestBase(TestCase):
             metadata={"access_token": "xoxb-xxxxxxxxx-xxxxxxxxxx-xxxxxxxxxxxx"},
         )
 
-    def announce(self, integration_id: int | None = None) -> None:
+    def announce(
+        self,
+        integration_id: int | None = None,
+        *,
+        workflow_run_id: str = WORKFLOW_RUN_ID,
+        channel_id: str = CHANNEL_ID,
+    ) -> None:
         announce_investigation(
             investigation=self.investigation,
             headline="Checkout is slow",
             summary="A slow query blocked checkout",
-            workflow_run_id=WORKFLOW_RUN_ID,
+            workflow_run_id=workflow_run_id,
             integration_id=integration_id or self.integration.id,
-            channel_id=CHANNEL_ID,
+            channel_id=channel_id,
         )
 
     def posts(self) -> list[Mapping[str, Any]]:
@@ -262,6 +270,29 @@ class GetVisibleAnnouncementUrlTest(AnnouncementTestBase):
             mock_slack_response("conversations_members", body={"ok": True, "members": ["UOTHER"]}),
         ):
             assert self.url() is None
+
+    def test_older_announcement_is_linked_when_the_newest_is_not_visible(self) -> None:
+        self.announce()
+        with mock_slack_response("chat_postMessage", body={"ok": True, "ts": LATER_TS}):
+            self.announce(workflow_run_id=LATER_WORKFLOW_RUN_ID, channel_id=PRIVATE_CHANNEL_ID)
+
+        with (
+            patch(
+                "sentry.integrations.slack.workspace.get_conversations_info",
+                side_effect=lambda *, integration_id, channel_id: {
+                    "channel": {"is_private": channel_id == PRIVATE_CHANNEL_ID}
+                },
+            ),
+            patch("sentry.integrations.slack.workspace.is_channel_member", return_value=False),
+            patch(
+                "sentry.integrations.slack.workspace.get_permalink", return_value=PERMALINK
+            ) as get_permalink,
+        ):
+            assert self.url() == PERMALINK
+
+        get_permalink.assert_called_once_with(
+            integration_id=self.integration.id, channel_id=CHANNEL_ID, message_ts=ANNOUNCEMENT_TS
+        )
 
     def test_no_announcement_means_no_link(self) -> None:
         assert self.url() is None

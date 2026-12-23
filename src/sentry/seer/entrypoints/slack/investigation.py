@@ -606,7 +606,7 @@ def update_investigation_work_object(*, investigation: Notebook) -> None:
         for thread in ThreadingService.get_threads_for_object(
             object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
         )
-        if thread.target_id == channel_id and thread.provider_data.get("announced_run_id")
+        if thread.target_id == channel_id and _is_announcement(thread)
     ]
     for thread in threads:
         integration_id = thread.integration_id
@@ -707,38 +707,51 @@ def get_visible_announcement_url(
     *, investigation: Notebook, integration_id: int, slack_user_id: str
 ) -> str | None:
     """
-    A link to the investigation's latest announcement in this workspace, if the Slack user can
-    see its channel: anyone can see a public channel, and only its members a private one.
+    A link to the investigation's newest announcement in this workspace that the Slack user can
+    see: anyone can see a public channel, and only its members a private one. Runs can announce
+    in different channels, so an older announcement counts when the newest isn't visible.
     """
     # Importing the Slack integration package at module level creates an import cycle.
     from sentry.integrations.slack import workspace
 
-    announcements = [
-        thread
-        for thread in ThreadingService.get_threads_for_object(
-            object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
-        )
-        if thread.integration_id == integration_id
-        and thread.key_type == NotificationSource.SEER_INVESTIGATION_CONCLUSION
-        and thread.provider_data.get("announced_run_id")
-    ]
-    if not announcements:
-        return None
-    announcement = max(announcements, key=lambda thread: (thread.date_added, thread.id))
-    channel = workspace.get_conversations_info(
-        integration_id=integration_id, channel_id=announcement.target_id
-    ).get("channel")
-    if not isinstance(channel, dict):
-        return None
-    if channel.get("is_private") and not workspace.is_channel_member(
-        integration_id=integration_id, channel_id=announcement.target_id, user_id=slack_user_id
-    ):
-        return None
-    return workspace.get_permalink(
-        integration_id=integration_id,
-        channel_id=announcement.target_id,
-        message_ts=announcement.thread_identifier,
+    announcements = sorted(
+        (
+            thread
+            for thread in ThreadingService.get_threads_for_object(
+                object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
+            )
+            if thread.integration_id == integration_id and _is_announcement(thread)
+        ),
+        key=lambda thread: (thread.date_added, thread.id),
+        reverse=True,
     )
+    checked_channels: set[str] = set()
+    for announcement in announcements:
+        channel_id = announcement.target_id
+        # The newest announcement in each channel is enough to decide whether it's visible.
+        if channel_id in checked_channels:
+            continue
+        checked_channels.add(channel_id)
+        channel = workspace.get_conversations_info(
+            integration_id=integration_id, channel_id=channel_id
+        ).get("channel")
+        if not isinstance(channel, dict):
+            continue
+        if channel.get("is_private") and not workspace.is_channel_member(
+            integration_id=integration_id, channel_id=channel_id, user_id=slack_user_id
+        ):
+            continue
+        return workspace.get_permalink(
+            integration_id=integration_id,
+            channel_id=channel_id,
+            message_ts=announcement.thread_identifier,
+        )
+    return None
+
+
+def _is_announcement(thread: NotificationThread) -> bool:
+    """Whether the thread is an investigation's announcement in a channel."""
+    return bool(thread.provider_data.get("announced_run_id"))
 
 
 def has_written_metadata(*, investigation: Notebook, workflow_run_id: str) -> bool:
