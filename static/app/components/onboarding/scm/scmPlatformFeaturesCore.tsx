@@ -37,7 +37,6 @@ import {
 } from './scmAnalyticsFlow';
 import {ScmPickerSection} from './scmPickerSection';
 import {
-  DEFAULT_SCM_FEATURES,
   getPlatformInfo,
   platformOptionGroups,
   platformOptions,
@@ -200,7 +199,7 @@ export function ScmPlatformFeaturesCore({
 
   const applyPlatformSelection = (sdk: OnboardingSelectedSDK) => {
     onPlatformChange(sdk);
-    onFeaturesChange(DEFAULT_SCM_FEATURES);
+    onFeaturesChange(undefined);
   };
 
   // Inverse of a platform selection: drop the platform and default features.
@@ -277,7 +276,7 @@ export function ScmPlatformFeaturesCore({
     }
 
     setPlatform(platformKey);
-    onFeaturesChange(DEFAULT_SCM_FEATURES);
+    onFeaturesChange(undefined);
 
     trackScmPlatformSelected(analyticsFlow, organization, platformKey, 'manual');
   };
@@ -287,7 +286,7 @@ export function ScmPlatformFeaturesCore({
       return;
     }
     setPlatform(platformKey);
-    onFeaturesChange(DEFAULT_SCM_FEATURES);
+    onFeaturesChange(undefined);
 
     trackScmPlatformSelected(analyticsFlow, organization, platformKey, 'detected');
   };
@@ -336,7 +335,7 @@ export function ScmPlatformFeaturesCore({
       return;
     }
     setPlatform(detectedPlatformKey);
-    onFeaturesChange(DEFAULT_SCM_FEATURES);
+    onFeaturesChange(undefined);
     // Leaving a manual pick for the detected platform is itself a platform
     // selection, so record it as the detected source (mirrors the auto-adopt
     // path and handleSelectDetectedPlatform, which were the only detected-source

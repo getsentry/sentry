@@ -313,6 +313,7 @@ type ReactHookOverrides = {
     options: UseReplayForCriticalFlowOptions
   ) => void;
   'react-hook:use-scm-feature-meta': () => UseScmFeatureMetaResult;
+  'react-hook:use-tracing-by-default-eligibility': () => boolean;
 };
 
 /**

@@ -21,11 +21,8 @@ import {type ScmAnalyticsFlow, scmFlowVariantParams} from './scmAnalyticsFlow';
 import {ScmCollapsibleReveal} from './scmCollapsibleReveal';
 import {ScmFeatureInfoCards} from './scmFeatureInfoCards';
 import {ScmFeatureSelectionCards} from './scmFeatureSelectionCards';
-import {
-  DEFAULT_SCM_FEATURES,
-  FEATURE_DISPLAY_ORDER,
-  getPlatformName,
-} from './scmPlatformHelpers';
+import {FEATURE_DISPLAY_ORDER, getPlatformName} from './scmPlatformHelpers';
+import {useScmDefaultFeatures} from './useScmDefaultFeatures';
 import {useScmFeatureMeta} from './useScmFeatureMeta';
 import {useScmResolvedPlatform} from './useScmResolvedPlatform';
 
@@ -73,15 +70,12 @@ export function ScmFeatureSelectionPanel({
   const productsHeadingId = useId();
   const {meta: featureMeta, isLoading: isFeatureMetaLoading} = useScmFeatureMeta();
 
-  const currentFeatures = useMemo(
-    () => selectedFeatures ?? DEFAULT_SCM_FEATURES,
-    [selectedFeatures]
-  );
-
   const {currentPlatformKey} = useScmResolvedPlatform({
     selectedPlatform,
     selectedRepository,
   });
+  const defaultFeatures = useScmDefaultFeatures(currentPlatformKey);
+  const currentFeatures = selectedFeatures ?? defaultFeatures;
 
   // Wizard-driven platforms render an informational variant since the wizard CLI
   // owns product configuration and toggles aren't actionable.

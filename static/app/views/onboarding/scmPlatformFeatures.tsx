@@ -8,11 +8,11 @@ import type {ProductSolution} from 'sentry/components/onboarding/gettingStartedD
 import {ScmFeatureSelectionPanel} from 'sentry/components/onboarding/scm/scmFeatureSelectionPanel';
 import {ScmPlatformFeaturesCore} from 'sentry/components/onboarding/scm/scmPlatformFeaturesCore';
 import {
-  DEFAULT_SCM_FEATURES,
   getPlatformInfo,
   toSelectedSdk,
 } from 'sentry/components/onboarding/scm/scmPlatformHelpers';
 import {ScmStepLayout} from 'sentry/components/onboarding/scm/scmStepLayout';
+import {useScmDefaultFeatures} from 'sentry/components/onboarding/scm/useScmDefaultFeatures';
 import {useScmPlatformDetection} from 'sentry/components/onboarding/scm/useScmPlatformDetection';
 import {
   type CreatedProject,
@@ -68,7 +68,8 @@ export function ScmPlatformFeatures({
   )?.platform;
   const currentPlatformKey = selectedPlatform?.key ?? detectedPlatformKey;
 
-  const currentFeatures = selectedFeatures ?? DEFAULT_SCM_FEATURES;
+  const defaultFeatures = useScmDefaultFeatures(currentPlatformKey);
+  const currentFeatures = selectedFeatures ?? defaultFeatures;
 
   const setPlatform = (platformKey: typeof currentPlatformKey) => {
     if (!platformKey) {

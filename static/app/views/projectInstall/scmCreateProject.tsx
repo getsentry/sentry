@@ -20,6 +20,7 @@ import {ScmIntegrationConnect} from 'sentry/components/onboarding/scm/scmIntegra
 import {ScmPlatformFeaturesCore} from 'sentry/components/onboarding/scm/scmPlatformFeaturesCore';
 import {ScmProjectDetailsCore} from 'sentry/components/onboarding/scm/scmProjectDetailsCore';
 import type {ProjectDetailsFormState} from 'sentry/components/onboarding/scm/scmProjectDetailsTypes';
+import {useScmDefaultFeatures} from 'sentry/components/onboarding/scm/useScmDefaultFeatures';
 import {useScmPlatformDetection} from 'sentry/components/onboarding/scm/useScmPlatformDetection';
 import {
   isProjectNameManuallyModified,
@@ -170,6 +171,9 @@ function ScmCreateProjectWizard({
 
   useScmPlatformDetection(selectedRepository);
 
+  const defaultFeatures = useScmDefaultFeatures(selectedPlatform?.key);
+  const currentFeatures = selectedFeatures ?? defaultFeatures;
+
   const handleIntegrationChange = useCallback(
     (integration: Integration | undefined) => {
       setState(s => ({...s, selectedIntegration: integration}));
@@ -242,6 +246,7 @@ function ScmCreateProjectWizard({
     ({project, projectDetailsForm: submittedForm}: ScmProjectDetailsCompletion) => {
       writeStorageValue(WIZARD_STORAGE_KEY, {
         ...wizardState,
+        selectedFeatures: currentFeatures,
         // An optimistic repo (empty id, see useScmRepoSelection) can never
         // fetch detection; restoring one would strand the platform section in
         // a permanent spinner, so it is not worth persisting.
@@ -263,13 +268,13 @@ function ScmCreateProjectWizard({
           // product query seeds the selected instructions.
           search: serializeGettingStarted({
             projectCreationVariant: 'scm',
-            product: wizardState.selectedFeatures,
+            product: currentFeatures,
           }),
         },
         {state: FROM_PROJECT_CREATION_STATE}
       );
     },
-    [wizardState, navigate, organization]
+    [wizardState, currentFeatures, navigate, organization]
   );
 
   const form = useScmProjectDetails({
