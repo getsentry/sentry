@@ -2,8 +2,10 @@
 The browser side of a GitHub install session: a person signed in to Sentry approves the request,
 proves who they are on GitHub, and installs the GitHub App on the requested account if needed.
 
-The page itself is rendered by the frontend. Nothing here accepts API credentials. After approval, every step has to come from the user and the
-browser that approved, and permission is checked again at each one.
+The page itself is rendered by the frontend, which gets what it shows from
+``GithubInstallSessionPageEndpoint``. Nothing here accepts API credentials. After approval, every
+step has to come from the user and the browser that approved, and permission is checked again at
+each one.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from django.utils.crypto import constant_time_compare
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
 from pydantic import SecretStr
+from rest_framework.request import Request
 
 from sentry import features
 from sentry.auth import access
@@ -104,6 +107,15 @@ WRONG_ACCOUNT = (
     "The Sentry app was installed on a different GitHub account than the one that was approved, "
     "so it wasn't connected. Start again and pick the approved account on GitHub."
 )
+# Failures that signing in to GitHub as someone else may solve.
+GITHUB_LOGIN_FAILURES = frozenset({NOT_CONTROLLED, NOT_AN_OWNER, WRONG_ACCOUNT})
+USE_BROWSER = "Connecting GitHub has to be approved by a person who is signed in to Sentry."
+NOT_FOUND = "This link isn't valid, or it's too old. Start again to get a new one."
+IMPERSONATING = "Only the person who owns the account can approve connecting GitHub."
+NOT_ALLOWED = (
+    "Your account doesn't have permission. Make sure you're signed in to the right Sentry "
+    "account, or ask someone who can manage integrations to open this link."
+)
 
 
 @dataclass(frozen=True)
@@ -126,12 +138,12 @@ class LinkRefused(Exception):
     must not name GitHub accounts or other Sentry organizations, or quote errors."""
 
 
-def _page_path(session_id: str) -> str:
+def page_path(session_id: str) -> str:
     return reverse("sentry-github-install-session", kwargs={"session_id": session_id})
 
 
 def _redirect_to_page(session: InstallSession) -> HttpResponseRedirect:
-    return HttpResponseRedirect(_page_path(session.id))
+    return HttpResponseRedirect(page_path(session.id))
 
 
 def _secure(response: HttpResponseBase) -> HttpResponseBase:
@@ -148,7 +160,7 @@ def _secure(response: HttpResponseBase) -> HttpResponseBase:
     return response
 
 
-def _has_api_credentials(request: HttpRequest) -> bool:
+def has_api_credentials(request: HttpRequest) -> bool:
     return (
         "HTTP_AUTHORIZATION" in request.META
         or getattr(request, "auth", None) is not None
@@ -156,24 +168,12 @@ def _has_api_credentials(request: HttpRequest) -> bool:
     )
 
 
-def _is_impersonating(request: HttpRequest) -> bool:
+def is_impersonating(request: HttpRequest | Request) -> bool:
     return getattr(request, "actual_user", None) is not None
 
 
 def _refuse(message: str, *, status: int) -> HttpResponse:
     return HttpResponse(message, content_type="text/plain", status=status)
-
-
-def _refuse_credentials() -> HttpResponse:
-    return _refuse(
-        "Connecting GitHub has to be approved by a person who is signed in to Sentry.", status=403
-    )
-
-
-def _refuse_not_found() -> HttpResponse:
-    return _refuse(
-        "This link isn't valid, or it's too old. Start again to get a new one.", status=404
-    )
 
 
 def _get_org_context(organization_id: int, user_id: int) -> RpcUserOrganizationContext | None:
@@ -182,7 +182,7 @@ def _get_org_context(organization_id: int, user_id: int) -> RpcUserOrganizationC
     )
 
 
-def _get_approver_context(
+def get_approver_context(
     request: HttpRequest, session: InstallSession
 ) -> RpcUserOrganizationContext | None:
     # Approval happens in a signed-in browser, so only a person can approve.
@@ -192,7 +192,7 @@ def _get_approver_context(
     return _get_org_context(session.organization_id, user.id)
 
 
-def _has_creator_permission(session: InstallSession) -> bool:
+def has_creator_permission(session: InstallSession) -> bool:
     """Whether the creator could still start this, so that removing them also stops the request."""
     org_context = _get_org_context(session.organization_id, session.creator_id)
     return (
@@ -203,7 +203,7 @@ def _has_creator_permission(session: InstallSession) -> bool:
     )
 
 
-def _find_approver_problem(
+def find_approver_problem(
     request: HttpRequest, org_context: RpcUserOrganizationContext | None
 ) -> ApproverProblem | None:
     """
@@ -239,7 +239,39 @@ def _find_approver_problem(
     return None
 
 
-def _is_available(request: HttpRequest, organization: RpcOrganization) -> bool:
+def start_login(request: HttpRequest, session_id: str) -> str:
+    """Where to sign in to Sentry. Signing in leads back to the page."""
+    auth.initiate_login(request, next_url=page_path(session_id))
+    return auth.get_login_url()
+
+
+def get_problem_url(
+    request: HttpRequest,
+    session: InstallSession,
+    organization: RpcOrganization,
+    problem: ApproverProblem,
+) -> str:
+    """
+    Where the user can solve a problem other than NOT_ALLOWED, which has no such place. These
+    pages name the organization, so they're only for its members.
+    """
+    match problem:
+        case ApproverProblem.DISABLED_MEMBER:
+            return reverse("sentry-organization-disabled-member", args=[organization.slug])
+        case ApproverProblem.NEEDS_SSO:
+            next_path = page_path(session.id)
+            auth.initiate_login(request, next_url=next_path)
+            return auth.construct_link_with_query(
+                path=reverse("sentry-auth-organization", args=[organization.slug]),
+                query_params={"next": next_path},
+            )
+        case ApproverProblem.NEEDS_2FA:
+            return reverse("sentry-account-settings-security")
+        case _:
+            raise ValueError(f"There's nowhere to solve {problem}")
+
+
+def is_available(request: HttpRequest, organization: RpcOrganization) -> bool:
     """Whether the organization has this flow, and may use the GitHub integration at all."""
     if not features.has(FEATURE_FLAG, organization, actor=request.user):
         return False
@@ -273,7 +305,7 @@ def _forget_browser_nonce(request: HttpRequest, session: InstallSession) -> None
         request.session[BROWSER_NONCES_KEY] = nonces
 
 
-def _is_approver(request: HttpRequest, session: InstallSession) -> bool:
+def is_approver(request: HttpRequest, session: InstallSession) -> bool:
     """Whether the request comes from both the user and the browser that approved the session."""
     if session.browser_nonce_hash is None or not is_acting_user(request.user, session.approver_id):
         return False
@@ -364,56 +396,38 @@ class GithubInstallSessionConfirmView(BaseView):
     # Exempt here so that BaseView does the check: failing it has to set our headers too.
     @method_decorator(csrf_exempt)
     def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
-        if _has_api_credentials(request):
-            return _secure(_refuse_credentials())
+        if has_api_credentials(request):
+            return _secure(_refuse(USE_BROWSER, status=403))
 
         return _secure(super().dispatch(request, *args, **kwargs))
 
     def handle_auth_required(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        auth.initiate_login(request, next_url=_page_path(kwargs["session_id"]))
-        return self.redirect(auth.get_login_url(), headers={"X-Robots-Tag": "noindex, nofollow"})
+        return self.redirect(
+            start_login(request, kwargs["session_id"]),
+            headers={"X-Robots-Tag": "noindex, nofollow"},
+        )
 
     def handle(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
         session = get_install_session(kwargs["session_id"])
         if session is None:
-            return _refuse_not_found()
+            return _refuse(NOT_FOUND, status=404)
 
-        if _is_impersonating(request):
-            return _refuse(
-                "Only the person who owns the account can approve connecting GitHub.",
-                status=403,
-            )
+        if is_impersonating(request):
+            return _refuse(IMPERSONATING, status=403)
 
-        org_context = _get_approver_context(request, session)
-        problem = _find_approver_problem(request, org_context)
+        org_context = get_approver_context(request, session)
+        problem = find_approver_problem(request, org_context)
         if org_context is None or problem is ApproverProblem.NOT_ALLOWED:
-            return _refuse(
-                "Your account doesn't have permission. Make sure you're signed in to the right "
-                "Sentry account, or ask someone who can manage integrations to open this link.",
-                status=403,
-            )
+            return _refuse(NOT_ALLOWED, status=403)
 
         organization = org_context.organization
-        if problem is ApproverProblem.DISABLED_MEMBER:
-            return self.redirect(
-                reverse("sentry-organization-disabled-member", args=[organization.slug])
-            )
-        if problem is ApproverProblem.NEEDS_SSO:
-            next_path = _page_path(session.id)
-            auth.initiate_login(request, next_url=next_path)
-            return self.redirect(
-                auth.construct_link_with_query(
-                    path=reverse("sentry-auth-organization", args=[organization.slug]),
-                    query_params={"next": next_path},
-                )
-            )
-        if problem is ApproverProblem.NEEDS_2FA:
-            return self.handle_not_2fa_compliant(request)
+        if problem is not None:
+            return self.redirect(get_problem_url(request, session, organization, problem))
 
-        if session.status is InstallSessionStatus.PENDING and not _is_available(
+        if session.status is InstallSessionStatus.PENDING and not is_available(
             request, organization
         ):
-            return _refuse_not_found()
+            return _refuse(NOT_FOUND, status=404)
 
         return super().handle(request, session=session, organization=organization)
 
@@ -430,7 +444,7 @@ class GithubInstallSessionConfirmView(BaseView):
 
         # Once approved, only the approver can cancel, or restart after leaving GitHub.
         is_first_decision = session.step is InstallSessionStep.CONFIRM
-        if not is_first_decision and not _is_approver(request, session):
+        if not is_first_decision and not is_approver(request, session):
             return _redirect_to_page(session)
 
         decision = request.POST.get("decision")
@@ -444,7 +458,7 @@ class GithubInstallSessionConfirmView(BaseView):
             return _redirect_to_page(session)
         if decision != "approve":
             return _redirect_to_page(session)
-        if not _has_creator_permission(session):
+        if not has_creator_permission(session):
             _finish(request, session, InstallSessionStatus.FAILED, CREATOR_LOST_PERMISSION)
             return _redirect_to_page(session)
 
@@ -493,10 +507,10 @@ def handle_install_session_callback(request: HttpRequest) -> HttpResponseBase | 
         return None
 
     params = _take_callback_params(request)
-    if _has_api_credentials(request):
-        return _secure(_refuse_credentials())
+    if has_api_credentials(request):
+        return _secure(_refuse(USE_BROWSER, status=403))
     if match.session is None:
-        return _secure(HttpResponseRedirect(_page_path(match.session_id)))
+        return _secure(HttpResponseRedirect(page_path(match.session_id)))
     return _secure(_handle_callback(request, match.session, params))
 
 
@@ -535,20 +549,20 @@ def _handle_callback(
     if (
         not request.user.is_authenticated
         or not request.user.is_active
-        or _is_impersonating(request)
-        or not _is_approver(request, session)
+        or is_impersonating(request)
+        or not is_approver(request, session)
     ):
         metrics.incr("integrations.github.install_session.wrong_browser", sample_rate=1.0)
         return _redirect_to_page(session)
 
-    org_context = _get_approver_context(request, session)
-    problem = _find_approver_problem(request, org_context)
+    org_context = get_approver_context(request, session)
+    problem = find_approver_problem(request, org_context)
     if problem in (ApproverProblem.NEEDS_SSO, ApproverProblem.NEEDS_2FA):
         return _redirect_to_page(session)
     if org_context is None or problem is not None:
         _finish(request, session, InstallSessionStatus.FAILED, LOST_PERMISSION)
         return _redirect_to_page(session)
-    if not _is_available(request, org_context.organization):
+    if not is_available(request, org_context.organization):
         _finish(request, session, InstallSessionStatus.FAILED, NOT_AVAILABLE)
         return _redirect_to_page(session)
 
@@ -746,14 +760,14 @@ def _check_can_link(
     if data["name"].lower() != session.github_org.lower():
         raise LinkRefused(WRONG_ACCOUNT)
 
-    org_context = _get_approver_context(request, session)
-    if org_context is None or _find_approver_problem(request, org_context) is not None:
+    org_context = get_approver_context(request, session)
+    if org_context is None or find_approver_problem(request, org_context) is not None:
         raise LinkRefused(LOST_PERMISSION)
-    if not _has_creator_permission(session):
+    if not has_creator_permission(session):
         raise LinkRefused(CREATOR_LOST_PERMISSION)
 
     organization = org_context.organization
-    if not _is_available(request, organization):
+    if not is_available(request, organization):
         raise LinkRefused(NOT_AVAILABLE)
 
     if OrganizationIntegration.objects.filter(
