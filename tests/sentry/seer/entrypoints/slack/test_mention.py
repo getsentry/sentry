@@ -19,6 +19,7 @@ from sentry.seer.entrypoints.slack.mention import (
     _extract_text_from_attachments,
     _extract_text_from_blocks,
     build_linked_messages_context,
+    build_slack_messages,
     build_thread_context,
     extract_issue_links,
     extract_prompt,
@@ -292,6 +293,19 @@ class ExtractTextFromBlocksTest(TestCase):
         assert "ValueError: invalid input" in result
         assert "invalid literal for int()" in result
         assert "Project:" in result
+
+
+class BuildSlackMessagesTest(TestCase):
+    def test_lists_readable_messages_in_order(self) -> None:
+        messages = [
+            {"user": "U123", "text": "first", "ts": "1234567890.000001"},
+            {"user": "U456", "text": "", "ts": "1234567890.000002"},
+            {"text": "no user or ts"},
+        ]
+        assert build_slack_messages(messages) == [
+            {"ts": "1234567890.000001", "user": "U123", "text": "first"},
+            {"ts": "", "user": "unknown", "text": "no user or ts"},
+        ]
 
 
 class BuildThreadContextTest(TestCase):
