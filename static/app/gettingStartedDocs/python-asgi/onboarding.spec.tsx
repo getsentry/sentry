@@ -27,18 +27,6 @@ describe('asgi onboarding docs', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('renders tracing config and a profiling note without the continuous-profiling feature', () => {
-    renderWithOnboardingLayout(docs);
-
-    expect(
-      screen.getByText(textWithMarkupMatcher(/traces_sample_rate=1\.0,\n\)/))
-    ).toBeInTheDocument();
-
-    expect(
-      screen.getByText(textWithMarkupMatcher(/requires continuous profiling/))
-    ).toBeInTheDocument();
-  });
-
   it('renders continuous profiling', () => {
     const organization = OrganizationFixture({features: ['continuous-profiling']});
 

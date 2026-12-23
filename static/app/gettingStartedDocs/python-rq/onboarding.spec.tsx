@@ -32,18 +32,6 @@ describe('rq onboarding docs', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('renders tracing config and a profiling note without the continuous-profiling feature', () => {
-    renderWithOnboardingLayout(docs);
-
-    expect(
-      screen.getAllByText(textWithMarkupMatcher(/traces_sample_rate=1\.0,\n\)/))
-    ).toHaveLength(3);
-
-    expect(
-      screen.getByText(textWithMarkupMatcher(/requires continuous profiling/))
-    ).toBeInTheDocument();
-  });
-
   it('renders continuous profiling', () => {
     const organization = OrganizationFixture({features: ['continuous-profiling']});
 

@@ -8,10 +8,7 @@ import {
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {logsVerify} from 'sentry/gettingStartedDocs/python/logs';
 import {metricsVerify} from 'sentry/gettingStartedDocs/python/metrics';
-import {
-  alternativeProfiling,
-  isContinuousProfilingSelected,
-} from 'sentry/gettingStartedDocs/python/profiling';
+import {alternativeProfiling} from 'sentry/gettingStartedDocs/python/profiling';
 import {
   getPythonAiocontextvarsCodeBlocks,
   getPythonInstallCodeBlock,
@@ -35,7 +32,7 @@ sentry_sdk.init(
     traces_sample_rate=1.0,`
         : ''
     }${
-      isContinuousProfilingSelected(params)
+      params.isProfilingSelected
         ? `
     # Set profile_session_sample_rate to 1.0 to profile 100%
     # of profile sessions.

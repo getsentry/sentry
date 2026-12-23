@@ -17,9 +17,6 @@ const PROFILING_DOCS_URL = 'https://docs.sentry.io/platforms/python/profiling/';
 const isContinuousProfilingAvailable = (params: DocsParams) =>
   params.profilingOptions?.defaultProfilingMode !== 'transaction';
 
-export const isContinuousProfilingSelected = (params: DocsParams) =>
-  params.isProfilingSelected && isContinuousProfilingAvailable(params);
-
 const getTracingSdkSetupSnippet = (params: DocsParams) => `
 import sentry_sdk
 
