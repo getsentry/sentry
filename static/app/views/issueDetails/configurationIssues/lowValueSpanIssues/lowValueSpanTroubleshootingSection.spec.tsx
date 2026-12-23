@@ -186,7 +186,6 @@ describe('LowValueSpanTroubleshootingSection', () => {
       />
     );
 
-    // The op is the only matcher in the rule
     expect(
       screen.getByText(
         /will also drop other spans with this op\. "attributes": \{"sentry\.op": "function"\}, \},/

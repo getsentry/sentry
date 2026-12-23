@@ -28,7 +28,6 @@ describe('python profiling onboarding docs', () => {
   it('renders no profiling config without the continuous-profiling feature', () => {
     renderWithOnboardingLayout(profilingDocs);
 
-    // The snippet ends right after the tracing option
     expect(
       screen.getByText(textWithMarkupMatcher(/traces_sample_rate=1\.0,\n\)$/))
     ).toBeInTheDocument();

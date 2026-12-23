@@ -28,12 +28,10 @@ describe('tryton onboarding docs', () => {
   it('renders no profiling config without the continuous-profiling feature', () => {
     renderWithOnboardingLayout(docs);
 
-    // The init call ends right after the tracing option
     expect(
       screen.getByText(textWithMarkupMatcher(/traces_sample_rate=1\.0,\n\)/))
     ).toBeInTheDocument();
 
-    // Explains why profiling is left out
     expect(
       screen.getByText(textWithMarkupMatcher(/only available on sentry-sdk 2\.x/))
     ).toBeInTheDocument();

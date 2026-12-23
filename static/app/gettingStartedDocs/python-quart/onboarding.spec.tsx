@@ -30,12 +30,10 @@ describe('quart onboarding docs', () => {
   it('renders no profiling config without the continuous-profiling feature', () => {
     renderWithOnboardingLayout(docs);
 
-    // Every init call ends right after the tracing option
     expect(
       screen.getAllByText(textWithMarkupMatcher(/traces_sample_rate=1\.0,\n\)/))
     ).toHaveLength(2);
 
-    // Explains why profiling is left out
     expect(
       screen.getByText(textWithMarkupMatcher(/only available on sentry-sdk 2\.x/))
     ).toBeInTheDocument();
