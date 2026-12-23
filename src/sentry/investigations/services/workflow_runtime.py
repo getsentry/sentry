@@ -565,8 +565,7 @@ def update_checkpoint(run: WorkflowRun, data: dict[str, Any]) -> None:
                     workflow_name == "breached_metrics"
                     and run.checkpoint.get("input", {}).get("type") != "manual"
                 )
-                # Automation threads only get the conclusion, so progress events don't matter.
-                or (workflow_name == AUTOMATION_PROMPT_WORKFLOW and status_changed)
+                or workflow_name == AUTOMATION_PROMPT_WORKFLOW
             ):
                 transaction.on_commit(
                     lambda: process_investigation_updates.delay(investigation_id=notebook_id),
