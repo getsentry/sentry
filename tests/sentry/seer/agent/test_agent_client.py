@@ -28,6 +28,7 @@ from sentry.seer.agent.client_models import (
 )
 from sentry.seer.agent.client_utils import AgentRunOptions, UserOrgContext
 from sentry.seer.autofix.commit_author import SeerCommitAuthor
+from sentry.seer.entrypoints.slack.types import SlackMessage
 from sentry.seer.models import SeerApiError, SeerPermissionError
 from sentry.seer.models.run import SeerAgentRun, SeerRun, SeerRunMirrorStatus, SeerRunType
 from sentry.seer.sentry_data_models import HeaderAuthConnectionData
@@ -818,6 +819,23 @@ class TestSeerAgentClient(TestCase):
                 "organization_id": self.organization.id,
                 "user_id": sender.id,
             }
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    @patch("sentry.seer.agent.client.make_agent_chat_request")
+    def test_start_run_and_continue_run_send_slack_messages(
+        self, mock_continue: MagicMock, mock_start: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_start.return_value = mock_continue.return_value = self._mock_run_response()
+        slack_messages = [SlackMessage(ts="1700000000.1", user="U1", text="checkout is down")]
+
+        client = SeerAgentClient(self.organization, self.user)
+        client.start_run("Opening question", slack_messages=slack_messages)
+        client.continue_run(123, "Follow up", slack_messages=slack_messages)
+
+        for mock_request in (mock_start, mock_continue):
+            assert mock_request.call_args.args[0]["slack_messages"] == slack_messages
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")

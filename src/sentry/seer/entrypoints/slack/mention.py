@@ -332,7 +332,7 @@ def build_slack_messages(messages: Sequence[Mapping[str, Any]]) -> list[SlackMes
     """Extract the readable messages from thread history, in the same order."""
     slack_messages: list[SlackMessage] = []
     for msg in messages:
-        user = msg.get("user", "unknown")
+        user = msg.get("user") or "unknown"
 
         text_parts: list[str] = []
         if blocks := msg.get("blocks"):
@@ -353,6 +353,28 @@ def build_slack_messages(messages: Sequence[Mapping[str, Any]]) -> list[SlackMes
         )
 
     return slack_messages
+
+
+def build_mention_thread_messages(
+    messages: Sequence[Mapping[str, Any]],
+    *,
+    mention_ts: str,
+    slack_user_id: str,
+    attachments: Sequence[Mapping[str, Any]] | None = None,
+) -> list[SlackMessage]:
+    """List the thread's messages, keeping only attachment text for the mention itself.
+
+    The mention's body is already the prompt. Its entry is always included, even with no
+    text, so Seer marks it as seen and doesn't repeat it on a later turn.
+    """
+    mention = next((msg for msg in messages if msg.get("ts") == mention_ts), {})
+    mention_entry = SlackMessage(
+        ts=mention_ts,
+        user=slack_user_id,
+        text=_extract_text_from_attachments(mention.get("attachments") or attachments or []),
+    )
+    others = [msg for msg in build_slack_messages(messages) if msg["ts"] != mention_ts]
+    return sorted([*others, mention_entry], key=lambda msg: msg["ts"])
 
 
 def build_thread_context(messages: Sequence[Mapping[str, Any]]) -> str:
