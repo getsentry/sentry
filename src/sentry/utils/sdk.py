@@ -255,6 +255,7 @@ MIN_SETUP_CALLBACK_SECRET_LENGTH = 8
 PUSH_DEVICES_PATH = re.compile(
     r"/api/0/(?:users/[^/]+/push-devices|internal/rpc/notifications/get_push_device)/.*"
 )
+PUSH_SEND_MODULES = "sentry.notifications.platform.push."
 # APNs device tokens are at least 32 bytes, so this leaves shorter hex values such as trace IDs.
 PUSH_DEVICE_TOKEN = re.compile(r"[0-9a-f]{64,}", re.IGNORECASE)
 
@@ -342,6 +343,22 @@ def _filter_push_device_event(event: Event) -> Event:
     return _replace_in_strings(event, PUSH_DEVICE_TOKEN)
 
 
+def _filter_push_send_event(event: Event) -> Event:
+    """
+    Removes local variables from errors raised while sending a push, such as when its task exceeds
+    its deadline. They can hold the device token, the signed JWT and even the key that signs it.
+    """
+    containers = (event.get("exception"), event.get("threads"))
+    values = [value for item in containers if item for value in item.get("values") or []]
+    stacktraces = [value.get("stacktrace") or {} for value in values]
+    frames = [frame for stacktrace in stacktraces for frame in stacktrace.get("frames") or []]
+    if any((frame.get("module") or "").startswith(PUSH_SEND_MODULES) for frame in frames):
+        # Includes chained exceptions, whose own frames may start inside the HTTP library.
+        for frame in frames:
+            frame.pop("vars", None)
+    return event
+
+
 def before_send_span(span: SpanJSON, _: Hint) -> SpanJSON | None:
     # Only the span of the whole request has its URL.
     if not span["is_segment"]:
@@ -381,6 +398,7 @@ def before_send(event: Event, hint: Hint) -> Event | None:
         event["level"] = "warning"
 
     try:
+        event = _filter_push_send_event(event)
         event = _filter_push_device_event(event)
         return _filter_setup_callback_event(event)
     except Exception:
