@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import Annotated, Any, ClassVar, Literal, NamedTuple, NewType, Protocol
 
 from django.db import router, transaction
-from django.db.models import Exists, OuterRef, Q, QuerySet
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 from jsonschema import ValidationError as JSONSchemaValidationError
 from pydantic import BaseModel, Field, ValidationError
@@ -267,8 +267,8 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
         """Return the monitors each of this type's ``configs`` is connected to, by config id."""
         return {}
 
-    def covering(self, project_ids: Collection[int]) -> Q:
-        """Match this type's configs whose scope includes any of the projects."""
+    def scoped_to(self, project_ids: Collection[int]) -> Q:
+        """Match this type's configs that were set up for any of the projects."""
         ...
 
     def sync(self, config: SeerWorkflowConfig) -> None:
@@ -458,21 +458,14 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
         )
         return True
 
-    def covering(self, project_ids: Collection[int]) -> Q:
-        return Q(strategy=self.strategy) & (
-            Q(filters__all_projects=True)
-            | Q(
-                Exists(
-                    DetectorWorkflow.objects.filter(
-                        workflow_id=OuterRef("backing_workflow_id"),
-                        workflow__status=ObjectStatus.ACTIVE,
-                        detector__status__in=self.monitor_statuses,
-                        detector__project__status=ObjectStatus.ACTIVE,
-                        detector__project_id__in=project_ids,
-                    )
-                )
-            )
-        )
+    def scoped_to(self, project_ids: Collection[int]) -> Q:
+        connected_workflow_ids = DetectorWorkflow.objects.filter(
+            workflow__status=ObjectStatus.ACTIVE,
+            detector__status__in=self.monitor_statuses,
+            detector__project__status=ObjectStatus.ACTIVE,
+            detector__project_id__in=project_ids,
+        ).values("workflow_id")
+        return Q(backing_workflow_id__in=connected_workflow_ids)
 
     def connected_monitors(
         self,

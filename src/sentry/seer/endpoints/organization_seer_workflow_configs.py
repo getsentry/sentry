@@ -3,12 +3,11 @@ from collections import defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from functools import partial, reduce
-from operator import or_
+from functools import partial
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import OuterRef, Subquery, prefetch_related_objects
+from django.db.models import OuterRef, Q, Subquery, prefetch_related_objects
 from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework import serializers
@@ -829,12 +828,10 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         requested_projects = self.get_requested_project_params_unchecked(request)
         if requested_projects.has_values and not requested_projects.has_all_projects_sentinel:
             project_ids = [project.id for project in self.get_projects(request, organization)]
-            configs = configs.filter(
-                reduce(
-                    or_,
-                    (definition.covering(project_ids) for definition in DEFINITIONS.values()),
-                )
-            )
+            in_projects = Q(filters__all_projects=True)
+            for strategy, definition in DEFINITIONS.items():
+                in_projects |= Q(strategy=strategy) & definition.scoped_to(project_ids)
+            configs = configs.filter(in_projects)
         if strategies := query.validated_data.get("strategy"):
             configs = configs.filter(strategy__in=strategies)
         if creator_ids := query.validated_data.get("createdBy"):
