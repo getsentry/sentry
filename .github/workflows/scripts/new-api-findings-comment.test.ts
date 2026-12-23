@@ -5,7 +5,7 @@ import {join} from 'node:path';
 import {describe, it} from 'node:test';
 
 import {
-  type DeletedLineMatch,
+  type Finding,
   syncNewApiFindingsComment,
   Tool,
 } from './new-api-findings-comment.ts';
@@ -29,7 +29,7 @@ function signature({rule, path, scope, key}: SignatureParts) {
   return JSON.stringify([rule, path, scope, key]);
 }
 
-const FINDING = {
+const FINDING: Finding = {
   signature: signature({
     rule: 'S026',
     path: 'src/sentry/api/endpoints/example.py',
@@ -38,7 +38,7 @@ const FINDING = {
   }),
   path: 'src/sentry/api/endpoints/example.py',
   line: 12,
-  deleted: null as DeletedLineMatch | null,
+  deleted: null,
   scope: 'ExampleEndpoint.get',
   key: 'query:id',
   rule: 'S026',

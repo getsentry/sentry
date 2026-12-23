@@ -28,7 +28,7 @@ export interface DeletedLineMatch {
 }
 
 // the row every tool writes. Keep in sync with ApiEnforcementFindingRow in tools/api_guidelines/findings.py
-interface Finding {
+export interface Finding {
   // (rule, path, scope, key) as one JSON string, the same on every push since it has no line
   signature: string;
   path: string;
