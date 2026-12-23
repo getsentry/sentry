@@ -383,6 +383,82 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
         )
         assert configs[str(triage.id)]["monitorIds"] == []
 
+    def test_project_filter_keeps_configs_covering_the_project(self) -> None:
+        project, other_project = self.create_project(), self.create_project()
+        selected = self.create_config()
+        Factories.create_seer_workflow_config_project(selected, project)
+        Factories.create_seer_workflow_config_project(selected, other_project)
+        all_projects = self.create_config(filters={"all_projects": True})
+        metric = SeerWorkflow.create(
+            organization_id=self.organization.id,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            scope=SelectedMonitors(
+                (self.create_detector(project=project, type=MetricIssue.slug).id,)
+            ),
+            service_account_grant=GRANT,
+        )
+        elsewhere = self.create_config()
+        Factories.create_seer_workflow_config_project(elsewhere, other_project)
+        self.create_config()
+
+        response = self.get_success_response(self.organization.slug, project=[project.id])
+
+        assert [item["id"] for item in response.data["configs"]] == [
+            str(selected.id),
+            str(all_projects.id),
+            str(metric.config_id),
+        ]
+        assert response.data["configs"][0]["projects"] == [project.id, other_project.id]
+
+    def test_filters_by_strategy_creator_and_name(self) -> None:
+        mine = self.create_config()
+        Workflow.objects.filter(id=mine.backing_workflow_id).update(
+            name="Checkout digest", created_by_id=self.user.id
+        )
+        theirs = self.create_config()
+        Workflow.objects.filter(id=theirs.backing_workflow_id).update(
+            name="Checkout triage", created_by_id=self.create_user().id
+        )
+        metric = SeerWorkflow.create(
+            organization_id=self.organization.id,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            scope=SelectedMonitors(
+                (self.create_detector(project=self.project, type=MetricIssue.slug).id,)
+            ),
+            name="Checkout latency",
+            created_by_id=self.user.id,
+            service_account_grant=GRANT,
+        )
+
+        def listed(**params: Any) -> list[str]:
+            response = self.get_success_response(self.organization.slug, **params)
+            return [item["id"] for item in response.data["configs"]]
+
+        assert listed(strategy=["breached_metric_investigation"]) == [str(metric.config_id)]
+        assert listed(createdBy=[self.user.id]) == [str(mine.id), str(metric.config_id)]
+        assert listed(query="checkout t") == [str(theirs.id)]
+        assert listed(
+            query="checkout", createdBy=[self.user.id], strategy=["scheduled_investigation"]
+        ) == [str(mine.id)]
+        self.get_error_response(self.organization.slug, createdBy=["nope"], status_code=400)
+
+    def test_filters_by_last_run(self) -> None:
+        recent, old, never = self.create_config(), self.create_config(), self.create_config()
+        Factories.create_seer_workflow_run(self.organization, workflow_config=recent)
+        old_run = Factories.create_seer_workflow_run(self.organization, workflow_config=old)
+        SeerWorkflowRun.objects.filter(id=old_run.id).update(
+            date_added=timezone.now() - timedelta(days=20)
+        )
+
+        def listed(last_run: str) -> list[str]:
+            response = self.get_success_response(self.organization.slug, lastRun=last_run)
+            return [item["id"] for item in response.data["configs"]]
+
+        assert listed("24h") == [str(recent.id)]
+        assert listed("30d") == [str(recent.id), str(old.id)]
+        assert listed("never") == [str(never.id)]
+        self.get_error_response(self.organization.slug, lastRun="soon", status_code=400)
+
     def test_breached_metric_hides_monitors_in_inaccessible_projects(self) -> None:
         self.organization.flags.allow_joinleave = False
         self.organization.save()
