@@ -152,6 +152,33 @@ describe('OrganizationAuditLog', () => {
       )
     ).toBeInTheDocument();
   });
+
+  it('ignores a malformed absolute date range', async () => {
+    const auditLogsMock = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/audit-logs/',
+      method: 'GET',
+      body: {rows: AuditLogsFixture(), options: AuditLogsApiEventNamesFixture()},
+    });
+
+    render(<OrganizationAuditLog />, {
+      initialRouterConfig: {
+        location: {
+          pathname: '/organizations/org-slug/audit-log/',
+          query: {start: '2026-10-011T20:00:00.000', end: '2026-10-31T20:00:00.000'},
+        },
+        route: '/organizations/:orgId/audit-log/',
+      },
+    });
+
+    expect(await screen.findByText('project.edit')).toBeInTheDocument();
+    expect(auditLogsMock).toHaveBeenLastCalledWith(
+      '/organizations/org-slug/audit-logs/',
+      expect.objectContaining({
+        query: expect.not.objectContaining({start: '2026-10-011T20:00:00.000'}),
+      })
+    );
+  });
+
   it('clears the event type filter', async () => {
     const auditLogsMock = MockApiClient.addMockResponse({
       url: '/organizations/org-slug/audit-logs/',
