@@ -322,6 +322,56 @@ describe('ConfigureIntegration settings tab', () => {
     expect(screen.queryByRole('tab', {name: 'Code Mappings'})).not.toBeInTheDocument();
   });
 
+  it.each(['github', 'gitlab'])(
+    'disables the %s settings for members who cannot save them',
+    async providerKey => {
+      const memberOrg = OrganizationFixture({access: ['org:read']});
+      mockRequests(
+        OrganizationIntegrationsFixture({
+          provider: {...githubProvider, key: providerKey},
+          configOrganization: [{name: 'toggle', type: 'boolean', label: 'Toggle'}],
+          configData: {toggle: false},
+        }),
+        GitHubIntegrationProviderFixture({key: providerKey, features: []})
+      );
+      const saveMock = MockApiClient.addMockResponse({
+        url: `/organizations/${org.slug}/integrations/${integrationId}/`,
+        method: 'POST',
+        statusCode: 403,
+        body: {detail: 'You do not have permission to perform this action.'},
+      });
+
+      renderConfigure(providerKey, memberOrg);
+
+      const toggle = await screen.findByRole('checkbox', {name: 'Toggle'});
+      expect(toggle).toBeDisabled();
+
+      await userEvent.click(toggle);
+      expect(saveMock).not.toHaveBeenCalled();
+
+      await userEvent.hover(screen.getByRole('img', {name: 'Disabled'}));
+      expect(
+        await screen.findByText(
+          'You must be an organization owner, manager or admin to change these settings.'
+        )
+      ).toBeInTheDocument();
+    }
+  );
+
+  it('keeps the settings editable for members who can manage integrations', async () => {
+    mockRequests(
+      OrganizationIntegrationsFixture({
+        provider: {...githubProvider, key: 'github'},
+        configOrganization: [{name: 'toggle', type: 'boolean', label: 'Toggle'}],
+      }),
+      codeownersProvider
+    );
+
+    renderConfigure('github', codeownersOrg);
+
+    expect(await screen.findByRole('checkbox', {name: 'Toggle'})).toBeEnabled();
+  });
+
   it('shows the Settings tab when there is organization config', async () => {
     mockRequests(
       OrganizationIntegrationsFixture({
