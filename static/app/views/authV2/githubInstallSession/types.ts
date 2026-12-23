@@ -11,7 +11,8 @@ interface InstallSessionAccounts {
 export interface InstallSessionConfirm extends InstallSessionAccounts {
   connectedOrganizations: InstallSessionOrganization[];
   createdByAgent: boolean;
-  creator: {email: string; name: string} | null;
+  /** The email is null if it isn't verified. */
+  creator: {email: string | null; name: string} | null;
   stage: 'confirm';
   userCode: string;
 }

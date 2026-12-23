@@ -80,6 +80,22 @@ describe('GithubInstallSession', () => {
     ).toBeInTheDocument();
   });
 
+  it("says when the creator's email address isn't verified", async () => {
+    MockApiClient.addMockResponse({
+      url,
+      body: GithubInstallSessionConfirmFixture({
+        creator: {name: 'Carl Creator', email: null},
+      }),
+    });
+    render(<GithubInstallSession />, {initialRouterConfig});
+
+    expect(
+      await screen.findByText(
+        /account of Carl Creator, whose email address isn't verified\./
+      )
+    ).toBeInTheDocument();
+  });
+
   it('warns about organizations that already use the GitHub account', async () => {
     MockApiClient.addMockResponse({
       url,

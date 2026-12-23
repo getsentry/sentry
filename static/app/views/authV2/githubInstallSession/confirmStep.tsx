@@ -8,7 +8,7 @@ import {ConnectionSummary} from './connectionSummary';
 import type {InstallSessionConfirm} from './types';
 
 export function ConfirmStep({page}: {page: InstallSessionConfirm}) {
-  const {connectedOrganizations, creator, githubAccount, organization} = page;
+  const {connectedOrganizations, githubAccount, organization} = page;
 
   return (
     <Stack gap="xl">
@@ -52,13 +52,7 @@ export function ConfirmStep({page}: {page: InstallSessionConfirm}) {
         </Container>
       </Stack>
       <Text as="p" size="sm" variant="muted" wordBreak="break-word">
-        {creator
-          ? page.createdByAgent
-            ? tct('Started by Seer with the account of [name] ([email]).', creator)
-            : tct('Started with the account of [name] ([email]).', creator)
-          : page.createdByAgent
-            ? t('Started by Seer with the account of an unknown user.')
-            : t('Started with the account of an unknown user.')}{' '}
+        {getStartedBy(page)}{' '}
         {t("A tool or an AI agent can start this with someone's account.")}
       </Text>
       <Text as="p" size="sm" variant="muted">
@@ -73,4 +67,24 @@ export function ConfirmStep({page}: {page: InstallSessionConfirm}) {
       </Text>
     </Stack>
   );
+}
+
+function getStartedBy({createdByAgent, creator}: InstallSessionConfirm) {
+  if (!creator) {
+    return createdByAgent
+      ? t('Started by Seer with the account of an unknown user.')
+      : t('Started with the account of an unknown user.');
+  }
+  const {email, name} = creator;
+  if (!email) {
+    return createdByAgent
+      ? t(
+          "Started by Seer with the account of %s, whose email address isn't verified.",
+          name
+        )
+      : t("Started with the account of %s, whose email address isn't verified.", name);
+  }
+  return createdByAgent
+    ? t('Started by Seer with the account of %s (%s).', name, email)
+    : t('Started with the account of %s (%s).', name, email);
 }
