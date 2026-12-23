@@ -28,7 +28,6 @@ from sentry.tasks.seer.agentic_triage.simple_triage import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MAX_CANDIDATES = 20
 DEFAULT_LOOKBACK = timedelta(days=14)
 ISSUE_FETCH_LIMIT = 100
 
@@ -48,9 +47,9 @@ def fetch_issue_candidates(
     organization: Organization,
     projects: Sequence[Project],
     *,
+    max_candidates: int,
     environments: Sequence[str] = (),
     lookback: timedelta = DEFAULT_LOOKBACK,
-    max_candidates: int = DEFAULT_MAX_CANDIDATES,
 ) -> list[IssueCandidate]:
     """
     The issues in `projects` most worth investigating, best first.

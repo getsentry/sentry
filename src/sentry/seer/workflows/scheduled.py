@@ -98,6 +98,8 @@ SCHEDULED_EXECUTION_FEATURE = "organizations:seer-scheduled-automations"
 # earlier successful scheduled run.
 AGENTIC_TRIAGE_FALLBACK_LOOKBACK = timedelta(hours=6)
 AGENTIC_TRIAGE_LOOKBACK_BUFFER = timedelta(minutes=1)
+# The most issues a scheduled agentic triage run sends to Seer.
+AGENTIC_TRIAGE_MAX_CANDIDATES = 12
 
 
 class CronScheduleSettings(BaseModel):
@@ -498,6 +500,7 @@ def _start_agentic_triage(
             config_scope_projects,
             environments=SeerWorkflowFilters.parse_obj(config.filters).environments,
             lookback=_agentic_triage_lookback(config, run.run_id),
+            max_candidates=AGENTIC_TRIAGE_MAX_CANDIDATES,
         )
         if not issues:
             logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)

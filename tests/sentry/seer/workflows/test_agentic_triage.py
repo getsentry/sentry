@@ -7,7 +7,6 @@ from sentry.models.groupenvironment import GroupEnvironment
 from sentry.models.project import Project
 from sentry.seer.workflows.agentic_triage import (
     DEFAULT_LOOKBACK,
-    DEFAULT_MAX_CANDIDATES,
     _fetch_and_score_issues,
     fetch_issue_candidates,
 )
@@ -18,6 +17,7 @@ from sentry.testutils.helpers.datetime import before_now
 from sentry.types.group import PriorityLevel
 
 FETCH_AND_SCORE_ISSUES = "sentry.seer.workflows.agentic_triage._fetch_and_score_issues"
+MAX_CANDIDATES = 10
 SNUBA_FACTORS = "sentry.seer.workflows.agentic_triage.agentic_triage_snuba_factors"
 
 
@@ -34,7 +34,9 @@ class FetchIssueCandidatesTest(TestCase):
             priority=PriorityLevel.HIGH,
         )
 
-        assert fetch_issue_candidates(self.organization, [project]) == [
+        assert fetch_issue_candidates(
+            self.organization, [project], max_candidates=MAX_CANDIDATES
+        ) == [
             {
                 "group_id": group.id,
                 "short_id": "CHECKOUT-1",
@@ -51,7 +53,9 @@ class FetchIssueCandidatesTest(TestCase):
         project = self.create_project(organization=self.organization)
         self.create_group(project=project, culprit="", priority=None)
 
-        [candidate] = fetch_issue_candidates(self.organization, [project])
+        [candidate] = fetch_issue_candidates(
+            self.organization, [project], max_candidates=MAX_CANDIDATES
+        )
 
         assert candidate["culprit"] is None
         assert candidate["priority"] is None
@@ -63,7 +67,9 @@ class FetchIssueCandidatesTest(TestCase):
         best = self.create_group(project=other_project, seer_fixability_score=0.9)
         good = self.create_group(project=project, seer_fixability_score=0.8)
 
-        candidates = fetch_issue_candidates(self.organization, [project, other_project])
+        candidates = fetch_issue_candidates(
+            self.organization, [project, other_project], max_candidates=MAX_CANDIDATES
+        )
 
         assert [c["group_id"] for c in candidates] == [best.id, good.id, medium.id]
         assert [c["project_id"] for c in candidates] == [
@@ -91,13 +97,17 @@ class FetchIssueCandidatesTest(TestCase):
         self.create_group(project=project, status=GroupStatus.RESOLVED)
         self.create_group(project=project, last_seen=before_now(days=15))
 
-        candidates = fetch_issue_candidates(self.organization, [project])
+        candidates = fetch_issue_candidates(
+            self.organization, [project], max_candidates=MAX_CANDIDATES
+        )
 
         assert [c["group_id"] for c in candidates] == [eligible.id]
 
     def test_does_not_search_without_projects(self) -> None:
         with patch(FETCH_AND_SCORE_ISSUES) as fetch_and_score_issues:
-            assert fetch_issue_candidates(self.organization, []) == []
+            assert (
+                fetch_issue_candidates(self.organization, [], max_candidates=MAX_CANDIDATES) == []
+            )
 
         fetch_and_score_issues.assert_not_called()
 
@@ -116,7 +126,7 @@ class FetchAndScoreIssuesTest(TestCase):
                 projects,
                 environments=environments,
                 lookback=lookback,
-                max_candidates=DEFAULT_MAX_CANDIDATES,
+                max_candidates=MAX_CANDIDATES,
             )
 
     def test_leaves_out_issues_that_are_not_unresolved(self) -> None:
@@ -199,7 +209,7 @@ class FetchAndScoreIssuesTest(TestCase):
                 [self.project],
                 environments=["nonexistent"],
                 lookback=DEFAULT_LOOKBACK,
-                max_candidates=DEFAULT_MAX_CANDIDATES,
+                max_candidates=MAX_CANDIDATES,
             )
 
         assert groups == []
@@ -216,7 +226,7 @@ class FetchAndScoreIssuesTest(TestCase):
                 [self.project],
                 environments=["production"],
                 lookback=timedelta(days=7),
-                max_candidates=DEFAULT_MAX_CANDIDATES,
+                max_candidates=MAX_CANDIDATES,
             )
 
         snuba_factors.assert_called_once_with(

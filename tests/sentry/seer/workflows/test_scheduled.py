@@ -227,6 +227,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         # Only the automation's selected projects are searched.
         fetch_issues.assert_called_once()
         assert fetch_issues.call_args.args[1] == [self.project]
+        assert fetch_issues.call_args.kwargs["max_candidates"] == 12
         assert kwargs["user"].service_account_id == account.id
         assert kwargs["auth"].entity_id == account.id
         assert self.is_scheduled()
