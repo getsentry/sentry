@@ -1,25 +1,54 @@
-# Posts a PR to the design-engineering team's Slack channel when it gets the
-# `Trigger: Design Engineering review` label. This asks the team to review a
-# draft or agent PR without requesting reviewers, which would notify every
-# CODEOWNERS team.
+# Posts a PR to the design-engineering team's Slack channel when the team is
+# asked to review it: with the `Trigger: Design Engineering review` label, which
+# works on drafts without notifying every CODEOWNERS team, or by requesting
+# @getsentry/design-engineering on a PR that is ready for review.
+#
+# Once posted (the PR has the label), the Slack card is re-rendered whenever
+# the PR or its reviews change.
 name: design engineering review
 
 on:
-  # pull_request_target so the label works on any PR, including forks, and the
-  # workflow and its secret always come from master. It never checks out PR code.
+  # pull_request_target so this works on any PR, including forks, and the
+  # workflow and its secrets always come from master. It never checks out PR code.
   pull_request_target:
-    types: [labeled]
+    types:
+      - labeled
+      - review_requested
+      - ready_for_review
+      - review_request_removed
+      - converted_to_draft
+      - edited
+      - closed
+      - reopened
+  # there's no pull_request_review_target, so a fork's reviews don't update
+  # its card: they don't get secrets
+  pull_request_review:
+    types: [submitted, dismissed]
 
 permissions: {}
 
 jobs:
   notify:
     name: Ask design engineering for review
-    if: "github.event.label.name == 'Trigger: Design Engineering review'"
+    if: >-
+      github.event_name == 'pull_request_target' && (
+        (github.event.action == 'labeled' &&
+          github.event.label.name == 'Trigger: Design Engineering review') ||
+        (github.event.action == 'review_requested' &&
+          github.event.requested_team.slug == 'design-engineering' &&
+          !github.event.pull_request.draft) ||
+        (github.event.action == 'ready_for_review' &&
+          contains(github.event.pull_request.requested_teams.*.slug, 'design-engineering')))
+    # a PR marked ready gets ready_for_review and CODEOWNERS review_requested
+    # together; one at a time, the second sees the label the first added
+    concurrency:
+      group: design-engineering-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read # used to check out the script from the base branch
+      pull-requests: write # used to label a PR once it's posted
     steps:
       # the base branch's scripts, never the PR's
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
@@ -30,7 +59,8 @@ jobs:
       - name: Post the PR to Slack
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          WEBHOOK_URL: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_WEBHOOK }}
+          SLACK_BOT_TOKEN: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_CHANNEL }}
         with:
           script: |
             const {postDesignEngineeringReview} = await import(
@@ -39,5 +69,88 @@ jobs:
             await postDesignEngineeringReview({
               context,
               core,
-              webhookUrl: process.env.WEBHOOK_URL,
+              github,
+              token: process.env.SLACK_BOT_TOKEN,
+              channel: process.env.SLACK_CHANNEL,
+              messageDir: `${process.env.RUNNER_TEMP}/design-engineering-review-slack`,
+            });
+
+      # how an update finds the Slack message: the bot token can't read the
+      # channel's history
+      - name: Record the Slack message
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: design-engineering-review-slack-${{ github.event.pull_request.number }}
+          path: ${{ runner.temp }}/design-engineering-review-slack
+          if-no-files-found: ignore
+          retention-days: 90
+
+  update:
+    name: Update the design engineering Slack card
+    if: >-
+      contains(github.event.pull_request.labels.*.name, 'Trigger: Design Engineering review') &&
+      github.event.action != 'labeled' &&
+      (github.event_name == 'pull_request_target' ||
+        github.event.pull_request.head.repo.full_name == github.repository)
+    # after the post, which records the message this updates
+    concurrency:
+      group: design-engineering-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # used to find and download the artifact that records the message
+      contents: read # used to check out the script from the default branch
+      pull-requests: read # used to read the PR and its reviews
+    steps:
+      # the default branch's scripts, even for a review event,
+      # which would check out the PR. Not the base branch: a stacked PR's base
+      # is the PR below it, which can predate these scripts
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/workflows/scripts
+          persist-credentials: false
+
+      - name: Find the post's run
+        id: find
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const {findPostRun} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/design-engineering-review-slack.ts`
+            );
+            const runId = await findPostRun({context, github});
+            if (!runId) {
+              core.info('No design engineering Slack message found for this PR.');
+            }
+            core.setOutput('run-id', runId ?? '');
+
+      - name: Download the Slack message
+        if: steps.find.outputs.run-id != ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: design-engineering-review-slack-${{ github.event.pull_request.number }}
+          run-id: ${{ steps.find.outputs.run-id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/design-engineering-review-slack
+
+      - name: Update the Slack card
+        if: steps.find.outputs.run-id != ''
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL: ${{ secrets.DESIGN_ENG_REVIEW_SLACK_CHANNEL }}
+        with:
+          script: |
+            const {updateDesignEngineeringReviewStatus} = await import(
+              `${process.env.GITHUB_WORKSPACE}/.github/workflows/scripts/design-engineering-review-slack.ts`
+            );
+            await updateDesignEngineeringReviewStatus({
+              context,
+              core,
+              github,
+              token: process.env.SLACK_BOT_TOKEN,
+              channel: process.env.SLACK_CHANNEL,
+              messageDir: `${process.env.RUNNER_TEMP}/design-engineering-review-slack`,
             });

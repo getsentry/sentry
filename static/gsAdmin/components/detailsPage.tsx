@@ -8,56 +8,16 @@ import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
 
-import type {openAdminConfirmModal} from 'admin/components/adminConfirmationModal';
+import type {ActionItem} from 'admin/components/dropdownActions';
 import {DropdownActions} from 'admin/components/dropdownActions';
 import {PageHeader} from 'admin/components/pageHeader';
-
-export type ActionItem = {
-  key: string;
-  /**
-   * Name of the action
-   */
-  name: string;
-  /**
-   * Triggered when the action is confirmed
-   */
-  onAction: (params: Record<string, any>) => void;
-  /**
-   * Aditional props for the openAdminConfirmModal call.
-   *
-   * Note that some defaults are provided to the openAdminConfirmModal and may
-   * be overriden in this object.
-   */
-  confirmModalOpts?: Omit<Parameters<typeof openAdminConfirmModal>[0], 'onConfirm'>;
-  /**
-   * Is the action disabled?
-   */
-  disabled?: boolean;
-  /**
-   * The reason that the action is disabled
-   */
-  disabledReason?: string;
-  /**
-   * Help text under the action
-   */
-  help?: string;
-  /**
-   * Skips calling openAdminConfirmModal if set to true, onAction will be
-   * immediately triggered with no parameters.
-   */
-  skipConfirmModal?: boolean;
-  /**
-   * If set to false will hide the item from the menu
-   */
-  visible?: boolean;
-};
 
 export type BadgeItem = {
   name: string;
   /**
    * A tooltip rendered on the badge
    */
-  help?: React.ReactNode;
+  help?: string | null;
   /**
    * Tag type
    */

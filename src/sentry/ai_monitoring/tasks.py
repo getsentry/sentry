@@ -1,10 +1,12 @@
 import contextlib
+import logging
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+import sentry_sdk
+from django.conf import settings
 from django.db.models import Q
-from taskbroker_client.constants import CompressionType
 from taskbroker_client.retry import Retry
 
 from sentry.ai_monitoring.conversation_titles import (
@@ -15,6 +17,7 @@ from sentry.ai_monitoring.conversation_titles import (
     first_user_message_from_span,
     generate_conversation_title,
 )
+from sentry.ai_monitoring.model_deprecations import refresh_deprecations
 from sentry.ai_monitoring.models import AIConversationMetadata
 from sentry.models.project import Project
 from sentry.options.rollout import in_rollout_group
@@ -32,6 +35,8 @@ from sentry.viewer_context import (
 
 CONVERSATION_TITLE_ROLLOUT_RATE_OPTION = "ai-monitoring.conversation-title-generation.rollout-rate"
 
+logger = logging.getLogger(__name__)
+
 
 def _is_earliest(source_ts: datetime) -> Q:
     """Rows this source is allowed to overwrite: untitled, or titled from a later span."""
@@ -43,7 +48,6 @@ def _is_earliest(source_ts: datetime) -> Q:
     namespace=ai_agent_monitoring_tasks,
     silo_mode=SiloMode.CELL,
     processing_deadline_duration=40,
-    compression_type=CompressionType.ZSTD,  # first_user_message can be up to ~8KB of text
     retry=Retry(times=3, delay=5, on=(Exception,)),
 )
 def generate_ai_conversation_title(
@@ -153,3 +157,22 @@ def spawn_conversation_title_generation(
                 source_timestamp=source_timestamp,
             )
             metrics.incr("ai_monitoring.conversation_title.enqueued")
+
+
+@instrumented_task(
+    name="sentry.ai_monitoring.tasks.fetch_deprecated_ai_models",
+    namespace=ai_agent_monitoring_tasks,
+    processing_deadline_duration=60,
+    retry=Retry(times=4, delay=10 * 60, on=(Exception,)),
+    silo_mode=SiloMode.CELL,
+)
+def fetch_deprecated_ai_models() -> None:
+    if settings.SENTRY_AIR_GAP:
+        return
+
+    count = refresh_deprecations(datetime.now(UTC).date())
+    if not count:
+        # Retrying soon rarely helps, and the cached list lasts until tomorrow's fetch.
+        sentry_sdk.capture_message("LiteLLM's deprecated models list is empty", level="warning")
+        return
+    logger.info("ai_model_deprecations.fetch", extra={"result": "success", "count": count})

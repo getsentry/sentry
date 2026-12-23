@@ -1008,25 +1008,14 @@ def validate_org_installation_choice(
 ) -> None:
     """
     Validates a chosen GitHub installation can be linked to this Sentry org.
-    Checks multi-org feature flag, install count, org consistency, and that the
-    installation belongs to the user. Binds chosen_installation to pipeline state.
+    Checks org consistency and that the installation belongs to the user. Binds
+    chosen_installation to pipeline state.
 
     Raises GitHubPipelineError on validation failure.
     """
     installation_info: list[GithubInstallationInfo] = (
         pipeline.fetch_state("existing_installation_info") or []
     )
-
-    has_scm_multi_org = features.has(
-        "organizations:integrations-scm-multi-org",
-        organization=pipeline.organization,
-    )
-    install_count = OrganizationIntegration.objects.filter(
-        integration__provider=GitHubIntegrationProvider.key,
-        integration__external_id=chosen_installation_id,
-    ).count()
-    if not ((install_count == 0) or has_scm_multi_org):
-        raise GitHubPipelineError(GitHubInstallationError.FEATURE_NOT_AVAILABLE)
 
     installing_org_slug = pipeline.fetch_state("installing_organization_slug")
     if not (installing_org_slug is not None and installing_org_slug == pipeline.organization.slug):

@@ -13,6 +13,7 @@ from django.db.models import prefetch_related_objects
 from sentry.api.helpers.creator import serialize_creators
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.apidocs.descriptions import ApiDescription
+from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
 from sentry.discover.arithmetic import get_equation_alias_index, is_equation, is_equation_alias
 from sentry.models.dashboard import (
     Dashboard,
@@ -33,7 +34,6 @@ from sentry.models.dashboard_widget import (
 from sentry.organizations.absolute_url import has_customer_domain, organization_absolute_url
 from sentry.search.eap.constants import QueryPriorities
 from sentry.search.events.fields import is_function, parse_arguments
-from sentry.snuba.metrics.extraction import OnDemandMetricSpecVersioning
 from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -44,10 +44,13 @@ from sentry.utils.dates import outside_retention_with_modified_start, parse_time
 
 DATASET_SOURCES = dict(DatasetSourcesTypes.as_choices())
 
+# Preserve the version selected for the dashboard API's historical onDemand field.
+LEGACY_ON_DEMAND_SPEC_VERSION = 1
+
 
 class OnDemandResponse(TypedDict):
     enabled: Annotated[
-        bool, ApiDescription("Whether on-demand metric extraction is enabled for the query")
+        bool, ApiDescription("Whether on-demand metric extraction was enabled for the query")
     ]
     extractionState: Annotated[
         str,
@@ -63,6 +66,15 @@ class LinkedDashboardResponse(TypedDict):
     dashboardId: Annotated[int, ApiDescription("ID of the linked dashboard")]
 
 
+@sentry_schema_serializer(
+    deprecate={
+        "onDemand": DeprecatedField(
+            "This field only contains historical extraction state. Clients can ignore it.",
+            replacement=None,
+            no_replacement_reason="Dashboards no longer use on-demand metric extraction.",
+        )
+    }
+)
 class DashboardWidgetQueryResponse(TypedDict):
     id: Annotated[str, ApiDescription("ID of the widget query")]
     name: Annotated[str, ApiDescription("Name of the query, used as the series name")]
@@ -80,7 +92,8 @@ class DashboardWidgetQueryResponse(TypedDict):
     orderby: Annotated[str, ApiDescription("Field the results are sorted by")]
     widgetId: Annotated[str, ApiDescription("ID of the widget the query belongs to")]
     onDemand: Annotated[
-        list[OnDemandResponse], ApiDescription("On-demand metric extraction settings for the query")
+        list[OnDemandResponse],
+        ApiDescription("Deprecated. Historical on-demand metric extraction state for the query."),
     ]
     isHidden: Annotated[bool, ApiDescription("Whether the query is hidden from the UI")]
     selectedAggregate: Annotated[
@@ -502,16 +515,13 @@ class DashboardWidgetQuerySerializer(Serializer[DashboardWidgetQueryResponse]):
     ) -> dict[DashboardWidgetQuery, dict[str, list[object]]]:
         result = {}
 
-        stateful_extraction_version = (
-            OnDemandMetricSpecVersioning.get_default_spec_version().version
-        )
         data_sources = cast(
             "list[OnDemandResponse]",
             serialize(
                 list(
                     DashboardWidgetQueryOnDemand.objects.filter(
                         dashboard_widget_query_id__in=[i.id for i in item_list],
-                        spec_version=stateful_extraction_version,
+                        spec_version=LEGACY_ON_DEMAND_SPEC_VERSION,
                     )
                 )
             ),

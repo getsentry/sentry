@@ -573,7 +573,11 @@ function InstallationRepoCountTag({installation}: {installation: ScmInstallation
   const isLoading = reposLoading || isSyncing;
 
   return (
-    <Tooltip title={getRepoCountTooltip(installation, lastSync)} skipWrapper>
+    <Tooltip
+      aria-label={t('Repository sync')}
+      title={getRepoCountTooltip(installation, lastSync)}
+      skipWrapper
+    >
       <Tag
         variant="muted"
         icon={isLoading ? <StatusIndicator variant="accent" /> : <IconInfo />}

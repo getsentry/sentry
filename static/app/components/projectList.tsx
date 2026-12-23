@@ -5,6 +5,7 @@ import styled from '@emotion/styled';
 import {Stack} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {t} from 'sentry/locale';
 import type {AvatarProject, Project} from 'sentry/types/project';
 import {useProjects} from 'sentry/utils/useProjects';
 
@@ -86,6 +87,7 @@ export function ProjectList({
         <Tooltip
           skipWrapper
           disabled={collapsedProjectsTooltip === null}
+          aria-label={t('Projects')}
           title={
             collapsedProjectsTooltip ? (
               collapsedProjectsTooltip(collapsedProjectAvatars)

@@ -1,4 +1,5 @@
 import {Fragment, type ReactNode} from 'react';
+import {useNavigate} from 'react-router';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconPause} from '@sentry/icons/pause';
 import {IconPlay} from '@sentry/icons/play';
@@ -14,7 +15,6 @@ import {DisableInDemoMode} from 'sentry/components/acl/demoModeDisabled';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useUser} from 'sentry/utils/useUser';
