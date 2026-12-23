@@ -50,6 +50,7 @@ from sentry.notifications.platform.templates.seer import (
     SeerAutofixPullRequest,
     SeerAutofixStopped,
     SeerAutofixUpdate,
+    SeerAutomationRunStartedTemplate,
     SeerInvestigationConclusionTemplate,
     SeerInvestigationError,
     SeerInvestigationErrorTemplate,
@@ -735,6 +736,26 @@ class SeerAgentWriteApprovalSlackRendererTest(TestCase):
         assert [reject_button.text.text, approve_button.text.text] == ["Reject", "Approve"]
         assert reject_button.value == "link_clicked"
         assert approve_button.value == "link_clicked"
+
+
+class SeerSlackRendererAutomationTest(TestCase):
+    @override_options({"system.url-prefix": "https://sentry.io"})
+    def test_render_automation_run_decorates_links(self) -> None:
+        template = SeerAutomationRunStartedTemplate()
+        data = template.example_data
+
+        renderable, links = NotificationService.render_template(
+            data=data, template=template, provider=SlackNotificationProvider
+        )
+
+        section = renderable["blocks"][0]
+        assert isinstance(section, SectionBlock)
+        assert section.text is not None
+        assert (
+            f"{data.automation_url}?referrer=seer-automation-run-started-slack" in section.text.text
+        )
+        assert f"notification_uuid={data.notification_uuid}" in section.text.text
+        assert links == {NotificationLink.SEER_AUTOMATION, NotificationLink.SEER_AUTOMATION_RUNS}
 
 
 class SeerSlackRendererInvestigationTest(TestCase):
