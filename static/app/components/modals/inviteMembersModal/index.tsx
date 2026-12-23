@@ -12,6 +12,7 @@ import {t} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
 import type {InviteModalSource} from 'sentry/utils/analytics/growthAnalyticsEvents';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {ErrorAlert, InviteMessage} from './inviteHeaderMessages';
@@ -62,6 +63,16 @@ export function InviteMembersModal({
   }
 
   if (memberResult.isError && !isActiveSuperuser()) {
+    if (memberResult.error instanceof RequestError && memberResult.error.status === 403) {
+      return (
+        <LoadingError
+          message={t(
+            'You do not have permission to view or invite members in this organization.'
+          )}
+        />
+      );
+    }
+
     return (
       <LoadingError
         message={t('Failed to load members')}

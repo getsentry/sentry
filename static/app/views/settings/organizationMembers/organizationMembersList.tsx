@@ -29,6 +29,7 @@ import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {getPaginationProps} from 'sentry/utils/pagination';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
@@ -117,6 +118,8 @@ export default function OrganizationMembersList() {
   const {
     data: membersResponse,
     isPending: isPendingMembers,
+    isLoadingError: isMembersError,
+    error: membersError,
     refetch: refetchMembers,
   } = useQuery({...membersQueryOptions, select: selectJsonWithHeaders});
   const members = useMemo(() => membersResponse?.json ?? [], [membersResponse?.json]);
@@ -408,6 +411,19 @@ export default function OrganizationMembersList() {
           <MemberListHeader members={membersToShow} organization={organization} />
           {isPendingMembers || isPendingOwners ? (
             <Table.Loading />
+          ) : isMembersError ? (
+            membersError instanceof RequestError && membersError.status === 403 ? (
+              <Table.Error
+                message={t(
+                  'You do not have permission to view the members of this organization.'
+                )}
+              />
+            ) : (
+              <Table.Error
+                message={t('Failed to load members')}
+                onRetry={refetchMembers}
+              />
+            )
           ) : membersToShow.length === 0 ? (
             <Table.Empty>{t('No members found.')}</Table.Empty>
           ) : (
