@@ -14,6 +14,7 @@ from sentry.notifications.models.notificationsettingbase import NotificationSett
 from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
 from sentry.notifications.models.notificationsettingprovider import NotificationSettingProvider
 from sentry.notifications.models.notificationthread import NotificationThread
+from sentry.notifications.models.pushdevice import PushDevice
 
 __all__ = (
     "InboxActorType",
@@ -31,4 +32,5 @@ __all__ = (
     "NotificationSettingOption",
     "NotificationSettingProvider",
     "NotificationThread",
+    "PushDevice",
 )

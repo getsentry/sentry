@@ -169,6 +169,7 @@ if TYPE_CHECKING:
     from sentry.notifications.models.notificationaction import NotificationAction
     from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
     from sentry.notifications.models.notificationsettingprovider import NotificationSettingProvider
+    from sentry.notifications.models.pushdevice import PushDevice
     from sentry.preprod.models import InstallablePreprodArtifact
     from sentry.security.models.exposedtokenpartnerfinding import ExposedTokenPartnerFinding
     from sentry.seer.models.agent_write_grant import SeerAgentWriteGrant
@@ -825,6 +826,9 @@ class Fixtures:
         self, *args: Any, **kwargs: Any
     ) -> NotificationSettingProvider:
         return Factories.create_notification_settings_provider(*args, **kwargs)
+
+    def create_push_device(self, user: User | None = None, **kwargs: Any) -> PushDevice:
+        return Factories.create_push_device(user or self.user, **kwargs)
 
     def create_inbox_item(
         self, organization: Organization | None = None, user: User | None = None, **kwargs: Any
