@@ -897,10 +897,6 @@
   "components/panels/panel.tsx": {"@sentry/scraps/no-legacy-colors": {"count": 1}},
   "components/panels/panelFooter.tsx": {"@sentry/scraps/prefer-primitives": {"count": 1}},
   "components/panels/panelHeader.tsx": {"@sentry/scraps/no-dom-coupling": {"count": 1}},
-  "components/passwordStrength.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 5},
-    "@sentry/scraps/no-raw-values": {"count": 2}
-  },
   "components/performance/searchBar.tsx": {"app-boundaries/no-views": {"count": 1}},
   "components/performance/spanSearchQueryBuilder.tsx": {
     "app-boundaries/no-views": {"count": 5}
@@ -1044,7 +1040,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "components/progressRing.tsx": {"@sentry/scraps/no-legacy-colors": {"count": 2}},
   "components/projectList.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 1},
     "@sentry/scraps/no-dom-coupling": {"count": 1},

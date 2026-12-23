@@ -208,7 +208,7 @@ describe('MetricAutomationForm', () => {
         data: {
           strategy: 'breached_metric_investigation',
           name: 'Checkout errors',
-          enabled: false,
+          enabled: true,
           monitorIds: [1],
           slackChannel: {integrationId: '15', channelName: '#deploys'},
           serviceAccount: {

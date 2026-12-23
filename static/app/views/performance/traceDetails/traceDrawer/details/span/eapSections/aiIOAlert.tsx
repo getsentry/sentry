@@ -148,17 +148,8 @@ function PythonContent({
   return (
     <Fragment>
       <Prose>
-        {tct(
-          'Simply enable [code:send_default_pii] in your Sentry init call to start capturing it:',
-          {code: <StyledCode />}
-        )}
+        {tct('Check your [code:data_collection] settings.', {code: <StyledCode />})}
       </Prose>
-      <CodeBlock dark language="python" linesToHighlight={[3]} css={codeSnippetStyles}>
-        {`sentry_sdk.init(
-  # ...
-  send_default_pii=True,
-);`}
-      </CodeBlock>
       <Prose>
         {tct('For more details, see the [link:integration docs].', {
           link: <ExternalLink href={integrationLink} />,
