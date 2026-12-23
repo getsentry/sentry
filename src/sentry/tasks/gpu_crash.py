@@ -21,6 +21,7 @@ from sentry.lang.native.sources import (
     filter_ignored_sources,
     get_custom_sources,
     get_internal_source,
+    get_source_names,
 )
 from sentry.lang.native.teapot import TeapotAttachment, TeapotUnavailable, submit_to_teapot
 from sentry.lang.native.utils import (
@@ -177,7 +178,9 @@ def _try_symbolicate(data: MutableMapping[str, Any], project_id: int, event_id: 
             return False
         breaker.record_success()
 
-        applied = apply_gpu_crash_symbolication(data, response)
+        applied = apply_gpu_crash_symbolication(
+            data, response, get_source_names(sources) if sources else None
+        )
         metrics.incr(
             "tasks.gpu_crash.completed",
             tags={
