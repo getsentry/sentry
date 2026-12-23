@@ -188,7 +188,6 @@ export function getPythonSpanFilterSnippet(
   return `import sentry_sdk
 
 sentry_sdk.init(
-    # On SDK 2.x without stream mode, use before_send_transaction
     ignore_spans=[
         {
 ${matcherLines.join('\n')}

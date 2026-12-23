@@ -148,10 +148,7 @@ function PythonContent({
   return (
     <Fragment>
       <Prose>
-        {tct(
-          'On SDK 2.x, set [code:send_default_pii=True]. On 3.x, check your [code:data_collection] settings.',
-          {code: <StyledCode />}
-        )}
+        {tct('Check your [code:data_collection] settings.', {code: <StyledCode />})}
       </Prose>
       <Prose>
         {tct('For more details, see the [link:integration docs].', {
