@@ -34,7 +34,6 @@ sentry_sdk.init(
     # Set profile_session_sample_rate to 1.0 to profile 100%
     # of profile sessions.
     profile_session_sample_rate=1.0,
-    # Profile automatically while a span is active
     profile_lifecycle="trace",`
         : ''
     }
