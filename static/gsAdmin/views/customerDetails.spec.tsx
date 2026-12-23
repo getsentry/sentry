@@ -37,7 +37,7 @@ import type {StatsGroup} from 'admin/components/customers/customerStats';
 import {populateChartData, useSeries} from 'admin/components/customers/customerStats';
 import {CustomerDetails} from 'admin/views/customerDetails';
 import type {Subscription} from 'getsentry/types';
-import {BillingType} from 'getsentry/types';
+import {BillingType, LineItemTag} from 'getsentry/types';
 
 const theme = ThemeFixture();
 type Overwrite<T, U> = Pick<T, Exclude<keyof T, keyof U>> & U;
@@ -571,6 +571,52 @@ describe('Customer Details', () => {
 
   afterEach(() => {
     MockApiClient.clearMockResponses();
+  });
+
+  it('refreshes the Seer wallet after granting ledger credit', async () => {
+    ConfigStore.set('user', UserFixture({permissions: new Set(['billing.admin'])}));
+    const org = OrganizationFixture({features: ['token-billed-seer-enabled']});
+    const category = 'seer-credits' as DataCategory;
+    const subscription = SubscriptionFixture({organization: org, plan: 'am3_team'});
+    subscription.categories[category] = MetricHistoryFixture({
+      category,
+      reserved: 500,
+      tags: [LineItemTag.GEN_AI_USAGE],
+    });
+    setUpMocks(org, subscription);
+    const walletUrl = `/customers/${org.slug}/seer-wallet/`;
+    const grantsUrl = `/_admin/customers/${org.slug}/ledger-grants/`;
+    MockApiClient.addMockResponse({
+      url: walletUrl,
+      body: {balance: 500, creditPriceCents: 1},
+    });
+    MockApiClient.addMockResponse({
+      url: grantsUrl,
+      body: {lineItems: [{uid: category, name: 'Seer Credit', balanceCents: 0}]},
+    });
+    MockApiClient.addMockResponse({url: grantsUrl, method: 'POST', body: {}});
+
+    render(<CustomerDetails />, {
+      initialRouterConfig: {
+        location: {pathname: `/customers/${org.slug}`},
+        route: '/customers/:orgId',
+      },
+      organization: org,
+    });
+    expect(await screen.findByText('500 ($5.00)')).toBeInTheDocument();
+    await openCustomerActions();
+    await userEvent.click(screen.getByText('Grant Ledger Credit'));
+    renderGlobalModal();
+    await userEvent.click(await screen.findByRole('combobox', {name: 'Line Item'}));
+    await userEvent.click(screen.getByText('Seer Credit (balance $0.00)'));
+    await userEvent.type(screen.getByRole('spinbutton', {name: 'Amount'}), '15');
+    MockApiClient.addMockResponse({
+      url: walletUrl,
+      body: {balance: 2000, creditPriceCents: 1},
+    });
+    await userEvent.click(screen.getByRole('button', {name: 'Grant Credit'}));
+
+    expect(await screen.findByText('2,000 ($20.00)')).toBeInTheDocument();
   });
 
   it('populates chart data', () => {

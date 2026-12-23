@@ -20,7 +20,7 @@ import {DataCategory} from 'sentry/types/core';
 import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
 import {CustomerOverview} from 'admin/components/customers/customerOverview';
-import {AddOnCategory} from 'getsentry/types';
+import {AddOnCategory, LineItemTag} from 'getsentry/types';
 
 function mockUpdateMutation() {
   return {mutate: jest.fn(), mutateAsync: jest.fn()};
@@ -45,7 +45,47 @@ describe('CustomerOverview', () => {
     expect(screen.getByText('Gifted Transactions')).toBeInTheDocument();
     expect(screen.getByText('Can Trial')).toBeInTheDocument();
     expect(screen.getByText('Soft Cap By Category')).toBeInTheDocument();
+    expect(screen.queryByText('Current Credit Balance')).not.toBeInTheDocument();
   });
+
+  it.each([
+    [{balance: 2000}, '2,000'],
+    [{balance: 0, creditPriceCents: 1}, '0 ($0.00)'],
+    [{balance: -25, creditPriceCents: 2}, '-25 (-$0.50)'],
+  ] as const)(
+    'shows the Seer wallet %j alongside the reservation',
+    async (wallet, expected) => {
+      const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
+      MockApiClient.addMockResponse({
+        url: `/customers/${organization.slug}/seer-wallet/`,
+        body: wallet,
+      });
+      const category = 'seer-credits' as DataCategory;
+      const subscription = SubscriptionFixture({organization, plan: 'am3_team'});
+      subscription.planDetails.categoryDisplayNames = {
+        [category]: {singular: 'seer credit', plural: 'seer credits'},
+      };
+      subscription.categories[category] = MetricHistoryFixture({
+        category,
+        reserved: 500,
+        tags: [LineItemTag.GEN_AI_USAGE],
+      });
+
+      render(
+        <CustomerOverview
+          customer={subscription}
+          updateMutation={mockUpdateMutation()}
+          organization={organization}
+        />
+      );
+
+      expect(screen.getByText('Reserved Seer credits').nextSibling).toHaveTextContent(
+        '500'
+      );
+      const label = await screen.findByText('Current Credit Balance');
+      expect(label.nextSibling?.textContent).toBe(expected);
+    }
+  );
 
   it('renders Billing Platform as no for legacy subscriptions', () => {
     const organization = OrganizationFixture();
