@@ -274,7 +274,6 @@ export const controlsiloUrlPatterns: RegExp[] = [
   new RegExp('^extensions/slack/link-identity/[^/]+/$'),
   new RegExp('^extensions/slack/unlink-identity/[^/]+/$'),
   new RegExp('^extensions/cursor_origin/webhook/$'),
-  new RegExp('^extensions/github/installation/[^/]+/$'),
   new RegExp('^extensions/github/search/[^/]+/[^/]+/$'),
   new RegExp('^extensions/github/install-sessions/[^/]+/$'),
   new RegExp('^extensions/github/install-sessions/[^/]+/confirm/$'),
