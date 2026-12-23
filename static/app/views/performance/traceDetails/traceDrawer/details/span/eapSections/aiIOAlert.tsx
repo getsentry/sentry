@@ -149,19 +149,7 @@ function PythonContent({
     <Fragment>
       <Prose>
         {tct(
-          'Enable AI inputs and outputs in the [code:data_collection] option of your Sentry init call to start capturing them (on SDK versions older than 2.70.0, set [code:send_default_pii=True] instead):',
-          {code: <StyledCode />}
-        )}
-      </Prose>
-      <CodeBlock dark language="python" linesToHighlight={[3]} css={codeSnippetStyles}>
-        {`sentry_sdk.init(
-  # ...
-  data_collection={"gen_ai": {"inputs": True, "outputs": True}},
-);`}
-      </CodeBlock>
-      <Prose>
-        {tct(
-          'On SDK 3.x, AI inputs and outputs are captured by default, so check that [code:data_collection] does not turn them off.',
+          "SDK 3.x records AI inputs and outputs by default, so check that [code:data_collection] doesn't turn them off. On SDK 2.x, set [code:send_default_pii=True] in your Sentry init call.",
           {code: <StyledCode />}
         )}
       </Prose>
