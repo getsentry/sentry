@@ -616,7 +616,7 @@ class SeerAgentOperator[CachePayloadT]:
         organization: Organization,
         user: User | RpcUser | None,
         prompt: str,
-        on_page_context: str | None = None,
+        slack_context: str | None = None,
         slack_thread: SlackThread | None = None,
         category_key: str,
         category_value: str,
@@ -704,7 +704,7 @@ class SeerAgentOperator[CachePayloadT]:
                     run_id = client.continue_run(
                         run_id=thread_run_id,
                         prompt=prompt,
-                        on_page_context=on_page_context,
+                        slack_context=slack_context,
                         slack_thread=slack_thread,
                         model_selection=(
                             _get_replaced_thread_model(client, thread_run_id)
@@ -716,7 +716,7 @@ class SeerAgentOperator[CachePayloadT]:
                 else:
                     run_id = client.start_run(
                         prompt=prompt,
-                        on_page_context=on_page_context,
+                        slack_context=slack_context,
                         slack_thread=slack_thread,
                         enable_turn_queue=enable_turn_queue,
                         billing_feature=(
