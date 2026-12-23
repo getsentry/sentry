@@ -74,7 +74,11 @@ describe('ClassifierDetail', () => {
   function mockClassifier(params: Parameters<typeof TelemetryClassifierFixture>[0] = {}) {
     return MockApiClient.addMockResponse({
       url: detailUrl,
-      body: TelemetryClassifierFixture({id: '10', ...params}),
+      body: TelemetryClassifierFixture({
+        id: '10',
+        dateAdded: '2017-01-01T00:00:00Z',
+        ...params,
+      }),
     });
   }
 
@@ -222,6 +226,15 @@ describe('ClassifierDetail', () => {
         }),
       })
     );
+  });
+
+  it('waits for the first results of a new classifier', async () => {
+    mockClassifier({dateAdded: new Date().toISOString()});
+
+    renderDetail();
+
+    expect(await screen.findByText('Waiting for the first results')).toBeInTheDocument();
+    expect(screen.queryByText('Classification results')).not.toBeInTheDocument();
   });
 
   it('resets the table cursor when the time range changes', async () => {

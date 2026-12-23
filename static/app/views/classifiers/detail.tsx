@@ -1,8 +1,10 @@
 import {Fragment} from 'react';
+import moment from 'moment-timezone';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {DateTime} from '@sentry/scraps/dateTime';
 import {DescriptionList} from '@sentry/scraps/descriptionList';
+import {EmptyState} from '@sentry/scraps/emptyState';
 import {InfoText} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
@@ -42,6 +44,7 @@ import {DeleteClassifierButton} from './components/deleteClassifierButton';
 import {ResultAttributeName} from './components/resultAttributeName';
 import {useCanEditClassifier} from './hooks/useCanEditClassifier';
 import {useClassifier, useUpdateClassifier} from './hooks/useClassifier';
+import {useClassifierListStats} from './hooks/useClassifierListStats';
 import {useClassifierOutput} from './hooks/useClassifierOutput';
 import {useClassifierPageFilters} from './hooks/useClassifierPageFilters';
 import {MATCHES} from './output/binary';
@@ -59,6 +62,9 @@ import {
   getOutputTypeLabel,
   getResultAttributeKey,
 } from './utils';
+
+// Longer than the results' staleTime, so they are refetched once the wait is over.
+const POLL_INTERVAL_MS = 90_000;
 
 const RESET_PARAMS_ON_CHANGE = [TableUrlParams.CURSOR];
 
@@ -171,7 +177,13 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
   const selection = useClassifierPageFilters(classifier);
   const {filter} = useClassifierOutput(classifier);
   const resultKey = getResultAttributeKey(classifier.resultAttribute);
+  // The stats cover the last 24 hours, which is all of a new classifier's results.
+  const isNew = moment().diff(classifier.dateAdded, 'hours') < 24;
+  const getStats = useClassifierListStats(isNew ? [classifier] : [], POLL_INTERVAL_MS);
+  const isWaiting =
+    classifier.status === 'enabled' && getStats(classifier).data?.classified === 0;
   const conversations = useConversations({
+    enabled: !isWaiting,
     baseQuery:
       filter === ALL_RESULTS
         ? `(${resultKey}:true OR ${resultKey}:false)`
@@ -203,17 +215,29 @@ function ClassifierDetailContent({classifier}: {classifier: TelemetryClassifier}
             </Flex>
           </Flex>
           <ClassifierDisabledAlert classifier={classifier} />
-          <ClassifierInstancesChart classifier={classifier} />
-          <Stack gap="md">
-            <Heading as="h3" size="md">
-              {t('Classification results')}
-            </Heading>
-            <ConversationSearch />
-            <ConversationsTable
-              conversations={conversations}
-              columns={['conversation', 'age']}
+          {isWaiting ? (
+            <EmptyState
+              padding="3xl"
+              title={t('Waiting for the first results')}
+              description={t(
+                'Conversations are classified after 20 minutes without activity. Past conversations are not classified.'
+              )}
             />
-          </Stack>
+          ) : (
+            <Fragment>
+              <ClassifierInstancesChart classifier={classifier} />
+              <Stack gap="md">
+                <Heading as="h3" size="md">
+                  {t('Classification results')}
+                </Heading>
+                <ConversationSearch />
+                <ConversationsTable
+                  conversations={conversations}
+                  columns={['conversation', 'age']}
+                />
+              </Stack>
+            </Fragment>
+          )}
         </Stack>
       </Layout.Main>
       <Layout.Side>
