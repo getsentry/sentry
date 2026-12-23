@@ -35,6 +35,25 @@ describe('Container', () => {
     expect(screen.getByText('Hello')).not.toHaveAttribute('border', 'primary');
   });
 
+  it('keeps edgeGutter clear of the notch', () => {
+    render(
+      <Container padding="xs" edgeGutter="lg">
+        Hello
+      </Container>,
+      {wrapper: ThemeWrapper}
+    );
+
+    const element = screen.getByText('Hello');
+    const css = Array.from(document.styleSheets)
+      .flatMap(sheet => Array.from(sheet.cssRules))
+      .map(rule => rule.cssText)
+      .filter(text => Array.from(element.classList).some(name => text.includes(name)))
+      .join('');
+    expect(css).toContain('padding-left: max(12px, var(--safe-area-left, 0px))');
+    expect(css).toContain('padding-right: max(12px, var(--safe-area-right, 0px))');
+    expect(element).not.toHaveAttribute('edgegutter');
+  });
+
   it('does not forward border props to the DOM', () => {
     render(
       <Container

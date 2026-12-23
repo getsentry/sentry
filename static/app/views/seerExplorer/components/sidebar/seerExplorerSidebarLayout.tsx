@@ -181,6 +181,7 @@ function SeerExplorerSidebarLayoutInSidebarMode({
       minWidth="0"
       minHeight={isPaneScroller ? '0' : undefined}
       overflowY={isPaneScroller ? 'auto' : undefined}
+      data-seer-dock={isOpen ? orientation : undefined}
     >
       {children}
     </ContentPane>
@@ -214,7 +215,13 @@ function SeerExplorerSidebarLayoutInSidebarMode({
         // pane instead of the drawer.
         resizable={!(isRight && isAnyDrawerOpen)}
         sized={contentPane}
-        fill={isOpen ? <SeerExplorerPanel /> : undefined}
+        fill={
+          isOpen ? (
+            <SeerPane flex="1" minWidth="0" minHeight="0" data-seer-dock={orientation}>
+              <SeerExplorerPanel />
+            </SeerPane>
+          ) : undefined
+        }
       />
     </Stack>
   );
@@ -247,7 +254,20 @@ function useScrollHandoff(isPaneScroller: boolean) {
 // Match `html`'s scrollbar (the `*` default uses a transparent track) so the
 // content pane's scrollbar looks identical to the document scrollbar.
 const ContentPane = styled(Stack)`
+  /* With Seer docked, this pane no longer reaches that edge of the viewport. */
+  &[data-seer-dock='right'] {
+    --safe-area-right: 0px;
+  }
+  &[data-seer-dock='bottom'] {
+    --safe-area-bottom: 0px;
+  }
   scrollbar-color: ${p =>
     // eslint-disable-next-line @sentry/scraps/use-semantic-token
     `${p.theme.tokens.graphics.neutral.moderate} ${p.theme.tokens.background.secondary}`};
+`;
+
+const SeerPane = styled(Stack)`
+  &[data-seer-dock='right'] {
+    --safe-area-left: 0px;
+  }
 `;
