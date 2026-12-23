@@ -707,9 +707,10 @@ def get_visible_announcement_url(
     *, investigation: Notebook, integration_id: int, slack_user_id: str
 ) -> str | None:
     """
-    A link to the investigation's newest announcement in this workspace that the Slack user can
-    see: anyone can see a public channel, and only its members a private one. Runs can announce
-    in different channels, so an older announcement counts when the newest isn't visible.
+    A link to the investigation's first announcement in this workspace that the Slack user can
+    see: anyone can see a public channel, and only its members a private one. The first
+    announcement is the investigation's home thread; a later one counts only when the user can't
+    see the channels of the earlier ones.
     """
     # Importing the Slack integration package at module level creates an import cycle.
     from sentry.integrations.slack import workspace
@@ -723,12 +724,11 @@ def get_visible_announcement_url(
             if thread.integration_id == integration_id and _is_announcement(thread)
         ),
         key=lambda thread: (thread.date_added, thread.id),
-        reverse=True,
     )
     checked_channels: set[str] = set()
     for announcement in announcements:
         channel_id = announcement.target_id
-        # The newest announcement in each channel is enough to decide whether it's visible.
+        # The first announcement in each channel is enough to decide whether it's visible.
         if channel_id in checked_channels:
             continue
         checked_channels.add(channel_id)

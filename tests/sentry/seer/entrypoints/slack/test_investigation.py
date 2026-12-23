@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from sentry.inbox.notebook import NOTEBOOK
 from sentry.notifications.models.notificationthread import NotificationThread
@@ -28,6 +28,7 @@ INBOX_URL = (
     "http://testserver/organizations/baz/inbox/notebook/1/?referrer=notebook-mentioned-slack"
 )
 PRIVATE_CHANNEL_ID = "GXXXXXXXXX4"
+OTHER_CHANNEL_ID = "CXXXXXXXXX5"
 PERMALINK = "https://example.slack.com/archives/CXXXXXXXXX3/p1712345678111111"
 
 
@@ -271,11 +272,13 @@ class GetVisibleAnnouncementUrlTest(AnnouncementTestBase):
         ):
             assert self.url() is None
 
-    def test_older_announcement_is_linked_when_the_newest_is_not_visible(self) -> None:
-        self.announce()
+    def announce_twice(self, *, first_channel_id: str, later_channel_id: str) -> None:
+        self.announce(channel_id=first_channel_id)
         with mock_slack_response("chat_postMessage", body={"ok": True, "ts": LATER_TS}):
-            self.announce(workflow_run_id=LATER_WORKFLOW_RUN_ID, channel_id=PRIVATE_CHANNEL_ID)
+            self.announce(workflow_run_id=LATER_WORKFLOW_RUN_ID, channel_id=later_channel_id)
 
+    def url_with_private_channel(self) -> tuple[str | None, MagicMock]:
+        """The URL, with PRIVATE_CHANNEL_ID private and the user in no private channel."""
         with (
             patch(
                 "sentry.integrations.slack.workspace.get_conversations_info",
@@ -288,10 +291,26 @@ class GetVisibleAnnouncementUrlTest(AnnouncementTestBase):
                 "sentry.integrations.slack.workspace.get_permalink", return_value=PERMALINK
             ) as get_permalink,
         ):
-            assert self.url() == PERMALINK
+            return self.url(), get_permalink
 
+    def test_first_announcement_is_linked(self) -> None:
+        self.announce_twice(first_channel_id=CHANNEL_ID, later_channel_id=OTHER_CHANNEL_ID)
+
+        url, get_permalink = self.url_with_private_channel()
+
+        assert url == PERMALINK
         get_permalink.assert_called_once_with(
             integration_id=self.integration.id, channel_id=CHANNEL_ID, message_ts=ANNOUNCEMENT_TS
+        )
+
+    def test_later_announcement_is_linked_when_the_first_is_not_visible(self) -> None:
+        self.announce_twice(first_channel_id=PRIVATE_CHANNEL_ID, later_channel_id=CHANNEL_ID)
+
+        url, get_permalink = self.url_with_private_channel()
+
+        assert url == PERMALINK
+        get_permalink.assert_called_once_with(
+            integration_id=self.integration.id, channel_id=CHANNEL_ID, message_ts=LATER_TS
         )
 
     def test_no_announcement_means_no_link(self) -> None:
