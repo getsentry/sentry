@@ -67,9 +67,6 @@ class GroupOpenPeriod(DefaultFieldsModel):
 
     project = FlexibleForeignKey("sentry.Project")
     group = FlexibleForeignKey("sentry.Group")
-    resolution_activity = FlexibleForeignKey(
-        "sentry.Activity", null=True, on_delete=models.SET_NULL
-    )
 
     # if the user is not set, it's assumed to be the system
     user_id = HybridCloudForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete="SET_NULL")

@@ -15,6 +15,18 @@ from sentry.ai_monitoring.endpoints.organization_ai_conversations import (
     OrganizationAIConversationsEndpoint,
 )
 from sentry.ai_monitoring.endpoints.project_code_explanation import ProjectCodeExplanationEndpoint
+from sentry.anomaly_detection.endpoints.organization_anomaly_detection_open_anomalies import (
+    OrganizationAnomalyDetectionOpenAnomaliesEndpoint,
+)
+from sentry.anomaly_detection.endpoints.organization_investigation_anomaly import (
+    OrganizationInvestigationAnomalyEndpoint,
+)
+from sentry.anomaly_detection.endpoints.project_anomaly_detection_series_evaluation import (
+    ProjectAnomalyDetectionSeriesEvaluationEndpoint,
+)
+from sentry.anomaly_detection.endpoints.project_anomaly_detection_series_state import (
+    ProjectAnomalyDetectionSeriesStateEndpoint,
+)
 from sentry.api.endpoints.dsn_lookup import DsnLookupEndpoint
 from sentry.api.endpoints.oauth_authorize import OAuthAuthorizeEndpoint
 from sentry.api.endpoints.oauth_authorize_context import OAuthAuthorizeContextEndpoint
@@ -238,6 +250,9 @@ from sentry.integrations.api.endpoints.external_team_details import ExternalTeam
 from sentry.integrations.api.endpoints.external_team_index import ExternalTeamEndpoint
 from sentry.integrations.api.endpoints.external_user_details import ExternalUserDetailsEndpoint
 from sentry.integrations.api.endpoints.external_user_index import ExternalUserEndpoint
+from sentry.integrations.api.endpoints.github_install_session_page import (
+    GithubInstallSessionPageEndpoint,
+)
 from sentry.integrations.api.endpoints.integration_features import IntegrationFeaturesEndpoint
 from sentry.integrations.api.endpoints.integration_proxy import InternalIntegrationProxyEndpoint
 from sentry.integrations.api.endpoints.organization_code_mapping_codeowners import (
@@ -257,6 +272,10 @@ from sentry.integrations.api.endpoints.organization_coding_agents import (
 )
 from sentry.integrations.api.endpoints.organization_config_integrations import (
     OrganizationConfigIntegrationsEndpoint,
+)
+from sentry.integrations.api.endpoints.organization_github_install_sessions import (
+    OrganizationGithubInstallSessionDetailsEndpoint,
+    OrganizationGithubInstallSessionsEndpoint,
 )
 from sentry.integrations.api.endpoints.organization_integration_channel_validate import (
     OrganizationIntegrationChannelValidateEndpoint,
@@ -968,6 +987,7 @@ from .endpoints.relay import (
     RelayRegisterChallengeEndpoint,
     RelayRegisterResponseEndpoint,
 )
+from .endpoints.scope_bundles import ScopeBundlesEndpoint
 from .endpoints.seer_models import SeerModelsEndpoint
 from .endpoints.setup_wizard import SetupWizard, SetupWizardSession
 from .endpoints.system_health import SystemHealthEndpoint
@@ -2094,6 +2114,16 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-coding-agents",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/integrations/github/install-sessions/$",
+        OrganizationGithubInstallSessionsEndpoint.as_view(),
+        name="sentry-api-0-organization-github-install-sessions",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/integrations/github/install-sessions/(?P<session_id>[^/]+)/$",
+        OrganizationGithubInstallSessionDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-github-install-session-details",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/integrations/(?P<integration_id>[^/]+)/$",
         OrganizationIntegrationDetailsEndpoint.as_view(),
         name="sentry-api-0-organization-integration-details",
@@ -2479,6 +2509,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-inbox-item-events",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/anomaly-detection/open-anomalies/$",
+        OrganizationAnomalyDetectionOpenAnomaliesEndpoint.as_view(),
+        name="sentry-api-0-organization-anomaly-detection-open-anomalies",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/investigations/$",
         OrganizationInvestigationStartEndpoint.as_view(),
         name="sentry-api-0-organization-investigations",
@@ -2487,6 +2522,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/investigations/candidates/$",
         OrganizationInvestigationCandidatesEndpoint.as_view(),
         name="sentry-api-0-organization-investigation-candidates",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/investigations/(?P<notebook_id>[^/]+)/anomaly/$",
+        OrganizationInvestigationAnomalyEndpoint.as_view(),
+        name="sentry-api-0-organization-investigation-anomaly",
     ),
     re_path(
         rf"^(?P<organization_id_or_slug>[^/]+)/investigation-workflows/storage/(?P<key>{UUIDConverter.regex})/$",
@@ -3646,6 +3686,16 @@ PROJECT_URLS: list[URLPattern | URLResolver] = [
         TempestCredentialsDetailsEndpoint.as_view(),
         name="sentry-api-0-project-tempest-credentials-details",
     ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/anomaly-detection/series/state/$",
+        ProjectAnomalyDetectionSeriesStateEndpoint.as_view(),
+        name="sentry-api-0-project-anomaly-detection-series-state",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/anomaly-detection/series/evaluation/$",
+        ProjectAnomalyDetectionSeriesEvaluationEndpoint.as_view(),
+        name="sentry-api-0-project-anomaly-detection-series-evaluation",
+    ),
     # Seer
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/seer/settings/$",
@@ -4048,6 +4098,11 @@ urlpatterns = [
         name="sentry-api-0-api-token-details",
     ),
     re_path(
+        r"^scope-bundles/$",
+        ScopeBundlesEndpoint.as_view(),
+        name="sentry-api-0-scope-bundles",
+    ),
+    re_path(
         r"^seer/models/$",
         SeerModelsEndpoint.as_view(),
         name="sentry-api-0-seer-models",
@@ -4095,6 +4150,12 @@ urlpatterns = [
         r"^doc-integrations/(?P<doc_integration_id_or_slug>[^/]+)/avatar/$",
         DocIntegrationAvatarEndpoint.as_view(),
         name="sentry-api-0-doc-integration-avatar",
+    ),
+    # The approver opens this knowing only the session, so it isn't under an organization.
+    re_path(
+        r"^github-install-sessions/(?P<session_id>[^/]+)/$",
+        GithubInstallSessionPageEndpoint.as_view(),
+        name="sentry-api-0-github-install-session-page",
     ),
     # Integration Features
     re_path(

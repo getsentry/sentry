@@ -859,6 +859,8 @@ export const useSeerExplorer = () => {
 
   return {
     sessionData: processedSessionData,
+    /** Whether the existing run has returned enough data to classify its billing state. */
+    hasLoadedSession: runId === null || apiData !== undefined,
     featureId: apiData?.feature_id ?? null,
     billingFeature: apiData?.billing_feature ?? null,
     ownerOnly: apiData?.owner_only ?? true,

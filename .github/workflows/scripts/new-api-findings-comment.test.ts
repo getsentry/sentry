@@ -4,7 +4,12 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {describe, it} from 'node:test';
 
-import {syncNewApiFindingsComment, Tool} from './new-api-findings-comment.ts';
+import {
+  type DeletedLineMatch,
+  type Finding,
+  syncNewApiFindingsComment,
+  Tool,
+} from './new-api-findings-comment.ts';
 
 interface CommentCall {
   body?: string;
@@ -25,7 +30,7 @@ function signature({rule, path, scope, key}: SignatureParts) {
   return JSON.stringify([rule, path, scope, key]);
 }
 
-const FINDING = {
+const FINDING: Finding = {
   signature: signature({
     rule: 'S026',
     path: 'src/sentry/api/endpoints/example.py',
@@ -34,6 +39,7 @@ const FINDING = {
   }),
   path: 'src/sentry/api/endpoints/example.py',
   line: 12,
+  deleted: null,
   scope: 'ExampleEndpoint.get',
   key: 'query:id',
   rule: 'S026',
@@ -73,8 +79,59 @@ const SPEC_FINDING = {
   title: 'Response field removed without a deprecation',
 };
 
+// a response check finding, on an experimental endpoint since those can get one too
+const RESPONSE_FINDING = {
+  ...FINDING,
+  signature: signature({
+    rule: 'S036',
+    path: 'src/sentry/api/endpoints/example.py',
+    scope: 'ExampleEndpoint.get',
+    key: 'status:402',
+  }),
+  key: 'status:402',
+  rule: 'S036',
+  title: "Response status that isn't in the schema",
+  publish_status: 'experimental',
+};
+
+const ORG_SCOPE = 'GET /organizations/{organization_id_or_slug}/';
+const TEAMS_SCOPE = 'GET /organizations/{organization_id_or_slug}/teams/';
+const PROJECT_SCOPE = 'GET /projects/{organization_id_or_slug}/{project_id_or_slug}/';
+const TEAM_PY = {path: 'src/sentry/api/serializers/models/team.py', line: 42};
+// the sha256 of the path, which github anchors the file at in Files changed
+const TEAM_PY_URL =
+  '(https://github.com/getsentry/sentry/pull/42/files#diff-eaced335fe12ab854ca7edf97e0c12264deb395f5b81a859f49f765a666e5019L42)';
+
+// a field the schema diff saw removed from one endpoint's response
+function specFinding(scope: string, key: string, deleted: DeletedLineMatch | null) {
+  return {
+    ...SPEC_FINDING,
+    signature: signature({
+      rule: 'S039',
+      path: 'tests/apidocs/openapi-derefed.json',
+      scope,
+      key,
+    }),
+    scope,
+    key,
+    deleted,
+  };
+}
+
+// how many times `part` shows up in `text`
+function count(text: string, part: string): number {
+  let found = 0;
+  let at = text.indexOf(part);
+  while (at !== -1) {
+    found++;
+    at = text.indexOf(part, at + part.length);
+  }
+  return found;
+}
+
 const marked = {id: 99, body: '<!-- NEW_API_FINDINGS -->\nold'};
 const FIXED_MARKER = '<!-- NEW_API_FINDINGS_FIXED -->';
+const HAD_FINDINGS_MARKER = '<!-- NEW_API_FINDINGS_HAD_FINDINGS -->';
 const PING_MARKER = '<!-- NEW_API_FINDINGS_PING -->';
 
 // the state each tool's section marker records, so tests don't depend on the wording
@@ -86,7 +143,11 @@ function sectionStates(body: string): Record<string, string> {
   return states;
 }
 
-const ALL_CLEAN = {[Tool.FLAKE8]: 'clean', [Tool.SCHEMA_DIFF]: 'clean'};
+const ALL_CLEAN = {
+  [Tool.FLAKE8]: 'clean',
+  [Tool.SCHEMA_DIFF]: 'clean',
+  [Tool.OPENAPI_RESPONSE]: 'clean',
+};
 
 function writeFindings(findings: unknown): string {
   const findingsPath = join(mkdtempSync(join(tmpdir(), 'api-findings-')), 'out.json');
@@ -129,6 +190,7 @@ async function run(
     create: [] as CommentCall[],
     update: [] as CommentCall[],
     hide: [] as string[],
+    delete: [] as number[],
   };
   // named the way github names a called workflow's job, after the calling job
   const checkRuns: Array<{name: string; conclusion: string}> = [];
@@ -147,6 +209,9 @@ async function run(
         },
         updateComment: async (params: CommentCall) => {
           calls.update.push(params);
+        },
+        deleteComment: async ({comment_id}: {comment_id: number}) => {
+          calls.delete.push(comment_id);
         },
       },
       checks: {listForRef: 'listForRef'},
@@ -237,7 +302,9 @@ describe('syncNewApiFindingsComment', () => {
       ])
     );
 
-    assert.ok(calls.create[0]!.body!.includes('#L15) (public experimental)'));
+    assert.ok(
+      calls.create[0]!.body!.includes('#L15) · `query:id` (public experimental)')
+    );
   });
 
   it('explains why private endpoints count only when there is one', async () => {
@@ -285,6 +352,64 @@ describe('syncNewApiFindingsComment', () => {
     );
   });
 
+  it('links a field removed from several responses once', async () => {
+    const role = {...TEAM_PY, field: 'role'};
+    const findings = [
+      specFinding(ORG_SCOPE, '200:role', role),
+      specFinding(TEAMS_SCOPE, '200:items/role', role),
+    ];
+
+    const body = (await run(writeFindings(findings), {tool: Tool.SCHEMA_DIFF})).create[0]!
+      .body!;
+
+    assert.equal(count(body, TEAM_PY_URL), 1);
+    assert.ok(body.includes(`\`${ORG_SCOPE}\``));
+    assert.ok(body.includes(`\`${TEAMS_SCOPE}\``));
+    assert.ok(body.includes(JSON.stringify(findings[0]!.signature)));
+    assert.ok(body.includes(JSON.stringify(findings[1]!.signature)));
+  });
+
+  it('links each field one deleted line names', async () => {
+    const role = {...TEAM_PY, field: 'role'};
+    const teamRole = {...TEAM_PY, field: 'teamRole'};
+    const findings = [
+      specFinding(ORG_SCOPE, '200:role', role),
+      specFinding(TEAMS_SCOPE, '200:items/role', role),
+      specFinding(ORG_SCOPE, '200:teamRole', teamRole),
+      specFinding(TEAMS_SCOPE, '200:items/teamRole', teamRole),
+    ];
+
+    const body = (await run(writeFindings(findings), {tool: Tool.SCHEMA_DIFF})).create[0]!
+      .body!;
+
+    assert.equal(count(body, TEAM_PY_URL), 2);
+  });
+
+  it('links the field of a single response in its row', async () => {
+    const findings = [specFinding(ORG_SCOPE, '200:role', {...TEAM_PY, field: 'role'})];
+
+    const body = (await run(writeFindings(findings), {tool: Tool.SCHEMA_DIFF})).create[0]!
+      .body!;
+
+    assert.ok(body.includes(`[\`200:role\`]${TEAM_PY_URL}`));
+  });
+
+  it('lists the unlinked fields next to a linked one', async () => {
+    const role = {...TEAM_PY, field: 'role'};
+    const findings = [
+      specFinding(ORG_SCOPE, '200:role', role),
+      specFinding(TEAMS_SCOPE, '200:items/role', role),
+      specFinding(PROJECT_SCOPE, '200:slug', null),
+    ];
+
+    const body = (await run(writeFindings(findings), {tool: Tool.SCHEMA_DIFF})).create[0]!
+      .body!;
+
+    assert.equal(count(body, TEAM_PY_URL), 1);
+    assert.ok(body.includes(`\`${PROJECT_SCOPE}\``));
+    assert.ok(body.includes('`200:slug`'));
+  });
+
   it('lists a finding without a key by its endpoint', async () => {
     const noKey = {
       ...SPEC_FINDING,
@@ -323,49 +448,118 @@ describe('syncNewApiFindingsComment', () => {
   });
 
   it('marks the comment fixed once there are no new findings', async () => {
-    const calls = await run(writeFindings([]), {comments: [marked]});
+    const withFindings = await firstPost([FINDING]);
+
+    const calls = await run(writeFindings([]), {comments: [withFindings]});
 
     assert.equal(calls.update[0]!.comment_id, 99);
     assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
   });
 
   it('marks the comment fixed when the check wrote no file', async () => {
+    const withFindings = await firstPost([FINDING]);
+
     const calls = await run(join(tmpdir(), 'missing-api-findings.json'), {
-      comments: [marked],
+      comments: [withFindings],
     });
 
     assert.equal(calls.update[0]!.comment_id, 99);
     assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
   });
 
-  it("doesn't mark the comment fixed after a failed run", async () => {
-    const failed = await afterRun(writeFindings([]), marked, {checkFailed: true});
+  it('removes the comment when a clean run follows a failed one', async () => {
+    const failed = await run(writeFindings([]), {checkFailed: true});
+    const failedComment = {id: 99, body: failed.create[0]!.body!};
 
-    const calls = await run(writeFindings([]), {comments: [failed]});
+    const calls = await run(writeFindings([]), {comments: [failedComment]});
+
+    assert.deepEqual(calls, {create: [], update: [], hide: [], delete: [99]});
+  });
+
+  it('removes the comment after a failed run, a push and a clean run', async () => {
+    const failed = await run(writeFindings([]), {checkFailed: true});
+    const failedComment = {id: 99, body: failed.create[0]!.body!};
+    // the push's first tool to report rewrites the comment as running, without the failed marker
+    const running = await afterRun(writeFindings([]), failedComment, {
+      sha: 'cafef00d',
+      toolsDone: [],
+    });
+
+    const schemaDiffClean = await afterRun(writeFindings([]), running, {
+      sha: 'cafef00d',
+      tool: Tool.SCHEMA_DIFF,
+    });
+
+    const calls = await run(writeFindings([]), {
+      comments: [schemaDiffClean],
+      sha: 'cafef00d',
+      tool: Tool.OPENAPI_RESPONSE,
+    });
+
+    assert.deepEqual(calls, {create: [], update: [], hide: [], delete: [99]});
+  });
+
+  it('marks the comment fixed when a push dropped findings shown while a tool ran', async () => {
+    // flake8 reports findings while schema-diff is still running, so they aren't handled yet
+    const created = await run(writeFindings([FINDING]), {toolsDone: []});
+    const withFindings = {id: 99, body: created.create[0]!.body!};
+    // a push before schema-diff reports, whose first run rewrites flake8's section clean
+    const running = await afterRun(writeFindings([]), withFindings, {
+      sha: 'cafef00d',
+      toolsDone: [],
+    });
+
+    const calls = await run(writeFindings([]), {
+      comments: [running],
+      sha: 'cafef00d',
+      tool: Tool.SCHEMA_DIFF,
+    });
 
     assert.deepEqual(sectionStates(calls.update[0]!.body!), ALL_CLEAN);
-    assert.equal(calls.update[0]!.body!.includes(FIXED_MARKER), false);
+    assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
+  });
+
+  it('marks a comment from before the had-findings marker fixed by its signatures', async () => {
+    const posted = await firstPost([FINDING]);
+    const beforeTheMarker = {
+      id: 99,
+      body: posted.body.replace(`\n${HAD_FINDINGS_MARKER}`, ''),
+    };
+
+    const calls = await run(writeFindings([]), {comments: [beforeTheMarker]});
+
+    assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
+  });
+
+  it('marks the comment fixed when its findings were recorded with pings off', async () => {
+    const created = await run(writeFindings([FINDING]), {pingsEnabled: false});
+    const withFindings = {id: 99, body: created.create[0]!.body!};
+
+    const calls = await run(writeFindings([]), {
+      comments: [withFindings],
+      pingsEnabled: false,
+    });
+
+    assert.ok(calls.update[0]!.body!.includes(FIXED_MARKER));
   });
 
   it("doesn't edit a comment that's already resolved", async () => {
-    const resolved = await afterRun(writeFindings([]), marked);
+    const resolved = await afterRun(writeFindings([]), await firstPost([FINDING]));
 
     const calls = await run(writeFindings([]), {comments: [resolved]});
 
-    assert.deepEqual(calls, {create: [], update: [], hide: []});
+    assert.deepEqual(calls, {create: [], update: [], hide: [], delete: []});
   });
 
-  it('stays unfixed on later clean runs after a failed one', async () => {
-    const failed = await afterRun(writeFindings([]), marked, {checkFailed: true});
-    const resolved = await afterRun(writeFindings([]), failed);
+  it('posts a new comment when a later run fails after the comment was removed', async () => {
+    const calls = await run(writeFindings([]), {checkFailed: true, sha: 'cafef00d'});
 
-    const calls = await run(writeFindings([]), {comments: [resolved]});
-
-    assert.deepEqual(calls, {create: [], update: [], hide: []});
+    assert.equal(calls.create.length, 1);
+    assert.equal(sectionStates(calls.create[0]!.body!)[Tool.FLAKE8], 'failed');
   });
 
   it('brings the findings back after a resolved comment', async () => {
-    const resolved = await afterRun(writeFindings([]), marked);
+    const resolved = await afterRun(writeFindings([]), await firstPost([FINDING]));
 
     const calls = await run(writeFindings([FINDING]), {comments: [resolved]});
 
@@ -376,7 +570,7 @@ describe('syncNewApiFindingsComment', () => {
   it('does nothing when there are no findings and no comment', async () => {
     const calls = await run(writeFindings([]));
 
-    assert.deepEqual(calls, {create: [], update: [], hide: []});
+    assert.deepEqual(calls, {create: [], update: [], hide: [], delete: []});
   });
 
   it('asks Junior to fix the first findings', async () => {
@@ -506,7 +700,7 @@ describe('syncNewApiFindingsComment', () => {
       tool: Tool.SCHEMA_DIFF,
     });
 
-    assert.deepEqual(flake8Clean, {create: [], update: [], hide: []});
+    assert.deepEqual(flake8Clean, {create: [], update: [], hide: [], delete: []});
     assert.deepEqual(sectionStates(schemaDiffClean.update[0]!.body!), ALL_CLEAN);
   });
 
@@ -555,6 +749,16 @@ describe('syncNewApiFindingsComment', () => {
     assert.equal(sectionStates(calls.create[0]!.body!)[Tool.SCHEMA_DIFF], 'running');
   });
 
+  it('lists the undocumented status of a response finding', async () => {
+    const calls = await run(writeFindings([RESPONSE_FINDING]), {
+      tool: Tool.OPENAPI_RESPONSE,
+    });
+    const body = calls.create[0]!.body!;
+
+    assert.equal(sectionStates(body)[Tool.OPENAPI_RESPONSE], 'findings');
+    assert.ok(body.includes('#L12) · `status:402` (experimental)'));
+  });
+
   it('shows a tool that found nothing before the comment existed as clean', async () => {
     const calls = await run(writeFindings([FINDING]), {toolsDone: [Tool.SCHEMA_DIFF]});
 
@@ -571,10 +775,18 @@ describe('syncNewApiFindingsComment', () => {
       sha: 'cafef00d',
       tool: Tool.SCHEMA_DIFF,
     });
+    const schemaDiffBody = schemaDiffClean.update[0]!.body!;
+    const responseClean = await run(writeFindings([]), {
+      comments: [{id: 99, body: schemaDiffBody}],
+      sha: 'cafef00d',
+      tool: Tool.OPENAPI_RESPONSE,
+    });
 
     assert.equal(sectionStates(flake8Fixed.body)[Tool.SCHEMA_DIFF], 'running');
     assert.equal(flake8Fixed.body.includes(FIXED_MARKER), false);
-    assert.ok(schemaDiffClean.update[0]!.body!.includes(FIXED_MARKER));
+    assert.equal(sectionStates(schemaDiffBody)[Tool.OPENAPI_RESPONSE], 'running');
+    assert.equal(schemaDiffBody.includes(FIXED_MARKER), false);
+    assert.ok(responseClean.update[0]!.body!.includes(FIXED_MARKER));
   });
 
   it("pings Junior once with every tool's new findings after the last one reports", async () => {

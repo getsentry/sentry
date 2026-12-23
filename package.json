@@ -68,8 +68,8 @@
     "@rsdoctor/core": "2.0.4",
     "@rspack/core": "2.3.4",
     "@rspack/plugin-react-refresh": "2.0.3",
-    "@sentry/bundler-plugins": "11.27.0",
-    "@sentry/conventions": "^0.38.0",
+    "@sentry/bundler-plugins": "11.29.0",
+    "@sentry/conventions": "^0.39.0",
     "@sentry/sqlish": "1.0.1",
     "@swc/plugin-emotion": "20.0.3",
     "@types/gtag.js": "^0.0.12",
@@ -115,7 +115,7 @@
     "getsentry-test": "workspace:@sentry-internal/getsentry-test@*",
     "knip": "6.48.0",
     "odiff-bin": "4.3.8",
-    "oxfmt": "^0.81.0",
+    "oxfmt": "^0.83.0",
     "oxlint": "catalog:",
     "oxlint-plugin-eslint": "catalog:",
     "postcss-styled-syntax": "0.7.0",
@@ -129,7 +129,7 @@
     "stylelint-config-recommended": "^14.0.1",
     "terser": "5.51.3",
     "tinyglobby": "0.2.16",
-    "tsrs": "7.1.0-rc.5",
+    "tsrs": "catalog:",
     "typescript": "npm:@typescript/typescript6@6.0.2"
   },
   "optionalDependencies": {

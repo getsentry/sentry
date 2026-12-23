@@ -19,9 +19,7 @@ const NEW_CHAT = {
 } as const;
 
 describe('useChatModelSelection', () => {
-  const organization = OrganizationFixture({
-    features: ['token-billed-seer-enabled', 'seer-chat-model-selection'],
-  });
+  const organization = OrganizationFixture({features: ['token-billed-seer-enabled']});
   const url = `/organizations/${organization.slug}/seer/chat-model-selection/`;
 
   beforeEach(() => {
@@ -247,10 +245,10 @@ describe('useChatModelSelection', () => {
     await waitFor(() => expect(result.current).toBeNull());
   });
 
-  it("sends the model that replaced an open chat's retired one without the rollout flag", () => {
-    const seerModels = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/seer/chat-models/`,
-      body: SeerModelsFixture(),
+  it("sends the model that replaced an open chat's retired one", async () => {
+    MockApiClient.addMockResponse({
+      url,
+      body: {last_model_selection: null, default_model_selection: SONNET_MEDIUM},
     });
 
     const {result} = renderHookWithProviders(
@@ -262,13 +260,12 @@ describe('useChatModelSelection', () => {
           runSelectionReplaced: true,
           isSending: false,
         }),
-      {organization: OrganizationFixture({features: ['token-billed-seer-enabled']})}
+      {organization}
     );
 
     expect(result.current?.sentSelection).toEqual(OPUS_HIGH);
-    // The picker stays hidden.
-    expect(result.current?.selection).toBeUndefined();
-    expect(seerModels).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current?.selection).toEqual(OPUS_HIGH));
+    expect(result.current?.readOnly).toBe(true);
   });
 
   it('is null for a chat Seer stored no model for', () => {
@@ -334,12 +331,9 @@ describe('useChatModelSelection', () => {
     expect(result.current).toBeNull();
   });
 
-  it.each([
-    ['without token billing', []],
-    ['with token billing but without the rollout flag', ['token-billed-seer-enabled']],
-  ])('is null %s', (_, features) => {
+  it('is null without token billing', () => {
     const {result} = renderHookWithProviders(() => useChatModelSelection(NEW_CHAT), {
-      organization: OrganizationFixture({features}),
+      organization: OrganizationFixture({features: []}),
     });
 
     expect(result.current).toBeNull();

@@ -1045,6 +1045,54 @@ describe('ExploreCharts', () => {
     });
   });
 
+  describe('sampling warning', () => {
+    function renderLowSampleRateChart(features: string[]) {
+      const visualize = Visualize.fromJSON({yAxes: ['count_unique(user)']})[0]!;
+      const timeseriesResult = timeseriesResultFixture({
+        data: {
+          'count_unique(user)': [
+            TimeSeriesFixture({
+              yAxis: 'count_unique(user)',
+              values: [{timestamp: 1729796400000, value: 10, sampleRate: 0.01}],
+            }),
+          ],
+        },
+      });
+
+      render(
+        <SpansQueryParamsProvider>
+          <ChartSelectionProvider>
+            <ExploreCharts
+              extrapolate
+              query=""
+              timeseriesResult={timeseriesResult}
+              visualizes={[visualize]}
+              setVisualizes={() => {}}
+              rawSpanCounts={{
+                total: {count: 100, isLoading: false},
+                normal: {count: 100, isLoading: false},
+              }}
+            />
+          </ChartSelectionProvider>
+        </SpansQueryParamsProvider>,
+        {organization: OrganizationFixture({features})}
+      );
+    }
+
+    it('shows the sampling warning without the confidence flag', async () => {
+      renderLowSampleRateChart([]);
+
+      expect(await screen.findByTestId('sampling-warning')).toBeInTheDocument();
+    });
+
+    it('hides the sampling warning with the confidence flag', async () => {
+      renderLowSampleRateChart(['data-browsing-time-series-confidence']);
+
+      expect(await screen.findByLabelText('Chart values')).toBeInTheDocument();
+      expect(screen.queryByTestId('sampling-warning')).not.toBeInTheDocument();
+    });
+  });
+
   it('shows an error when the series conditional filter is invalid', async () => {
     const visualize = Visualize.fromJSON({
       yAxes: ['count_if(`p95(span.duration):>100`,span.duration)'],

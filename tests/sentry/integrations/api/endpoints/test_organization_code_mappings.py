@@ -343,6 +343,11 @@ class OrganizationCodeMappingsTest(APITestCase):
         assert response.status_code == 400, response.content
         assert response.data == "Invalid projectId param. Expected an integer."
 
+    def test_empty_project_id(self) -> None:
+        response = self.make_post({"projectId": ""})
+        assert response.status_code == 400, response.content
+        assert response.data == "Invalid projectId param. Expected an integer."
+
     def test_project_does_not_exist(self) -> None:
         bad_org = self.create_organization()
         bad_project = self.create_project(organization=bad_org)

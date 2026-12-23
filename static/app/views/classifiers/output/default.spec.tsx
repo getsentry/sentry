@@ -3,7 +3,7 @@ import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {TelemetryClassifierFixture} from 'sentry-fixture/telemetryClassifier';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
-import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
+import {render, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 
@@ -34,12 +34,6 @@ function DefaultVisualization({filter}: {filter: string}) {
 describe('defaultOutput', () => {
   beforeEach(() => {
     MockApiClient.clearMockResponses();
-  });
-
-  it('shows the raw result value', () => {
-    render(<defaultOutput.ResultCell classifier={classifier} value={0.42} />);
-
-    expect(screen.getByText('0.42')).toBeInTheDocument();
   });
 
   it.each(['all', 'non-matches'])(

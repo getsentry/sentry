@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 import pytest
 from django.db import OperationalError, connections, router, transaction
 
+from sentry.cache.backends.reconnectingmemcache import ReconnectingMemcache
 from sentry.db.postgres.transactions import in_test_hide_transaction_boundary
 from sentry.models.options.organization_option import OrganizationOption
 from sentry.testutils.cases import TestCase, TransactionTestCase
@@ -278,6 +279,26 @@ class OrganizationOptionTransactionTest(TransactionTestCase):
 
         assert cache.get(self.cache_key)["foo"] == "committed"
         assert self.organization.get_option("foo") == "committed"
+
+    def test_records_unconfirmed_memcached_eviction_only_after_commit(self) -> None:
+        backend = Mock(spec=ReconnectingMemcache)
+        backend.delete_confirmed.return_value = False
+        with (
+            patch("sentry.db.models.manager.option.caches", {"default": backend}),
+            patch("sentry.db.models.manager.option.metrics") as metrics,
+            patch("sentry.tasks.relay.schedule_invalidate_project_config") as invalidate,
+        ):
+            with transaction.atomic(using=self.using):
+                self.organization.update_option("foo", "new")
+                metrics.incr.assert_not_called()
+
+        backend.delete_confirmed.assert_called_once_with(self.cache_key)
+        metrics.incr.assert_called_once_with(
+            "cache.memcache.option_eviction",
+            tags={"scope": "organization", "outcome": "unconfirmed"},
+            sample_rate=1.0,
+        )
+        invalidate.assert_called_once()
 
     def test_failed_eviction_still_invalidates_relay(self) -> None:
         sibling_callback = Mock()

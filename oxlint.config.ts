@@ -42,6 +42,44 @@ export const incubator = defineConfig({
   },
   overrides: [
     {
+      files: ['static/app/{components,utils}/**/*'],
+      rules: {
+        'app-boundaries/no-views': [
+          'error',
+          {
+            default: 'allow',
+            checkInternals: true,
+            policies: [
+              {
+                disallow: {to: {file: {path: 'static/app/views/**/*'}}},
+                message:
+                  'Components and utils cannot import from views. Move shared code out of views.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: ['static/app/utils/**/*'],
+      rules: {
+        'app-boundaries/no-components': [
+          'error',
+          {
+            default: 'allow',
+            checkInternals: true,
+            policies: [
+              {
+                disallow: {to: {file: {path: 'static/app/components/**/*'}}},
+                message:
+                  'Utils cannot import from components. Move UI code into components or extract the shared logic.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       files: coreComponentFiles,
       rules: {
         '@sentry/scraps/no-direct-tooltip': 'off',
@@ -103,6 +141,7 @@ const config = defineConfig({
   jsPlugins: [
     ...base.jsPlugins,
     {name: 'boundaries', specifier: '@boundaries/eslint-plugin'},
+    {name: 'app-boundaries', specifier: './static/oxlint/oxlintCompat/appBoundaries.ts'},
   ],
   options: {typeAware: true, reportUnusedDisableDirectives: 'error'},
   globals: {MockApiClient: 'writable', tick: 'writable'},
@@ -575,29 +614,6 @@ const config = defineConfig({
       ],
       rules: {'import/no-nodejs-modules': 'off'},
       env: {node: true},
-    },
-    // These widgets are the intended public entry points for the restricted
-    // insights widget implementations.
-    {
-      files: ['static/app/views/insights/common/components/widgets/*.tsx'],
-      rules: {
-        'no-restricted-imports': [
-          'error',
-          {
-            patterns: [restrictedConventionsImportPattern],
-            // Allow these implementations only through the public widgets in
-            // the directory selected by this override.
-            paths: restrictedImportPaths.filter(
-              ({name}) =>
-                ![
-                  'sentry/views/insights/common/components/insightsLineChartWidget',
-                  'sentry/views/insights/common/components/insightsAreaChartWidget',
-                  'sentry/views/insights/common/components/insightsTimeSeriesWidget',
-                ].includes(name)
-            ),
-          },
-        ],
-      },
     },
     {
       files: coreComponentFiles,

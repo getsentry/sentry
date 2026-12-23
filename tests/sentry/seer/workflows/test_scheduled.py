@@ -168,7 +168,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
-    def test_cron_run_starts_autofix_workflow(self, top_issue: MagicMock, post: MagicMock) -> None:
+    def test_cron_run_starts_agentic_triage(self, top_issue: MagicMock, post: MagicMock) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
         self.set_action({"skill": "agentic_triage"})
         self.create_project(organization=self.organization)  # Outside the automation's scope.
@@ -215,7 +215,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert kwargs["path"] == (
             f"/organizations/{self.organization.id}/investigation-workflows/runs/"
         )
-        assert kwargs["data"]["workflow"] == "autofix"
+        assert kwargs["data"]["workflow"] == "agentic_triage"
         assert kwargs["data"]["input"] == TOP_ISSUE
         # Only the automation's selected projects are searched.
         top_issue.assert_called_once_with(self.organization.id, [self.project])
@@ -405,7 +405,7 @@ class RecordScheduledAutomationRunTest(TestCase):
             update.set_action_settings(settings)
 
     @patch("sentry.seer.workflows.scheduled.client.post")
-    def test_autofix_workflow_does_not_start_without_service_account(self, post: MagicMock) -> None:
+    def test_agentic_triage_does_not_start_without_service_account(self, post: MagicMock) -> None:
         with self.captureOnCommitCallbacks(execute=True):
             self.run_task()
 
@@ -415,7 +415,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
-    def test_autofix_workflow_failed_start(self, _: MagicMock, post: MagicMock) -> None:
+    def test_agentic_triage_failed_start(self, _: MagicMock, post: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(
                 organization=self.organization, project_ids=[self.project.id]
@@ -432,9 +432,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=TOP_ISSUE)
-    def test_autofix_workflow_fails_without_notebook_id(
-        self, _: MagicMock, post: MagicMock
-    ) -> None:
+    def test_agentic_triage_fails_without_notebook_id(self, _: MagicMock, post: MagicMock) -> None:
         with outbox_runner():
             account = self.create_service_account(
                 organization=self.organization, project_ids=[self.project.id]
@@ -451,7 +449,7 @@ class RecordScheduledAutomationRunTest(TestCase):
 
     @patch("sentry.seer.workflows.scheduled.client.post")
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume", return_value=None)
-    def test_autofix_workflow_does_not_start_without_an_issue(
+    def test_agentic_triage_does_not_start_without_an_issue(
         self, _: MagicMock, post: MagicMock
     ) -> None:
         with outbox_runner():
@@ -483,6 +481,8 @@ class RecordScheduledAutomationRunTest(TestCase):
         integration = self.create_integration(
             self.organization, provider="slack", external_id="T123"
         )
+        assert self.config.backing_workflow is not None
+        self.config.backing_workflow.update(name="Errors & latency <prod>")
         self.configure_slack(integration.id)
         with (
             patch.object(announce_workflow_run, "delay") as enqueue,
@@ -505,7 +505,13 @@ class RecordScheduledAutomationRunTest(TestCase):
         target, message = send.call_args.args
         assert target.resource_id == "C123"
         (section,) = message["blocks"]
-        assert section.text.text.endswith("* started a run")
+        automation_url = self.organization.absolute_url(
+            f"/organizations/{self.organization.slug}/seer/automations/{self.config.id}/"
+        )
+        assert (
+            section.text.text
+            == f"*<{automation_url}|Errors &amp; latency &lt;prod&gt;>* started a run"
+        )
         assert section.accessory.text.text == "View runs"
         assert section.accessory.url.endswith(f"/seer/automations/{self.config.id}/runs/")
 
@@ -529,6 +535,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         (run,) = self.runs()
         announce_workflow_run(organization_id=self.organization.id, run_id=run.id)
         send.assert_called_once()
+        (original_section,) = send.call_args.args[1]["blocks"]
 
         execution = Factories.create_seer_workflow_run_execution(run)
         notebook = self.create_notebook(organization=self.organization)
@@ -548,6 +555,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert update.call_args.kwargs["channel_id"] == "C123"
         assert update.call_args.kwargs["message_ts"] == "10.1"
         (section,) = update.call_args.kwargs["renderable"]["blocks"]
+        assert section.text.text == original_section.text.text
         assert section.accessory.text.text == "View investigation"
         assert section.accessory.url == notebook.get_absolute_url()
 

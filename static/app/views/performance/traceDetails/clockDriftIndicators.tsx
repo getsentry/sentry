@@ -3,13 +3,17 @@ import {IconClock} from '@sentry/icons/clock';
 
 import {Tag} from '@sentry/scraps/badge';
 import {InfoText} from '@sentry/scraps/info';
+import {ExternalLink} from '@sentry/scraps/link';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {t} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import {formatTraceDuration} from 'sentry/utils/duration/formatTraceDuration';
 
 import {formatClockDriftOffset} from './traceModels/clockDriftCorrection';
 import type {VirtualizedViewManager} from './traceRenderers/virtualizedViewManager';
+
+const CLOCK_DRIFT_DOCS_URL =
+  'https://docs.sentry.io/concepts/key-terms/tracing/trace-view/#clock-drift-correction';
 
 // These components take the correction values as props rather than the node: nodes are mutated in
 // place when the correction is toggled, so the React Compiler would not see a change in the node.
@@ -73,20 +77,21 @@ export function ClockDriftTag({offsetMs}: {offsetMs: number}) {
   }
 
   const distance = formatTraceDuration(Math.abs(offsetMs));
+  const link = <ExternalLink href={CLOCK_DRIFT_DOCS_URL} />;
   const title =
     offsetMs > 0
-      ? t(
-          "Shown %s later in the waterfall to correct for clock drift: the clocks of the services in this trace were out of sync. The span's duration and the timestamps below are unchanged.",
-          distance
+      ? tct(
+          "Shown [distance] later in the waterfall to correct for clock drift: the clocks of the services in this trace were out of sync. The span's duration and the timestamps below are unchanged. [link:Learn More]",
+          {distance, link}
         )
-      : t(
-          "Shown %s earlier in the waterfall to correct for clock drift: the clocks of the services in this trace were out of sync. The span's duration and the timestamps below are unchanged.",
-          distance
+      : tct(
+          "Shown [distance] earlier in the waterfall to correct for clock drift: the clocks of the services in this trace were out of sync. The span's duration and the timestamps below are unchanged. [link:Learn More]",
+          {distance, link}
         );
 
   return (
     <Tag variant="muted" icon={<IconClock />}>
-      <InfoText variant="inherit" title={title}>
+      <InfoText variant="inherit" aria-label={t('Clock drift correction')} title={title}>
         {t('Shifted %s', formatClockDriftOffset(offsetMs))}
       </InfoText>
     </Tag>

@@ -25,13 +25,21 @@ class SkepticFinalDimensions(BaseModel):
     """
 
     anomaly_sources: Literal["many", "few", "single", "unknown"] | None = None
+    anomaly_magnitude: (
+        Literal["clearly_outside", "marginally_outside", "within", "too_few_events", "unknown"]
+        | None
+    ) = None
     failure_history: Literal["new", "existing", "unknown"] | None = None
+    failure_rate_per_request: (
+        Literal["rose", "flat_or_lower", "not_applicable", "not_checked", "unknown"] | None
+    ) = None
     outcome_of_failing_work: (
         Literal["not_done", "done_slower", "done_by_retry_or_fallback", "unknown"] | None
     ) = None
     estimated_product_importance: (
         Literal["critical", "customer_facing", "background", "unknown"] | None
     ) = None
+    recovery_status: Literal["still_outside", "back_within", "unknown"] | None = None
 
     @classmethod
     def parse_each(cls, raw: Any) -> SkepticFinalDimensions:

@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 
 import {openConfirmModal} from '@sentry/scraps/confirm';
 import type {MenuItemProps} from '@sentry/scraps/dropdownMenu';
@@ -13,7 +14,6 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import type {Release, ReleaseMeta, ReleaseProject} from 'sentry/types/release';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useProjectFromSlug} from 'sentry/utils/useProjectFromSlug';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {isReleaseArchived} from 'sentry/views/explore/releases/utils';
@@ -138,7 +138,7 @@ export function useReleaseMenuItems({
         onAction: () =>
           openConfirmModal({
             onConfirm: handleRestore,
-            header: t('Restore Release %(release)s', {
+            title: t('Restore Release %(release)s', {
               release: formatVersion(release.version),
             }),
             message: (
@@ -160,7 +160,7 @@ export function useReleaseMenuItems({
         onAction: () =>
           openConfirmModal({
             onConfirm: handleArchive,
-            header: t('Archive Release %(release)s', {
+            title: t('Archive Release %(release)s', {
               release: formatVersion(release.version),
             }),
             message: (

@@ -1615,7 +1615,6 @@
     "tests/sentry/processing/backpressure/test_checking.py": 0.1,
     "tests/sentry/processing/backpressure/test_monitoring.py": 0.0,
     "tests/sentry/processing/backpressure/test_redis.py": 0.1,
-    "tests/sentry/processing/eventstore/test_processing.py": 0.0,
     "tests/sentry/processing_errors/eap/test_producer.py": 2.3,
     "tests/sentry/processing_errors/test_detection.py": 1.9,
     "tests/sentry/processing_errors/test_grouptype.py": 0.9,

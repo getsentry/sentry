@@ -6,7 +6,7 @@ import { replaceOnce, update } from "../lib/generated-source.mjs";
 
 export function emit() {
   update("client/client.gen.ts", source => {
-    source = replaceOnce(source, "import { createSseClient }", "import { SentryApiError } from '../sentry-errors';\n\nimport { createSseClient }");
+    source = replaceOnce(source, "import { createSseClient }", "import { SentryApiError } from '../sentry-errors.ts';\n\nimport { createSseClient }");
     source = replaceOnce(source, "export const createClient = (config: Config = {}): Client => {", `// Reject unsupported configuration instead of changing its meaning at runtime.
 const assertFields = (config: { responseStyle?: unknown }): void => {
   if (config.responseStyle !== undefined && config.responseStyle !== 'fields') {
@@ -90,7 +90,7 @@ export const createClient = (config: Config = {}): Client => {
   });
 
   update("client/types.gen.ts", source => {
-    source = replaceOnce(source, "import type { Auth }", "import type { SdkResult } from '../sentry-errors';\n\nimport type { Auth }");
+    source = replaceOnce(source, "import type { Auth }", "import type { SdkResult } from '../sentry-errors.ts';\n\nimport type { Auth }");
     source = replaceOnce(source, "export type ResponseStyle = 'data' | 'fields';", "export type ResponseStyle = 'fields';");
     source = replaceOnce(source, "Should we return only data or multiple fields (data, error, response, etc.)?", "Responses always include fields (data or error, request, response).");
     // The stream and its onSseEvent callback must share the caller's data type.
