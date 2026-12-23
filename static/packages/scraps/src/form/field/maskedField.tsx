@@ -33,7 +33,7 @@ export function MaskedField({
             <Button
               size="xs"
               variant="transparent"
-              icon={isVisible ? <IconShow size="xs" /> : <IconHide size="xs" />}
+              icon={isVisible ? <IconHide size="xs" /> : <IconShow size="xs" />}
               aria-label={isVisible ? hideLabel : showLabel}
               onClick={() => setIsVisible(v => !v)}
             />
