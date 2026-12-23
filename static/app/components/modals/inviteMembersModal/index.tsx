@@ -10,6 +10,7 @@ import {InviteModalHook} from 'sentry/components/modals/memberInviteModalCustomi
 import {ORG_ROLES} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
+import type {InviteModalSource} from 'sentry/utils/analytics/growthAnalyticsEvents';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
@@ -22,13 +23,18 @@ import {useInviteModal} from './useInviteModal';
 
 interface InviteMembersModalProps extends ModalRenderProps {
   initialData?: Array<Partial<InviteRow>>;
-  source?: string;
+  /**
+   * Called after a send in which at least one invite or invite request went through.
+   */
+  onInvitesSent?: () => void;
+  source?: InviteModalSource;
 }
 
 export function InviteMembersModal({
   Header,
   Body,
   initialData,
+  onInvitesSent,
   source,
   Footer,
 }: InviteMembersModalProps) {
@@ -49,7 +55,7 @@ export function InviteMembersModal({
     pendingInvites,
     sendingInvites,
     error,
-  } = useInviteModal({initialData, organization, source});
+  } = useInviteModal({initialData, onInvitesSent, organization, source});
 
   if (memberResult.isPending) {
     return <LoadingIndicator />;

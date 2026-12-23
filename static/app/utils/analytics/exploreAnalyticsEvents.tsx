@@ -40,8 +40,7 @@ export type ExploreAnalyticsEventParameters = {
     page: number;
   };
   'explore.chart_context.annotation_sort_changed': DroppedDataAnalyticsContext & {
-    direction: string;
-    sort: string;
+    direction: 'asc' | 'desc';
   };
   'explore.chart_context.annotation_types_changed': DroppedDataAnalyticsContext & {
     categories: string[];

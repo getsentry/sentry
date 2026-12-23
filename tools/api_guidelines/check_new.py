@@ -10,14 +10,20 @@ from pathlib import Path
 from typing import ClassVar
 
 from tools.api_guidelines.api_enforcement_tool import ApiEnforcementTool
+from tools.api_guidelines.baseline import (
+    ApiEnforcementBaselineFinding,
+    ApiEnforcementFileCoverage,
+    ApiEnforcementRepoFindings,
+)
 from tools.api_guidelines.findings import (
     ApiEnforcementFinding,
     ApiEnforcementToolName,
     write_findings,
 )
-from tools.api_guidelines.rules import BASELINED_RULES, RULES, ApiRule
+from tools.api_guidelines.owners import owner_for
+from tools.api_guidelines.rules import FLAKE8_BASELINED_RULES, RULES, ApiRule
 from tools.api_guidelines.scan import collect_findings
-from tools.api_guidelines.signature import BaselineSignature
+from tools.api_guidelines.signature import BaselineSignature, normalize_path
 from tools.flake8_plugin import INPUT_CHECKED_STATUSES, ApiInputViolation, PublishStatus
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -124,7 +130,7 @@ def scan(root: Path, paths: list[str]) -> tuple[dict[Key, list[Finding]], list[s
             continue
 
         for found_path, violation in findings:
-            if violation.rule not in BASELINED_RULES:
+            if violation.rule not in FLAKE8_BASELINED_RULES:
                 continue
             signature = BaselineSignature(
                 rule=violation.rule, path=found_path, scope=violation.scope, key=violation.key
@@ -206,27 +212,77 @@ def _escape_property(value: str) -> str:
     return _escape_data(value).replace(":", "%3A").replace(",", "%2C")
 
 
+def baseline_finding(
+    path: str, violation: ApiInputViolation, owner_map: dict[str, dict[str, str]]
+) -> ApiEnforcementBaselineFinding:
+    """A flake8 violation as the finding exceptions.json records
+    `path` the path of the violation
+    `violation` what the scan found
+    `owner_map` {path: {class name: owner}}, from `make api-owner-map`
+    Returns it with its owner, looked up with the normalized path
+    """
+    path = normalize_path(path)
+    return ApiEnforcementBaselineFinding(
+        rule=violation.rule,
+        path=path,
+        scope=violation.scope,
+        key=violation.key,
+        owner=owner_for(path, violation.scope, violation.caller, owner_map),
+        publish_status=violation.publish_status,
+    )
+
+
 @dataclass(frozen=True)
 class Flake8ApiEnforcementTool(ApiEnforcementTool):
-    """The baselined flake8 findings a PR adds to the files it changes
+    """The baselined flake8 findings: the ones a PR adds to the files it changes, or every one in
+    the scanned files. Build it with for_pr() or for_repo(), since each method needs its own inputs
     `root` the checkout to scan, which is the PR's head in CI
-    `merge_base` the commit the PR branched from
-    `paths` repo paths of the changed files the rules can check, from changed_paths
+    `paths` repo paths of the files to check: the changed files for a PR, or None for every file
+    under root/src
+    `merge_base` the commit the PR branched from, for pr_findings()
+    `owner_map` {path: {class name: owner}} from `make api-owner-map`, for repo_findings()
     """
 
     name: ClassVar[ApiEnforcementToolName] = ApiEnforcementToolName.FLAKE8
     # scan() only keeps these. Every flake8 rule once ENG-9063 makes the rest structured
-    rules: ClassVar[frozenset[ApiRule]] = BASELINED_RULES
+    rules: ClassVar[frozenset[ApiRule]] = FLAKE8_BASELINED_RULES
 
     root: Path
-    merge_base: str
-    paths: tuple[str, ...]
+    paths: tuple[str, ...] | None
+    merge_base: str | None = None
+    owner_map: dict[str, dict[str, str]] | None = None
+
+    @classmethod
+    def for_pr(
+        cls, root: Path, merge_base: str, paths: tuple[str, ...]
+    ) -> Flake8ApiEnforcementTool:
+        """The tool for pr_findings()
+        `root` the checkout to scan, which is the PR's head in CI
+        `merge_base` the commit the PR branched from
+        `paths` repo paths of the changed files the rules can check, from changed_paths
+        """
+        return cls(root=root, paths=paths, merge_base=merge_base)
+
+    @classmethod
+    def for_repo(
+        cls, root: Path, paths: tuple[str, ...] | None, owner_map: dict[str, dict[str, str]]
+    ) -> Flake8ApiEnforcementTool:
+        """The tool for repo_findings()
+        `root` the checkout to scan
+        `paths` repo paths of the files to scan, or None for every file under root/src
+        `owner_map` {path: {class name: owner}}, from `make api-owner-map`
+        """
+        return cls(root=root, paths=paths, owner_map=owner_map)
 
     def pr_findings(self) -> list[ApiEnforcementFinding]:
         """Prints a notice on each changed file that doesn't parse, since it isn't checked
         Returns the findings the changed files' versions at the merge base don't have. Raises
         CalledProcessError when those versions can't be read
         """
+        if self.merge_base is None or self.paths is None:
+            raise ValueError(
+                "pr_findings() needs merge_base and paths, build the tool with for_pr()"
+            )
         paths = list(self.paths)
         with tempfile.TemporaryDirectory() as base_dir:
             base_paths = write_base_files(self.root, self.merge_base, paths, Path(base_dir))
@@ -262,6 +318,23 @@ class Flake8ApiEnforcementTool(ApiEnforcementTool):
             )
         return findings
 
+    def repo_findings(self) -> ApiEnforcementRepoFindings:
+        """Returns the baselined rules' findings, covering the scanned files"""
+        if self.owner_map is None:
+            raise ValueError("repo_findings() needs owner_map, build the tool with for_repo()")
+        scan_paths = list(self.paths) if self.paths is not None else None
+        findings: list[ApiEnforcementBaselineFinding] = []
+        # the scan returns every rule's findings, and only the rules with a baseline are kept
+        for path, violation in collect_findings(self.root, scan_paths):
+            if violation.rule in self.rules:
+                findings.append(baseline_finding(path, violation, self.owner_map))
+
+        covered = frozenset(self.paths) if self.paths is not None else None
+        return ApiEnforcementRepoFindings(
+            findings=findings,
+            coverage=ApiEnforcementFileCoverage(rules=self.rules, paths=covered),
+        )
+
     def _format_finding(self, finding: ApiEnforcementFinding) -> str:
         """One new finding as a github warning annotation that shows on that line of the PR
         `finding` the finding
@@ -291,7 +364,7 @@ def main(root: Path = _REPO_ROOT) -> int:
         print("No merge base, so no files were checked")
         return 1
 
-    tool = Flake8ApiEnforcementTool(root=root, merge_base=merge_base, paths=tuple(paths))
+    tool = Flake8ApiEnforcementTool.for_pr(root=root, merge_base=merge_base, paths=tuple(paths))
     try:
         findings = tool.pr_findings()
     except subprocess.CalledProcessError:

@@ -254,6 +254,27 @@ function ModalOverlay({
   portal,
 }: React.PropsWithChildren<{portal: HTMLDivElement}>) {
   const isPresent = useIsPresent();
+  const theme = useTheme();
+
+  // The portal is a query container with no height of its own. Safari before 18.4
+  // makes a query container the containing block of its fixed descendants, which
+  // sizes the backdrop and dialog to the empty portal. While the overlay is mounted
+  // (through its exit animation), give the portal the viewport's box.
+  useLayoutEffect(() => {
+    const viewportBox = {
+      position: 'fixed',
+      inset: '0',
+      'z-index': `${theme.zIndex.modal}`,
+    };
+    for (const [property, value] of Object.entries(viewportBox)) {
+      portal.style.setProperty(property, value);
+    }
+    return () => {
+      for (const property of Object.keys(viewportBox)) {
+        portal.style.removeProperty(property);
+      }
+    };
+  }, [portal, theme.zIndex.modal]);
 
   return (
     <Overlay portalContainer={portal} isExiting={!isPresent}>

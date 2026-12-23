@@ -850,20 +850,6 @@ SENTRY_FALLBACK_CELL: str = "--monolith--"
 SENTRY_SUBNET_SECRET = os.environ.get("SENTRY_SUBNET_SECRET", None)
 
 
-# We prefer using crontab, as the time for timedelta will reset on each deployment.
-TIMEDELTA_ALLOW_LIST = {
-    "cadence-tick",
-    "outage-detector-detect",
-    "deliver-from-outbox-control",
-    "deliver-webhooks-control",
-    "flush-buffers",
-    "flush-delayed-workflows",
-    "sync-options",
-    "sync-options-control",
-    "schedule-digests",
-    "snuba-broken-subscription-recheck",
-}
-
 BGTASKS: dict[str, BgTaskConfig] = {
     "sentry.bgtasks.clean_dsymcache:clean_dsymcache": {
         "interval": 5 * 60,
@@ -922,6 +908,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.deletions.tasks.seer",
     "sentry.demo_mode.tasks",
     "sentry.outage_detector.detector_tasks",
+    "sentry.outage_detector.domain_tasks",
     "sentry.dynamic_sampling.per_org.feature_cache",
     "sentry.dynamic_sampling.per_org.scheduler",
     "sentry.feedback.tasks.spam_shadow",
@@ -967,6 +954,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.monitors.tasks.clock_pulse",
     "sentry.monitors.tasks.detect_broken_monitor_envs",
     "sentry.notebooks.tasks",
+    "sentry.notifications.platform.inbox",
     "sentry.notifications.platform.service",
     "sentry.notifications.utils.tasks",
     "sentry.preprod.size_analysis.tasks",
@@ -1086,6 +1074,10 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
         "task": "selfhosted:sentry.tasks.send_beacon",
         "schedule": crontab("0", "*/1", "*", "*", "*"),
     },
+    "backfill-bitbucket-repository-webhooks": {
+        "task": "integrations:sentry.integrations.bitbucket.tasks.backfill_repository_webhooks",
+        "schedule": crontab("15", "*", "*", "*", "*"),
+    },
     "cadence-tick": {
         "task": "cadence:sentry.cadence.tasks.cadence_tick",
         "schedule": timedelta(seconds=10),
@@ -1093,6 +1085,14 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "cadence-sweep": {
         "task": "cadence:sentry.cadence.tasks.cadence_sweep",
         "schedule": crontab("*/1", "*", "*", "*", "*"),
+    },
+    "outage-detector-trim-domain-ranking": {
+        "task": "outage_detector:sentry.outage_detector.domain_tasks.trim_domain_ranking",
+        "schedule": crontab("0", "*/1", "*", "*", "*"),
+    },
+    "outage-detector-log-domain-ranking": {
+        "task": "outage_detector:sentry.outage_detector.domain_tasks.log_domain_ranking",
+        "schedule": crontab("0", "15", "*", "*", "*"),
     },
     "flush-buffers": {
         "task": "buffer:sentry.tasks.process_buffer.process_pending",
@@ -1332,6 +1332,14 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "fetch-ai-model-metadata": {
         "task": "ai_agent_monitoring:sentry.tasks.ai_agent_monitoring.fetch_ai_model_metadata",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
+    },
+    "fetch-deprecated-ai-models": {
+        "task": "ai_agent_monitoring:sentry.ai_monitoring.tasks.fetch_deprecated_ai_models",
+        "schedule": crontab("45", "3", "*", "*", "*"),
+    },
+    "deprecated-ai-model-detection-schedule": {
+        "task": "ai_agent_monitoring:sentry.ai_monitoring.tasks.schedule_deprecated_ai_model_detection",
+        "schedule": timedelta(minutes=1),
     },
     "preprod-detect-expired-artifacts": {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",
@@ -2467,9 +2475,10 @@ SENTRY_SCOPE_SETS = (
     (
         (
             "bundle:read_only",
-            "Read access to alerts, dashboards, events and issues, releases, saved queries, "
-            "session replays, Seer automations, teams, and your own inbox, stars, recent searches, "
-            "and dismissed prompts. Sentry may add more read-only access to this bundle.",
+            "Read-only access to the data you need to investigate issues: errors, traces, logs, "
+            "replays, releases, alerts, dashboards, and project and organization details. It "
+            "can't create, edit, or delete anything. Sentry may add more read-only access to this "
+            "bundle over time.",
         ),
     ),
     (("openid", "Confirms authentication status and provides basic information."),),
@@ -3091,7 +3100,7 @@ SENTRY_API_DEPRECATION_BROWNOUTS = True
 
 # only referenced in getsentry to provide the stable beacon version
 # updated with scripts/bump-version.sh
-SELF_HOSTED_STABLE_VERSION = "26.12.1"
+SELF_HOSTED_STABLE_VERSION = "26.12.2"
 
 # Whether we should look at X-Forwarded-For header or not
 # when checking REMOTE_ADDR ip addresses

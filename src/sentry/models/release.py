@@ -103,7 +103,7 @@ class ReleaseStatus:
             raise ValueError(repr(value))
 
 
-def _get_cache_key(project_id: int, group_id: int, first: bool) -> str:
+def get_group_release_cache_key(project_id: int, group_id: int, first: bool) -> str:
     return f"g-r:{group_id}-{project_id}-{first}"
 
 
@@ -216,7 +216,7 @@ class ReleaseModelManager(BaseManager["Release"]):
     ) -> str | None:
         use_cache = use_cache and not environment_names
 
-        cache_key = _get_cache_key(project_id, group_id, first)
+        cache_key = get_group_release_cache_key(project_id, group_id, first)
         release_version: Literal[False] | str | None = cache.get(cache_key) if use_cache else None
         if release_version is False:
             # We've cached the fact that no rows exist.

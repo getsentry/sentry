@@ -352,7 +352,8 @@ class GroupIntegrationDetailsEndpoint(GroupEndpoint):
                 lifecycle.record_halt(exc)
                 return Response(dict(exc.field_errors or {}), status=400)
             except IntegrationError as e:
-                lifecycle.record_failure(e)
+                if not halt_if_integration_error(lifecycle, installation, e, not_found_halts=False):
+                    lifecycle.record_failure(e)
                 return Response({"non_field_errors": [str(e)]}, status=400)
             except IntegrationProviderError as exc:
                 lifecycle.record_halt(exc)

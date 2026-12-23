@@ -4,12 +4,12 @@ from sentry.seer.agent.model_selection import (
     LAST_CHAT_MODEL_SELECTION_KEY,
     ORG_DEFAULT_CHAT_MODEL_SELECTION_OPTION,
     ModelSelectionSerializer,
-    can_pick_chat_model,
     get_chat_model_selection,
     get_default_chat_model_selection,
     get_last_chat_model_selection,
     get_org_default_chat_model_selection,
     get_seer_models,
+    offers_chat_models,
     set_last_chat_model_selection,
 )
 from sentry.testutils.cases import TestCase
@@ -261,13 +261,15 @@ class SeerModelsTest(TestCase):
         with override_options(CHAT_MODEL_OPTIONS):
             assert ModelSelectionSerializer(data=selection).is_valid()
 
-    @with_feature(
-        ["organizations:token-billed-seer-enabled", "organizations:seer-chat-model-selection"]
-    )
+    @with_feature("organizations:token-billed-seer-enabled")
     def test_picking_needs_models(self) -> None:
-        assert not can_pick_chat_model(self.organization, self.user)
+        assert not offers_chat_models(self.organization, self.user)
         with override_options(CHAT_MODEL_OPTIONS):
-            assert can_pick_chat_model(self.organization, self.user)
+            assert offers_chat_models(self.organization, self.user)
+
+    def test_picking_needs_token_billing(self) -> None:
+        with override_options(CHAT_MODEL_OPTIONS):
+            assert not offers_chat_models(self.organization, self.user)
 
 
 @cell_silo_test

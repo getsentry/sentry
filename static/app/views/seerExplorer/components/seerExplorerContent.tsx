@@ -238,6 +238,7 @@ export function SeerExplorerContent({
   const {
     runId,
     sessionData,
+    hasLoadedSession,
     featureId,
     billingFeature,
     ownerOnly,
@@ -337,7 +338,15 @@ export function SeerExplorerContent({
     sessionData?.owner_user_id !== undefined &&
     sessionData.owner_user_id !== null &&
     sessionData.owner_user_id.toString() !== user.id;
-  const readOnly = ownedByOther && ownerOnly;
+  const isLegacyBillingRun =
+    !isHarnessV2Chat && runId !== null && hasLoadedSession && !billingFeature;
+  // An existing run stays locked until its billing attribution loads. While that
+  // state is unloaded, non-null session data is the optimistic session from a run
+  // this client just created, so a failed first GET must not lock its composer.
+  const isBillingStatePending =
+    !isHarnessV2Chat && runId !== null && !hasLoadedSession && sessionData === null;
+  const readOnly =
+    (ownedByOther && ownerOnly) || isBillingStatePending || isLegacyBillingRun;
 
   const blocks = useMemo(() => sessionData?.blocks || [], [sessionData?.blocks]);
   const canRetry =
@@ -466,11 +475,11 @@ export function SeerExplorerContent({
   // A question can't be answered in a run that won't take a reply (someone else's, or one
   // that failed to load), so it moves to a new chat instead of being lost.
   useEffect(() => {
-    if (chatPrompt && (ownedByOther || showLoadError)) {
+    if (chatPrompt && (ownedByOther || isLegacyBillingRun || showLoadError)) {
       chatDispatch({type: 'set run id', payload: null});
       chatDispatch({type: 'set chat prompt', payload: chatPrompt});
     }
-  }, [chatPrompt, ownedByOther, showLoadError, chatDispatch]);
+  }, [chatPrompt, ownedByOther, isLegacyBillingRun, showLoadError, chatDispatch]);
 
   // Whether the org has an active Slack integration installed. Slack is an
   // org-level integration, so this reflects the organization, not the user.
@@ -512,6 +521,12 @@ export function SeerExplorerContent({
     if (!isEmptyState && !appendInitialQuery) {
       return;
     }
+    // Do not decide where to send an appended query until the existing run's
+    // billing attribution has loaded. A failed load is handled below by
+    // starting a fresh run.
+    if (isBillingStatePending && !showLoadError) {
+      return;
+    }
     // The panel opens with the check in flight; sending before it answers would skip it.
     if (!hasCheckedSinceMount) {
       return;
@@ -526,9 +541,9 @@ export function SeerExplorerContent({
       );
       return;
     }
-    if (showLoadError) {
-      // The open run failed to load, so appending to it would post into a dead run.
-      // A forwarded query still deserves an answer: start it in a fresh one.
+    if (readOnly || showLoadError) {
+      // A read-only or failed run cannot accept the forwarded query. Start a
+      // fresh run rather than bypassing the same gate used by the composer.
       sendMessage(query, undefined, null);
       return;
     }
@@ -537,8 +552,10 @@ export function SeerExplorerContent({
     initialQuery,
     appendInitialQuery,
     isEmptyState,
+    isBillingStatePending,
     hasCheckedSinceMount,
     hasEnoughCredits,
+    readOnly,
     showLoadError,
     sendMessage,
     setInputValue,
@@ -1044,6 +1061,7 @@ export function SeerExplorerContent({
           }
           pendingUserInput={{
             ownedByOther,
+            readOnly,
             pendingUserInputState,
             respondToUserInput,
             runId,
@@ -1059,7 +1077,11 @@ export function SeerExplorerContent({
         <InputSection
           enabled={!readOnly && !showLoadError}
           disabledPlaceholder={
-            showLoadError ? t('Start a new chat to keep talking to Seer') : undefined
+            showLoadError || isLegacyBillingRun
+              ? t('Start a new chat to keep talking to Seer')
+              : isBillingStatePending
+                ? t('Loading conversation…')
+                : undefined
           }
           inputValue={inputValue}
           canSendMessage={canSendMessage}

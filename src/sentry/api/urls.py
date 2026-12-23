@@ -15,6 +15,18 @@ from sentry.ai_monitoring.endpoints.organization_ai_conversations import (
     OrganizationAIConversationsEndpoint,
 )
 from sentry.ai_monitoring.endpoints.project_code_explanation import ProjectCodeExplanationEndpoint
+from sentry.anomaly_detection.endpoints.organization_anomaly_detection_open_anomalies import (
+    OrganizationAnomalyDetectionOpenAnomaliesEndpoint,
+)
+from sentry.anomaly_detection.endpoints.organization_investigation_anomaly import (
+    OrganizationInvestigationAnomalyEndpoint,
+)
+from sentry.anomaly_detection.endpoints.project_anomaly_detection_series_evaluation import (
+    ProjectAnomalyDetectionSeriesEvaluationEndpoint,
+)
+from sentry.anomaly_detection.endpoints.project_anomaly_detection_series_state import (
+    ProjectAnomalyDetectionSeriesStateEndpoint,
+)
 from sentry.api.endpoints.dsn_lookup import DsnLookupEndpoint
 from sentry.api.endpoints.oauth_authorize import OAuthAuthorizeEndpoint
 from sentry.api.endpoints.oauth_authorize_context import OAuthAuthorizeContextEndpoint
@@ -969,6 +981,7 @@ from .endpoints.relay import (
     RelayRegisterChallengeEndpoint,
     RelayRegisterResponseEndpoint,
 )
+from .endpoints.scope_bundles import ScopeBundlesEndpoint
 from .endpoints.seer_models import SeerModelsEndpoint
 from .endpoints.setup_wizard import SetupWizard, SetupWizardSession
 from .endpoints.system_health import SystemHealthEndpoint
@@ -2485,6 +2498,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-organization-inbox-item-events",
     ),
     re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/anomaly-detection/open-anomalies/$",
+        OrganizationAnomalyDetectionOpenAnomaliesEndpoint.as_view(),
+        name="sentry-api-0-organization-anomaly-detection-open-anomalies",
+    ),
+    re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/investigations/$",
         OrganizationInvestigationStartEndpoint.as_view(),
         name="sentry-api-0-organization-investigations",
@@ -2493,6 +2511,11 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/investigations/candidates/$",
         OrganizationInvestigationCandidatesEndpoint.as_view(),
         name="sentry-api-0-organization-investigation-candidates",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/investigations/(?P<notebook_id>[^/]+)/anomaly/$",
+        OrganizationInvestigationAnomalyEndpoint.as_view(),
+        name="sentry-api-0-organization-investigation-anomaly",
     ),
     re_path(
         rf"^(?P<organization_id_or_slug>[^/]+)/investigation-workflows/storage/(?P<key>{UUIDConverter.regex})/$",
@@ -3652,6 +3675,16 @@ PROJECT_URLS: list[URLPattern | URLResolver] = [
         TempestCredentialsDetailsEndpoint.as_view(),
         name="sentry-api-0-project-tempest-credentials-details",
     ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/anomaly-detection/series/state/$",
+        ProjectAnomalyDetectionSeriesStateEndpoint.as_view(),
+        name="sentry-api-0-project-anomaly-detection-series-state",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/anomaly-detection/series/evaluation/$",
+        ProjectAnomalyDetectionSeriesEvaluationEndpoint.as_view(),
+        name="sentry-api-0-project-anomaly-detection-series-evaluation",
+    ),
     # Seer
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/seer/settings/$",
@@ -4052,6 +4085,11 @@ urlpatterns = [
         r"^api-tokens/(?P<token_id>[^/]+)/$",
         ApiTokenDetailsEndpoint.as_view(),
         name="sentry-api-0-api-token-details",
+    ),
+    re_path(
+        r"^scope-bundles/$",
+        ScopeBundlesEndpoint.as_view(),
+        name="sentry-api-0-scope-bundles",
     ),
     re_path(
         r"^seer/models/$",

@@ -40,11 +40,7 @@ import {decodeList} from 'sentry/utils/queryString';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {useReleasePageDateZoom} from 'sentry/views/explore/releases/detail/utils';
 
-import type {
-  AnnotationClickHandler,
-  AnnotationCount,
-  AnnotationItem,
-} from './annotations/types';
+import type {ChartAnnotations} from './annotations/types';
 import {barsPerBucketForCount} from './bands/annotationBucketSize';
 import {BAND_Y_AXIS, type BandBucket} from './bands/bandShapes';
 import {useBandTooltips} from './bands/bandTooltip';
@@ -84,7 +80,7 @@ type ChartProps = {
     'end' | 'period' | 'showTimeInTooltip' | 'start' | 'utc'
   >;
   additionalSeries?: LineSeriesOption[];
-  annotationCounts?: AnnotationCount[];
+  annotations?: ChartAnnotations;
   chartComponent?: ChartComponent;
   chartOptions?: Omit<EChartsOption, 'xAxis' | 'yAxis'> & {
     xAxis?: XAXisComponentOption;
@@ -101,11 +97,8 @@ type ChartProps = {
   fromDiscover?: boolean;
   height?: number;
   interval?: string;
-  isAnnotationsLoading?: boolean;
   legendOptions?: LegendComponentOption;
   minutesThresholdToDisplaySeconds?: number;
-  onAnnotationClick?: AnnotationClickHandler;
-  pinnedAnnotations?: AnnotationItem[];
   previousSeriesTransformer?: (series?: Series | null) => Series | null | undefined;
   previousTimeseriesData?: Series[] | null;
   referrer?: string;
@@ -149,10 +142,7 @@ function Chart({
   forceChartType,
   disableableSeries = [],
   droppedData,
-  annotationCounts,
-  pinnedAnnotations,
-  isAnnotationsLoading,
-  onAnnotationClick,
+  annotations,
   interval,
   usePageZoom,
   ...props
@@ -166,9 +156,9 @@ function Chart({
   const chartRef = useRef<ReactEchartsRef>(null);
 
   const hasAnnotations =
-    isAnnotationsLoading ||
-    (annotationCounts?.length ?? 0) > 0 ||
-    (pinnedAnnotations?.length ?? 0) > 0;
+    annotations?.isLoading ||
+    (annotations?.counts?.length ?? 0) > 0 ||
+    (annotations?.pinned?.length ?? 0) > 0;
   const bandBuckets = useMemo(
     () => (hasAnnotations ? getBandBuckets(timeseriesData, interval) : []),
     [hasAnnotations, timeseriesData, interval]
@@ -176,15 +166,15 @@ function Chart({
   const annotationBand = useAnnotationBand({
     buckets: bandBuckets,
     barsPerBucket: barsPerBucketForCount(bandBuckets.length),
-    counts: annotationCounts,
-    isLoading: isAnnotationsLoading,
-    onClick: onAnnotationClick,
+    counts: annotations?.counts,
+    isLoading: annotations?.isLoading,
+    onClick: annotations?.onClick,
   });
   const annotationMarkers = useAnnotationMarkers({
     buckets: bandBuckets,
     chartRef,
-    items: pinnedAnnotations,
-    onClick: onAnnotationClick,
+    items: annotations?.pinned,
+    onClick: annotations?.onClick,
     utc: zoomRenderProps.utc,
   });
 
@@ -374,10 +364,7 @@ const MemoizedChart = memo(Chart, (prevProps, nextProps) => {
     isEqual(prevProps.previousTimeseriesData, nextProps.previousTimeseriesData) &&
     isEqual(prevProps.additionalSeries, nextProps.additionalSeries) &&
     isEqual(prevProps.droppedData, nextProps.droppedData) &&
-    isEqual(prevProps.annotationCounts, nextProps.annotationCounts) &&
-    isEqual(prevProps.pinnedAnnotations, nextProps.pinnedAnnotations) &&
-    prevProps.isAnnotationsLoading === nextProps.isAnnotationsLoading &&
-    prevProps.onAnnotationClick === nextProps.onAnnotationClick
+    isEqual(prevProps.annotations, nextProps.annotations)
   ) {
     return true;
   }
@@ -499,10 +486,7 @@ export type EventsChartProps = {
   | 'minutesThresholdToDisplaySeconds'
   | 'disableableSeries'
   | 'droppedData'
-  | 'annotationCounts'
-  | 'pinnedAnnotations'
-  | 'isAnnotationsLoading'
-  | 'onAnnotationClick'
+  | 'annotations'
   | 'legendOptions'
   | 'chartOptions'
   | 'chartComponent'
@@ -546,10 +530,7 @@ export function EventsChart(props: EventsChartProps) {
     releaseQueryExtra,
     disableableSeries,
     droppedData,
-    annotationCounts,
-    pinnedAnnotations,
-    isAnnotationsLoading,
-    onAnnotationClick,
+    annotations,
     chartComponent,
     usePageZoom,
     height,
@@ -681,10 +662,7 @@ export function EventsChart(props: EventsChartProps) {
               chartOptions={chartOptions}
               disableableSeries={disableableSeries}
               droppedData={droppedData}
-              annotationCounts={annotationCounts}
-              pinnedAnnotations={pinnedAnnotations}
-              isAnnotationsLoading={isAnnotationsLoading}
-              onAnnotationClick={onAnnotationClick}
+              annotations={annotations}
               interval={intervalVal}
               chartComponent={chartComponent}
               height={height}

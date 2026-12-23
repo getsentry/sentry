@@ -13,7 +13,7 @@ from sentry.anomaly_detection.evaluation.organization import AnomalyDecision, An
 class NoFootprints:
     """A footprint source for evaluations that need no trace evidence."""
 
-    def footprint(self, episode: Episode, observation_end: Minute, /) -> None:
+    def footprint(self, episode: Episode, detected_at: Minute, observation_end: Minute, /) -> None:
         return None
 
 
