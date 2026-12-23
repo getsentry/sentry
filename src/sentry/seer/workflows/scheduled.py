@@ -80,7 +80,7 @@ from sentry.seer.workflows.prompt import (
     create_automation_investigation,
     start_automation_prompt_workflow,
 )
-from sentry.seer.workflows.prompt_sections import PROMPT_SECTIONS_FEATURE, prompt_with_sections
+from sentry.seer.workflows.prompt_sections import PROMPT_SECTIONS_FEATURE, get_report_schema
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.service_accounts.auth import resolve_service_account
 from sentry.silo.base import SiloMode
@@ -399,8 +399,8 @@ def _record_prompt_start_outcome(error: WorkflowRunError | None, **log_extra: ob
         )
 
 
-# Separate from start_automation_prompt because Seer refuses a retried request whose prompt
-# changed, which would happen if only the retry managed to generate the sections.
+# Resolve the schema before enqueueing the start task. Seer rejects retries of a request ID
+# with different input, including a schema that was missing from the first attempt.
 @instrumented_task(
     name="sentry.seer.workflows.scheduled.add_prompt_sections",
     namespace=seer_tasks,
@@ -423,7 +423,7 @@ def add_prompt_sections(
     project_ids: list[int],
     **kwargs: Any,
 ) -> None:
-    """Add the automation's notebook sections to the prompt, then start it."""
+    """Start the automation with the saved prompt's report schema when available."""
     start_automation_prompt.delay(
         organization_id=organization_id,
         run_id=run_id,
@@ -432,8 +432,8 @@ def add_prompt_sections(
         service_account_id=service_account_id,
         request_id=request_id,
         title=title,
-        prompt=prompt_with_sections(
-            prompt,
+        prompt=prompt,
+        report_schema=get_report_schema(
             organization_id=organization_id,
             config_id=automation_id,
             saved_prompt=saved_prompt,
@@ -461,6 +461,7 @@ def start_automation_prompt(
     title: str,
     prompt: str,
     project_ids: list[int],
+    report_schema: dict[str, object] | None = None,
     **kwargs: Any,
 ) -> None:
     error: WorkflowRunError | None = None
@@ -481,7 +482,10 @@ def start_automation_prompt(
                 execution_id=execution_id, notebook_id=notebook.id
             )
         if not start_automation_prompt_workflow(
-            notebook=notebook, prompt=prompt, request_id=UUID(request_id)
+            notebook=notebook,
+            prompt=prompt,
+            request_id=UUID(request_id),
+            report_schema=report_schema,
         ):
             error = WorkflowRunError(
                 code="dispatch_failed", message="Seer rejected the automation prompt."

@@ -107,14 +107,19 @@ class TriggeredAutomationTest(TestCase):
         assert self.group.qualified_short_id in kwargs["prompt"]
 
     @with_feature(PROMPT_SECTIONS_FEATURE)
-    def test_sections_come_from_the_saved_prompt(self) -> None:
+    def test_schema_comes_from_the_saved_prompt_and_excludes_the_trigger(self) -> None:
         new = GroupState(
             id=self.group.id, is_new=True, is_regression=False, is_new_group_environment=True
         )
+        schema = {
+            "sections": [
+                {"key": "summary", "title": "Summary", "type": "text", "description": "Overview"}
+            ]
+        }
         with (
             patch(
                 "sentry.seer.workflows.prompt_sections.run_oneshot",
-                return_value={"sections": ["Summary: one sentence"]},
+                return_value=schema,
             ) as oneshot,
             patch.object(start_automation_prompt, "delay") as start,
             self.tasks(),
@@ -124,4 +129,5 @@ class TriggeredAutomationTest(TestCase):
         assert oneshot.call_args.args[1] == {"prompt": PROMPT}
         prompt = start.call_args.kwargs["prompt"]
         assert self.group.qualified_short_id in prompt
-        assert "1. Summary: one sentence" in prompt
+        assert prompt.endswith("</trigger>")
+        assert start.call_args.kwargs["report_schema"] == schema

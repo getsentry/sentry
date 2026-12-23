@@ -378,7 +378,50 @@ class RecordScheduledAutomationRunTest(TestCase):
     @with_feature(["organizations:investigations", PROMPT_SECTIONS_FEATURE])
     @patch("sentry.seer.workflows.prompt_sections.run_oneshot")
     @patch("sentry.seer.workflows.prompt.start_workflow_run")
-    def test_prompt_start_retry_sends_the_same_prompt_without_sections(
+    def test_prompt_start_retry_keeps_schema_separate_from_full_length_prompt(
+        self, start: MagicMock, oneshot: MagicMock
+    ) -> None:
+        Factories.create_seer_workflow_config_project(self.config, self.project)
+        prompt = "A" * 4096
+        self.set_action({"prompt": prompt})
+        self.set_prompt_service_account(project_ids=(self.project.id,))
+        schema = {
+            "sections": [
+                {
+                    "key": "issues",
+                    "title": "Issues",
+                    "type": "table",
+                    "description": "One row per issue",
+                    "columns": ["Issue", "Events"],
+                }
+            ]
+        }
+        oneshot.return_value = schema
+        with (
+            patch.object(start_automation_prompt, "delay") as enqueue,
+            self.tasks(),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.run_task()
+        task_kwargs = enqueue.call_args.kwargs
+
+        start.return_value = Response({"detail": "Could not reach Seer."}, status=502)
+        with pytest.raises(SeerApiError):
+            start_automation_prompt(**task_kwargs)
+        self.set_action({"prompt": "A different prompt."})
+        start.return_value = Response({"id": str(uuid4()), "notebook": True})
+        start_automation_prompt(**task_kwargs)
+
+        first, second = (attempt.args[0] for attempt in start.call_args_list)
+        assert first == second
+        assert first["input"]["prompt"] == prompt
+        assert first["input"]["reportSchema"] == schema
+        oneshot.assert_called_once()
+
+    @with_feature(["organizations:investigations", PROMPT_SECTIONS_FEATURE])
+    @patch("sentry.seer.workflows.prompt_sections.run_oneshot")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
+    def test_prompt_start_retry_sends_the_same_prompt_without_a_schema(
         self, start: MagicMock, oneshot: MagicMock
     ) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
@@ -394,7 +437,11 @@ class RecordScheduledAutomationRunTest(TestCase):
         task_kwargs = enqueue.call_args.kwargs
 
         oneshot.side_effect = None
-        oneshot.return_value = {"sections": ["Summary: one sentence"]}
+        oneshot.return_value = {
+            "sections": [
+                {"key": "summary", "title": "Summary", "type": "text", "description": "Overview"}
+            ]
+        }
         start.return_value = Response({"detail": "Could not reach Seer."}, status=502)
         with pytest.raises(SeerApiError):
             start_automation_prompt(**task_kwargs)
@@ -404,6 +451,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         first, second = (attempt.args[0] for attempt in start.call_args_list)
         assert first == second
         assert first["input"]["prompt"] == "Summarize recent errors."
+        assert "reportSchema" not in first["input"]
         oneshot.assert_called_once()
 
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")

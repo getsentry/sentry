@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Any, Literal
 
 from django.db import models
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StrictStr, ValidationError, validator
 
 from sentry.backup.dependencies import NormalizedModelName, PrimaryKeyMap
 from sentry.backup.helpers import ImportFlags
@@ -58,11 +58,45 @@ class WorkflowSlackDestination(BaseModel):
     channel_name: str
 
 
-class AutomationPromptSections(BaseModel):
-    """The notebook sections generated for one version of an automation's prompt."""
+class AutomationReportSection(BaseModel):
+    key: StrictStr = Field(regex=r"^[a-z][a-z0-9_]{0,63}$")
+    title: StrictStr = Field(min_length=1, max_length=80, regex=r"^[^\r\n]+$")
+    type: Literal["text", "table", "chart"]
+    description: StrictStr = Field(min_length=1, max_length=200)
+    columns: list[StrictStr] | None = Field(default=None, min_items=1, max_items=12)
+
+    class Config:
+        anystr_strip_whitespace = True
+
+    @validator("columns", always=True)
+    def validate_columns(
+        cls, columns: list[str] | None, values: dict[str, Any]
+    ) -> list[str] | None:
+        if (values.get("type") == "table") != (columns is not None):
+            raise ValueError("Only tables require columns")
+        if columns is not None:
+            if len(set(columns)) != len(columns):
+                raise ValueError("Column names must be unique")
+            if any(not 1 <= len(c) <= 64 or "\n" in c or "\r" in c for c in columns):
+                raise ValueError("Column names must be a single line of 1 to 64 characters")
+        return columns
+
+
+class AutomationReportSchema(BaseModel):
+    sections: list[AutomationReportSection] = Field(min_items=1, max_items=6)
+
+    @validator("sections")
+    def unique_keys(cls, sections: list[AutomationReportSection]) -> list[AutomationReportSection]:
+        if len({section.key for section in sections}) != len(sections):
+            raise ValueError("Section keys must be unique")
+        return sections
+
+
+class CachedAutomationReport(BaseModel):
+    """The schema generated for one version of an automation's saved prompt."""
 
     prompt_hash: str
-    sections: list[str]
+    report_schema: AutomationReportSchema
 
 
 class SeerWorkflowConfigExtras(BaseModel):
@@ -75,8 +109,17 @@ class SeerWorkflowConfigExtras(BaseModel):
     # Settings for the automation's trigger and action, in the shapes those classes declare.
     trigger_settings: dict[str, Any] | None = None
     action_settings: dict[str, Any] | None = None
-    # Unset until a run generates them. Ignored once the prompt no longer matches their hash.
-    prompt_sections: AutomationPromptSections | None = None
+    automation_report: CachedAutomationReport | None = None
+
+    @validator("automation_report", pre=True)
+    def read_cached_report(cls, value: object) -> CachedAutomationReport | None:
+        if value is None or isinstance(value, CachedAutomationReport):
+            return value
+        try:
+            return CachedAutomationReport.parse_obj(value)
+        except ValidationError:
+            # A stale cache entry must never prevent editing or running an automation.
+            return None
 
 
 class SeerWorkflowFilters(BaseModel):
