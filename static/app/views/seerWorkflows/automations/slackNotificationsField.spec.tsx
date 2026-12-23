@@ -97,6 +97,9 @@ describe('SlackNotificationsField', () => {
     const recipient = screen.getByRole('textbox', {name: 'Slack channel or user ID'});
     expect(recipient).toHaveValue('');
     await userEvent.type(recipient, 'U456');
+    await userEvent.keyboard('{Enter}');
+    expect(onSubmit).not.toHaveBeenCalled();
+
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
     await waitFor(() =>
@@ -106,7 +109,7 @@ describe('SlackNotificationsField', () => {
     );
   });
 
-  it('accepts a channel name on its own', async () => {
+  it('keeps the channel name unsaved on Enter until Save is clicked', async () => {
     MockApiClient.addMockResponse({
       url: integrationsUrl,
       body: [OrganizationIntegrationsFixture({id: '1', name: 'Engineering'})],
@@ -118,6 +121,9 @@ describe('SlackNotificationsField', () => {
       await screen.findByRole('textbox', {name: 'Slack channel or user name'}),
       '#deploys'
     );
+    await userEvent.keyboard('{Enter}');
+    expect(onSubmit).not.toHaveBeenCalled();
+
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
     expect(onSubmit).toHaveBeenCalledWith({
       slackChannel: {integrationId: '1', channelName: '#deploys', channelId: ''},
