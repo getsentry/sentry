@@ -1,3 +1,9 @@
+## 4.10.1
+
+### Internal Changes 🔧
+
+- (@sentry/api) Generate code and type declarations with tsrs by @scttcper with @claude in [#135828](https://github.com/getsentry/sentry/pull/135828)
+
 ## 4.10.0
 
 ### New Features ✨
