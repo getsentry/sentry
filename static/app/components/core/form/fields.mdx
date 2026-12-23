@@ -101,13 +101,17 @@ currency symbols.
 
 ## Password
 
-Password input with a built-in show/hide toggle.
+Password input with a built-in show/hide toggle. Set `autoComplete` to `current-password` or `new-password`, otherwise password managers ignore the field.
 
 ```jsx
 <form.AppField name="password">
   {field => (
     <field.Layout.Row label={t('Password')} required>
-      <field.Password value={field.state.value} onChange={field.handleChange} />
+      <field.Password
+        value={field.state.value}
+        onChange={field.handleChange}
+        autoComplete="current-password"
+      />
     </field.Layout.Row>
   )}
 </form.AppField>

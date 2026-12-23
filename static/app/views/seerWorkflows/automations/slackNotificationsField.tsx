@@ -288,7 +288,6 @@ function SlackRecipientInput({
           aria-invalid={!!errorId}
           aria-describedby={errorId}
           autoComplete="off"
-          data-1p-ignore
           spellCheck={false}
           size="sm"
           placeholder={
