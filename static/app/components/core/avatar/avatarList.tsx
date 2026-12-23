@@ -38,7 +38,7 @@ type Props<U extends Actor | AvatarUser> = {
   users?: U[];
 };
 
-export function CollapsedAvatars({
+function CollapsedAvatars({
   ref,
   children,
   ...props
