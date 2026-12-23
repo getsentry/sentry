@@ -26,9 +26,10 @@ class ServiceLayer(IntEnum):
     """Which part of a service a series measures.
 
     Numbered in the order a request passes through a service: it arrives, one endpoint
-    handles it, and that endpoint calls databases and other services.
+    handles it, and that endpoint calls databases and other services, sometimes through
+    an AI agent's tools.
 
-        WHOLE_SERVICE -> ENDPOINT -> DEPENDENCY
+        WHOLE_SERVICE -> ENDPOINT -> TOOL -> DEPENDENCY
 
     Trouble spreads the other way: a slow database makes its endpoint slow, which makes
     the whole service slow. So of two anomalous series in one service, the one in the
@@ -37,21 +38,20 @@ class ServiceLayer(IntEnum):
 
     WHOLE_SERVICE = 0  # e.g. the service's error rate or request count
     ENDPOINT = 1  # e.g. p95 of `GET /cart`
-    DEPENDENCY = 2  # e.g. p95 of queries to the `orders` database, or of calls to one domain
+    TOOL = 2  # e.g. the failure rate of the `search` tool
+    DEPENDENCY = 3  # e.g. p95 of queries to the `orders` database, or of calls to one domain
 
 
-# A series measures an endpoint or a dependency when it has one of these signals and
+# A series measures an endpoint, a tool or a dependency when it has one of these signals and
 # names which one in `dim_value`. Every other series measures the whole service.
 SIGNAL_LAYERS: Final[Mapping[Signal, ServiceLayer]] = {
     Signal.ENDPOINTS: ServiceLayer.ENDPOINT,
+    Signal.AI_TOOLS: ServiceLayer.TOOL,
     Signal.OUTBOUND_DB: ServiceLayer.DEPENDENCY,
     Signal.OUTBOUND_HTTP: ServiceLayer.DEPENDENCY,
     Signal.AI_MODELS: ServiceLayer.DEPENDENCY,
-    Signal.AI_TOOLS: ServiceLayer.DEPENDENCY,
 }
-DEPENDENCY_SIGNALS = frozenset(
-    {Signal.OUTBOUND_DB, Signal.OUTBOUND_HTTP, Signal.AI_MODELS, Signal.AI_TOOLS}
-)
+DEPENDENCY_SIGNALS = frozenset({Signal.OUTBOUND_DB, Signal.OUTBOUND_HTTP, Signal.AI_MODELS})
 ERROR_SIGNALS = frozenset({Signal.ERRORS, Signal.ERROR_RATE, Signal.FAILED_RATE, Signal.NEW_ISSUE})
 
 
@@ -69,9 +69,9 @@ class ServiceSlice(NamedTuple):
     """
 
     service: Service
-    # ENDPOINTS or one of DEPENDENCY_SIGNALS; None for the whole service.
+    # One of SIGNAL_LAYERS; None for the whole service.
     signal: Signal | None
-    dim_value: str  # The endpoint or dependency name; "" for the whole service.
+    dim_value: str  # The endpoint, tool or dependency name; "" for the whole service.
 
 
 class CallEdge(NamedTuple):
