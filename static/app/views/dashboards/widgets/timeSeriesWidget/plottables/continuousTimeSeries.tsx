@@ -5,7 +5,7 @@ import {isTokenFunction} from 'sentry/components/arithmeticBuilder/token';
 import {tokenizeExpression} from 'sentry/components/arithmeticBuilder/tokenizer';
 import {defined} from 'sentry/utils/defined';
 import {isEquation, stripEquationPrefix} from 'sentry/utils/discover/fields';
-import {DataTimeline} from 'sentry/utils/timeSeries/dataTimeline';
+import {DataTimeline, type TimeRange} from 'sentry/utils/timeSeries/dataTimeline';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import type {TimeSeriesSegmentField} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
 import {
@@ -63,6 +63,12 @@ export type ContinuousTimeSeriesPlottingOptions = {
    * If the chart has multiple Y axes (e.g., plotting durations and rates on the same chart), whether this value should be plotted on the left or right axis.
    */
   yAxisPosition: 'left' | 'right';
+  /**
+   * The first and last timestamps of all the data on the chart. Marks over whole
+   * buckets, such as `lowConfidenceStripes`, are trimmed to them, because the X
+   * axis grows to fit any series that runs past the data
+   */
+  bounds?: TimeRange;
   /**
    * Hatches the plottable's low confidence marks with lines in a contrasting
    * shade of the plottable's color
@@ -168,16 +174,11 @@ export abstract class ContinuousTimeSeries<
     return this.#timelineOf(this.timeSeries.values.filter(datum => !datum.incomplete));
   }
 
-  /**
-   * The buckets of some of the series' items. They're trimmed to the series'
-   * first and last timestamps, because marking time past them would make the
-   * chart's X axis longer
-   */
   #timelineOf(items: TimeSeriesItem[]): DataTimeline<TimeSeriesItem> {
     return DataTimeline.fromTimeSeriesItems(items, {
       interval: this.timeSeries.meta.interval,
       timestampPosition: 'center',
-    }).trim({start: this.start, end: this.end});
+    });
   }
 
   get needsColor(): boolean {

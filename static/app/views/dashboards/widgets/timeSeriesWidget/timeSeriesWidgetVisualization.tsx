@@ -790,6 +790,11 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   let seriesIndex = 0;
   const seriesIndexToPlottableMapRanges: Array<Range<Plottable>> = [];
 
+  const dataBounds =
+    defined(earliestTimeStamp) && defined(latestTimeStamp)
+      ? {start: earliestTimeStamp, end: latestTimeStamp}
+      : undefined;
+
   // Keeping track of the area series stacking manually. We need this for painting
   // custom area series for hatching. Each custom series needs to be "offset" upward
   // to account for stacking, and this is how we keep track of that offset.
@@ -824,6 +829,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       unit,
       theme,
       maxOffset: thresholdMaxOffset,
+      bounds: dataBounds,
       lowConfidenceStripes: props.showConfidence,
       yAxisOffsets: areaYAxisOffsets,
     });

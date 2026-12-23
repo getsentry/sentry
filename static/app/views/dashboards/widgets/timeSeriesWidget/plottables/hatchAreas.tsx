@@ -4,7 +4,7 @@ import type {Theme} from '@sentry/scraps/theme';
 
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {defined} from 'sentry/utils/defined';
-import {DataTimeline} from 'sentry/utils/timeSeries/dataTimeline';
+import {DataTimeline, type TimeRange} from 'sentry/utils/timeSeries/dataTimeline';
 import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/hatchLinesDecal';
 
 import type {
@@ -35,6 +35,14 @@ type HatchAreasConfig = {
    * must be unique among the chart's plottables
    */
   name: string;
+};
+
+type HatchAreasPlottingOptions = {
+  /**
+   * Areas are trimmed to these bounds. The X axis grows to fit any series that
+   * runs past the plotted data, so pass the data's first and last timestamps
+   */
+  bounds?: TimeRange;
 };
 
 /**
@@ -116,13 +124,15 @@ export class HatchAreas implements Plottable {
     return this.timeline.end;
   }
 
-  toSeries(): CustomSeriesOption[] {
+  toSeries({bounds}: HatchAreasPlottingOptions = {}): CustomSeriesOption[] {
+    const timeline = bounds ? this.timeline.trim(bounds) : this.timeline;
+
     return [
       {
         id: this.name,
         name: this.name,
         type: 'custom',
-        data: this.timeline.timeRanges.map(({start, end}) => [start, end]),
+        data: timeline.timeRanges.map(({start, end}) => [start, end]),
         // Mapping only `x` keeps the timestamps out of the Y axis extent
         encode: {x: [0, 1]},
         renderItem: this.renderItem,

@@ -129,7 +129,7 @@ export class Area extends ContinuousTimeSeries implements Plottable {
    * shape come from `YAxisOffsets`, because the area may be stacked
    */
   private lowConfidenceStripesSeries(
-    {unit, yAxisPosition, yAxisOffsets = new YAxisOffsets()}: AreaPlottingOptions,
+    {bounds, unit, yAxisPosition, yAxisOffsets = new YAxisOffsets()}: AreaPlottingOptions,
     stripeColor: string
   ): CustomSeriesOption {
     const {
@@ -139,13 +139,16 @@ export class Area extends ContinuousTimeSeries implements Plottable {
     const itemsWithValue = values.filter(
       (item): item is TimeSeriesItem & {value: number} => item.value !== null
     );
+    const timeline = bounds
+      ? this.lowConfidenceTimeline.trim(bounds)
+      : this.lowConfidenceTimeline;
 
     return {
       // The area's own name, so hiding it from the legend hides its stripes
       name: this.name,
       type: 'custom',
       yAxisIndex: yAxisPosition === 'left' ? 0 : 1,
-      data: this.lowConfidenceTimeline.timeRanges.map(({start, end}) => [start, end]),
+      data: timeline.timeRanges.map(({start, end}) => [start, end]),
       // Mapping only `x` keeps the timestamps out of the Y axis extent
       encode: {x: [0, 1]},
       renderItem: (params, api) => {

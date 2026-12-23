@@ -63,7 +63,13 @@ type AnomaliesConfig = {
   name: string;
 };
 
-type AnomaliesPlottingOptions = {theme: Theme};
+type AnomaliesPlottingOptions = {
+  theme: Theme;
+  /**
+   * Anomaly areas are trimmed to these bounds
+   */
+  bounds?: TimeRange;
+};
 
 export class Anomalies implements Plottable {
   buckets: readonly Bucket[];
@@ -136,7 +142,7 @@ export class Anomalies implements Plottable {
     return this.buckets.at(-1)?.timestamp ?? null;
   }
 
-  toSeries({theme}: AnomaliesPlottingOptions): SeriesOption[] {
+  toSeries({theme, bounds}: AnomaliesPlottingOptions): SeriesOption[] {
     const color = theme.tokens.graphics.danger.vibrant;
     const upperData = this.buckets.map((bucket): [number, number | null] => [
       bucket.timestamp,
@@ -157,7 +163,10 @@ export class Anomalies implements Plottable {
     const centeredAnomalyTimeline = DataTimeline.fromTimeSeriesItems(
       this.buckets.filter(bucket => bucket.isAnomaly),
       {interval: this.config.interval, timestampPosition: 'center'}
-    ).trim({start: this.start, end: this.end});
+    );
+    const anomalyAreas = bounds
+      ? centeredAnomalyTimeline.trim(bounds)
+      : centeredAnomalyTimeline;
 
     const renderAnomalyArea: CustomSeriesRenderItem = (params, api) => {
       const [left] = api.coord([api.value(0), 0]);
@@ -196,7 +205,7 @@ export class Anomalies implements Plottable {
         id: `${this.name}-areas`,
         name: `${this.name}-areas`,
         type: 'custom',
-        data: centeredAnomalyTimeline.timeRanges.map(({start, end}) => [start, end]),
+        data: anomalyAreas.timeRanges.map(({start, end}) => [start, end]),
         // Mapping only `x` keeps the timestamps out of the Y axis extent
         encode: {x: [0, 1]},
         renderItem: renderAnomalyArea,

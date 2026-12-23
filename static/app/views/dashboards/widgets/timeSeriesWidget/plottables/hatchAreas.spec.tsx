@@ -35,6 +35,18 @@ describe('HatchAreas', () => {
     ]);
   });
 
+  it('trims areas to the bounds it is plotted with', () => {
+    const [series] = new HatchAreas(
+      timelineOf({start: -50, end: 50}, {start: 80, end: 90}, {start: 100, end: 150}),
+      config
+    ).toSeries({bounds: {start: 0, end: 100}});
+
+    expect(series?.data).toEqual([
+      [0, 50],
+      [80, 90],
+    ]);
+  });
+
   it('is empty without ranges', () => {
     expect(new HatchAreas(timelineOf(), config).isEmpty).toBe(true);
   });

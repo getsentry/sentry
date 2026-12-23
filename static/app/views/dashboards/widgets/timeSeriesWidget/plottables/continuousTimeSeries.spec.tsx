@@ -233,7 +233,7 @@ describe('ContinuousTimeSeries', () => {
       );
     }
 
-    it('covers half an interval either side of each low confidence bucket, within the series', () => {
+    it('covers half an interval either side of each low confidence bucket', () => {
       const plottable = timeSeriesWith([
         {},
         {confidence: 'low'},
@@ -243,7 +243,7 @@ describe('ContinuousTimeSeries', () => {
 
       expect(timesOf(plottable.lowConfidenceTimeline)).toEqual([
         {start: 500, end: 1_500},
-        {start: 2_500, end: 3_000},
+        {start: 2_500, end: 3_500},
       ]);
     });
 
@@ -259,12 +259,6 @@ describe('ContinuousTimeSeries', () => {
       expect(timesOf(plottable.lowConfidenceTimeline)).toEqual([
         {start: 500, end: 3_500},
       ]);
-    });
-
-    it('keeps the full width of a lone bucket', () => {
-      const plottable = timeSeriesWith([{confidence: 'low'}]);
-
-      expect(timesOf(plottable.lowConfidenceTimeline)).toEqual([{start: -500, end: 500}]);
     });
 
     it('ignores high, null, empty, and incomplete buckets', () => {
@@ -287,7 +281,7 @@ describe('ContinuousTimeSeries', () => {
         {incomplete: true},
       ]);
 
-      expect(timesOf(plottable.completeTimeline)).toEqual([{start: 0, end: 3_500}]);
+      expect(timesOf(plottable.completeTimeline)).toEqual([{start: -500, end: 3_500}]);
     });
   });
 

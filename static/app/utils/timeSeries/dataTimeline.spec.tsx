@@ -93,14 +93,6 @@ describe('DataTimeline', () => {
       ]);
     });
 
-    it('does not trim a side that is null', () => {
-      expect(timeline.trim({start: null, end: null}).timeRanges).toEqual(
-        timeline.timeRanges
-      );
-      expect(timeline.trim({start: 25, end: null}).start).toBe(25);
-      expect(timeline.trim({start: 25, end: null}).end).toBe(50);
-    });
-
     it('stays as it is without time between the start and end', () => {
       expect(timeline.trim({start: 5, end: 5}).timeRanges).toEqual(timeline.timeRanges);
     });

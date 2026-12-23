@@ -90,16 +90,14 @@ export class DataTimeline<T> {
   /**
    * The part of this timeline from `start` to `end`. Time ranges that reach past
    * either are cut off there, but keep all their data, and time ranges outside
-   * are dropped. `null` doesn't trim that side.
+   * are dropped.
    *
    * If `start` and `end` are the same, there's no time between them to keep, so
-   * the timeline stays as it is. That's what a series with one bucket needs when
+   * the timeline stays as it is. That's what a chart with one bucket needs when
    * it trims to its first and last timestamps: the bucket keeps its width
    */
-  trim({start, end}: {end: number | null; start: number | null}): DataTimeline<T> {
-    const min = start ?? -Infinity;
-    const max = end ?? Infinity;
-    if (min === max) {
+  trim({start, end}: TimeRange): DataTimeline<T> {
+    if (start === end) {
       return this;
     }
 
@@ -107,8 +105,8 @@ export class DataTimeline<T> {
       this.timeRanges
         .map(timeRange => ({
           ...timeRange,
-          start: Math.max(timeRange.start, min),
-          end: Math.min(timeRange.end, max),
+          start: Math.max(timeRange.start, start),
+          end: Math.min(timeRange.end, end),
         }))
         .filter(timeRange => timeRange.start < timeRange.end)
     );

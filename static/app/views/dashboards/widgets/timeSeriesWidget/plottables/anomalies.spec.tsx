@@ -57,24 +57,24 @@ describe('Anomalies', () => {
     expect(series[0]).toEqual(
       expect.objectContaining({areaStyle: expect.objectContaining({origin: 'end'})})
     );
-    // Centered on the anomalous point, stopping at the last bucket
-    expect(series[2]?.data).toEqual([[HOUR_MS / 2, HOUR_MS]]);
+    // Centered on the anomalous point, half a bucket either side
+    expect(series[2]?.data).toEqual([[HOUR_MS / 2, 1.5 * HOUR_MS]]);
   });
 
-  it('stops anomaly areas at the first and last buckets', () => {
+  it('trims anomaly areas to the bounds, dropping those outside', () => {
     const [, , areas] = new Anomalies(
       [bucket(0, true), bucket(1), bucket(2, true)],
       config
-    ).toSeries({theme});
+    ).toSeries({theme, bounds: {start: HOUR_MS, end: 2 * HOUR_MS}});
 
-    expect(areas?.data).toEqual([
-      [0, HOUR_MS / 2],
-      [1.5 * HOUR_MS, 2 * HOUR_MS],
-    ]);
+    expect(areas?.data).toEqual([[1.5 * HOUR_MS, 2 * HOUR_MS]]);
   });
 
-  it('draws an area for a lone anomalous bucket', () => {
-    const [, , areas] = new Anomalies([bucket(1, true)], config).toSeries({theme});
+  it('keeps the width of an anomaly when the chart has a single bucket', () => {
+    const [, , areas] = new Anomalies([bucket(1, true)], config).toSeries({
+      theme,
+      bounds: {start: HOUR_MS, end: HOUR_MS},
+    });
 
     expect(areas?.data).toEqual([[HOUR_MS / 2, 1.5 * HOUR_MS]]);
   });

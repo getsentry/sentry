@@ -222,6 +222,23 @@ describe('Area', () => {
       );
     });
 
+    it('trims stripes to the bounds, so they do not lengthen the X axis', () => {
+      const [, stripes] = new Area(
+        TimeSeriesFixture({
+          values: [{timestamp: 100, value: 10, confidence: 'low'}],
+          meta,
+        })
+      ).toSeries({
+        color: '#7553ff',
+        unit: meta.valueUnit,
+        yAxisPosition: 'left',
+        lowConfidenceStripes: true,
+        bounds: {start: 0, end: 100},
+      });
+
+      expect(stripes?.data).toEqual([[50, 100]]);
+    });
+
     it('starts a negative low confidence area on the negative total', () => {
       const reliable = new Area(
         TimeSeriesFixture({
