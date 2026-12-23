@@ -2,7 +2,6 @@ import {Fragment} from 'react';
 
 import {ToolOutput} from 'sentry/components/ai/toolDetails/toolOutput';
 import {t} from 'sentry/locale';
-import type {EventTransaction} from 'sentry/types/event';
 import {isRecord} from 'sentry/utils/object/isRecord';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {extractAssistantOutput} from 'sentry/views/insights/pages/agents/utils/aiMessageNormalizer';
@@ -42,15 +41,13 @@ const OUTPUT_PRESENCE_ATTRIBUTES = [
 export function AIOutputSection({
   node,
   attributes,
-  event,
   initialCollapse,
 }: {
   node: EapSpanNode;
   attributes?: TraceItemResponseAttribute[];
-  event?: EventTransaction;
   initialCollapse?: boolean;
 }) {
-  if (!getIsAiNode(node) || !hasAIOutputAttribute(node, attributes, event)) {
+  if (!getIsAiNode(node) || !hasAIOutputAttribute(node, attributes)) {
     return null;
   }
 
@@ -61,8 +58,8 @@ export function AIOutputSection({
     responseObject,
     toolCalls,
     toolResults,
-  } = getAIOutputData(node, attributes, event);
-  const toolOutput = getAIToolOutput(node, attributes, event);
+  } = getAIOutputData(node, attributes);
+  const toolOutput = getAIToolOutput(node, attributes);
   const hasToolOutput = toolOutput !== undefined;
 
   if (
@@ -139,11 +136,10 @@ export function AIOutputSection({
 
 export function hasAIOutputAttribute(
   node: EapSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ) {
   return OUTPUT_PRESENCE_ATTRIBUTES.some(
-    key => getTraceNodeAttribute(key, node, event, attributes) !== undefined
+    key => getTraceNodeAttribute(key, node, attributes) !== undefined
   );
 }
 
@@ -160,13 +156,12 @@ export function hasAIOutputAttribute(
  */
 export function getAIOutputData(
   node: EapSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ): AIOutputData {
   let otherParts: string | null = null;
   let toolResults: string | null = null;
   for (const key of OUTPUT_ATTRIBUTES) {
-    const raw = getTraceNodeAttribute(key, node, event, attributes);
+    const raw = getTraceNodeAttribute(key, node, attributes);
     if (!raw) {
       continue;
     }
@@ -193,15 +188,9 @@ export function getAIOutputData(
   const responseObject = getTraceNodeAttribute(
     'gen_ai.response.object',
     node,
-    event,
     attributes
   );
-  const toolCalls = getTraceNodeAttribute(
-    'gen_ai.response.tool_calls',
-    node,
-    event,
-    attributes
-  );
+  const toolCalls = getTraceNodeAttribute('gen_ai.response.tool_calls', node, attributes);
 
   return {
     otherParts,
@@ -215,17 +204,11 @@ export function getAIOutputData(
 
 export function getAIToolOutput(
   node: EapSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ) {
-  const result = getTraceNodeAttribute(
-    TOOL_CALL_RESULT_ATTRIBUTE,
-    node,
-    event,
-    attributes
-  );
+  const result = getTraceNodeAttribute(TOOL_CALL_RESULT_ATTRIBUTE, node, attributes);
   if (result === undefined || result === null) {
-    return getTraceNodeAttribute(LEGACY_TOOL_OUTPUT_ATTRIBUTE, node, event, attributes);
+    return getTraceNodeAttribute(LEGACY_TOOL_OUTPUT_ATTRIBUTE, node, attributes);
   }
 
   let parsed: unknown = result;

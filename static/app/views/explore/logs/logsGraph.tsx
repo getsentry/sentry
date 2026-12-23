@@ -334,7 +334,7 @@ function Graph({
         menuTitle="Interval"
         options={intervalOptions}
       />
-      <ContextMenu interval={chartInterval} visualize={visualize} />
+      <ContextMenu visualize={visualize} />
       <Button
         aria-label={t('Collapse chart')}
         icon={<IconContract />}
@@ -438,7 +438,7 @@ function Graph({
   );
 }
 
-function ContextMenu({interval, visualize}: {interval: string; visualize: Visualize}) {
+function ContextMenu({visualize}: {visualize: Visualize}) {
   const location = useLocation();
   const organization = useOrganization();
   const hasTransformations = useQueryParamsHasTransformations();
@@ -475,7 +475,6 @@ function ContextMenu({interval, visualize}: {interval: string; visualize: Visual
             aggregate: visualize.yAxis,
             organization,
             dataset: Dataset.EVENTS_ANALYTICS_PLATFORM,
-            interval,
             eventTypes: [EventTypes.TRACE_ITEM_LOG],
           }),
           onAction: () => {
@@ -549,7 +548,6 @@ function ContextMenu({interval, visualize}: {interval: string; visualize: Visual
     aggregateSortBys,
     alertCaseDetails,
     dashboardCaseDetails,
-    interval,
     location,
     mode,
     organization,

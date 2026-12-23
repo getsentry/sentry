@@ -39,20 +39,6 @@ describe('BarChartWidgetVisualization', () => {
         // The chart should render without errors
         expect(document.querySelector('canvas')).toBeDefined();
       });
-
-      it('renders stacked bars when stack option is provided', () => {
-        render(
-          <CategoricalSeriesWidgetVisualization
-            plottables={[
-              new Bars(sampleStackedCategoricalData[0], {stack: 'all'}),
-              new Bars(sampleStackedCategoricalData[1], {stack: 'all'}),
-            ]}
-          />
-        );
-
-        // The chart should render without errors
-        expect(document.querySelector('canvas')).toBeDefined();
-      });
     });
 
     describe('Empty Data Handling', () => {

@@ -25,7 +25,7 @@ function mockAuthConfig(overrides: Partial<AuthConfig> = {}) {
 
 function renderRegister() {
   return render(
-    <BrandPageLayout artwork={null} background={null}>
+    <BrandPageLayout>
       <BrandPageLayout.Content>
         <AuthRegister />
       </BrandPageLayout.Content>

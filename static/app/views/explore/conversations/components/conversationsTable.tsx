@@ -227,13 +227,11 @@ type ConversationsTableSource = Pick<
 interface ConversationsTableProps {
   conversations: ConversationsTableSource;
   columns?: ColumnKey[];
-  hidePagination?: boolean;
 }
 
 export function ConversationsTable({
   conversations,
   columns = COLUMN_ORDER,
-  hidePagination = false,
 }: ConversationsTableProps) {
   const organization = useOrganization();
   const navigate = useNavigate();
@@ -412,9 +410,7 @@ export function ConversationsTable({
       </FixedRowHeightGrid>
       {/* Zero Pagination's built-in top margin so the Stack's `lg` gap is the
           only spacing between the table and the controls. */}
-      {!hidePagination && (
-        <TablePagination {...getPaginationProps(pageLinks)} onCursor={handlePaginate} />
-      )}
+      <TablePagination {...getPaginationProps(pageLinks)} onCursor={handlePaginate} />
     </Stack>
   );
 }

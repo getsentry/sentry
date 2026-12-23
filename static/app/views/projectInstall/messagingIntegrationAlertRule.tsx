@@ -126,10 +126,7 @@ type ChannelSelectProps = {
   options: IntegrationChannel[] | undefined;
   provider: string;
   value: IntegrationChannel | undefined;
-  autoFocus?: boolean;
   className?: string;
-  /** Lets a visible `label` reference the select through `htmlFor`. */
-  inputId?: string;
 };
 
 /**
@@ -140,9 +137,7 @@ type ChannelSelectProps = {
  * @public Consumed by the SCM layout in a downstream PR.
  */
 export function ChannelSelect({
-  autoFocus,
   className,
-  inputId,
   provider,
   options,
   value,
@@ -160,8 +155,6 @@ export function ChannelSelect({
   return (
     <Select
       className={className}
-      id={inputId}
-      autoFocus={autoFocus}
       aria-label={t('channel')}
       placeholder={getProviderDetails(provider)?.placeholder}
       searchable

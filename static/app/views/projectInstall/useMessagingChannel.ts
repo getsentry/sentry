@@ -46,7 +46,6 @@ type Input = {
    * does not call it. Callers own the analytics event they fire from it.
    */
   onChannelSelected?: (source: 'list' | 'typed') => void;
-  options?: {refetchOnWindowFocus?: boolean};
 };
 
 export type UseMessagingChannelResult = {
@@ -67,7 +66,7 @@ export type UseMessagingChannelResult = {
 /**
  * Owns the channel-loading half of messaging alert rules:
  *   - /channels/ query (skipped without provider + integration; staleTime
- *     Infinity unless refetchOnWindowFocus is set)
+ *     Infinity)
  *   - /channel-validate/ for manually entered channels
  *   - channelOptions shaping (Slack and MS Teams keyed by display name; Discord
  *     keyed by id with `display (id)` labels, since the name alone cannot
@@ -83,11 +82,9 @@ export function useMessagingChannel({
   provider,
   setChannel,
   onChannelSelected,
-  options,
 }: Input): UseMessagingChannelResult {
   const organization = useOrganization();
   const queryClient = useQueryClient();
-  const refetchOnWindowFocus = options?.refetchOnWindowFocus ?? false;
 
   const {
     data: channels,
@@ -101,10 +98,10 @@ export function useMessagingChannel({
           provider && integration?.id
             ? {organizationIdOrSlug: organization.slug, integrationId: integration.id}
             : skipToken,
-        staleTime: refetchOnWindowFocus ? 0 : Infinity,
+        staleTime: Infinity,
       }
     ),
-    refetchOnWindowFocus,
+    refetchOnWindowFocus: false,
   });
 
   const validateChannelOptions = validateChannelQueryOptions({
@@ -115,7 +112,7 @@ export function useMessagingChannel({
   const validateChannel = useQuery({
     ...validateChannelOptions,
     enabled: !!integration?.id && !!channel?.new,
-    refetchOnWindowFocus,
+    refetchOnWindowFocus: false,
   });
   const channelError =
     validateChannel.data?.valid === false

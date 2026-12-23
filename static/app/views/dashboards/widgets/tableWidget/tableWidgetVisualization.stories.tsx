@@ -272,25 +272,21 @@ function onChangeSort(newSort: Sort) {
           the column. The special value can also be explicitly set.
         </p>
         <p>
-          By default, table columns are assumed to be resizable. Pass
-          <code>{'resizable={false}'}</code> to disable it. Resizing is only available if
-          there are at least two columns in the table.
+          Table columns are resizable. Resizing is only available if there are at least
+          two columns in the table.
         </p>
         <p>
-          If a table is not column resizable, but needs custom widths, set the{' '}
-          <code>width</code> field. For example:
+          If a table needs custom widths, set the <code>width</code> field. For example:
         </p>
         <TableWidgetVisualization
           columns={customWidthsColumns}
           tableData={sampleHTTPRequestTableData}
-          resizable={false}
         />
         <p>
           Also by default, is <Storybook.JSXNode name="TableWidgetVisualization" />{' '}
           managing column widths and resizing via <code>width</code> URL parameters. E.g.,{' '}
           <code>?width=-1&width=512</code> will set the first column to have automatic
-          width, and the second column to have a width of 512px. Note: this behavior only
-          applies if the table columns are resizable.
+          width, and the second column to have a width of 512px.
         </p>
         <p>
           If both the URL parameters and <code>width</code>field in the{' '}

@@ -30,7 +30,6 @@ export type FormattedQueryProps = {
   fieldDefinitionGetter?: FieldDefinitionGetter;
   filterKeyAliases?: TagCollection;
   filterKeys?: TagCollection;
-  getFilterTokenWarning?: (key: string) => React.ReactNode;
 };
 
 type ProvidedFormattedQueryProps = FormattedQueryProps & {
@@ -168,7 +167,6 @@ export function ProvidedFormattedQuery({
   fieldDefinitionGetter = defaultFieldDefinitionGetter,
   filterKeys = EMPTY_FILTER_KEYS,
   filterKeyAliases = EMPTY_FILTER_KEYS,
-  getFilterTokenWarning,
 }: ProvidedFormattedQueryProps) {
   return (
     <SearchQueryBuilderProvider
@@ -179,7 +177,6 @@ export function ProvidedFormattedQuery({
       getTagValues={() => Promise.resolve([])}
       initialQuery={query}
       searchSource="formatted_query"
-      getFilterTokenWarning={getFilterTokenWarning}
     >
       <FormattedQuery
         className={className}

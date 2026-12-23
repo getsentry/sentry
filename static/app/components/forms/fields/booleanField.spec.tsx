@@ -66,32 +66,15 @@ describe('BooleanField', () => {
     });
   });
 
-  describe('with confirm prop', () => {
-    it('skips confirm dialog when no message for current state', async () => {
-      const onChange = jest.fn();
-      const confirm = {true: 'Are you sure you want to enable this?'};
+  it('calls change immediately when no confirm message defined', async () => {
+    const onChange = jest.fn();
 
-      render(
-        <BooleanField name="fieldName" value onChange={onChange} confirm={confirm} />
-      );
+    render(<BooleanField name="fieldName" onChange={onChange} />);
 
-      // Clicking to disable (false state) - no confirm message for false
-      await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('checkbox'));
 
-      // Should call onChange immediately without showing dialog
-      expect(onChange).toHaveBeenCalled();
-    });
-
-    it('calls change immediately when no confirm message defined', async () => {
-      const onChange = jest.fn();
-
-      render(<BooleanField name="fieldName" onChange={onChange} />);
-
-      await userEvent.click(screen.getByRole('checkbox'));
-
-      // Should call onChange immediately
-      expect(onChange).toHaveBeenCalledWith(true, expect.anything());
-    });
+    // Should call onChange immediately
+    expect(onChange).toHaveBeenCalledWith(true, expect.anything());
   });
 
   it('calls both onChange and onBlur when toggled', async () => {

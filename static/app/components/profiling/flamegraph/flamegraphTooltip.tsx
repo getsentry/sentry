@@ -57,19 +57,11 @@ export function FlamegraphTooltip(props: FlamegraphTooltipProps) {
     props.flamegraphRenderer.flamegraph.profile.unit === 'count' &&
     !isDifferentiableFlamegraph(props.flamegraph)
   ) {
-    return (
-      <AggregateFlamegraphTooltip {...props} frameInConfigSpace={frameInConfigSpace} />
-    );
+    return <AggregateFlamegraphTooltip {...props} />;
   }
 
   if (isDifferentiableFlamegraph(props.flamegraph)) {
-    return (
-      <DifferentialFlamegraphTooltip
-        {...props}
-        flamegraph={props.flamegraph}
-        frameInConfigSpace={frameInConfigSpace}
-      />
-    );
+    return <DifferentialFlamegraphTooltip {...props} flamegraph={props.flamegraph} />;
   }
 
   return <FlamechartTooltip {...props} frameInConfigSpace={frameInConfigSpace} />;
@@ -77,7 +69,6 @@ export function FlamegraphTooltip(props: FlamegraphTooltipProps) {
 
 interface DifferentialFlamegraphTooltipProps extends FlamegraphTooltipProps {
   flamegraph: DifferentialFlamegraph;
-  frameInConfigSpace: Rect;
 }
 function DifferentialFlamegraphTooltip(props: DifferentialFlamegraphTooltipProps) {
   const flamegraph = props.flamegraph;
@@ -126,10 +117,7 @@ function DifferentialFlamegraphTooltip(props: DifferentialFlamegraphTooltipProps
   );
 }
 
-interface AggregateFlamegraphTooltipProps extends FlamegraphTooltipProps {
-  frameInConfigSpace: Rect;
-}
-function AggregateFlamegraphTooltip(props: AggregateFlamegraphTooltipProps) {
+function AggregateFlamegraphTooltip(props: FlamegraphTooltipProps) {
   return (
     <BoundTooltip
       cursor={props.configSpaceCursor}

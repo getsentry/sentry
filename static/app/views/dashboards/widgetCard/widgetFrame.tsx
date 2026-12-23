@@ -1,11 +1,9 @@
 import {Fragment} from 'react';
-import styled from '@emotion/styled';
 import {IconCopy} from '@sentry/icons/copy';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconExpand} from '@sentry/icons/expand';
 import {IconWarning} from '@sentry/icons/warning';
 
-import {Badge} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {Container, Flex} from '@sentry/scraps/layout';
@@ -24,7 +22,6 @@ interface WidgetFrameProps extends StateProps, WidgetDescriptionProps {
   actions?: MenuItemProps[];
   actionsDisabled?: boolean;
   actionsMessage?: string;
-  badgeProps?: string | string[];
   borderless?: boolean;
   children?: React.ReactNode;
   headerActions?: React.ReactNode;
@@ -87,15 +84,6 @@ export function WidgetFrame(props: WidgetFrameProps) {
               <Widget.WidgetTitle title={props.title} />
             </Container>
           )}
-
-          {props.badgeProps &&
-            (Array.isArray(props.badgeProps) ? props.badgeProps : [props.badgeProps]).map(
-              (currentBadgeProps, i) => (
-                <WidgetBadge key={i} variant="muted">
-                  {currentBadgeProps}
-                </WidgetBadge>
-              )
-            )}
         </Fragment>
       }
       revealActions={props.revealTooltip === 'always' ? 'always' : 'hover'}
@@ -217,10 +205,6 @@ interface TitleActionsProps {
   disabled: boolean;
   disabledMessage: string;
 }
-
-const WidgetBadge = styled(Badge)`
-  flex-shrink: 0;
-`;
 
 function TitleActionsWrapper({disabled, disabledMessage, children}: TitleActionsProps) {
   if (!disabled || !disabledMessage) {

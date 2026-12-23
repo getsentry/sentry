@@ -2692,7 +2692,6 @@ describe('ArtifactCard', () => {
     it('renders agent name based on Cursor provider', () => {
       render(
         <CodingAgentsCard
-          autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
             [makeCodingAgent({provider: CodingAgentProvider.CURSOR_BACKGROUND_AGENT})],
           ])}
@@ -2705,7 +2704,6 @@ describe('ArtifactCard', () => {
     it('renders agent name based on Claude provider', () => {
       render(
         <CodingAgentsCard
-          autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
             [makeCodingAgent({provider: CodingAgentProvider.CLAUDE_CODE_AGENT})],
           ])}
@@ -2718,7 +2716,6 @@ describe('ArtifactCard', () => {
     it('renders agent name based on GitHub Copilot provider', () => {
       render(
         <CodingAgentsCard
-          autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
             [makeCodingAgent({provider: CodingAgentProvider.GITHUB_COPILOT_AGENT})],
           ])}
@@ -2731,7 +2728,6 @@ describe('ArtifactCard', () => {
     it('renders default agent name for unknown provider', () => {
       render(
         <CodingAgentsCard
-          autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
             [makeCodingAgent({provider: 'unknown_provider'})],
           ])}
@@ -2744,7 +2740,6 @@ describe('ArtifactCard', () => {
     it('renders agent status tags', () => {
       render(
         <CodingAgentsCard
-          autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
             [makeCodingAgent({status: 'running'})],
           ])}
@@ -2757,7 +2752,6 @@ describe('ArtifactCard', () => {
     it('renders "Open in" link when agent_url is present', () => {
       render(
         <CodingAgentsCard
-          autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
             [makeCodingAgent({agent_url: 'https://cursor.com/agent/1'})],
           ])}
@@ -2771,7 +2765,6 @@ describe('ArtifactCard', () => {
     it('renders result PR links when results have pr_url', () => {
       render(
         <CodingAgentsCard
-          autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
             [
               makeCodingAgent({
@@ -2797,7 +2790,6 @@ describe('ArtifactCard', () => {
     it('handles multiple coding agents', () => {
       render(
         <CodingAgentsCard
-          autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
             [
               makeCodingAgent({id: 'agent-1', name: 'Agent One', status: 'completed'}),
@@ -2816,7 +2808,6 @@ describe('ArtifactCard', () => {
     it('copies markdown when copy button is clicked', async () => {
       render(
         <CodingAgentsCard
-          autofix={mockAutofix}
           section={makeSection('coding_agents', 'completed', [
             [makeCodingAgent({agent_url: 'https://cursor.com/agent/1'})],
           ])}
@@ -2832,10 +2823,7 @@ describe('ArtifactCard', () => {
 
     it('does not show copy button when no artifacts', () => {
       render(
-        <CodingAgentsCard
-          autofix={mockAutofix}
-          section={makeSection('coding_agents', 'completed', [])}
-        />
+        <CodingAgentsCard section={makeSection('coding_agents', 'completed', [])} />
       );
 
       expect(screen.queryByRole('button', {name: 'Copy as Markdown'})).toHaveAttribute(

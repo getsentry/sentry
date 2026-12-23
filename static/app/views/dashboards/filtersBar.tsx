@@ -58,7 +58,6 @@ import {
   getPrebuiltDashboardConfig,
   type PrebuiltDashboardId,
 } from './utils/prebuiltConfigs';
-import {DataSet} from './widgetBuilder/utils';
 import {SortableReleasesSelect} from './sortableReleasesSelect';
 import type {
   DashboardDetails,
@@ -84,14 +83,12 @@ export type FiltersBarProps = {
   dashboard?: DashboardDetails;
   dashboardCreator?: User;
   dashboardPermissions?: DashboardPermissions;
-  onAddWidget?: (dataset: DataSet, openWidgetTemplates?: boolean) => void;
   onCancel?: () => void;
   onDashboardQueryPrioritySaved?: (dashboard: DashboardDetails) => void;
   onSave?: () => Promise<void>;
   prebuiltDashboardId?: PrebuiltDashboardId;
   shouldBusySaveButton?: boolean;
   storageNamespace?: string;
-  widgetLimitReached?: boolean;
 };
 
 export function FiltersBar({

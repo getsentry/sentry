@@ -22,18 +22,9 @@ export function Page(props: {children: React.ReactNode}) {
  *
  * Use `noActionWrap` to disable wrapping if there are minimal actions.
  */
-type HeaderProps = {
-  children: React.ReactNode;
-  noActionWrap?: boolean;
-  /**
-   * Whether to use the unified header variant. Unified headers have the
-   * same background color as the main content area and no border, thus
-   * "unifying" the two areas.
-   */
-  unified?: boolean;
-};
+type HeaderProps = {children: React.ReactNode; noActionWrap?: boolean};
 
-export function Header({noActionWrap, unified, ...props}: HeaderProps) {
+export function Header({noActionWrap, ...props}: HeaderProps) {
   return (
     <Grid
       as="header"
@@ -42,7 +33,7 @@ export function Header({noActionWrap, unified, ...props}: HeaderProps) {
         '3xl': 'minmax(0, 1fr) auto',
       }}
       padding={{xl: 'md lg 0 lg', '3xl': 'lg xl 0 xl'}}
-      borderBottomColor={unified ? 'none' : 'primary'}
+      borderBottomColor="primary"
       {...props}
     />
   );

@@ -1,11 +1,9 @@
-import {Fragment, useState} from 'react';
+import {Fragment} from 'react';
 import styled from '@emotion/styled';
 
 import {CodeBlock} from '@sentry/scraps/codeBlock';
-import {Heading} from '@sentry/scraps/text';
 
 import * as Storybook from 'sentry/stories';
-import type {HeatMapSeries} from 'sentry/views/dashboards/widgets/common/types';
 
 import {sampleLatencyHeatMap} from './fixtures/sampleLatencyHeatMap';
 import {HeatMap} from './plottables/heatMap';
@@ -105,130 +103,7 @@ export default Storybook.story('HeatMapWidgetVisualization', story => {
       </Fragment>
     );
   });
-
-  story('Tooltip Actions', () => {
-    function TooltipActionsStory() {
-      const [localFilterQuery, setLocalFilterQuery] = useState<string | undefined>(
-        undefined
-      );
-
-      return (
-        <Fragment>
-          <p>
-            By default a cell's tooltip shows its Y-axis bucket range and Z-axis count.
-            Click a cell to open the tooltip.
-          </p>
-          <p>
-            Pass <code>renderTooltipActions</code> to add action rows (e.g., an Explore
-            link). It receives the hovered cell's raw bounds — <code>valueMin</code>/
-            <code>valueMax</code> (Y-axis) and <code>timestampStart</code>/
-            <code>timestampEnd</code> (X-axis). It should return a React fragment that
-            will be rendered in the tooltip.
-          </p>
-          <p>
-            Because ECharts renders the tooltip to an HTML string, React click handlers
-            don't work in that context. Instead, the visualization routes clicks for you.
-            Annotate your links with <code>data-traces-link</code> for navigations, and{' '}
-            <code>data-tooltip-action</code> with <code>data-tooltip-action-value</code>{' '}
-            for actions. These will be dispatched to the matching{' '}
-            <code>tooltipActionHandlers</code> entry.
-          </p>
-          <p>
-            <CodeBlock language="jsx">
-              {`<HeatMapWidgetVisualization
-  plottables={[new HeatMap(heatMapData)]}
-  tooltipActionHandlers={{'add-to-filter': query => setLocalFilterQuery(query)}}
-  renderTooltipActions={({valueMin, valueMax, timestampStart, timestampEnd}) => {
-    const valueQuery = \`value:>=\${valueMin} value:<\${valueMax}\`;
-    return (
-      <Fragment>
-        <a data-traces-link={getExploreUrl({organization, selection, crossEvents: [...]})}>
-          View connected spans
-        </a>
-        <a data-tooltip-action="add-to-filter" data-tooltip-action-value={valueQuery}>
-          Add to filter
-        </a>
-      </Fragment>
-    );
-  }}
-/>`}
-            </CodeBlock>
-          </p>
-          <LargeWidget>
-            <p>{`Local Filter Query: ${localFilterQuery}`}</p>
-            <HeatMapWidgetVisualization
-              plottables={[new HeatMap(sampleLatencyHeatMap)]}
-              tooltipActionHandlers={{
-                'add-to-filter': query => setLocalFilterQuery(query),
-              }}
-              renderTooltipActions={({valueMin, valueMax}) => (
-                <div>
-                  <span className="tooltip-label tooltip-label-centered">
-                    <a
-                      data-tooltip-action="add-to-filter"
-                      data-tooltip-action-value={`value:>=${valueMin} value:<${valueMax}`}
-                    >
-                      Add to filter
-                    </a>
-                  </span>
-                </div>
-              )}
-            />
-          </LargeWidget>
-        </Fragment>
-      );
-    }
-    return <TooltipActionsStory />;
-  });
-
-  story('Low Confidence Data', () => {
-    const lowConfidence = withLowConfidenceBuckets(sampleLatencyHeatMap, [
-      [8, 12],
-      [30, 34],
-    ]);
-
-    return (
-      <Fragment>
-        <p>
-          Items with <code>confidence: 'low'</code> are estimated from too few samples to
-          be reliable. With <code>showConfidence</code>,{' '}
-          <code>HeatMapWidgetVisualization</code> hatches over any bucket with low
-          confidence data, stripes its colored cells, and the tooltip labels them.
-        </p>
-
-        <Heading as="h3" size="md">
-          Two low-confidence intervals
-        </Heading>
-        <LargeWidget>
-          <HeatMapWidgetVisualization
-            showConfidence
-            plottables={[new HeatMap(lowConfidence)]}
-          />
-        </LargeWidget>
-      </Fragment>
-    );
-  });
 });
-
-type LowConfidenceBuckets = [start: number, end: number];
-
-function withLowConfidenceBuckets(
-  heatMapSeries: HeatMapSeries,
-  buckets: LowConfidenceBuckets[]
-): HeatMapSeries {
-  const {start, bucketSize} = heatMapSeries.meta.xAxis;
-
-  return {
-    ...heatMapSeries,
-    values: heatMapSeries.values.map(item => {
-      const bucket = Math.round((item.xAxis - start) / (bucketSize * 1000));
-
-      return buckets.some(([first, last]) => bucket >= first && bucket <= last)
-        ? {...item, confidence: 'low'}
-        : item;
-    }),
-  };
-}
 
 const LargeWidget = styled('div')`
   position: relative;

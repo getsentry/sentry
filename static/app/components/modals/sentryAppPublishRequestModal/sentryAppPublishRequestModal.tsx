@@ -12,7 +12,6 @@ import {toast} from '@sentry/scraps/toast';
 
 import {t, tct} from 'sentry/locale';
 import type {SentryApp} from 'sentry/types/integrations';
-import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
@@ -66,11 +65,7 @@ const QUESTIONS: ReadonlyArray<{name: keyof FormValues; question: string}> = [
 
 const CATEGORY_OPTIONS = INTEGRATION_CATEGORIES.map(([value, label]) => ({value, label}));
 
-type Props = ModalRenderProps & {
-  app: SentryApp;
-  onPublishSubmission: () => void;
-  organization: Organization;
-};
+type Props = ModalRenderProps & {app: SentryApp; onPublishSubmission: () => void};
 
 export function SentryAppPublishRequestModal({
   app,

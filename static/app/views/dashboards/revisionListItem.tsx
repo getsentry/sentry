@@ -29,7 +29,6 @@ interface RevisionListItemProps {
   isSelected: boolean;
   onSelect: () => void;
   revisionSource: DashboardRevision['source'];
-  baseSnapshotOverride?: DashboardDetails;
   isCurrentVersion?: boolean;
   revisionId?: string;
   snapshotOverride?: DashboardDetails;
@@ -71,7 +70,6 @@ export function RevisionListItem({
   baseRevisionId,
   revisionId,
   snapshotOverride,
-  baseSnapshotOverride,
 }: RevisionListItemProps) {
   const {
     data: fetchedSnapshot,
@@ -86,18 +84,13 @@ export function RevisionListItem({
     data: fetchedBaseSnapshot,
     isPending: isBasePending,
     isError: isBaseFetchError,
-  } = useDashboardRevisionDetails({
-    dashboardId,
-    revisionId: baseSnapshotOverride ? null : baseRevisionId,
-  });
+  } = useDashboardRevisionDetails({dashboardId, revisionId: baseRevisionId});
 
   const snapshot = snapshotOverride ?? fetchedSnapshot;
-  const baseSnapshot = baseSnapshotOverride ?? fetchedBaseSnapshot;
   const isSnapshotLoading = !snapshotOverride && isSnapshotPending;
-  const isBaseLoading = !baseSnapshotOverride && baseRevisionId !== null && isBasePending;
+  const isBaseLoading = baseRevisionId !== null && isBasePending;
   const isAnyLoading = isSnapshotLoading || isBaseLoading;
-  const isBaseError =
-    !baseSnapshotOverride && baseRevisionId !== null && isBaseFetchError;
+  const isBaseError = baseRevisionId !== null && isBaseFetchError;
   const isError = (!snapshotOverride && isSnapshotError) || isBaseError;
 
   const userForAvatar = createdBy
@@ -144,7 +137,7 @@ export function RevisionListItem({
             isError={isError}
             snapshot={snapshot}
             baseRevisionId={baseRevisionId}
-            baseSnapshot={baseSnapshot}
+            baseSnapshot={fetchedBaseSnapshot}
           />
         </Stack>
       </Flex>

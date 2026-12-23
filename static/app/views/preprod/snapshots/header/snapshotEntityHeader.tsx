@@ -24,7 +24,6 @@ const AUTO_APPROVED_EXPLANATION = t(
 
 interface SnapshotEntityHeaderProps {
   data: SnapshotDetailsApiResponse | undefined;
-  isLoading?: boolean;
 }
 
 function approvalTag(data: SnapshotDetailsApiResponse) {
@@ -135,7 +134,7 @@ function buildMetadata(data: SnapshotDetailsApiResponse): EntityHeaderProps['met
   };
 }
 
-export function SnapshotEntityHeader({data, isLoading}: SnapshotEntityHeaderProps) {
+export function SnapshotEntityHeader({data}: SnapshotEntityHeaderProps) {
   if (!data) {
     return (
       <EntityHeader
@@ -146,11 +145,5 @@ export function SnapshotEntityHeader({data, isLoading}: SnapshotEntityHeaderProp
     );
   }
 
-  return (
-    <EntityHeader
-      isLoading={isLoading}
-      title={buildTitle(data)}
-      metadata={buildMetadata(data)}
-    />
-  );
+  return <EntityHeader title={buildTitle(data)} metadata={buildMetadata(data)} />;
 }

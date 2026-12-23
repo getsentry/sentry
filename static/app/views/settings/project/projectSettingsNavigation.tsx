@@ -29,7 +29,6 @@ export function ProjectSettingsNavigation({
   return (
     <SettingsNavigation
       navigationObjects={getNavigationConfiguration({
-        project,
         organization,
         debugFilesNeedsReview: false,
       })}

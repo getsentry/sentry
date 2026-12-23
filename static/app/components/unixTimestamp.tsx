@@ -6,7 +6,6 @@ import {t} from 'sentry/locale';
 interface UnixTimestampProps {
   value: unknown;
   fallback?: React.ReactNode;
-  label?: React.ReactNode;
 }
 
 /**
@@ -15,7 +14,6 @@ interface UnixTimestampProps {
 export function UnixTimestamp({
   value,
   fallback = null,
-  label = t('Timestamp'),
 }: UnixTimestampProps): React.ReactNode {
   const seconds = Number(value);
   if (!Number.isFinite(seconds)) {
@@ -26,7 +24,7 @@ export function UnixTimestamp({
     <Tooltip
       maxWidth={RELATIVE_TIME_MAX_WIDTH}
       aria-label={t('Timestamp')}
-      title={<RelativeTime date={seconds * 1000} label={label} showSeconds />}
+      title={<RelativeTime date={seconds * 1000} label={t('Timestamp')} showSeconds />}
     >
       <span>{String(value)}</span>
     </Tooltip>

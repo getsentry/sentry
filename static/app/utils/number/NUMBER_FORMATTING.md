@@ -70,17 +70,16 @@ Each entry shows the function signature, the rounding/precision logic, and concr
 
 ---
 
-### `formatTraceDuration(duration_ms, precision?)`
+### `formatTraceDuration(duration_ms)`
 
-[formatTraceDuration.tsx](../duration/formatTraceDuration.tsx) · GC-friendly single-unit formatter for the trace view. Picks the best unit (ms/s/m/h/d) and formats with `value.toFixed(precision)`. Default **2 decimal places**. Returns `"0ms"` for `<= 0`.
+[formatTraceDuration.tsx](../duration/formatTraceDuration.tsx) · GC-friendly single-unit formatter for the trace view. Picks the best unit (ms/s/m/h/d) and formats with `value.toFixed(2)`. Always **2 decimal places**. Returns `"0ms"` for `<= 0`.
 
-| Input (ms) | `precision` | Output       |
-| ---------- | ----------- | ------------ |
-| `0`        | `2`         | `"0ms"`      |
-| `500`      | `2`         | `"500.00ms"` |
-| `1500`     | `2`         | `"1.50s"`    |
-| `90000`    | `2`         | `"1.50m"`    |
-| `1500`     | `0`         | `"2s"`       |
+| Input (ms) | Output       |
+| ---------- | ------------ |
+| `0`        | `"0ms"`      |
+| `500`      | `"500.00ms"` |
+| `1500`     | `"1.50s"`    |
+| `90000`    | `"1.50m"`    |
 
 ---
 

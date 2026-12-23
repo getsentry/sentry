@@ -45,18 +45,13 @@ interface HoverLinkProps {
 export function ExtractionSource({
   source,
   answers,
-  clip = true,
   activeKeys,
   onHoverKeys,
-}: HoverLinkProps & {
-  source: string;
-  answers?: ExtractionAnswer[] | null;
-  clip?: boolean;
-}) {
+}: HoverLinkProps & {source: string; answers?: ExtractionAnswer[] | null}) {
   return (
     <TraceDrawerComponents.MultilineText
       mode="pretty"
-      clip={clip}
+      clip
       renderFormatted={text =>
         getSourceSegments(text, answers).map((segment, index) =>
           segment.keys ? (

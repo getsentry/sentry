@@ -13,7 +13,6 @@ type Props = {
   onSelect: (sort: string) => void;
   sort: string;
   className?: string;
-  showIcon?: boolean;
   triggerSize?: OverlayTriggerButtonProps['size'];
 };
 
@@ -44,7 +43,6 @@ export function IssueListSortOptions({
   onSelect,
   sort,
   triggerSize = 'xs',
-  showIcon = true,
 }: Props) {
   // The explicit v1/v2 sort values are URL-only escape hatches for pinning one of
   // the two recommended scorers; the dropdown just shows them as Recommended.
@@ -75,11 +73,7 @@ export function IssueListSortOptions({
       menuWidth={240}
       value={sortKey}
       trigger={triggerProps => (
-        <OverlayTrigger.Button
-          {...triggerProps}
-          size={triggerSize}
-          icon={showIcon && <IconSort />}
-        >
+        <OverlayTrigger.Button {...triggerProps} size={triggerSize} icon={<IconSort />}>
           {triggerProps.children}
         </OverlayTrigger.Button>
       )}

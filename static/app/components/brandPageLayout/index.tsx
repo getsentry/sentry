@@ -12,30 +12,13 @@ const BrandPageLayoutSlot = slot(['headerStart', 'headerEnd', 'content'] as cons
 
 interface BrandPageLayoutProps {
   children: React.ReactNode;
-  artwork?: React.ReactNode;
-  background?: React.ReactNode;
   isArtworkActive?: boolean;
 }
 
 /**
  * Full-page layout for focused workflows paired with prominent brand artwork.
  */
-function BrandPageLayoutRoot({
-  // oxlint-disable-next-line react/todo
-  artwork = (
-    <BrandLayoutArt
-      intrinsicHeight={ARTWORK_HEIGHT}
-      intrinsicWidth={ARTWORK_WIDTH}
-      rightBleed={ARTWORK_BLEED}
-    >
-      <AnimatedIllustration />
-    </BrandLayoutArt>
-  ),
-  // oxlint-disable-next-line react/todo
-  background = <BrandPageBackground />,
-  children,
-  isArtworkActive = true,
-}: BrandPageLayoutProps) {
+function BrandPageLayoutRoot({children, isArtworkActive = true}: BrandPageLayoutProps) {
   return (
     <BrandPageLayoutSlot.Provider>
       {children}
@@ -61,7 +44,7 @@ function BrandPageLayoutRoot({
               mode={isArtworkActive ? 'visible' : 'hidden'}
               name="Brand background"
             >
-              {background}
+              <BrandPageBackground />
             </Activity>
           </Container>
           <Container
@@ -71,7 +54,13 @@ function BrandPageLayoutRoot({
             pointerEvents="none"
           >
             <Activity mode={isArtworkActive ? 'visible' : 'hidden'} name="Brand artwork">
-              {artwork}
+              <BrandLayoutArt
+                intrinsicHeight={ARTWORK_HEIGHT}
+                intrinsicWidth={ARTWORK_WIDTH}
+                rightBleed={ARTWORK_BLEED}
+              >
+                <AnimatedIllustration />
+              </BrandLayoutArt>
             </Activity>
           </Container>
         </Container>

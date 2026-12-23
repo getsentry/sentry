@@ -256,11 +256,8 @@ export type DiscoverQueryRequestParams = Partial<
 export async function doDiscoverQuery<T>(
   api: Client,
   url: string,
-  params: DiscoverQueryRequestParams,
-  options: {skipAbort?: boolean} = {}
+  params: DiscoverQueryRequestParams
 ): Promise<[T, string | undefined, ResponseMeta<T> | undefined]> {
-  const {skipAbort} = options;
-
   return api.requestPromise(url, {
     method: 'GET',
     includeAllArgs: true,
@@ -268,7 +265,6 @@ export async function doDiscoverQuery<T>(
       // marking params as any so as to not cause typescript errors
       ...(params as any),
     },
-    skipAbort,
   });
 }
 

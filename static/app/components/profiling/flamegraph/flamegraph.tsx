@@ -187,8 +187,6 @@ const LOADING_OR_FALLBACK_BATTERY_CHART = FlamegraphChartModel.Empty;
 const LOADING_OR_FALLBACK_CPU_CHART = FlamegraphChartModel.Empty;
 const LOADING_OR_FALLBACK_MEMORY_CHART = FlamegraphChartModel.Empty;
 
-const noopFormatDuration = () => '';
-
 export function Flamegraph(): ReactElement {
   const devicePixelRatio = useDevicePixelRatio();
   const transactionResult = useProfileTransaction();
@@ -1506,7 +1504,6 @@ export function Flamegraph(): ReactElement {
             referenceNode={referenceNode}
             rootNodes={rootNodes}
             flamegraph={flamegraph}
-            formatDuration={flamegraph ? flamegraph.formatter : noopFormatDuration}
             canvasPoolManager={canvasPoolManager}
             canvasScheduler={scheduler}
           />

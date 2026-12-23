@@ -19,7 +19,6 @@ interface ScrollCarouselProps {
   'data-test-id'?: string;
   gap?: SpaceSize;
   jumpItemCount?: number;
-  orientation?: 'horizontal' | 'vertical';
   transparentMask?: boolean;
 }
 
@@ -45,7 +44,6 @@ export function ScrollCarousel({
   gap = 'md',
   transparentMask = false,
   jumpItemCount = DEFAULT_JUMP_ITEM_COUNT,
-  orientation = 'horizontal',
   ...props
 }: ScrollCarouselProps) {
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
@@ -57,7 +55,6 @@ export function ScrollCarousel({
 
   const isAtStart = visibility.at(0) ?? true;
   const isAtEnd = visibility.at(-1) ?? true;
-  const isVertical = orientation === 'vertical';
 
   const scrollLeft = useCallback(() => {
     const scrollIndex = visibility.findIndex(Boolean);
@@ -65,11 +62,8 @@ export function ScrollCarousel({
     const clampedIndex = Math.max(scrollIndex - jumpItemCount, 0);
     // scrollIntoView scrolls the entire page on some browsers
     const offsetRect = getOffsetRect(childrenEls[clampedIndex]!, childrenEls[0]!);
-    scrollContainerRef.current?.scrollTo({
-      behavior: 'smooth',
-      ...(isVertical ? {top: offsetRect.top} : {left: offsetRect.left}),
-    });
-  }, [visibility, childrenEls, jumpItemCount, isVertical]);
+    scrollContainerRef.current?.scrollTo({behavior: 'smooth', left: offsetRect.left});
+  }, [visibility, childrenEls, jumpItemCount]);
 
   const scrollRight = useCallback(() => {
     const scrollIndex = visibility.findLastIndex(Boolean);
@@ -78,59 +72,45 @@ export function ScrollCarousel({
 
     const targetElement = childrenEls[clampedIndex]!;
     const targetRect = getOffsetRect(targetElement, childrenEls[0]!);
-    const targetEnd = isVertical ? targetRect.bottom : targetRect.right;
-    const containerSize = isVertical
-      ? (scrollContainerRef.current?.clientHeight ?? 0)
-      : (scrollContainerRef.current?.clientWidth ?? 0);
+    const targetEnd = targetRect.right;
+    const containerSize = scrollContainerRef.current?.clientWidth ?? 0;
     // scrollIntoView scrolls the entire page on some browsers
     scrollContainerRef.current?.scrollTo({
       behavior: 'smooth',
-      ...(isVertical
-        ? {top: Math.max(targetEnd - containerSize, 0)}
-        : {left: Math.max(targetEnd - containerSize, 0)}),
+      left: Math.max(targetEnd - containerSize, 0),
     });
-  }, [visibility, childrenEls, jumpItemCount, isVertical]);
+  }, [visibility, childrenEls, jumpItemCount]);
 
   return (
-    <ScrollCarouselWrapper orientation={orientation}>
+    <ScrollCarouselWrapper orientation="horizontal">
       <ScrollContainer
         ref={scrollContainerRef}
         gap={gap}
-        orientation={orientation}
+        orientation="horizontal"
         role="group"
         {...props}
       >
         {children}
       </ScrollContainer>
-      {!isAtStart &&
-        (isVertical ? (
-          <TopMask transparentMask={transparentMask} />
-        ) : (
-          <LeftMask transparentMask={transparentMask} />
-        ))}
-      {!isAtEnd &&
-        (isVertical ? (
-          <BottomMask transparentMask={transparentMask} />
-        ) : (
-          <RightMask transparentMask={transparentMask} />
-        ))}
+      {!isAtStart && <LeftMask transparentMask={transparentMask} />}
+      {!isAtEnd && <RightMask transparentMask={transparentMask} />}
       {!isAtStart && (
         <StyledArrowButton
           onClick={scrollLeft}
-          style={isVertical ? {top: 0} : {left: 0}}
-          aria-label={isVertical ? t('Scroll up') : t('Scroll left')}
-          icon={<StyledIconChevron direction={isVertical ? 'up' : 'left'} />}
-          orientation={orientation}
+          style={{left: 0}}
+          aria-label={t('Scroll left')}
+          icon={<StyledIconChevron direction="left" />}
+          orientation="horizontal"
           variant="transparent"
         />
       )}
       {!isAtEnd && (
         <StyledArrowButton
           onClick={scrollRight}
-          style={isVertical ? {bottom: 0} : {right: 0}}
-          aria-label={isVertical ? t('Scroll down') : t('Scroll right')}
-          icon={<StyledIconChevron direction={isVertical ? 'down' : 'right'} />}
-          orientation={orientation}
+          style={{right: 0}}
+          aria-label={t('Scroll right')}
+          icon={<StyledIconChevron direction="right" />}
+          orientation="horizontal"
           variant="transparent"
         />
       )}
@@ -239,41 +219,6 @@ const RightMask = styled('div')<{transparentMask: boolean}>`
       ? `linear-gradient(to right, transparent, ${p.theme.tokens.background.primary})`
       : `linear-gradient(
     270deg,
-    ${p.theme.tokens.background.primary} 50%,
-    ${color(resolveTheme(p.theme).tokens.background.primary).alpha(0.09).rgb().string()} 100%
-  )`};
-`;
-
-const VerticalMask = css`
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 40px;
-  pointer-events: none;
-  z-index: 1;
-`;
-
-const TopMask = styled('div')<{transparentMask: boolean}>`
-  ${VerticalMask}
-  top: 0;
-  background: ${p =>
-    p.transparentMask
-      ? `linear-gradient(to top, ${color(resolveTheme(p.theme).tokens.background.primary).alpha(0).rgb().string()}, ${p.theme.tokens.background.primary})`
-      : `linear-gradient(
-    180deg,
-    ${p.theme.tokens.background.primary} 50%,
-    ${color(resolveTheme(p.theme).tokens.background.primary).alpha(0.09).rgb().string()} 100%
-  )`};
-`;
-
-const BottomMask = styled('div')<{transparentMask: boolean}>`
-  ${VerticalMask}
-  bottom: 0;
-  background: ${p =>
-    p.transparentMask
-      ? `linear-gradient(to bottom, transparent, ${p.theme.tokens.background.primary})`
-      : `linear-gradient(
-    0deg,
     ${p.theme.tokens.background.primary} 50%,
     ${color(resolveTheme(p.theme).tokens.background.primary).alpha(0.09).rgb().string()} 100%
   )`};

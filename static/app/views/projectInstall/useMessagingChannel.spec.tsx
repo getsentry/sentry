@@ -33,19 +33,15 @@ function mockChannelValidate(valid: boolean, integrationId: string) {
   });
 }
 
-type RenderChannelOpts = {
-  channel?: IntegrationChannel;
-  options?: Parameters<typeof useMessagingChannel>[0]['options'];
-  setChannel?: jest.Mock;
-};
+type RenderChannelOpts = {channel?: IntegrationChannel; setChannel?: jest.Mock};
 
 function renderChannel(
   provider: string,
   integration: typeof slackIntegration,
-  {channel, setChannel = jest.fn(), options}: RenderChannelOpts = {}
+  {channel, setChannel = jest.fn()}: RenderChannelOpts = {}
 ) {
   return renderHookWithProviders(
-    () => useMessagingChannel({channel, integration, provider, setChannel, options}),
+    () => useMessagingChannel({channel, integration, provider, setChannel}),
     {organization}
   );
 }
@@ -153,7 +149,6 @@ describe('useMessagingChannel', () => {
             integration: slackIntegration,
             provider: 'slack',
             setChannel: jest.fn(),
-            options: {refetchOnWindowFocus: true},
           }),
         {
           organization,
@@ -199,7 +194,6 @@ describe('useMessagingChannel', () => {
             integration: slackIntegration,
             provider: 'slack',
             setChannel: jest.fn(),
-            options: {refetchOnWindowFocus: true},
           }),
         {
           organization,

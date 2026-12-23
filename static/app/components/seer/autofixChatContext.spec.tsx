@@ -20,14 +20,10 @@ import {useAutofixChat} from './autofixChatContext';
  * A button elsewhere in the app. It renders outside the chat, so it only sees
  * the provider mounted by `SeerExplorerContextProvider`.
  */
-function AskSeerButton({query, newChat}: {query: string; newChat?: boolean}) {
+function AskSeerButton({query}: {query: string}) {
   const {sendMessage} = useAutofixChat();
   return (
-    <button
-      type="button"
-      disabled={!sendMessage}
-      onClick={() => sendMessage?.(query, {newChat})}
-    >
+    <button type="button" disabled={!sendMessage} onClick={() => sendMessage?.(query)}>
       ask-seer
     </button>
   );
@@ -43,7 +39,7 @@ function PopOutButton() {
   );
 }
 
-function tree(query: string, newChat?: boolean) {
+function tree(query: string) {
   return (
     <SeerExplorerSessionsProvider>
       <SeerExplorerChatStateProvider>
@@ -52,7 +48,7 @@ function tree(query: string, newChat?: boolean) {
             <SeerExplorerContextProvider>
               <SeerExplorerSidebarLayout>
                 <div>main app content</div>
-                <AskSeerButton query={query} newChat={newChat} />
+                <AskSeerButton query={query} />
                 <PopOutButton />
               </SeerExplorerSidebarLayout>
             </SeerExplorerContextProvider>
@@ -158,35 +154,6 @@ describe('AutofixChatProvider', () => {
     });
     // The open conversation was kept, not swapped for a fresh one.
     expect(postChat).not.toHaveBeenCalled();
-  });
-
-  it('starts a fresh conversation with newChat', async () => {
-    sessionStorage.setItem('seer-explorer-run-id', '7');
-    MockApiClient.addMockResponse({
-      url: `${chatUrl}7/`,
-      method: 'GET',
-      body: {
-        billing_feature: 1,
-        session: {run_id: 7, blocks: [], status: 'completed', updated_at: ''},
-      },
-    });
-    const postExisting = MockApiClient.addMockResponse({
-      url: `${chatUrl}7/`,
-      method: 'POST',
-      body: {run_id: 7},
-    });
-
-    render(tree('Start over', true), {organization});
-    await userEvent.click(await screen.findByRole('button', {name: 'ask-seer'}));
-
-    // Posting to the collection URL (no run id) is what starts a new run.
-    await waitFor(() => {
-      expect(postChat).toHaveBeenCalledWith(
-        chatUrl,
-        expect.objectContaining({data: expect.objectContaining({query: 'Start over'})})
-      );
-    });
-    expect(postExisting).not.toHaveBeenCalled();
   });
 
   describe('while the chat is popped out', () => {

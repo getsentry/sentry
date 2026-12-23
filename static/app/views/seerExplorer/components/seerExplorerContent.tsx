@@ -23,7 +23,6 @@ import {SINGLE_RUN_FEATURE_ID} from 'sentry/components/events/autofix/useExplore
 import {
   AutofixChatProvider,
   useAutofixOutOfCreditsEmbeds,
-  type SendMessageOptions,
 } from 'sentry/components/seer/autofixChatContext';
 import {SEER_AGENTS_PROJECT_ID} from 'sentry/constants';
 import {t} from 'sentry/locale';
@@ -561,14 +560,9 @@ export function SeerExplorerContent({
     setInputValue,
   ]);
 
-  // The panel is already open here, so append by default; a `null` run id is how
-  // `sendMessage` starts a fresh one.
+  // The panel is already open here, so append.
   const postMessage = useCallback(
-    (query: string, options?: SendMessageOptions) => {
-      if (options?.newChat) {
-        sendMessage(query, undefined, null);
-        return;
-      }
+    (query: string) => {
       sendMessage(query);
     },
     [sendMessage]

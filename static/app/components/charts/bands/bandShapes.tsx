@@ -137,7 +137,7 @@ export function bandRect(
   y: number,
   track: PixelRange,
   fill: ZRColor,
-  {opacity = 1, ...options}: {opacity?: number; z2?: number} = {}
+  options: {z2?: number} = {}
 ): BandElement {
   const left = range.left <= track.left ? BOX_BORDER_RADIUS : 0;
   const right = range.right >= track.right ? BOX_BORDER_RADIUS : 0;
@@ -153,7 +153,7 @@ export function bandRect(
       height: BOX_HEIGHT,
       r: [left, right, right, left],
     },
-    style: {fill, opacity},
+    style: {fill, opacity: 1},
   };
 }
 

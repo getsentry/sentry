@@ -10,7 +10,6 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {CodeModeDetails} from 'sentry/components/ai/toolDetails/codeModeDetails';
 import {ClippedBox} from 'sentry/components/clippedBox';
 import {t, tct} from 'sentry/locale';
-import type {EventTransaction} from 'sentry/types/event';
 import {isRecord} from 'sentry/utils/object/isRecord';
 import {usePrevious} from 'sentry/utils/usePrevious';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
@@ -51,33 +50,29 @@ const INPUT_PRESENCE_ATTRIBUTES = [
 export function AIInputSection({
   node,
   attributes,
-  event,
   initialCollapse,
 }: {
   node: EapSpanNode;
   attributes?: TraceItemResponseAttribute[];
-  event?: EventTransaction;
   initialCollapse?: boolean;
 }) {
-  const shouldRender = getIsAiNode(node) && hasAIInputAttribute(node, attributes, event);
+  const shouldRender = getIsAiNode(node) && hasAIInputAttribute(node, attributes);
 
   const {messages, fixedInvalidJson} = shouldRender
-    ? getAIInputMessages(node, attributes, event)
+    ? getAIInputMessages(node, attributes)
     : {messages: null, fixedInvalidJson: false};
 
-  const toolArgs = getAIToolInput(node, attributes, event);
+  const toolArgs = getAIToolInput(node, attributes);
   const codeInput =
     toolArgs && isCodeModeNode(node, attributes) ? getCodeModeInput(toolArgs) : null;
   const embeddingsInput = getTraceNodeAttribute(
     'gen_ai.embeddings.input',
     node,
-    event,
     attributes
   );
   const originalMessagesLength = getTraceNodeAttribute(
     'gen_ai.request.messages.original_length',
     node,
-    event,
     attributes
   );
 
@@ -127,11 +122,10 @@ export function AIInputSection({
 
 export function hasAIInputAttribute(
   node: EapSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ) {
   return INPUT_PRESENCE_ATTRIBUTES.some(key =>
-    getTraceNodeAttribute(key, node, event, attributes)
+    getTraceNodeAttribute(key, node, attributes)
   );
 }
 
@@ -145,18 +139,16 @@ export function hasAIInputAttribute(
  */
 export function getAIInputMessages(
   node: EapSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ): {fixedInvalidJson: boolean; messages: AIMessage[] | null} {
   const systemInstructions = getTraceNodeAttribute(
     'gen_ai.system_instructions',
     node,
-    event,
     attributes
   );
 
   for (const key of INPUT_ATTRIBUTES) {
-    const raw = getTraceNodeAttribute(key, node, event, attributes);
+    const raw = getTraceNodeAttribute(key, node, attributes);
     if (!raw) {
       continue;
     }
@@ -237,12 +229,11 @@ function unwrapStructuredContent(raw: string): string {
 
 export function getAIToolInput(
   node: EapSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ) {
   return (
-    getTraceNodeAttribute('gen_ai.tool.call.arguments', node, event, attributes) ??
-    getTraceNodeAttribute('gen_ai.tool.input', node, event, attributes)
+    getTraceNodeAttribute('gen_ai.tool.call.arguments', node, attributes) ??
+    getTraceNodeAttribute('gen_ai.tool.input', node, attributes)
   );
 }
 

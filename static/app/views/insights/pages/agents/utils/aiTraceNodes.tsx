@@ -2,7 +2,6 @@ import type {Theme} from '@emotion/react';
 
 import {stripAnnotations, truncateAnnotated} from '@sentry/scraps/markdown/annotation';
 
-import type {EventTransaction} from 'sentry/types/event';
 import {prettifyAttributeName} from 'sentry/views/explore/components/traceItemAttributes/utils';
 import {
   getScalarAttributeValue,
@@ -41,7 +40,6 @@ function getAttributeValue(
 
 export function ensureAttributeObject(
   node: AITraceSpanNode,
-  event?: EventTransaction,
   attributes?: TraceItemResponseAttribute[]
 ) {
   if (attributes) {
@@ -54,10 +52,6 @@ export function ensureAttributeObject(
       },
       {}
     );
-  }
-
-  if (event) {
-    return event.contexts.trace?.data;
   }
 
   return node.attributes;
@@ -83,10 +77,9 @@ export function getGenAiOpType(node: BaseNode): string | undefined {
 export function getTraceNodeAttribute(
   name: string,
   node: AITraceSpanNode,
-  event?: EventTransaction,
   attributes?: TraceItemResponseAttribute[]
 ): string | number | boolean | undefined {
-  const attributeObject = ensureAttributeObject(node, event, attributes);
+  const attributeObject = ensureAttributeObject(node, attributes);
   return attributeObject?.[name];
 }
 

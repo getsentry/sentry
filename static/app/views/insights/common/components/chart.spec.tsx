@@ -1,4 +1,4 @@
-import {render, screen} from 'sentry-test/reactTestingLibrary';
+import {render} from 'sentry-test/reactTestingLibrary';
 
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {markLine} from 'sentry/components/charts/components/markLine';
@@ -11,16 +11,6 @@ jest.mock('sentry/components/charts/baseChart', () => ({
 }));
 
 describe('Chart', () => {
-  test('it shows an error panel if an error prop is supplied', () => {
-    const parsingError = new Error('Could not parse chart data');
-
-    render(
-      <Chart error={parsingError} data={[]} loading={false} type={ChartType.LINE} />
-    );
-
-    expect(screen.getByTestId('chart-error-panel')).toBeInTheDocument();
-  });
-
   it('does not propagate mark line to the incomplete series', () => {
     const start = Date.now();
     const mockedSeries: Series[] = [

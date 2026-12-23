@@ -26,7 +26,7 @@ export default Storybook.story('ProgressMarker', story => {
     <Stack gap="lg">
       {PROGRESS_MARKER_STEPS.map(step => (
         <Flex key={step} align="center" gap="sm">
-          <ProgressMarker step={step} aria-label={STEP_LABELS[step]} />
+          <ProgressMarker step={step} />
           <Stack gap="xs">
             <Text>{STEP_LABELS[step]}</Text>
             <Text size="sm" variant="muted">

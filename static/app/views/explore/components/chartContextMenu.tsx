@@ -34,9 +34,7 @@ export function ChartContextMenu({
   visualizeIndex,
   visualizeYAxes,
   query,
-  interval,
 }: {
-  interval: string;
   query: string;
   visualizeIndex: number;
   visualizeYAxes: readonly Visualize[];
@@ -78,7 +76,6 @@ export function ChartContextMenu({
             aggregate: yAxis,
             organization,
             dataset: Dataset.EVENTS_ANALYTICS_PLATFORM,
-            interval,
           }),
           onAction: () => {
             trackAnalytics('trace_explorer.save_as', {
@@ -106,7 +103,6 @@ export function ChartContextMenu({
           aggregate: visualizeYAxis.yAxis,
           organization,
           dataset: Dataset.EVENTS_ANALYTICS_PLATFORM,
-          interval,
         }),
         onAction: () => {
           trackAnalytics('trace_explorer.save_as', {
@@ -153,7 +149,6 @@ export function ChartContextMenu({
     organization,
     projects,
     pageFilters,
-    interval,
     query,
     visualizeIndex,
     visualizeYAxes,

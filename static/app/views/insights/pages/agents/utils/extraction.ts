@@ -8,7 +8,6 @@
 import {z} from 'zod';
 
 import {t, tn} from 'sentry/locale';
-import type {EventTransaction} from 'sentry/types/event';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {SpanFields} from 'sentry/views/insights/types';
 
@@ -162,11 +161,10 @@ export function isExtractionOperation(operationName: unknown): boolean {
  */
 export function isExtractionNode(
   node: AITraceSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ): boolean {
   return isExtractionOperation(
-    getTraceNodeAttribute(SpanFields.GEN_AI_OPERATION_NAME, node, event, attributes)
+    getTraceNodeAttribute(SpanFields.GEN_AI_OPERATION_NAME, node, attributes)
   );
 }
 
@@ -202,22 +200,19 @@ export function parseExtraction(rawInput: unknown, rawOutput: unknown): Extracti
  */
 export function getNodeExtraction(
   node: AITraceSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ): Extraction | null {
-  if (!isExtractionNode(node, attributes, event)) {
+  if (!isExtractionNode(node, attributes)) {
     return null;
   }
   const rawInput = getTraceNodeAttribute(
     SpanFields.GEN_AI_INPUT_MESSAGES,
     node,
-    event,
     attributes
   );
   const rawOutput = getTraceNodeAttribute(
     SpanFields.GEN_AI_OUTPUT_MESSAGES,
     node,
-    event,
     attributes
   );
   return parseExtraction(rawInput, rawOutput);

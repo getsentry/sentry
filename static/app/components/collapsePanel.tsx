@@ -17,7 +17,6 @@ type Props = {
   items: number;
   buttonTitle?: string;
   collapseCount?: number;
-  disableBorder?: boolean;
 };
 
 /**
@@ -33,7 +32,6 @@ export function CollapsePanel({
   children,
   buttonTitle,
   collapseCount = COLLAPSE_COUNT,
-  disableBorder = true,
 }: Props) {
   const [isExpanded, setIsExpanded] = useState(false);
   function expandResults() {
@@ -48,7 +46,6 @@ export function CollapsePanel({
           items={items}
           buttonTitle={buttonTitle}
           collapseCount={collapseCount}
-          disableBorder={disableBorder}
           onClick={expandResults}
         />
       ),
@@ -60,14 +57,12 @@ type ShowMoreButtonProps = {
   onClick: () => void;
   buttonTitle?: string;
   collapseCount?: number;
-  disableBorder?: boolean;
 };
 
 function ShowMoreButton({
   items,
   buttonTitle = 'More',
   collapseCount = COLLAPSE_COUNT,
-  disableBorder = true,
   onClick,
 }: ShowMoreButtonProps) {
   return (
@@ -75,7 +70,7 @@ function ShowMoreButton({
       onClick={onClick}
       role="button"
       data-test-id="collapse-show-more"
-      disableBorder={disableBorder}
+      disableBorder
     >
       <Flex align="center" flexGrow={1}>
         <StyledIconList variant="muted" />

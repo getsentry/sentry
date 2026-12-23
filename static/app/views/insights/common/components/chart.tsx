@@ -2,7 +2,6 @@ import type {RefObject} from 'react';
 import {createContext, useContext, useEffect, useMemo, useReducer, useRef} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {IconWarning} from '@sentry/icons/warning';
 import * as echarts from 'echarts/core';
 import type {
   TooltipFormatterCallback,
@@ -21,7 +20,6 @@ import {BaseChart} from 'sentry/components/charts/baseChart';
 import {ChartZoom, type ZoomRenderProps} from 'sentry/components/charts/chartZoom';
 import type {FormatterOptions} from 'sentry/components/charts/components/tooltip';
 import {getFormatter} from 'sentry/components/charts/components/tooltip';
-import {ErrorPanel} from 'sentry/components/charts/errorPanel';
 import {useReleaseSeries} from 'sentry/components/charts/releaseSeries';
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {TransitionChart} from 'sentry/components/charts/transitionChart';
@@ -65,7 +63,6 @@ type Props = {
   chartColors?: string[] | readonly string[];
   dataMax?: number;
   disableXAxis?: boolean;
-  error?: Error | null;
   grid?: AreaChartProps['grid'];
   height?: number;
   hideYAxisSplitLine?: boolean;
@@ -227,7 +224,6 @@ export function Chart({
   aggregateOutputFormat,
   ref,
   tooltipFormatterOptions = {},
-  error,
 }: Props) {
   const theme = useResolvedTheme();
   const pageFilters = usePageFilters();
@@ -450,11 +446,7 @@ export function Chart({
   };
 
   // Overlay additional series data such as releases and issues on top of the original insights chart.
-  const chart = error ? (
-    <ErrorPanel height={`${height}px`} data-test-id="chart-error-panel">
-      <IconWarning variant="muted" size="lg" />
-    </ErrorPanel>
-  ) : (
+  const chart = (
     <ChartZoom saveOnZoom period={period} start={start} end={end} utc={utc}>
       {zoomRenderProps =>
         renderingContext?.isFullscreen ? (

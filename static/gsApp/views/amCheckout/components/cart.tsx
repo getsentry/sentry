@@ -104,7 +104,6 @@ interface ItemsSummaryProps extends BaseSummaryProps {}
 
 interface SubtotalSummaryProps extends BaseSummaryProps {
   previewDataLoading: boolean;
-  renewalDate: Date | null;
   subscription: Subscription;
 }
 
@@ -837,7 +836,6 @@ export function Cart({
             activePlan={activePlan}
             formData={formData}
             previewDataLoading={previewState.isLoading}
-            renewalDate={previewState.renewalDate}
             subscription={subscription}
           />
         </Stack>

@@ -10,15 +10,10 @@ import {FoldSection} from 'sentry/views/issueDetails/foldSection';
 
 interface ContextDataSectionProps {
   event: Event;
-  disableCollapsePersistence?: boolean;
   project?: Project;
 }
 
-export function ContextDataSection({
-  event,
-  project,
-  disableCollapsePersistence,
-}: ContextDataSectionProps) {
+export function ContextDataSection({event, project}: ContextDataSectionProps) {
   const cards = getOrderedContextItems(event).map(
     ({alias, type, value: contextValue}) => (
       <ContextCard
@@ -37,11 +32,7 @@ export function ContextDataSection({
   }
 
   return (
-    <FoldSection
-      sectionKey={SectionKey.CONTEXTS}
-      title={t('Contexts')}
-      disableCollapsePersistence={disableCollapsePersistence}
-    >
+    <FoldSection sectionKey={SectionKey.CONTEXTS} title={t('Contexts')}>
       <ErrorBoundary mini message={t('There was a problem loading event context.')}>
         <KeyValueTableCardGrid>{cards}</KeyValueTableCardGrid>
       </ErrorBoundary>

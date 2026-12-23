@@ -629,20 +629,12 @@ export function getManualConfigureStep(
   params: DocsParams,
   {
     packageName = '@sentry/node',
-    importMode,
-    configFileName,
     sentryImport,
     docUrl = `${AI_INSTRUMENTATION_DOCS_LINKS.javascript}manual-instrumentation/`,
-  }: {
-    configFileName?: string;
-    docUrl?: string;
-    importMode?: 'esm' | 'cjs' | 'esm-only';
-    packageName?: `@sentry/${string}`;
-    sentryImport?: string;
-  } = {}
+  }: {docUrl?: string; packageName?: `@sentry/${string}`; sentryImport?: string} = {}
 ): OnboardingStep[] {
   const isCloudflare = getDeploymentTarget(params) === DeploymentTarget.CLOUDFLARE;
-  const importStatement = sentryImport ?? getImport(packageName, importMode).join('\n');
+  const importStatement = sentryImport ?? getImport(packageName).join('\n');
 
   const code = `${importStatement}
 
@@ -669,7 +661,7 @@ Sentry.init({
           type: 'code',
           tabs: [
             {
-              label: isCloudflare ? 'vite.config.ts' : (configFileName ?? 'JavaScript'),
+              label: isCloudflare ? 'vite.config.ts' : 'JavaScript',
               language: isCloudflare ? 'typescript' : 'javascript',
               code: isCloudflare ? getCloudflareViteConfigSnippet() : code,
             },

@@ -1,11 +1,10 @@
-import {Fragment, useState} from 'react';
+import {Fragment} from 'react';
 import styled from '@emotion/styled';
 import {IconBot} from '@sentry/icons/bot';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
 
 import {Avatar, UserAvatar} from '@sentry/scraps/avatar';
-import {Disclosure} from '@sentry/scraps/disclosure';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
@@ -73,7 +72,6 @@ export function getLinkedPullRequestActivityIds(group: Group) {
 
 interface LinkedPullRequestsProps {
   group: Group;
-  collapseBeforeLatestRegression?: boolean;
   showChecksAndReview?: boolean;
   showEmptyState?: boolean;
   variant?: 'compact' | 'default';
@@ -391,7 +389,6 @@ export function linkedPullRequestsApiOptions({
 }
 
 export function LinkedPullRequests({
-  collapseBeforeLatestRegression = false,
   group,
   showChecksAndReview = true,
   showEmptyState,
@@ -423,34 +420,13 @@ export function LinkedPullRequests({
     return null;
   }
 
-  const {currentPullRequests, historicalPullRequests} = collapseBeforeLatestRegression
-    ? partitionLinkedPullRequests(data.pullRequests, data.latestRegressionAt)
-    : {currentPullRequests: data.pullRequests, historicalPullRequests: []};
-  const shouldCollapseHistoricalPullRequests = currentPullRequests.some(
-    pullRequest => pullRequest.status === 'open' || pullRequest.status === 'draft'
-  );
-  const visiblePullRequests = shouldCollapseHistoricalPullRequests
-    ? currentPullRequests
-    : data.pullRequests;
-  const collapsedPullRequests = shouldCollapseHistoricalPullRequests
-    ? historicalPullRequests
-    : [];
-
   return (
     <Stack gap="sm" width="100%">
-      {visiblePullRequests.length > 0 && (
+      {data.pullRequests.length > 0 && (
         <PullRequestList
           ariaLabel={t('Linked pull requests')}
           group={group}
-          pullRequests={visiblePullRequests}
-          variant={variant}
-        />
-      )}
-      {collapsedPullRequests.length > 0 && (
-        <HistoricalPullRequests
-          key={group.id}
-          group={group}
-          pullRequests={collapsedPullRequests}
+          pullRequests={data.pullRequests}
           variant={variant}
         />
       )}
@@ -495,32 +471,6 @@ export function PullRequestList({
         </Container>
       ))}
     </Stack>
-  );
-}
-
-function HistoricalPullRequests({
-  group,
-  pullRequests,
-  variant,
-}: {
-  group: Group;
-  pullRequests: LinkedPullRequest[];
-  variant: 'compact' | 'default';
-}) {
-  const [expanded, setExpanded] = useState(false);
-
-  return (
-    <Disclosure size="sm" expanded={expanded} onExpandedChange={setExpanded}>
-      <Disclosure.Title>{t('PRs before last regression')}</Disclosure.Title>
-      <Disclosure.Content>
-        <PullRequestList
-          ariaLabel={t('Other linked pull requests')}
-          group={group}
-          pullRequests={pullRequests}
-          variant={variant}
-        />
-      </Disclosure.Content>
-    </Disclosure>
   );
 }
 

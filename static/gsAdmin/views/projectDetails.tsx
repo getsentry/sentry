@@ -142,7 +142,6 @@ export function ProjectDetails() {
               <CustomerStatsFilters
                 dataType={activeDataType}
                 onChange={setActiveDataType}
-                organization={organization}
               />
             ),
           },

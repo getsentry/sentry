@@ -46,14 +46,6 @@ export type FormOptions = {
    */
   apiMethod?: RequestMethod;
   /**
-   * Options passed to the API Client
-   */
-  apiOptions?: ConstructorParameters<typeof Client>[0];
-  /**
-   * Initial form data
-   */
-  initialData?: Record<string, FieldValue>;
-  /**
    * Custom transformer function for use with the error response
    */
   mapFormErrors?: (responseJson: any) => any;
@@ -138,7 +130,7 @@ export class FormModel {
 
   options: FormOptions;
 
-  constructor({initialData, apiOptions, ...options}: FormOptions = {}) {
+  constructor() {
     makeObservable(this, {
       fields: observable,
       errors: observable,
@@ -175,13 +167,9 @@ export class FormModel {
       submitError: action,
     });
 
-    this.options = options ?? {};
+    this.options = {};
 
-    if (initialData) {
-      this.setInitialData(initialData);
-    }
-
-    this.api = new Client(apiOptions);
+    this.api = new Client();
   }
 
   /**

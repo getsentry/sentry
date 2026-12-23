@@ -21,7 +21,6 @@ interface AgentHandoffProductPromptProps {
   context: AddFeatureContext | null;
   feedbackSource: string;
   onCopySuccess?: (handoffId: string) => void;
-  onSelect?: () => void;
 }
 
 export function AgentHandoffProductPrompt({
@@ -29,7 +28,6 @@ export function AgentHandoffProductPrompt({
   context,
   feedbackSource,
   onCopySuccess,
-  onSelect,
 }: AgentHandoffProductPromptProps) {
   const {copyPrompt, copyDisabled, handoff} = useHandoffPromptCopy({
     flow: AgentHandoffFlow.ADD_FEATURE,
@@ -50,7 +48,6 @@ export function AgentHandoffProductPrompt({
             flow={AgentHandoffFlow.ADD_FEATURE}
             context={context}
             onCopyPrompt={copyPrompt}
-            onSelect={onSelect}
           />
 
           <Flex justify="end" paddingTop="xs">

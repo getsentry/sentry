@@ -466,7 +466,6 @@ function InputTab({
   const embeddingsInput = getTraceNodeAttribute(
     'gen_ai.embeddings.input',
     node,
-    undefined,
     attributes
   );
 

@@ -16,18 +16,13 @@ interface BlockProps {
   blocks?: Block[];
   getPageReferrer?: () => string;
   interactionPending?: boolean;
-  onClick?: () => void;
   readOnly?: boolean;
   ref?: React.Ref<HTMLDivElement>;
   runId?: SeerExplorerRunId;
   showThinking?: boolean;
 }
 
-export const BlockComponent = memo(function BlockComponent({
-  onClick,
-  ref,
-  ...props
-}: BlockProps) {
+export const BlockComponent = memo(function BlockComponent({ref, ...props}: BlockProps) {
   return (
     <Container
       width="100%"
@@ -35,7 +30,6 @@ export const BlockComponent = memo(function BlockComponent({
       flexShrink={0}
       data-block-wrapper=""
       ref={ref}
-      onClick={onClick}
     >
       <motion.div initial={{opacity: 0, x: 10}} animate={{opacity: 1, x: 0}}>
         <BlockVariant {...props} />
@@ -44,7 +38,7 @@ export const BlockComponent = memo(function BlockComponent({
   );
 });
 
-function BlockVariant(props: Omit<BlockProps, 'onClick' | 'ref'>) {
+function BlockVariant(props: Omit<BlockProps, 'ref'>) {
   const {block} = props;
 
   switch (block.message.role) {

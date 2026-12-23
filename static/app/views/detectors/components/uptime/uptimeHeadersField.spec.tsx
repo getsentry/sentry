@@ -97,13 +97,12 @@ describe('UptimeHeaderField', () => {
   });
 
   it('populates with initial values', () => {
-    const model = new FormModel({
-      initialData: {
-        headers: [
-          ['one', 'test one'],
-          ['two', 'test two'],
-        ] as any,
-      },
+    const model = new FormModel();
+    model.setInitialData({
+      headers: [
+        ['one', 'test one'],
+        ['two', 'test two'],
+      ] as any,
     });
 
     render(

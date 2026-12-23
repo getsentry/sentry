@@ -136,12 +136,10 @@ export function decodeInteger(value: QueryValue, fallback?: number): number | un
   return fallback;
 }
 
-export function decodeSorts(value: QueryValue): Sort[];
-export function decodeSorts(value: QueryValue, fallback: string): Sort[];
-export function decodeSorts(value: QueryValue, fallback?: string): Sort[] {
+export function decodeSorts(value: QueryValue): Sort[] {
   const sorts = decodeList(value).filter(Boolean);
   if (!sorts.length) {
-    return fallback ? decodeSorts(fallback) : [];
+    return [];
   }
   return sorts.map(sort =>
     sort.startsWith('-')
@@ -164,12 +162,7 @@ export function encodeSort(sort: Sort): string {
   }
 }
 
-export function decodeBoolean(value: QueryValue): boolean | undefined;
-export function decodeBoolean(value: QueryValue, fallback: boolean): boolean;
-export function decodeBoolean(
-  value: QueryValue,
-  fallback?: boolean
-): boolean | undefined {
+export function decodeBoolean(value: QueryValue): boolean | undefined {
   const unwrapped = decodeScalar(value);
 
   if (unwrapped === 'true') {
@@ -180,7 +173,7 @@ export function decodeBoolean(
     return false;
   }
 
-  return fallback;
+  return undefined;
 }
 
 /**

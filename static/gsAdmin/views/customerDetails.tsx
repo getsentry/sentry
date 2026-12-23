@@ -1046,7 +1046,6 @@ export function CustomerDetails() {
                 onChange={setActiveDataType}
                 onDemandPeriodStart={subscription.onDemandPeriodStart}
                 onDemandPeriodEnd={subscription.onDemandPeriodEnd}
-                organization={organization}
               />
             ),
           },

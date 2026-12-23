@@ -13,17 +13,33 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
-import {tmpdir} from 'node:os';
+import os, {tmpdir} from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 
-import {getLocalWorkerLimit, limitHeap, limitWorkers} from './jestLimits.js';
+import {getLocalWorkerLimit} from './jestLimits.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const exec = promisify(execFile);
+
+async function loadJestLimits(
+  githubActions: 'true' | 'false'
+): Promise<typeof import('./jestLimits.js')> {
+  const previous = process.env.GITHUB_ACTIONS;
+  process.env.GITHUB_ACTIONS = githubActions;
+  try {
+    return await import(`./jestLimits.js?GITHUB_ACTIONS=${githubActions}`);
+  } finally {
+    if (previous === undefined) {
+      delete process.env.GITHUB_ACTIONS;
+    } else {
+      process.env.GITHUB_ACTIONS = previous;
+    }
+  }
+}
 
 function fixture(t: {after: (cleanup: () => void) => void}) {
   const directory = realpathSync(mkdtempSync(path.join(tmpdir(), 'workspace-test-ci-')));
@@ -446,7 +462,8 @@ test('parallel workspace reports retain repository paths and combine with the pr
 
 const gigabyte = 1024 ** 3;
 
-test('local runs limit workers by memory, cores, and the last requested value', async () => {
+test('local runs limit workers by memory, cores, and the last requested value', async t => {
+  const {limitWorkers} = await loadJestLimits('false');
   const machine = {cores: 14, memory: 36 * gigabyte};
   const roomy = {cores: 10, memory: 64 * gigabyte};
   const cases = [
@@ -467,43 +484,37 @@ test('local runs limit workers by memory, cores, and the last requested value', 
     {args: ['--watch', '--maxWorkers=6'], ...roomy, expected: 6},
   ];
 
+  let current = machine;
+  t.mock.method(os, 'availableParallelism', () => current.cores);
+  t.mock.method(os, 'totalmem', () => current.memory);
+
   assert.equal(getLocalWorkerLimit({cores: 2, memory: 128 * gigabyte}), 1);
   assert.equal(getLocalWorkerLimit({cores: 14, memory: 4 * gigabyte}), 1);
   for (const {args, expected, ...overrides} of cases) {
-    assert.deepEqual(await limitWorkers(args, {...machine, ...overrides, local: true}), [
-      `--maxWorkers=${expected}`,
-      ...args,
-    ]);
+    current = {...machine, ...overrides};
+    assert.deepEqual(await limitWorkers(args), [`--maxWorkers=${expected}`, ...args]);
   }
+  current = machine;
   for (const args of [['--runInBand'], ['-iu'], ['-it', 'name'], ['--bogus']]) {
-    assert.deepEqual(
-      await limitWorkers(args, {...machine, fallback: '75%', local: true}),
-      args
-    );
+    assert.deepEqual(await limitWorkers(args, {fallback: '75%'}), args);
   }
 });
 
 test('GitHub Actions keeps its worker and heap settings', async () => {
-  const options = {cores: 4, memory: 16 * gigabyte, local: false};
+  const {limitHeap, limitWorkers} = await loadJestLimits('true');
 
-  assert.deepEqual(await limitWorkers([], options), []);
-  assert.deepEqual(await limitWorkers([], {...options, fallback: '75%'}), [
-    '--maxWorkers=75%',
-  ]);
-  assert.deepEqual(await limitWorkers(['-w', '50%'], {...options, fallback: '75%'}), [
-    '-w',
-    '50%',
-  ]);
-  assert.equal(
-    limitHeap('--max-old-space-size=5120', false),
-    '--max-old-space-size=5120'
-  );
+  assert.deepEqual(await limitWorkers([]), []);
+  assert.deepEqual(await limitWorkers([], {fallback: '75%'}), ['--maxWorkers=75%']);
+  assert.deepEqual(await limitWorkers(['-w', '50%'], {fallback: '75%'}), ['-w', '50%']);
+  assert.equal(limitHeap('--max-old-space-size=5120'), '--max-old-space-size=5120');
 });
 
-test('local runs override the heap limit in NODE_OPTIONS', () => {
-  assert.equal(limitHeap('', true), '--max-old-space-size=2048');
+test('local runs override the heap limit in NODE_OPTIONS', async () => {
+  const {limitHeap} = await loadJestLimits('false');
+
+  assert.equal(limitHeap(''), '--max-old-space-size=2048');
   assert.equal(
-    limitHeap('--max-old-space-size=5120 --inspect-brk', true),
+    limitHeap('--max-old-space-size=5120 --inspect-brk'),
     '--max-old-space-size=5120 --inspect-brk --max-old-space-size=2048'
   );
 });

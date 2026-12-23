@@ -38,11 +38,7 @@ import {
   useMultiMetricsQueryParams,
 } from './multiMetricsQueryParams';
 
-interface UseSaveAsMetricItemsOptions {
-  interval: string;
-}
-
-export function useSaveAsMetricItems(options: UseSaveAsMetricItemsOptions) {
+export function useSaveAsMetricItems() {
   const organization = useOrganization();
   const {projects} = useProjects();
   const pageFilters = usePageFilters();
@@ -148,7 +144,6 @@ export function useSaveAsMetricItems(options: UseSaveAsMetricItemsOptions) {
             aggregate: yAxis,
             organization,
             dataset: Dataset.EVENTS_ANALYTICS_PLATFORM,
-            interval: options.interval,
             eventTypes: [EventTypes.TRACE_ITEM_METRIC],
           }),
           onAction: () => {
@@ -164,14 +159,7 @@ export function useSaveAsMetricItems(options: UseSaveAsMetricItemsOptions) {
     return [
       getSaveAsAlertMenuItem({alertsUrls, submenu: true, disabled: hasTransformations}),
     ];
-  }, [
-    metricQueries,
-    organization,
-    project,
-    pageFilters,
-    options.interval,
-    hasTransformations,
-  ]);
+  }, [metricQueries, organization, project, pageFilters, hasTransformations]);
 
   const addToDashboardItems = useMemo(() => {
     return [

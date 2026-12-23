@@ -120,9 +120,9 @@ describe('api', () => {
 
       it('does not record a duration for a cancelled request that completes', async () => {
         fetchMock.mockResponse(() => '{}');
-        const request = new Client().request('/test/', {skipAbort: true});
-        request.cancel();
+        const request = new Client().request('/test/');
         await request.requestPromise;
+        request.cancel();
         await new Promise(resolve => setTimeout(resolve, 0));
 
         expect(Sentry.metrics.distribution).not.toHaveBeenCalled();

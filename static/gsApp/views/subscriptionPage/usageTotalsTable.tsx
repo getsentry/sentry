@@ -114,7 +114,6 @@ type OutcomeSectionProps = {
   name: string;
   quantity: number;
   totals: BillingStatTotal;
-  isEventBreakdown?: boolean;
 };
 
 function OutcomeSection({
@@ -326,7 +325,6 @@ export function UsageTotalsTable({
           barColor={outcomeToBarColor.accepted}
         />
         <OutcomeSection
-          isEventBreakdown={isEventBreakdown}
           name={totalDropped}
           quantity={totals.dropped}
           category={category}

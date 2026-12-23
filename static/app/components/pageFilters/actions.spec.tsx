@@ -6,7 +6,7 @@ import {RouterFixture} from 'sentry-fixture/routerFixture';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {initializeOrg} from 'sentry-test/initializeOrg';
-import {act, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
+import {act, cleanup, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
@@ -1041,6 +1041,19 @@ describe('PageFilters ActionCreators', () => {
   describe('exceedsDatetimeLimits()', () => {
     const now = new Date('2026-10-19T12:00:00Z').getTime();
 
+    beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(now);
+    });
+
+    afterEach(() => {
+      try {
+        cleanup();
+        jest.runOnlyPendingTimers();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     function datetime(start: string, end = '2026-10-10T00:00:00Z') {
       return {period: null, utc: null, start, end};
     }
@@ -1058,21 +1071,15 @@ describe('PageFilters ActionCreators', () => {
     });
 
     it('returns false when a range starts less than a day before the window', () => {
-      expect(
-        exceedsDatetimeLimits(datetime('2026-09-18T12:00:00Z'), 30, undefined, now)
-      ).toBe(false);
+      expect(exceedsDatetimeLimits(datetime('2026-09-18T12:00:00Z'), 30)).toBe(false);
     });
 
     it('returns true when a range starts more than a day before the window', () => {
-      expect(
-        exceedsDatetimeLimits(datetime('2026-09-18T11:59:00Z'), 30, undefined, now)
-      ).toBe(true);
+      expect(exceedsDatetimeLimits(datetime('2026-09-18T11:59:00Z'), 30)).toBe(true);
     });
 
     it('returns true when a range is longer than maxDateRange', () => {
-      expect(exceedsDatetimeLimits(datetime('2026-10-01T00:00:00Z'), 30, 7, now)).toBe(
-        true
-      );
+      expect(exceedsDatetimeLimits(datetime('2026-10-01T00:00:00Z'), 30, 7)).toBe(true);
     });
   });
 });

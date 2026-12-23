@@ -23,31 +23,6 @@ describe('PageUpsellOverlay', () => {
     body: BillingConfigFixture(PlanTier.AM2),
   });
 
-  it('renders customSecondaryCTA', () => {
-    const subscription = SubscriptionFixture({
-      organization: org,
-      canSelfServe: true,
-      canTrial: false,
-    });
-    SubscriptionStore.set(org.slug, subscription);
-
-    wrapper = render(
-      <PageUpsellOverlay
-        organization={org}
-        customSecondaryCTA="My Text"
-        features={[]}
-        name=""
-        positioningStrategy={jest.fn()}
-        description=""
-        requiredPlan=""
-        source=""
-      />,
-      {organization: org}
-    );
-    expect(screen.queryByText('Learn More')).not.toBeInTheDocument();
-    expect(screen.getByText('My Text')).toBeInTheDocument();
-    expect(screen.getByText('Upgrade Plan')).toBeInTheDocument();
-  });
   it('renders learn more', () => {
     const subscription = SubscriptionFixture({
       organization: org,

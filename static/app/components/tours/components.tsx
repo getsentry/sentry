@@ -365,7 +365,6 @@ export function TourElementContent<T extends TourEnumType>({
       variant={variant}
       stepCount={stepCount}
       stepTotal={stepTotal}
-      id={`${id}`}
       margin={margin}
     >
       {children}
@@ -398,7 +397,6 @@ interface TourGuideProps extends Omit<
    * Called by the close button, and by Escape while a subtle guide has focus.
    */
   handleDismiss?: (e: React.SyntheticEvent) => void;
-  id?: string;
   margin?: number;
   offset?: UseOverlayProps['offset'];
   /**

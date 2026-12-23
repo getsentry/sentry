@@ -1,4 +1,3 @@
-import type {ReactNode} from 'react';
 import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 
@@ -6,7 +5,7 @@ import {Stack} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {t} from 'sentry/locale';
-import type {AvatarProject, Project} from 'sentry/types/project';
+import type {AvatarProject} from 'sentry/types/project';
 import {useProjects} from 'sentry/utils/useProjects';
 
 import ProjectBadge from './idBadge/projectBadge';
@@ -14,7 +13,6 @@ import ProjectBadge from './idBadge/projectBadge';
 type ProjectListProps = {
   projectSlugs: string[];
   className?: string;
-  collapsedProjectsTooltip?: (projects: Array<Project | {slug: string}>) => ReactNode;
   /**
    * Render project chips without project-details links, e.g. when the list sits
    * inside another link.
@@ -64,7 +62,6 @@ function CollapsedProjectsTooltip({
 export function ProjectList({
   projectSlugs,
   maxVisibleProjects = 2,
-  collapsedProjectsTooltip,
   onProjectClick,
   className,
   disableLinks,
@@ -86,18 +83,13 @@ export function ProjectList({
       {numCollapsedProjects > 0 && (
         <Tooltip
           skipWrapper
-          disabled={collapsedProjectsTooltip === null}
           aria-label={t('Projects')}
           title={
-            collapsedProjectsTooltip ? (
-              collapsedProjectsTooltip(collapsedProjectAvatars)
-            ) : (
-              <CollapsedProjectsTooltip
-                projects={collapsedProjectAvatars}
-                onProjectClick={onProjectClick}
-                disableLinks={disableLinks}
-              />
-            )
+            <CollapsedProjectsTooltip
+              projects={collapsedProjectAvatars}
+              onProjectClick={onProjectClick}
+              disableLinks={disableLinks}
+            />
           }
         >
           <CollapsedBadge

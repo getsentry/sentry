@@ -189,7 +189,6 @@ export function TableView(props: TableViewProps) {
           dataRow={dataRow}
           contextType={ContextType.EVENT}
           organization={organization}
-          projects={projects}
           eventView={eventView}
         >
           {eventIdLink}
@@ -263,7 +262,6 @@ export function TableView(props: TableViewProps) {
           organization={organization}
           dataRow={dataRow}
           contextType={ContextType.EVENT}
-          projects={projects}
           eventView={eventView}
         >
           {idLink}

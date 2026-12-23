@@ -52,7 +52,6 @@ function renderValue(
 
 interface ProfileDetailsProps {
   profileGroup: ProfileGroup;
-  projectId: string;
   transactionSpan: TransactionSpan | null;
 }
 

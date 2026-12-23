@@ -21,26 +21,4 @@ export default Storybook.story('ProjectList', story => {
       />
     </Fragment>
   ));
-
-  story('Custom tooltip', () => (
-    <Fragment>
-      <p>
-        The tooltip text is also configurable with the{' '}
-        <Storybook.JSXProperty name="collapsedProjectsTooltip" value /> prop.
-      </p>
-      <ProjectList
-        projectSlugs={PROJECT_SLUGS}
-        collapsedProjectsTooltip={projects => (
-          <div>
-            Look at all my other projects!
-            <ul>
-              {projects.map(project => (
-                <li key={project.slug}>{project.slug}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-      />
-    </Fragment>
-  ));
 });

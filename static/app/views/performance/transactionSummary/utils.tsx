@@ -34,14 +34,12 @@ export enum TransactionFilterOptions {
 
 export function generateTransactionSummaryRoute({
   organization,
-  subPath,
   view,
 }: {
   organization: Organization;
-  subPath?: string;
   view?: DomainView; // TODO - this should be mantatory once we release domain view
 }): string {
-  return `${getTransactionSummaryBaseUrl(organization, view)}/${subPath ? `${subPath}/` : ''}`;
+  return `${getTransactionSummaryBaseUrl(organization, view)}/`;
 }
 
 // normalizes search conditions by removing any redundant search conditions before presenting them in:
@@ -75,7 +73,6 @@ export function transactionSummaryRouteWithQuery({
   query,
   display,
   additionalQuery,
-  subPath,
   view,
 }: {
   organization: Organization;
@@ -84,10 +81,9 @@ export function transactionSummaryRouteWithQuery({
   additionalQuery?: Record<string, string | undefined>;
   display?: DisplayModes;
   projectID?: string | string[];
-  subPath?: string;
   view?: DomainView;
 }) {
-  const pathname = generateTransactionSummaryRoute({organization, subPath, view});
+  const pathname = generateTransactionSummaryRoute({organization, view});
 
   let searchFilter: typeof query.query;
   if (typeof query.query === 'string') {

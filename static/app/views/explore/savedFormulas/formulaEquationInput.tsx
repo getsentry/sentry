@@ -15,14 +15,12 @@ export function FormulaEquationInput({
   value,
   names,
   onChange,
-  disabled,
   className,
 }: {
   names: string[];
   onChange: (expression: string) => void;
   value: string;
   className?: string;
-  disabled?: boolean;
 }) {
   // Names are mid-edit while this renders, and the builder throws on one it can't
   // tokenize, so those are left as plain text until they're valid.
@@ -41,7 +39,6 @@ export function FormulaEquationInput({
       references={references}
       expression={value}
       setExpression={(expression: Expression) => onChange(expression.text)}
-      disabled={disabled}
     />
   );
 }

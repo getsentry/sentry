@@ -8,13 +8,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 export const TRACE_ISSUES_STATS_PERIOD = '90d';
 export const TRACE_ISSUES_STALE_TIME = 60_000;
 
-export function useTraceLinkedIssues({
-  event,
-  enabled = true,
-}: {
-  event: Event;
-  enabled?: boolean;
-}) {
+export function useTraceLinkedIssues({event}: {event: Event}) {
   const organization = useOrganization();
   const traceId = event.contexts.trace?.trace_id;
   const currentIssueId = event.groupID;
@@ -31,7 +25,7 @@ export function useTraceLinkedIssues({
   };
   const {data, isError, isPending} = useQuery({
     ...apiOptions.as<Group[]>()('/organizations/$organizationIdOrSlug/issues/', {
-      path: query && enabled ? {organizationIdOrSlug: organization.slug} : skipToken,
+      path: query ? {organizationIdOrSlug: organization.slug} : skipToken,
       query: queryParams,
       staleTime: TRACE_ISSUES_STALE_TIME,
     }),
@@ -43,7 +37,7 @@ export function useTraceLinkedIssues({
     groups,
     isError,
     // A skipped query stays pending forever, but there is nothing to wait for.
-    isPending: isPending && enabled && !!query,
+    isPending: isPending && !!query,
     query,
     queryParams,
     totalHits: data?.headers['X-Hits'] ?? groups.length,

@@ -7,7 +7,6 @@ import type {InputFieldProps, OnEvent} from './inputField';
 
 export interface RadioFieldProps extends Omit<InputFieldProps, 'type'> {
   choices?: RadioGroupProps<any>['choices'];
-  orientInline?: RadioGroupProps<any>['orientInline'];
 }
 
 function handleChange(
@@ -23,14 +22,13 @@ function handleChange(
 export function RadioField(props: RadioFieldProps) {
   return (
     <FormField {...props}>
-      {({id, onChange, onBlur, value, disabled, orientInline, ...fieldProps}: any) => (
+      {({id, onChange, onBlur, value, disabled, ...fieldProps}: any) => (
         // XXX: The label must be present on the role="radiogroup" element. The
         // `htmlFor` attribute on the Field label does NOT link to the group.
         <RadioGroup
           id={id}
           choices={fieldProps.choices}
           disabled={disabled}
-          orientInline={orientInline}
           label={fieldProps.label}
           value={value === '' ? null : value}
           onChange={(v, e) => handleChange(v, onChange, onBlur, e)}

@@ -12,7 +12,6 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {Placeholder} from 'sentry/components/placeholder';
 import * as Storybook from 'sentry/stories';
 import {useMembers} from 'sentry/utils/members/useMembers';
-import {useUserTeams} from 'sentry/utils/useUserTeams';
 
 import {
   ActorAvatar,
@@ -145,7 +144,7 @@ The `<DocIntegrationAvatar />` component displays an avatar for a doc integratio
 
 ## Avatar Lists
 
-To display multiple avatars in a group, use the `AvatarList` component. It accepts `users` or `teams`.
+To display multiple avatars in a group, use the `AvatarList` component. It accepts `users`.
 
 export function useLoadedMembers() {
   const {data: members = [], isPending: fetching} = useMembers();
@@ -154,15 +153,13 @@ return {members, fetching};
 }
 
 export function BasicDemo() {
-const {teams, isLoading} = useUserTeams();
   const {members, fetching} = useLoadedMembers();
-    if (fetching || isLoading) {
+    if (fetching) {
         return <Placeholder />
     }
 
     return <Stack align="center" gap="md">
         <AvatarList users={members} />
-        <AvatarList teams={teams} />
     </Stack>
 
 }
@@ -172,35 +169,11 @@ const {teams, isLoading} = useUserTeams();
 </Storybook.Demo>
 ```jsx
 <AvatarList users={users} />
-<AvatarList teams={teams} />
-```
-
-### Combined Types
-
-Setting both `users` and `teams` props will display both, with `teams` always displayed first.
-
-export function TeamAndMembers() {
-    const {teams, isLoading} = useUserTeams();
-    const {members, fetching} = useLoadedMembers();
-
-    if (isLoading || fetching) {
-        return <Placeholder />
-    }
-
-    return <AvatarList teams={teams} users={members} />
-
-}
-
-<Storybook.Demo>
-  <TeamAndMembers />
-</Storybook.Demo>
-```jsx
-<AvatarList teams={teams} users={members} />
 ```
 
 ### Overflow tooltip
 
-The overflow chip's tooltip counts the avatars that aren't drawn, as "1 other" or "2 others". It names no type, so it reads the same for users, teams or both, and translates with plural forms.
+The overflow chip's tooltip counts the avatars that aren't drawn, as "1 other" or "2 others". It names no type and translates with plural forms.
 
 <Storybook.Demo>
   <AvatarList users={PEOPLE} maxVisibleAvatars={2} />

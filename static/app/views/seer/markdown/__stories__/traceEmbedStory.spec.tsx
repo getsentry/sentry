@@ -43,7 +43,6 @@ describe('TraceEmbedStory', () => {
           dataset: 'spans',
           per_page: 25,
           sort: '-timestamp',
-          statsPeriod: '7d',
         }),
       ],
     });

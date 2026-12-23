@@ -78,7 +78,6 @@ export function ChartActionDropdown({
         aggregate: yAxis,
         organization,
         referrer,
-        interval: queryInterval,
       }),
     };
   });

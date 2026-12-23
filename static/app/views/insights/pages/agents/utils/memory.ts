@@ -9,7 +9,6 @@ import round from 'lodash/round';
 import {z} from 'zod';
 
 import {t, tn} from 'sentry/locale';
-import type {EventTransaction} from 'sentry/types/event';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {SpanFields} from 'sentry/views/insights/types';
 
@@ -44,13 +43,11 @@ export function isMemoryOperation(
  */
 export function isMemoryNode(
   node: AITraceSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ): boolean {
   const operationName = getTraceNodeAttribute(
     SpanFields.GEN_AI_OPERATION_NAME,
     node,
-    event,
     attributes
   );
   return typeof operationName === 'string' && isMemoryOperation(operationName);
@@ -113,22 +110,20 @@ function parseMemoryRecords(raw: unknown): MemoryRecord[] | null {
  */
 export function getNodeMemory(
   node: AITraceSpanNode,
-  attributes?: TraceItemResponseAttribute[],
-  event?: EventTransaction
+  attributes?: TraceItemResponseAttribute[]
 ): Memory | null {
-  if (!isMemoryNode(node, attributes, event)) {
+  if (!isMemoryNode(node, attributes)) {
     return null;
   }
 
   const str = (field: SpanFields): string | undefined => {
-    const value = getTraceNodeAttribute(field, node, event, attributes);
+    const value = getTraceNodeAttribute(field, node, attributes);
     return typeof value === 'string' ? value : undefined;
   };
 
   const recordCountValue = getTraceNodeAttribute(
     SpanFields.GEN_AI_MEMORY_RECORD_COUNT,
     node,
-    event,
     attributes
   );
   const recordCount =

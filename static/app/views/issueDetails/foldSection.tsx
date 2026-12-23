@@ -42,7 +42,6 @@ interface FoldSectionProps {
    * Actions associated with the section, only visible when open
    */
   actions?: React.ReactNode;
-  additionalIdentifier?: string;
   className?: string;
   dataTestId?: string;
   /**
@@ -129,7 +128,6 @@ export function FoldSection({
   initialCollapse = false,
   preventCollapse = false,
   disableCollapsePersistence = false,
-  additionalIdentifier = '',
   dataTestId,
 }: FoldSectionProps) {
   const organization = useOrganization();
@@ -194,10 +192,10 @@ export function FoldSection({
         size="md"
         role="region"
         ref={mergeRefs(ref, scrollToSection)}
-        id={sectionKey + additionalIdentifier}
+        id={sectionKey}
         className={className}
         aria-label={accessibleTitle}
-        data-test-id={dataTestId ?? sectionKey + additionalIdentifier}
+        data-test-id={dataTestId ?? sectionKey}
         scrollMargin={navScrollMargin ?? 0}
         expanded={expanded}
         onExpandedChange={onExpandedChange}

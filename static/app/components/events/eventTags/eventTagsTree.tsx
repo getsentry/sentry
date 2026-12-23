@@ -5,7 +5,6 @@ import {
   buildKeyValueTree,
   getKeyValueTreeColumns,
   type KeyValueTreeContent,
-  type KeyValueTreeRowConfig,
 } from 'sentry/components/keyValueTree/utils';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {KeyValueColumns} from 'sentry/components/tables/keyValueTable';
@@ -23,11 +22,9 @@ interface EventTagsTreeProps {
   event: Event;
   projectSlug: Project['slug'];
   tags: EventTagWithMeta[];
-  /** Applied to every row; e.g. `disableActions` for read-only surfaces. */
-  config?: KeyValueTreeRowConfig;
 }
 
-export function EventTagsTree({tags, projectSlug, event, config}: EventTagsTreeProps) {
+export function EventTagsTree({tags, projectSlug, event}: EventTagsTreeProps) {
   const organization = useOrganization();
   const {data: project, isPending} = useDetailedProject({
     orgSlug: organization.slug,
@@ -59,7 +56,6 @@ export function EventTagsTree({tags, projectSlug, event, config}: EventTagsTreeP
                   data-test-id="tag-tree-row"
                   event={event}
                   project={project}
-                  config={config}
                 />
               ))
             )

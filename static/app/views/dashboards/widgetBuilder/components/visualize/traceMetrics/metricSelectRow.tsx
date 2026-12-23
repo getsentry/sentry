@@ -84,17 +84,11 @@ export function MetricSelectRow({
   fieldSelector,
   index,
   onFieldChange,
-  disabledAggregates,
   excludeDefaultAggregates,
 }: {
   disabled: boolean;
   field: QueryFieldValue;
   index: number;
-  /**
-   * Aggregations that cannot be picked for this row, with the reason shown
-   * in the dropdown.
-   */
-  disabledAggregates?: Record<string, string>;
   /**
    * Aggregates that a new, empty row must not land on when the selector picks a
    * default metric. A metric is skipped only if picking it would produce one of
@@ -269,7 +263,6 @@ export function MetricSelectRow({
             field={field}
             index={index}
             onFieldChange={onFieldChange}
-            disabledAggregates={disabledAggregates}
           />
         </AggregateSelectorWrapper>
       )}

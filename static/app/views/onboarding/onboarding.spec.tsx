@@ -480,20 +480,23 @@ describe('Onboarding', () => {
         };
       });
 
+    sessionStorage.setItem(
+      'onboarding',
+      JSON.stringify({
+        selectedPlatform: {
+          key: nextJsProject.slug as PlatformKey,
+          type: 'framework',
+          language: 'javascript',
+          category: 'browser',
+          name: 'Next.js',
+          link: 'https://docs.sentry.io/platforms/javascript/guides/nextjs/',
+        },
+        createdProject: {slug: nextJsProject.slug},
+      })
+    );
+
     render(
-      <OnboardingContextProvider
-        initialValue={{
-          selectedPlatform: {
-            key: nextJsProject.slug as PlatformKey,
-            type: 'framework',
-            language: 'javascript',
-            category: 'browser',
-            name: 'Next.js',
-            link: 'https://docs.sentry.io/platforms/javascript/guides/nextjs/',
-          },
-          createdProject: {slug: nextJsProject.slug},
-        }}
-      >
+      <OnboardingContextProvider>
         <OnboardingWithoutContext />
       </OnboardingContextProvider>,
       {
@@ -542,20 +545,23 @@ describe('Onboarding', () => {
       statusCode: 404,
     });
 
+    sessionStorage.setItem(
+      'onboarding',
+      JSON.stringify({
+        selectedPlatform: {
+          key: nextJsProject.slug as PlatformKey,
+          type: 'framework',
+          language: 'javascript',
+          category: 'browser',
+          name: 'Next.js',
+          link: 'https://docs.sentry.io/platforms/javascript/guides/nextjs/',
+        },
+        createdProject: {slug: nextJsProject.slug},
+      })
+    );
+
     render(
-      <OnboardingContextProvider
-        initialValue={{
-          selectedPlatform: {
-            key: nextJsProject.slug as PlatformKey,
-            type: 'framework',
-            language: 'javascript',
-            category: 'browser',
-            name: 'Next.js',
-            link: 'https://docs.sentry.io/platforms/javascript/guides/nextjs/',
-          },
-          createdProject: {slug: nextJsProject.slug},
-        }}
-      >
+      <OnboardingContextProvider>
         <OnboardingWithoutContext />
       </OnboardingContextProvider>,
       {
@@ -686,20 +692,23 @@ describe('Onboarding', () => {
         };
       });
 
+    sessionStorage.setItem(
+      'onboarding',
+      JSON.stringify({
+        selectedPlatform: {
+          key: reactProject.slug as PlatformKey,
+          type: 'framework',
+          language: 'javascript',
+          category: 'browser',
+          name: 'React',
+          link: 'https://docs.sentry.io/platforms/javascript/guides/react/',
+        },
+        createdProject: {slug: reactProject.slug},
+      })
+    );
+
     render(
-      <OnboardingContextProvider
-        initialValue={{
-          selectedPlatform: {
-            key: reactProject.slug as PlatformKey,
-            type: 'framework',
-            language: 'javascript',
-            category: 'browser',
-            name: 'React',
-            link: 'https://docs.sentry.io/platforms/javascript/guides/react/',
-          },
-          createdProject: {slug: reactProject.slug},
-        }}
-      >
+      <OnboardingContextProvider>
         <OnboardingWithoutContext />
       </OnboardingContextProvider>,
       {
@@ -773,17 +782,9 @@ describe('Onboarding', () => {
       });
     });
 
-    type RenderOptions = {
-      initialContext?: Parameters<typeof OnboardingContextProvider>[0]['initialValue'];
-    };
-
-    function renderFlow(
-      organization: Organization,
-      step: string,
-      options?: RenderOptions
-    ) {
+    function renderFlow(organization: Organization, step: string) {
       return render(
-        <OnboardingContextProvider initialValue={options?.initialContext}>
+        <OnboardingContextProvider>
           <OnboardingWithoutContext />
         </OnboardingContextProvider>,
         {
@@ -796,8 +797,8 @@ describe('Onboarding', () => {
       );
     }
 
-    function renderOnboarding(step: string, options?: RenderOptions) {
-      return renderFlow(scmOrganization, step, options);
+    function renderOnboarding(step: string) {
+      return renderFlow(scmOrganization, step);
     }
 
     it('redirects the retired scm-messaging route to welcome', async () => {
@@ -824,9 +825,12 @@ describe('Onboarding', () => {
         body: unrelatedProject,
       });
 
-      const {router} = renderOnboarding('setup-docs', {
-        initialContext: {selectedPlatform: nextJsPlatform},
-      });
+      sessionStorage.setItem(
+        'onboarding',
+        JSON.stringify({selectedPlatform: nextJsPlatform})
+      );
+
+      const {router} = renderOnboarding('setup-docs');
 
       await waitFor(() => {
         expect(router.location.pathname).toBe(
@@ -1101,9 +1105,6 @@ describe('Onboarding', () => {
         })
       );
 
-      // Render the provider bare, like production does, so it hydrates from
-      // sessionStorage. Seeding `initialContext` instead makes a session clear
-      // restore that value rather than empty the context.
       renderOnboarding('welcome');
 
       await waitFor(() => {
@@ -1287,16 +1288,19 @@ describe('Onboarding', () => {
         body: createdProject,
       });
 
+      sessionStorage.setItem(
+        'onboarding',
+        JSON.stringify({
+          selectedPlatform: nextJsPlatform,
+          selectedFeatures: [
+            ProductSolution.ERROR_MONITORING,
+            ProductSolution.SESSION_REPLAY,
+          ],
+        })
+      );
+
       const {router} = render(
-        <OnboardingContextProvider
-          initialValue={{
-            selectedPlatform: nextJsPlatform,
-            selectedFeatures: [
-              ProductSolution.ERROR_MONITORING,
-              ProductSolution.SESSION_REPLAY,
-            ],
-          }}
-        >
+        <OnboardingContextProvider>
           <OnboardingWithoutContext />
         </OnboardingContextProvider>,
         {
@@ -1481,7 +1485,7 @@ describe('Onboarding', () => {
       sessionStorage.setItem('onboarding', JSON.stringify(initialContext));
 
       render(
-        <OnboardingContextProvider initialValue={initialContext}>
+        <OnboardingContextProvider>
           <OnboardingWithoutContext />
         </OnboardingContextProvider>,
         {
@@ -1534,13 +1538,16 @@ describe('Onboarding', () => {
           body: [],
         });
 
+        sessionStorage.setItem(
+          'onboarding',
+          JSON.stringify({
+            selectedPlatform: nextJsPlatform,
+            createdProject: {slug: project.slug},
+          })
+        );
+
         return render(
-          <OnboardingContextProvider
-            initialValue={{
-              selectedPlatform: nextJsPlatform,
-              createdProject: {slug: project.slug},
-            }}
-          >
+          <OnboardingContextProvider>
             <OnboardingWithoutContext />
           </OnboardingContextProvider>,
           {
@@ -1609,9 +1616,7 @@ describe('Onboarding', () => {
       const {result} = renderHookWithProviders(() => useOnboardingContext(), {
         organization: scmOrganization,
         additionalWrapper: ({children}) => (
-          <OnboardingContextProvider initialValue={initialContext}>
-            {children}
-          </OnboardingContextProvider>
+          <OnboardingContextProvider>{children}</OnboardingContextProvider>
         ),
       });
 

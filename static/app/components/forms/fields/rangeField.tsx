@@ -21,27 +21,17 @@ export interface RangeFieldProps
       | 'css'
       | 'formatMessageValue'
     > {
-  disabled?: boolean | ((props: Omit<RangeFieldProps, 'formatMessageValue'>) => boolean);
   disabledReason?: string;
-  formatMessageValue?: false | typeof defaultFormatMessageValue;
 }
 
 function defaultFormatMessageValue(value: number | '', {formatLabel}: RangeFieldProps) {
   return formatLabel?.(value) ?? value;
 }
 
-export function RangeField({
-  formatMessageValue = defaultFormatMessageValue,
-  disabled,
-  ...otherProps
-}: RangeFieldProps) {
-  const resolvedDisabled =
-    typeof disabled === 'function' ? disabled(otherProps) : disabled;
-
+export function RangeField(otherProps: RangeFieldProps) {
   const props: InputFieldProps = {
     ...otherProps,
-    disabled: resolvedDisabled,
-    formatMessageValue,
+    formatMessageValue: defaultFormatMessageValue,
   };
 
   return (

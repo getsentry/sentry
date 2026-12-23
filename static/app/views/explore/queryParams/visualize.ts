@@ -245,8 +245,6 @@ export class VisualizeEquation extends Visualize {
     internalExpression,
     transformations,
   }: {
-    // Equations are never grouped with other visualizes.
-    chartGroup?: string | null;
     chartType?: ChartType;
     internalExpression?: string;
     transformations?: readonly string[];

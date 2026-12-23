@@ -152,8 +152,7 @@ export type SortedTimeSeries = ReturnType<typeof useSortedTimeSeries>;
 
 export function convertEventsStatsToTimeSeriesData(
   yAxis: string,
-  seriesData: EventsStats,
-  order?: number
+  seriesData: EventsStats
 ): [number, TimeSeries] {
   const values: TimeSeriesItem[] = seriesData.data.map(
     ([timestamp, countsForTimestamp], index) => {
@@ -195,10 +194,6 @@ export function convertEventsStatsToTimeSeriesData(
   };
 
   const delayedTimeSeries = markDelayedData(timeSeries, 90);
-
-  if (defined(order)) {
-    delayedTimeSeries.meta.order = order;
-  }
 
   return [delayedTimeSeries.meta.order ?? 0, delayedTimeSeries];
 }

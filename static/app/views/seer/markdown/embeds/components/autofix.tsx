@@ -216,7 +216,6 @@ export const NEXT_STEP: Partial<Record<AutofixExplorerStep, AutofixExplorerStep>
 };
 
 interface AutofixRefContentProps extends Pick<Group, 'id' | 'shortId'> {
-  runId: string | number;
   step: AutofixExplorerStep;
 }
 
@@ -761,7 +760,9 @@ export const AutofixRef = defineSeerEmbed({
         return autofixStepMarkdown(props.step, props.id, props.shortId);
       case 'block':
       case 'inline':
-        return <AutofixRefContent {...props} />;
+        return (
+          <AutofixRefContent id={props.id} shortId={props.shortId} step={props.step} />
+        );
     }
   },
 });

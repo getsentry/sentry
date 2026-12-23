@@ -39,11 +39,6 @@ interface AgentWriteApprovalBlockProps {
     responseData?: Record<string, unknown>,
     options?: RespondToUserInputOptions
   ) => void;
-  /** Overrides the grant request, for stories that run without a backend. */
-  requestApproval?: (
-    sessionId: string,
-    scopes: ApiAccessScope[]
-  ) => Promise<AgentApprovalResponse>;
 }
 
 /**
@@ -56,7 +51,6 @@ interface AgentWriteApprovalBlockProps {
 export function AgentWriteApprovalBlock({
   pendingInput,
   readOnly,
-  requestApproval,
   respondToUserInput,
 }: AgentWriteApprovalBlockProps) {
   const organization = useOrganization();
@@ -84,18 +78,16 @@ export function AgentWriteApprovalBlock({
     }
     setIsSubmitting(true);
     try {
-      const response = requestApproval
-        ? await requestApproval(pendingApproval.sessionId, pendingApproval.requiredScopes)
-        : await fetchMutation<AgentApprovalResponse>({
-            url: getApiUrl('/organizations/$organizationIdOrSlug/agent/approve/', {
-              path: {organizationIdOrSlug: organization.slug},
-            }),
-            method: 'POST',
-            data: {
-              sessionId: pendingApproval.sessionId,
-              scopes: pendingApproval.requiredScopes,
-            },
-          });
+      const response = await fetchMutation<AgentApprovalResponse>({
+        url: getApiUrl('/organizations/$organizationIdOrSlug/agent/approve/', {
+          path: {organizationIdOrSlug: organization.slug},
+        }),
+        method: 'POST',
+        data: {
+          sessionId: pendingApproval.sessionId,
+          scopes: pendingApproval.requiredScopes,
+        },
+      });
       const decision = pendingApproval.requiredScopes.every(scope =>
         response.scopes.includes(scope)
       )

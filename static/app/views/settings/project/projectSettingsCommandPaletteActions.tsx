@@ -101,7 +101,6 @@ export function getProjectSettingsCommandPaletteSections({
   const sections = getNavigationConfiguration({
     debugFilesNeedsReview: false,
     organization,
-    project,
   })
     .map(section => {
       const label =

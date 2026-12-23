@@ -39,19 +39,11 @@ interface IssuePreviewHeaderActionsProps {
   summary?: IssueSummary;
 }
 
-export function OpenIssueButton({
-  group,
-  to,
-  size = 'xs',
-}: {
-  group: Group;
-  to: To;
-  size?: 'xs' | 'sm';
-}) {
+export function OpenIssueButton({group, to}: {group: Group; to: To}) {
   return (
     <LinkButton
       to={to}
-      size={size}
+      size="xs"
       analyticsEventKey="issue_inbox.open_issue_clicked"
       analyticsEventName="Issue Inbox: Open Issue Clicked"
       analyticsParams={{

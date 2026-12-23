@@ -91,7 +91,6 @@ export default Storybook.story('CollapsePanel', story => {
       propMatrix={{
         buttonTitle: [undefined, 'Custom Title'],
         collapseCount: [0],
-        disableBorder: [true, false],
         items: [1],
         children: [
           ({isExpanded, showMoreButton}) => (
@@ -102,7 +101,7 @@ export default Storybook.story('CollapsePanel', story => {
           ),
         ],
       }}
-      selectedProps={['buttonTitle', 'disableBorder']}
+      selectedProps={['buttonTitle']}
       // sizingWindowProps={{display: 'block'}}
     />
   ));

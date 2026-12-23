@@ -1,5 +1,4 @@
 import {t} from 'sentry/locale';
-import type {EventTransaction} from 'sentry/types/event';
 import type {TraceItemResponseAttribute} from 'sentry/views/explore/hooks/useTraceItemDetails';
 import {ensureAttributeObject} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
@@ -19,10 +18,9 @@ function shortenKey(key: string) {
 
 function getInputAttributes(
   node: AITraceSpanNode,
-  event?: EventTransaction,
   attributes?: TraceItemResponseAttribute[]
 ): Array<[string, string | number | boolean]> {
-  const attributeObject = ensureAttributeObject(node, event, attributes);
+  const attributeObject = ensureAttributeObject(node, attributes);
 
   if (!attributeObject) {
     return [];
@@ -36,17 +34,15 @@ function getInputAttributes(
 export function MCPInputSection({
   node,
   attributes,
-  event,
 }: {
   node: EapSpanNode;
   attributes?: TraceItemResponseAttribute[];
-  event?: EventTransaction;
 }) {
   if (!getIsMCPNode(node)) {
     return null;
   }
 
-  const inputAttributes = getInputAttributes(node, event, attributes);
+  const inputAttributes = getInputAttributes(node, attributes);
 
   if (!inputAttributes.length) {
     return null;

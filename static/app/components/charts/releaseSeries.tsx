@@ -1,6 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {Query} from 'history';
-import memoize from 'lodash/memoize';
 import partition from 'lodash/partition';
 
 import {formatDateTime} from '@sentry/scraps/dateTime';
@@ -64,14 +63,6 @@ function getOrganizationReleases(
   ) as Promise<[ReleaseMetaBasic[], any, ResponseMeta]>;
 }
 
-const getOrganizationReleasesMemoized = memoize(
-  getOrganizationReleases,
-  (_, __, conditions) =>
-    Object.values(conditions)
-      .map(val => JSON.stringify(val))
-      .join('-')
-);
-
 interface UseReleaseSeriesProps {
   end: DateString;
   environments: readonly string[];
@@ -79,13 +70,10 @@ interface UseReleaseSeriesProps {
   start: DateString;
   emphasizeReleases?: string[];
   enabled?: boolean;
-  memoized?: boolean;
   period?: string | null;
   preserveQueryParams?: boolean;
   query?: string;
   queryExtra?: Query;
-  releases?: ReleaseMetaBasic[] | null;
-  tooltip?: Exclude<Parameters<typeof createMarkLine>[0], undefined>['tooltip'];
   utc?: boolean | null;
 }
 
@@ -95,7 +83,6 @@ function buildReleaseSeries({
   releases,
   emphasizeReleases,
   color,
-  tooltip,
   utc,
   onReleaseClick,
 }: {
@@ -103,7 +90,6 @@ function buildReleaseSeries({
   onReleaseClick: (version: string) => void;
   releases: ReleaseMetaBasic[];
   emphasizeReleases?: string[];
-  tooltip?: UseReleaseSeriesProps['tooltip'];
   utc?: boolean | null;
 }): Series[] {
   function makeOneSeries(items: ReleaseMetaBasic[], lineStyle = {}): Series {
@@ -118,7 +104,7 @@ function buildReleaseSeries({
         onClick: () => onReleaseClick(release.version),
         label: {formatter: () => formatVersion(release.version, true)},
       })),
-      tooltip: tooltip || {
+      tooltip: {
         trigger: 'item',
         formatter: ({data}: any) => {
           // Should only happen when navigating pages
@@ -177,13 +163,10 @@ export function useReleaseSeries({
   environments,
   projects,
   query,
-  releases: propReleases,
   enabled = true,
-  memoized,
   emphasizeReleases,
   preserveQueryParams,
   queryExtra,
-  tooltip,
   utc,
 }: UseReleaseSeriesProps): ReleaseSeriesState {
   const api = useApi();
@@ -192,8 +175,7 @@ export function useReleaseSeries({
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [fetchedReleases, setFetchedReleases] = useState<ReleaseMetaBasic[] | null>(null);
-  const releases = propReleases ?? fetchedReleases;
+  const [releases, setFetchedReleases] = useState<ReleaseMetaBasic[] | null>(null);
 
   // Callers like Discover rebuild Date objects and arrays on every render, so
   // effect deps compare serialized values to avoid re-fetching unchanged data.
@@ -255,16 +237,15 @@ export function useReleaseSeries({
             releases,
             emphasizeReleases,
             color: theme.tokens.dataviz.semantic.release,
-            tooltip,
             utc,
             onReleaseClick: handleReleaseClick,
           })
         : [],
-    [releases, emphasizeReleases, theme, tooltip, utc, handleReleaseClick]
+    [releases, emphasizeReleases, theme, utc, handleReleaseClick]
   );
 
   useEffect(() => {
-    if (propReleases || !enabled) {
+    if (!enabled) {
       return;
     }
 
@@ -284,11 +265,12 @@ export function useReleaseSeries({
       const allReleases: ReleaseMetaBasic[] = [];
       while (hasMore) {
         try {
-          const getReleases = memoized
-            ? getOrganizationReleasesMemoized
-            : getOrganizationReleases;
-          // oxlint-disable-next-line react/exhaustive-effect-dependencies
-          const [newReleases, , resp] = await getReleases(api, organization, conditions);
+          const [newReleases, , resp] = await getOrganizationReleases(
+            // oxlint-disable-next-line react/exhaustive-effect-dependencies
+            api,
+            organization,
+            conditions
+          );
           allReleases.push(...newReleases);
           if (!cancelled) {
             setFetchedReleases([...allReleases]);
@@ -316,17 +298,7 @@ export function useReleaseSeries({
       api.clear();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- serialized keys stand in for start/end/projects/environments
-  }, [
-    startKey,
-    endKey,
-    period,
-    projectsKey,
-    environmentsKey,
-    query,
-    propReleases,
-    enabled,
-    memoized,
-  ]);
+  }, [startKey, endKey, period, projectsKey, environmentsKey, query, enabled]);
 
   if (!enabled) {
     return {releases: [], releaseSeries: []};

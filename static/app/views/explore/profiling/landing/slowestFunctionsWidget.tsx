@@ -277,7 +277,6 @@ export function SlowestFunctionsWidget<F extends BreakdownFunction>({
                   func={f}
                   stats={functionStats}
                   totalDuration={projectTotalDuration as number}
-                  query={userQuery ?? ''}
                 />
               );
             })}
@@ -293,7 +292,6 @@ interface SlowestFunctionEntryProps<F extends BreakdownFunction> {
   breakdownFunction: BreakdownFunction;
   func: EventsResultsDataRow<FunctionsField>;
   isExpanded: boolean;
-  query: string;
   setExpanded: () => void;
   totalDuration: number;
   stats?: ReturnType<typeof useProfileTopEventsStats<ChartFunctions<F>>>;

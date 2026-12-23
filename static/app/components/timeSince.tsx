@@ -39,7 +39,6 @@ interface Props extends Omit<
    * Max width of the tooltip
    */
   maxWidth?: InfoTextProps<'time'>['maxWidth'];
-  rounding?: RelativeTimeOptions['rounding'];
   /**
    * Suffix after elapsed time e.g. "ago" in "5 minutes ago"
    *
@@ -85,7 +84,6 @@ export function TimeSince({
   variant = 'inherit',
   maxWidth,
   unitStyle,
-  rounding = unitStyle ? 'unit' : 'fuzzy',
   suffix,
   liveUpdateInterval = 'minute',
   ...props
@@ -93,6 +91,7 @@ export function TimeSince({
   // Counter to trigger periodic re-computation of relative time
   const [, setTick] = useState(0);
   const formatRelativeTime = useRelativeTimeFormatter();
+  const rounding = unitStyle ? 'unit' : 'fuzzy';
   const relative = formatRelativeTime(date, {suffix, style: unitStyle, rounding});
 
   useEffect(() => {

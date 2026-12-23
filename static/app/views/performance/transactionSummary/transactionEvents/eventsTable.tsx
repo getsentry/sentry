@@ -114,7 +114,6 @@ type Props = {
     pageLinks: string | null;
     totalEventsCount: string | number;
   }) => ReactNode;
-  setError?: (msg: string | undefined) => void;
 };
 
 const UNSORTABLE_FIELDS = new Set([
@@ -128,7 +127,6 @@ export function EventsTable({
   eventView,
   location,
   organization,
-  setError,
   transactionName,
   applyEnvironmentFilter,
   columnTitles,
@@ -390,7 +388,6 @@ export function EventsTable({
         eventView={totalEventsView}
         orgSlug={organization.slug}
         location={location}
-        setError={error => setError?.(error?.message)}
         referrer="api.insights.transaction-summary"
         cursor="0:0:0"
       >
@@ -403,7 +400,6 @@ export function EventsTable({
               eventView={eventView}
               orgSlug={organization.slug}
               location={location}
-              setError={error => setError?.(error?.message)}
               referrer={referrer || 'api.insights.transaction-events'}
             >
               {({pageLinks, isLoading: isDiscoverQueryLoading, tableData, error}) => {

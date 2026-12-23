@@ -36,7 +36,6 @@ interface FlamegraphDrawerProps {
   canvasPoolManager: CanvasPoolManager;
   canvasScheduler: CanvasScheduler;
   flamegraph: Flamegraph;
-  formatDuration: Flamegraph['formatter'];
   getFrameColor: (frame: FlamegraphFrame) => string;
   profileGroup: ProfileGroup;
   referenceNode: FlamegraphFrame;
@@ -268,7 +267,6 @@ export const FlamegraphDrawer = memo(function FlamegraphDrawerImpl(
       {props.profileGroup.type === 'transaction' ? (
         <ProfileDetails
           transactionSpan={props.transactionSpan ?? null}
-          projectId={params.projectId!}
           profileGroup={props.profileGroup}
         />
       ) : null}

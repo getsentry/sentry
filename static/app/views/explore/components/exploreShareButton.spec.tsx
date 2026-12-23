@@ -1,6 +1,12 @@
 import {LocationFixture} from 'sentry-fixture/locationFixture';
 
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  cleanup,
+  render,
+  screen,
+  userEvent,
+  waitFor,
+} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {TraceItemDataset} from 'sentry/types/traceItem';
@@ -15,11 +21,23 @@ describe('getExploreShareLink', () => {
   const pathname = '/organizations/org-slug/explore/logs/';
   const relative = {period: '7d', start: null, end: null, utc: null};
 
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(now);
+  });
+
+  afterEach(() => {
+    try {
+      cleanup();
+      jest.runOnlyPendingTimers();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('replaces a relative period with absolute start and end when the selection is relative', () => {
     const link = getExploreShareLink({
       datetime: relative,
       location: LocationFixture({pathname, search: '?statsPeriod=7d&project=1'}),
-      now,
     });
 
     expect(link).toEqual({
@@ -32,7 +50,6 @@ describe('getExploreShareLink', () => {
     const link = getExploreShareLink({
       datetime: {...relative, period: '1h'},
       location: LocationFixture({pathname, search: '?project=1'}),
-      now,
     });
 
     expect(link.url).toBe(
@@ -44,7 +61,6 @@ describe('getExploreShareLink', () => {
     const link = getExploreShareLink({
       datetime: relative,
       location: LocationFixture({pathname, search: '?period=7d&utc=true'}),
-      now,
     });
 
     expect(link.url).toBe(
@@ -60,7 +76,6 @@ describe('getExploreShareLink', () => {
         search:
           '?pageStatsPeriod=7d&pageStart=2026-08-01T00%3A00%3A00&pageUtc=true&project=1',
       }),
-      now,
     });
 
     expect(link.url).toBe(
@@ -79,7 +94,6 @@ describe('getExploreShareLink', () => {
         utc: true,
       },
       location: LocationFixture({pathname, search}),
-      now,
     });
 
     expect(link).toEqual({

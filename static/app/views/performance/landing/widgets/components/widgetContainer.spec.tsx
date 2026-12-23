@@ -47,7 +47,7 @@ function WrappedComponent({data, withStaticFilters = false, ...rest}: any) {
 
   return (
     <OrganizationContext value={data.organization}>
-      <MEPSettingProvider forceTransactions>
+      <MEPSettingProvider>
         <PerformanceDisplayContext value={{performanceType: ProjectPerformanceType.ANY}}>
           <WidgetContainer
             chartHeight={100}
@@ -345,7 +345,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
     const data = initializeData();
 
     wrapper = render(
-      <MEPSettingProvider forceTransactions>
+      <MEPSettingProvider>
         <WrappedComponent
           data={data}
           defaultChartSetting={PerformanceWidgetSetting.MOST_TIME_SPENT_DB_QUERIES}
@@ -392,7 +392,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
     const data = initializeData();
 
     wrapper = render(
-      <MEPSettingProvider forceTransactions>
+      <MEPSettingProvider>
         <WrappedComponent
           data={data}
           defaultChartSetting={PerformanceWidgetSetting.MOST_TIME_CONSUMING_DOMAINS}
@@ -436,7 +436,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
     const data = initializeData();
 
     wrapper = render(
-      <MEPSettingProvider forceTransactions>
+      <MEPSettingProvider>
         <WrappedComponent
           data={data}
           defaultChartSetting={PerformanceWidgetSetting.MOST_TIME_CONSUMING_RESOURCES}
@@ -504,7 +504,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
     const data = initializeData();
 
     wrapper = render(
-      <MEPSettingProvider forceTransactions>
+      <MEPSettingProvider>
         <WrappedComponent
           data={data}
           defaultChartSetting={
@@ -548,7 +548,7 @@ describe('Performance > Widgets > WidgetContainer', () => {
     const data = initializeData();
 
     wrapper = render(
-      <MEPSettingProvider forceTransactions>
+      <MEPSettingProvider>
         <WrappedComponent
           data={data}
           defaultChartSetting={PerformanceWidgetSetting.HIGHEST_OPPORTUNITY_PAGES}

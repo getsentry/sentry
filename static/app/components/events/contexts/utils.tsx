@@ -108,12 +108,10 @@ export function getKnownData<Data extends Record<string, unknown>, DataType>({
   data,
   knownDataTypes,
   onGetKnownDataDetails,
-  meta,
 }: {
   data: Data;
   knownDataTypes: string[];
   onGetKnownDataDetails: (props: {data: Data; type: DataType}) => KnownDataDetails;
-  meta?: Record<any, any>;
 }): KeyValueListData {
   const filteredTypes = knownDataTypes.filter(knownDataType => {
     if (
@@ -121,7 +119,7 @@ export function getKnownData<Data extends Record<string, unknown>, DataType>({
       typeof data[knownDataType] !== 'boolean' &&
       !data[knownDataType]
     ) {
-      return !!meta?.[knownDataType];
+      return false;
     }
     return true;
   });

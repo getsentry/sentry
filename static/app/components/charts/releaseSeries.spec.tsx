@@ -30,15 +30,6 @@ describe('useReleaseSeries', () => {
     environments: [],
   };
 
-  it('does not fetch releases if releases is truthy', () => {
-    renderHookWithProviders(useReleaseSeries, {
-      initialProps: {...baseProps, releases: []},
-      organization,
-    });
-
-    expect(releasesMock).not.toHaveBeenCalled();
-  });
-
   it('does not fetch releases if not enabled', () => {
     const {result} = renderHookWithProviders(useReleaseSeries, {
       initialProps: {...baseProps, enabled: false},
@@ -204,39 +195,6 @@ describe('useReleaseSeries', () => {
       projects: [1],
     });
     await act(tick);
-
-    expect(releasesMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not refetch releases with memoize enabled', async () => {
-    const {rerender} = renderHookWithProviders(useReleaseSeries, {
-      initialProps: {...baseProps, period: '14d', memoized: true},
-      organization,
-    });
-
-    await waitFor(() => expect(releasesMock).toHaveBeenCalledTimes(1));
-
-    rerender({...baseProps, period: '7d', memoized: true});
-
-    await waitFor(() => expect(releasesMock).toHaveBeenCalledTimes(2));
-
-    rerender({...baseProps, period: '14d', memoized: true});
-
-    await waitFor(() => expect(releasesMock).toHaveBeenCalledTimes(2));
-  });
-
-  it('shares release fetches between hooks with memoize enabled', async () => {
-    const first = renderHookWithProviders(useReleaseSeries, {
-      initialProps: {...baseProps, period: '42d', memoized: true},
-      organization,
-    });
-    const second = renderHookWithProviders(useReleaseSeries, {
-      initialProps: {...baseProps, period: '42d', memoized: true},
-      organization,
-    });
-
-    await waitFor(() => expect(first.result.current.releaseSeries).toHaveLength(1));
-    await waitFor(() => expect(second.result.current.releaseSeries).toHaveLength(1));
 
     expect(releasesMock).toHaveBeenCalledTimes(1);
   });

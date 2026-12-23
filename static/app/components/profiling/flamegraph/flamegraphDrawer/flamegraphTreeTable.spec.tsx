@@ -43,7 +43,6 @@ function renderTreeTable(flamegraph = shortFlamegraph) {
       canvasPoolManager={canvasPoolManager}
       canvasScheduler={canvasScheduler}
       flamegraph={flamegraph}
-      formatDuration={flamegraph.formatter}
       getFrameColor={() => 'red'}
       onBottomUpClick={jest.fn()}
       onTopDownClick={jest.fn()}

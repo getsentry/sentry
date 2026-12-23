@@ -10,14 +10,13 @@ import type {AutomationQueryOptions} from 'sentry/views/seerWorkflows/utils';
  */
 export function useMonitorsById(
   ids: Array<string | number>,
-  options: AutomationQueryOptions = {},
-  limit = 100
+  options: AutomationQueryOptions = {}
 ) {
   const organization = useOrganization();
   const monitorIds = [...new Set(ids.map(String))].sort();
 
   return useQuery({
-    ...detectorListApiOptions(organization, {ids: monitorIds, limit}),
+    ...detectorListApiOptions(organization, {ids: monitorIds, limit: 100}),
     enabled: monitorIds.length > 0,
     select: ({json}) => new Map(json.map(monitor => [monitor.id, monitor])),
     placeholderData: keepPreviousData,

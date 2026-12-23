@@ -35,7 +35,6 @@ interface FlamegraphTreeTableProps {
   canvasPoolManager: CanvasPoolManager;
   canvasScheduler: CanvasScheduler;
   flamegraph: Flamegraph;
-  formatDuration: Flamegraph['formatter'];
   getFrameColor: (frame: FlamegraphFrame) => string;
   onBottomUpClick: (evt: React.MouseEvent<HTMLDivElement>) => void;
   onTopDownClick: (evt: React.MouseEvent<HTMLDivElement>) => void;

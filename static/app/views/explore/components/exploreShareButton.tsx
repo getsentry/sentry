@@ -21,16 +21,14 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 export function getExploreShareLink({
   datetime,
   location,
-  now = Date.now(),
 }: {
   datetime: PageFilterDatetime;
   location: Location;
-  now?: number;
 }): {frozenRelativePeriod: boolean; url: string} {
   const hasAbsoluteRange = Boolean(datetime.start && datetime.end);
   const range =
     !hasAbsoluteRange && datetime.period
-      ? getAbsoluteRangeFromPeriod(datetime.period, now)
+      ? getAbsoluteRangeFromPeriod(datetime.period, Date.now())
       : null;
 
   const url = getPageUrlWithParams(location, params => {

@@ -134,12 +134,10 @@ export function getReadableSpansQueryParams(
 
 /** @internal used in tests */
 export function getReadableQueryParamsFromLocation(
-  location: Location,
-  fieldsOverride?: string[]
+  location: Location
 ): ReadableQueryParams {
   return getReadableSpansQueryParams(
-    loadQueryParams(SPANS_QUERY_PARSERS, location.query),
-    fieldsOverride
+    loadQueryParams(SPANS_QUERY_PARSERS, location.query)
   );
 }
 

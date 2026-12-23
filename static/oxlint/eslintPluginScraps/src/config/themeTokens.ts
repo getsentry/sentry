@@ -117,13 +117,13 @@ interface ThemeToken {
 }
 
 /** Every theme token with a single CSS value, in theme order. */
-export function readThemeTokens(directory: URL = THEME_DIRECTORY): ThemeToken[] {
+export function readThemeTokens(): ThemeToken[] {
   const colorPaths = readColorTokenPaths(
-    readFileSync(new URL('variables.tsx', directory), 'utf8')
+    readFileSync(new URL('variables.tsx', THEME_DIRECTORY), 'utf8')
   );
   // `:root` rules hold the light color scheme values.
   const values = parseRootCustomProperties(
-    readFileSync(new URL('variables.css', directory), 'utf8')
+    readFileSync(new URL('variables.css', THEME_DIRECTORY), 'utf8')
   );
   const tokens: ThemeToken[] = [];
   for (const [variable, path] of colorPaths) {

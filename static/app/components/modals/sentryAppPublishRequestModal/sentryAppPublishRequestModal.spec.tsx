@@ -1,6 +1,5 @@
 import type {PropsWithChildren} from 'react';
 import styled from '@emotion/styled';
-import {OrganizationFixture} from 'sentry-fixture/organization';
 import {SentryAppFixture} from 'sentry-fixture/sentryApp';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
@@ -22,7 +21,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        organization={OrganizationFixture()}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
       />
@@ -81,7 +79,6 @@ describe('SentryAppDetailsModal', () => {
       url: `/sentry-apps/${sentryApp.slug}/publish-request/`,
       method: 'POST',
     });
-    const organization = OrganizationFixture();
 
     render(
       <SentryAppPublishRequestModal
@@ -89,7 +86,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        organization={organization}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
       />
@@ -176,15 +172,12 @@ describe('SentryAppDetailsModal', () => {
   });
 
   it('allows users to select a list of categories', async () => {
-    const organization = OrganizationFixture();
-
     render(
       <SentryAppPublishRequestModal
         closeModal={jest.fn()}
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        organization={organization}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
       />
@@ -219,7 +212,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        organization={OrganizationFixture()}
         app={sentryApp}
         onPublishSubmission={jest.fn()}
       />
@@ -289,7 +281,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        organization={OrganizationFixture()}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
       />
@@ -305,7 +296,6 @@ describe('SentryAppDetailsModal', () => {
   });
 
   it('shows a validation error and does not submit if invalid urls are used', async () => {
-    const organization = OrganizationFixture();
     const closeModal = jest.fn();
     const mockRequest = MockApiClient.addMockResponse({
       url: `/sentry-apps/${sentryApp.slug}/publish-request/`,
@@ -318,7 +308,6 @@ describe('SentryAppDetailsModal', () => {
         Header={p => <span>{p.children}</span>}
         Footer={styledWrapper()}
         Body={styledWrapper()}
-        organization={organization}
         app={sentryApp}
         onPublishSubmission={onPublishSubmission}
       />
