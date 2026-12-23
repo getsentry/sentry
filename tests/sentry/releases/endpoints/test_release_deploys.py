@@ -1,5 +1,7 @@
 import datetime
+from unittest.mock import patch
 
+from django.db import OperationalError
 from django.urls import reverse
 
 from sentry.models.apitoken import ApiToken
@@ -240,6 +242,45 @@ class ReleaseDeploysCreateTest(APITestCase):
         rpe = ReleaseProjectEnvironment.objects.get(
             project=self.project, release=release, environment=environment
         )
+        assert rpe.last_deploy_id == deploy.id
+
+    def test_saves_nothing_when_an_update_fails(self) -> None:
+        release = self.create_release(project=self.project, version="1")
+        url = reverse(
+            "sentry-api-0-organization-release-deploys",
+            kwargs={
+                "organization_id_or_slug": self.org.slug,
+                "version": release.version,
+            },
+        )
+
+        with (
+            patch(
+                "sentry.releases.endpoints.release_deploys.ReleaseProjectEnvironment.objects.update_or_create",
+                side_effect=OperationalError("connection lost"),
+            ),
+            patch("sentry.releases.endpoints.release_deploys.deploy_created") as mock_created,
+            patch.object(Deploy, "notify_if_ready") as mock_notify,
+        ):
+            response = self.client.post(url, data={"environment": "production"})
+
+        assert response.status_code == 500
+        assert not Deploy.objects.filter(release=release).exists()
+        release.refresh_from_db()
+        assert not release.total_deploys
+        assert release.last_deploy_id is None
+        mock_created.send_robust.assert_not_called()
+        mock_notify.assert_not_called()
+
+        # A retry starts from scratch and saves all of it.
+        response = self.client.post(url, data={"environment": "production"})
+        assert response.status_code == 201, response.content
+
+        deploy = Deploy.objects.get(release=release)
+        release.refresh_from_db()
+        assert release.total_deploys == 1
+        assert release.last_deploy_id == deploy.id
+        rpe = ReleaseProjectEnvironment.objects.get(project=self.project, release=release)
         assert rpe.last_deploy_id == deploy.id
 
     def test_stores_user_agent(self) -> None:
