@@ -1,6 +1,5 @@
 import {useState} from 'react';
 
-import {useDroppedDataLayer} from 'sentry/components/droppedData/useDroppedDataLayer';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
@@ -10,9 +9,8 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 import {hasLowConfidencePlottables} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 
-import type {ChartAnnotations} from './annotations/types';
-import {useAnnotationClick, useAnnotationLayer} from './annotations/useAnnotationLayer';
 import type {ChartLayer, ChartLayersControlProps} from './chartLayersControl';
+import {useChartContextLayers} from './useChartContextLayers';
 
 const ANOMALIES_LAYER = 'anomalies';
 const CONFIDENCE_LAYER = 'confidence';
@@ -52,7 +50,13 @@ export function useChartLayers({
   hidden = false,
 }: UseChartLayersParams) {
   const organization = useOrganization();
-  const annotationLayer = useAnnotationLayer({dataset, interval, enabled, hidden});
+  const {annotations, droppedData} = useChartContextLayers({
+    dataset,
+    interval,
+    source,
+    enabled,
+    hidden,
+  });
 
   const isConfidenceEnabled =
     enabled &&
@@ -66,11 +70,6 @@ export function useChartLayers({
   // Off by default, since every chart that shows it makes a detection request
   const [isAnomaliesLayerOn, setIsAnomaliesLayerOn] = useState(false);
   const canShowAnomalies = isAnomaliesEnabled && !defined(anomalies.disabledReason);
-
-  const droppedData = useDroppedDataLayer(
-    {dataset, interval},
-    {source, enabled, hidden, showAnnotationTabs: annotationLayer.isEnabled}
-  );
 
   const confidenceLayer: ChartLayer | undefined = isConfidenceEnabled
     ? {
@@ -110,17 +109,6 @@ export function useChartLayers({
   const layers = [anomaliesLayer, confidenceLayer].filter(defined);
   const layerControl: ChartLayersControlProps | undefined =
     layers.length > 0 ? {layers, onChange: onLayerChange} : undefined;
-
-  const onAnnotationClick = useAnnotationClick(droppedData.openContextDrawer);
-
-  const annotations: ChartAnnotations | undefined = annotationLayer.isEnabled
-    ? {
-        counts: annotationLayer.counts,
-        isLoading: annotationLayer.isLoading,
-        onClick: onAnnotationClick,
-        pinned: annotationLayer.pinned,
-      }
-    : undefined;
 
   return {
     annotations,

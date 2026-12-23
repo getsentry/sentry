@@ -1,12 +1,8 @@
-import {useCallback} from 'react';
-
-import type {ChartContextDrawerTarget} from 'sentry/components/charts/contextDrawer/chartContextDrawer';
 import {defined} from 'sentry/utils/defined';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {DATASET_SCOPES} from './timeseriesAnnotation';
-import type {AnnotationClickHandler} from './types';
 import {useAnnotationStats} from './useAnnotationStats';
 
 interface UseAnnotationLayerParams {
@@ -41,18 +37,4 @@ export function useAnnotationLayer({
     counts: isShown ? stats?.counts : undefined,
     pinned: isShown && stats?.pinned.length ? stats.pinned : undefined,
   };
-}
-
-/**
- * Opens the chart context drawer's Annotations tab, focused on the clicked
- * bucket of the annotations band or pinned marker.
- */
-export function useAnnotationClick(
-  openContextDrawer: (target?: ChartContextDrawerTarget) => void
-): AnnotationClickHandler {
-  return useCallback(
-    ({start, end}, clicked) =>
-      openContextDrawer({tab: 'annotations', focus: {start, end}, clicked}),
-    [openContextDrawer]
-  );
 }
