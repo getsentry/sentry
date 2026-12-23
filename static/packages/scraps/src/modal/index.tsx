@@ -11,11 +11,16 @@ import {
 import {css, useTheme} from '@emotion/react';
 import {Overlay, UNSAFE_PortalProvider} from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
+import {HotkeysProvider} from '@tanstack/react-hotkeys';
 import {AnimatePresence, motion, useIsPresent} from 'motion/react';
 import {useStore} from 'zustand';
 import {useShallow} from 'zustand/react/shallow';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
+import {
+  ALWAYS_AVAILABLE_HOTKEY_SCOPE,
+  MODAL_HOTKEY_SCOPE,
+} from '@sentry/scraps/hotkey/scopes';
 import {
   Container,
   ContainerQueryProvider,
@@ -149,103 +154,116 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
   };
 
   return (
-    <ContainerQueryProvider elementRef={portalRef}>
-      <AnimatePresence>
-        {visible && (
-          <ModalOverlay portal={portal}>
-            {backdrop && (
-              <Backdrop
-                zIndex="modal"
-                {...(typeof backdrop === 'object' ? backdrop : {})}
-              />
-            )}
-            <ModalUnderlay
-              restoreFocus={restoreFocus}
-              panelRef={panelRef}
-              onEscape={allowEscape ? () => closeModal('escape-key') : undefined}
-              onBackdropClick={
-                allowBackdropClickClose ? () => closeModal('backdrop-click') : undefined
-              }
-              data-test-id="modal-backdrop"
-              ref={setContainerRef}
-              position="fixed"
-              top="0"
-              bottom="0"
-              left="0"
-              right="var(--scrollbar-size, 0)"
-              justify="center"
-              align="start"
-              overflowY="auto"
-              // oxlint-disable-next-line react/todo
-              css={css`
-                z-index: ${theme.zIndex.modal};
-              `}
-            >
-              {/* Keep nested React Aria overlays, such as BottomSheet, inside the
-                  modal's focus scope. */}
-              <UNSAFE_PortalProvider getContainer={() => containerRef.current ?? portal}>
-                {/* Render tooltips inside the modal so users can click links and
-                    select text in them. */}
-                <TooltipContext value={{container}}>
-                  {/* Let clicks on the transparent padding reach the backdrop. */}
-                  <MotionContainer
-                    ref={panelRef}
-                    role="dialog"
-                    aria-modal
-                    aria-labelledby={titleId}
-                    aria-describedby={descriptionId}
-                    tabIndex={-1}
-                    width="640px"
-                    maxWidth="100%"
-                    pointerEvents="none"
-                    padding={{zero: 'xl lg', '3xl': '3xl xl'}}
-                    css={[
-                      // oxlint-disable-next-line react/todo
-                      css`
-                        outline: none;
-                        margin-top: 64px;
-                        @container (min-width: ${theme.container['3xl']}) {
-                          margin-top: 50px;
-                        }
-                      `,
-                      options.modalCss,
-                    ]}
-                    initial={{opacity: 0, scale: 0.98}}
-                    animate={{opacity: 1, scale: 1}}
-                    exit={{
-                      opacity: 0,
-                      scale: 0.99,
-                      transition: theme.motion.framer.exit.fast,
-                    }}
-                    transition={theme.motion.framer.enter.moderate}
-                  >
-                    <Surface variant="overlay" elevation="high">
-                      {p => (
-                        <Container
-                          role="document"
-                          position="relative"
-                          pointerEvents="auto"
-                          padding={{zero: '3xl 2xl', '3xl': '3xl'}}
-                          {...p}
-                        >
-                          <Boundary
-                            resetKey={modalId}
-                            onDismiss={onCloseButtonClick}
-                            header={<Header title={t('Something went wrong')} />}
+    // While open, the modal owns the keyboard: page hotkeys pause, wherever
+    // focus is, and hotkeys registered inside the modal run.
+    <HotkeysProvider
+      scope={MODAL_HOTKEY_SCOPE}
+      exclusive={{allow: [ALWAYS_AVAILABLE_HOTKEY_SCOPE]}}
+      enabled={visible}
+    >
+      <ContainerQueryProvider elementRef={portalRef}>
+        <AnimatePresence>
+          {visible && (
+            <ModalOverlay portal={portal}>
+              {backdrop && (
+                <Backdrop
+                  zIndex="modal"
+                  {...(typeof backdrop === 'object' ? backdrop : {})}
+                />
+              )}
+              <ModalUnderlay
+                restoreFocus={restoreFocus}
+                panelRef={panelRef}
+                onEscape={allowEscape ? () => closeModal('escape-key') : undefined}
+                onBackdropClick={
+                  allowBackdropClickClose ? () => closeModal('backdrop-click') : undefined
+                }
+                data-test-id="modal-backdrop"
+                ref={setContainerRef}
+                position="fixed"
+                top="0"
+                bottom="0"
+                left="0"
+                right="var(--scrollbar-size, 0)"
+                justify="center"
+                align="start"
+                overflowY="auto"
+                // oxlint-disable-next-line react/todo
+                css={css`
+                  z-index: ${theme.zIndex.modal};
+                `}
+              >
+                {/* Keep nested React Aria overlays, such as BottomSheet, inside the
+                    modal's focus scope. */}
+                <UNSAFE_PortalProvider
+                  getContainer={() => containerRef.current ?? portal}
+                >
+                  {/* Render tooltips inside the modal so users can click links and
+                      select text in them. */}
+                  <TooltipContext value={{container}}>
+                    {/* Let clicks on the transparent padding reach the backdrop. */}
+                    <MotionContainer
+                      ref={panelRef}
+                      role="dialog"
+                      aria-modal
+                      aria-labelledby={titleId}
+                      aria-describedby={descriptionId}
+                      tabIndex={-1}
+                      width="640px"
+                      maxWidth="100%"
+                      pointerEvents="none"
+                      padding={{zero: 'xl lg', '3xl': '3xl xl'}}
+                      css={[
+                        // oxlint-disable-next-line react/todo
+                        css`
+                          outline: none;
+                          margin-top: 64px;
+                          @container (min-width: ${theme.container['3xl']}) {
+                            margin-top: 50px;
+                          }
+                        `,
+                        options.modalCss,
+                      ]}
+                      initial={{opacity: 0, scale: 0.98}}
+                      animate={{opacity: 1, scale: 1}}
+                      exit={{
+                        opacity: 0,
+                        scale: 0.99,
+                        transition: theme.motion.framer.exit.fast,
+                      }}
+                      transition={theme.motion.framer.enter.moderate}
+                    >
+                      <Surface variant="overlay" elevation="high">
+                        {p => (
+                          <Container
+                            role="document"
+                            position="relative"
+                            pointerEvents="auto"
+                            padding={{zero: '3xl 2xl', '3xl': '3xl'}}
+                            {...p}
                           >
-                            <ModalContent renderer={renderer} renderProps={renderProps} />
-                          </Boundary>
-                        </Container>
-                      )}
-                    </Surface>
-                  </MotionContainer>
-                </TooltipContext>
-              </UNSAFE_PortalProvider>
-            </ModalUnderlay>
-          </ModalOverlay>
-        )}
-      </AnimatePresence>
-    </ContainerQueryProvider>
+                            <Boundary
+                              resetKey={modalId}
+                              onDismiss={onCloseButtonClick}
+                              header={<Header title={t('Something went wrong')} />}
+                            >
+                              <ModalContent
+                                renderer={renderer}
+                                renderProps={renderProps}
+                              />
+                            </Boundary>
+                          </Container>
+                        )}
+                      </Surface>
+                    </MotionContainer>
+                  </TooltipContext>
+                </UNSAFE_PortalProvider>
+              </ModalUnderlay>
+            </ModalOverlay>
+          )}
+        </AnimatePresence>
+      </ContainerQueryProvider>
+    </HotkeysProvider>
   );
 }
 

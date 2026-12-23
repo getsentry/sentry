@@ -177,11 +177,16 @@ export function GlobalDrawer({children}: GlobalDrawerProps) {
 
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Blocking drawers close on Escape through useModalOverlay.
+  // Blocking drawers close on Escape through useModalOverlay. Passive drawers
+  // close on Escape too, except in a text field, where Escape belongs to the
+  // field.
   useHotkeys([
     {
       hotkey: 'Escape',
-      options: {enabled: currentDrawerConfig?.options.mode === 'passive'},
+      options: {
+        enabled: currentDrawerConfig?.options.mode === 'passive',
+        ignoreInputs: true,
+      },
       callback: () => {
         handleClose();
       },

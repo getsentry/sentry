@@ -9,9 +9,14 @@ import {css, useTheme} from '@emotion/react';
 import {DismissButton, Overlay, type ModalOverlayAria} from '@react-aria/overlays';
 import {useViewportSize} from '@react-aria/utils';
 import {useOverlayTriggerState, type OverlayTriggerState} from '@react-stately/overlays';
+import {HotkeysProvider} from '@tanstack/react-hotkeys';
 import {AnimatePresence, motion, useDragControls, useIsPresent} from 'motion/react';
 
 import {Backdrop} from '@sentry/scraps/backdrop';
+import {
+  ALWAYS_AVAILABLE_HOTKEY_SCOPE,
+  BOTTOM_SHEET_HOTKEY_SCOPE,
+} from '@sentry/scraps/hotkey/scopes';
 import {Container, Flex, Stack, type StackProps} from '@sentry/scraps/layout';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 
@@ -238,63 +243,71 @@ function SheetContent({children, id, state, ...label}: SheetContentProps) {
   }
 
   return (
-    // The underlay wraps the sheet so useModalOverlay does not make it inert.
-    // Inert elements miss hit-testing, so touches would fall through and pan
-    // the page, which overflow: hidden does not stop.
-    <Container
-      {...underlayProps}
-      ref={underlayRef}
-      data-overlay
-      data-test-id="bottom-sheet-underlay"
-      position="fixed"
-      inset="0"
-      // oxlint-disable-next-line react/todo
-      css={css`
-        z-index: ${theme.zIndex.modal};
-        touch-action: none;
-      `}
+    // While open, the sheet owns the keyboard, like a modal. Hotkeys inside it,
+    // such as a tooltip's Escape, run before the sheet closes on Escape.
+    <HotkeysProvider
+      scope={BOTTOM_SHEET_HOTKEY_SCOPE}
+      exclusive={{allow: [ALWAYS_AVAILABLE_HOTKEY_SCOPE]}}
+      enabled={isPresent}
     >
-      <MotionSheet
-        {...label}
-        id={id}
-        modalProps={modalProps}
-        ref={ref}
-        role="dialog"
-        aria-modal="true"
-        tabIndex={-1}
+      {/* The underlay wraps the sheet so useModalOverlay does not make it inert.
+          Inert elements miss hit-testing, so touches would fall through and pan
+          the page, which overflow: hidden does not stop. */}
+      <Container
+        {...underlayProps}
+        ref={underlayRef}
+        data-overlay
+        data-test-id="bottom-sheet-underlay"
         position="fixed"
-        bottom={`max(0px, calc(100% - ${height}px))`}
-        left="0"
-        width="100%"
-        maxHeight={`min(85dvh, ${height * 0.85}px)`}
+        inset="0"
         // oxlint-disable-next-line react/todo
         css={css`
           z-index: ${theme.zIndex.modal};
-          outline: none;
           touch-action: none;
         `}
-        initial={{y: '100%'}}
-        animate={{y: 0}}
-        exit={{y: '100%', transition: theme.motion.framer.exit.fast}}
-        transition={theme.motion.framer.enter.moderate}
-        drag={isPresent ? 'y' : false}
-        dragControls={dragControls}
-        dragListener={false}
-        dragConstraints={{top: 0, bottom: 0}}
-        dragElastic={{top: 0, bottom: 1}}
-        onPointerDownCapture={onPointerDown}
-        onDragEnd={(_event, {offset, velocity}) => {
-          const sheetHeight = ref.current?.offsetHeight ?? 0;
-          if (offset.y > sheetHeight / 4 || velocity.y > 500) {
-            state.close();
-          }
-        }}
       >
-        <DismissButton onDismiss={state.close} />
-        {/* Tooltips outside the sheet can be inert, so they would close on hover. */}
-        <TooltipContext value={{container: sheet}}>{children}</TooltipContext>
-        <DismissButton onDismiss={state.close} />
-      </MotionSheet>
-    </Container>
+        <MotionSheet
+          {...label}
+          id={id}
+          modalProps={modalProps}
+          ref={ref}
+          role="dialog"
+          aria-modal="true"
+          tabIndex={-1}
+          position="fixed"
+          bottom={`max(0px, calc(100% - ${height}px))`}
+          left="0"
+          width="100%"
+          maxHeight={`min(85dvh, ${height * 0.85}px)`}
+          // oxlint-disable-next-line react/todo
+          css={css`
+            z-index: ${theme.zIndex.modal};
+            outline: none;
+            touch-action: none;
+          `}
+          initial={{y: '100%'}}
+          animate={{y: 0}}
+          exit={{y: '100%', transition: theme.motion.framer.exit.fast}}
+          transition={theme.motion.framer.enter.moderate}
+          drag={isPresent ? 'y' : false}
+          dragControls={dragControls}
+          dragListener={false}
+          dragConstraints={{top: 0, bottom: 0}}
+          dragElastic={{top: 0, bottom: 1}}
+          onPointerDownCapture={onPointerDown}
+          onDragEnd={(_event, {offset, velocity}) => {
+            const sheetHeight = ref.current?.offsetHeight ?? 0;
+            if (offset.y > sheetHeight / 4 || velocity.y > 500) {
+              state.close();
+            }
+          }}
+        >
+          <DismissButton onDismiss={state.close} />
+          {/* Tooltips outside the sheet can be inert, so they would close on hover. */}
+          <TooltipContext value={{container: sheet}}>{children}</TooltipContext>
+          <DismissButton onDismiss={state.close} />
+        </MotionSheet>
+      </Container>
+    </HotkeysProvider>
   );
 }

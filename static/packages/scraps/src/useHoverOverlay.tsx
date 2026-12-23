@@ -669,9 +669,18 @@ export function useHoverOverlay({
   // leaving, so Escape goes to whatever took focus
   const isDismissable = status === 'open' && typeof forceVisible !== 'boolean';
   // Capture so an open overlay takes Escape before an enclosing modal or
-  // drawer closes itself.
+  // drawer closes itself. An interactive overlay is a dialog, and TanStack
+  // Hotkeys leaves Escape to an open dialog unless the hotkey targets it, so
+  // the second hotkey handles Escape with focus inside the overlay.
   useHotkeys(
-    [{hotkey: 'Escape', callback: onEscape, options: {enabled: isDismissable}}],
+    [
+      {hotkey: 'Escape', callback: onEscape, options: {enabled: isDismissable}},
+      {
+        hotkey: 'Escape',
+        callback: onEscape,
+        options: {enabled: isDismissable, target: overlayElement},
+      },
+    ],
     {capture: true, stopPropagation: true, ignoreInputs: false, preventDefault: false}
   );
 
