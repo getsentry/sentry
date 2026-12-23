@@ -256,7 +256,7 @@ interface FlamegraphSearchProps {
   spans: SpanChart | SpanChart[];
 }
 
-function FlamegraphSearch({
+export function FlamegraphSearch({
   flamegraphs,
   canvasPoolManager,
   spans,
@@ -345,6 +345,7 @@ function FlamegraphSearch({
       return;
     }
 
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     if (!search.query) {
       return;
     }
@@ -438,5 +439,3 @@ const StyledSearchBar = styled(SearchBar)`
     gap: ${p => p.theme.space['2xs']};
   }
 `;
-
-export {FlamegraphSearch};

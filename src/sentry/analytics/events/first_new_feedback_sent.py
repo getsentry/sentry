@@ -7,6 +7,7 @@ class FirstNewFeedbackSentEvent(analytics.Event):
     project_id: int
     platform: str | None = None
     user_id: int | None = None
+    is_agent: bool = False
 
 
 analytics.register(FirstNewFeedbackSentEvent)

@@ -15,21 +15,17 @@ function makeNode(attributes: Record<string, string>): AITraceSpanNode {
 
 const RAW_INPUT = JSON.stringify([
   {
-    type: 'evaluation',
     state: 'I cannot log in.',
     questions: {urgency: {type: 'score', criteria: ['low', 'medium', 'high']}},
   },
 ]);
 
-const RAW_OUTPUT = JSON.stringify([
-  {type: 'evaluation', answers: {urgency: {type: 'score', score: 1.6}}},
-]);
+const RAW_OUTPUT = JSON.stringify([{answers: {urgency: {type: 'score', score: 1.6}}}]);
 
 describe('parseEvaluationInput', () => {
   it('parses the evaluated text and questions', () => {
     const raw = JSON.stringify([
       {
-        type: 'evaluation',
         state: 'I cannot log in.',
         questions: {
           authIssue: {type: 'boolean', instructions: 'Is there a login problem?'},
@@ -70,7 +66,6 @@ describe('parseEvaluationInput', () => {
   it('reads boolean choice options as strings', () => {
     const raw = JSON.stringify([
       {
-        type: 'evaluation',
         state: 'Win a free cruise!',
         questions: {
           // As recorded by the JavaScript SDK for OpenAI decisions.
@@ -91,10 +86,37 @@ describe('parseEvaluationInput', () => {
     ]);
   });
 
-  it('parses score level descriptions', () => {
+  it('parses choice options without descriptions', () => {
     const raw = JSON.stringify([
       {
         type: 'evaluation',
+        state: 'I want my money back.',
+        questions: {
+          queue: {
+            type: 'choice',
+            instructions: 'Which team should handle this ticket?',
+            // A `null` description means the option needs no description and
+            // is interpreted by its name alone.
+            criteria: {billing: null, tech: 'Bugs and outages'},
+          },
+        },
+      },
+    ]);
+
+    expect(parseEvaluationInput(raw)?.questions).toEqual([
+      {
+        key: 'queue',
+        kind: 'question',
+        type: 'choice',
+        instructions: 'Which team should handle this ticket?',
+        criteria: {billing: null, tech: 'Bugs and outages'},
+      },
+    ]);
+  });
+
+  it('parses score level descriptions', () => {
+    const raw = JSON.stringify([
+      {
         state: 'I was charged twice.',
         questions: {
           urgency: {
@@ -120,7 +142,6 @@ describe('parseEvaluationInput', () => {
   it('keeps malformed questions as raw values', () => {
     const raw = JSON.stringify([
       {
-        type: 'evaluation',
         state: 'text',
         questions: {
           urgency: {type: 'score', criteria: 'low'},
@@ -140,9 +161,7 @@ describe('parseEvaluationInput', () => {
   });
 
   it('keeps questions that are not a map as a raw value', () => {
-    const raw = JSON.stringify([
-      {type: 'evaluation', state: 'text', questions: ['authIssue']},
-    ]);
+    const raw = JSON.stringify([{state: 'text', questions: ['authIssue']}]);
 
     expect(parseEvaluationInput(raw)).toEqual({
       state: [{parts: [{kind: 'text', text: 'text'}]}],
@@ -152,20 +171,74 @@ describe('parseEvaluationInput', () => {
   });
 
   it('allows evaluations without questions', () => {
-    const raw = JSON.stringify([{type: 'evaluation', state: 'text'}]);
+    const raw = JSON.stringify([{state: 'text'}]);
     expect(parseEvaluationInput(raw)).toEqual({
       state: [{parts: [{kind: 'text', text: 'text'}]}],
       questions: [],
     });
   });
 
-  it('returns null without an evaluated text', () => {
-    const raw = JSON.stringify([{type: 'evaluation', questions: {}}]);
-    expect(parseEvaluationInput(raw)).toBeNull();
+  it.each([
+    {name: 'missing', request: {}},
+    {name: 'null', request: {state: null}},
+  ])('parses the questions when the state is $name', ({request}) => {
+    const raw = JSON.stringify([{...request, questions: {isSpam: {type: 'noul'}}}]);
+
+    expect(parseEvaluationInput(raw)).toEqual({
+      state: undefined,
+      questions: [{key: 'isSpam', kind: 'question', type: 'noul'}],
+    });
+  });
+
+  it.each([
+    {name: 'a chat message', item: {role: 'user', content: 'Hello'}},
+    {name: 'an empty item', item: {}},
+    {name: 'only null fields', item: {state: null, questions: null}},
+  ])('returns null for $name', ({item}) => {
+    expect(parseEvaluationInput(JSON.stringify([item]))).toBeNull();
+  });
+
+  it.each(['noul', 'choice', 'score'])(
+    'accepts every instructions shape on %s questions',
+    type => {
+      const questions = {
+        text: {type, instructions: 'Is it urgent?'},
+        object: {type, instructions: {ask: 'Is it urgent?'}},
+        array: {type, instructions: ['Is it urgent?', 'Is it new?']},
+        unset: {type, instructions: null},
+      };
+      const raw = JSON.stringify([{state: 'text', questions}]);
+
+      expect(parseEvaluationInput(raw)?.questions).toEqual(
+        Object.entries(questions).map(([key, question]) => ({
+          key,
+          kind: 'question',
+          ...question,
+        }))
+      );
+    }
+  );
+
+  it('accepts structured and null criteria', () => {
+    const questions = {
+      isSpam: {type: 'noul', criteria: {true: {signs: ['links']}, false: ['personal']}},
+      isAd: {type: 'noul', criteria: null},
+      queue: {type: 'choice', criteria: {billing: {covers: 'refunds'}, tech: ['bugs']}},
+      urgency: {type: 'score', criteria: ['low', {name: 'medium'}, ['high', 'critical']]},
+    };
+    const raw = JSON.stringify([{state: 'text', questions}]);
+
+    expect(parseEvaluationInput(raw)?.questions).toEqual(
+      Object.entries(questions).map(([key, question]) => ({
+        key,
+        kind: 'question',
+        ...question,
+      }))
+    );
   });
 
   it('returns null for invalid JSON', () => {
-    expect(parseEvaluationInput('[{"type":"evaluation"')).toBeNull();
+    expect(parseEvaluationInput('[{"state":"text"')).toBeNull();
     expect(parseEvaluationInput(undefined)).toBeNull();
   });
 });
@@ -174,7 +247,6 @@ describe('parseEvaluationOutput', () => {
   it('parses every answer type', () => {
     const raw = JSON.stringify([
       {
-        type: 'evaluation',
         answers: {
           authIssue: {type: 'boolean', probability: 0.97},
           isRed: {type: 'predicate', probability: 0.7},
@@ -223,7 +295,6 @@ describe('parseEvaluationOutput', () => {
   it('reads boolean choices as strings', () => {
     const raw = JSON.stringify([
       {
-        type: 'evaluation',
         answers: {
           // As recorded by the JavaScript SDK for OpenAI decisions.
           isSpam: {
@@ -249,10 +320,19 @@ describe('parseEvaluationOutput', () => {
     ]);
   });
 
+  it('accepts structured legend values', () => {
+    const legend = {0: 'low', 1: {name: 'medium'}, 2: ['high', 'critical']};
+    const raw = JSON.stringify([{answers: {urgency: {type: 'score', score: 1, legend}}}]);
+
+    expect(parseEvaluationOutput(raw)).toEqual([
+      {kind: 'score', key: 'urgency', score: 1, legend},
+    ]);
+  });
+
   it('keeps unknown and malformed answers as raw values', () => {
     const department = {type: 'choice', choice: 'billing', confidence: 'high'};
     const raw = JSON.stringify([
-      {type: 'evaluation', answers: {custom: {type: 'rating', stars: 4}, department}},
+      {answers: {custom: {type: 'rating', stars: 4}, department}},
     ]);
 
     expect(parseEvaluationOutput(raw)).toEqual([
@@ -262,7 +342,7 @@ describe('parseEvaluationOutput', () => {
   });
 
   it('returns null without answers', () => {
-    expect(parseEvaluationOutput(JSON.stringify([{type: 'evaluation'}]))).toBeNull();
+    expect(parseEvaluationOutput(JSON.stringify([{}]))).toBeNull();
   });
 });
 
@@ -314,6 +394,25 @@ describe('getNodeEvaluation', () => {
     }
   );
 
+  it('accepts items that still set type', () => {
+    const rawInput = JSON.stringify([{type: 'evaluation', state: 'I cannot log in.'}]);
+    const rawOutput = JSON.stringify([
+      {type: 'evaluation', answers: {urgency: {type: 'score', score: 1.6}}},
+    ]);
+    const evaluation = getNodeEvaluation(
+      makeNode({
+        'gen_ai.operation.name': 'decide',
+        'gen_ai.input.messages': rawInput,
+        'gen_ai.output.messages': rawOutput,
+      })
+    );
+
+    expect(evaluation?.input?.state).toEqual([
+      {parts: [{kind: 'text', text: 'I cannot log in.'}]},
+    ]);
+    expect(evaluation?.answers).toEqual([{kind: 'score', key: 'urgency', score: 1.6}]);
+  });
+
   it('returns null for other spans, even with an evaluation message', () => {
     expect(
       getNodeEvaluation(
@@ -325,13 +424,7 @@ describe('getNodeEvaluation', () => {
 
 describe('evaluation state normalization', () => {
   const parseState = (state: unknown) =>
-    parseEvaluationInput(JSON.stringify([{type: 'evaluation', state}]))?.state;
-
-  it('wraps a plain string in one text message', () => {
-    expect(parseState('I cannot log in.')).toEqual([
-      {parts: [{kind: 'text', text: 'I cannot log in.'}]},
-    ]);
-  });
+    parseEvaluationInput(JSON.stringify([{state}]))?.state;
 
   it('parses a message array into text and image parts', () => {
     expect(
@@ -407,6 +500,20 @@ describe('getAnswerLabel', () => {
         criteria: ['low', 'medium', 'critical'],
       })
     ).toBe('critical (1.6)');
+  });
+
+  it('shows only the score when the level is structured', () => {
+    const score: ScoreAnswer = {kind: 'score', key: 'a', score: 1};
+
+    expect(getAnswerLabel({...score, legend: {1: {definition: 'Urgent'}}})).toBe('1');
+    expect(
+      getAnswerLabel(score, {
+        key: 'a',
+        kind: 'question',
+        type: 'score',
+        criteria: ['low', ['high', 'critical']],
+      })
+    ).toBe('1');
   });
 
   it('labels a refusal', () => {

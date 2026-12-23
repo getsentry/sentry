@@ -13,11 +13,15 @@ from sentry.apidocs import constants
 from sentry.apidocs.examples.notebook_examples import NotebookExamples
 from sentry.apidocs.parameters import GlobalParams, NotebookParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.access import ServiceAccountAccess
+from sentry.auth.principal import acting_user_id
+from sentry.investigations.services.workflow_report import notebook_report
+from sentry.investigations.services.workflow_runtime import public_workflow_launch
 from sentry.models.organization import Organization
+from sentry.notebooks.access import service_account_reaches
 from sentry.notebooks.endpoints.base import (
     OrganizationNotebookEndpoint,
     organization_project_ids,
-    request_creator_actor,
     require_notebook_writer,
     require_project_access,
     service_error,
@@ -30,8 +34,8 @@ from sentry.notebooks.endpoints.validators import (
     NotebookDeleteValidator,
     NotebookUpdateValidator,
 )
-from sentry.notebooks.models import Notebook
-from sentry.notebooks.services.producer import archive_notebook
+from sentry.notebooks.models import Notebook, WorkflowEvidenceScope
+from sentry.notebooks.services.notebooks import archive_notebook_row
 
 
 @extend_schema(tags=["Investigations"])
@@ -46,7 +50,7 @@ class OrganizationNotebookDetailsEndpoint(OrganizationNotebookEndpoint):
 
     @extend_schema(
         operation_id="getOrganizationNotebook",
-        summary="Retrieve a Notebook",
+        summary="Retrieve an Investigation",
         tags=["Notebooks"],
         parameters=[GlobalParams.ORG_ID_OR_SLUG, NotebookParams.NOTEBOOK_ID],
         request=None,
@@ -65,16 +69,27 @@ class OrganizationNotebookDetailsEndpoint(OrganizationNotebookEndpoint):
         self, request: Request, organization: Organization, notebook: Notebook
     ) -> Response[NotebookDetailsSerializerResponse]:
         """
-        Return notebook metadata, source context, filters, project IDs, parameter definitions
-        and saved values, and ordered active blocks. Poll this endpoint for notebook and block
-        output updates. Requires the organizations:investigations feature and open organization
-        membership.
+        Read an investigation's full contents by its ID, the number in its
+        `/seer/investigations/<id>/` URL: metadata, source context, filters, project IDs,
+        parameter definitions and saved values, the ordered active blocks with their content and
+        output, and the workflow report when it has one. Block IDs for block and execution
+        endpoints come from here. Poll this endpoint for investigation and block output updates.
+        Requires the organizations:investigations feature and open organization membership.
         """
         body: NotebookDetailsSerializerResponse = serialize(
             notebook,
             request.user,
             NotebookDetailsSerializer(access=request.access),
         )
+        if launch := public_workflow_launch(notebook):
+            body["workflowLaunch"] = launch
+        # An in-flight scan can discover evidence outside the initial project selection.
+        if notebook.workflow_evidence_scope != WorkflowEvidenceScope.NONE and (
+            not isinstance(request.access, ServiceAccountAccess)
+            or service_account_reaches(request.access, [])
+        ):
+            if report := notebook_report(notebook, viewer_id=acting_user_id(request.user)):
+                body["workflowReport"] = report
         return Response(body)
 
     @extend_schema(
@@ -109,11 +124,7 @@ class OrganizationNotebookDetailsEndpoint(OrganizationNotebookEndpoint):
         membership.
         """
         require_notebook_writer(request, notebook)
-        validator = NotebookUpdateValidator(
-            instance=notebook,
-            data=request.data,
-            context={"actor": request_creator_actor(request)},
-        )
+        validator = NotebookUpdateValidator(instance=notebook, data=request.data)
         if not validator.is_valid():
             return Response(validator.errors, status=status.HTTP_400_BAD_REQUEST)
         requested_project_ids = validator.validated_data.get("project_ids")
@@ -169,10 +180,9 @@ class OrganizationNotebookDetailsEndpoint(OrganizationNotebookEndpoint):
         if not validator.is_valid():
             return Response(validator.errors, status=status.HTTP_400_BAD_REQUEST)
         try:
-            archive_notebook(
+            archive_notebook_row(
                 notebook=notebook,
                 expected_version=validator.validated_data["notebook_version"],
-                actor=request_creator_actor(request),
             )
         except Exception as error:
             response = service_error(error)

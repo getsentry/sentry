@@ -86,6 +86,7 @@ interface BuildDetailsSizeInfoCompleted {
   state: BuildDetailsSizeAnalysisState.COMPLETED;
   size_metrics: BuildDetailsSizeInfoSizeMetric[];
   base_size_metrics: BuildDetailsSizeInfoSizeMetric[];
+  approval_status?: 'approved' | 'requires_approval' | null;
 }
 
 interface BuildDetailsSizeInfoFailed {
@@ -98,6 +99,7 @@ interface BuildDetailsSizeInfoNotRan {
   error_code: number;
   error_message: string;
   state: BuildDetailsSizeAnalysisState.NOT_RAN;
+  approval_status?: 'approved' | 'requires_approval' | null;
 }
 
 export type BuildDetailsSizeInfo =

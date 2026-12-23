@@ -1,7 +1,7 @@
 from enum import StrEnum
 from typing import Any, Literal, Protocol, TypedDict
 
-from sentry.investigations.models import InvestigationOrchestrationRun
+from sentry.issues.action_log.types import ActionSource
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook
 from sentry.organizations.services.organization.model import RpcOrganization
@@ -174,6 +174,8 @@ class SeerInvestigationEntrypoint[CachePayloadT](Protocol):
     """
 
     key: SeerEntrypointKey
+    # Recorded as the source of the start on the issue's action log.
+    action_source: ActionSource
 
     @staticmethod
     def has_access(organization: Organization) -> bool:
@@ -196,10 +198,10 @@ class SeerInvestigationEntrypoint[CachePayloadT](Protocol):
 
     @staticmethod
     def on_investigation_update(
-        cache_payload: CachePayloadT | None, run: InvestigationOrchestrationRun
+        cache_payload: CachePayloadT | None, investigation: Notebook
     ) -> None:
         """
-        Called when the orchestration run of an investigation changes.
+        Called when an investigation changes. Load its latest state before sending an update.
         This is a static method, so keep all state in the cached payload.
         """
         ...

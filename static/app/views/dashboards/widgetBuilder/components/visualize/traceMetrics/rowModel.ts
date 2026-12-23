@@ -182,7 +182,7 @@ function resolveExpression(
       if (isTokenReference(token) && token.text in referenceMap) {
         return referenceMap[token.text]!;
       }
-      return isTokenFreeText(token) ? '' : token.text;
+      return isTokenFreeText(token) ? token.text.trim() : token.text;
     })
     .filter(text => text.length > 0)
     .join(' ');

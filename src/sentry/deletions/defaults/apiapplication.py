@@ -14,9 +14,10 @@ class ApiApplicationDeletionTask(ModelDeletionTask[ApiApplication]):
     def get_child_relations(self, instance: ApiApplication) -> list[BaseRelation]:
         from sentry.models.apigrant import ApiGrant
         from sentry.models.apitoken import ApiToken
+        from sentry.service_accounts.models import ServiceAccountToken
 
         # in bulk
-        model_list = (ApiToken, ApiGrant)
+        model_list = (ApiToken, ApiGrant, ServiceAccountToken)
         return [ModelRelation(m, {"application_id": instance.id}) for m in model_list]
 
     def mark_deletion_in_progress(self, instance_list: Sequence[ApiApplication]) -> None:

@@ -40,7 +40,7 @@ export function ColorReference({
       padding="xl"
       radius="md"
       background="primary"
-      border="primary"
+      borderColor="primary"
       wrap="wrap"
       overflowY="hidden"
       overflowX="auto"
@@ -97,6 +97,7 @@ function ColorToken({
   const handleCopy = () => copy(formatSnippet({token, scale}));
   return (
     <Tooltip
+      aria-label="Color details"
       maxWidth={480}
       skipWrapper
       title={

@@ -3,7 +3,6 @@ import {css, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
@@ -14,6 +13,7 @@ import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {CustomMeasurementCollection} from 'sentry/utils/customMeasurements/customMeasurements';
 import {
+  type Aggregation,
   ERROR_FIELDS,
   ERROR_UPSAMPLING_AGGREGATION_FUNCTIONS,
   ERRORS_AGGREGATION_FUNCTIONS,
@@ -93,9 +93,8 @@ export function ColumnEditModal(props: Props) {
       fieldKeys: ERROR_FIELDS,
       aggregations: Object.keys(aggregations)
         .filter(key => allowedAggregations.includes(key as AggregationKey))
-        .reduce((obj, key) => {
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          obj[key] = aggregations[key];
+        .reduce<Record<string, Aggregation>>((obj, key) => {
+          obj[key] = aggregations[key]!;
           return obj;
         }, {}),
     });
@@ -111,9 +110,8 @@ export function ColumnEditModal(props: Props) {
       ),
       aggregations: Object.keys(aggregations)
         .filter(key => TRANSACTIONS_AGGREGATION_FUNCTIONS.includes(key as AggregationKey))
-        .reduce((obj, key) => {
-          // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-          obj[key] = aggregations[key];
+        .reduce<Record<string, Aggregation>>((obj, key) => {
+          obj[key] = aggregations[key]!;
           return obj;
         }, {}),
       fieldKeys: TRANSACTION_FIELDS,
@@ -132,9 +130,7 @@ export function ColumnEditModal(props: Props) {
 
   return (
     <Fragment>
-      <Header closeButton>
-        <h4>{t('Edit Columns')}</h4>
-      </Header>
+      <Header title={t('Edit Columns')} />
       <Body>
         <Instruction>
           {tct(
@@ -162,18 +158,15 @@ export function ColumnEditModal(props: Props) {
           }
           onChange={setColumns}
           organization={organization}
-          supportsEquations
         />
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <LinkButton variant="secondary" href={DISCOVER2_DOCS_URL} external>
-            {t('Read the Docs')}
-          </LinkButton>
-          <Button aria-label={t('Apply')} variant="primary" onClick={handleApply}>
-            {t('Apply')}
-          </Button>
-        </Grid>
+        <LinkButton variant="secondary" href={DISCOVER2_DOCS_URL} external>
+          {t('Read the Docs')}
+        </LinkButton>
+        <Button aria-label={t('Apply')} variant="primary" onClick={handleApply}>
+          {t('Apply')}
+        </Button>
       </Footer>
     </Fragment>
   );
@@ -183,11 +176,9 @@ const Instruction = styled('div')`
   margin-bottom: ${p => p.theme.space['3xl']};
 `;
 
-const modalCss = (theme: Theme) => css`
+export const modalCss = (theme: Theme) => css`
   @media (min-width: ${theme.container['3xl']}) {
     width: auto;
     max-width: 900px;
   }
 `;
-
-export {modalCss};

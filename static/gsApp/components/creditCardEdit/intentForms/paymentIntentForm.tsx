@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useState} from 'react';
 import * as Sentry from '@sentry/react';
 import type {PaymentIntentResult, Stripe, StripeElements} from '@stripe/stripe-js';
 
@@ -22,7 +22,9 @@ const NOT_FOUND_DETAIL = 'Not found.';
 export function PaymentIntentForm(props: PaymentIntentFormProps) {
   const {organization, referrer, onSuccess, invoiceGuid} = props;
   const api = useApi();
-  const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  const [submitErrorMessage, setSubmitErrorMessage] = useState<string | undefined>(
+    undefined
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const {intentData, isLoading, isError, error} = usePaymentIntentData({
@@ -30,16 +32,12 @@ export function PaymentIntentForm(props: PaymentIntentFormProps) {
     invoiceId: invoiceGuid,
   });
 
-  useEffect(() => {
-    if (isError) {
-      // oxlint-disable-next-line react/set-state-in-effect
-      setErrorMessage(
-        error === NOT_FOUND_DETAIL
-          ? t('This invoice can no longer be paid. Refresh the page to see its status.')
-          : error
-      );
-    }
-  }, [isError, error]);
+  const loadErrorMessage = isError
+    ? error === NOT_FOUND_DETAIL
+      ? t('This invoice can no longer be paid. Refresh the page to see its status.')
+      : error
+    : undefined;
+  const errorMessage = submitErrorMessage ?? loadErrorMessage;
 
   if (isLoading) {
     return <LoadingIndicator />;
@@ -53,7 +51,7 @@ export function PaymentIntentForm(props: PaymentIntentFormProps) {
       <AuthenticateIntentForm
         {...props}
         intentData={intentData}
-        onError={setErrorMessage}
+        onError={setSubmitErrorMessage}
         errorMessage={errorMessage}
       />
     );
@@ -68,7 +66,7 @@ export function PaymentIntentForm(props: PaymentIntentFormProps) {
   }) => {
     setIsSubmitting(true);
     if (!stripe || !elements || !intentData) {
-      setErrorMessage(
+      setSubmitErrorMessage(
         t('Cannot complete your payment at this time, please try again later.')
       );
       setIsSubmitting(false);
@@ -77,7 +75,7 @@ export function PaymentIntentForm(props: PaymentIntentFormProps) {
 
     const stripeResult = await elements.submit();
     if (stripeResult.error) {
-      setErrorMessage(stripeResult.error.message ?? t('Payment failed.'));
+      setSubmitErrorMessage(stripeResult.error.message ?? t('Payment failed.'));
       setIsSubmitting(false);
       return;
     }
@@ -91,7 +89,7 @@ export function PaymentIntentForm(props: PaymentIntentFormProps) {
       })
       .then(async (result: PaymentIntentResult) => {
         if (result.error) {
-          setErrorMessage(result.error.message ?? t('Payment failed.'));
+          setSubmitErrorMessage(result.error.message ?? t('Payment failed.'));
           setIsSubmitting(false);
           return;
         }
@@ -142,7 +140,7 @@ export function PaymentIntentForm(props: PaymentIntentFormProps) {
       buttonText={props.buttonText}
       isSubmitting={isSubmitting}
       onError={message => {
-        setErrorMessage(message);
+        setSubmitErrorMessage(message);
         setIsSubmitting(false);
       }}
       handleSubmit={handleSubmit}

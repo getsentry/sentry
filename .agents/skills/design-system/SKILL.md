@@ -38,7 +38,8 @@ Base layout component that supports all common layout properties. Flex, Grid, an
 - `padding`, `paddingTop`, `paddingBottom`, `paddingLeft`, `paddingRight`: SpaceSize tokens
 - `margin`, `marginTop`, etc.: SpaceSize tokens (deprecated, prefer gap)
 - `width`, `height`, `minWidth`, `maxWidth`, `minHeight`, `maxHeight`
-- `border`, `borderTop`, `borderBottom`, `borderLeft`, `borderRight`: BorderVariant tokens
+- `borderColor` (all sides), `borderTopColor`, `borderBottomColor`, `borderLeftColor`, `borderRightColor` (one side): BorderVariant tokens. Draws a solid border, 1px unless `borderWidth` is set
+- `borderWidth`: BorderWidthToken (a key of `theme.border`). On its own it draws all sides in `primary`
 - `radius`: RadiusSize tokens
 - `overflow`, `overflowX`, `overflowY`: "visible" | "hidden" | "scroll" | "auto"
 - `background`: BackgroundToken (a path into `tokens.background`)
@@ -56,7 +57,7 @@ const Component = styled('div')`
 `;
 
 // ✅ Use Container primitive
-<Container padding="md" border="primary">
+<Container padding="md" borderColor="primary">
   Content
 </Container>;
 ```
@@ -74,7 +75,7 @@ Use `<Flex>` for flex layouts. Extends `Container`, inheriting all Container pro
 - `wrap`: "nowrap" | "wrap" | "wrap-reverse"
 - `display`: "flex" | "inline-flex" | "none"
 
-**Plus ALL Container props**: `position`, `padding`, `margin`, `width`, `height`, `border`, `radius`, `overflow`, `background`, flex/grid item props, and more (see Container section above).
+**Plus ALL Container props**: `position`, `padding`, `margin`, `width`, `height`, `borderColor`, `borderWidth`, `radius`, `overflow`, `background`, flex/grid item props, and more (see Container section above).
 
 ```tsx
 import {Flex} from '@sentry/scraps/layout';
@@ -110,7 +111,7 @@ Use `<Grid>` for grid layouts. Extends `Container`, inheriting all Container pro
 - `flow`: "row" | "column" | "row dense" | "column dense"
 - `autoColumns`, `autoRows`: Size of auto-generated tracks
 
-**Plus ALL Container props**: `position`, `padding`, `margin`, `width`, `height`, `border`, `radius`, `overflow`, `background`, flex/grid item props, and more (see Container section above).
+**Plus ALL Container props**: `position`, `padding`, `margin`, `width`, `height`, `borderColor`, `borderWidth`, `radius`, `overflow`, `background`, flex/grid item props, and more (see Container section above).
 
 ```tsx
 import {Grid} from '@sentry/scraps/layout';
@@ -167,7 +168,7 @@ const Component = styled('div')`
 </Stack>;
 
 // ✅ Stack supports all Flex and Container props
-<Stack gap="md" padding="lg" position="relative" border="primary">
+<Stack gap="md" padding="lg" position="relative" borderColor="primary">
   <Item1 />
   <Item2 />
 </Stack>;
@@ -336,7 +337,7 @@ import {InfoText} from '@sentry/scraps/info';
 
 ## Creating Thin Abstractions
 
-> **⚠️ CRITICAL: ALWAYS prompt the user for confirmation before creating abstractions over layout primitives (`Container`, `Flex`, `Grid`, `Stack`, `Text`, `Heading`) when the intent is to DRY (Don't Repeat Yourself) repeated props.**
+> Ask the user before creating an abstraction over layout primitives (`Container`, `Flex`, `Grid`, `Stack`, `Text`, `Heading`) whose purpose is to DRY up repeated props.
 
 You can create thin abstractions over primitives with the purpose of improving the semantic structure by using meaningful names (e.g., `TableCell` vs generic `Flex`) and with the purpose of providing some default props. It is very important that you do this sparingly, and only when it is a net gain for readability. For example, if there are only two instances of the duplicated props, and they are placed next to each other, the price of the abstraction outweights the terseness.
 
@@ -390,21 +391,15 @@ const Component = styled('div')`
   }
 `;
 
-// ✅ Use responsive prop signature. `screen:` keys match the viewport, like the
-// @media query above.
-<Flex direction={{'screen:xs': 'column', 'screen:md': 'row'}}>
+// ✅ Use responsive props with bare (container) keys
+<Flex direction={{zero: 'column', md: 'row'}}>
 ```
 
-Responsive prop keys come in two flavors, and may be combined on one prop:
-
-- **bare keys** (`{xs: …}`) resolve against the nearest **query container** —
-  container queries are the default, so they need no prefix.
-- **`screen:`-prefixed keys** (`{'screen:md': …}`) resolve against the
-  **viewport**.
-
-To react to a component's available space, declare a parent as a query container
-with `containerType="inline-size"` and use bare keys on the child (an element can
-never query its own size, so the container must be an ancestor).
+Bare keys (`{md: …}`) resolve against the nearest ancestor **query container**,
+not the viewport. The organization layout already makes page content a query
+container. To react to a component's own available space, declare a parent as
+one with `containerType="inline-size"` (an element can never query its own size,
+so the container must be an ancestor):
 
 ```tsx
 // ✅ Reflow based on the parent's width, not the viewport's
@@ -413,9 +408,33 @@ never query its own size, so the container must be an ancestor).
 </Container>
 ```
 
-When you need the resolved breakpoint in JS, use `useContainerBreakpoint(ref)`
-(the `ResizeObserver`-backed, container-scoped replacement for width-based
-`useMedia`).
+Container breakpoints are named `zero`, `3xs`, `2xs`, `xs`, `sm`, `md`, `lg`,
+`xl`, then `2xl` to `5xl`. A container is often narrower than the viewport, so
+when replacing a media query, choose the breakpoint by checking the layout in its
+real container rather than reusing the media query's breakpoint name.
+
+When you need the resolved breakpoint in JS, use `useContainerBreakpoint()` from
+`@sentry/scraps/layout`. It takes no arguments and reads the nearest query
+container. It replaces width-based `useMedia`.
+
+`@sentry/scraps/prefer-container-responsive-props` fails lint on layout
+`@media`/`@container` queries in Emotion styles, width-based `useMedia`, and
+viewport (`screen:`) keys in app code. Don't add new ones.
+
+**Existing viewport behavior.** Responsive props also accept `screen:`-prefixed
+keys (`{'screen:md': …}`), which resolve against the viewport. App code uses them
+only where a container query would change behavior that has to follow the
+viewport, with a suppression that says why:
+
+```tsx
+// Hide by viewport width; a container query would change where first seen appears.
+// oxlint-disable-next-line @sentry/scraps/prefer-container-responsive-props
+display={{zero: 'none', 'screen:md': 'flex'}}
+```
+
+Leave existing suppressed `screen:` keys as they are. Don't copy them as a
+pattern for new code, and don't add a suppression just to avoid choosing a
+container breakpoint.
 
 ### 2. Prefer Gap/Padding Over Margin
 
@@ -478,13 +497,19 @@ Use these for `gap`, `padding`:
 
 ### Border Tokens (BorderVariant)
 
-Use these for the `border` props. A value is a path into `tokens.border`, matching the theme's token names:
+Use these for `borderColor` and the side color props (`borderTopColor`, etc.). A value is a path into `tokens.border`, matching the theme's token names:
 
 - `"primary"`, `"secondary"`
 - `"<color>.muted"`, `"<color>.moderate"`, `"<color>.vibrant"`, where `<color>` is `neutral`, `accent`, `promotion`, `danger`, `warning` or `success` (e.g. `"accent.moderate"`)
 - `"transparent.<color>.<step>"` with the same colors and steps (e.g. `"transparent.neutral.muted"`)
 - `"onVibrant.light"`, `"onVibrant.dark"`
 - `"none"` removes a border, e.g. at a breakpoint or on one side
+
+### Border Width Tokens (BorderWidthToken)
+
+Use these for the `borderWidth` prop. A value is a key of `theme.border`. Without a color prop, the border is `primary`:
+
+- `"0"` (0px), `"md"` (1px), `"lg"` (1.5px), `"xl"` (2px), `"2xl"` (4px)
 
 ### Radius Tokens (RadiusSize)
 
@@ -619,7 +644,7 @@ import {CustomIcon} from "./customIcon"
 import {IconExclamation} from "@sentry/icons/exclamation"
 ```
 
-All images belong inside `static/app/images` and must be imported via the webpack loader (the `sentry-images` alias), never referenced by static path.
+All images belong inside `static/images` and must be imported via the `sentry-images` alias (defined in `rsbuild.config.ts`), never referenced by static path.
 
 ```tsx
 // ✅ Images are imported from sentry-images alias
@@ -629,7 +654,7 @@ function Component() {
   return <Image src={image} />;
 }
 
-// ❌ All images need to be imported using the webpack loader!
+// ❌ All images need to be imported using the sentry-images alias!
 function Component() {
   return <Image src="/path/to/image.png" />;
 }

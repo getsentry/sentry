@@ -70,7 +70,7 @@ type BarProps = {
 
 const Bar = styled('div')<BarProps>`
   border-radius: ${p => p.radius}px;
-  margin: 2px;
+  margin: ${p => p.theme.space['2xs']};
   /* @TODO(jonasbadalic) This used to be defined on the theme, but is component specific and had no dark mode color. */
   background-color: ${p => (p.empty ? p.theme.colors.gray200 : p.color)};
 

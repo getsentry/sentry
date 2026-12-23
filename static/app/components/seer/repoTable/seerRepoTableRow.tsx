@@ -5,13 +5,13 @@ import {useQueryClient} from '@tanstack/react-query';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import {Switch} from '@sentry/scraps/switch';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getRepoStatusLabel} from 'sentry/components/repositories/getRepoStatusLabel';
 import {repositoryWithSettingsApiOptions} from 'sentry/components/repositories/repositoryWithSettingsApiOptions';
 import {useBulkUpdateRepositorySettings} from 'sentry/components/repositories/useBulkUpdateRepositorySettings';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {
   DEFAULT_CODE_REVIEW_TRIGGERS,
@@ -24,7 +24,7 @@ import {useCanWriteSettings} from 'sentry/utils/seer/useCanWriteSettings';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-interface Props extends Omit<ComponentProps<typeof SimpleTable.Row>, 'children'> {
+interface Props extends Omit<ComponentProps<typeof Table.Row>, 'children'> {
   mutateRepositorySettings: ReturnType<typeof useBulkUpdateRepositorySettings>['mutate'];
   repository: RepositoryWithSettings;
 }
@@ -40,14 +40,14 @@ export function SeerRepoTableRow({
   const canWrite = useCanWriteSettings();
 
   return (
-    <SimpleTable.Row {...rowProps}>
-      <SimpleTable.RowCell>
+    <Table.Row {...rowProps}>
+      <Table.RowCell>
         <ListItemSelectCheckbox
           htmlPrefix="seer-repo-table-select"
           value={repository.id}
         />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Stack gap="xs">
           <Link
             to={{
@@ -75,8 +75,8 @@ export function SeerRepoTableRow({
             )}
           </Flex>
         </Stack>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         <Switch
           disabled={!canWrite}
           checked={repository.settings?.enabledCodeReview ?? false}
@@ -123,8 +123,8 @@ export function SeerRepoTableRow({
             );
           }}
         />
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell justify="end">
+      </Table.RowCell>
+      <Table.RowCell justify="end">
         <Text size="sm">
           {repository.settings?.codeReviewTriggers
             .toSorted()
@@ -136,8 +136,8 @@ export function SeerRepoTableRow({
               </div>
             ))}
         </Text>
-      </SimpleTable.RowCell>
-    </SimpleTable.Row>
+      </Table.RowCell>
+    </Table.Row>
   );
 }
 

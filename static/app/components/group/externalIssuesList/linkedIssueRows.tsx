@@ -27,7 +27,7 @@ export function LinkedIssueRows({linkedIssues}: LinkedIssueRowsProps) {
     <Stack
       as="ul"
       aria-label={t('Linked issues')}
-      border="primary"
+      borderColor="primary"
       radius="md"
       overflow="hidden"
       margin="0"
@@ -37,7 +37,7 @@ export function LinkedIssueRows({linkedIssues}: LinkedIssueRowsProps) {
         <Container
           as="li"
           key={linkedIssue.key}
-          borderTop={index === 0 ? undefined : 'primary'}
+          borderTopColor={index === 0 ? undefined : 'primary'}
           style={{listStyle: 'none'}}
         >
           <LinkedIssueRow linkedIssue={linkedIssue} />
@@ -80,6 +80,7 @@ function LinkedIssueRow({linkedIssue}: LinkedIssueRowProps) {
           overflow="hidden"
         >
           <Tooltip
+            aria-label={t('Linked issue')}
             title={
               <Text as="span" align="left" wordBreak="break-word">
                 {title}

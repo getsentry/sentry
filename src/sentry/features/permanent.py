@@ -77,8 +77,6 @@ def register_permanent_features(manager: FeatureManager) -> None:
         ),
         # Enable interface functionality to receive event hooks.
         "organizations:integrations-event-hooks": FlagpoleFeature(default=True, api_expose=True),
-        # Enable GitHub multi-org for users to connect many Sentry orgs to a single GitHub org.
-        "organizations:integrations-scm-multi-org": FlagpoleFeature(default=True, api_expose=True),
         # Allow orgs to automatically create Tickets in Issue Alerts
         "organizations:integrations-ticket-rules": FlagpoleFeature(default=True, api_expose=True),
         # Enable issue view endpoints and UI
@@ -86,8 +84,6 @@ def register_permanent_features(manager: FeatureManager) -> None:
         # Enable usage of external relays, for use with Relay. See
         # https://github.com/getsentry/relay.
         "organizations:relay": FlagpoleFeature(default=True, api_expose=True),
-        # Enable priority calculations using Seer's severity endpoint
-        "organizations:seer-based-priority": FlagpoleFeature(default=False, api_expose=True),
         # Enable team insights page
         "organizations:team-insights": FlagpoleFeature(default=True, api_expose=True),
         # Enable setting team-level roles and receiving permissions from them
@@ -110,8 +106,6 @@ def register_permanent_features(manager: FeatureManager) -> None:
         "organizations:dynamic-sampling": FlagpoleFeature(default=False, api_expose=True),
         # Enable attaching arbitrary files to events.
         "organizations:event-attachments": FlagpoleFeature(default=True, api_expose=True),
-        # Enable Performance view
-        "organizations:performance-view": FlagpoleFeature(default=True, api_expose=True),
         # Enable core Session Replay backend APIs
         "organizations:session-replay": FlagpoleFeature(default=False, api_expose=True),
         # Enable profiling view

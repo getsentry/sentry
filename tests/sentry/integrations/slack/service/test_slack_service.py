@@ -3,7 +3,7 @@ from unittest import mock
 from unittest.mock import MagicMock
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.utils import timezone
 from slack_sdk.errors import SlackApiError
@@ -21,14 +21,13 @@ from sentry.models.options.organization_option import OrganizationOption
 from sentry.notifications.models.notificationaction import ActionTarget
 from sentry.notifications.models.notificationmessage import NotificationMessage
 from sentry.notifications.models.notificationthread import NotificationThreadObjectType
-from sentry.notifications.platform.threading import ThreadingService
+from sentry.notifications.platform.threading import INBOX_GROUP_THREAD_KEY, ThreadingService
 from sentry.notifications.platform.types import NotificationProviderKey, NotificationSource
 from sentry.notifications.utils.open_period import open_period_start_for_group
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.types.activity import ActivityType
 from sentry.uptime.grouptype import UptimeDomainCheckFailure
@@ -289,14 +288,38 @@ class TestNotifyAllThreadsForActivity(TestCase):
                 external_message_id=thread_ts,
             )
 
-    @with_feature(
-        [
-            "organizations:slack-threads-refactor-uptime",
-            "organizations:notification-platform.internal-testing",
-        ]
+    @mock.patch(
+        "sentry.integrations.slack.service.SlackService._send_notification_to_slack_channel"
     )
-    # A 0% rate would skip every new send, but replies still reach threads sent at a higher rate
-    @override_options({"notifications.platform-rollout.internal-testing": {"issue": 0.0}})
+    @mock.patch(
+        "sentry.integrations.slack.service.SlackService._get_channel_id_from_parent_notification_notification_action"
+    )
+    def test_skips_inbox_threads(
+        self, mock_get_channel_id: MagicMock, mock_send_notification: MagicMock
+    ) -> None:
+        mock_get_channel_id.return_value = self.channel_id
+        ThreadingService.store_new_thread(
+            threading_config={
+                "key_type": NotificationSource.ISSUE,
+                "key_data": {INBOX_GROUP_THREAD_KEY: self.group.id},
+                "provider_key": NotificationProviderKey.SLACK,
+                "target_id": "U1234567890",
+                "thread_identifier": "333.333",
+                "provider_data": None,
+                "object_type": NotificationThreadObjectType.GROUP,
+                "object_id": self.group.id,
+            },
+            external_message_id="333.333",
+        )
+
+        self.service.notify_all_threads_for_activity(activity=self.activity)
+
+        mock_send_notification.assert_called_once()
+        assert (
+            mock_send_notification.call_args.kwargs["message_identifier"] == self.message_identifier
+        )
+
+    @with_feature("organizations:slack-threads-refactor-uptime")
     @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     @mock.patch(
         "sentry.integrations.slack.service.SlackService._send_notification_to_slack_channel"
@@ -324,34 +347,6 @@ class TestNotifyAllThreadsForActivity(TestCase):
 
         mock_send_notification.assert_called_once()
         assert mock_send_notification.call_args.kwargs["message_identifier"] == "222.222"
-
-    @with_feature("organizations:slack-threads-refactor-uptime")
-    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
-    @mock.patch(
-        "sentry.integrations.slack.service.SlackService._send_notification_to_slack_channel"
-    )
-    def test_platform_threads_skipped_outside_platform_rollout(
-        self, mock_send_notification: MagicMock, mock_record: MagicMock
-    ) -> None:
-        group = self.create_group(type=UptimeDomainCheckFailure.type_id)
-        activity = Activity.objects.create(
-            group=group,
-            project=self.project,
-            type=ActivityType.SET_IGNORED.value,
-            user_id=self.user.id,
-            data={"ignoreUntilEscalating": True},
-        )
-        self.create_platform_threads(group)
-
-        with mock.patch.object(
-            type(group),
-            "issue_category",
-            new_callable=mock.PropertyMock,
-            return_value=GroupCategory.OUTAGE,
-        ):
-            self.service.notify_all_threads_for_activity(activity=activity)
-
-        mock_send_notification.assert_not_called()
 
     @with_feature("organizations:slack-threads-refactor-uptime")
     @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")

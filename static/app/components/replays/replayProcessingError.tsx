@@ -34,6 +34,14 @@ function getPlayerOnlyError(replay: ReplayReader | null) {
       ),
     };
   }
+  if (replay.isRecordingStringified()) {
+    return {
+      heading: t('Malformed Recording'),
+      reason: t(
+        "Parts of this replay were double-encoded as JSON and could not be decoded. Please check your application's JSON encoding."
+      ),
+    };
+  }
   if (replay.isMissingMeta()) {
     return {
       heading: t('Recording Cannot Be Played'),
@@ -123,6 +131,6 @@ const StyledAlert = styled(Alert)`
 
 const Heading = styled('h1')`
   font-size: ${p => p.theme.font.size.lg};
-  line-height: 1.4;
+  line-height: ${p => p.theme.font.lineHeight.comfortable};
   margin-bottom: ${p => p.theme.space.md};
 `;

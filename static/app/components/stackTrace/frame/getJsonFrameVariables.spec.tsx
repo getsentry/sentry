@@ -212,7 +212,7 @@ describe('native variables extracted by Symbolicator', () => {
     });
   });
 
-  it('attaches the pointer chain to the value of the final pointee', () => {
+  it('shows a pointer as the value of its final pointee, without the addresses', () => {
     expect(
       convert({
         kind: 'local',
@@ -220,13 +220,7 @@ describe('native variables extracted by Symbolicator', () => {
         pointer_address: ['0x000000016b29a430', '0x000000016b29a4b0'],
         value: -5.5,
       })
-    ).toEqual({
-      name: 'variable',
-      type: 'float**',
-      kind: 'number',
-      value: '-5.5',
-      pointerAddresses: ['0x000000016b29a430', '0x000000016b29a4b0'],
-    });
+    ).toEqual({name: 'variable', type: 'float**', kind: 'number', value: '-5.5'});
     expect(
       convert({
         kind: 'parameter',
@@ -242,24 +236,17 @@ describe('native variables extracted by Symbolicator', () => {
       name: 'variable',
       type: 'Player*',
       kind: 'object',
-      pointerAddresses: ['0x000000016b29a450'],
       // Members are not sorted again, they keep the order of the payload. On a stored
       // event that order is alphabetical, because Relay sorts the keys.
       children: [
         {name: 'id', type: 'int', kind: 'number', value: '1'},
         {name: 'health', type: 'float', kind: 'number', value: '-5.5'},
-        {
-          name: 'inventory',
-          type: 'int*',
-          kind: 'number',
-          value: '42',
-          pointerAddresses: ['0x000000016b29a540'],
-        },
+        {name: 'inventory', type: 'int*', kind: 'number', value: '42'},
       ],
     });
   });
 
-  it('ends the chain at an address that could not be dereferenced', () => {
+  it('shows the address a pointer chain ends at when it could not be dereferenced', () => {
     expect(
       convert({kind: 'local', type: 'Player*', pointer_address: ['0x0000000000000000']})
     ).toEqual({name: 'variable', type: 'Player*', kind: 'null'});
@@ -269,18 +256,25 @@ describe('native variables extracted by Symbolicator', () => {
         type: 'Player**',
         pointer_address: ['0x000000016b29a430', '0x00000000'],
       })
-    ).toEqual({
-      name: 'variable',
-      type: 'Player**',
-      kind: 'null',
-      pointerAddresses: ['0x000000016b29a430'],
-    });
+    ).toEqual({name: 'variable', type: 'Player**', kind: 'null'});
     // The memory at a non-null address can be missing from the minidump.
     expect(
       convert({kind: 'local', type: 'char*', pointer_address: ['0x0000000104b64b33']})
     ).toEqual({
       name: 'variable',
       type: 'char*',
+      kind: 'unformatted',
+      value: '0x0000000104b64b33',
+    });
+    expect(
+      convert({
+        kind: 'local',
+        type: 'char**',
+        pointer_address: ['0x000000016b29a430', '0x0000000104b64b33'],
+      })
+    ).toEqual({
+      name: 'variable',
+      type: 'char**',
       kind: 'unformatted',
       value: '0x0000000104b64b33',
     });
@@ -308,14 +302,12 @@ describe('native variables extracted by Symbolicator', () => {
       name: 'variable',
       type: 'GameState*',
       kind: 'object',
-      pointerAddresses: ['0x000000016b29a430'],
       children: [
         {name: 'tick', type: 'int', kind: 'number', value: '1'},
         {
           name: 'players',
           type: 'Player*',
           kind: 'object',
-          pointerAddresses: ['0x000000016b29a450'],
           children: [{name: 'id', type: 'int', kind: 'number', value: '1'}],
         },
       ],
@@ -342,13 +334,7 @@ describe('native variables extracted by Symbolicator', () => {
       kind: 'object',
       children: [
         {name: 'tick', kind: 'unformatted', value: serialized},
-        {
-          name: 'players',
-          type: 'Player*',
-          kind: 'unformatted',
-          value: serialized,
-          pointerAddresses: ['0x000000016b29a450'],
-        },
+        {name: 'players', type: 'Player*', kind: 'unformatted', value: serialized},
         {name: 'position', type: 'Vec3', kind: 'unformatted', value: serialized},
       ],
     });

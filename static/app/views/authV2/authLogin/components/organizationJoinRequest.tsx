@@ -3,7 +3,7 @@ import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconMegaphone} from '@sentry/icons/megaphone';
 import {useMutation} from '@tanstack/react-query';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 import {parseAsString, useQueryState} from 'nuqs';
 import {z} from 'zod';
 
@@ -39,7 +39,7 @@ export function OrganizationJoinRequest({organizationSlug}: {organizationSlug: s
   }
 
   return (
-    <Stack gap="0" borderTop="secondary" width="100%">
+    <Stack gap="0" borderTopColor="secondary" width="100%">
       <Flex align="center" justify="between" gap="lg" padding="sm lg">
         <Text size="sm">{t('Not a member?')}</Text>
         <Button

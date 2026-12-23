@@ -3,7 +3,7 @@ import {useQueryStates} from 'nuqs';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {Sort} from 'sentry/utils/discover/fields';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {parseAsScalar} from 'sentry/views/explore/queryParams/parsers';
+import {parseAsScalar} from 'sentry/utils/url/parseAsScalar';
 import {useSpans} from 'sentry/views/insights/common/queries/useDiscover';
 import {SpanFields, type SpanProperty} from 'sentry/views/insights/types';
 import {SEGMENT_SPANS_CURSOR_NAME} from 'sentry/views/performance/transactionSummary/transactionOverview/constants';

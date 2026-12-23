@@ -1,5 +1,7 @@
 from base64 import b64encode
+from unittest.mock import patch
 
+from sentry.hybridcloud.services.replica import control_replica_service
 from sentry.models.avatars.organization_avatar import OrganizationAvatar
 from sentry.testutils.cases import APITestCase
 
@@ -31,6 +33,18 @@ class OrganizationAvatarPutTest(OrganizationAvatarTestBase):
         avatar = OrganizationAvatar.objects.get(organization=self.organization)
         assert avatar.get_avatar_type_display() == "upload"
         assert avatar.file_id
+
+    def test_upload_succeeds_when_replication_fails(self) -> None:
+        data = {"avatar_type": "upload", "avatar_photo": b64encode(self.load_fixture("avatar.jpg"))}
+        with patch.object(
+            control_replica_service,
+            "upsert_organization_avatar_replica",
+            side_effect=Exception("replication failed"),
+        ):
+            self.get_success_response(self.organization.slug, **data)
+
+        avatar = OrganizationAvatar.objects.get(organization=self.organization)
+        assert avatar.get_avatar_type_display() == "upload"
 
     def test_put_bad(self) -> None:
         OrganizationAvatar.objects.create(organization=self.organization)

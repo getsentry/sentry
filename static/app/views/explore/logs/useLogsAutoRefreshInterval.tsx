@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef} from 'react';
+import {useCallback, useEffect, useEffectEvent, useRef} from 'react';
 import * as Sentry from '@sentry/react';
 import type {
   InfiniteData,
@@ -75,7 +75,7 @@ export function useLogsAutoRefreshInterval({
     []
   );
 
-  const fetchPageWithChecks = useCallback(async () => {
+  const fetchPageWithChecks = useEffectEvent(async () => {
     if (shouldPauseForVisibility() || isRefreshRunningRef.current) {
       return;
     }
@@ -132,19 +132,13 @@ export function useLogsAutoRefreshInterval({
         Sentry.captureException(error);
       });
       setAutoRefresh('error');
+      // oxlint-disable-next-line react/todo
     } finally {
       isRefreshRunningRef.current = false;
     }
-  }, [
-    shouldPauseForVisibility,
-    shouldDisableForTimeout,
-    shouldDisableForRateLimit,
-    setAutoRefresh,
-    fetchPreviousPage,
-    isError,
-  ]);
+  });
 
-  const resetTrackingState = () => {
+  const resetTrackingState = useEffectEvent(() => {
     if (intervalRef.current) {
       clearInterval(intervalRef.current);
       intervalRef.current = null;
@@ -152,19 +146,18 @@ export function useLogsAutoRefreshInterval({
     startTimeRef.current = Date.now();
     consecutivePagesWithMoreDataRef.current = 0;
     isRefreshRunningRef.current = false;
-  };
+  });
 
   // Set up the refresh interval
   useEffect(() => {
     resetTrackingState();
     if (autoRefresh === 'enabled') {
       fetchPageWithChecks();
-      intervalRef.current = setInterval(fetchPageWithChecks, refreshInterval);
+      intervalRef.current = setInterval(() => fetchPageWithChecks(), refreshInterval);
     }
 
     return () => {
       resetTrackingState();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRefresh, refreshInterval]);
 }

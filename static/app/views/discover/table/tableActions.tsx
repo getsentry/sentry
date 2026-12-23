@@ -15,7 +15,7 @@ import type {OrganizationSummary} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import type {TableData} from 'sentry/utils/discover/discoverQuery';
 import type {EventView} from 'sentry/utils/discover/eventView';
-import {SavedQueryDatasets} from 'sentry/utils/discover/types';
+import {SavedQueryDatasets, supportsTagSummary} from 'sentry/utils/discover/types';
 import {downloadAsCsv} from 'sentry/views/discover/utils';
 
 import {DiscoverExportModalButton} from './discoverExportModalButton';
@@ -155,7 +155,7 @@ export function TableActions(props: Props) {
       <FeatureWrapper {...props} key="download">
         {renderDownloadButton}
       </FeatureWrapper>
-      {renderSummaryButton(props)}
+      {supportsTagSummary(props.eventView.dataset) && renderSummaryButton(props)}
     </Fragment>
   );
 }

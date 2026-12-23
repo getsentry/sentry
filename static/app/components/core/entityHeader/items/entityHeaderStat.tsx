@@ -1,7 +1,7 @@
 import {Fragment} from 'react';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 
-import {ROW_HEIGHT, STAT_VALUE_HEIGHT} from '@sentry/scraps/entityHeader/constants';
+import {ROW_HEIGHT, TITLE_HEIGHT} from '@sentry/scraps/entityHeader/constants';
 import {Flex} from '@sentry/scraps/layout';
 import type {LinkDestination} from '@sentry/scraps/link';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
@@ -43,7 +43,7 @@ type EntityHeaderStatTextBehavior = {type: 'text'};
 
 type EntityHeaderStatLinkBehavior = {
   type: 'link';
-  onClick?: () => void;
+  onClick?: React.MouseEventHandler<HTMLAnchorElement>;
 } & LinkDestination;
 
 /**
@@ -146,8 +146,6 @@ function EmptyValue() {
   // Translators: read by a screen reader in place of the dash shown for a stat that has nothing to show, e.g. no cost recorded
   const noData = t('No data');
 
-  // The dash is for the eye only; read aloud it would be "dash", which sounds
-  // like a value.
   return (
     <Fragment>
       <span aria-hidden>{EMPTY_VALUE}</span>
@@ -160,7 +158,7 @@ export function EntityHeaderStat(props: EntityHeaderStatProps) {
   if (props.isLoading) {
     return (
       <Flex as="li" align="center" height={ROW_HEIGHT} flexShrink={0}>
-        <Placeholder width="80px" height={STAT_VALUE_HEIGHT} />
+        <Placeholder width="80px" height={TITLE_HEIGHT} />
       </Flex>
     );
   }
@@ -173,20 +171,10 @@ export function EntityHeaderStat(props: EntityHeaderStatProps) {
 
   return (
     <Flex as="li" align="center" height={ROW_HEIGHT} flexShrink={0} minWidth={0}>
-      {/*
-        The label comes first, on screen and in the DOM, so a number is never
-        read before what it counts. Each half is read as itself: "Errors",
-        then "3".
-      */}
       <Flex align="baseline" gap="xs" minWidth={0}>
         <EntityHeaderText {...STAT_PART_STYLES.label} behavior={muteText(label, true)}>
           {label.content}
         </EntityHeaderText>
-        {/*
-          An empty value keeps the value's typography, so the row's height and
-          baseline do not move, and is muted so it does not read as a
-          measurement — unless it links, where the colour says it navigates.
-        */}
         <EntityHeaderText {...STAT_PART_STYLES.value} behavior={muteText(value, isEmpty)}>
           {isEmpty ? <EmptyValue /> : value.content}
         </EntityHeaderText>

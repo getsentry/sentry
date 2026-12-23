@@ -114,7 +114,7 @@ export function useTransactionAsSpans({
 
 const PADDING_SECONDS = 60; // 1 minute
 
-function startEndToPageFilters({
+export function startEndToPageFilters({
   start,
   end,
   projectIds,

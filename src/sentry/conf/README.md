@@ -155,21 +155,59 @@ of the legacy DB value. Keep unresolved production evidence as a deployment bloc
 The Seer token metrics option remains a runtime boolean and needs its schema and
 value parity before its automator registration serves.
 
-Export surviving deployment rows before removing their registrations. Keep exports
-private and retain protected snapshots through rollback closure. Delete reviewed
-configuration rows only after policy soak, rehearsal, and rollback-window closure.
-Use version 2 cleanup plans with explicit `rollback_closed_at`. Unused clients and
-schemas may retire before individual row deletion once those paths cannot use
-configuration rows. Keep inventory and restore tooling through table-removal gates.
-Remove obsolete watcher IAM, RBAC, and restart permissions last.
+Run the final database inventory before upgrading. The SaaS inventory
+script uses the same store and cache interfaces that this release disables.
+Before removing tables, verify that the separate database backup restores
+both schema and data. Keep the protected snapshot through rollback closure.
 
-The six application-state keys remain on the existing `options.get()`,
-`options.set()`, and `options.delete()` APIs and their Option/ControlOption store
-and cache. The keys are `sentry:system-token`, `sentry:install-id`,
-`sentry:latest_version`, `sentry:last_worker_ping`, `sentry:last_worker_version`,
-and `sentry:version-configured`.
+Only self-hosted persists global application state in the option store.
+SaaS reports its own version as latest, skips beacon and wizard state,
+and reads the system token from deployment configuration. Drain deliveries
+of the retired worker ping task before disabling writes.
 
-Until the policy release, runtime options retain their existing manager, storage,
-cache, permissions and update channels. Legacy `sentry configoptions`, drift checks and presenters
-remain available until Sentry #126993 retires that machinery. Keep their
-registrations, settings and dependencies until that release.
+After the settings rollout, SaaS single organization login always uses the direct
+integration app credential pair, including empty partners. Retired app option
+keys are neither promoted nor synthesized in SaaS. This remains true after the
+temporary deployment ownership metadata is removed. Self-hosted GitHub app
+remapping retains its legacy option and login precedence.
+
+## Runtime option API and command retirement
+
+In SaaS, global options resolve through the read hook, `SENTRY_OPTIONS`,
+`SENTRY_DEFAULT_OPTIONS`, then the registered default. Wizard keys skip the
+hook. Explicit hook and disk values, including null and false, count as set.
+The manager bypasses the database and option cache for every key, including
+application state. Update metadata is absent and all mutations are rejected.
+Config and Global exports omit both global option models. Imports skip their
+rows and report the skipped models. Project and organization options are
+unaffected.
+
+Configure the same nonempty `SENTRY_SYSTEM_TOKEN` on every process in a
+deployment before upgrading. Without it, SaaS cannot authenticate system
+requests or issue Symbolicator source credentials. Self-hosted retains the
+stored token fallback, existing option precedence, writes and backup behavior.
+
+`can_update` now accepts `(key, channel)`. The requested value and `include_drift`
+arguments are removed because writability no longer depends on stored values or
+the previous update channel. The `DRIFTED` rejection reason is removed.
+`UpdateChannel.AUTOMATOR` remains solely as historical row metadata, including
+protected application state and exact backup restoration. Manager and store
+writes reject this channel before mutation, including on self-hosted instances.
+Invalid channel objects raise `TypeError` instead of inheriting unrestricted
+permissions. `APPLICATION`, `CLI`, `ADMIN`, `UNKNOWN`, and `KILLSWITCH` remain
+supported for self-hosted writes. `sentry configoptions` is retired; `sentry config`
+remains available for self-hosted option reads and writes. The three options used
+only by legacy audit and webhook presenters are unregistered.
+
+Before deploying the store change, verify token consumption, beacon and
+wizard behavior, and any remaining overrides in every deployment. Deploy
+the self-hosted cache repair guard first so queued tasks cannot reach the
+disabled store. Remove the SaaS schedules in GetSentry. Table removal is a
+separate operation after rollout.
+
+Deploy Sentry command and registration retirement before final GetSentry schema
+and client cleanup. The transitional GetSentry deployment writers define their
+own empty ownership set, so removing Sentry's default ownership setting does
+not prevent those writers from initializing. SaaS app credentials and aliases
+already use direct settings without that metadata. Remove the three presenter
+schema entries and their new namespace values after this Sentry retirement.

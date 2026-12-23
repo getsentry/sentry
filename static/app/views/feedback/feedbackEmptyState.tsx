@@ -40,7 +40,7 @@ export function FeedbackEmptyState({projectIds, issueTab = false}: Props) {
     if (issueTab) {
       setProjId();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   useEffect(() => {
@@ -48,9 +48,12 @@ export function FeedbackEmptyState({projectIds, issueTab = false}: Props) {
       // Mock the embed's submit xhr to always be successful
       // NOTE: this will not have errors if the form is empty
       embed.submit = function (_body: Record<string, unknown>) {
+        // oxlint-disable-next-line react/todo
         this._submitInProgress = true;
         setTimeout(() => {
+          // oxlint-disable-next-line react/todo
           this._submitInProgress = false;
+          // oxlint-disable-next-line react/todo
           this.onSuccess();
         }, 500);
       };

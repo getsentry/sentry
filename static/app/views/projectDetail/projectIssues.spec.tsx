@@ -212,4 +212,28 @@ describe('ProjectDetail > ProjectIssues', () => {
       sort: 'freq',
     });
   });
+
+  it('renders the generic timeframe when statsPeriod is an inherited object key', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/issues/`,
+      body: [],
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/sent-first-event/`,
+      body: {sentFirstEvent: true},
+    });
+
+    render(
+      <ProjectIssues
+        organization={organization}
+        location={LocationFixture({query: {statsPeriod: 'constructor'}})}
+        projectId={Number(project.id)}
+      />,
+      {organization}
+    );
+
+    expect(
+      await screen.findByText('No unhandled issues for the given timeframe.')
+    ).toBeInTheDocument();
+  });
 });

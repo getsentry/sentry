@@ -1,0 +1,24 @@
+diff --git a/lib/util/jsx.js b/lib/util/jsx.js
+index 4360b4629e26d0ad76f209ee178d40e7203a9565..811725c3161f5dd0d352db4566bccded65b347bc 100644
+--- a/lib/util/jsx.js
++++ b/lib/util/jsx.js
+@@ -61,6 +61,19 @@ export function isInjectableEstree(node, scopes, parents) {
+     return false
+   }
+ 
++  // Only the root identifier of a JSX tag refers to a variable. Skip member
++  // properties (`Tabs.Item`), attribute names, and namespaced names.
++  // `var` because pnpm can apply this patch twice to an installed copy, and
++  // a repeated `const` would be a SyntaxError.
++  var parent = parents.get(node)
++  if (
++    (parent?.type === 'JSXMemberExpression' && parent.property === node) ||
++    parent?.type === 'JSXAttribute' ||
++    parent?.type === 'JSXNamespacedName'
++  ) {
++    return false
++  }
++
+   /** @type {Node | null | undefined} */
+   let current = node
+   while (current) {

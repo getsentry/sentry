@@ -3,6 +3,7 @@ import {useQuery} from '@tanstack/react-query';
 
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import type {TagCollection} from 'sentry/types/group';
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
@@ -17,9 +18,8 @@ import {
   SENTRY_TRACEMETRIC_STRING_TAGS,
 } from 'sentry/views/explore/constants';
 import {HiddenTraceMetricSearchFields} from 'sentry/views/explore/metrics/constants';
-import {useTraceMetricFilter} from 'sentry/views/explore/metrics/hooks/useTraceMetricFilter';
 import {parseMetricAggregate} from 'sentry/views/explore/metrics/parseMetricsAggregate';
-import {TraceItemDataset} from 'sentry/views/explore/types';
+import {createTraceMetricFilter} from 'sentry/views/explore/metrics/utils';
 import {
   selectTraceItemTagCollection,
   traceItemAttributeKeysOptions,
@@ -51,7 +51,7 @@ export function MetricsDetectorSearchBar({
   } catch {
     // aggregateFunction may be unset during form init / dataset switching
   }
-  const traceMetricFilter = useTraceMetricFilter(traceMetric);
+  const traceMetricFilter = createTraceMetricFilter(traceMetric);
 
   const {data} = useQuery({
     ...traceItemAttributeKeysOptions({

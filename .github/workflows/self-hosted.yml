@@ -20,6 +20,8 @@ env:
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
   NODE_OPTIONS: '--max-old-space-size=4096'
 
+permissions: {}
+
 jobs:
   self-hosted:
     runs-on: ${{ matrix.os }}
@@ -37,15 +39,15 @@ jobs:
     steps:
       - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
         with:
-          persist-credentials: true
+          persist-credentials: false
 
-      - uses: actions/setup-node@1e60f620b9541d16bece96c5465dc8ee9832be0b # v4
+      - uses: actions/setup-node@1e60f620b9541d16bece96c5465dc8ee9832be0b # v4.0.3
         id: setup-node
         with:
           node-version-file: '.node-version'
 
-      - uses: pnpm/action-setup@9b5745cdf0a2e8c2620f0746130f809adb911c19 # v4
-      - uses: astral-sh/setup-uv@884ad927a57e558e7a70b92f2bccf9198a4be546 # v6
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
         with:
           version: '0.13.7'
 
@@ -112,7 +114,7 @@ jobs:
           # Mirrored via getsentry/image-mirror to avoid Docker Hub rate limits.
           driver-opts: image=ghcr.io/getsentry/image-mirror-moby-buildkit:v0.33.1
 
-      - uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3
+      - uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772 # v3.4.0
         if: (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref_name == 'master'
         with:
           registry: ghcr.io
@@ -155,16 +157,16 @@ jobs:
         if: github.event_name == 'push'
         run: |
           docker buildx imagetools create \
-            --tag ghcr.io/getsentry/sentry:${{ github.sha }} \
+            --tag ghcr.io/getsentry/sentry:${GITHUB_SHA} \
             --tag ghcr.io/getsentry/sentry:nightly \
-            ghcr.io/getsentry/sentry:${{ github.sha }}-amd64 \
-            ghcr.io/getsentry/sentry:${{ github.sha }}-arm64
+            ghcr.io/getsentry/sentry:${GITHUB_SHA}-amd64 \
+            ghcr.io/getsentry/sentry:${GITHUB_SHA}-arm64
 
       - name: Create distroless multiplatform manifests
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
           docker buildx imagetools create \
-            --tag ghcr.io/getsentry/sentry:${{ github.sha }}-distroless \
+            --tag ghcr.io/getsentry/sentry:${GITHUB_SHA}-distroless \
             --tag ghcr.io/getsentry/sentry:nightly-distroless \
-            ghcr.io/getsentry/sentry:${{ github.sha }}-distroless-amd64 \
-            ghcr.io/getsentry/sentry:${{ github.sha }}-distroless-arm64
+            ghcr.io/getsentry/sentry:${GITHUB_SHA}-distroless-amd64 \
+            ghcr.io/getsentry/sentry:${GITHUB_SHA}-distroless-arm64

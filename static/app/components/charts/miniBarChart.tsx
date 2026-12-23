@@ -2,9 +2,10 @@
 import 'echarts/lib/component/markPoint';
 
 import {useMemo} from 'react';
-import {useTheme} from '@emotion/react';
 import type {GridComponentOption} from 'echarts';
 import set from 'lodash/set';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import type {SeriesDataUnit} from 'sentry/types/echarts';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
@@ -260,7 +261,7 @@ export function MiniBarChart({
   yAxisMax,
   ...props
 }: Props) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const xAxisLineColor = theme.tokens.border.transparent.neutral.muted;
 
   const updatedSeries = useMemo(() => {
@@ -280,8 +281,7 @@ export function MiniBarChart({
           theme.tokens.dataviz.semantic.accent,
         ];
 
-    for (let i = 0; i < series.length; i++) {
-      const original = series[i]!;
+    for (const [i, original] of series.entries()) {
       const updated: BarChartSeries = {...original, cursor: 'normal', type: 'bar'};
 
       if (i === 0) {

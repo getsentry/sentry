@@ -1,0 +1,983 @@
+[
+  {
+    "desc": "* is a filter key",
+    "query": "*:foo",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "foo",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "A leading ! negates it",
+    "query": "!*:foo",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": true,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "foo",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "An = sign is part of the value",
+    "query": "*:=foo",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "=foo",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "A != sign is part of the value",
+    "query": "*:!=foo",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "!=foo",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Wildcards stay in the value",
+    "query": "*:*foo*",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "*foo*",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Quoted values",
+    "query": "*:\"foo bar\"",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "foo bar",
+          "quoted": true
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Quoting a value that starts with an operator keeps it literal",
+    "query": "*:\">5\"",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": ">5",
+          "quoted": true
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "The internal contains operator",
+    "query": "*:Containsfoo",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "Contains",
+        "value": {
+          "type": "valueText",
+          "value": "foo",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Lists",
+    "query": "*:[foo, bar]",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "textIn",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueTextList",
+          "items": [
+            {
+              "separator": "",
+              "value": {
+                "type": "valueText",
+                "value": "foo",
+                "quoted": false
+              }
+            },
+            {
+              "separator": ", ",
+              "value": {
+                "type": "valueText",
+                "value": "bar",
+                "quoted": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Negated lists with wildcards",
+    "query": "!*:[foo, *bar*]",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "textIn",
+        "negated": true,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueTextList",
+          "items": [
+            {
+              "separator": "",
+              "value": {
+                "type": "valueText",
+                "value": "foo",
+                "quoted": false
+              }
+            },
+            {
+              "separator": ", ",
+              "value": {
+                "type": "valueText",
+                "value": "*bar*",
+                "quoted": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Numeric-looking values stay text",
+    "query": "*:5",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "5",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Duration-looking values stay text",
+    "query": "*:5ms",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "5ms",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Boolean-looking values stay text",
+    "query": "*:true",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "true",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Date-looking values stay text",
+    "query": "*:2024-01-01",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "2024-01-01",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Regex patterns when regex is also allowed",
+    "query": "*://^foo$//",
+    "additionalConfig": {
+      "allowCrossAttribute": true,
+      "allowRegex": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "//",
+        "value": {
+          "type": "valueText",
+          "value": "^foo$",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Negated regex patterns when regex is also allowed",
+    "query": "!*://^foo$//",
+    "additionalConfig": {
+      "allowCrossAttribute": true,
+      "allowRegex": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": true,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "//",
+        "value": {
+          "type": "valueText",
+          "value": "^foo$",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Regex-looking values are literal when regex is not allowed",
+    "query": "*://^foo$//",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "//^foo$//",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Mixed with free text and other filters",
+    "query": "error *:foo level:warn !*:[a, b] timeout",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "freeText",
+        "value": "error ",
+        "quoted": false,
+        "invalid": null
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "foo",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": " "
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "level",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "warn",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": " "
+      },
+      {
+        "type": "filter",
+        "filter": "textIn",
+        "negated": true,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueTextList",
+          "items": [
+            {
+              "separator": "",
+              "value": {
+                "type": "valueText",
+                "value": "a",
+                "quoted": false
+              }
+            },
+            {
+              "separator": ", ",
+              "value": {
+                "type": "valueText",
+                "value": "b",
+                "quoted": false
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "spaces",
+        "value": " "
+      },
+      {
+        "type": "freeText",
+        "value": "timeout",
+        "quoted": false,
+        "invalid": null
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "Other keys that start with * stay free text",
+    "query": "*foo:bar",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "freeText",
+        "value": "*foo:bar",
+        "quoted": false,
+        "invalid": null
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "A doubled * key stays free text",
+    "query": "**:bar",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "freeText",
+        "value": "**:bar",
+        "quoted": false,
+        "invalid": null
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "A > sign is part of the value",
+    "query": "*:>5",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": ">5",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "A <= sign is part of the value",
+    "query": "*:<=foo",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "<=foo",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "A >= sign is part of the value",
+    "query": "*:>=5ms",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": ">=5ms",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "A < sign is part of the value",
+    "query": "*:<2024-01-01",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": "<2024-01-01",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "An operator sign after the internal contains operator is part of the value",
+    "query": "*:Contains>5",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "Contains",
+        "value": {
+          "type": "valueText",
+          "value": ">5",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "A leading ! negates a value that starts with an operator sign",
+    "query": "!*:>5",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": true,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": ">5",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  },
+  {
+    "desc": "A lone operator sign is the value",
+    "query": "*:>",
+    "additionalConfig": {
+      "allowCrossAttribute": true
+    },
+    "result": [
+      {
+        "type": "spaces",
+        "value": ""
+      },
+      {
+        "type": "filter",
+        "filter": "text",
+        "negated": false,
+        "key": {
+          "type": "keySimple",
+          "value": "*",
+          "quoted": false
+        },
+        "operator": "",
+        "value": {
+          "type": "valueText",
+          "value": ">",
+          "quoted": false
+        }
+      },
+      {
+        "type": "spaces",
+        "value": ""
+      }
+    ]
+  }
+]

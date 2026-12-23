@@ -16,6 +16,7 @@ from sentry.models.project import Project
 from sentry.search.eap.types import FieldsACL, SearchResolverConfig
 from sentry.search.events.types import SnubaParams
 from sentry.snuba.spans_rpc import Spans
+from sentry.testutils.cases import EnrichmentAttributesTestCase
 from sentry.testutils.helpers import parse_link_header
 from sentry.testutils.helpers.datetime import before_now
 
@@ -224,7 +225,9 @@ def test_group_filter_compiles_conversation_id_alias() -> None:
     )
 
 
-class OrganizationAIConversationsEndpointTest(BaseAIConversationsTestCase):
+class OrganizationAIConversationsEndpointTest(
+    BaseAIConversationsTestCase, EnrichmentAttributesTestCase
+):
     view = "sentry-api-0-organization-ai-conversations"
 
     def test_agents_conversations_url(self) -> None:
@@ -1922,24 +1925,6 @@ class OrganizationAIConversationsEndpointTest(BaseAIConversationsTestCase):
             project=project,
         )
 
-    def test_title_is_null_without_metadata(self) -> None:
-        """A conversation with no stored metadata still exposes a null title."""
-        now = before_now(days=25).replace(microsecond=0)
-        conversation_id = uuid4().hex
-
-        self._store_conversation_span(conversation_id, now)
-
-        query = {
-            "project": [self.project.id],
-            "start": (now - timedelta(hours=1)).isoformat(),
-            "end": (now + timedelta(hours=1)).isoformat(),
-        }
-
-        response = self.do_request(query)
-        assert response.status_code == 200, response.data
-        assert len(response.data) == 1
-        assert response.data[0]["title"] is None
-
     def test_title_from_metadata(self) -> None:
         """A stored title for this project is returned on the conversation."""
         now = before_now(days=25).replace(microsecond=0)
@@ -1963,29 +1948,6 @@ class OrganizationAIConversationsEndpointTest(BaseAIConversationsTestCase):
         assert response.status_code == 200, response.data
         assert len(response.data) == 1
         assert response.data[0]["title"] == "Refund a duplicate charge"
-
-    def test_title_is_null_when_metadata_row_is_untitled(self) -> None:
-        """A metadata row that never got a title does not change the response."""
-        now = before_now(days=25).replace(microsecond=0)
-        conversation_id = uuid4().hex
-
-        self._store_conversation_span(conversation_id, now)
-        self.create_ai_conversation_metadata(
-            project=self.project,
-            conversation_id=conversation_id,
-            title=None,
-        )
-
-        query = {
-            "project": [self.project.id],
-            "start": (now - timedelta(hours=1)).isoformat(),
-            "end": (now + timedelta(hours=1)).isoformat(),
-        }
-
-        response = self.do_request(query)
-        assert response.status_code == 200, response.data
-        assert len(response.data) == 1
-        assert response.data[0]["title"] is None
 
     def test_title_not_taken_from_unrelated_project(self) -> None:
         """A same-named conversation in another project must not supply the title."""
@@ -2011,51 +1973,6 @@ class OrganizationAIConversationsEndpointTest(BaseAIConversationsTestCase):
         assert response.status_code == 200, response.data
         assert len(response.data) == 1
         assert response.data[0]["title"] is None
-
-    def test_title_for_conversation_spanning_projects(self) -> None:
-        """Equal source timestamps: lowest project id breaks the tie."""
-        now = before_now(days=25).replace(microsecond=0)
-        conversation_id = uuid4().hex
-        lower_project = self.create_project(organization=self.organization)
-        higher_project = self.create_project(organization=self.organization)
-        assert lower_project.id < higher_project.id
-
-        self._store_conversation_span(
-            conversation_id, now - timedelta(seconds=2), project=lower_project
-        )
-        self._store_conversation_span(
-            conversation_id, now - timedelta(seconds=1), project=higher_project
-        )
-
-        self.create_ai_conversation_metadata(
-            project=lower_project,
-            conversation_id=conversation_id,
-            title="Lower project id title",
-            title_source_timestamp=now,
-        )
-        self.create_ai_conversation_metadata(
-            project=higher_project,
-            conversation_id=conversation_id,
-            title="Higher project id title",
-            title_source_timestamp=now,
-        )
-
-        query = {
-            "project": [lower_project.id, higher_project.id],
-            "start": (now - timedelta(hours=1)).isoformat(),
-            "end": (now + timedelta(hours=1)).isoformat(),
-        }
-
-        response = self.do_request(query)
-        assert response.status_code == 200, response.data
-        assert len(response.data) == 1
-        assert response.data[0]["title"] == "Lower project id title"
-        assert response.data[0]["projects"] == [
-            {"id": lower_project.id, "name": lower_project.name, "slug": lower_project.slug}
-        ]
-        assert response.data[0]["webUrl"].endswith(
-            f"/{conversation_id}/?project={lower_project.id}"
-        )
 
     def test_title_earliest_source_timestamp_wins_across_projects(self) -> None:
         """Across projects, earliest title_source_timestamp wins (not lowest project id)."""
@@ -2095,60 +2012,96 @@ class OrganizationAIConversationsEndpointTest(BaseAIConversationsTestCase):
         assert response.status_code == 200, response.data
         assert len(response.data) == 1
         assert response.data[0]["title"] == "Earlier titled project"
-
-    def test_title_found_when_only_higher_project_id_has_one(self) -> None:
-        """Every project the conversation spans is searched, not just the lowest."""
-        now = before_now(days=25).replace(microsecond=0)
-        conversation_id = uuid4().hex
-        lower_project = self.create_project(organization=self.organization)
-        higher_project = self.create_project(organization=self.organization)
-        assert lower_project.id < higher_project.id
-
-        self._store_conversation_span(
-            conversation_id, now - timedelta(seconds=2), project=lower_project
-        )
-        self._store_conversation_span(
-            conversation_id, now - timedelta(seconds=1), project=higher_project
+        assert response.data[0]["projects"] == [
+            {"id": lower_project.id, "name": lower_project.name, "slug": lower_project.slug}
+        ]
+        assert response.data[0]["webUrl"].endswith(
+            f"/{conversation_id}/?project={lower_project.id}"
         )
 
-        self.create_ai_conversation_metadata(
-            project=higher_project,
-            conversation_id=conversation_id,
-            title="Higher project id title",
-            title_source_timestamp=now,
-        )
+    def test_returns_classifiers(self) -> None:
+        now = before_now(hours=1).replace(microsecond=0)
+        refused = self.create_telemetry_classifier(name="Refused", result_attribute="refused")
+        self.create_telemetry_classifier(result_attribute="without_result")
+        for conversation_id in ("classified", "unclassified"):
+            self.store_ai_span(conversation_id, now, operation_type="ai_client")
+        for minutes, attributes in [
+            (0, {"sentry.enrichment.refused": 0.1}),
+            (1, {"sentry.enrichment.refused": 0.9}),
+            (2, {"sentry.enrichment.deleted_classifier": 0.1}),
+        ]:
+            result = self.create_enrichment_attributes(
+                attributes,
+                timestamp=now + timedelta(minutes=minutes),
+                conversation_id="classified",
+            )
+            self.store_eap_items([result])
+        params = {"project": [self.project.id], "sort": "conversation.conversationId"}
 
-        query = {
-            "project": [lower_project.id, higher_project.id],
-            "start": (now - timedelta(hours=1)).isoformat(),
-            "end": (now + timedelta(hours=1)).isoformat(),
-        }
+        with self.feature("organizations:classifiers-ui"):
+            response = self.do_request(params)
 
-        response = self.do_request(query)
         assert response.status_code == 200, response.data
-        assert len(response.data) == 1
-        assert response.data[0]["title"] == "Higher project id title"
+        assert [row["classifiers"] for row in response.data] == [
+            [
+                {
+                    "classifierId": str(refused.id),
+                    "name": "Refused",
+                    "resultAttribute": "refused",
+                    "outputType": "binary",
+                    "label": "true",
+                }
+            ],
+            [],
+        ]
+        assert "classifiers" not in self.do_request(params).data[0]
 
-    @patch(
-        "sentry.ai_monitoring.endpoints.organization_ai_conversations.fetch_conversation_titles",
-        side_effect=Exception("metadata unavailable"),
-    )
-    def test_title_lookup_failure_does_not_break_list(
-        self, mock_fetch_conversation_titles: MagicMock
-    ) -> None:
-        now = before_now(days=25).replace(microsecond=0)
-        conversation_id = uuid4().hex
+    def test_classifier_filters(self) -> None:
+        now = before_now(hours=1).replace(microsecond=0)
+        self.create_telemetry_classifier(result_attribute="refused")
+        for conversation_id, probability in [("yes", 0.9), ("no", 0.1)]:
+            span = self.store_ai_span(conversation_id, now, operation_type="ai_client")
+            # Each classifier writes its own item.
+            for attribute, value in [("refused", probability), ("other", 0.9)]:
+                result = self.create_enrichment_attributes(
+                    {f"sentry.enrichment.{attribute}": value},
+                    timestamp=now,
+                    trace_id=span["trace_id"],
+                )
+                self.store_eap_items([result])
 
-        self._store_conversation_span(conversation_id, now)
+        for query, expected in [
+            ("sentry.enrichment.refused:true", ["yes"]),
+            ("!sentry.enrichment.refused:true", ["no"]),
+            ("gen_ai.operation.type:ai_client AND sentry.enrichment.refused:false", ["no"]),
+            ("sentry.enrichment.unknown:true", None),
+            ("sentry.enrichment.refused:>0.5", None),
+            ("sentry.enrichment.refused:true OR gen_ai.tool.name:search", None),
+            (
+                "(sentry.enrichment.refused:true OR sentry.enrichment.refused:false) "
+                "and (gen_ai.operation.type:ai_client)",
+                ["no", "yes"],
+            ),
+            (
+                "gen_ai.tool.name:search sentry.enrichment.refused:true "
+                "OR sentry.enrichment.refused:false",
+                None,
+            ),
+            ("sentry.enrichment.refused:true conversation.llmCalls:>0", ["yes"]),
+            (
+                "(gen_ai.tool.name:x OR gen_ai.operation.type:ai_client) "
+                "and (sentry.enrichment.refused:true)",
+                ["yes"],
+            ),
+        ]:
+            params = {"project": [self.project.id], "query": query}
+            with self.feature("organizations:classifiers-ui"):
+                response = self.do_request(params)
+            assert response.status_code == (400 if expected is None else 200), query
+            if expected is not None:
+                assert [row["conversationId"] for row in response.data] == expected, query
 
-        query = {
-            "project": [self.project.id],
-            "start": (now - timedelta(hours=1)).isoformat(),
-            "end": (now + timedelta(hours=1)).isoformat(),
-        }
-
-        response = self.do_request(query)
+        # Without the feature, it's a regular span attribute that no span has.
+        response = self.do_request({**params, "query": "sentry.enrichment.refused:true"})
         assert response.status_code == 200, response.data
-        assert len(response.data) == 1
-        assert response.data[0]["title"] is None
-        assert mock_fetch_conversation_titles.call_count == 1
+        assert response.data == []

@@ -1,3 +1,5 @@
+import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
+
 import {MutableSearch, TokenType} from './tokenizeSearch';
 
 describe('utils/tokenizeSearch', () => {
@@ -502,6 +504,14 @@ describe('utils/tokenizeSearch', () => {
       search.addFilterValue('level', 'error');
 
       expect(search.formatString()).toBe('message://^ERROR.*// level:error');
+    });
+  });
+
+  describe('cross-attribute filters', () => {
+    it('round-trips values that start with an operator when the key is *', () => {
+      const query = `*:>5 *:!=foo !*:=foo *:${WildcardOperators.CONTAINS}<html>`;
+
+      expect(new MutableSearch(query).formatString()).toBe(query);
     });
   });
 

@@ -8,7 +8,7 @@ from typing import Any, Literal, TypedDict, cast
 
 from django.core.exceptions import BadRequest
 from django.db import models
-from django.db.models import Q, QuerySet
+from django.db.models import Q
 from rest_framework.exceptions import ParseError
 from sentry_protos.snuba.v1.endpoint_get_trace_pb2 import GetTraceRequest
 from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
@@ -27,10 +27,11 @@ from sentry.api.utils import MAX_STATS_PERIOD, default_start_end_dates, get_date
 from sentry.constants import ALL_ACCESS_PROJECT_ID, ObjectStatus
 from sentry.integrations.services.integration import RpcIntegration
 from sentry.integrations.types import IntegrationProviderSlug
+from sentry.integrations.utils.github_permissions import get_github_installation_url
 from sentry.issues.action_log.types import GroupActionType, GroupActorType
 from sentry.issues.formatting.formatter import Format
 from sentry.issues.formatting.limits import LIMITS_DEFAULT, LIMITS_LOW
-from sentry.issues.formatting.mixin import FORMATTER_FEATURE, VALID_FORMATS
+from sentry.issues.formatting.mixin import VALID_FORMATS
 from sentry.issues.formatting.sections import (
     EVENT_SECTIONS,
     breadcrumbs_section,
@@ -86,7 +87,12 @@ from sentry.seer.public_caller import (
     restrict_projects,
     scope_projects,
 )
-from sentry.seer.scm_connect import NO_SCM_INTEGRATION, get_seer_scm_integrations
+from sentry.seer.scm_connect import (
+    NO_SCM_INTEGRATION,
+    get_seer_scm_integrations,
+    openable_repositories,
+    scm_account_path,
+)
 from sentry.seer.seer_setup import get_supported_scm_providers
 from sentry.seer.sentry_data_models import (
     BaselineTagDistributionEntry,
@@ -936,15 +942,6 @@ def rpc_get_profile_flamegraph(
     )
 
 
-def _account_path(integration: RpcIntegration) -> str:
-    """The path an account's repository paths start with, so what a lookup should be given:
-    "acme-labs" for "acme-labs/app". It's the account's name, except on GitLab, where the name is
-    the group's display name ("My Group / Sub") and the path is "my-group/sub"."""
-    if integration.provider == IntegrationProviderSlug.GITLAB.value:
-        return integration.metadata.get("domain_name", "").partition("/")[2]
-    return integration.name
-
-
 def _starts_with(segments: list[str], prefix: list[str]) -> bool:
     """Whether ``segments`` start with all of ``prefix``, with more after it."""
     return 0 < len(prefix) < len(segments) and segments[: len(prefix)] == prefix
@@ -961,7 +958,7 @@ def _is_under_account(repo_full_name: str, integration: RpcIntegration) -> bool:
     reads names: the account's path in any case ("ACME-Labs/app"), or on GitLab, the group's
     display name as it is ("My Group / Sub / App"). A lookup that misses such a name means Sentry
     has no such repository."""
-    account_path = _account_path(integration).casefold().split("/")
+    account_path = scm_account_path(integration).casefold().split("/")
     if _starts_with(repo_full_name.casefold().split("/"), account_path):
         return True
     return integration.provider == IntegrationProviderSlug.GITLAB.value and _starts_with(
@@ -982,6 +979,34 @@ def _may_be_under_account(repo_full_name: str, integration: RpcIntegration) -> b
     return False
 
 
+def get_repo_account_integration_ids(
+    organization_id: int, repo_name: str, providers: list[str]
+) -> list[int]:
+    """Active integrations that could import this repo, even if its name needs correction."""
+    return [
+        integration.id
+        for integration in get_seer_scm_integrations(organization_id, providers)
+        if _is_under_account(repo_name, integration)
+        or _may_be_under_account(repo_name, integration)
+    ]
+
+
+def get_repo_account_installation_url(
+    organization_id: int, repo_name: str, providers: list[str]
+) -> str | None:
+    for integration in get_seer_scm_integrations(organization_id, providers):
+        if integration.provider in (
+            IntegrationProviderSlug.GITHUB.value,
+            IntegrationProviderSlug.GITHUB_ENTERPRISE.value,
+        ) and _is_under_account(repo_name, integration):
+            return get_github_installation_url(
+                str(integration.external_id),
+                integration.metadata.get("account_type"),
+                integration.name,
+            )
+    return None
+
+
 def _unique(matches: list[Repository]) -> tuple[Repository | None, RepoResolution]:
     """The one repository in ``matches``, or why there isn't one. Two or more is ambiguous: picking
     one could point Seer at the wrong repository. Same rule as
@@ -997,22 +1022,6 @@ def _is_named(repo: Repository, repo_full_name: str) -> bool:
     return requested in (repo.name.casefold(), get_repo_url_path(repo).casefold())
 
 
-def _openable_repositories(organization_id: int, providers: list[str]) -> QuerySet[Repository]:
-    """The organization's repositories Seer can open: active, on a provider it reads code from,
-    and linked to an integration.
-
-    Seer reaches a repository only through its integration. Removing an integration in Sentry
-    unlinks its repositories but leaves them active, and the old plugins' repositories (bare
-    ``github`` or ``gitlab`` providers) never had one. Finding one of these would send Seer to a
-    repository it can't open, instead of saying why it isn't there."""
-    return Repository.objects.filter(
-        organization_id=organization_id,
-        status=ObjectStatus.ACTIVE,
-        provider__in=providers,
-        integration_id__isnull=False,
-    )
-
-
 def _find_repository_by_external_id(
     organization_id: int, external_id: str, repo_full_name: str, providers: list[str]
 ) -> tuple[Repository | None, RepoResolution]:
@@ -1020,7 +1029,7 @@ def _find_repository_by_external_id(
     separately, so one id can name a repository on two providers (``github`` and
     ``github_enterprise``). The unique constraint allows at most one per provider."""
     matches = list(
-        _openable_repositories(organization_id, providers)
+        openable_repositories(organization_id, providers)
         .filter(external_id=external_id)
         .order_by("id")
     )
@@ -1041,7 +1050,7 @@ def _find_repository(
     Several matches are ambiguous: one name can be on two supported providers, and a GitHub
     repository and its GitLab mirror share a URL path."""
     candidates = (
-        _openable_repositories(organization_id, providers)
+        openable_repositories(organization_id, providers)
         .filter(Q(name=repo_full_name) | Q(url__iendswith=f"/{repo_full_name}"))
         .order_by("id")
     )
@@ -1060,13 +1069,14 @@ def _repository_lookup_failure(
     organization_id: int, repo_full_name: str, supported_providers: list[str]
 ) -> RepositoryDefinitionFailure | None:
     """Why a lookup found nothing, when it's known."""
+    # A name with no owner can't name a repository, so there's nothing to fix: the caller has to
+    # say whose it is.
+    if len(_loose_segments(repo_full_name)) < 2:
+        return None
     integrations = get_seer_scm_integrations(organization_id, supported_providers)
     if not integrations:
         return RepositoryDefinitionFailure(failure_reason=NO_SCM_INTEGRATION)
 
-    # A name with no owner can't be under any account, so there's nothing to say about it.
-    if len(_loose_segments(repo_full_name)) < 2:
-        return None
     under_connected_account = any(
         _is_under_account(repo_full_name, integration) for integration in integrations
     )
@@ -1080,7 +1090,7 @@ def _repository_lookup_failure(
             "repo_not_in_sentry" if under_connected_account else "scm_account_not_connected"
         ),
         # What the agent can retry with, once each. Sorted: integrations come in no set order.
-        connected_accounts=sorted({_account_path(integration) for integration in integrations}),
+        connected_accounts=sorted({scm_account_path(integration) for integration in integrations}),
     )
 
 
@@ -2269,7 +2279,7 @@ def get_event_details(
         end: ISO timestamp for the end of the time range to get recommended event for (optional).
         project_slug: The slug of the project (optional).
         format: When set (markdown | xml), also render the event through the shared formatter into
-            the ``formatted`` field. Requires the ``organizations:issue-standardized-markdown-for-llm`` feature.
+            the ``formatted`` field.
         format_limits: Truncation profile for the rendered output ("default" or "low").
         include_breadcrumbs: Drop the breadcrumbs section from the rendered output when False.
 
@@ -2281,7 +2291,7 @@ def get_event_details(
         raise BadRequest("Either event_id or issue_id must be provided, but not both.")
 
     # `format` arrives as an unvalidated RPC argument. Reject unknown values alongside the other
-    # argument checks, so a bad request is a 400 whatever the lookup finds or the rollout says.
+    # argument checks, so a bad request is a 400 whatever the lookup finds.
     if format is not None and format not in VALID_FORMATS:
         raise ParseError(f"Unsupported format: {format!r}")
 
@@ -2367,10 +2377,9 @@ def get_event_details(
     serialized_event = dict(serialize(event, user=None, serializer=EventSerializer()))
     serialized_event.update(_get_event_troubleshooting_context(event))
 
-    # Opt-in shared-formatter output for Seer, gated behind the rollout feature so it can be
-    # ramped gradually; when the feature is off, callers fall back to their own formatter.
+    # Opt-in shared-formatter output for Seer
     formatted: str | None = None
-    if format is not None and features.has(FORMATTER_FEATURE, organization):
+    if format is not None:
         limits = LIMITS_LOW if format_limits == "low" else LIMITS_DEFAULT
         # EVENT_SECTIONS holds back user identifiers, which Seer's prompts never carried
         sections = (

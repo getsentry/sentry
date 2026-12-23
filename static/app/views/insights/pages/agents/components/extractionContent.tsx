@@ -1,5 +1,6 @@
 import {Fragment} from 'react';
 import styled from '@emotion/styled';
+import {IconAttachment} from '@sentry/icons/attachment';
 
 import {Tag} from '@sentry/scraps/badge';
 import {InfoText} from '@sentry/scraps/info';
@@ -81,6 +82,17 @@ export function ExtractionSource({
   );
 }
 
+export function ExtractionAttachedFiles({label}: {label: string}) {
+  return (
+    <Flex align="center" gap="sm" background="secondary" radius="md" padding="md">
+      <IconAttachment size="sm" variant="muted" />
+      <Text size="sm" variant="muted">
+        {label}
+      </Text>
+    </Flex>
+  );
+}
+
 const Highlight = styled('mark')`
   color: inherit;
   background: ${p => p.theme.tokens.background.transparent.accent.muted};
@@ -101,15 +113,17 @@ const Highlight = styled('mark')`
  */
 export function ExtractionResults({
   rows,
+  source,
   activeKeys,
   onHoverKeys,
-}: HoverLinkProps & {rows: ExtractionRow[]}) {
+}: HoverLinkProps & {rows: ExtractionRow[]; source?: string}) {
   return (
     <Stack gap="md">
       {rows.map(row => (
         <ResultCard
           key={row.key}
           row={row}
+          source={source}
           isActive={activeKeys?.includes(row.key) ?? false}
           onHoverKeys={onHoverKeys}
         />
@@ -120,12 +134,14 @@ export function ExtractionResults({
 
 function ResultCard({
   row,
+  source,
   isActive,
   onHoverKeys,
 }: {
   isActive: boolean;
   row: ExtractionRow;
   onHoverKeys?: (keys: string[] | null) => void;
+  source?: string;
 }) {
   const {key, field, answer} = row;
   const validField = field?.kind === 'field' ? field : undefined;
@@ -135,7 +151,7 @@ function ResultCard({
 
   return (
     <ResultCardContainer
-      border="primary"
+      borderColor="primary"
       radius="md"
       padding="md lg"
       data-active={(isLinked && isActive) || undefined}
@@ -162,7 +178,7 @@ function ResultCard({
                 </InfoText>
               </Container>
             ) : null}
-            {isInferredAnswer(answer) ? <InferredTag /> : null}
+            {isInferredAnswer(answer, source) ? <InferredTag /> : null}
           </Flex>
           <Flex flex="0 1 auto" minWidth="0" justify="end" align="center" gap="sm">
             <AnswerValue answer={answer} />

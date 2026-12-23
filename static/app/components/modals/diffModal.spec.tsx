@@ -4,7 +4,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 
 import {render} from 'sentry-test/reactTestingLibrary';
 
-import DiffModal from './diffModal';
+import {DiffModal} from './diffModal';
 
 describe('DiffModal', () => {
   it('renders', () => {
@@ -40,7 +40,6 @@ describe('DiffModal', () => {
         Footer={styledWrapper()}
         Body={styledWrapper()}
         Header={c => <span>{c.children}</span>}
-        CloseButton={({children}) => <div>{children}</div>}
         closeModal={() => {}}
       />
     );

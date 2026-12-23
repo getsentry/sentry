@@ -7,14 +7,16 @@ import {createLoader, parseAsString} from 'nuqs';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {DEFAULT_STATS_PERIOD} from 'sentry/constants';
-import type {PageFilters} from 'sentry/types/core';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {decodeScalar} from 'sentry/utils/queryString';
+import {parseAsRawList} from 'sentry/utils/url/parseAsRawList';
 import {useDefaultMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {parseAsRawList} from 'sentry/views/explore/queryParams/parsers';
 import type {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
-import {traceDateTimeParsers} from 'sentry/views/performance/traceDetails/useTraceQueryParams';
+import {
+  getTraceTimeRange,
+  traceDateTimeParsers,
+} from 'sentry/views/performance/traceDetails/useTraceQueryParams';
 
 const DEFAULT_TIMESTAMP_LIMIT = 10_000;
 const DEFAULT_LIMIT = 1_000;
@@ -60,23 +62,18 @@ function getTargetIdParams(
   return isValidEventUUID(targetId) ? {errorId: targetId} : {};
 }
 
-type TraceQueryParams = {
-  limit: number;
-  pageEnd?: string;
-  pageStart?: string;
-  statsPeriod?: string;
-  timestamp?: string;
-} & {errorId?: string};
+type TraceQueryParams = {include_uptime: string; limit: number; errorId?: string} & (
+  | ReturnType<typeof getTraceTimeRange>
+  | {timestamp: string}
+);
 
 export function getTraceQueryParams(
   query: Location['query'],
-  filters?: Partial<PageFilters>,
   options: TraceQueryParamOptions = {}
 ): TraceQueryParams {
   const normalizedParams = normalizeDateTimeParams(query, {
     allowAbsolutePageDatetime: true,
   });
-  const statsPeriod = decodeScalar(normalizedParams.statsPeriod);
 
   const timestamp = options.timestamp ?? decodeScalar(normalizedParams.timestamp);
   let limit = options.limit ?? decodeScalar(normalizedParams.limit);
@@ -89,39 +86,16 @@ export function getTraceQueryParams(
     limit = limit ?? DEFAULT_LIMIT;
   }
 
-  const timeRangeParams: Record<string, string | string[] | undefined | null> = {
-    end: normalizedParams.pageEnd,
-    start: normalizedParams.pageStart,
-    statsPeriod: statsPeriod || filters?.datetime?.period,
-  };
+  const timeRangeParams = timestamp
+    ? {timestamp: timestamp.toString()}
+    : getTraceTimeRange(normalizedParams);
 
-  // We prioritize timestamp over statsPeriod as it makes the query more specific, faster
-  // and not prone to time drift issues.
-  if (timestamp) {
-    delete timeRangeParams.statsPeriod;
-  }
-
-  const targetEventParams = getTargetIdParams(options, normalizedParams);
-
-  const queryParams = {
+  return {
     ...timeRangeParams,
-    ...targetEventParams,
+    ...getTargetIdParams(options, normalizedParams),
     limit,
-    timestamp: timestamp?.toString(),
     include_uptime: '1',
   };
-
-  for (const key in queryParams) {
-    if (
-      queryParams[key as keyof typeof queryParams] === '' ||
-      queryParams[key as keyof typeof queryParams] === null ||
-      queryParams[key as keyof typeof queryParams] === undefined
-    ) {
-      delete queryParams[key as keyof typeof queryParams];
-    }
-  }
-
-  return queryParams;
 }
 
 type UseTraceOptions = {
@@ -149,28 +123,27 @@ export type TraceQueryResult = UseQueryResult<TraceTree.EAPTrace>;
 export function useTrace(options: UseTraceOptions): TraceQueryResult {
   const filters = usePageFilters();
   const organization = useOrganization();
-  const query = options.disableUrlSync
-    ? EMPTY_QUERY
-    : loadTraceQueryParams(location.search);
 
   const hasValidTrace = Boolean(options.traceSlug && organization.slug);
 
+  // Re-read the URL when page filters change. Selecting a span also changes the URL
+  // and should leave the current trace request alone.
   const queryParams = useMemo(() => {
-    return getTraceQueryParams(query, filters.selection, {
+    const query = options.disableUrlSync
+      ? EMPTY_QUERY
+      : loadTraceQueryParams(location.search);
+    return getTraceQueryParams(query, {
       limit: options.limit,
       timestamp: options.timestamp,
       targetId: options.targetEventId,
     });
-
-    // Only re-run this if the view query param changes, otherwise if we pass location.search
-    // as a dependency, the query will re-run every time we perform actions on the trace view; like
-    // clicking on a span, that updates the url.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     options.disableUrlSync,
     options.limit,
     options.timestamp,
     options.targetEventId,
+    // oxlint-disable-next-line react/memo-dependencies
     filters.selection,
   ]);
 

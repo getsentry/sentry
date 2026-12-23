@@ -19,12 +19,14 @@ from sentry.notebooks.endpoints.validators.base import (
 )
 from sentry.notebooks.models import Notebook, NotebookBlock, NotebookBlockKind
 from sentry.notebooks.services.notebooks import create_block
-from sentry.notebooks.services.producer_sources import get_producer_source_type
+from sentry.notebooks.services.producer_sources import get_producer_source_type, workflow_block_key
 from sentry.notebooks.services.producer_writes import (
     MAX_REVISION_STEP,
     UNSET,
     write_api_producer_block,
 )
+from sentry.notebooks.services.workflow import validate_embed, write_workflow_block
+from sentry.seer.agent.embed_widgets import get_embed_widgets
 
 BLOCK_UPDATE_FIELDS = frozenset({"title", "content", "generation_prompt", "config", "display"})
 CHART_DISPLAY_TYPES = frozenset({"line", "bar", "area"})
@@ -48,6 +50,24 @@ VERSIONED_QUERY_DISPLAY_FIELDS = frozenset(
         "queryCollapsed",
     }
 )
+
+WRITER_FIELDS = frozenset({"writer_run_id", "writer_conversation_id"})
+
+
+def writer_conversation_field() -> serializers.CharField:
+    return serializers.CharField(
+        required=False,
+        max_length=255,
+        help_text="Registered Seer harness conversation, sent instead of writerRunId.",
+    )
+
+
+def validate_writer(attrs: dict[str, Any], *, required: bool) -> None:
+    sent = len(WRITER_FIELDS & attrs.keys())
+    if sent > 1 or (required and not sent):
+        raise serializers.ValidationError(
+            {"detail": "Send exactly one of writerRunId or writerConversationId."}
+        )
 
 
 def _validate_axes(display: dict[str, Any]) -> None:
@@ -154,6 +174,27 @@ class BlockCreateValidator(NotebookVersionValidator[tuple[NotebookBlock, bool]])
         required=False,
         help_text="Current notebook version from the latest detail response. Stale versions return 409. Send this, or key and revision.",
     )
+    workflow_run_id = serializers.UUIDField(
+        required=False, help_text="Workflow bound to this notebook."
+    )
+    writer_run_id = serializers.IntegerField(
+        required=False,
+        min_value=1,
+        help_text="Registered Seer writer attempt. Workflow writes send this or writerConversationId.",
+    )
+    writer_conversation_id = writer_conversation_field()
+    block_version = serializers.IntegerField(
+        min_value=1,
+        required=False,
+        help_text="Saved block version before changing workflow content.",
+    )
+    embed = serializers.JSONField(required=False, help_text="A block widget's name and body.")
+    embed_source = serializers.CharField(
+        required=False,
+        max_length=8192,
+        trim_whitespace=False,
+        help_text="Original query or source reference for the widget.",
+    )
     key = serializers.CharField(
         max_length=128,
         required=False,
@@ -173,7 +214,7 @@ class BlockCreateValidator(NotebookVersionValidator[tuple[NotebookBlock, bool]])
     )
     kind = serializers.ChoiceField(
         choices=NotebookBlockKind.choices,
-        help_text="Block kind: text for Markdown or query for an agent-generated data query. A producer's block must be text.",
+        help_text="Use text for Markdown, query for an executable query, or embed for a widget from a bound workflow.",
     )
     title = serializers.CharField(
         max_length=255, required=False, allow_blank=True, help_text="Block title. May be empty."
@@ -197,6 +238,55 @@ class BlockCreateValidator(NotebookVersionValidator[tuple[NotebookBlock, bool]])
     )
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if "workflow_run_id" in attrs:
+            if not self.context["producer_writer"]:
+                raise PermissionDenied
+            validate_writer(attrs, required=True)
+            required = {"workflow_run_id", "key", "revision", "kind"} | (
+                WRITER_FIELDS & attrs.keys()
+            )
+            kind = attrs["kind"]
+            fields = required | (
+                {"embed", "embed_source"} if kind == NotebookBlockKind.EMBED else {"content"}
+            )
+            if (
+                kind not in {NotebookBlockKind.TEXT, NotebookBlockKind.EMBED}
+                or set(attrs) - {"block_version"} != fields
+            ):
+                raise serializers.ValidationError(
+                    {
+                        "detail": "Send a writer, key, revision and either text content or an embed and source."
+                    }
+                )
+            prefix = workflow_block_key(attrs["workflow_run_id"], "")
+            max_length = NotebookBlock._meta.get_field("producer_key").max_length
+            if max_length is not None and len(prefix) + len(attrs["key"]) > max_length:
+                raise serializers.ValidationError(
+                    {
+                        "key": f"Ensure this field has no more than {max_length - len(prefix)} characters."
+                    }
+                )
+            if (
+                kind == NotebookBlockKind.TEXT
+                and not 0 < len(attrs["content"]) <= MAX_MARKDOWN_CHARS
+            ) or (kind == NotebookBlockKind.EMBED and not attrs["embed_source"].strip()):
+                raise serializers.ValidationError(
+                    {"detail": "Supply a valid key and nonempty text or widget source."}
+                )
+            if kind == NotebookBlockKind.EMBED:
+                validate_embed(
+                    attrs["embed"],
+                    get_embed_widgets(
+                        self.context["notebook"].organization, self.context["request"].user
+                    ),
+                )
+            return attrs
+        if {"embed", "embed_source", "block_version", *WRITER_FIELDS}.intersection(attrs) or attrs[
+            "kind"
+        ] == NotebookBlockKind.EMBED:
+            raise serializers.ValidationError(
+                {"workflowRunId": "Open a workflow notebook before writing embeds."}
+            )
         producer_fields = {"key", "revision", "position"}.intersection(attrs)
         if "notebook_version" in attrs:
             if producer_fields:
@@ -252,6 +342,8 @@ class BlockCreateValidator(NotebookVersionValidator[tuple[NotebookBlock, bool]])
     def create(self, validated_data: dict[str, Any]) -> tuple[NotebookBlock, bool]:
         notebook: Notebook = self.context["notebook"]
         values = dict(validated_data)
+        if "workflow_run_id" in values:
+            return write_workflow_block(notebook, user_id=self.context["user_id"], **values)
         if "notebook_version" not in values:
             return write_api_producer_block(
                 notebook,
@@ -320,10 +412,27 @@ class BlockUpdateValidator(NotebookVersionValidator):
 
 
 class BlockDeleteValidator(NotebookVersionValidator):
+    workflow_run_id = serializers.UUIDField(
+        required=False, help_text="Parent workflow for a writer removal."
+    )
+    writer_run_id = serializers.IntegerField(
+        required=False,
+        min_value=1,
+        help_text="Registered Seer writer attempt.",
+    )
+    writer_conversation_id = writer_conversation_field()
     version = serializers.IntegerField(
         min_value=1,
         help_text="Current block version from the latest block response. Stale versions return 409.",
     )
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        validate_writer(attrs, required=False)
+        if ("workflow_run_id" in attrs) != bool(WRITER_FIELDS & attrs.keys()):
+            raise serializers.ValidationError(
+                {"detail": "Send workflowRunId and a writer together."}
+            )
+        return attrs
 
 
 class BlockExecutionStartValidator(NotebookVersionValidator):

@@ -13,7 +13,7 @@ from django.utils import timezone
 from sentry_sdk.integrations.logging import ignore_logger_for_events
 
 from sentry.db.postgres.transactions import in_test_hide_transaction_boundary
-from sentry.options.manager import UpdateChannel
+from sentry.options.manager import UpdateChannel, _validate_write_channel
 from sentry.utils.types import Type
 
 if TYPE_CHECKING:
@@ -72,16 +72,19 @@ def _make_cache_value(key: Key, value: object) -> tuple[object, int, int]:
 LOGGING_SAMPLE_RATE = 0.0001
 
 
+def _require_self_hosted() -> None:
+    if not settings.SENTRY_SELF_HOSTED:
+        raise RuntimeError("The global option store is self-hosted only")
+
+
 class OptionsStore:
     """
     Abstraction for the Option storage logic that should be driven
     by the OptionsManager.
 
-    OptionsStore is gooey and raw. It provides no protection over
-    what goes into the store. It only knows that it's reading/writing
-    to the right place. If using the OptionsStore directly, it's your
-    job to do validation of the data. You should probably go through
-    OptionsManager instead, unless you need raw access to something.
+    OptionsStore validates write channels but does not validate option values.
+    Direct callers must validate their data; OptionsManager provides the normal
+    option validation and permissions.
     """
 
     def __init__(
@@ -97,6 +100,7 @@ class OptionsStore:
 
     @classmethod
     def model_cls(cls) -> type[Option] | type[ControlOption]:
+        _require_self_hosted()
         from sentry.models.options import ControlOption, Option
         from sentry.silo.base import SiloMode
 
@@ -170,6 +174,7 @@ class OptionsStore:
         This allows the OptionStore to pave over potential network hiccups
         by returning a stale value.
         """
+        _require_self_hosted()
         try:
             value, expires, grace = self._local_cache[key.cache_key]
         except KeyError:
@@ -251,7 +256,7 @@ class OptionsStore:
 
     def get_last_update_channel(self, key: Key) -> UpdateChannel | None:
         """
-        Gets how the option was last updated to check for drift.
+        Gets the update channel recorded for the stored option.
         """
         model = self.model
         try:
@@ -268,12 +273,14 @@ class OptionsStore:
         If cache fails, we ignore silently since it'll get repaired later by sync_options.
         A boolean is returned to indicate if the network cache was set successfully.
         """
+        _validate_write_channel(channel)
         assert self.cache is not None, "cache must be configured before mutating options"
 
         self.set_store(key, value, channel)
         return self.set_cache(key, value)
 
     def set_store(self, key: Key, value: object, channel: UpdateChannel) -> None:
+        _validate_write_channel(channel)
         self.model.objects.update_or_create(
             key=key.name,
             defaults={
@@ -284,6 +291,7 @@ class OptionsStore:
         )
 
     def set_cache(self, key: Key, value: object) -> bool | None:
+        _require_self_hosted()
         if self.cache is None:
             return None
 
@@ -315,6 +323,7 @@ class OptionsStore:
         self.model.objects.filter(key=key.name).delete()
 
     def delete_cache(self, key: Key) -> bool:
+        _require_self_hosted()
         cache_key = key.cache_key
         try:
             del self._local_cache[cache_key]

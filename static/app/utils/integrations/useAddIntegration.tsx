@@ -2,7 +2,6 @@ import {useCallback, useState} from 'react';
 
 import {toast} from '@sentry/scraps/toast';
 
-import type {MessagingIntegrationAnalyticsView} from 'sentry/components/messagingIntegrations/setupMessagingIntegrationButton';
 import {
   openPipelineModal,
   type OpenPipelineModalOptions,
@@ -11,26 +10,18 @@ import type {ProvidersByType} from 'sentry/components/pipeline/registry';
 import {t} from 'sentry/locale';
 import type {IntegrationProvider, IntegrationWithConfig} from 'sentry/types/integrations';
 import type {Organization} from 'sentry/types/organization';
-import {isScmProvider, trackIntegrationAnalytics} from 'sentry/utils/integrationUtil';
+import {trackAnalytics} from 'sentry/utils/analytics';
+import type {IntegrationView} from 'sentry/utils/analytics/integrations';
+import {isScmProvider} from 'sentry/utils/integrationUtil';
 
 export interface AddIntegrationParams {
   onInstall: (data: IntegrationWithConfig) => void;
   organization: Organization;
   provider: IntegrationProvider;
-  analyticsParams?: {
+  analyticsParams?: Pick<IntegrationView, 'variant'> & {
     already_installed: boolean;
-    view:
-      | MessagingIntegrationAnalyticsView
-      | 'integrations_directory_integration_detail'
-      | 'integrations_directory'
-      | 'onboarding'
-      | 'project_creation'
-      | 'seer_onboarding_github'
-      | 'test_analytics_onboarding'
-      | 'test_analytics_org_selector';
+    view: NonNullable<IntegrationView['view']>;
     referrer?: string;
-    // Keep the experience variant separate from the flow-specific view value.
-    variant?: 'scm' | 'legacy';
   };
   /**
    * Overrides for the install modal: its copy, which is passed straight through,
@@ -100,7 +91,7 @@ export function useAddIntegration() {
 
     setState({status: 'installing', providerKey: provider.key});
 
-    trackIntegrationAnalytics('integrations.installation_start', {
+    trackAnalytics('integrations.installation_start', {
       integration: provider.key,
       integration_type: 'first_party',
       is_scm,
@@ -115,7 +106,7 @@ export function useAddIntegration() {
       ...modalCopy,
       onComplete: data => {
         completed = true;
-        trackIntegrationAnalytics('integrations.installation_complete', {
+        trackAnalytics('integrations.installation_complete', {
           integration: provider.key,
           integration_type: 'first_party',
           is_scm,
@@ -134,7 +125,7 @@ export function useAddIntegration() {
         lastError = error;
         if (!failureReported) {
           failureReported = true;
-          trackIntegrationAnalytics('integrations.installation_failed', {
+          trackAnalytics('integrations.installation_failed', {
             integration: provider.key,
             integration_type: 'first_party',
             is_scm,
@@ -151,7 +142,7 @@ export function useAddIntegration() {
         cancelled = true;
         setState({status: 'cancelled', providerKey: provider.key, lastError});
         if (!failureReported) {
-          trackIntegrationAnalytics('integrations.installation_cancelled', {
+          trackAnalytics('integrations.installation_cancelled', {
             integration: provider.key,
             integration_type: 'first_party',
             is_scm,

@@ -150,20 +150,22 @@ export function ListBox<T extends ListItemBase>({
   const scrollElementRef = useRef<HTMLDivElement>(null);
   const [hasEverOverflowed, setHasEverOverflowed] = useState(false);
 
+  // useListBox forwards scrollRef to useSelectableCollection, but omits it from its
+  // public options type. This identifies the element that actually owns overflow.
+  const listBoxOptions: AriaListBoxOptions<T> & {
+    scrollRef: React.RefObject<HTMLElement | null>;
+  } = {
+    ...props,
+    scrollRef: scrollElementRef,
+    autoFocus,
+    label,
+    shouldFocusWrap,
+    shouldFocusOnHover,
+    shouldSelectOnPressUp: true,
+    onAction,
+  };
   const {listBoxProps, labelProps} = useListBox(
-    {
-      ...props,
-      // useListBox forwards this to useSelectableCollection, but omits it from its
-      // public options type. This identifies the element that actually owns overflow.
-      // @ts-expect-error React Aria supports scrollRef at runtime but does not expose it here.
-      scrollRef: scrollElementRef,
-      autoFocus,
-      label,
-      shouldFocusWrap,
-      shouldFocusOnHover,
-      shouldSelectOnPressUp: true,
-      onAction,
-    },
+    listBoxOptions,
     listState,
     listElementRef
   );
@@ -273,8 +275,13 @@ export function ListBox<T extends ListItemBase>({
       });
     };
     return mergeRefs(scrollElementRef, overflowTracker, scrollContainerRef);
-    // oxlint-disable-next-line react/memo-dependencies
-  }, [hasEverOverflowed, listItems, scrollContainerRef]);
+  }, [
+    hasEverOverflowed,
+    listItems,
+    scrollContainerRef,
+    scrollElementRef,
+    setHasEverOverflowed,
+  ]);
 
   return (
     <ListBoxDetailsHoverContext value={onDetailsHoverChange}>

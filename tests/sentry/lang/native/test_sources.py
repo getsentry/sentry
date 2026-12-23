@@ -4,7 +4,7 @@ from typing import Any
 from unittest.mock import Mock, patch
 
 import jsonschema
-import orjson
+import meteorjson as orjson
 import pytest
 from django.conf import settings
 from django.test import override_settings

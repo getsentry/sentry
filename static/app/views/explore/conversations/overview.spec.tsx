@@ -1,10 +1,20 @@
+import {Fragment} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
+import {TelemetryClassifierFixture} from 'sentry-fixture/telemetryClassifier';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
+
+import {GlobalModal} from '@sentry/scraps/modal';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -163,9 +173,7 @@ describe('ConversationsOverviewPage', () => {
 
     await userEvent.click(screen.getByRole('tab', {name: 'LLM Calls'}));
     expect(
-      await screen.findByPlaceholderText(
-        'Search by model, provider, tokens, or operation'
-      )
+      await screen.findByRole('row', {name: 'has:gen_ai.output.messages'})
     ).toBeInTheDocument();
     expect(conversationsRequest).not.toHaveBeenCalled();
 
@@ -175,6 +183,55 @@ describe('ConversationsOverviewPage', () => {
     await userEvent.click(screen.getByRole('tab', {name: 'Traces'}));
     await userEvent.click(screen.getByRole('tab', {name: 'LLM Calls'}));
     expect(conversationsRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets people remove the pre-filled LLM Calls filter', async () => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+    const spansRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      body: {data: []},
+      match: [
+        MockApiClient.matchQuery({
+          query: LLM_QUERY,
+          referrer: 'api.explore.spans-samples-table',
+        }),
+      ],
+    });
+    render(<ConversationsOverviewPage />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/explore/agents/`,
+          query: {table: 'spans'},
+        },
+      },
+    });
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Remove filter: has'})
+    );
+    await waitFor(() => expect(spansRequest).toHaveBeenCalled());
+  });
+
+  it('keeps the pre-filled LLM Calls filter after switching tabs', async () => {
+    render(<ConversationsOverviewPage />, {
+      organization,
+      initialRouterConfig: {
+        location: {
+          pathname: `/organizations/${organization.slug}/explore/agents/`,
+          query: {table: 'spans'},
+        },
+      },
+    });
+
+    expect(
+      await screen.findByRole('row', {name: 'has:gen_ai.output.messages'})
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', {name: 'Traces'}));
+    await userEvent.click(screen.getByRole('tab', {name: 'LLM Calls'}));
+    expect(
+      await screen.findByRole('row', {name: 'has:gen_ai.output.messages'})
+    ).toBeInTheDocument();
   });
 
   it('filters conversations to those with errors', async () => {
@@ -231,7 +288,7 @@ describe('ConversationsOverviewPage', () => {
     expect(screen.queryByRole('checkbox', {name: 'Errors only'})).not.toBeInTheDocument();
   });
 
-  it('tailors the search placeholder to the selected table', async () => {
+  it('tailors the search bar to the selected table', async () => {
     render(<ConversationsOverviewPage />, {organization});
 
     expect(
@@ -249,9 +306,7 @@ describe('ConversationsOverviewPage', () => {
 
     await userEvent.click(screen.getByRole('tab', {name: 'LLM Calls'}));
     expect(
-      await screen.findByPlaceholderText(
-        'Search by model, provider, tokens, or operation'
-      )
+      await screen.findByRole('row', {name: 'has:gen_ai.output.messages'})
     ).toBeInTheDocument();
   });
 
@@ -368,6 +423,93 @@ describe('ConversationsOverviewPage', () => {
     expect(chartQueries.join(' ')).not.toContain('span.op:http');
   });
 
+  it('only shows the group breakdown in the full-screen view', async () => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      match: [MockApiClient.matchQuery({referrer: Referrer.CHART})],
+      body: {data: [{id: '1', 'sum(gen_ai.cost.total_tokens)': 12}]},
+    });
+    const tableRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      match: [MockApiClient.matchQuery({referrer: 'api.dashboards.tablewidget'})],
+      body: {
+        data: [
+          {'gen_ai.response.model': 'test-model', 'sum(gen_ai.cost.total_tokens)': 12},
+        ],
+        meta: {
+          fields: {
+            'gen_ai.response.model': 'string',
+            'sum(gen_ai.cost.total_tokens)': 'currency',
+          },
+          units: {},
+        },
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events-timeseries/`,
+      body: {
+        timeSeries: [
+          TimeSeriesFixture({
+            yAxis: 'sum(gen_ai.cost.total_tokens)',
+            groupBy: [{key: 'gen_ai.response.model', value: 'test-model'}],
+            meta: {valueType: 'currency', valueUnit: null, interval: 1_800_000},
+          }),
+          TimeSeriesFixture({
+            yAxis: 'sum(gen_ai.cost.total_tokens)',
+            groupBy: [{key: 'gen_ai.response.model', value: 'other-model'}],
+            meta: {valueType: 'currency', valueUnit: null, interval: 1_800_000},
+          }),
+        ],
+      },
+    });
+    const tableState = {query: 'span.op:http', sort: '-age', cursor: '0:10:0'};
+    const {router} = render(
+      <Fragment>
+        <ConversationsOverviewPage />
+        <GlobalModal />
+      </Fragment>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {
+            pathname: `/organizations/${organization.slug}/explore/agents/`,
+            query: tableState,
+          },
+        },
+      }
+    );
+
+    expect(await screen.findByText(/^\$12/)).toBeInTheDocument();
+    expect(screen.queryByText('test-model')).not.toBeInTheDocument();
+    expect(tableRequest).not.toHaveBeenCalled();
+
+    const [fullScreenButton] = screen.getAllByRole('button', {
+      name: 'Open Full-Screen View',
+    });
+    await userEvent.click(fullScreenButton!);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByRole('cell', {name: /test-model/})
+    ).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('link', {name: /Estimated Cost/}));
+    await waitFor(() =>
+      expect(tableRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({sort: ['sum(gen_ai.cost.total_tokens)']}),
+        })
+      )
+    );
+    expect(router.location.query).toEqual(tableState);
+
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Close Modal'}));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(router.location.query).toEqual(tableState);
+  });
+
   it('changes the interval for all agent charts', async () => {
     const {router} = render(<ConversationsOverviewPage />, {organization});
 
@@ -458,48 +600,6 @@ describe('ConversationsOverviewPage', () => {
     );
   });
 
-  it('does not open a pasted conversation ID on the Traces tab', async () => {
-    const {router} = render(<ConversationsOverviewPage />, {organization});
-
-    await userEvent.click(await screen.findByRole('tab', {name: 'Traces'}));
-
-    const conversationsRequest = MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/agents/conversations/`,
-      body: [
-        {
-          conversationId: 'abcdef12',
-          endTimestamp: 2000,
-          errors: 0,
-          firstInput: null,
-          generationDuration: 500,
-          inputTokens: 0,
-          lastOutput: null,
-          llmCalls: 1,
-          outputTokens: 0,
-          projectId: null,
-          startTimestamp: 1000,
-          timeSpan: 1000,
-          toolCalls: 0,
-          toolErrors: 0,
-          toolNames: [],
-          totalCost: null,
-          totalTokens: 100,
-          traceCount: 1,
-          traceIds: ['trace-id'],
-          user: null,
-        },
-      ],
-      headers: {'X-Sentry-Direct-Hit': '1'},
-    });
-
-    await userEvent.click(screen.getByRole('combobox', {name: 'Add a search term'}));
-    await userEvent.keyboard('abcdef12{Enter}');
-
-    await waitFor(() => expect(router.location.query.query).toBe('abcdef12'));
-    expect(router.location.pathname).not.toContain('/conversations/abcdef12/');
-    expect(conversationsRequest).not.toHaveBeenCalled();
-  });
-
   it('shows conversation onboarding without data tabs when there are no gen AI spans', async () => {
     localStorage.clear();
     PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
@@ -518,6 +618,27 @@ describe('ConversationsOverviewPage', () => {
       'conversations.onboarding.page-view',
       expect.objectContaining({empty_state: 'no_agent_spans'})
     );
+  });
+
+  it('offers to switch to other projects that send AI data', async () => {
+    localStorage.clear();
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [1]}));
+    ProjectsStore.loadInitialData([
+      ProjectFixture({id: '1', hasInsightsAgentMonitoring: false}),
+      ProjectFixture({id: '2', slug: 'ai-project', hasInsightsAgentMonitoring: true}),
+    ]);
+
+    render(<ConversationsOverviewPage />, {organization});
+
+    expect(
+      await screen.findByText('AI data was found in 1 other project.')
+    ).toBeInTheDocument();
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'conversations.onboarding.page-view',
+      expect.objectContaining({other_projects_with_data: 1})
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'View AI data'}));
+    expect(PageFiltersStore.getState().selection.projects).toEqual([2]);
   });
 
   it('shows agent data without the project flag or conversation IDs', async () => {
@@ -698,6 +819,52 @@ describe('ConversationsOverviewPage', () => {
     // `ai.toolCall.args` matches the input more literally.
     expect(matchedKeys[0]).toMatch(/^conversation\.toolCalls/);
     expect(matchedKeys[1]).toMatch(/^conversation\.toolErrors/);
+  });
+
+  it('filters conversations by classifier result', async () => {
+    const classifiersOrganization = OrganizationFixture({features: ['classifiers-ui']});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/classifiers/`,
+      match: [MockApiClient.matchQuery({query: 'dataset:conversation'})],
+      body: [
+        TelemetryClassifierFixture({resultAttribute: 'user_frustration'}),
+        TelemetryClassifierFixture({
+          resultAttribute: 'user_mood',
+          outputType: 'choice',
+          binaryThreshold: null,
+        }),
+      ],
+    });
+    const conversationsRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/agents/conversations/`,
+      body: [],
+    });
+
+    render(<ConversationsOverviewPage />, {organization: classifiersOrganization});
+
+    await userEvent.click(
+      await screen.findByRole('combobox', {name: 'Add a search term'})
+    );
+    const option = await screen.findByRole('option', {
+      name: 'sentry.enrichment.user_frustration',
+    });
+    expect(
+      screen.queryByRole('option', {name: 'sentry.enrichment.user_mood'})
+    ).not.toBeInTheDocument();
+    await userEvent.click(option);
+    await userEvent.click(await screen.findByRole('option', {name: 'false'}));
+    await userEvent.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(conversationsRequest).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({
+            query: 'sentry.enrichment.user_frustration:false',
+          }),
+        })
+      )
+    );
   });
 
   it('offers conversation aggregate aliases as filters', async () => {

@@ -41,14 +41,20 @@ export function ZoomControls({onZoomIn, onZoomOut, onReset}: ZoomControlsProps) 
           size="xs"
           icon={<IconAdd />}
           aria-label={t('Zoom in')}
-          tooltipProps={{title: <ScrollHint label={t('Zoom in')} />}}
+          tooltipProps={{
+            'aria-label': t('Zoom in'),
+            title: <ScrollHint label={t('Zoom in')} />,
+          }}
           onClick={onZoomIn}
         />
         <Button
           size="xs"
           icon={<IconSubtract />}
           aria-label={t('Zoom out')}
-          tooltipProps={{title: <ScrollHint label={t('Zoom out')} />}}
+          tooltipProps={{
+            'aria-label': t('Zoom out'),
+            title: <ScrollHint label={t('Zoom out')} />,
+          }}
           onClick={onZoomOut}
         />
         <Button
@@ -77,7 +83,7 @@ export function ZoomableArea({children}: {children: React.ReactNode}) {
       height="100%"
       flex={1}
       minHeight={0}
-      border="primary"
+      borderColor="primary"
       radius="md"
       overflow="hidden"
       background="secondary"

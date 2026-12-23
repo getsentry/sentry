@@ -61,12 +61,18 @@ function InsightsSecondaryNavigationImpl() {
     hasInsightsToDashboards,
   });
 
-  return (
-    <Fragment>
-      <SecondaryNavigation.Header>
-        <SecondaryNavigation.HeaderTitle>{t('Insights')}</SecondaryNavigation.HeaderTitle>
-      </SecondaryNavigation.Header>
-      <SecondaryNavigation.Body>
+  const cronsMessage = t('Crons now live under Monitors.');
+  const uptimeMessage = t('Uptime now lives under Monitors.');
+  const header = (
+    <SecondaryNavigation.Header>
+      <SecondaryNavigation.HeaderTitle>{t('Insights')}</SecondaryNavigation.HeaderTitle>
+    </SecondaryNavigation.Header>
+  );
+  const tabs = [
+    {
+      id: 'insights-main',
+      label: t('Domains'),
+      content: (
         <SecondaryNavigation.Section id="insights-main">
           <SecondaryNavigation.List>
             <SecondaryNavigation.ListItem>
@@ -95,7 +101,12 @@ function InsightsSecondaryNavigationImpl() {
             </SecondaryNavigation.ListItem>
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        <SecondaryNavigation.Separator />
+      ),
+    },
+    {
+      id: 'insights-ai',
+      label: t('AI'),
+      content: (
         <SecondaryNavigation.Section id="insights-ai" title={t('AI')}>
           <SecondaryNavigation.List>
             <SecondaryNavigation.ListItem>
@@ -116,7 +127,12 @@ function InsightsSecondaryNavigationImpl() {
             </SecondaryNavigation.ListItem>
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        <SecondaryNavigation.Separator />
+      ),
+    },
+    {
+      id: 'insights-monitors',
+      label: t('Monitors'),
+      content: (
         <SecondaryNavigation.Section id="insights-monitors">
           <SecondaryNavigation.List>
             <SecondaryNavigation.ListItem>
@@ -125,9 +141,10 @@ function InsightsSecondaryNavigationImpl() {
                 analyticsItemName="insights_crons"
                 trailingItems={
                   <Tooltip
+                    aria-label={cronsMessage}
                     title={
                       <Fragment>
-                        <Text as="p">{t('Crons now live under Monitors.')}</Text>
+                        <Text as="p">{cronsMessage}</Text>
                         <Text as="p">
                           {tct('See the [link:new Crons page here.]', {
                             link: (
@@ -154,9 +171,10 @@ function InsightsSecondaryNavigationImpl() {
                   analyticsItemName="insights_uptime"
                   trailingItems={
                     <Tooltip
+                      aria-label={uptimeMessage}
                       title={
                         <Fragment>
-                          <Text as="p">{t('Uptime now lives under Monitors.')}</Text>
+                          <Text as="p">{uptimeMessage}</Text>
                           <Text as="p">
                             {tct('See the [link:new Uptime page here.]', {
                               link: (
@@ -179,16 +197,24 @@ function InsightsSecondaryNavigationImpl() {
             </Feature>
           </SecondaryNavigation.List>
         </SecondaryNavigation.Section>
-        {!hasInsightsToDashboards && (
-          <Fragment>
-            <SecondaryNavigation.Separator />
-            <ProjectsNavigationItems
-              allProjectsAnalyticsItemName="insights_projects_all"
-              starredAnalyticsItemName="insights_project_starred"
-            />
-          </Fragment>
-        )}
-      </SecondaryNavigation.Body>
+      ),
+    },
+    !hasInsightsToDashboards && {
+      id: 'insights-projects',
+      label: t('Projects'),
+      content: (
+        <ProjectsNavigationItems
+          allProjectsAnalyticsItemName="insights_projects_all"
+          starredAnalyticsItemName="insights_project_starred"
+        />
+      ),
+    },
+  ];
+
+  return (
+    <Fragment>
+      {header}
+      <SecondaryNavigation.Body tabs={tabs} />
     </Fragment>
   );
 }

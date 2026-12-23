@@ -9,10 +9,15 @@ import pytest
 from django.urls import reverse
 from rest_framework.response import Response
 
+from sentry.api.bases.organization_events import (
+    LEGACY_DATASETS_DEPRECATION_DATE,
+    LEGACY_DATASETS_GONE_MESSAGE,
+)
 from sentry.api.endpoints.timeseries import IncompleteReason
 from sentry.ingestion_delay.status import IngestionDelayStatus, IngestionStatus
 from sentry.testutils.cases import APITestCase, SnubaTestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
+from sentry.testutils.helpers.options import override_options
 from sentry.utils.samples import load_data
 from tests.sentry.issues.test_utils import SearchIssueTestMixin
 
@@ -29,7 +34,6 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
         with self.feature(
             {
                 "organizations:discover-basic": True,
-                "organizations:explore-interpolation-and-smoothing": True,
             }
         ):
             response = self.get_error_response(
@@ -42,7 +46,6 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
         with self.feature(
             {
                 "organizations:discover-basic": True,
-                "organizations:explore-interpolation-and-smoothing": True,
             }
         ):
             response = self.get_error_response(
@@ -53,23 +56,6 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
             "detail": "smooth(linear,3): mode argument invalid: expected one of sma, ema, asap"
         }
 
-    def test_transformations_rejected_when_feature_disabled(self) -> None:
-        with self.feature(
-            {
-                "organizations:discover-basic": True,
-                "organizations:explore-interpolation-and-smoothing": False,
-            }
-        ):
-            response = self.get_error_response(
-                self.org.slug,
-                **{"dataset": "spans", "transformations[0]": ["fill(locf)"]},
-                status_code=400,
-            )
-
-        assert response.data == {
-            "detail": "Timeseries transformations are not enabled for this organization"
-        }
-
     def test_transformations_rejected_for_unsupported_dataset(self) -> None:
         for dataset in [
             "discover",
@@ -77,7 +63,6 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
             "transactions",
             "metrics",
             "metricsEnhanced",
-            "spansMetrics",
             "profiles",
             "profileFunctions",
             "issuePlatform",
@@ -85,7 +70,6 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
             with self.feature(
                 {
                     "organizations:discover-basic": True,
-                    "organizations:explore-interpolation-and-smoothing": True,
                 }
             ):
                 response = self.get_error_response(
@@ -99,21 +83,14 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
             }
 
     def test_uptime_timeseries_rejected_with_no_projects(self) -> None:
-        cases: list[tuple[bool, dict[str, Any]]] = [
-            (False, {}),
-            (True, {}),
-            (False, {"transformations[0]": ["fill(zero)"]}),
-            (True, {"transformations[0]": ["fill(zero)"]}),
-            (True, {"topEvents": 5, "groupBy": "project.id"}),
-            (True, {"comparisonDelta": 86400}),
+        cases: list[dict[str, Any]] = [
+            {},
+            {"transformations[0]": ["fill(zero)"]},
+            {"topEvents": 5, "groupBy": "project.id"},
+            {"comparisonDelta": 86400},
         ]
-        for enabled, params in cases:
-            with self.feature(
-                {
-                    "organizations:discover-basic": True,
-                    "organizations:explore-interpolation-and-smoothing": enabled,
-                }
-            ):
+        for params in cases:
+            with self.feature("organizations:discover-basic"):
                 response = self.get_error_response(
                     self.org.slug,
                     dataset="uptime_results",
@@ -137,21 +114,14 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
         }
 
     def test_grouped_comparisons_rejected(self) -> None:
-        for dataset, enabled, transformations in [
-            ("spans", False, {}),
-            ("spans", True, {}),
-            ("spans", False, {"transformations[0]": ["fill(zero)"]}),
-            ("spans", True, {"transformations[0]": ["fill(zero)"]}),
-            ("discover", False, {}),
-            ("discover", True, {"transformations[0]": ["fill(zero)"]}),
+        for dataset, transformations in [
+            ("spans", {}),
+            ("spans", {"transformations[0]": ["fill(zero)"]}),
+            ("discover", {}),
+            ("discover", {"transformations[0]": ["fill(zero)"]}),
         ]:
             for comparison_delta in [0, 86400]:
-                with self.feature(
-                    {
-                        "organizations:discover-basic": True,
-                        "organizations:explore-interpolation-and-smoothing": enabled,
-                    }
-                ):
+                with self.feature("organizations:discover-basic"):
                     response = self.get_error_response(
                         self.org.slug,
                         **{
@@ -168,38 +138,37 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
                     "detail": "comparisonDelta is not supported with topEvents"
                 }
 
-    def test_no_transformations_when_feature_disabled(self) -> None:
-        with self.feature(
-            {
-                "organizations:discover-basic": True,
-                "organizations:explore-interpolation-and-smoothing": False,
+    def test_non_aggregate_yaxis_rejected(self) -> None:
+        project = self.create_project(organization=self.org)
+        for dataset in ["errors", "discover"]:
+            with self.feature("organizations:discover-basic"):
+                response = self.client.get(
+                    reverse(
+                        self.endpoint,
+                        kwargs={"organization_id_or_slug": self.org.slug},
+                    ),
+                    data={
+                        "project": project.id,
+                        "dataset": dataset,
+                        "yAxis": ["count()", "release"],
+                    },
+                )
+
+            assert response.status_code == 400, response.content
+            assert response.data == {
+                "detail": "Invalid yAxis 'release': expected a function or equation"
             }
-        ):
+
+    def test_no_transformations_with_no_projects(self) -> None:
+        with self.feature("organizations:discover-basic"):
             response = self.get_success_response(self.org.slug, transformationsExtra="ignored")
 
         assert response.data == {"timeSeries": []}
 
-    def test_invalid_transformations_when_feature_disabled(self) -> None:
-        for params, detail in [
-            ({"transformations[-1]": ["fill(locf)"]}, "Invalid transformations index"),
-            (
-                {"transformations[0]": ["smooth(linear,3)"]},
-                "smooth(linear,3): mode argument invalid: expected one of sma, ema, asap",
-            ),
-        ]:
-            with self.feature(
-                {
-                    "organizations:discover-basic": True,
-                    "organizations:explore-interpolation-and-smoothing": False,
-                }
-            ):
-                response = self.get_error_response(self.org.slug, **params, status_code=400)
-
-            assert response.data == {"detail": detail}
-
     def test_supported_transformations_with_no_projects(self) -> None:
         for dataset in [
             "spans",
+            "spansMetrics",
             "logs",
             "ourlogs",
             "tracemetrics",
@@ -211,7 +180,6 @@ class OrganizationEventsTimeseriesTransformationsTest(APITestCase):
             with self.feature(
                 {
                     "organizations:discover-basic": True,
-                    "organizations:explore-interpolation-and-smoothing": True,
                     "organizations:test-occurrences-dataset": True,
                 }
             ):
@@ -370,7 +338,6 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
             },
             features={
                 "organizations:discover-basic": True,
-                "organizations:explore-interpolation-and-smoothing": True,
             },
         )
 
@@ -753,7 +720,6 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
             data,
             features={
                 "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": True,
             },
         )
 
@@ -762,7 +728,6 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
         assert kwargs["attributes"] == {
             "org_id": self.organization.id,
             "org_slug": self.organization.slug,
-            "is_blocked": True,
             # no dataset param was passed, so the requested value is empty
             "requested_dataset": "",
             # but the default dataset is used
@@ -785,7 +750,6 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
             data,
             features={
                 "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": True,
             },
         )
 
@@ -793,28 +757,6 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
         _, kwargs = mock_sdk_logger.warning.call_args
         assert kwargs["attributes"]["effective_dataset"] == "transactions"
         assert kwargs["attributes"]["requested_dataset"] == "transactions"
-
-    @mock.patch("sentry.api.endpoints.organization_events_timeseries.sdk_logger")
-    def test_legacy_dataset_log_fires_for_allowlisted_org(
-        self, mock_sdk_logger: mock.MagicMock
-    ) -> None:
-        data = {
-            "start": self.start,
-            "end": self.end,
-            "interval": "1h",
-            "project": [self.project.id],
-        }
-        self._api_token_request(
-            data,
-            features={
-                "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": False,
-            },
-        )
-
-        mock_sdk_logger.warning.assert_called_once()
-        _, kwargs = mock_sdk_logger.warning.call_args
-        assert kwargs["attributes"]["is_blocked"] is False
 
     @mock.patch("sentry.api.endpoints.organization_events_timeseries.sdk_logger")
     def test_legacy_dataset_log_not_fired_for_non_external_request(
@@ -831,7 +773,6 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
             data,
             features={
                 "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": True,
             },
         )
 
@@ -852,11 +793,28 @@ class OrganizationEventsTimeseriesEndpointTest(APITestCase, SnubaTestCase, Searc
             data,
             features={
                 "organizations:discover-basic": True,
-                "organizations:events-endpoint-transactions-discover-blocked": True,
             },
         )
 
         mock_sdk_logger.warning.assert_not_called()
+
+    def test_legacy_dataset_brownout(self) -> None:
+        data = {"interval": "1h", "statsPeriod": "1d", "project": [self.project.id]}
+        brownout = LEGACY_DATASETS_DEPRECATION_DATE.replace(hour=12)
+        with (
+            self.settings(SENTRY_SELF_HOSTED=False, SENTRY_API_DEPRECATION_BROWNOUTS=True),
+            freeze_time(brownout),
+        ):
+            response = self._api_token_request(
+                data,
+                features={
+                    "organizations:discover-basic": True,
+                    "organizations:legacy-datasets-api-brownout": True,
+                },
+            )
+
+        assert response.status_code == 410
+        assert response.data == {"message": LEGACY_DATASETS_GONE_MESSAGE}
 
 
 class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
@@ -872,7 +830,14 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
             kwargs={"organization_id_or_slug": self.organization.slug},
         )
 
-    def _do_request(self, features: dict[str, bool], dataset: str = "spans") -> Response:
+    def _do_request(
+        self,
+        features: dict[str, bool],
+        dataset: str = "spans",
+        skip_past_windows: bool | None = False,
+    ) -> Response:
+        # The default window ended about a day ago, so the past window skip is off by default
+        # here to exercise the lookup. Pass None to use the registered option default.
         data: dict[str, Any] = {
             "start": self.start,
             "end": self.end,
@@ -880,9 +845,73 @@ class OrganizationEventsTimeseriesIngestionDelayTest(APITestCase):
             "project": [self.project.id],
             "dataset": dataset,
         }
-        with self.feature(features):
+        option_overrides = (
+            {}
+            if skip_past_windows is None
+            else {"ingestion-delay.skip-for-past-windows": skip_past_windows}
+        )
+        with self.feature(features), override_options(option_overrides):
             response: Response = self.client.get(self.url, data=data, format="json")
             return response
+
+    @mock.patch("sentry.api.endpoints.organization_events_timeseries.get_ingestion_delay_status")
+    def test_ingestion_delay_skipped_for_window_ended_over_a_day_ago(
+        self, mock_lookup: MagicMock
+    ) -> None:
+        self.end = before_now(hours=25)
+        self.start = self.end - timedelta(hours=1)
+        response = self._do_request(
+            {
+                "organizations:visibility-explore-view": True,
+                "organizations:measured-ingestion-delay-metadata": True,
+            },
+            skip_past_windows=None,
+        )
+        assert response.status_code == 200, response.content
+        assert not mock_lookup.called
+        assert "ingestion" not in response.data["meta"]
+
+    @mock.patch("sentry.api.endpoints.organization_events_timeseries.get_ingestion_delay_status")
+    def test_ingestion_delay_runs_for_old_window_when_skip_disabled(
+        self, mock_lookup: MagicMock
+    ) -> None:
+        mock_lookup.return_value = IngestionDelayStatus(
+            delay_seconds=None,
+            complete_through=None,
+            status=IngestionStatus.UNKNOWN,
+        )
+        self.end = before_now(hours=25)
+        self.start = self.end - timedelta(hours=1)
+        response = self._do_request(
+            {
+                "organizations:visibility-explore-view": True,
+                "organizations:measured-ingestion-delay-metadata": True,
+            },
+            skip_past_windows=False,
+        )
+        assert response.status_code == 200, response.content
+        assert mock_lookup.call_count == 1
+        assert response.data["meta"]["ingestion"] == {"status": "unknown"}
+
+    @mock.patch("sentry.api.endpoints.organization_events_timeseries.get_ingestion_delay_status")
+    def test_ingestion_delay_runs_for_window_ending_now(self, mock_lookup: MagicMock) -> None:
+        mock_lookup.return_value = IngestionDelayStatus(
+            delay_seconds=None,
+            complete_through=None,
+            status=IngestionStatus.UNKNOWN,
+        )
+        self.end = before_now()
+        self.start = self.end - timedelta(hours=1)
+        response = self._do_request(
+            {
+                "organizations:visibility-explore-view": True,
+                "organizations:measured-ingestion-delay-metadata": True,
+            },
+            skip_past_windows=True,
+        )
+        assert response.status_code == 200, response.content
+        assert mock_lookup.call_count == 1
+        assert response.data["meta"]["ingestion"] == {"status": "unknown"}
 
     @mock.patch("sentry.api.helpers.ingestion_delay.compute_ingestion_delay_status")
     def test_ingestion_delay_absent_without_flag(self, mock_measure: MagicMock) -> None:

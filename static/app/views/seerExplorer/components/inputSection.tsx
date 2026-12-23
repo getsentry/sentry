@@ -2,7 +2,7 @@ import {useEffect} from 'react';
 import styled from '@emotion/styled';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconPause} from '@sentry/icons/pause';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 
 import {Button} from '@sentry/scraps/button';
 import {Composer, type ComposerValue} from '@sentry/scraps/composer';
@@ -50,13 +50,11 @@ interface InputSectionProps {
   interruptState?: 'can-interrupt' | 'requested' | 'completed' | 'disabled';
   isSingleRun?: boolean;
   leadingToolbarItems?: React.ReactNode;
-  /** Shown right above the composer, for example to say why sending is blocked. */
-  notice?: React.ReactNode;
   questionActions?: QuestionActions;
   runId?: SeerExplorerRunId | null;
   /**
    * Shown in the toolbar under the editor, before the send or interrupt button.
-   * The chat puts the organization's credit usage here.
+   * The chat puts its model picker here.
    */
   toolbarItems?: React.ReactNode;
 }
@@ -75,7 +73,6 @@ export function InputSection({
   repoPRStates,
   composerRef,
   fileApprovalActions,
-  notice,
   questionActions,
   runId,
   isSingleRun,
@@ -83,9 +80,9 @@ export function InputSection({
   leadingToolbarItems,
 }: InputSectionProps) {
   const organization = useOrganization({allowNull: true});
-  // Autofix single runs and ask-seer-create-pr runs open PRs, so show links to them.
+  // Autofix single runs and scm-git-endpoint runs open PRs, so show links to them.
   const agentCreatesPRs =
-    isSingleRun || organization?.features.includes('ask-seer-create-pr');
+    isSingleRun || organization?.features.includes('scm-git-endpoint');
   // Keyed by run so collapse state resets when switching conversations.
   const prLinksBar = agentCreatesPRs ? (
     <PRLinksBar key={runId ?? undefined} repoPRStates={repoPRStates} />
@@ -194,7 +191,7 @@ export function InputSection({
         exit={{opacity: 0, y: 10}}
         transition={{duration: 0.12, delay: 0.1, ease: 'easeOut'}}
       >
-        <Container borderTop="primary" padding="md" background="secondary">
+        <Container borderTopColor="primary" padding="md" background="secondary">
           <Flex justify="between" align="center">
             <Flex align="center" gap="md" paddingLeft="md">
               <Text size="md" bold>
@@ -239,7 +236,7 @@ export function InputSection({
         exit={{opacity: 0, y: 10}}
         transition={{duration: 0.12, delay: 0.1, ease: 'easeOut'}}
       >
-        <Container borderTop="primary" padding="md" background="secondary">
+        <Container borderTopColor="primary" padding="md" background="secondary">
           <Flex justify="between" align="center">
             <Flex align="center" gap="md" paddingLeft="md">
               <Text size="md" bold>
@@ -272,12 +269,13 @@ export function InputSection({
     );
   }
 
+  const isBusy = interruptState === 'can-interrupt' || interruptState === 'requested';
+
   return (
     <Container background="primary" width="100%" position="sticky" bottom="0">
       {prLinksBar}
       <Stack gap="lg" padding="lg xl">
-        {notice}
-        <ComposerFrame border="primary" radius="lg">
+        <ComposerFrame borderColor="primary" radius="lg">
           <StyledComposer
             isWarningPlaceholder={interruptState === 'completed'}
             ref={composerRef}
@@ -302,7 +300,7 @@ export function InputSection({
             align="center"
             gap="xs"
             padding="xs"
-            borderTop="primary"
+            borderTopColor="primary"
             background="primary"
             radius="0 0 lg lg"
             data-test-id="seer-composer-toolbar"
@@ -315,7 +313,7 @@ export function InputSection({
             {leadingToolbarItems}
             <Container flex="1" pointerEvents="none" />
             {toolbarItems}
-            {interruptState === 'can-interrupt' || interruptState === 'requested' ? (
+            {isBusy ? (
               <Button
                 icon={<IconPause />}
                 onClick={onInterrupt}
@@ -330,7 +328,8 @@ export function InputSection({
                       : t('Interrupt'),
                 }}
               />
-            ) : (
+            ) : null}
+            {isBusy && !canSendMessage ? null : (
               <Button
                 icon={<IconArrow />}
                 onClick={onSend}
