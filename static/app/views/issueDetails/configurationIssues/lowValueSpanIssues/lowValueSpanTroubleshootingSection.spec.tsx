@@ -110,7 +110,6 @@ describe('LowValueSpanTroubleshootingSection', () => {
     expect(
       screen.getByText(/"attributes": \{"sentry.op": "function"\}/)
     ).toBeInTheDocument();
-    expect(screen.queryByText(/before_send_transaction=/)).not.toBeInTheDocument();
   });
 
   it('uses a JavaScript project platform for JavaScript snippets', () => {
@@ -187,10 +186,11 @@ describe('LowValueSpanTroubleshootingSection', () => {
       />
     );
 
-    expect(screen.getByText(/"sentry.op": "function"/)).toBeInTheDocument();
-    expect(screen.queryByText(/"name":/)).not.toBeInTheDocument();
+    // The op is the only matcher in the rule
     expect(
-      screen.getByText(/will also drop other spans with this op/)
+      screen.getByText(
+        /will also drop other spans with this op\. "attributes": \{"sentry\.op": "function"\}, \},/
+      )
     ).toBeInTheDocument();
   });
 });

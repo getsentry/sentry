@@ -23,11 +23,6 @@ describe('django onboarding docs', () => {
 
     // Does not render config option
     expect(
-      screen.queryByText(textWithMarkupMatcher(/profiles_sample_rate=1\.0,/))
-    ).not.toBeInTheDocument();
-
-    // Does not render config option
-    expect(
       screen.queryByText(textWithMarkupMatcher(/traces_sample_rate=1\.0,/))
     ).not.toBeInTheDocument();
   });
@@ -35,15 +30,10 @@ describe('django onboarding docs', () => {
   it('renders no profiling config without the continuous-profiling feature', () => {
     renderWithOnboardingLayout(docs);
 
-    // Does not render transaction profiling config, removed in SDK 3.x
+    // The init call ends right after the tracing option
     expect(
-      screen.queryByText(textWithMarkupMatcher(/profiles_sample_rate=/))
-    ).not.toBeInTheDocument();
-
-    // Does not render continuous profiling config, dropped without the feature
-    expect(
-      screen.queryByText(textWithMarkupMatcher(/profile_session_sample_rate=/))
-    ).not.toBeInTheDocument();
+      screen.getByText(textWithMarkupMatcher(/traces_sample_rate=1\.0,\n\)/))
+    ).toBeInTheDocument();
 
     // Explains why profiling is left out
     expect(

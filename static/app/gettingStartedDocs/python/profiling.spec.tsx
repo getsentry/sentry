@@ -21,25 +21,17 @@ describe('python profiling onboarding docs', () => {
       screen.getByText(textWithMarkupMatcher(/sentry_sdk\.profiler\.start_profiler\(\)/))
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(textWithMarkupMatcher(/only available on sentry-sdk 2\.x/))
-    ).not.toBeInTheDocument();
+      screen.getByText(textWithMarkupMatcher(/explicitly control continuous profiling/))
+    ).toBeInTheDocument();
   });
 
   it('renders no profiling config without the continuous-profiling feature', () => {
     renderWithOnboardingLayout(profilingDocs);
 
+    // The snippet ends right after the tracing option
     expect(
-      screen.getByText(textWithMarkupMatcher(/traces_sample_rate=1\.0/))
+      screen.getByText(textWithMarkupMatcher(/traces_sample_rate=1\.0,\n\)$/))
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText(textWithMarkupMatcher(/profiles_sample_rate=/))
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(textWithMarkupMatcher(/profile_session_sample_rate=/))
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByText(textWithMarkupMatcher(/start_profiler/))
-    ).not.toBeInTheDocument();
     expect(
       screen.getByText(textWithMarkupMatcher(/only available on sentry-sdk 2\.x/))
     ).toBeInTheDocument();

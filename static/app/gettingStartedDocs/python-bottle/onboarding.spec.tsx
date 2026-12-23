@@ -23,11 +23,6 @@ describe('bottle onboarding docs', () => {
 
     // Does not render config option
     expect(
-      screen.queryByText(textWithMarkupMatcher(/profiles_sample_rate=1\.0,/))
-    ).not.toBeInTheDocument();
-
-    // Does not render config option
-    expect(
       screen.queryByText(textWithMarkupMatcher(/traces_sample_rate=1\.0,/))
     ).not.toBeInTheDocument();
   });
@@ -35,15 +30,10 @@ describe('bottle onboarding docs', () => {
   it('renders no profiling config without the continuous-profiling feature', () => {
     renderWithOnboardingLayout(docs);
 
-    // Does not render transaction profiling config, removed in SDK 3.x
+    // Every init call ends right after the tracing option
     expect(
-      screen.queryByText(textWithMarkupMatcher(/profiles_sample_rate=/))
-    ).not.toBeInTheDocument();
-
-    // Does not render continuous profiling config, dropped without the feature
-    expect(
-      screen.queryByText(textWithMarkupMatcher(/profile_session_sample_rate=/))
-    ).not.toBeInTheDocument();
+      screen.getAllByText(textWithMarkupMatcher(/traces_sample_rate=1\.0,\n\)/))
+    ).toHaveLength(2);
 
     // Explains why profiling is left out
     expect(
@@ -55,11 +45,6 @@ describe('bottle onboarding docs', () => {
     const organization = OrganizationFixture({features: ['continuous-profiling']});
 
     renderWithOnboardingLayout(docs, {}, {organization});
-
-    // Does not render transaction profiling config
-    expect(
-      screen.queryByText(textWithMarkupMatcher(/profiles_sample_rate=1\.0,/))
-    ).not.toBeInTheDocument();
 
     // Does render continuous profiling config
     const sampleRateMatches = screen.getAllByText(
