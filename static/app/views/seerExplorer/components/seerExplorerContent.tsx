@@ -682,7 +682,10 @@ export function SeerExplorerContent({
   const startNewChat = useCallback(() => {
     onUse?.();
     startNewSession();
-  }, [onUse, startNewSession]);
+    if (wasRefusedAsLegacy && requestError?.query) {
+      chatDispatch({type: 'set draft query', payload: requestError.query});
+    }
+  }, [onUse, startNewSession, wasRefusedAsLegacy, requestError, chatDispatch]);
 
   // Menu component
   const {menu, toolbarMenu, closeMenu} = useExplorerMenu({
