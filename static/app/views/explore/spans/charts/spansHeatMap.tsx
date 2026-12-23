@@ -1,4 +1,4 @@
-import {useCallback, useMemo} from 'react';
+import {useCallback, useEffect, useMemo} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {parseAsString, useQueryStates} from 'nuqs';
 
@@ -82,7 +82,13 @@ export function isSpansHeatMap(visualize: Visualize, organization: Organization)
 
 interface SpansHeatMapProps {
   chartIndex: number;
+  /**
+   * Reports whether the loaded heat map has low confidence data, so the chart's
+   * header can offer the Confidence layer.
+   */
+  onHasLowConfidenceChange: (hasLowConfidence: boolean) => void;
   query: string;
+  showConfidence: boolean;
   yAxis: SpansHeatMapYAxis;
   /**
    * Holds the heat map request until the Y-axis bounds are known, so it isn't
@@ -95,7 +101,9 @@ interface SpansHeatMapProps {
 
 export function SpansHeatMap({
   chartIndex,
+  onHasLowConfidenceChange,
   query,
+  showConfidence,
   yAxis,
   yBounds,
   isYBoundsPending,
@@ -190,6 +198,11 @@ export function SpansHeatMap({
     [data]
   );
 
+  const hasLowConfidence = plottables?.[0].hasLowConfidence ?? false;
+  useEffect(() => {
+    onHasLowConfidenceChange(hasLowConfidence);
+  }, [hasLowConfidence, onHasLowConfidenceChange]);
+
   // Each selection action has to land in a single URL write, a separate query
   // params write would race and clobber the other changes.
   const handleZoom = useCallback(
@@ -269,9 +282,7 @@ export function SpansHeatMap({
         plottables={plottables}
         overlayLines={overlayLines}
         renderSelectionMenu={renderSelectionMenu}
-        showConfidence={organization.features.includes(
-          'data-browsing-time-series-confidence'
-        )}
+        showConfidence={showConfidence}
         showCursor
       />
     );

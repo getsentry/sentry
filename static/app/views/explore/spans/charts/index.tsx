@@ -18,6 +18,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {ChartLayersControl} from 'sentry/components/charts/chartLayersControl';
 import {useChartLayers} from 'sentry/components/charts/useChartLayers';
+import {useConfidenceLayer} from 'sentry/components/charts/useConfidenceLayer';
 import {DroppedDataFilterNote} from 'sentry/components/droppedData/droppedDataFilterNote';
 import {DroppedDataLLMContext} from 'sentry/components/droppedData/droppedDataLLMContext';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
@@ -396,6 +397,14 @@ function Chart({
       enabled: !isHeatMap,
     });
 
+  const [hasLowConfidenceHeatMap, setHasLowConfidenceHeatMap] = useState(false);
+  const heatMapConfidence = useConfidenceLayer({
+    dataset,
+    hasLowConfidence: hasLowConfidenceHeatMap,
+    source: 'explore',
+    enabled: isHeatMap,
+  });
+
   const anomaliesResult = useAnomalies({
     // Wait for the final result, so a faster, less accurate one isn't sent to Seer
     chartTimeSeries: chartInfo.timeseriesResult.isFetching
@@ -533,6 +542,12 @@ function Chart({
         </InfoText>
       ) : null}
       {layerControl ? <ChartLayersControl {...layerControl} /> : null}
+      {heatMapConfidence.layer ? (
+        <ChartLayersControl
+          layers={[heatMapConfidence.layer]}
+          onChange={heatMapConfidence.onLayerChange}
+        />
+      ) : null}
       <Tooltip
         title={
           isHeatMap
@@ -632,6 +647,8 @@ function Chart({
                 outlierCutoff !== OUTLIERS_OFF && heatMapOutlierBound.isPending
               }
               samplingMode={samplingMode}
+              showConfidence={heatMapConfidence.showConfidence}
+              onHasLowConfidenceChange={setHasLowConfidenceHeatMap}
             />
           ) : (
             <ChartVisualization
