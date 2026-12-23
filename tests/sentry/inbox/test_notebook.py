@@ -245,11 +245,8 @@ class NotebookSlackDirectMessageTest(TestCase):
         assert isinstance(email, NotebookParticipantAdded)
         assert email.slack_announcement_url is None
 
-    def test_card_is_built_when_the_app_can_post_one(self, notify_async: MagicMock) -> None:
-        with patch(
-            "sentry.seer.entrypoints.slack.investigation.can_post_work_object",
-            return_value=True,
-        ):
+    def test_card_is_built_with_first_class_slack(self, notify_async: MagicMock) -> None:
+        with self.feature("organizations:investigations-first-class-slack"):
             sent = self.add_participant(notify_async)
 
         slack = sent[NotificationProviderKey.SLACK]

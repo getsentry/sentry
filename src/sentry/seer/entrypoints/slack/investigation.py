@@ -66,8 +66,6 @@ from sentry.shared_integrations.exceptions import IntegrationConfigurationError,
 from sentry.utils.locking import UnableToAcquireLock
 
 if TYPE_CHECKING:
-    from sentry.integrations.models.integration import Integration
-    from sentry.integrations.services.integration.model import RpcIntegration
     from sentry.integrations.slack.integration import SlackIntegration
     from sentry.integrations.slack.requests.action import SlackActionRequest
     from sentry.notifications.platform.slack.provider import SlackRenderable
@@ -647,15 +645,6 @@ def update_investigation_work_object(*, investigation: Notebook) -> None:
                 lifecycle.record_halt(halt_reason=e)
 
 
-def can_post_work_object(
-    *, organization: Organization, integration: Integration | RpcIntegration
-) -> bool:
-    # Only the staging app gets the scopes that Work Object messages need.
-    return integration.provider == IntegrationProviderSlug.SLACK_STAGING and features.has(
-        "organizations:investigations-first-class-slack", organization
-    )
-
-
 class DirectMessageInvestigationFields(TypedDict, total=False):
     """How a Slack direct message shows the investigation: at most one of these is set."""
 
@@ -671,8 +660,8 @@ def get_direct_message_fields(
     How a Slack direct message about the investigation shows it, decided when the notification
     is built so the renderer looks nothing up. The first of these that applies: nothing more in a
     DM thread (`thread_key`) whose first message already shows it, a preview of its channel
-    announcement if the recipient can see that channel, or its Work Object card if the app can
-    post one. Nothing, for any other delivery.
+    announcement if the recipient can see that channel, or its Work Object card if the
+    organization has first-class Slack investigations. Nothing, for any other delivery.
     """
     if not (
         isinstance(target, IntegrationNotificationTarget) and target.provider_key in SLACK_PROVIDERS
@@ -700,20 +689,18 @@ def get_direct_message_fields(
     if announcement_url is not None:
         return {"slack_announcement_url": announcement_url}
 
+    organization = Organization.objects.get_from_cache(id=investigation.organization_id)
+    if not features.has("organizations:investigations-first-class-slack", organization):
+        return {}
     integration = integration_service.get_integration(
         integration_id=target.integration_id,
         organization_id=investigation.organization_id,
         status=ObjectStatus.ACTIVE,
     )
-    organization = Organization.objects.get_from_cache(id=investigation.organization_id)
-    if integration is not None and can_post_work_object(
-        organization=organization, integration=integration
-    ):
-        entity = build_investigation_entity(
-            notebook=investigation, integration=integration, url=url
-        )
-        return {"slack_work_object": entity.to_dict()}
-    return {}
+    if integration is None:
+        return {}
+    entity = build_investigation_entity(notebook=investigation, integration=integration, url=url)
+    return {"slack_work_object": entity.to_dict()}
 
 
 def get_visible_announcement_url(
