@@ -34,6 +34,7 @@ from sentry import features
 from sentry.auth import access
 from sentry.auth.principal import acting_user, has_user, is_acting_user
 from sentry.constants import ObjectStatus
+from sentry.demo_mode.utils import is_demo_user
 from sentry.identity.github.provider import GitHubIdentityProvider
 from sentry.integrations.base import IntegrationData, IntegrationDomain, is_provider_enabled
 from sentry.integrations.github.install_session import (
@@ -210,14 +211,16 @@ def find_approver_problem(
     Why the signed-in user can't approve for this organization, if they can't.
 
     Deliberately ignores superuser and staff access: only what the user can do as a member counts.
-    Membership comes first, since the other problems send the user to pages that name the
-    organization.
+    Membership and permission come first, since the other problems send the user to pages that name
+    the organization.
     """
     if (
         org_context is None
         or org_context.member is None
         or org_context.organization.status != OrganizationStatus.ACTIVE
+        or REQUIRED_SCOPE not in org_context.member.scopes
         or not has_user(request.user)
+        or is_demo_user(request.user)
     ):
         return ApproverProblem.NOT_ALLOWED
 
@@ -233,10 +236,15 @@ def find_approver_problem(
 
     if organization.flags.require_2fa and not request.user.has_2fa():
         return ApproverProblem.NEEDS_2FA
-
-    if REQUIRED_SCOPE not in org_context.member.scopes:
-        return ApproverProblem.NOT_ALLOWED
     return None
+
+
+def can_add_integrations(request: HttpRequest, organization_id: int) -> bool:
+    """Whether the signed-in user could approve for this organization right now."""
+    user = acting_user(request.user) if has_user(request.user) else None
+    if user is None:
+        return False
+    return find_approver_problem(request, _get_org_context(organization_id, user.id)) is None
 
 
 def start_login(request: HttpRequest, session_id: str) -> str:
@@ -253,7 +261,7 @@ def get_problem_url(
 ) -> str:
     """
     Where the user can solve a problem other than NOT_ALLOWED, which has no such place. These
-    pages name the organization, so they're only for its members.
+    pages name the organization, so they're only for members who may approve.
     """
     match problem:
         case ApproverProblem.DISABLED_MEMBER:

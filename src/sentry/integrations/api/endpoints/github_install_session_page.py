@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from itertools import islice
 from typing import Literal, TypedDict
 
 from django.http import HttpRequest
@@ -31,6 +32,7 @@ from sentry.integrations.github.install_session_views import (
     NOT_FOUND,
     USE_BROWSER,
     ApproverProblem,
+    can_add_integrations,
     find_approver_problem,
     get_approver_context,
     get_problem_url,
@@ -60,7 +62,8 @@ class PageOrganization(TypedDict):
 
 class PageCreator(TypedDict):
     name: str
-    email: str
+    # None if it isn't verified: it could be anyone's.
+    email: str | None
 
 
 class RedirectPage(TypedDict):
@@ -104,13 +107,16 @@ class ResultPage(TypedDict):
 InstallSessionPage = RedirectPage | ConfirmPage | ProgressPage | ResultPage
 
 
-def _get_connected_organizations(user_id: int, session: InstallSession) -> list[PageOrganization]:
+def _get_connected_organizations(
+    request: HttpRequest, session: InstallSession, *, user_id: int
+) -> list[PageOrganization]:
     """
     Other Sentry organizations of the approver that the GitHub account is already connected to.
 
     A lookalike organization could ask them to connect an account their own organization uses, and
-    with the app installed GitHub asks nothing more. Only organizations the approver belongs to
-    count: the page comes before GitHub sign-in, so it mustn't reveal where an account is used.
+    with the app installed GitHub asks nothing more. The page comes before GitHub sign-in, and anyone
+    can name any account, so it mustn't reveal where an account is used. Only organizations where
+    the approver may add integrations count.
     """
     member_organization_ids = (
         OrganizationMemberMapping.objects.filter(user_id=user_id)
@@ -129,24 +135,32 @@ def _get_connected_organizations(user_id: int, session: InstallSession) -> list[
     organizations = OrganizationMapping.objects.filter(
         organization_id__in=list(connected_organization_ids),
         status=OrganizationStatus.ACTIVE,
-    ).order_by("name", "organization_id")[:MAX_CONNECTED_ORGANIZATIONS_SHOWN]
-    return [{"name": org.name, "slug": org.slug} for org in organizations]
+    ).order_by("name", "organization_id")
+    allowed = (org for org in organizations if can_add_integrations(request, org.organization_id))
+    return [
+        {"name": org.name, "slug": org.slug}
+        for org in islice(allowed, MAX_CONNECTED_ORGANIZATIONS_SHOWN)
+    ]
 
 
 def _get_confirm_page(
-    session: InstallSession, organization: PageOrganization, *, user_id: int
+    request: HttpRequest, session: InstallSession, organization: PageOrganization, *, user_id: int
 ) -> ConfirmPage:
     creator = user_service.get_user(user_id=session.creator_id)
+    page_creator: PageCreator | None = None
+    if creator is not None:
+        page_creator = {
+            "name": creator.get_display_name(),
+            "email": creator.email if creator.has_verified_primary_email() else None,
+        }
     return {
         "stage": "confirm",
         "githubAccount": session.github_org,
         "organization": organization,
         "userCode": session.user_code,
-        "creator": (
-            {"name": creator.get_display_name(), "email": creator.email} if creator else None
-        ),
+        "creator": page_creator,
         "createdByAgent": session.created_by_agent,
-        "connectedOrganizations": _get_connected_organizations(user_id, session),
+        "connectedOrganizations": _get_connected_organizations(request, session, user_id=user_id),
     }
 
 
@@ -253,7 +267,9 @@ class GithubInstallSessionPageEndpoint(Endpoint):
         if session.step is InstallSessionStep.CONFIRM:
             if not has_creator_permission(session):
                 return _refuse(CREATOR_LOST_PERMISSION, status=409)
-            return _respond(_get_confirm_page(session, organization, user_id=user_id))
+            return _respond(
+                _get_confirm_page(request._request, session, organization, user_id=user_id)
+            )
 
         stage: Literal["github", "linking", "elsewhere"]
         if not is_approver(request._request, session):

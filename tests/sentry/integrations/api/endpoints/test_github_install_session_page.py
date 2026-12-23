@@ -87,6 +87,22 @@ class PageAccessTest(PageTestCase):
         self.login_as(user)
         self.assert_refused(403)
 
+    def test_member_without_scope_is_refused_before_anything_else(self) -> None:
+        # Signing in with SSO, or setting up 2FA, happens on pages that name the organization.
+        self.change_membership(self.creator, role="owner")
+        self.require_sso(self.org, self.creator)
+        assert self.page_data()["stage"] == "redirect"
+
+        self.change_membership(self.owner, role="member")
+        self.assert_refused(403)
+
+        self.set_member_flag("member-limit:restricted")
+        self.assert_refused(403)
+
+    def test_demo_user_is_refused(self) -> None:
+        with self.options({"demo-mode.enabled": True, "demo-mode.users": [self.owner.id]}):
+            self.assert_refused(403)
+
     def test_api_credentials_are_refused(self) -> None:
         token = self.create_user_auth_token(self.owner, scope_list=["org:integrations"])
         self.assert_refused(403, HTTP_AUTHORIZATION=f"Bearer {token.token}")
@@ -195,6 +211,24 @@ class PageStageTest(PageTestCase):
             )
 
         assert self.page_data()["connectedOrganizations"] == []
+
+    def test_leaves_out_organizations_where_the_approver_cant_add_integrations(self) -> None:
+        plain_member = self.create_organization(slug="plain-member", owner=self.creator)
+        self.create_member(organization=plain_member, user=self.owner, role="member")
+        needs_sso = self.create_organization(slug="needs-sso", owner=self.owner)
+        self.require_sso(needs_sso, self.owner)
+        needs_2fa = self.create_organization(slug="needs-2fa", owner=self.owner)
+        with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
+            needs_2fa.flags.require_2fa = True
+            needs_2fa.save()
+        mine = self.create_organization(name="Mine", slug="mine", owner=self.owner)
+        self.connect(plain_member, needs_sso, needs_2fa, mine)
+
+        assert self.page_data()["connectedOrganizations"] == [{"name": "Mine", "slug": "mine"}]
+
+    def test_unverified_email_of_the_creator_is_not_shown(self) -> None:
+        self.creator.emails.update(is_verified=False)
+        assert self.page_data()["creator"] == {"name": "Carl Creator", "email": None}
 
     def test_ignores_removed_connections_and_other_accounts(self) -> None:
         mine = self.create_organization(slug="mine", owner=self.owner)

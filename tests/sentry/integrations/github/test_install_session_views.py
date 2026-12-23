@@ -164,6 +164,11 @@ class InstallSessionBrowserTestCase(TestCase):
             )
             member.update(**changes)
 
+    def require_sso(self, organization: Any, owner: Any) -> None:
+        # Only applies once an owner has linked their identity.
+        provider = self.create_auth_provider(organization_id=organization.id, provider="dummy")
+        self.create_auth_identity(auth_provider=provider, user=owner, ident=str(owner.id))
+
     def remove_creator(self) -> None:
         with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
             OrganizationMember.objects.get(
@@ -315,6 +320,22 @@ class ConfirmAccessTest(InstallSessionBrowserTestCase):
         self.create_member(organization=self.org, user=user, role="member")
         self.login_as(user)
         self.assert_generic_refusal()
+
+    def test_member_without_scope_is_refused_before_sso(self) -> None:
+        self.change_membership(self.creator, role="owner")
+        self.require_sso(self.org, self.creator)
+        assert self.decide().status_code == 302
+
+        self.change_membership(role="member")
+        response = self.decide()
+        assert response.status_code == 403
+        assert "Location" not in response
+        assert self.reload() == self.install_session
+
+    def test_demo_user(self) -> None:
+        with self.options({"demo-mode.enabled": True, "demo-mode.users": [self.owner.id]}):
+            assert self.decide().status_code == 403
+        assert self.reload() == self.install_session
 
     def test_superuser_member_without_scope(self) -> None:
         user = self.create_user(is_superuser=True)
