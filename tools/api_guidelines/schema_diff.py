@@ -66,12 +66,15 @@ class _Operation:
     `scope` the method and path as the spec writes them, i.e "GET /api/0/organizations/{org}/"
     `fields` {property path: field}
     `shapes` {path: the property names of each object schema there}, i.e {"": {{"id", "slug"}}}
+    `request_fields` {query param or JSON body property path: whether it's deprecated}, i.e
+    {"query:cursor": False, "body:teamRoles/items/role": True}
     `publish_status` public, or public experimental when the spec marks it x-sentry-experimental
     """
 
     scope: str
     fields: Mapping[str, _Field]
     shapes: Mapping[str, frozenset[_Shape]]
+    request_fields: Mapping[str, bool]
     publish_status: PublishStatus
 
 
@@ -159,6 +162,26 @@ def _fields_and_shapes(
     return fields, frozen_shapes
 
 
+def _request_fields(operation: Mapping[str, Any]) -> dict[str, bool]:
+    """Every query param and JSON body property path the operation accepts
+    `operation` one operation of the spec
+    Returns {"query:<name>" or "body:<property path>": whether it's deprecated}. A body path is
+    deprecated when every branch that accepts it marks it or a parent deprecated
+    """
+    fields: dict[str, bool] = {}
+    for parameter in operation.get("parameters") or []:
+        if isinstance(parameter, dict) and parameter.get("in") == "query":
+            fields[f"query:{parameter.get('name')}"] = parameter.get("deprecated") is True
+    content = (operation.get("requestBody") or {}).get("content") or {}
+    schema = (content.get("application/json") or {}).get("schema")
+    flags: dict[str, list[bool]] = {}
+    # a request's shapes don't matter, only which of its fields are deprecated
+    _walk(schema, "", False, flags, {})
+    for path, path_flags in flags.items():
+        fields[f"body:{path}"] = all(path_flags)
+    return fields
+
+
 def operations(spec: Mapping[str, Any]) -> dict[tuple[str, str], _Operation]:
     """The operations of a spec, keyed so a renamed path param still matches
     `spec` a parsed OpenAPI spec
@@ -182,6 +205,7 @@ def operations(spec: Mapping[str, Any]) -> dict[tuple[str, str], _Operation]:
                 scope=f"{method.upper()} {path}",
                 fields=fields,
                 shapes=shapes,
+                request_fields=_request_fields(operation),
                 publish_status=status,
             )
     return found
@@ -238,6 +262,20 @@ def _removed_shapes(
     return found
 
 
+def _removes_a_deprecated_request_field(
+    base_operation: _Operation, head_operation: _Operation
+) -> bool:
+    """Whether head removes a request field base deprecates. The spec doesn't say which shape
+    a request field returns, so any deprecated one counts
+    `base_operation` the operation at the merge base
+    `head_operation` the same operation at the head
+    """
+    for name, deprecated in base_operation.request_fields.items():
+        if deprecated and name not in head_operation.request_fields:
+            return True
+    return False
+
+
 def _shape_key(shape: _RemovedShape, operation: _Operation) -> str:
     """The key of a removed shape's finding
     `shape` the removed shape
@@ -261,7 +299,8 @@ def removed_fields(base: Mapping[str, Any], head: Mapping[str, Any]) -> list[Api
     Returns one S040 per removed union branch and one S039 per other removed field, in scope then
     key order. Only operations in both specs are compared, since removing an endpoint is a
     different change. Removing an object reports only the object, not each field under it, and a
-    removed branch's fields aren't reported again as S039
+    removed branch's fields aren't reported again as S039. An operation that also removes a
+    deprecated request field reports no S040
     """
     head_operations = operations(head)
     findings: list[ApiEnforcementFinding] = []
@@ -275,7 +314,10 @@ def removed_fields(base: Mapping[str, Any], head: Mapping[str, Any]) -> list[Api
                 removed.append(path)
         covered: set[str] = set()
         for shape in _removed_shapes(base_operation, head_operation, removed):
+            # covered even when skipped, or its fields would come back as S039
             covered.update(shape.fields)
+            if _removes_a_deprecated_request_field(base_operation, head_operation):
+                continue
             findings.append(
                 ApiEnforcementFinding(
                     rule=ApiRule.S040,
