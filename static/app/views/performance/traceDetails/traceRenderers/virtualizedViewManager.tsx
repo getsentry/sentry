@@ -1511,6 +1511,19 @@ export class VirtualizedViewManager {
       this.transformXFromTimestamp(this.view.to_origin + this.view.trace_view.left) +
       TEXT_PADDING;
 
+    // The ghost only shows while the span is selected, but the label always avoids it, so it does
+    // not jump on selection.
+    const ghostBounds = this.getClockDriftGhostBounds(
+      span_space,
+      node.clockDriftOffsetMs
+    );
+    const overlapsGhost = ([, text_transform]: SpanTextPlacement) =>
+      ghostBounds !== null &&
+      text_transform < ghostBounds[1] + TEXT_PADDING &&
+      text_transform + text_width_ceil > ghostBounds[0] - TEXT_PADDING;
+    const overlapsGap = ([, text_transform]: SpanTextPlacement) =>
+      this.spanTextOverlapsCollapsedGap(text_transform, text_width_ceil);
+
     const choosePlacement = (placements: SpanTextPlacement[]): SpanTextPlacement => {
       // A placement outside of the view is hidden behind the span list, which is worse than
       // overlapping a collapsed gap marker.
@@ -1520,10 +1533,9 @@ export class VirtualizedViewManager {
           text_transform + text_width_ceil <= this.view.trace_physical_space.width
       );
       return (
-        visible.find(
-          ([, text_transform]) =>
-            !this.spanTextOverlapsCollapsedGap(text_transform, text_width_ceil)
-        ) ??
+        visible.find(p => !overlapsGhost(p) && !overlapsGap(p)) ??
+        visible.find(p => !overlapsGhost(p)) ??
+        visible.find(p => !overlapsGap(p)) ??
         visible[0] ??
         placements[0]!
       );
@@ -1909,7 +1921,6 @@ export class VirtualizedViewManager {
 
     const recordedStart = ghost.space[0] - ghost.offsetMs;
     const recordedEnd = recordedStart + ghost.space[1];
-    const width = this.view.trace_physical_space.width;
     // The span was recorded earlier than it is shown if it was shifted right, and vice versa
     const movedRight = ghost.offsetMs > 0;
 
@@ -1917,17 +1928,14 @@ export class VirtualizedViewManager {
     const right = this.transformXFromTimestamp(recordedEnd);
     const [targetLeft, targetRight] = this.getClockDriftTargetBounds(ghost);
 
-    const outOfView = right < 0 || left > width;
-    const collapsed =
-      this.isTimestampInsideCollapsedGap(recordedStart) ||
-      this.isTimestampInsideCollapsedGap(recordedEnd);
-
-    if (outOfView || collapsed) {
-      ghost.ghostRef.style.display = 'none';
-    } else {
+    const ghostBounds = this.getClockDriftGhostBounds(ghost.space, ghost.offsetMs);
+    if (ghostBounds) {
+      const [ghostLeft, ghostRight] = ghostBounds;
       ghost.ghostRef.style.display = '';
-      ghost.ghostRef.style.transform = `translateX(${left}px)`;
-      ghost.ghostRef.style.width = `${Math.max(right - left, CLOCK_DRIFT_GHOST_MIN_WIDTH_PX)}px`;
+      ghost.ghostRef.style.transform = `translateX(${ghostLeft}px)`;
+      ghost.ghostRef.style.width = `${ghostRight - ghostLeft}px`;
+    } else {
+      ghost.ghostRef.style.display = 'none';
     }
 
     // The view cannot scroll past the trace, so a recorded position outside of it is out of reach
@@ -1941,6 +1949,34 @@ export class VirtualizedViewManager {
     } else {
       this.drawClockDriftConnector(ghost, left, targetRight, 'left', outsideTrace);
     }
+  }
+
+  /**
+   * The horizontal bounds of the ghost of a shifted span, or null if it has none to show.
+   */
+  private getClockDriftGhostBounds(
+    space: [number, number],
+    offsetMs: number
+  ): [left: number, right: number] | null {
+    if (!offsetMs) {
+      return null;
+    }
+
+    const recordedStart = space[0] - offsetMs;
+    const recordedEnd = recordedStart + space[1];
+    const left = this.transformXFromTimestamp(recordedStart);
+    const right = this.transformXFromTimestamp(recordedEnd);
+
+    if (
+      right < 0 ||
+      left > this.view.trace_physical_space.width ||
+      this.isTimestampInsideCollapsedGap(recordedStart) ||
+      this.isTimestampInsideCollapsedGap(recordedEnd)
+    ) {
+      return null;
+    }
+
+    return [left, Math.max(right, left + CLOCK_DRIFT_GHOST_MIN_WIDTH_PX)];
   }
 
   /**
