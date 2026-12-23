@@ -112,7 +112,10 @@ class TriggeredAutomationTest(TestCase):
             id=self.group.id, is_new=True, is_regression=False, is_new_group_environment=True
         )
         schema = {
-            "sections": [{"key": "triage", "title": "Triage", "description": "Assess the issue."}]
+            "reportSections": ["Triage"],
+            "outputSchema": {
+                "fields": [{"name": "triage", "type": "string", "description": "Assess the issue."}]
+            },
         }
         with (
             patch(
@@ -127,6 +130,7 @@ class TriggeredAutomationTest(TestCase):
         assert oneshot.call_args.args[1] == {"prompt": PROMPT}
         prompt = start.call_args.kwargs["prompt"]
         assert self.group.qualified_short_id in prompt
-        assert prompt.index("</trigger>") < prompt.index("<output_sections>")
-        assert '"description":"Assess the issue."' in prompt
-        assert "report_schema" not in start.call_args.kwargs
+        assert prompt.startswith(f"{PROMPT}\n\n<trigger>")
+        assert prompt.endswith("</trigger>")
+        assert start.call_args.kwargs["report_schema"] == schema
+        assert start.call_args.kwargs["project_ids"] == [self.project.id]

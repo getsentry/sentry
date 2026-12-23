@@ -27,6 +27,7 @@ from sentry.investigations.services.workflow_runtime import public_snapshot, run
 from sentry.models.organization import Organization
 from sentry.notebooks.endpoints.base import OrganizationNotebooksBaseEndpoint, request_creator_actor
 from sentry.notebooks.models import NotebookSourceType, NotebookWorkflowRun
+from sentry.seer.workflows.prompt import AUTOMATION_AUTONOMOUS_WORKFLOW
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +90,9 @@ class OrganizationWorkflowRunsEndpoint(WorkflowEndpoint):
         serializer = StartWorkflowRequest(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
+        # Only automation dispatch can supply a validated report and its scoped notebook.
+        if values["workflow"] == AUTOMATION_AUTONOMOUS_WORKFLOW:
+            raise ResourceDoesNotExist
         start: WorkflowRunStart = {
             "workflow": values["workflow"],
             "requestId": str(values["requestId"]),

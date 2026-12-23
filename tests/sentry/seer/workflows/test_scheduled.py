@@ -40,6 +40,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import ACTION_WORKFLOW_ID
+from sentry.seer.workflows.prompt import MAX_PROMPT_LENGTH
 from sentry.seer.workflows.prompt_sections import PROMPT_SECTIONS_FEATURE
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import (
@@ -378,17 +379,28 @@ class RecordScheduledAutomationRunTest(TestCase):
     @with_feature(["organizations:investigations", PROMPT_SECTIONS_FEATURE])
     @patch("sentry.seer.workflows.prompt_sections.run_oneshot")
     @patch("sentry.seer.workflows.prompt.start_workflow_run")
-    def test_prompt_start_retry_reuses_the_same_sections_in_the_prompt(
+    def test_prompt_start_retry_reuses_schema_separately_from_a_full_length_prompt(
         self, start: MagicMock, oneshot: MagicMock
     ) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
-        prompt = "Which issues are noisy?"
+        prompt = "x" * MAX_PROMPT_LENGTH
         self.set_action({"prompt": prompt})
         self.set_prompt_service_account(project_ids=(self.project.id,))
         schema = {
-            "sections": [
-                {"key": "issues", "title": "Noisy issues", "description": "Issues by event count."}
-            ],
+            "reportSections": ["Noisy issues"],
+            "outputSchema": {
+                "fields": [
+                    {
+                        "name": "issues",
+                        "type": "records",
+                        "description": "Issues by event count.",
+                        "columns": [
+                            {"name": "issue", "type": "string", "description": "Issue title."},
+                            {"name": "count", "type": "integer", "description": "Event count."},
+                        ],
+                    }
+                ]
+            },
         }
         oneshot.return_value = schema
         with (
@@ -408,9 +420,14 @@ class RecordScheduledAutomationRunTest(TestCase):
 
         first, second = (attempt.args[0] for attempt in start.call_args_list)
         assert first == second
-        assert set(first["input"]) == {"prompt", "notebookId", "projectIds"}
-        assert first["input"]["prompt"].startswith(f"{prompt}\n\n")
-        assert orjson.dumps(schema).decode() in first["input"]["prompt"]
+        assert first["workflow"] == "automation_autonomous"
+        notebook = Notebook.objects.get(source_type=NotebookSourceType.AUTOMATION)
+        assert first["input"] == {
+            "prompt": prompt,
+            "notebookId": str(notebook.id),
+            "projectIds": [self.project.id],
+            **schema,
+        }
         oneshot.assert_called_once()
 
     @with_feature(["organizations:investigations", PROMPT_SECTIONS_FEATURE])
@@ -433,7 +450,10 @@ class RecordScheduledAutomationRunTest(TestCase):
 
         oneshot.side_effect = None
         oneshot.return_value = {
-            "sections": [{"key": "errors", "title": "Errors", "description": "Recent errors."}]
+            "reportSections": ["Errors"],
+            "outputSchema": {
+                "fields": [{"name": "errors", "type": "strings", "description": "Recent errors."}]
+            },
         }
         start.return_value = Response({"detail": "Could not reach Seer."}, status=502)
         with pytest.raises(SeerApiError):
@@ -444,7 +464,8 @@ class RecordScheduledAutomationRunTest(TestCase):
         first, second = (attempt.args[0] for attempt in start.call_args_list)
         assert first == second
         assert first["input"]["prompt"] == "Summarize recent errors."
-        assert "reportSchema" not in first["input"]
+        assert first["workflow"] == "automation_prompt"
+        assert set(first["input"]) == {"prompt", "notebookId", "projectIds"}
         oneshot.assert_called_once()
 
     @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")

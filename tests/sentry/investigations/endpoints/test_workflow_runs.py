@@ -38,6 +38,19 @@ def test_start_request_matches_the_typed_payload() -> None:
 class OrganizationWorkflowRunsTest(APITestCase):
     endpoint = "sentry-api-0-organization-investigation-workflow-runs"
 
+    def test_autonomous_automation_cannot_be_started_directly(self) -> None:
+        self.login_as(self.user)
+        with patch(POOL) as pool:
+            self.get_error_response(
+                self.organization.slug,
+                method="post",
+                status_code=404,
+                workflow="automation_autonomous",
+                input={},
+                requestId=str(uuid4()),
+            )
+            pool.urlopen.assert_not_called()
+
     def test_disabled_investigations_blocks_workflow_api(self) -> None:
         self.login_as(self.user)
         url = reverse(
