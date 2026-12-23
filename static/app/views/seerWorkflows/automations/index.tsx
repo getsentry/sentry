@@ -245,7 +245,7 @@ export function AutomationsList() {
             label: LAST_RUN_FILTERS[value].label,
           }))}
           value={lastRun}
-          onChange={selected => setListState({lastRun: selected.value})}
+          onChange={selected => setListState({lastRun: selected.value, cursor: null})}
           trigger={triggerProps => (
             <OverlayTrigger.Button {...triggerProps} prefix={t('Last run')} />
           )}

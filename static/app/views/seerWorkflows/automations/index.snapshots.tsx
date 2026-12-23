@@ -44,7 +44,7 @@ const MONITORS = new Map(
   ])
 );
 
-const CONFIGS: Record<string, AutomationConfig[]> = {
+const CONFIGS = {
   'scheduled-project-scopes': [
     SeerWorkflowConfigFixture({id: '1', projects: [-1]}),
     SeerWorkflowConfigFixture({id: '2', projects: []}),
@@ -101,7 +101,7 @@ const CONFIGS: Record<string, AutomationConfig[]> = {
     SeerWorkflowConfigFixture({id: '3', strategy: 'not_a_known_strategy'}),
     SeerWorkflowConfigFixture({id: '4', strategy: 'duplicate_monitors', projects: [2]}),
   ],
-};
+} satisfies Record<string, AutomationConfig[]>;
 
 function renderList(
   width: number,
@@ -177,8 +177,8 @@ describe('AutomationsList', () => {
     'all-filters-set',
     () =>
       renderList(1280, {
-        configs: CONFIGS['long-and-unknown-content']!,
-        matching: CONFIGS['long-and-unknown-content']!.slice(0, 1),
+        configs: CONFIGS['long-and-unknown-content'],
+        matching: CONFIGS['long-and-unknown-content'].slice(0, 1),
         searchParams: {
           createdBy: '7',
           query: 'checkout',
@@ -193,7 +193,7 @@ describe('AutomationsList', () => {
     'no-matches',
     () =>
       renderList(1280, {
-        configs: CONFIGS['long-and-unknown-content']!,
+        configs: CONFIGS['long-and-unknown-content'],
         matching: [],
         searchParams: {query: 'zzz'},
       }),
@@ -202,7 +202,7 @@ describe('AutomationsList', () => {
 
   it.snapshot(
     'long-and-unknown-content',
-    () => renderList(360, {configs: CONFIGS['long-and-unknown-content']!}),
+    () => renderList(360, {configs: CONFIGS['long-and-unknown-content']}),
     {viewport: 360, tags: SNAPSHOT_TAGS}
   );
 });
