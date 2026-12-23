@@ -222,31 +222,6 @@ export function CustomerDetails() {
     },
   });
 
-  const onToggleBillingPlatformMigrationMutation = useMutation({
-    mutationFn: (params: Record<string, any>) =>
-      fetchMutation({
-        url: getApiUrl(
-          '/_admin/customers/$organizationIdOrSlug/billing-platform-migration/',
-          {path: {organizationIdOrSlug: orgId}}
-        ),
-        method: 'POST',
-        data: params,
-      }),
-    onMutate: () => toast.loading('Saving changes\u2026'),
-    onSuccess: (_data, variables) => {
-      toast.success(
-        variables.migrated
-          ? 'Marked this org as migrated to the billing platform.'
-          : 'Marked this org as not migrated to the billing platform.'
-      );
-      reloadData();
-    },
-    onError: (error: RequestError) => {
-      const detail = error.responseJSON?.detail;
-      toast.error(typeof detail === 'string' ? detail : DEFAULT_ERROR_MESSAGE);
-    },
-  });
-
   // CustomerContracts fetches through ResultGrid, outside react-query, so remount
   // it to show the new package.
   const [contractsKey, setContractsKey] = useState(0);
@@ -438,15 +413,6 @@ export function CustomerDetails() {
       level: 'warning',
       visible: subscription.onDemandDisabled,
     },
-    {
-      name: subscription.hasMigratedToBillingPlatform
-        ? 'Billing Platform'
-        : 'Legacy Billing',
-      level: subscription.hasMigratedToBillingPlatform ? 'success' : 'muted',
-      help: subscription.hasMigratedToBillingPlatform
-        ? 'This org is served by the billing platform.'
-        : 'This org is still served by the legacy billing system.',
-    },
   ];
 
   const billingSections = [
@@ -632,20 +598,6 @@ export function CustomerDetails() {
             },
             onConfirm: ({notes}) =>
               onSetTestFlagMutation.mutate({notes, isTest: !subscription.isTest}),
-          },
-          {
-            key: 'toggleBillingPlatformMigration',
-            name: subscription.hasMigratedToBillingPlatform
-              ? '[Do Not Use] Unmigrate from Billing Platform'
-              : '[Do Not Use] Migrate to Billing Platform',
-            help: subscription.hasMigratedToBillingPlatform
-              ? 'Mark this org as not migrated to the billing platform.'
-              : 'Mark this org as migrated to the billing platform.',
-            onConfirm: params =>
-              onToggleBillingPlatformMigrationMutation.mutate({
-                ...params,
-                migrated: !subscription.hasMigratedToBillingPlatform,
-              }),
           },
           {
             key: 'recreateBillingPlatformModels',
