@@ -42,7 +42,7 @@ from sentry.seer.workflows.agentic_triage import DEFAULT_LOOKBACK
 from sentry.seer.workflows.base import ACTION_WORKFLOW_ID
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import (
-    AGENTIC_TRIAGE_FALLBACK_LOOKBACK,
+    AGENTIC_TRIAGE_DEFAULT_LOOKBACK,
     SCHEDULED_EXECUTION_FEATURE,
     SeerWorkflowTriggerHandler,
     _agentic_triage_lookback,
@@ -917,7 +917,7 @@ class AgenticTriageLookbackTest(TestCase):
             return _agentic_triage_lookback(self.config, self.current_run.id)
 
     def test_falls_back_without_an_earlier_run(self) -> None:
-        assert self.lookback() == AGENTIC_TRIAGE_FALLBACK_LOOKBACK == timedelta(hours=6)
+        assert self.lookback() == AGENTIC_TRIAGE_DEFAULT_LOOKBACK == timedelta(hours=24)
 
     def test_reaches_back_to_the_last_successful_scheduled_run(self) -> None:
         self.create_run(timedelta(hours=5))
@@ -945,7 +945,7 @@ class AgenticTriageLookbackTest(TestCase):
         )
         other_run.update(date_added=SCHEDULED_FOR - timedelta(hours=1))
 
-        assert self.lookback() == AGENTIC_TRIAGE_FALLBACK_LOOKBACK
+        assert self.lookback() == AGENTIC_TRIAGE_DEFAULT_LOOKBACK
 
     def test_is_capped_at_the_default_lookback(self) -> None:
         self.create_run(timedelta(days=30))

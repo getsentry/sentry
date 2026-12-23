@@ -96,7 +96,7 @@ logger = logging.getLogger(__name__)
 SCHEDULED_EXECUTION_FEATURE = "organizations:seer-scheduled-automations"
 # How far back a scheduled agentic triage run looks for issues when the automation has no
 # earlier successful scheduled run.
-AGENTIC_TRIAGE_FALLBACK_LOOKBACK = timedelta(hours=6)
+AGENTIC_TRIAGE_DEFAULT_LOOKBACK = timedelta(hours=24)
 AGENTIC_TRIAGE_LOOKBACK_BUFFER = timedelta(minutes=1)
 # The most issues a scheduled agentic triage run sends to Seer.
 AGENTIC_TRIAGE_MAX_CANDIDATES = 12
@@ -586,7 +586,7 @@ def _agentic_triage_lookback(config: SeerWorkflowConfig, run_id: int) -> timedel
         .first()
     )
     if last_run_at is None:
-        return AGENTIC_TRIAGE_FALLBACK_LOOKBACK
+        return AGENTIC_TRIAGE_DEFAULT_LOOKBACK
     return min(timezone.now() - last_run_at + AGENTIC_TRIAGE_LOOKBACK_BUFFER, DEFAULT_LOOKBACK)
 
 
