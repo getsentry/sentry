@@ -154,7 +154,7 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         elif isinstance(data, SeerAgentResponse):
             return cls._render_agent_response(data, link_decorator)
         elif isinstance(data, SeerInvestigationStarted):
-            return cls._render_investigation_started(data)
+            return cls._render_investigation_started(data, link_decorator)
         elif isinstance(data, SeerInvestigationError):
             return cls._render_investigation_error(data)
         elif isinstance(data, SeerInvestigationStatus):
@@ -395,13 +395,19 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         )
 
     @classmethod
-    def _render_investigation_started(cls, data: SeerInvestigationStarted) -> SlackRenderable:
-        text = (
-            f"<@{data.slack_user_id}> started a Seer investigation for this alert."
-            if data.slack_user_id
-            else "Sentry started a Seer investigation for this alert."
+    def _render_investigation_started(
+        cls, data: SeerInvestigationStarted, link_decorator: NotificationLinkDecorator
+    ) -> SlackRenderable:
+        starter = f"<@{data.slack_user_id}>" if data.slack_user_id else "Sentry"
+        investigation_url = link_decorator.decorate_url(data.investigation_url)
+        return SlackRenderable(
+            blocks=[
+                MarkdownBlock(
+                    text=f"{starter} started a [Seer investigation]({investigation_url}) for this alert."
+                )
+            ],
+            text=f"{starter} started a Seer investigation for this alert.",
         )
-        return SlackRenderable(blocks=[MarkdownBlock(text=text)], text=text)
 
     @classmethod
     def render_investigation_link_button(
