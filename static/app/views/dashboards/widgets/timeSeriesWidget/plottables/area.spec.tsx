@@ -197,14 +197,16 @@ describe('Area', () => {
           z2: 0,
           shape: {
             points: [
-              [50, 20],
+              [0, 15],
               [100, 25],
-              [150, 30],
-              [150, 5],
+              [200, 35],
+              [200, 5],
               [100, 5],
-              [50, 5],
+              [0, 5],
             ],
           },
+          // Only the low confidence bucket shows
+          clipPath: {type: 'rect', shape: {x: 50, y: 0, width: 100, height: 1000}},
           style: expect.objectContaining({
             fill: 'transparent',
             decal: expect.objectContaining({color: '#140042', dashArrayY: [1, 5]}),
@@ -332,32 +334,14 @@ describe('Area', () => {
 
       expect(stripePolygons(stripesSeries(over, offsetsOf(under)))).toEqual([
         [
-          [50, 15],
+          [0, 15],
           [100, 15],
-          [150, 10.5],
-          [150, 7],
+          [200, 6],
+          [200, 4],
           [100, 10],
-          [50, 10],
+          [0, 10],
         ],
       ]);
-    });
-
-    it('interpolates only at the ends of a long time range', () => {
-      const values = Array.from({length: 5000}, (_, index) => ({
-        timestamp: index * 100,
-        value: 10,
-        confidence: 'low' as const,
-      }));
-      const coord = jest.fn((point: number[]) => point);
-      const [polygon] = stripePolygons(
-        stripesSeries(new Area(TimeSeriesFixture({values, meta}))),
-        {coord} as unknown as CustomSeriesRenderItemAPI
-      );
-
-      expect(polygon).toHaveLength(10000);
-      // For each edge, the zero line and then each data point. Nothing is under
-      // the area, so its bottom edge is the zero line
-      expect(coord).toHaveBeenCalledTimes(2 * (1 + 5000));
     });
 
     it('disables hover emphasis, which would lift the fill over the stripes', () => {

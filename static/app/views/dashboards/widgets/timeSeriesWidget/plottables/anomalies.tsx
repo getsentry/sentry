@@ -85,7 +85,7 @@ export class Anomalies implements Plottable {
     this.config = config;
     this.anomalyTimeline = DataTimeline.fromTimeSeriesItems(
       this.buckets.filter(bucket => bucket.isAnomaly),
-      {interval: config.interval, alignment: 'start'}
+      {interval: config.interval, timestampPosition: 'start'}
     );
     this.indexByTimestamp = new Map(
       this.buckets.map((bucket, index) => [bucket.timestamp, index])
@@ -156,12 +156,8 @@ export class Anomalies implements Plottable {
     // centered there, unlike the buckets in `anomalyTimeline`
     const centeredAnomalyTimeline = DataTimeline.fromTimeSeriesItems(
       this.buckets.filter(bucket => bucket.isAnomaly),
-      {
-        interval: this.config.interval,
-        alignment: 'center',
-        bounds: {start: this.start, end: this.end},
-      }
-    );
+      {interval: this.config.interval, timestampPosition: 'center'}
+    ).trim({start: this.start, end: this.end});
 
     const renderAnomalyArea: CustomSeriesRenderItem = (params, api) => {
       const [left] = api.coord([api.value(0), 0]);

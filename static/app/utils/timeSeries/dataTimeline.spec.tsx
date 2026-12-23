@@ -51,48 +51,58 @@ describe('DataTimeline', () => {
 
   describe('fromTimeSeriesItems', () => {
     it.each([
-      {alignment: 'start' as const, expected: {start: 10, end: 20}},
-      {alignment: 'center' as const, expected: {start: 5, end: 15}},
-    ])('aligns buckets to the $alignment', ({alignment, expected}) => {
-      expect(
-        DataTimeline.fromTimeSeriesItems(itemsAt(10), {interval: 10, alignment})
-          .timeRanges
-      ).toEqual([{...expected, data: [{timestamp: 10}]}]);
-    });
+      {timestampPosition: 'start' as const, expected: {start: 10, end: 20}},
+      {timestampPosition: 'center' as const, expected: {start: 5, end: 15}},
+    ])(
+      'covers buckets with the timestamp at their $timestampPosition',
+      ({timestampPosition, expected}) => {
+        expect(
+          DataTimeline.fromTimeSeriesItems(itemsAt(10), {interval: 10, timestampPosition})
+            .timeRanges
+        ).toEqual([{...expected, data: [{timestamp: 10}]}]);
+      }
+    );
 
     it('merges the buckets of consecutive items', () => {
       expect(
         DataTimeline.fromTimeSeriesItems(itemsAt(0, 10, 30), {
           interval: 10,
-          alignment: 'center',
+          timestampPosition: 'center',
         }).timeRanges
       ).toEqual([
         {start: -5, end: 15, data: [{timestamp: 0}, {timestamp: 10}]},
         {start: 25, end: 35, data: [{timestamp: 30}]},
       ]);
     });
+  });
 
-    it('cuts buckets off at the bounds', () => {
-      expect(
-        DataTimeline.fromTimeSeriesItems(itemsAt(0, 20), {
-          interval: 10,
-          alignment: 'center',
-          bounds: {start: 0, end: 20},
-        }).timeRanges
-      ).toEqual([
-        {start: 0, end: 5, data: [{timestamp: 0}]},
-        {start: 15, end: 20, data: [{timestamp: 20}]},
+  describe('trim', () => {
+    const timeline = new DataTimeline([
+      {start: 0, end: 10, data: ['a']},
+      {start: 20, end: 30, data: ['b']},
+      {start: 40, end: 50, data: ['c']},
+    ]);
+
+    it('cuts time ranges off, and drops those outside', () => {
+      expect(timeline.trim({start: 5, end: 25}).timeRanges).toEqual([
+        {start: 5, end: 10, data: ['a']},
+        {start: 20, end: 25, data: ['b']},
+      ]);
+      expect(timeline.trim({start: 10, end: 40}).timeRanges).toEqual([
+        {start: 20, end: 30, data: ['b']},
       ]);
     });
 
-    it('keeps the full width of the only bucket in a series', () => {
-      expect(
-        DataTimeline.fromTimeSeriesItems(itemsAt(10), {
-          interval: 10,
-          alignment: 'center',
-          bounds: {start: 10, end: 10},
-        }).timeRanges
-      ).toEqual([{start: 5, end: 15, data: [{timestamp: 10}]}]);
+    it('does not trim a side that is null', () => {
+      expect(timeline.trim({start: null, end: null}).timeRanges).toEqual(
+        timeline.timeRanges
+      );
+      expect(timeline.trim({start: 25, end: null}).start).toBe(25);
+      expect(timeline.trim({start: 25, end: null}).end).toBe(50);
+    });
+
+    it('stays as it is without time between the start and end', () => {
+      expect(timeline.trim({start: 5, end: 5}).timeRanges).toEqual(timeline.timeRanges);
     });
   });
 

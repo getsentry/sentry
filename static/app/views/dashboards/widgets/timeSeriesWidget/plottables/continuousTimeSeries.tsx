@@ -75,15 +75,6 @@ export type ContinuousTimeSeriesPlottingOptions = {
 };
 
 /**
- * An item on a line, with the items that the line connects it to
- */
-export type LineItem = {
-  item: TimeSeriesItem;
-  next?: TimeSeriesItem;
-  previous?: TimeSeriesItem;
-};
-
-/**
  * Whether an item gets the low confidence treatment. Incomplete buckets are
  * partial, so they often have few samples, but they're drawn in the incomplete
  * style, which hides low confidence, so they never count as low confidence.
@@ -106,7 +97,9 @@ export abstract class ContinuousTimeSeries<
 
   constructor(timeSeries: TimeSeries, config?: TConfig) {
     this.timeSeries = timeSeries;
-    this.#timestamps = timeSeries.values.map(datum => datum.timestamp).toSorted();
+    this.#timestamps = timeSeries.values
+      .map(datum => datum.timestamp)
+      .toSorted((a, b) => a - b);
     this.config = config;
   }
 
@@ -175,62 +168,16 @@ export abstract class ContinuousTimeSeries<
     return this.#timelineOf(this.timeSeries.values.filter(datum => !datum.incomplete));
   }
 
+  /**
+   * The buckets of some of the series' items. They're trimmed to the series'
+   * first and last timestamps, because marking time past them would make the
+   * chart's X axis longer
+   */
   #timelineOf(items: TimeSeriesItem[]): DataTimeline<TimeSeriesItem> {
     return DataTimeline.fromTimeSeriesItems(items, {
       interval: this.timeSeries.meta.interval,
-      alignment: 'center',
-      bounds: {start: this.start, end: this.end},
-    });
-  }
-
-  /**
-   * The low confidence parts of the line that ECharts draws through the series,
-   * in `unit`. Use it to draw over a line or an area, and
-   * `lowConfidenceTimeline` to mark whole buckets.
-   *
-   * The two differ next to a missing value, because ECharts breaks the line
-   * there. For example, in this hourly series:
-   *
-   *     01:00   10
-   *     02:00   20, low confidence
-   *     03:00   missing
-   *
-   * `lowConfidenceTimeline` covers the whole 02:00 bucket, from 01:30 to 02:30.
-   * This timeline covers 01:30 to 02:00, because the line ends at 02:00. If
-   * 01:00 were missing too, there would be no line to draw over, so this
-   * timeline would be empty.
-   *
-   * The line crosses 01:30 on its way from the 01:00 item, which isn't in the
-   * time range. Finding its height there takes both items, so each item comes
-   * with the ones next to it
-   */
-  protected lowConfidenceLineTimeline(unit: TimeSeriesValueUnit): DataTimeline<LineItem> {
-    const {
-      meta: {interval},
-      values,
-    } = this.scaleToUnit(unit);
-
-    return new DataTimeline(
-      values.flatMap((item, index) => {
-        const previous = withValue(values[index - 1]);
-        const next = withValue(values[index + 1]);
-        if (!isMarkedLowConfidence(item) || (!previous && !next)) {
-          return [];
-        }
-
-        // Halfway to the items on either side, or half an interval if they're
-        // further away than that
-        const {timestamp} = item;
-        const start = previous
-          ? Math.max(timestamp - interval / 2, (previous.timestamp + timestamp) / 2)
-          : timestamp;
-        const end = next
-          ? Math.min(timestamp + interval / 2, (timestamp + next.timestamp) / 2)
-          : timestamp;
-
-        return [{start, end, data: [{item, previous, next}]}];
-      })
-    );
+      timestampPosition: 'center',
+    }).trim({start: this.start, end: this.end});
   }
 
   get needsColor(): boolean {
@@ -308,10 +255,6 @@ export function isLowConfidenceDataPoint(data: unknown): boolean {
     data.confidence === 'low' &&
     !('completeness' in data && data.completeness === 'incomplete')
   );
-}
-
-function withValue(item: TimeSeriesItem | undefined): TimeSeriesItem | undefined {
-  return item?.value === null ? undefined : item;
 }
 
 function getCompleteness(

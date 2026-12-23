@@ -1,11 +1,11 @@
 import type {CustomSeriesOption, LineSeriesOption} from 'echarts';
+import clamp from 'lodash/clamp';
 
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {defined} from 'sentry/utils/defined';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import {segmentTimeSeriesByDisplayStyle} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
-import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
 import {
   LINE_SERIES_Z,
   LOW_CONFIDENCE_OPACITY,
@@ -18,8 +18,8 @@ import {
   DEFAULT_SEGMENT_BY,
   type ContinuousTimeSeriesPlottingOptions,
 } from './continuousTimeSeries';
+import {getItemsAcrossTimeRange} from './getItemsAcrossTimeRange';
 import type {Plottable} from './plottable';
-import {timeRangeToCoordinates} from './timeRangeToCoordinates';
 import {YAxisOffsets} from './yAxisOffsets';
 
 type AreaPlottingOptions = ContinuousTimeSeriesPlottingOptions & {
@@ -120,48 +120,66 @@ export class Area extends ContinuousTimeSeries implements Plottable {
   }
 
   /**
-   * Stripes over the area's low confidence time ranges. They're a series of
-   * their own, so the area stays a single line series instead of splitting into
-   * segments. The stripes have to match the area ECharts draws, so they cover
-   * the area's band of the stack (see `YAxisOffsets`)
+   * Stripes over the area's low confidence buckets. They're a series of their
+   * own, so the area stays a single line series instead of splitting into
+   * segments.
+   *
+   * The stripes have to follow the slope of the area, so each shape is the area
+   * itself, drawn again over the buckets and clipped to them. Both edges of the
+   * shape come from `YAxisOffsets`, because the area may be stacked
    */
   private lowConfidenceStripesSeries(
     {unit, yAxisPosition, yAxisOffsets = new YAxisOffsets()}: AreaPlottingOptions,
     stripeColor: string
   ): CustomSeriesOption {
-    const {timeRanges} = this.lowConfidenceLineTimeline(unit);
+    const {values} = this.scaleToUnit(unit);
 
-    const placeInStack = ({timestamp, value}: TimeSeriesItem) =>
-      defined(value) ? yAxisOffsets.place(timestamp, value) : undefined;
+    const stripes = this.lowConfidenceTimeline.timeRanges
+      .map(({start, end}) => ({
+        start,
+        end,
+        items: getItemsAcrossTimeRange(values, {start, end}).map(
+          ({timestamp, value}) => ({timestamp, ...yAxisOffsets.place(timestamp, value)})
+        ),
+      }))
+      // An item with a gap on both sides draws no area to stripe
+      .filter(({items}) => items.length > 1);
 
     return {
       // The area's own name, so hiding it from the legend hides its stripes
       name: this.name,
       type: 'custom',
       yAxisIndex: yAxisPosition === 'left' ? 0 : 1,
-      data: timeRanges.map(({start, end}) => [start, end]),
+      data: stripes.map(({start, end}) => [start, end]),
       // Mapping only `x` keeps the timestamps out of the Y axis extent
       encode: {x: [0, 1]},
       renderItem: (params, api) => {
         // ECharts calls this for each item of `data`, but passes its index
         // rather than the item, and `api.value` only reads numbers from it
-        const timeRange = timeRanges[params.dataIndex];
-        if (!timeRange) {
+        const stripe = stripes[params.dataIndex];
+        if (!stripe) {
           return null;
         }
 
-        const coordSys = params.coordSys as CartesianCoordSys;
-        const top = timeRangeToCoordinates(
-          timeRange,
-          item => placeInStack(item)?.top,
-          api,
-          coordSys
+        const {y: plotTop, height} = params.coordSys as CartesianCoordSys;
+        const [left = 0, zeroY] = api.coord([stripe.start, 0]);
+        const [right = 0] = api.coord([stripe.end, 0]);
+
+        // Where ECharts starts an area with nothing under it: the zero line, or
+        // the edge of the plot closest to zero if the Y axis doesn't include it
+        const plotBottom = plotTop + height;
+        const baselineY =
+          defined(zeroY) && Number.isFinite(zeroY)
+            ? clamp(zeroY, plotTop, plotBottom)
+            : plotBottom;
+
+        const topEdge = stripe.items.map(({timestamp, top}) =>
+          api.coord([timestamp, top])
         );
-        const bottom = timeRangeToCoordinates(
-          timeRange,
-          item => placeInStack(item)?.bottom,
-          api,
-          coordSys
+        const bottomEdge = stripe.items.map(({timestamp, bottom}) =>
+          defined(bottom)
+            ? api.coord([timestamp, bottom])
+            : [api.coord([timestamp, 0])[0] ?? 0, baselineY]
         );
 
         return {
@@ -171,8 +189,11 @@ export class Area extends ContinuousTimeSeries implements Plottable {
           // fill, which comes just before them in series order, and under any
           // area drawn after it
           z2: AREA_FILL_Z2,
-          // Along the top of the band, then back along the bottom
-          shape: {points: [...top, ...bottom.reverse()]},
+          shape: {points: [...topEdge, ...bottomEdge.reverse()]},
+          clipPath: {
+            type: 'rect',
+            shape: {x: left, y: plotTop, width: right - left, height},
+          },
           style: {
             // A decal only draws over a fill
             fill: 'transparent',

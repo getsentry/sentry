@@ -2,10 +2,7 @@ import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import type {DataTimeline} from 'sentry/utils/timeSeries/dataTimeline';
-import type {
-  TimeSeriesItem,
-  TimeSeriesValueUnit,
-} from 'sentry/views/dashboards/widgets/common/types';
+import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
 
 import {ContinuousTimeSeries} from './continuousTimeSeries';
 import type {Plottable} from './plottable';
@@ -292,75 +289,6 @@ describe('ContinuousTimeSeries', () => {
 
       expect(timesOf(plottable.completeTimeline)).toEqual([{start: 0, end: 3_500}]);
     });
-
-    describe('lowConfidenceLineTimeline', () => {
-      function lineTimeRanges(items: Array<Partial<TimeSeriesItem>>) {
-        const plottable = timeSeriesWith(items);
-        const {values} = plottable.timeSeries;
-        return {values, timeRanges: plottable.lowConfidenceLineTimeline(null).timeRanges};
-      }
-
-      it('merges consecutive items, each with the items next to it', () => {
-        const {values, timeRanges} = lineTimeRanges([
-          {},
-          {confidence: 'low'},
-          {confidence: 'low'},
-          {},
-        ]);
-
-        expect(timeRanges).toEqual([
-          {
-            start: 500,
-            end: 2_500,
-            data: [
-              {previous: values[0], item: values[1], next: values[2]},
-              {previous: values[1], item: values[2], next: values[3]},
-            ],
-          },
-        ]);
-      });
-
-      it('stops at the ends of the line and at missing values', () => {
-        const {values, timeRanges} = lineTimeRanges([
-          {confidence: 'low'},
-          {},
-          {confidence: 'low'},
-          {value: null},
-          {confidence: 'low'},
-          {},
-        ]);
-
-        expect(timeRanges).toEqual([
-          {start: 0, end: 500, data: [{item: values[0], next: values[1]}]},
-          {start: 1_500, end: 2_000, data: [{previous: values[1], item: values[2]}]},
-          {start: 4_000, end: 4_500, data: [{item: values[4], next: values[5]}]},
-        ]);
-      });
-
-      it('skips an item that no line connects to', () => {
-        const {timeRanges} = lineTimeRanges([
-          {value: null},
-          {confidence: 'low'},
-          {value: null},
-        ]);
-
-        expect(timeRanges).toEqual([]);
-        expect(lineTimeRanges([{confidence: 'low'}]).timeRanges).toEqual([]);
-      });
-
-      it('reaches no further than halfway to items closer than an interval', () => {
-        const {timeRanges} = lineTimeRanges([
-          {timestamp: 0, confidence: 'low'},
-          {timestamp: 400},
-          {timestamp: 800, confidence: 'low'},
-        ]);
-
-        expect(timeRanges).toEqual([
-          expect.objectContaining({start: 0, end: 200}),
-          expect.objectContaining({start: 600, end: 800}),
-        ]);
-      });
-    });
   });
 
   describe('aggregates', () => {
@@ -393,11 +321,6 @@ describe('ContinuousTimeSeries', () => {
 });
 
 class Dots extends ContinuousTimeSeries implements Plottable {
-  // Public for the tests
-  override lowConfidenceLineTimeline(unit: TimeSeriesValueUnit) {
-    return super.lowConfidenceLineTimeline(unit);
-  }
-
   toSeries(_plottingOptions: any) {
     return [createLineSeries({})];
   }

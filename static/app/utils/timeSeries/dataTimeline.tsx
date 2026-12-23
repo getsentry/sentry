@@ -7,7 +7,10 @@ export interface TimeRange {
  * A time range, with the items whose timestamps fall in it, such as the data
  * points of a time series. `data` is always an array, so that two time ranges
  * can merge by joining their arrays. Holding anything else would need a way to
- * say how to merge it
+ * say how to merge it.
+ *
+ * The order of the items is not guaranteed. Merging puts one time range's items
+ * after the other's, even if their timestamps interleave
  */
 export interface TimeRangeWithData<T> extends TimeRange {
   data: readonly T[];
@@ -15,21 +18,16 @@ export interface TimeRangeWithData<T> extends TimeRange {
 
 interface BucketOptions {
   /**
-   * Where an item's bucket sits. `start` runs from the item's timestamp to one
-   * interval after it. `center` runs from half an interval before the timestamp
-   * to half an interval after, the slot that a bar fills
-   */
-  alignment: 'start' | 'center';
-  /**
    * Width of a bucket, in milliseconds
    */
   interval: number;
   /**
-   * Cuts buckets off at these timestamps. Pass the first and last timestamps of
-   * the whole series, because a time range past them grows the chart's X axis.
-   * If both are the same, the series has only one bucket, which keeps its width
+   * Where an item's timestamp sits in the item's bucket. With `start`, the
+   * bucket runs from the timestamp to one interval after it. With `center`, it
+   * runs from half an interval before the timestamp to half an interval after,
+   * the slot that a bar fills
    */
-  bounds?: {end: number | null; start: number | null};
+  timestampPosition: 'start' | 'center';
 }
 
 /**
@@ -69,24 +67,16 @@ export class DataTimeline<T> {
    */
   static fromTimeSeriesItems<T extends {timestamp: number}>(
     items: readonly T[],
-    {interval, alignment, bounds}: BucketOptions
+    {interval, timestampPosition}: BucketOptions
   ): DataTimeline<T> {
-    const offset = alignment === 'center' ? interval / 2 : 0;
-    const min = bounds?.start ?? -Infinity;
-    const max = bounds?.end ?? Infinity;
-    const hasWidth = min < max;
+    const offset = timestampPosition === 'center' ? interval / 2 : 0;
 
     return new DataTimeline(
-      items.map(item => {
-        const start = item.timestamp - offset;
-        const end = start + interval;
-
-        return {
-          start: hasWidth ? Math.max(start, min) : start,
-          end: hasWidth ? Math.min(end, max) : end,
-          data: [item],
-        };
-      })
+      items.map(item => ({
+        start: item.timestamp - offset,
+        end: item.timestamp - offset + interval,
+        data: [item],
+      }))
     );
   }
 
@@ -95,6 +85,33 @@ export class DataTimeline<T> {
    */
   static union<T>(timelines: ReadonlyArray<DataTimeline<T>>): DataTimeline<T> {
     return new DataTimeline(timelines.flatMap(({timeRanges}) => timeRanges));
+  }
+
+  /**
+   * The part of this timeline from `start` to `end`. Time ranges that reach past
+   * either are cut off there, but keep all their data, and time ranges outside
+   * are dropped. `null` doesn't trim that side.
+   *
+   * If `start` and `end` are the same, there's no time between them to keep, so
+   * the timeline stays as it is. That's what a series with one bucket needs when
+   * it trims to its first and last timestamps: the bucket keeps its width
+   */
+  trim({start, end}: {end: number | null; start: number | null}): DataTimeline<T> {
+    const min = start ?? -Infinity;
+    const max = end ?? Infinity;
+    if (min === max) {
+      return this;
+    }
+
+    return new DataTimeline(
+      this.timeRanges
+        .map(timeRange => ({
+          ...timeRange,
+          start: Math.max(timeRange.start, min),
+          end: Math.min(timeRange.end, max),
+        }))
+        .filter(timeRange => timeRange.start < timeRange.end)
+    );
   }
 
   get isEmpty(): boolean {
