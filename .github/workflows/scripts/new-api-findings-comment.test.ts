@@ -792,7 +792,7 @@ describe('syncNewApiFindingsComment', () => {
     const body = calls.create[0]!.body!;
 
     assert.equal(sectionStates(body)[Tool.DECISION_LINT], 'findings');
-    assert.ok(body.includes('API design'));
+    assert.ok(body.includes('<b>AI Model Decision Lint API Rules</b>'));
     assert.ok(body.includes(`team.py#L42](https://github.com/`));
     assert.ok(body.includes('#L42) | Return it as a string.'));
   });

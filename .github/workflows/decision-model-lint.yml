@@ -120,7 +120,7 @@ jobs:
     if: ${{ !cancelled() }}
     permissions:
       contents: read
-      pull-requests: write # used to comment the API design findings
+      pull-requests: write # used to comment the decision lint API rules findings
       checks: read # used to tell a tool that found nothing apart from one still running
     uses: $/.github/workflows/api-findings-comment.yml
     with:
