@@ -190,10 +190,10 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 "This authorization flow is only available for users who are members of an organization."
             )
 
-        # The implicit flow is refused for service accounts.
+        # The implicit flow is refused for service accounts, and prompt=none can't show a choice.
         service_account_organizations = (
             get_service_account_organizations(require_user(request).id, authorization.scopes)
-            if authorization.response_type == "code"
+            if authorization.response_type == "code" and "none" not in authorization.prompt
             else []
         )
         consent = OAuthAuthorizeConsent(

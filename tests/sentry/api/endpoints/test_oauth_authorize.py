@@ -180,6 +180,22 @@ class OAuthAuthorizeGetTest(APITestCase):
         assert response.data["serviceAccountOrganizationOptions"] == []
         assert response.data["hasExistingConsent"] is True
 
+    def test_prompt_none_offers_no_service_accounts(self) -> None:
+        self.login_as(self.user)
+        self.create_service_account(
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=self.create_organization(owner=self.user),
+            scope_list=["project:read"],
+        )
+        persist_authorization(self.application, self.user.id, ["project:read"], None)
+
+        offered = self.get_success_response(**self.query)
+        assert len(offered.data["serviceAccountOrganizationOptions"]) == 1
+
+        silent = self.get_success_response(**{**self.query, "prompt": "none"})
+        assert silent.data["hasExistingConsent"] is True
+        assert silent.data["serviceAccountOrganizationOptions"] == []
+
     def test_invalid_scope_returns_callback_error(self) -> None:
         self.login_as(self.user)
         response = self.get_success_response(**{**self.query, "scope": "invalid"})
