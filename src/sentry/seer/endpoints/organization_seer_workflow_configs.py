@@ -28,7 +28,7 @@ from sentry.api.serializers.rest_framework.base import convert_dict_key_case, sn
 from sentry.api.utils import to_valid_int_id, to_valid_int_id_list
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.apidocs.parameters import CursorQueryParam, GlobalParams
+from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, OrganizationParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
 from sentry.cadence.api import ScheduledTriggerInfo, ScheduledTriggerType, get_schedules
@@ -765,14 +765,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                 explode=True,
                 description="Filter by config IDs. Repeat the parameter for multiple IDs.",
             ),
-            OpenApiParameter(
-                name="project",
-                type=int,
-                location=OpenApiParameter.QUERY,
-                many=True,
-                explode=True,
-                description="Only automations that cover at least one of these projects, including ones that cover all projects. Omit or pass `-1` for no project filter.",
-            ),
+            OrganizationParams.PROJECT,
             WorkflowConfigListQuerySerializer,
         ],
         responses={
@@ -790,7 +783,8 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
         The ``configs`` list contains the current page; pagination links are in headers.
         Filter by config IDs with ``?id=123&id=456``; omit ``id`` to list all configs.
         ``project``, ``strategy``, ``createdBy`` and ``query`` narrow the list further;
-        an automation must match every filter given.
+        an automation must match every filter given. ``project`` keeps automations set
+        up for any of those projects or for all projects.
         Invalid IDs return 400; no visible matches return ``{"configs": []}``.
         ``projects`` is ``[-1]`` for all projects, ``[]`` for no projects, or a list
         of selected active project IDs accessible to the caller. An empty
