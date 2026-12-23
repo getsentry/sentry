@@ -17,7 +17,7 @@ from sentry.service_accounts.auth import SERVICE_ACCOUNT_TOKEN_KIND
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.viewer_context import Actor, ActorType, ViewerContext
 
-START = datetime(2026, 1, 2, 12, tzinfo=UTC)
+START = datetime(2025, 1, 2, 12, tzinfo=UTC)
 NOW = START + timedelta(minutes=10)
 VIEWER = ViewerContext(organization_id=1, actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=5))
 OUTBOUND: AnomalyEvidence = {

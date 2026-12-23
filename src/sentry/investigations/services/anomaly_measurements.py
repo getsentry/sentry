@@ -326,7 +326,7 @@ class _Reader:
         pool = ContextPropagatingThreadPoolExecutor(max_workers=_MAX_WORKERS)
 
         def submit[**P, T](call: Callable[P, T], *args: P.args, **kwargs: P.kwargs) -> Future[T]:
-            return pool.submit(_with_own_connections, call, *args, **kwargs)
+            return pool.submit(lambda: _with_own_connections(call, *args, **kwargs))
 
         try:
             minutes = {
