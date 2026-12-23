@@ -16,9 +16,10 @@ from sentry.incidents.utils.types import (
 )
 from sentry.integrations.metric_alerts import TEXT_COMPARISON_DELTA, describe_query_metric
 from sentry.issues.grouptype import GroupCategory, GroupType
+from sentry.models.organizationmember import OrganizationMember
 from sentry.ratelimits.sliding_windows import Quota
 from sentry.snuba.models import QuerySubscription, SnubaQuery
-from sentry.types.actor import parse_and_validate_actor
+from sentry.types.actor import Actor, parse_and_validate_actor
 from sentry.types.group import PriorityLevel
 from sentry.workflow_engine.handlers.detector import DetectorOccurrence, StatefulDetectorHandler
 from sentry.workflow_engine.handlers.detector.base import EventData, EvidenceData
@@ -79,6 +80,26 @@ class MetricIssueDetectorHandler(StatefulDetectorHandler[MetricUpdate, MetricRes
             )
             return {"alert_id": None}
 
+    def _get_assignee(self) -> Actor | None:
+        owner = self.detector.owner
+        if owner is None:
+            return None
+        organization_id = self.detector.linked_project.organization_id
+        if (
+            owner.is_user
+            and not OrganizationMember.objects.filter(
+                organization_id=organization_id, user_id=owner.id, user_is_active=True
+            ).exists()
+        ):
+            # The detector keeps its owner after the owner leaves the organization or is
+            # deactivated, and nobody outside the organization can be assigned the issue.
+            return None
+        try:
+            return parse_and_validate_actor(owner.identifier, organization_id)
+        except Exception:
+            logger.exception("Failed to parse assignee for detector id %s", self.detector.id)
+            return None
+
     def create_occurrence(
         self,
         evaluation: DetectorEvaluation,
@@ -109,12 +130,7 @@ class MetricIssueDetectorHandler(StatefulDetectorHandler[MetricUpdate, MetricRes
                 f"Failed to find snuba query for detector id {self.detector.id}, cannot create metric issue occurrence"
             )
 
-        try:
-            owner = self.detector.owner.identifier if self.detector.owner else None
-            assignee = parse_and_validate_actor(owner, self.detector.linked_project.organization_id)
-        except Exception:
-            logger.exception("Failed to parse assignee for detector id %s", self.detector.id)
-            assignee = None
+        assignee = self._get_assignee()
 
         return (
             DetectorOccurrence(
