@@ -342,9 +342,12 @@ class HandleWorkflowRunEventsTest(TestCase):
     def assert_skeptic_result(self, *, alerts: bool, signal: str = "real", **values: str) -> None:
         dimensions = {
             "anomaly_sources": "many",
+            "anomaly_magnitude": "clearly_outside",
             "failure_history": "new",
+            "failure_rate_per_request": "rose",
             "outcome_of_failing_work": "not_done",
             "estimated_product_importance": "critical",
+            "recovery_status": "still_outside",
             **values,
         }
         self.add_node(
@@ -381,6 +384,57 @@ class HandleWorkflowRunEventsTest(TestCase):
     def test_nothing_is_posted_when_a_retry_or_fallback_did_the_work(self) -> None:
         self.assert_skeptic_result(
             alerts=False, outcome_of_failing_work="done_by_retry_or_fallback"
+        )
+
+    def test_nothing_is_posted_for_a_marginal_slowdown_even_if_ongoing(self) -> None:
+        self.assert_skeptic_result(
+            alerts=False,
+            outcome_of_failing_work="done_slower",
+            failure_rate_per_request="flat_or_lower",
+            failure_history="existing",
+            anomaly_magnitude="marginally_outside",
+        )
+
+    def test_nothing_is_posted_for_a_recovered_background_slowdown(self) -> None:
+        self.assert_skeptic_result(
+            alerts=False,
+            outcome_of_failing_work="done_slower",
+            failure_rate_per_request="flat_or_lower",
+            recovery_status="back_within",
+            estimated_product_importance="background",
+        )
+
+    def test_alert_is_posted_for_a_large_customer_facing_slowdown_even_after_recovery(self) -> None:
+        self.assert_skeptic_result(
+            alerts=True,
+            outcome_of_failing_work="done_slower",
+            failure_rate_per_request="flat_or_lower",
+            recovery_status="back_within",
+            estimated_product_importance="customer_facing",
+        )
+
+    def test_alert_is_posted_for_an_ongoing_large_background_slowdown(self) -> None:
+        self.assert_skeptic_result(
+            alerts=True,
+            outcome_of_failing_work="done_slower",
+            failure_rate_per_request="flat_or_lower",
+            estimated_product_importance="background",
+        )
+
+    def test_alert_is_posted_when_the_failure_rate_for_a_marginal_slowdown_is_unknown(self) -> None:
+        self.assert_skeptic_result(
+            alerts=True,
+            outcome_of_failing_work="done_slower",
+            failure_rate_per_request="unknown",
+            anomaly_magnitude="marginally_outside",
+        )
+
+    def test_alert_is_posted_when_marginally_affected_work_did_not_finish(self) -> None:
+        self.assert_skeptic_result(
+            alerts=True,
+            outcome_of_failing_work="not_done",
+            failure_rate_per_request="flat_or_lower",
+            anomaly_magnitude="marginally_outside",
         )
 
     def test_nothing_is_posted_for_one_source_on_a_background_task(self) -> None:
