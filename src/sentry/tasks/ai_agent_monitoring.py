@@ -27,6 +27,12 @@ OPENROUTER_MODELS_API_URL = "https://openrouter.ai/api/v1/models"
 MODELS_DEV_API_URL = "https://models.dev/api.json?type=all"
 # Specialized models.dev types priced per token. Models without a type are general models.
 MODELS_DEV_TOKEN_PRICED_TYPES = frozenset({"decision"})
+# First-party models.dev providers. Many resellers list the same model id at
+# their own markup (or without cache pricing), so a first-party entry must win
+# over a reseller entry for the same model regardless of provider order.
+MODELS_DEV_FIRST_PARTY_PROVIDERS = frozenset(
+    {"anthropic", "deepseek", "google", "mistral", "openai", "xai"}
+)
 
 
 def _add_glob_model_names(models_dict: dict[ModelId, AIModelMetadata]) -> None:
@@ -213,7 +219,13 @@ def _fetch_models_dev_models() -> dict[ModelId, AIModelMetadata]:
 
     models_dict: dict[ModelId, AIModelMetadata] = {}
 
-    for provider_name, provider_data in data.items():
+    # Process first-party providers last so their prices overwrite any
+    # reseller entries for the same model id (see #135758). The sort is
+    # stable, so order within each group is unchanged.
+    providers = sorted(
+        data.items(), key=lambda item: item[0] in MODELS_DEV_FIRST_PARTY_PROVIDERS
+    )
+    for provider_name, provider_data in providers:
         if not isinstance(provider_data, dict):
             continue
 

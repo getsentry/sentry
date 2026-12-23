@@ -432,6 +432,93 @@ class FetchAIModelMetadataTest(TestCase):
         assert "unknown-type-model" not in models
 
     @responses.activate
+    def test_fetch_ai_model_metadata_models_dev_first_party_provider_wins(self) -> None:
+        """Reseller entries must not overwrite first-party models.dev prices.
+
+        Regression test for #135758: the same model id is listed by its
+        first-party provider and by resellers (one without cache_write, one
+        at a markup). Provider order in the response must not decide the
+        price, so the first-party entries below come first on purpose.
+        """
+        self._mock_openrouter_api_response({"data": []})
+        self._mock_models_dev_api_response(
+            {
+                "anthropic": {
+                    "models": {
+                        "claude-opus-5-5": {
+                            "cost": {
+                                "input": 4,
+                                "output": 20,
+                                "cache_read": 0.2,
+                                "cache_write": 5,
+                            },
+                            "limit": {"context": 1000000},
+                        }
+                    }
+                },
+                "openai": {
+                    "models": {
+                        "gpt-5.6": {
+                            "cost": {"input": 5, "output": 30},
+                            "limit": {"context": 1000000},
+                        }
+                    }
+                },
+                # Reseller without cache pricing: previously priced cache
+                # writes at $0 because it was processed after anthropic.
+                "abacus": {
+                    "models": {
+                        "claude-opus-5-5": {
+                            "cost": {"input": 4, "output": 20, "cache_read": 0.2},
+                            "limit": {"context": 1000000},
+                        },
+                        "reseller-only-model": {
+                            "cost": {"input": 1, "output": 2},
+                            "limit": {"context": 32000},
+                        },
+                    }
+                },
+                # Reseller at a markup over list price.
+                "kenari": {
+                    "models": {
+                        "claude-opus-5-5": {
+                            "cost": {
+                                "input": 4.44,
+                                "output": 22.22,
+                                "cache_read": 0.4444,
+                                "cache_write": 5.56,
+                            },
+                            "limit": {"context": 1000000},
+                        },
+                        "gpt-5.6": {
+                            "cost": {"input": 1.5, "output": 12},
+                            "limit": {"context": 1000000},
+                        },
+                    }
+                },
+            }
+        )
+
+        fetch_ai_model_metadata()
+
+        cached_data = _get_metadata_from_cache()
+        assert cached_data is not None
+        models = cached_data["models"]
+
+        claude = models["claude-opus-5-5"]
+        assert claude["costs"]["inputPerToken"] == 4 / 1000000
+        assert claude["costs"]["outputPerToken"] == 20 / 1000000
+        assert claude["costs"]["inputCachedPerToken"] == 0.2 / 1000000
+        assert claude["costs"]["inputCacheWritePerToken"] == 5 / 1000000
+
+        gpt = models["gpt-5.6"]
+        assert gpt["costs"]["inputPerToken"] == 5 / 1000000
+        assert gpt["costs"]["outputPerToken"] == 30 / 1000000
+
+        # Models only listed by a reseller are still included.
+        assert models["reseller-only-model"]["costs"]["inputPerToken"] == 1 / 1000000
+
+    @responses.activate
     def test_fetch_ai_model_metadata_models_dev_invalid_response(self) -> None:
         """Test handling of invalid models.dev API response format"""
         # Valid OpenRouter response
