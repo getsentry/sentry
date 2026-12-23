@@ -453,11 +453,10 @@ export function CustomerDetails() {
   const orgFeatures = organization?.features ?? [];
   const hasAdminTestFeatures = orgFeatures.includes('add-billing-metric-usage-admin');
 
-  // Billing platform trials run in whole UTC days: ending one early stops it at the next
+  // Trials run in whole UTC days: ending one early stops it at the next
   // 00:00 UTC, and no other subscription trial can start while it runs.
   const now = moment.utc();
-  const isPlatformTrial =
-    subscription.hasMigratedToBillingPlatform && isTrial(subscription);
+  const isOnTrial = isTrial(subscription);
   const trialStopsAt = subscription.trialEnd ? moment.utc(subscription.trialEnd) : null;
   const trialStopsAtLabel = trialStopsAt
     ? `${trialStopsAt.format('MMM D, YYYY HH:mm')} UTC`
@@ -467,28 +466,28 @@ export function CustomerDetails() {
   const timeUntilTrialStops = trialStopsAt
     ? getExactDuration(Math.ceil(trialStopsAt.diff(now, 'seconds') / 60) * 60)
     : null;
-  const platformTrialEndsTonight =
-    isPlatformTrial &&
+  const trialEndsTonight =
+    isOnTrial &&
     trialStopsAt !== null &&
     !trialStopsAt.isAfter(now.clone().add(1, 'day').startOf('day'));
   // The page was loaded before 00:00 UTC, and the trial has stopped since.
-  const platformTrialHasStopped =
-    platformTrialEndsTonight && trialStopsAt !== null && !trialStopsAt.isAfter(now);
+  const trialHasStopped =
+    trialEndsTonight && trialStopsAt !== null && !trialStopsAt.isAfter(now);
 
   let endTrialEarlyDisabledReason = 'This account is not on trial.';
-  if (platformTrialHasStopped) {
+  if (trialHasStopped) {
     endTrialEarlyDisabledReason = `This trial stopped at ${trialStopsAtLabel}. Reload the page.`;
-  } else if (platformTrialEndsTonight) {
+  } else if (trialEndsTonight) {
     endTrialEarlyDisabledReason = `This trial already stops at ${trialStopsAtLabel}, in ${timeUntilTrialStops}.`;
   }
 
   let startEnterpriseTrialDisabledReason = 'Already on an enterprise trial.';
   if (subscription.isPartner) {
     startEnterpriseTrialDisabledReason = 'This account is managed by a third-party.';
-  } else if (isPlatformTrial && !subscription.isEnterpriseTrial) {
-    if (platformTrialHasStopped) {
+  } else if (isOnTrial && !subscription.isEnterpriseTrial) {
+    if (trialHasStopped) {
       startEnterpriseTrialDisabledReason = `The current trial stopped at ${trialStopsAtLabel}. Reload the page to start the enterprise trial.`;
-    } else if (platformTrialEndsTonight) {
+    } else if (trialEndsTonight) {
       startEnterpriseTrialDisabledReason = `Available once the current trial stops at ${trialStopsAtLabel}, in ${timeUntilTrialStops}.`;
     } else {
       startEnterpriseTrialDisabledReason = `Another trial runs until ${trialStopsAtLabel}, in ${timeUntilTrialStops}. End it early, then start the enterprise trial after the next 00:00 UTC.`;
@@ -506,16 +505,14 @@ export function CustomerDetails() {
             key: 'allowTrial',
             name: 'Allow Trial',
             help: 'Allow this account to opt-in to a trial period.',
-            visible: !subscription.canTrial && !isTrial(subscription),
+            visible: !subscription.canTrial && !isOnTrial,
             onConfirm: params => onUpdateMutation.mutate({...params, canTrial: true}),
           },
           {
             key: 'endTrialEarly',
             name: 'End Trial Tomorrow',
-            help: subscription.hasMigratedToBillingPlatform
-              ? 'End the current trial at the next 00:00 UTC. Billing platform trials cannot end sooner.'
-              : 'End the current trial immediately.',
-            disabled: !isTrial(subscription) || platformTrialEndsTonight,
+            help: 'End the current trial at the next 00:00 UTC. Trials cannot end sooner.',
+            disabled: !isOnTrial || trialEndsTonight,
             disabledReason: endTrialEarlyDisabledReason,
             onConfirm: params =>
               onUpdateMutation.mutate({...params, endTrialEarly: true}),
@@ -614,7 +611,6 @@ export function CustomerDetails() {
             key: 'setContractPackage',
             name: 'Set Contract Package',
             help: 'Move the current billing platform contract to another package immediately.',
-            visible: subscription.hasMigratedToBillingPlatform,
             onAction: () =>
               openModal(deps => (
                 <SetContractPackageAction
@@ -628,7 +624,6 @@ export function CustomerDetails() {
             key: 'setContractBillingDay',
             name: 'Set Billing Day',
             help: 'Move the current billing platform contract to a new billing day of month. The on-demand and billing periods end on the new day.',
-            visible: subscription.hasMigratedToBillingPlatform,
             onAction: () =>
               openModal(deps => (
                 <SetContractBillingDayAction
@@ -711,7 +706,7 @@ export function CustomerDetails() {
             // Enterprise trials from admin are only offered on free/developer plans.
             visible: subscription.isFree,
             disabled:
-              subscription.isPartner || subscription.isEnterpriseTrial || isPlatformTrial,
+              subscription.isPartner || subscription.isEnterpriseTrial || isOnTrial,
             disabledReason: startEnterpriseTrialDisabledReason,
             onAction: () =>
               openModal(deps => (
@@ -725,7 +720,7 @@ export function CustomerDetails() {
           },
           {
             key: 'startTrial',
-            name: isTrial(subscription) ? 'Extend Trial' : 'Start Trial',
+            name: isOnTrial ? 'Extend Trial' : 'Start Trial',
             help: 'Start or extend a trial for this account. Starting a trial on a paid plan will not change quota limits and will only enable business features.',
             onAction: () =>
               openModal(deps => (
@@ -1018,7 +1013,6 @@ export function CustomerDetails() {
           {noPanel: true, content: <CustomerIntegrationDebugDetails orgId={orgId} />},
           {
             noPanel: true,
-            visible: subscription.hasMigratedToBillingPlatform,
             content: <CustomerContracts key={contractsKey} orgId={orgId} />,
           },
           {noPanel: true, content: billingDetails},

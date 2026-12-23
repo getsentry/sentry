@@ -284,7 +284,6 @@ export type Subscription = {
   gdprDetails: GDPRDetails | null;
   hadCustomDynamicSampling: boolean;
   hasDismissedTrialEndingNotice: boolean;
-  hasMigratedToBillingPlatform: boolean;
   id: string;
 
   // Added by SubscriptionStore to show/hide a UI element
