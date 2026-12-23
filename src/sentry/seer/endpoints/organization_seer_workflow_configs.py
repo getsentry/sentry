@@ -719,6 +719,24 @@ def _with_no_access_monitor_ids(
     )
 
 
+class WorkflowConfigListQuerySerializer(serializers.Serializer):
+    strategy = serializers.ListField(
+        child=serializers.ChoiceField(choices=sorted(SEER_CONFIGURABLE_WORKFLOW_STRATEGIES)),
+        required=False,
+        help_text="Only automations of these types.",
+    )
+    createdBy = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        help_text="Only automations created by these user IDs.",
+    )
+    query = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="Only automations whose name contains this text, ignoring case.",
+    )
+
+
 @cell_silo_endpoint
 @extend_schema(tags=["Seer"])
 class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
@@ -756,29 +774,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                 explode=True,
                 description="Only automations that cover at least one of these projects, including ones that cover all projects. Omit or pass `-1` for no project filter.",
             ),
-            OpenApiParameter(
-                name="strategy",
-                type=str,
-                location=OpenApiParameter.QUERY,
-                many=True,
-                explode=True,
-                enum=sorted(SEER_CONFIGURABLE_WORKFLOW_STRATEGIES),
-                description="Only automations of these types.",
-            ),
-            OpenApiParameter(
-                name="createdBy",
-                type=int,
-                location=OpenApiParameter.QUERY,
-                many=True,
-                explode=True,
-                description="Only automations created by these user IDs.",
-            ),
-            OpenApiParameter(
-                name="query",
-                type=str,
-                location=OpenApiParameter.QUERY,
-                description="Only automations whose name contains this text, ignoring case.",
-            ),
+            WorkflowConfigListQuerySerializer,
         ],
         responses={
             200: inline_sentry_response_serializer(
@@ -819,11 +815,10 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
 
         try:
             config_ids = to_valid_int_id_list("id", request.query_params.getlist("id"))
-            creator_ids = to_valid_int_id_list(
-                "createdBy", request.query_params.getlist("createdBy")
-            )
         except ValidationError as error:
             return Response({"detail": error.detail}, status=400)
+        query = WorkflowConfigListQuerySerializer(data=request.GET)
+        query.is_valid(raise_exception=True)
 
         projects = self.get_projects(request, organization, project_ids={ALL_ACCESS_PROJECT_ID})
         configs = SeerWorkflowConfig.objects.filter(
@@ -840,12 +835,12 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                     (definition.covering(project_ids) for definition in DEFINITIONS.values()),
                 )
             )
-        if strategies := request.query_params.getlist("strategy"):
+        if strategies := query.validated_data.get("strategy"):
             configs = configs.filter(strategy__in=strategies)
-        if creator_ids:
+        if creator_ids := query.validated_data.get("createdBy"):
             configs = configs.filter(backing_workflow__created_by_id__in=creator_ids)
-        if query := request.query_params.get("query"):
-            configs = configs.filter(backing_workflow__name__icontains=query)
+        if name := query.validated_data.get("query"):
+            configs = configs.filter(backing_workflow__name__icontains=name)
         return self.paginate(
             request=request,
             queryset=configs,
