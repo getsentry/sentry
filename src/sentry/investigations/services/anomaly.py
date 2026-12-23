@@ -76,14 +76,6 @@ def start_detector_investigation_workflow(
         )
     if response.status_code >= 500 or response.status_code in (408, 429):
         raise RuntimeError(f"Seer returned {response.status_code}")
-    if (
-        response.status_code == 409
-        and Notebook.objects.filter(
-            organization=organization, source_key=UUID(request_id).hex
-        ).exists()
-    ):
-        # An earlier attempt started the run, and this one sent another context.
-        return True
     if response.status_code >= 400:
         logger.warning(
             "investigations.detector_workflow.rejected",
