@@ -37,7 +37,6 @@ import type {Detector} from 'sentry/types/workflowEngine/detectors';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
 import {userDisplayName} from 'sentry/utils/formatters';
-import {unreachable} from 'sentry/utils/unreachable';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
@@ -83,42 +82,29 @@ type AdditionalConfig = {
 // TODO: can just be Response type once API updated
 export type AutomationConfig = SeerWorkflowConfigResponse & AdditionalConfig;
 
-const LAST_RUN_OPTIONS = ['any', 'day', 'week', 'month', 'never'] as const;
+const LAST_RUN_VALUES = ['any', 'day', 'week', 'month', 'never'] as const;
 
-type LastRun = (typeof LAST_RUN_OPTIONS)[number];
+type LastRun = (typeof LAST_RUN_VALUES)[number];
 
-const LAST_RUN_LABELS: Record<LastRun, string> = {
-  any: t('Any time'),
-  day: t('Past 24 hours'),
-  week: t('Past 7 days'),
-  month: t('Past 30 days'),
-  never: t('Never'),
-};
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-function ranWithin(config: AutomationConfig, lastRun: LastRun) {
-  const elapsed = config.dateLastRun
-    ? Date.now() - new Date(config.dateLastRun).getTime()
-    : Infinity;
-  switch (lastRun) {
-    case 'any':
-      return true;
-    case 'day':
-      return elapsed <= DAY_MS;
-    case 'week':
-      return elapsed <= 7 * DAY_MS;
-    case 'month':
-      return elapsed <= 30 * DAY_MS;
-    case 'never':
-      return config.dateLastRun === undefined;
-    default:
-      return unreachable(lastRun);
-  }
+function ranInPastDays(days: number) {
+  return (dateLastRun: string | undefined) =>
+    dateLastRun !== undefined &&
+    Date.now() - new Date(dateLastRun).getTime() <= days * 24 * 60 * 60 * 1000;
 }
 
+const LAST_RUN_FILTERS: Record<
+  LastRun,
+  {label: string; matches: (dateLastRun: string | undefined) => boolean}
+> = {
+  any: {label: t('Any time'), matches: () => true},
+  day: {label: t('Past 24 hours'), matches: ranInPastDays(1)},
+  week: {label: t('Past 7 days'), matches: ranInPastDays(7)},
+  month: {label: t('Past 30 days'), matches: ranInPastDays(30)},
+  never: {label: t('Never'), matches: dateLastRun => dateLastRun === undefined},
+};
+
 const listParsers = {
-  lastRun: parseAsStringLiteral(LAST_RUN_OPTIONS).withDefault('any'),
+  lastRun: parseAsStringLiteral(LAST_RUN_VALUES).withDefault('any'),
   query: parseAsString.withDefault(''),
   createdBy: parseAsArrayOf(parseAsString).withDefault([]),
   type: parseAsArrayOf(parseAsString).withDefault([]),
@@ -160,8 +146,7 @@ function useCreators(configs: AutomationConfig[]) {
       }),
       retry: false,
     })),
-    combine: results =>
-      results.map((result, index) => ({id: ids[index]!, user: result.data})),
+    combine: results => results.map(result => result.data).filter(defined),
   });
 }
 
@@ -217,7 +202,7 @@ export function AutomationsList() {
       (createdBy.length === 0 ||
         (config.createdBy !== undefined && createdBy.includes(config.createdBy))) &&
       (type.length === 0 || type.includes(config.strategy)) &&
-      ranWithin(config, lastRun) &&
+      LAST_RUN_FILTERS[lastRun].matches(config.dateLastRun) &&
       coversProjects(config, selection.projects, projects) &&
       getTitle(config).toLowerCase().includes(search)
   );
@@ -258,9 +243,9 @@ export function AutomationsList() {
           )}
         />
         <CompactSelect
-          options={LAST_RUN_OPTIONS.map(value => ({
+          options={LAST_RUN_VALUES.map(value => ({
             value,
-            label: LAST_RUN_LABELS[value],
+            label: LAST_RUN_FILTERS[value].label,
           }))}
           value={lastRun}
           onChange={selected => setListState({lastRun: selected.value})}
@@ -272,10 +257,10 @@ export function AutomationsList() {
           multiple
           clearable
           search
-          options={creators.map(({id, user}) => ({
-            value: id,
-            label: user ? userDisplayName(user, false) : t('Unknown user'),
-            leadingItems: user && <UserAvatar user={user} size={16} />,
+          options={creators.map(user => ({
+            value: user.id,
+            label: userDisplayName(user, false),
+            leadingItems: <UserAvatar user={user} size={16} />,
           }))}
           value={createdBy}
           onChange={selected =>
