@@ -1,6 +1,7 @@
 from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
+from uuid import UUID
 
 import pytest
 from rest_framework.response import Response
@@ -25,6 +26,7 @@ from sentry.anomaly_detection.evaluation.organization import (
     Checkpoint,
     EvaluatorState,
 )
+from sentry.notebooks.models import NotebookSourceType
 from sentry.seer.sentry_data_models import GcpSaImpersonationConnectionData
 from sentry.testutils.cases import TestCase
 from sentry.testutils.outbox import outbox_runner
@@ -383,6 +385,27 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         incr.assert_any_call(
             "workflow_engine.seer_investigation.skipped",
             tags={"detector_type": DetectorType.ANOMALY_DETECTION.value, "reason": "rejected"},
+            sample_rate=1,
+        )
+
+    def test_a_run_an_earlier_attempt_started_is_not_skipped(self) -> None:
+        with patch.object(create_detector_investigation, "delay") as enqueue:
+            self.process(self.decision(MINUTE))
+        [enqueued] = enqueue.call_args_list
+        self.create_notebook(
+            organization=self.organization,
+            source_type=NotebookSourceType.DETECTOR,
+            source_key=UUID(enqueued.kwargs["occurrence_id"]).hex,
+            source_revision=1,
+        )
+        self.seer.return_value = Response(status=409)
+
+        with patch.object(metrics, "incr") as incr:
+            create_detector_investigation(*enqueued.args, **enqueued.kwargs)
+
+        incr.assert_any_call(
+            "workflow_engine.seer_investigation.started",
+            tags={"detector_type": DetectorType.ANOMALY_DETECTION.value},
             sample_rate=1,
         )
 
