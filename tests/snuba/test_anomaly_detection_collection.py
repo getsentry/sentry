@@ -9,7 +9,6 @@ from sentry.anomaly_detection.contracts import (
     Episode,
     Metric,
     SeriesKey,
-    SeriesRow,
     Service,
     Signal,
 )
@@ -72,16 +71,17 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
         # Verify presence by event ID without depending on whether SQL returns null or ''.
         assert {row["event_id"]: row[ERROR_USER] or "" for row in stored} == users_by_event
 
-        rows = collect(self.organization, [self.project], start, end, MINUTELY)
+        (frame,) = collect(self.organization, [self.project], start, end, MINUTELY)
         project = self.project.id
         errors, by_release = Signal.ERRORS, Signal.ERRORS_BY_RELEASE
         count, users = Metric.COUNT, Metric.COUNT_UNIQUE_USER
-        assert sorted(rows) == [
-            SeriesRow(bucket, SeriesKey(project, "", errors, count), 4.0),
-            SeriesRow(bucket, SeriesKey(project, "", errors, users), 2.0),
-            SeriesRow(bucket, SeriesKey(project, "", by_release, count, "v1"), 4.0),
-            SeriesRow(bucket, SeriesKey(project, "", by_release, users, "v1"), 2.0),
-        ]
+        assert frame.started_at == bucket
+        assert frame.measurements == {
+            SeriesKey(project, "", errors, count): 4.0,
+            SeriesKey(project, "", errors, users): 2.0,
+            SeriesKey(project, "", by_release, count, "v1"): 4.0,
+            SeriesKey(project, "", by_release, users, "v1"): 2.0,
+        }
 
     def test_collect_errors_counts_distinct_users_within_window(self) -> None:
         start = before_now(minutes=20).replace(second=0, microsecond=0)
@@ -98,29 +98,25 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
                 project_id=self.project.id,
             )
 
-        rows = collect(self.organization, [self.project], start, end, MINUTELY)
+        frames = collect(self.organization, [self.project], start, end, MINUTELY)
 
         bucket = timestamp.replace(second=0)
         project = self.project.id
-        errors, count, users = Signal.ERRORS, Metric.COUNT, Metric.COUNT_UNIQUE_USER
+        count = SeriesKey(project, "production", Signal.ERRORS, Metric.COUNT)
+        users = SeriesKey(project, "production", Signal.ERRORS, Metric.COUNT_UNIQUE_USER)
         before, after = bucket - timedelta(minutes=1), bucket + timedelta(minutes=1)
-        assert sorted(rows) == [
-            SeriesRow(before, SeriesKey(project, "production", errors, count), 0.0),
-            SeriesRow(before, SeriesKey(project, "production", errors, users), 0.0),
-            SeriesRow(bucket, SeriesKey(project, "production", errors, count), 2.0),
-            SeriesRow(bucket, SeriesKey(project, "production", errors, users), 1.0),
-            SeriesRow(after, SeriesKey(project, "production", errors, count), 0.0),
-            SeriesRow(after, SeriesKey(project, "production", errors, users), 0.0),
+        assert [(frame.started_at, frame.measurements) for frame in frames] == [
+            (before, {count: 0.0, users: 0.0}),
+            (bucket, {count: 2.0, users: 1.0}),
+            (after, {count: 0.0, users: 0.0}),
         ]
 
         # An errors-only scope remains covered after its last error leaves the window.
         quiet_start = end + timedelta(minutes=1)
         quiet_end = quiet_start + timedelta(minutes=1)
-        quiet_bucket = quiet_start
-        assert collect(self.organization, [self.project], quiet_start, quiet_end, MINUTELY) == [
-            SeriesRow(quiet_bucket, SeriesKey(project, "production", errors, count), 0.0),
-            SeriesRow(quiet_bucket, SeriesKey(project, "production", errors, users), 0.0),
-        ]
+        (quiet,) = collect(self.organization, [self.project], quiet_start, quiet_end, MINUTELY)
+        assert quiet.started_at == quiet_start
+        assert quiet.measurements == {count: 0.0, users: 0.0}
 
     def test_collect_request_failures_and_endpoint_latency_within_window(self) -> None:
         start = before_now(minutes=20).replace(second=0, microsecond=0)
@@ -146,15 +142,17 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
             ]
         )
 
-        rows = collect(self.organization, [self.project], start, end, MINUTELY)
+        frames = collect(self.organization, [self.project], start, end, MINUTELY)
 
         bucket = timestamp.replace(second=0)
         project = self.project.id
-        assert all(start <= row[0] < end for row in rows)
+        idle = bucket + timedelta(minutes=1)
+        assert [frame.started_at for frame in frames] == [start, bucket, idle]
         totals = {
-            (row.ts, row.key.signal, row.key.metric): row.value
-            for row in rows
-            if row.key.signal in {"requests", "failed_requests"}
+            (frame.started_at, key.signal, key.metric): value
+            for frame in frames
+            for key, value in frame.measurements.items()
+            if key.signal in {"requests", "failed_requests"}
         }
         assert totals == {
             (start, "requests", Metric.COUNT): 0.0,
@@ -163,15 +161,13 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
             (bucket, "failed_requests", Metric.COUNT_SAMPLE): 1.0,
             (bucket, "requests", Metric.COUNT): 2.0,
             (bucket, "requests", Metric.COUNT_SAMPLE): 2.0,
-            (bucket + timedelta(minutes=1), "requests", Metric.COUNT): 0.0,
-            (bucket + timedelta(minutes=1), "requests", Metric.COUNT_SAMPLE): 0.0,
+            (idle, "requests", Metric.COUNT): 0.0,
+            (idle, "requests", Metric.COUNT_SAMPLE): 0.0,
         }
         p95 = Metric.P95_DURATION
-        assert [row for row in rows if row.ts == bucket and row.key.metric == p95] == [
-            SeriesRow(
-                bucket, SeriesKey(project, "production", Signal.ENDPOINTS, p95, endpoint), 250.0
-            ),
-        ]
+        assert {
+            key: value for key, value in frames[1].measurements.items() if key.metric == p95
+        } == {SeriesKey(project, "production", Signal.ENDPOINTS, p95, endpoint): 250.0}
 
     def test_collect_distinguishes_omitted_and_literal_none_span_environments(self) -> None:
         start = before_now(minutes=20).replace(second=0, microsecond=0)
@@ -196,16 +192,18 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
             ]
         )
 
-        rows = collect(
+        frames = collect(
             self.organization, [self.project], start, start + timedelta(minutes=2), MINUTELY
         )
         bucket = start
         idle = bucket + timedelta(minutes=1)
+        assert [frame.started_at for frame in frames] == [bucket, idle]
         for metric in (Metric.COUNT, Metric.COUNT_SAMPLE):
             assert {
-                (ts, signal, env): value
-                for ts, (_, env, signal, name, _), value in rows
-                if name == metric and signal in {"requests", "failed_requests"}
+                (frame.started_at, key.signal, key.env): value
+                for frame in frames
+                for key, value in frame.measurements.items()
+                if key.metric == metric and key.signal in {"requests", "failed_requests"}
             } == {
                 (bucket, "requests", ""): 1.0,
                 (bucket, "requests", "None"): 2.0,
@@ -215,9 +213,9 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
                 (idle, "requests", "None"): 0.0,
             }
         assert {
-            (env, dim): value
-            for ts, (_, env, signal, metric, dim), value in rows
-            if ts == bucket and signal == "endpoints" and metric == Metric.P95_DURATION
+            (key.env, key.dim_value): value
+            for key, value in frames[0].measurements.items()
+            if key.signal == "endpoints" and key.metric == Metric.P95_DURATION
         } == {("", endpoint): 250.0, ("None", endpoint): 500.0}
 
     def test_collect_clean_requests_and_outbound_only_environment(self) -> None:
@@ -296,9 +294,9 @@ class TestAnomalyDetectionCollection(TestCase, SnubaTestCase, SpanTestCase):
             ]
         )
 
-        rows = collect(self.organization, [self.project], start, end, MINUTELY)
+        (frame,) = collect(self.organization, [self.project], start, end, MINUTELY)
 
-        assert {row.key.dim_value for row in rows if row.key.signal == "outbound_db"} == names
+        assert {key.dim_value for key in frame.measurements if key.signal == "outbound_db"} == names
 
 
 class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
@@ -464,8 +462,10 @@ class TestAnomalyDetectionIssueEnrichment(TestCase, SnubaTestCase):
         # The only error received in the window happened 25 minutes earlier.
         self._error(group, "user-late", onset + timedelta(minutes=5), received=start)
         # Counted by event time, the window has no errors at all.
-        window_rows = collect(self.organization, [self.project], start, end, MINUTELY)
-        assert not any(row.value for row in window_rows if row.key.signal == Signal.ERRORS)
+        (frame,) = collect(self.organization, [self.project], start, end, MINUTELY)
+        assert not any(
+            value for key, value in frame.measurements.items() if key.signal == Signal.ERRORS
+        )
 
         (episode,) = self._collect({Service(self.project.id, "prod"): 10.0}, start, end)
 

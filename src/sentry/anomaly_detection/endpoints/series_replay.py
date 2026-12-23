@@ -95,11 +95,11 @@ def replay(
     # Only `key` is judged, but judging it can read others, like its sample or request counts.
     with handle_query_errors():
         try:
-            rows = collect(organization, [project], fetch_start, end, MINUTELY)
+            frames = collect(organization, [project], fetch_start, end, MINUTELY)
         except IncompleteCollection as error:
             sentry_sdk.capture_exception(error)
             raise APIException("The measurements for this replay could not be fully collected.")
-    series = build(rows)
+    series = build(frames)
     if key not in series:
         return None
     # `end` is exclusive. The last replayed minute's shapes also cover the day before it, so

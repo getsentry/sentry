@@ -50,7 +50,11 @@ from sentry.workflow_engine.models import DataPacket, Detector, DetectorState
 from sentry.workflow_engine.processors import DetectorEvaluation
 from sentry.workflow_engine.processors.detector import process_detectors
 from sentry.workflow_engine.types import DetectorInvestigation, DetectorPriorityLevel, DetectorType
-from tests.sentry.anomaly_detection.test_helpers import anomaly_decision
+from tests.sentry.anomaly_detection.test_helpers import (
+    anomaly_decision,
+    hour_frames,
+    minute_frames,
+)
 
 NOW = datetime(2025, 1, 1, 12, 3, 12, tzinfo=UTC)
 END = utc_minute(2025, 1, 1, 12, 1)
@@ -604,10 +608,13 @@ class TestAnomalySchedule(TestCase):
             for days in range(1, 8)
             for hours in (0, 1, 2)
         ]
-        store_shapes(self.organization.id, compute(build(hourly), day_of(END), [self.project.id]))
+        store_shapes(
+            self.organization.id,
+            compute(build(hour_frames(hourly)), day_of(END), [self.project.id]),
+        )
         with (
             self.feature(FEATURES),
-            patch.object(runs, "collect", return_value=minute_rows),
+            patch.object(runs, "collect", return_value=minute_frames(minute_rows)),
             patch.object(runs, "collect_new_failure_modes", return_value=[]),
             patch.object(TraceLookup, "footprint", return_value=None),
             outcome() as handle,

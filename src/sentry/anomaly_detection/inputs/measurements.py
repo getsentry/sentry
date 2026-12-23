@@ -1,4 +1,7 @@
-"""Collect sparse, bucketed detector inputs from cell-local Snuba datasets.
+"""Collect `Frame`s of measurements from cell-local Snuba datasets.
+
+This is one Frame source. `collect` returns a Frame for every bucket of every project.
+Deciding which quiet series count zero is this source's job: readers of Frames fill nothing in.
 
 `collect` builds a `Window` per project and runs a collector per dataset over it:
 
@@ -51,7 +54,13 @@ from sentry.anomaly_detection.contracts import (
     Signal,
 )
 from sentry.anomaly_detection.evaluation.series import _DERIVED_RATES
-from sentry.anomaly_detection.frame import MAX_ENVIRONMENTS, MAX_SLICES, Interval
+from sentry.anomaly_detection.frame import (
+    MAX_ENVIRONMENTS,
+    MAX_SLICES,
+    Frame,
+    Interval,
+    frames_from_rows,
+)
 from sentry.anomaly_detection.inputs.query import (
     ScopedSpans,
     error_env,
@@ -779,11 +788,14 @@ def collect[T: datetime](
     start: datetime,
     end: datetime,
     interval: Interval[T],
-) -> list[SeriesRow[T]]:
-    """Collect measurements in [start, end), with bucket-aligned UTC timestamps.
+) -> list[Frame[T]]:
+    """One Frame per project and bucket of [start, end), in time order within a project.
 
-    Group discovery bounds the active environments and slices. Only covered
-    request and error scopes can report zero; query failures propagate.
+    `start` and `end` must be bucket boundaries. A bucket with nothing to measure gets an
+    empty Frame, and an empty range gets none.
+
+    Group discovery bounds the active environments and slices. Only groups a query
+    covered can report zero; query failures propagate.
     """
     start, end = utc(start), utc(end)
     if start >= end:
@@ -791,13 +803,15 @@ def collect[T: datetime](
     if any((value - _EPOCH) % interval.step for value in (start, end)):
         raise ValueError("Anomaly collection window must align with its bucket boundaries")
 
-    rows: list[SeriesRow[T]] = []
+    frames: list[Frame[T]] = []
     for project in project_map(organization, projects).values():
         window = Window(
             organization, project, interval.as_bucket(start), interval.as_bucket(end), interval
         )
-        rows.extend(_collect_project(window))
-    return rows
+        frames.extend(
+            frames_from_rows(interval, project.id, window.buckets(), _collect_project(window))
+        )
+    return frames
 
 
 def _collect_project[T: datetime](window: Window[T]) -> Iterator[SeriesRow[T]]:

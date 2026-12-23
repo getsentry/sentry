@@ -333,8 +333,8 @@ def build_shapes(
 
 def _project_shapes(organization: Organization, project: Project, day: datetime) -> DailyShapes:
     """Collect and shape one project's history for `day`."""
-    history = collect(organization, [project], day - LOOKBACK, day, HOURLY)
-    return compute(build(history), day, [project.id])
+    frames = collect(organization, [project], day - LOOKBACK, day, HOURLY)
+    return compute(build(frames), day, [project.id])
 
 
 def _resumable_project_shapes(

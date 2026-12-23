@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import override
 
 from sentry.anomaly_detection.checkpoint.replay import advance_org
-from sentry.anomaly_detection.contracts import AnomalyKey, Episode, Minute, SeriesKey, SeriesRow
+from sentry.anomaly_detection.contracts import AnomalyKey, Episode, Minute, SeriesKey
 from sentry.anomaly_detection.correlation.correlator import FootprintSource
 from sentry.anomaly_detection.evaluation.baseline import MINUTE
 from sentry.anomaly_detection.evaluation.organization import (
@@ -16,6 +16,7 @@ from sentry.anomaly_detection.evaluation.organization import (
     Checkpoint,
     EvaluatorConfig,
 )
+from sentry.anomaly_detection.frame import Frame
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 from sentry.utils import metrics
 from sentry.workflow_engine.handlers.detector.base import (
@@ -82,7 +83,7 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
     def prepare_window(
         *,
         detectors: Mapping[int, Detector],
-        rows: Sequence[SeriesRow[Minute]],
+        frames: Sequence[Frame[Minute]],
         shapes: Mapping[SeriesKey, SeriesShape],
         start: Minute,
         end: Minute,
@@ -93,7 +94,7 @@ class AnomalyDetectionDetectorHandler(BaseDetectorHandler[MinuteDecisions, Detec
     ) -> tuple[Iterator[tuple[Detector, DataPacket[MinuteDecisions]]], Checkpoint]:
         """Advance [start, end) and prepare packets in minute, then project order."""
         decisions, next_checkpoint = advance_org(
-            rows=rows,
+            frames=frames,
             shapes=shapes,
             start=start,
             end=end,

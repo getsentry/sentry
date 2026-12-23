@@ -14,7 +14,7 @@ from sentry.anomaly_detection.contracts import (
     utc_hour,
 )
 from sentry.anomaly_detection.evaluation.series import HourSeries
-from sentry.anomaly_detection.frame import HOURLY
+from sentry.anomaly_detection.frame import HOURLY, Frame
 from sentry.anomaly_detection.inputs import shapes
 from sentry.anomaly_detection.inputs.shapes import (
     DAY,
@@ -29,6 +29,7 @@ from sentry.anomaly_detection.inputs.shapes import (
 )
 from sentry.anomaly_detection.state import client
 from sentry.testutils.cases import TestCase
+from tests.sentry.anomaly_detection.test_helpers import hour_frames
 
 DAY0 = utc_hour(2025, 10, 8)  # A Wednesday.
 SATURDAY = utc_hour(2025, 10, 11)
@@ -128,11 +129,11 @@ def test_unreadable_shapes_load_as_missing() -> None:
 
 class BuildShapesTest(TestCase):
     def test_collects_the_hourly_lookback_and_stores_it(self) -> None:
-        rows = [
+        frames = hour_frames(
             SeriesRow(hour, SeriesKey(self.project.id, "prod", Signal.REQUESTS, Metric.COUNT), 10.0)
             for hour in _hourly(DAY0, lambda _: None)
-        ]
-        with mock.patch.object(shapes, "collect", return_value=rows) as collect:
+        )
+        with mock.patch.object(shapes, "collect", return_value=frames) as collect:
             built = build_shapes(self.organization, [self.project], DAY0)
 
         assert built is not None
@@ -148,11 +149,9 @@ class BuildShapesTest(TestCase):
     def test_shapes_each_project_alone_and_merges_them(self) -> None:
         other = self.create_project(organization=self.organization)
 
-        def history(
-            organization: object, projects: list[Any], *args: object
-        ) -> list[SeriesRow[Hour]]:
+        def history(organization: object, projects: list[Any], *args: object) -> list[Frame[Hour]]:
             (project,) = projects
-            return [
+            return hour_frames(
                 row
                 for hour in _hourly(DAY0, lambda _: None)
                 for row in (
@@ -165,7 +164,7 @@ class BuildShapesTest(TestCase):
                         2.0,
                     ),
                 )
-            ]
+            )
 
         with mock.patch.object(shapes, "collect", side_effect=history) as collect:
             built = build_shapes(self.organization, [self.project, other], DAY0)
@@ -186,18 +185,18 @@ class BuildShapesTest(TestCase):
         assert load(self.organization.id, DAY0) == built
 
     def test_collect_shapes_matches_a_build_without_storing(self) -> None:
-        rows = [
+        frames = hour_frames(
             SeriesRow(hour, SeriesKey(self.project.id, "prod", Signal.REQUESTS, Metric.COUNT), 10.0)
             for hour in _hourly(DAY0, lambda _: None)
-        ]
-        with mock.patch.object(shapes, "collect", return_value=rows):
+        )
+        with mock.patch.object(shapes, "collect", return_value=frames):
             collected = collect_shapes(self.organization, [self.project], DAY0)
             assert load(self.organization.id, DAY0) is None
             assert not client().keys("anomaly-detection:*shape*")
             assert build_shapes(self.organization, [self.project], DAY0) == collected
 
     def test_a_build_already_running_is_skipped(self) -> None:
-        def history(*args: object) -> list[SeriesRow[Hour]]:
+        def history(*args: object) -> list[Frame[Hour]]:
             # Another request for the day while this build runs.
             assert build_shapes(self.organization, [self.project], DAY0) is None
             return []
@@ -236,16 +235,14 @@ class BuildShapesTest(TestCase):
     def test_a_failed_build_resumes_after_the_projects_it_finished(self) -> None:
         other = self.create_project(organization=self.organization)
 
-        def history(
-            organization: object, projects: list[Any], *args: object
-        ) -> list[SeriesRow[Hour]]:
+        def history(organization: object, projects: list[Any], *args: object) -> list[Frame[Hour]]:
             (project,) = projects
             if project == other:
                 raise RuntimeError("snuba")
-            return [
+            return hour_frames(
                 SeriesRow(hour, SeriesKey(project.id, "prod", Signal.REQUESTS, Metric.COUNT), 10.0)
                 for hour in _hourly(DAY0, lambda _: None)
-            ]
+            )
 
         with mock.patch.object(shapes, "collect", side_effect=history):
             with pytest.raises(RuntimeError):
