@@ -44,6 +44,8 @@ from snuba_sdk import (
 )
 
 from sentry.anomaly_detection.contracts import (
+    HOUR,
+    MINUTE,
     Hour,
     Metric,
     Minute,
@@ -812,8 +814,8 @@ def collect(
     request and error scopes can report zero; query failures propagate.
     """
     if interval == "1m":
-        return _collect(organization, projects, start, end, timedelta(minutes=1), as_minute)
-    return _collect(organization, projects, start, end, timedelta(hours=1), as_hour)
+        return _collect(organization, projects, start, end, MINUTE, as_minute)
+    return _collect(organization, projects, start, end, HOUR, as_hour)
 
 
 def _collect[T: datetime](

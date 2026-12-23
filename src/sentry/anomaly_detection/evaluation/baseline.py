@@ -3,10 +3,10 @@
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import timedelta
 from statistics import median
 
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     ExpectedValue,
     Hour,
     Level,
@@ -27,8 +27,6 @@ from sentry.anomaly_detection.evaluation.series import (
     samples_key,
 )
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
-
-MINUTE = timedelta(minutes=1)
 
 
 def weight_key(key: SeriesKey) -> SeriesKey | None:

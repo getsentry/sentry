@@ -9,6 +9,7 @@ from statistics import median, median_high
 from typing import Literal, NamedTuple
 
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     ChangeType,
     Episode,
     EpisodeAction,
@@ -23,7 +24,7 @@ from sentry.anomaly_detection.contracts import (
     level_of,
 )
 from sentry.anomaly_detection.evaluation import count_windows, quality
-from sentry.anomaly_detection.evaluation.baseline import MINUTE, Baseline, weight_key
+from sentry.anomaly_detection.evaluation.baseline import Baseline, weight_key
 from sentry.anomaly_detection.evaluation.count_windows import (
     Deviation,
     MinuteObservation,

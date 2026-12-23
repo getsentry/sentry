@@ -39,6 +39,10 @@ Hours identify different data than minutes, so the types don't mix: convert with
 and `first_minute`. Add only whole hours; check external values with `as_hour`.
 """
 
+# Bucket lengths: adding a multiple keeps a bucket start aligned.
+MINUTE = timedelta(minutes=1)
+HOUR = timedelta(hours=1)
+
 
 def _is_utc(t: datetime) -> bool:
     return t.utcoffset() == timedelta(0)

@@ -7,6 +7,7 @@ import pytest
 from sentry.anomaly_detection.checkpoint import codec
 from sentry.anomaly_detection.checkpoint.replay import snapshot
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     ChangeType,
     Episode,
     EpisodeAction,
@@ -47,7 +48,6 @@ from sentry.anomaly_detection.evaluation.novelty import HourlyCoverage, Novelty
 from sentry.anomaly_detection.evaluation.organization import OrgEvaluator
 
 START = utc_minute(2024, 1, 1)
-MINUTE = timedelta(minutes=1)
 LATENCY = Metric.P95_DURATION
 CHECKOUT = SeriesKey(1, "production", Signal.ENDPOINTS, LATENCY, "/checkout")
 ORDERS = SeriesKey(2, "production", Signal.OUTBOUND_DB, LATENCY, "orders")

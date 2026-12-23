@@ -12,10 +12,10 @@ import math
 import statistics
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from datetime import timedelta
 from typing import NamedTuple
 
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     ChangeType,
     Episode,
     EpisodeAction,
@@ -30,7 +30,6 @@ from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.distributions import MAD_TO_SIGMA, MEDIAN_SE_FACTOR
 from sentry.anomaly_detection.evaluation.series import MinuteSeries, rate_parts, uses_trials
 
-MINUTE = timedelta(minutes=1)
 RATE_FLOOR = 1e-6
 RATES = frozenset({Signal.ERROR_RATE, Signal.FAILED_RATE})
 

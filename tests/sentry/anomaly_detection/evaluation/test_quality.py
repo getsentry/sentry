@@ -1,13 +1,10 @@
-from datetime import timedelta
-
 import pytest
 
-from sentry.anomaly_detection.contracts import Metric, SeriesKey, Signal, utc_minute
+from sentry.anomaly_detection.contracts import MINUTE, Metric, SeriesKey, Signal, utc_minute
 from sentry.anomaly_detection.evaluation import quality
 from sentry.anomaly_detection.evaluation.series import MinuteSeries, samples_key
 
 T0 = utc_minute(2024, 11, 4, 8)
-MINUTE = timedelta(minutes=1)
 FLAPPY = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/flappy")
 
 
