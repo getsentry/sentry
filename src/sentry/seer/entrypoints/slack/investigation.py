@@ -74,8 +74,6 @@ if TYPE_CHECKING:
     from sentry.utils.locking.lock import Lock
 
 
-FIRST_CLASS_SLACK_FEATURE = "organizations:investigations-first-class-slack"
-
 ACTIVE_INVESTIGATION_STATUSES = (
     InvestigationOrchestrationStatus.PENDING,
     InvestigationOrchestrationStatus.PROCESSING,
@@ -512,7 +510,9 @@ def announce_investigation(
                 "channel_id": channel_id,
             }
         )
-        if not features.has(FIRST_CLASS_SLACK_FEATURE, investigation.organization):
+        if not features.has(
+            "organizations:investigations-first-class-slack", investigation.organization
+        ):
             lifecycle.record_halt(halt_reason="feature_disabled")
             return
         try:
@@ -598,7 +598,7 @@ def update_investigation_work_object(*, investigation: Notebook) -> None:
     shared between messages; each card keeps its own copy, so every announcement is edited.
     """
     organization = investigation.organization
-    if not features.has(FIRST_CLASS_SLACK_FEATURE, organization):
+    if not features.has("organizations:investigations-first-class-slack", organization):
         return
     channel_id = organization.get_option("sentry:first_class_slack_seer_channel")
     if not channel_id:
@@ -652,7 +652,7 @@ def can_post_work_object(
 ) -> bool:
     # Only the staging app gets the scopes that Work Object messages need.
     return integration.provider == IntegrationProviderSlug.SLACK_STAGING and features.has(
-        FIRST_CLASS_SLACK_FEATURE, organization
+        "organizations:investigations-first-class-slack", organization
     )
 
 
