@@ -6,13 +6,15 @@ from itertools import chain, repeat
 from typing import Any
 from unittest.mock import patch
 
+import meteorjson as orjson
 import pytest
 from rest_framework.response import Response
+from urllib3.response import HTTPResponse
 
 from sentry.anomaly_detection.contracts import ChangeType, Metric, SeriesKey, Signal
 from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
 from sentry.anomaly_detection.inputs.measurements import series_query
-from sentry.api.client import ApiClient, ApiError
+from sentry.api.client import ApiError
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.investigations.services.anomaly import (
     AnomalyInput,
@@ -23,7 +25,9 @@ from sentry.seer.anomaly_context import get_anomaly_context
 from sentry.seer.anomaly_context.types import AnomalyContext
 from sentry.service_accounts.auth import SERVICE_ACCOUNT_TOKEN_KIND
 from sentry.service_accounts.principal import ServiceAccountPrincipal
-from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.cases import SnubaTestCase, TestCase
+from sentry.testutils.helpers.datetime import before_now, freeze_time
+from sentry.testutils.outbox import outbox_runner
 from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
 START = datetime(2025, 1, 2, 12, tzinfo=UTC)
@@ -81,7 +85,11 @@ class FakeSentry:
                     {
                         "yAxis": aggregate,
                         "values": values,
-                        "meta": {"valueType": "integer", "interval": self.interval},
+                        "meta": {
+                            "valueType": "integer",
+                            "valueUnit": None,
+                            "interval": self.interval,
+                        },
                     }
                     for aggregate in params["yAxis"]
                 ]
@@ -115,7 +123,7 @@ def sentry() -> Iterator[FakeSentry]:
     with (
         freeze_time(NOW),
         viewer_context_scope(VIEWER),
-        patch.object(ApiClient, "get", side_effect=fake.get),
+        patch("sentry.seer.anomaly_context.reader.client.get", side_effect=fake.get),
         patch(
             "sentry.seer.anomaly_context.authenticate_service_account",
             return_value=(principal, token),
@@ -330,17 +338,59 @@ def test_cached_context_is_scoped_to_the_authorized_project(sentry: FakeSentry) 
     assert {tuple(params["project"]) for params in sentry.params("events-timeseries")} == {(3,)}
 
 
+class TestServiceAccountContext(TestCase, SnubaTestCase):
+    def test_only_reads_what_the_account_can_access(self) -> None:
+        now = before_now().replace(second=0, microsecond=0)
+        start = now - timedelta(minutes=10)
+        self.create_environment(project=self.project, name="production")
+        event = self.store_event(
+            data={
+                "message": "Something broke",
+                "timestamp": start.isoformat(),
+                "environment": "production",
+            },
+            project_id=self.project.id,
+        )
+        with outbox_runner():
+            account = self.create_service_account(
+                organization=self.organization,
+                project_ids=[self.project.id],
+                scope_list=["org:read", "event:read", "seer:write"],
+            )
+        self.organization.flags.allow_joinleave = True
+        self.organization.save()
+        evidence = _evidence(Signal.ERRORS, Metric.COUNT)
+        evidence["started_at"] = start.isoformat()
+        with (
+            freeze_time(now),
+            self.feature(["organizations:discover-basic", "organizations:investigations"]),
+            patch(
+                "sentry.investigations.services.workflow_client.make_signed_seer_api_request",
+                return_value=HTTPResponse(status=200, body=b"{}"),
+            ) as send,
+        ):
+            assert start_detector_investigation_workflow(
+                organization=self.organization,
+                service_account_id=account.id,
+                project_ids=[self.project.id],
+                workflow="anomaly_verification_then_full",
+                input=_input(self.project.id, evidence, now),
+                request_id="restricted",
+            )
+
+        context = orjson.loads(send.call_args.kwargs["body"])["input"]["anomalyContext"]
+        firing = context["series"][0]
+        assert firing["ok"] and firing["incident_peak"] == 1
+        lookups = {part["name"]: part for part in context["lookups"]}
+        issues = lookups["new_issues"]
+        assert issues["ok"]
+        assert issues["result"][0]["id"] == str(event.group_id)
+        assert issues["result"][0]["firstSeen"] == start.strftime("%Y-%m-%dT%H:%M:%S")
+        assert lookups["deploys"]["error"] == "ApiError (HTTP 403)"
+        assert lookups["releases"]["error"] == "ApiError (HTTP 403)"
+
+
 def _start_workflow(request_id: str = "request") -> bool:
-    source = AnomalyInput(
-        type="anomaly",
-        detectorId=3,
-        projectIds=[2],
-        environment="production",
-        groupKey="group",
-        urgency="medium",
-        detectedAt=NOW.isoformat(),
-        evidence=ERROR_RATE,
-    )
     with patch(
         "sentry.investigations.services.anomaly.resolve_investigation_service_account",
         return_value=VIEWER,
@@ -350,6 +400,19 @@ def _start_workflow(request_id: str = "request") -> bool:
             service_account_id=5,
             project_ids=[2],
             workflow="anomaly_verification_then_full",
-            input=source,
+            input=_input(2, ERROR_RATE, NOW),
             request_id=request_id,
         )
+
+
+def _input(project_id: int, evidence: AnomalyEvidence, detected_at: datetime) -> AnomalyInput:
+    return AnomalyInput(
+        type="anomaly",
+        detectorId=3,
+        projectIds=[project_id],
+        environment="production",
+        groupKey="group",
+        urgency="medium",
+        detectedAt=detected_at.isoformat(),
+        evidence=evidence,
+    )

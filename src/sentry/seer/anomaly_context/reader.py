@@ -1,28 +1,39 @@
-"""Read the same organization endpoints available to the investigation's service account."""
+"""Read as the detector's service account through Sentry's in-process Django views.
+
+Each view checks its own scopes (telemetry, releases, issues or organization data).
+The permission to start an investigation alone doesn't grant access to all of them.
+"""
 
 from __future__ import annotations
 
 import logging
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from threading import current_thread, main_thread
 from types import FrameType
-from typing import Any
-
-import msgspec
-from rest_framework.renderers import JSONRenderer
+from typing import TYPE_CHECKING, Any
 
 from sentry.anomaly_detection.contracts import as_minute
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
-from sentry.api.client import ApiClient, ApiError
+from sentry.api.client import ApiError, client
 from sentry.auth.services.auth import AuthenticatedToken
 from sentry.seer.anomaly_context.queries import EventSet
 from sentry.seer.anomaly_context.types import MinuteReadings, Reading, ValueCount
-from sentry.seer.anomaly_context.windows import AnomalyWindows, Period
+from sentry.seer.anomaly_context.windows import AnomalyWindows, Period, iso
 from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.taskworker.timeout import timeout_alarm
-from sentry.utils import json, metrics
+from sentry.utils import metrics
+
+if TYPE_CHECKING:
+    from sentry.api.endpoints.organization_events import EventsApiResponse
+    from sentry.api.endpoints.timeseries import StatsResponse, TimeSeries
+    from sentry.api.serializers.models.deploy import OrganizationDeploySerializerResponse
+    from sentry.api.serializers.models.group_stream import StreamGroupSerializerSnubaResponse
+    from sentry.api.serializers.types import ReleaseSerializerResponse
+    from sentry.flags.endpoints.logs import FlagAuditLogModelSerializerResponse
+    from sentry.tagstore.types import TagKeySerializerResponse
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +70,7 @@ class SentryReader:
         return series[query["aggregate"]]
 
     def _timeseries(self, events: EventSet) -> dict[str, MinuteReadings]:
-        response = self.get(
+        response: StatsResponse = self._get(
             "events-timeseries",
             {
                 **self._events_params(events),
@@ -68,16 +79,13 @@ class SentryReader:
                 **self.windows.timeseries.params(),
             },
         )
-        return {
-            series.yAxis: series.readings()
-            for series in msgspec.convert(response["timeSeries"], type=list[_TimeSeries])
-        }
+        return {series["yAxis"]: _readings(series) for series in response["timeSeries"]}
 
     def top_values(
         self, field: str, query: SeriesQuery, period: Period, rows: int
     ) -> list[ValueCount]:
         aggregate = query["aggregate"]
-        response = self.get(
+        response: EventsApiResponse = self._get(
             "events",
             {
                 **self._events_params(EventSet.of(query)),
@@ -89,7 +97,44 @@ class SentryReader:
         )
         return [ValueCount(_scalar(row[field]), int(row[aggregate])) for row in response["data"]]
 
-    def scope(self) -> dict[str, object]:
+    def deploys(self, limit: int) -> list[OrganizationDeploySerializerResponse]:
+        # Deploy tools may use a different environment name from events.
+        return self._get(
+            "deploys",
+            {"project": self.project_ids, "per_page": limit, **self.windows.deploys.params()},
+        )
+
+    def releases(self, limit: int) -> list[ReleaseSerializerResponse]:
+        # Filtering by creation date would miss releases that shipped days later.
+        return self._get("releases", {**self._scope(), "per_page": limit})
+
+    def flag_changes(self, limit: int) -> list[FlagAuditLogModelSerializerResponse]:
+        return self._get("flags/logs", {"per_page": limit, **self.windows.changes.params()})["data"]
+
+    def flag_counts(self) -> list[TagKeySerializerResponse]:
+        return self._get(
+            "tags",
+            {
+                **self._scope(),
+                "dataset": "events",
+                "useFlagsBackend": "1",
+                **self.windows.incident.params(),
+            },
+        )
+
+    def new_issues(self, limit: int) -> list[StreamGroupSerializerSnubaResponse]:
+        period = self.windows.new_issues
+        return self._get(
+            "issues",
+            {
+                **self._scope(),
+                "query": f"firstSeen:>={iso(period.start)}",
+                "limit": limit,
+                **period.params(),
+            },
+        )
+
+    def _scope(self) -> dict[str, object]:
         return {"project": self.project_ids, "environment": [self.environment]}
 
     def _events_params(self, events: EventSet) -> dict[str, object]:
@@ -108,56 +153,36 @@ class SentryReader:
             params["sampling"] = "HIGHEST_ACCURACY"
         return params
 
-    def get(self, path: str, params: dict[str, object]) -> Any:
+    def _get(self, path: str, params: dict[str, object]) -> Any:
         remaining = self._deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("Anomaly context read budget exhausted")
-        # Task workers use the main thread. Outside a worker, signals aren't available.
-        if current_thread() is main_thread():
-            with timeout_alarm(remaining, _read_timeout):
-                return self._request(path, params)
-        return self._request(path, params)
-
-    def _request(self, path: str, params: dict[str, object]) -> Any:
-        response = ApiClient().get(
-            f"/organizations/{self.organization_slug}/{path}/",
-            user=self.principal,
-            auth=self.token,
-            params=params,
+        # Only the task worker's main thread can interrupt an in-flight read.
+        alarm = (
+            timeout_alarm(remaining, _read_timeout)
+            if current_thread() is main_thread()
+            else nullcontext()
         )
-        # Render datetimes and lazy strings just as the API does for Seer.
-        return json.loads(JSONRenderer().render(response.data))
+        with alarm:
+            return client.get(
+                f"/organizations/{self.organization_slug}/{path}/",
+                user=self.principal,
+                auth=self.token,
+                params=params,
+            ).data
 
 
-class _Point(msgspec.Struct):
-    timestamp: float
-    value: float | None
-    sampleCount: float | None = None
-    incomplete: bool = False
-
-
-class _SeriesMeta(msgspec.Struct):
-    valueType: str
-    interval: float
-
-
-class _TimeSeries(msgspec.Struct):
-    yAxis: str
-    values: list[_Point]
-    meta: _SeriesMeta
-
-    def readings(self) -> MinuteReadings:
-        if self.meta.interval != 60_000:
-            raise ValueError("Expected one-minute buckets")
-        readings = {}
-        for point in self.values:
-            at = as_minute(datetime.fromtimestamp(point.timestamp / 1000, UTC))
-            # A latency or rate over a minute with no events comes back as 0.
-            unmeasured = point.sampleCount == 0 and self.meta.valueType != "integer"
-            readings[at] = Reading(
-                None if unmeasured else point.value, point.sampleCount, point.incomplete
-            )
-        return readings
+def _readings(series: TimeSeries) -> MinuteReadings:
+    if series["meta"]["interval"] != 60_000:
+        raise ValueError("Expected one-minute buckets")
+    readings = {}
+    for point in series["values"]:
+        at = as_minute(datetime.fromtimestamp(point["timestamp"] / 1000, UTC))
+        samples = point.get("sampleCount")
+        # A latency or rate over a minute with no events comes back as 0.
+        unmeasured = samples == 0 and series["meta"]["valueType"] != "integer"
+        readings[at] = Reading(None if unmeasured else point["value"], samples, point["incomplete"])
+    return readings
 
 
 def _read_timeout(signum: int, frame: FrameType | None) -> None:
