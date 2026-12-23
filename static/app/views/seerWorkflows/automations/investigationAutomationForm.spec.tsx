@@ -77,6 +77,10 @@ describe('InvestigationAutomationForm', () => {
       body: [],
     });
     MockApiClient.addMockResponse({url: configsUrl, body: {configs: [config]}});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/data-conditions/`,
+      body: [],
+    });
     // Out of alphabetical order, so defaults can't rely on store order
     ProjectsStore.loadInitialData([
       ProjectFixture({id: '2', slug: 'payments-worker'}),
@@ -192,6 +196,8 @@ describe('InvestigationAutomationForm', () => {
               strategy: 'triggered_investigation',
               triggers: ['issue.created'],
               projectIds: [1],
+              environments: [],
+              issueFilters: [],
               actionSettings: {prompt: 'Triage it'},
             }),
           })

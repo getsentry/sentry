@@ -1,6 +1,7 @@
 import {z} from 'zod';
 
 import {t} from 'sentry/locale';
+import type {DataCondition} from 'sentry/types/workflowEngine/dataConditions';
 import {unreachable} from 'sentry/utils/unreachable';
 import type {
   SeerWorkflowConfigResponse,
@@ -43,6 +44,9 @@ export const startsSchema = z.discriminatedUnion('on', [
   z.object({
     on: z.literal('trigger'),
     triggers: z.array(z.enum(ISSUE_TRIGGERS)).min(1, t('Choose at least one trigger.')),
+    environment: z.string(),
+    // Workflow engine validates these, so a new filter needs no change here
+    filters: z.array(z.custom<DataCondition>()),
   }),
 ]);
 
@@ -75,7 +79,7 @@ export const START_DEFAULTS_TO_ALL_PROJECTS: Record<StartKind, boolean> = {
 export const DEFAULT_STARTS: {[Kind in StartKind]: Extract<Starts, {on: Kind}>} = {
   // Every day at midnight
   schedule: {on: 'schedule', crontabs: ['0 0 * * *'], timezone: 'UTC', environment: ''},
-  trigger: {on: 'trigger', triggers: ['issue.created']},
+  trigger: {on: 'trigger', triggers: ['issue.created'], environment: '', filters: []},
 };
 
 /**
@@ -83,12 +87,20 @@ export const DEFAULT_STARTS: {[Kind in StartKind]: Extract<Starts, {on: Kind}>} 
  * uses the first schedule's.
  */
 export function getSavedStarts(config: SeerWorkflowConfigResponse): Starts {
+  const environment = config.environments[0] ?? '';
   if (config.strategy === START_STRATEGIES.trigger) {
-    return {on: 'trigger', triggers: config.triggers ?? []};
+    return {
+      on: 'trigger',
+      triggers: config.triggers ?? [],
+      environment,
+      filters: (config.issueFilters ?? []).map((filter, index) => ({
+        ...filter,
+        id: String(index),
+      })),
+    };
   }
   const cronSchedules = config.cronSchedules ?? [];
   const [first] = cronSchedules;
-  const environment = config.environments[0] ?? '';
   if (!first) {
     return {...DEFAULT_STARTS.schedule, environment};
   }
@@ -108,7 +120,11 @@ export function getScheduleFields(starts: Extract<Starts, {on: 'schedule'}>) {
 }
 
 export function getTriggerFields(starts: Extract<Starts, {on: 'trigger'}>) {
-  return {triggers: starts.triggers};
+  return {
+    triggers: starts.triggers,
+    environments: starts.environment ? [starts.environment] : [],
+    issueFilters: starts.filters.map(({type, comparison}) => ({type, comparison})),
+  };
 }
 
 /**

@@ -55,6 +55,7 @@ import {
   type CreateAutomationFormProps,
   type EditAutomationFormProps,
 } from './baseForm';
+import {IssueFilters} from './issueFilters';
 import {ISSUE_TRIGGER_LABELS, ISSUE_TRIGGERS} from './issueTriggers';
 import {ScheduleField, ScheduleSummary} from './scheduleField';
 import {
@@ -396,30 +397,27 @@ export function InvestigationAutomationForm(
   const renderStartScopeFields = () => {
     switch (starts.on) {
       case 'schedule':
+        return null;
+      case 'trigger':
         return (
-          <form.AppField name="starts.environment">
+          <form.AppField name="starts.filters">
             {field => (
-              <field.Layout.Row label={t('Environments')}>
-                <field.Select
-                  value={starts.environment || ALL_ENVIRONMENTS}
-                  onChange={value =>
-                    field.handleChange(value === ALL_ENVIRONMENTS ? '' : value)
-                  }
-                  disabled={readOnly}
-                  options={[
-                    {value: ALL_ENVIRONMENTS, label: t('All environments')},
-                    ...environmentOptions.map(environment => ({
-                      value: environment,
-                      label: environment,
-                    })),
-                  ]}
-                />
-              </field.Layout.Row>
+              <field.Layout.Stack
+                label={t('Filters')}
+                hintText={t('Seer only runs for issues that match every filter.')}
+              >
+                <field.Base>
+                  {() => (
+                    <IssueFilters
+                      filters={starts.filters}
+                      onChange={field.handleChange}
+                    />
+                  )}
+                </field.Base>
+              </field.Layout.Stack>
             )}
           </form.AppField>
         );
-      case 'trigger':
-        return null;
       default:
         return unreachable(starts);
     }
@@ -535,6 +533,26 @@ export function InvestigationAutomationForm(
                       )}
                     </field.Base>
                   </field.Layout.Stack>
+                )}
+              </form.AppField>
+              <form.AppField name="starts.environment">
+                {field => (
+                  <field.Layout.Row label={t('Environments')}>
+                    <field.Select
+                      value={starts.environment || ALL_ENVIRONMENTS}
+                      onChange={value =>
+                        field.handleChange(value === ALL_ENVIRONMENTS ? '' : value)
+                      }
+                      disabled={readOnly}
+                      options={[
+                        {value: ALL_ENVIRONMENTS, label: t('All environments')},
+                        ...environmentOptions.map(environment => ({
+                          value: environment,
+                          label: environment,
+                        })),
+                      ]}
+                    />
+                  </field.Layout.Row>
                 )}
               </form.AppField>
               {renderStartScopeFields()}

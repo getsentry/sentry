@@ -21,6 +21,7 @@ export function SeerWorkflowConfigFixture(
     serviceAccount: null,
     slackChannel: null,
     triggers: null,
+    issueFilters: null,
     dateAdded: '2026-10-01T00:00:00Z',
     dateUpdated: '2026-10-01T00:00:00Z',
     ...params,
