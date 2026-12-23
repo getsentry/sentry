@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Annotated, Any, Literal
+from typing import Any, Literal
 
 from django.db import models
 from pydantic import BaseModel, Field, StrictStr, ValidationError, validator
@@ -58,69 +58,29 @@ class WorkflowSlackDestination(BaseModel):
     channel_name: str
 
 
-class _AutomationOutput(BaseModel):
+class AutomationReportSection(BaseModel):
+    key: StrictStr = Field(regex=r"^[a-z][a-z0-9_]{0,63}$")
+    title: StrictStr = Field(min_length=1, max_length=80, regex=r"^[^\r\n]+$")
+    description: StrictStr = Field(min_length=1, max_length=200)
+
     class Config:
         anystr_strip_whitespace = True
         extra = "forbid"
 
 
-class AutomationTextOrChart(_AutomationOutput):
-    type: Literal["text", "chart"]
-    description: StrictStr = Field(min_length=1, max_length=200)
-    columns: None = None
+class AutomationOutputSchema(BaseModel):
+    sections: list[AutomationReportSection] = Field(min_items=1, max_items=6)
 
-
-class AutomationTable(_AutomationOutput):
-    type: Literal["table"]
-    description: StrictStr = Field(min_length=1, max_length=200)
-    columns: list[StrictStr] = Field(min_items=1, max_items=12)
-
-    @validator("columns")
-    def validate_columns(cls, columns: list[str]) -> list[str]:
-        if len(set(columns)) != len(columns):
-            raise ValueError("Column names must be unique")
-        if any(not 1 <= len(c) <= 64 or "\n" in c or "\r" in c for c in columns):
-            raise ValueError("Column names must be a single line of 1 to 64 characters")
-        return columns
-
-
-class _SectionHeading(_AutomationOutput):
-    key: StrictStr = Field(regex=r"^[a-z][a-z0-9_]{0,63}$")
-    title: StrictStr = Field(min_length=1, max_length=80, regex=r"^[^\r\n]+$")
-
-
-class AutomationTextOrChartSection(AutomationTextOrChart, _SectionHeading):
-    pass
-
-
-class AutomationTableSection(AutomationTable, _SectionHeading):
-    pass
-
-
-AutomationReportSection = Annotated[
-    AutomationTextOrChartSection | AutomationTableSection, Field(discriminator="type")
-]
-
-
-class AutomationReport(_AutomationOutput):
-    type: Literal["report"]
-    sections: list[AutomationReportSection]
+    class Config:
+        extra = "forbid"
 
     @validator("sections")
     def validate_sections(
         cls, sections: list[AutomationReportSection]
     ) -> list[AutomationReportSection]:
-        # Pydantic v1 drops the item discriminator when Field constrains the list length.
-        if not 2 <= len(sections) <= 6:
-            raise ValueError("Reports require 2 to 6 sections")
         if len({section.key for section in sections}) != len(sections):
             raise ValueError("Section keys must be unique")
         return sections
-
-
-AutomationOutputSchema = Annotated[
-    AutomationTextOrChart | AutomationTable | AutomationReport, Field(discriminator="type")
-]
 
 
 class CachedAutomationReport(BaseModel):

@@ -378,7 +378,7 @@ class RecordScheduledAutomationRunTest(TestCase):
     @with_feature(["organizations:investigations", PROMPT_SECTIONS_FEATURE])
     @patch("sentry.seer.workflows.prompt_sections.run_oneshot")
     @patch("sentry.seer.workflows.prompt.start_workflow_run")
-    def test_prompt_start_retry_reuses_the_same_layout_in_the_prompt(
+    def test_prompt_start_retry_reuses_the_same_sections_in_the_prompt(
         self, start: MagicMock, oneshot: MagicMock
     ) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
@@ -386,9 +386,9 @@ class RecordScheduledAutomationRunTest(TestCase):
         self.set_action({"prompt": prompt})
         self.set_prompt_service_account(project_ids=(self.project.id,))
         schema = {
-            "type": "table",
-            "description": "One row per issue",
-            "columns": ["Issue", "Events"],
+            "sections": [
+                {"key": "issues", "title": "Noisy issues", "description": "Issues by event count."}
+            ],
         }
         oneshot.return_value = schema
         with (
@@ -432,7 +432,9 @@ class RecordScheduledAutomationRunTest(TestCase):
         task_kwargs = enqueue.call_args.kwargs
 
         oneshot.side_effect = None
-        oneshot.return_value = {"type": "text", "description": "Overview"}
+        oneshot.return_value = {
+            "sections": [{"key": "errors", "title": "Errors", "description": "Recent errors."}]
+        }
         start.return_value = Response({"detail": "Could not reach Seer."}, status=502)
         with pytest.raises(SeerApiError):
             start_automation_prompt(**task_kwargs)
