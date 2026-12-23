@@ -178,7 +178,7 @@ export function AutomationsList() {
     {refetchInterval: AUTO_REFRESH_INTERVAL}
   );
   // The creator options come from every automation, not only the ones on this page
-  const {data: allConfigs} = useFetchConfigs();
+  const {data: allConfigs, isPending: isAllPending} = useFetchConfigs();
 
   const configs = data?.json.configs ?? [];
   const creators = useCreators(allConfigs ?? []);
@@ -191,7 +191,7 @@ export function AutomationsList() {
     return <NotFound />;
   }
 
-  if (isPending) {
+  if (isPending || isAllPending) {
     return <LoadingIndicator />;
   }
 
