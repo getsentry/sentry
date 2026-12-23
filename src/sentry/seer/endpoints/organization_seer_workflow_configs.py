@@ -91,7 +91,7 @@ from sentry.shared_integrations.exceptions import (
 )
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils import metrics
-from sentry.utils.dates import AVAILABLE_TIMEZONES
+from sentry.utils.dates import AVAILABLE_TIMEZONES, parse_stats_period
 from sentry.workflow_engine.generated_schema_types import SeerInvestigationActionData
 
 logger = logging.getLogger(__name__)
@@ -719,7 +719,7 @@ def _with_no_access_monitor_ids(
     )
 
 
-LAST_RUN_PERIODS = {"24h": timedelta(days=1), "7d": timedelta(days=7), "30d": timedelta(days=30)}
+MAX_LAST_RUN_PERIOD = timedelta(days=365)
 
 
 class WorkflowConfigListQuerySerializer(serializers.Serializer):
@@ -738,11 +738,18 @@ class WorkflowConfigListQuerySerializer(serializers.Serializer):
         allow_blank=True,
         help_text="Only automations whose name contains this text, ignoring case.",
     )
-    lastRun = serializers.ChoiceField(
-        choices=[*LAST_RUN_PERIODS, "never"],
+    lastRun = serializers.CharField(
         required=False,
-        help_text="Only automations that last ran within this period, or that have `never` run.",
+        help_text="Only automations that last ran within this period, in the same format as `statsPeriod` (for example `24h` or `7d`), or that have `never` run.",
     )
+
+    def validate_lastRun(self, value: str) -> timedelta | Literal["never"]:
+        if value == "never":
+            return "never"
+        period = parse_stats_period(value)
+        if period is None or period > MAX_LAST_RUN_PERIOD:
+            raise serializers.ValidationError("Use a period such as `24h` or `7d`, or `never`.")
+        return period
 
 
 @cell_silo_endpoint
@@ -852,9 +859,7 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
             if last_run == "never":
                 configs = configs.exclude(id__in=runs.values("workflow_config_id"))
             else:
-                recent_runs = runs.filter(
-                    date_added__gte=timezone.now() - LAST_RUN_PERIODS[last_run]
-                )
+                recent_runs = runs.filter(date_added__gte=timezone.now() - last_run)
                 configs = configs.filter(id__in=recent_runs.values("workflow_config_id"))
         return self.paginate(
             request=request,

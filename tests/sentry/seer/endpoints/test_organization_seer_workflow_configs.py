@@ -457,6 +457,7 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
         assert listed("24h") == [str(recent.id)]
         assert listed("30d") == [str(recent.id), str(old.id)]
         assert listed("never") == [str(never.id)]
+        self.get_error_response(self.organization.slug, lastRun="soon", status_code=400)
 
     def test_breached_metric_hides_monitors_in_inaccessible_projects(self) -> None:
         self.organization.flags.allow_joinleave = False
