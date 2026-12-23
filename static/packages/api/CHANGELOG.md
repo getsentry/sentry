@@ -1,3 +1,9 @@
+## 4.9.0
+
+### New Features ✨
+
+- (api) Describe Sentry's web pages in @sentry/api by @BYK with @sentry-junior in [#135832](https://github.com/getsentry/sentry/pull/135832)
+
 ## 4.8.0
 
 ### New Features ✨
