@@ -29,7 +29,8 @@ export const DEFAULT_SCM_FEATURES: ProductSolution[] = [ProductSolution.ERROR_MO
 
 // Platforms whose setup guide produces spans with no code beyond the snippet, so
 // selecting Tracing by default has an effect. Leave out platforms where a sample
-// rate alone sends nothing (e.g. go, php, dotnet, rust).
+// rate alone sends nothing (e.g. go, php, dotnet, rust), and wizard platforms (e.g.
+// javascript-nextjs), where the wizard asks about Tracing instead of this page.
 export const TRACING_BY_DEFAULT_PLATFORMS: ReadonlySet<PlatformKey> =
   new Set<PlatformKey>([
     'bun',

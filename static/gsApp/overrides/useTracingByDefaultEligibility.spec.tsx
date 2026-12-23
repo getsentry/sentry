@@ -3,6 +3,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
+import {UNLIMITED_ONDEMAND} from 'getsentry/constants';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 
 import {useTracingByDefaultEligibility} from './useTracingByDefaultEligibility';
@@ -15,34 +16,19 @@ describe('useTracingByDefaultEligibility', () => {
   });
 
   it.each([
-    {name: 'free org', isFree: true, trialPlan: null, payg: 0, expected: true},
-    {name: 'trial org', isFree: false, trialPlan: 'am3_t', payg: 0, expected: true},
-    {name: 'paid org', isFree: false, trialPlan: null, payg: 0, expected: false},
+    {name: 'no budget', budget: 0, expected: true},
+    // The billing platform sends null, which the Subscription type doesn't include.
     {
-      name: 'free org with PAYG',
-      isFree: true,
-      trialPlan: null,
-      payg: 5000,
-      expected: false,
+      name: 'no budget on the billing platform',
+      budget: null as unknown as number,
+      expected: true,
     },
-    {
-      name: 'trial org with PAYG',
-      isFree: false,
-      trialPlan: 'am3_t',
-      payg: 5000,
-      expected: false,
-    },
-    {
-      name: 'trial org with unlimited PAYG',
-      isFree: false,
-      trialPlan: 'am3_t',
-      payg: -1,
-      expected: false,
-    },
-  ])('returns $expected for a $name', ({isFree, trialPlan, payg, expected}) => {
+    {name: 'a budget', budget: 5000, expected: false},
+    {name: 'an unlimited budget', budget: UNLIMITED_ONDEMAND, expected: false},
+  ])('returns $expected for an org with $name', ({budget, expected}) => {
     SubscriptionStore.set(
       organization.slug,
-      SubscriptionFixture({organization, isFree, trialPlan, onDemandMaxSpend: payg})
+      SubscriptionFixture({organization, onDemandMaxSpend: budget})
     );
 
     const {result} = renderHookWithProviders(useTracingByDefaultEligibility, {

@@ -22,9 +22,9 @@ import {ScmCollapsibleReveal} from './scmCollapsibleReveal';
 import {ScmFeatureInfoCards} from './scmFeatureInfoCards';
 import {ScmFeatureSelectionCards} from './scmFeatureSelectionCards';
 import {FEATURE_DISPLAY_ORDER, getPlatformName} from './scmPlatformHelpers';
-import {useScmDefaultFeatures} from './useScmDefaultFeatures';
 import {useScmFeatureMeta} from './useScmFeatureMeta';
 import {useScmResolvedPlatform} from './useScmResolvedPlatform';
+import {useScmSelectedFeatures} from './useScmSelectedFeatures';
 
 const FEATURE_TOGGLED_EVENT = {
   onboarding: 'onboarding.scm_platform_feature_toggled',
@@ -33,7 +33,7 @@ const FEATURE_TOGGLED_EVENT = {
 
 interface ScmFeatureSelectionPanelProps {
   analyticsFlow: ScmAnalyticsFlow;
-  onFeaturesChange: (features: ProductSolution[] | undefined) => void;
+  onFeaturesChange: (features: ProductSolution[]) => void;
   selectedFeatures: ProductSolution[] | undefined;
   selectedPlatform: OnboardingSelectedSDK | undefined;
   selectedRepository: Repository | undefined;
@@ -74,8 +74,11 @@ export function ScmFeatureSelectionPanel({
     selectedPlatform,
     selectedRepository,
   });
-  const defaultFeatures = useScmDefaultFeatures(currentPlatformKey);
-  const currentFeatures = selectedFeatures ?? defaultFeatures;
+  const currentFeatures = useScmSelectedFeatures({
+    selectedFeatures,
+    selectedPlatform,
+    selectedRepository,
+  });
 
   // Wizard-driven platforms render an informational variant since the wizard CLI
   // owns product configuration and toggles aren't actionable.

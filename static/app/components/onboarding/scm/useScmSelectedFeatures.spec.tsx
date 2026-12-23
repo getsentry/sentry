@@ -7,32 +7,22 @@ import {platformProductAvailability} from 'sentry/components/onboarding/productS
 import {registerOverride} from 'sentry/overrideRegistry';
 import type {PlatformKey} from 'sentry/types/platform';
 
-import {TRACING_BY_DEFAULT_PLATFORMS} from './scmPlatformHelpers';
-import {useScmDefaultFeatures} from './useScmDefaultFeatures';
+import {
+  getPlatformInfo,
+  toSelectedSdk,
+  TRACING_BY_DEFAULT_PLATFORMS,
+} from './scmPlatformHelpers';
+import {useScmSelectedFeatures} from './useScmSelectedFeatures';
 
 const ERRORS_ONLY = [ProductSolution.ERROR_MONITORING];
+const ERRORS_AND_LOGS = [ProductSolution.ERROR_MONITORING, ProductSolution.LOGS];
 const ERRORS_AND_TRACING = [
   ProductSolution.ERROR_MONITORING,
   ProductSolution.PERFORMANCE_MONITORING,
 ];
 
-describe('useScmDefaultFeatures', () => {
+describe('useScmSelectedFeatures', () => {
   const useExperiment = jest.fn();
-
-  function setup({
-    isEligible,
-    inExperiment,
-  }: {
-    inExperiment: boolean;
-    isEligible: boolean;
-  }) {
-    registerOverride('react-hook:use-tracing-by-default-eligibility', () => isEligible);
-    useExperiment.mockReturnValue({
-      inExperiment,
-      experimentAssignment: inExperiment ? 'active' : 'control',
-    });
-    registerOverride('react-hook:use-experiment', useExperiment);
-  }
 
   it.each<{
     expected: ProductSolution[];
@@ -41,6 +31,7 @@ describe('useScmDefaultFeatures', () => {
     isEligible: boolean;
     name: string;
     platform: PlatformKey | undefined;
+    selectedFeatures?: ProductSolution[];
   }>([
     {
       name: 'adds tracing in the active group',
@@ -57,6 +48,15 @@ describe('useScmDefaultFeatures', () => {
       inExperiment: false,
       expected: ERRORS_ONLY,
       exposed: true,
+    },
+    {
+      name: 'keeps the selection the user made without reporting exposure',
+      platform: 'python-django',
+      selectedFeatures: ERRORS_AND_LOGS,
+      isEligible: true,
+      inExperiment: true,
+      expected: ERRORS_AND_LOGS,
+      exposed: false,
     },
     {
       name: 'leaves out orgs that are not eligible',
@@ -82,19 +82,33 @@ describe('useScmDefaultFeatures', () => {
       expected: ERRORS_ONLY,
       exposed: false,
     },
-  ])('$name', ({platform, isEligible, inExperiment, expected, exposed}) => {
-    setup({isEligible, inExperiment});
+  ])(
+    '$name',
+    ({platform, selectedFeatures, isEligible, inExperiment, expected, exposed}) => {
+      registerOverride('react-hook:use-tracing-by-default-eligibility', () => isEligible);
+      registerOverride('react-hook:use-experiment', useExperiment);
+      useExperiment.mockReturnValue({
+        inExperiment,
+        experimentAssignment: inExperiment ? 'active' : 'control',
+      });
 
-    const {result} = renderHookWithProviders(() => useScmDefaultFeatures(platform), {
-      organization: OrganizationFixture(),
-    });
+      const {result} = renderHookWithProviders(
+        () =>
+          useScmSelectedFeatures({
+            selectedFeatures,
+            selectedPlatform: platform && toSelectedSdk(getPlatformInfo(platform)!),
+            selectedRepository: undefined,
+          }),
+        {organization: OrganizationFixture()}
+      );
 
-    expect(result.current).toEqual(expected);
-    expect(useExperiment).toHaveBeenLastCalledWith({
-      feature: 'onboarding-tracing-by-default',
-      reportExposure: exposed,
-    });
-  });
+      expect(result.current).toEqual(expected);
+      expect(useExperiment).toHaveBeenLastCalledWith({
+        feature: 'onboarding-tracing-by-default',
+        reportExposure: exposed,
+      });
+    }
+  );
 
   it.each([...TRACING_BY_DEFAULT_PLATFORMS])('%s offers tracing', platform => {
     expect(platformProductAvailability[platform]).toContain(

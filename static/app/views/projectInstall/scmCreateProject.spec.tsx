@@ -793,6 +793,22 @@ describe('ScmCreateProject', () => {
       ]);
     });
 
+    it('goes back to the default when the platform changes', async () => {
+      render(<ScmCreateProject />, {organization: tracingOrganization});
+
+      await userEvent.click(await screen.findByText('Search'));
+      await userEvent.keyboard('Django');
+      await userEvent.click(await screen.findByRole('option', {name: 'Django'}));
+      await userEvent.click(await screen.findByRole('checkbox', {name: /Tracing/}));
+      expect(screen.getByRole('checkbox', {name: /Tracing/})).not.toBeChecked();
+
+      await userEvent.click(screen.getByText('Django'));
+      await userEvent.keyboard('React');
+      await userEvent.click(await screen.findByRole('option', {name: 'React'}));
+
+      expect(await screen.findByRole('checkbox', {name: /Tracing/})).toBeChecked();
+    });
+
     it('keeps tracing off after the user turns it off', async () => {
       const {project} = mockProjectCreation('python-django', 'python-django');
       const {router} = render(<ScmCreateProject />, {organization: tracingOrganization});

@@ -12,12 +12,12 @@ import {
   toSelectedSdk,
 } from 'sentry/components/onboarding/scm/scmPlatformHelpers';
 import {ScmStepLayout} from 'sentry/components/onboarding/scm/scmStepLayout';
-import {useScmDefaultFeatures} from 'sentry/components/onboarding/scm/useScmDefaultFeatures';
 import {useScmPlatformDetection} from 'sentry/components/onboarding/scm/useScmPlatformDetection';
 import {
   type CreatedProject,
   useScmProjectCreation,
 } from 'sentry/components/onboarding/scm/useScmProjectCreation';
+import {useScmSelectedFeatures} from 'sentry/components/onboarding/scm/useScmSelectedFeatures';
 import {t} from 'sentry/locale';
 import type {Repository} from 'sentry/types/integrations';
 import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
@@ -29,7 +29,7 @@ interface ScmPlatformFeaturesProps {
   createdProject: CreatedProject | undefined;
   onComplete: StepProps['onComplete'];
   onCreatedProjectChange: (createdProject: CreatedProject) => void;
-  onFeaturesChange: (features: ProductSolution[] | undefined) => void;
+  onFeaturesChange: (features: ProductSolution[]) => void;
   onPlatformChange: (platform: OnboardingSelectedSDK | undefined) => void;
   selectedFeatures: ProductSolution[] | undefined;
   selectedPlatform: OnboardingSelectedSDK | undefined;
@@ -68,8 +68,11 @@ export function ScmPlatformFeatures({
   )?.platform;
   const currentPlatformKey = selectedPlatform?.key ?? detectedPlatformKey;
 
-  const defaultFeatures = useScmDefaultFeatures(currentPlatformKey);
-  const currentFeatures = selectedFeatures ?? defaultFeatures;
+  const currentFeatures = useScmSelectedFeatures({
+    selectedFeatures,
+    selectedPlatform,
+    selectedRepository,
+  });
 
   const setPlatform = (platformKey: typeof currentPlatformKey) => {
     if (!platformKey) {
@@ -86,9 +89,8 @@ export function ScmPlatformFeatures({
     if (currentPlatformKey && !selectedPlatform?.key) {
       setPlatform(currentPlatformKey);
     }
-    if (!selectedFeatures) {
-      onFeaturesChange(currentFeatures);
-    }
+    // After setPlatform, which clears the features.
+    onFeaturesChange(currentFeatures);
 
     // Auto-create the project with defaults, then advance to setup-docs.
     if (!currentPlatformKey) {
@@ -141,7 +143,6 @@ export function ScmPlatformFeatures({
             selectedRepository={selectedRepository}
             selectedPlatform={selectedPlatform}
             onPlatformChange={onPlatformChange}
-            onFeaturesChange={onFeaturesChange}
           />
         </MotionStack>
         <MotionContainer {...ONBOARDING_ENTER}>

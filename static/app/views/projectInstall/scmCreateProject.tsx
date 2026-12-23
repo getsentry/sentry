@@ -20,7 +20,6 @@ import {ScmIntegrationConnect} from 'sentry/components/onboarding/scm/scmIntegra
 import {ScmPlatformFeaturesCore} from 'sentry/components/onboarding/scm/scmPlatformFeaturesCore';
 import {ScmProjectDetailsCore} from 'sentry/components/onboarding/scm/scmProjectDetailsCore';
 import type {ProjectDetailsFormState} from 'sentry/components/onboarding/scm/scmProjectDetailsTypes';
-import {useScmDefaultFeatures} from 'sentry/components/onboarding/scm/useScmDefaultFeatures';
 import {useScmPlatformDetection} from 'sentry/components/onboarding/scm/useScmPlatformDetection';
 import {
   isProjectNameManuallyModified,
@@ -28,6 +27,7 @@ import {
   useScmProjectDetails,
 } from 'sentry/components/onboarding/scm/useScmProjectDetails';
 import {useScmProviders} from 'sentry/components/onboarding/scm/useScmProviders';
+import {useScmSelectedFeatures} from 'sentry/components/onboarding/scm/useScmSelectedFeatures';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import type {Integration, Repository} from 'sentry/types/integrations';
@@ -171,8 +171,11 @@ function ScmCreateProjectWizard({
 
   useScmPlatformDetection(selectedRepository);
 
-  const defaultFeatures = useScmDefaultFeatures(selectedPlatform?.key);
-  const currentFeatures = selectedFeatures ?? defaultFeatures;
+  const currentFeatures = useScmSelectedFeatures({
+    selectedFeatures,
+    selectedPlatform,
+    selectedRepository,
+  });
 
   const handleIntegrationChange = useCallback(
     (integration: Integration | undefined) => {
@@ -199,6 +202,7 @@ function ScmCreateProjectWizard({
         return {
           ...s,
           selectedPlatform: platform,
+          selectedFeatures: undefined,
           projectDetailsForm: shouldResetName ? {...form, projectName: undefined} : form,
         };
       });
@@ -207,7 +211,7 @@ function ScmCreateProjectWizard({
   );
 
   const handleFeaturesChange = useCallback(
-    (features: ProductSolution[] | undefined) => {
+    (features: ProductSolution[]) => {
       setState(s => ({...s, selectedFeatures: features}));
     },
     [setState]
@@ -363,7 +367,6 @@ function ScmCreateProjectWizard({
                     selectedRepository={selectedRepository}
                     selectedPlatform={selectedPlatform}
                     onPlatformChange={handlePlatformChange}
-                    onFeaturesChange={handleFeaturesChange}
                   />
                 </MotionContainer>
 
