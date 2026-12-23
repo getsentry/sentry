@@ -6,6 +6,7 @@ import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import {defined} from 'sentry/utils/defined';
 import {scaleTimeSeriesData} from 'sentry/utils/timeSeries/scaleTimeSeriesData';
 import {segmentTimeSeriesByDisplayStyle} from 'sentry/utils/timeSeries/segmentTimeSeriesByDisplayStyle';
+import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types';
 import {
   LINE_SERIES_Z,
   LOW_CONFIDENCE_OPACITY,
@@ -18,7 +19,6 @@ import {
   DEFAULT_SEGMENT_BY,
   type ContinuousTimeSeriesPlottingOptions,
 } from './continuousTimeSeries';
-import {getItemsAcrossTimeRange} from './getItemsAcrossTimeRange';
 import type {Plottable} from './plottable';
 import {YAxisOffsets} from './yAxisOffsets';
 
@@ -132,7 +132,13 @@ export class Area extends ContinuousTimeSeries implements Plottable {
     {unit, yAxisPosition, yAxisOffsets = new YAxisOffsets()}: AreaPlottingOptions,
     stripeColor: string
   ): CustomSeriesOption {
-    const {values} = this.scaleToUnit(unit);
+    const {
+      values,
+      meta: {interval},
+    } = this.scaleToUnit(unit);
+    const itemsWithValue = values.filter(
+      (item): item is TimeSeriesItem & {value: number} => item.value !== null
+    );
 
     return {
       // The area's own name, so hiding it from the legend hides its stripes
@@ -146,7 +152,12 @@ export class Area extends ContinuousTimeSeries implements Plottable {
         const start = Number(api.value(0));
         const end = Number(api.value(1));
 
-        const items = getItemsAcrossTimeRange(values, {start, end});
+        // The area has a slope inside the low confidence buckets that depends on
+        // the items just outside them, so include one more bucket on each side.
+        // `clipPath` hides the part that's drawn outside
+        const items = itemsWithValue.filter(
+          ({timestamp}) => timestamp >= start - interval && timestamp <= end + interval
+        );
         if (items.length < 2) {
           // An item with a gap on both sides draws no area to stripe
           return null;
