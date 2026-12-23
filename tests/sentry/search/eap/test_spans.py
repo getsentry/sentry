@@ -959,6 +959,25 @@ class SearchResolverQueryTest(TestCase):
             _, _, contexts = resolver.resolve_query("is_starred_transaction:true")
         assert any(context is not None and context.externally_scoped for context in contexts)
 
+    def test_is_team_key_transaction_is_externally_scoped(self) -> None:
+        for granularity_secs in (None, 3600):
+            resolver = SearchResolver(
+                params=SnubaParams(
+                    organization=self.organization,
+                    projects=[self.project],
+                    teams=[self.team],
+                    granularity_secs=granularity_secs,
+                ),
+                config=SearchResolverConfig(),
+                definitions=SPAN_DEFINITIONS,
+            )
+            _, _, contexts = resolver.resolve_query("is_team_key_transaction:true")
+            assert any(context is not None and context.externally_scoped for context in contexts)
+
+    def test_is_team_key_transaction_requires_organization(self) -> None:
+        with pytest.raises(ValueError, match="Organization is required"):
+            SPAN_DEFINITIONS.contexts["is_team_key_transaction"].constructor(SnubaParams(), None)
+
     def test_saved_formula_is_externally_scoped(self) -> None:
         formula = mock.Mock()
         formula.name = "formula.custom_apdex"

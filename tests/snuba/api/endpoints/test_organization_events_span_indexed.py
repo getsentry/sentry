@@ -12,7 +12,11 @@ from django.utils.timezone import now
 from rest_framework.response import Response
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import ExtrapolationMode
 
+from sentry.discover.models import TeamKeyTransaction
 from sentry.insights.models import InsightsStarredSegment
+from sentry.models.project import Project
+from sentry.models.projectteam import ProjectTeam
+from sentry.models.team import Team
 from sentry.search.events.constants import RATE_LIMIT_ERROR_MESSAGE
 from sentry.testutils.helpers import parse_link_header
 from sentry.testutils.helpers.datetime import before_now, isoformat_z
@@ -5043,6 +5047,131 @@ class OrganizationEventsSpansEndpointTest(OrganizationEventsEndpointTestBase):
 
         assert data[1]["is_starred_transaction"] is False
         assert data[1]["transaction"] == "bar"
+
+    def _create_my_team(self, name: str) -> Team:
+        team = self.create_team(organization=self.organization, name=name)
+        self.create_team_membership(team, user=self.user)
+        self.project.add_team(team)
+        return team
+
+    def _create_key_transaction(self, team: Team, project: Project, transaction: str) -> None:
+        TeamKeyTransaction.objects.create(
+            organization=self.organization,
+            transaction=transaction,
+            project_team=ProjectTeam.objects.get(project=project, team=team),
+        )
+
+    def _store_segments(self, *transactions: str) -> None:
+        self.store_spans(
+            [
+                self.create_span(
+                    {
+                        "description": transaction,
+                        "sentry_tags": {"status": "success", "transaction": transaction},
+                        "is_segment": True,
+                    },
+                    start_ts=self.ten_mins_ago,
+                )
+                for transaction in transactions
+            ]
+        )
+
+    def _request_team_key_transactions(self, **query: Any) -> list[tuple[str, bool]]:
+        response = self.do_request(
+            {
+                "field": ["is_team_key_transaction", "transaction", "count()"],
+                "project": self.project.id,
+                "dataset": "spans",
+                "orderby": "transaction",
+                **query,
+            }
+        )
+        assert response.status_code == 200, response.content
+        return [
+            (row["transaction"], row["is_team_key_transaction"]) for row in response.data["data"]
+        ]
+
+    def test_is_team_key_transaction_only_includes_my_teams(self) -> None:
+        my_team = self._create_my_team("Team A")
+        other_team = self.create_team(organization=self.organization, name="Team B")
+        self.project.add_team(other_team)
+        self._create_key_transaction(my_team, self.project, "mine")
+        self._create_key_transaction(other_team, self.project, "theirs")
+        self._store_segments("mine", "theirs")
+
+        expected = [("mine", True), ("theirs", False)]
+        assert self._request_team_key_transactions(team="myteams") == expected
+        assert self._request_team_key_transactions() == expected
+
+    def test_is_team_key_transaction_orderby(self) -> None:
+        self._create_key_transaction(self._create_my_team("Team A"), self.project, "b")
+        self._store_segments("a", "b", "c")
+
+        assert self._request_team_key_transactions(
+            orderby=["-is_team_key_transaction", "transaction"]
+        ) == [("b", True), ("a", False), ("c", False)]
+        assert self._request_team_key_transactions(
+            orderby=["is_team_key_transaction", "transaction"]
+        ) == [("a", False), ("c", False), ("b", True)]
+
+    def test_is_team_key_transaction_filter(self) -> None:
+        self._create_key_transaction(self._create_my_team("Team A"), self.project, "key")
+        self._store_segments("key", "other")
+
+        for query in (
+            "is_team_key_transaction:true",
+            "!is_team_key_transaction:false",
+        ):
+            assert self._request_team_key_transactions(query=query) == [("key", True)], query
+
+        for query in (
+            "is_team_key_transaction:false",
+            "!is_team_key_transaction:true",
+        ):
+            assert self._request_team_key_transactions(query=query) == [("other", False)], query
+
+    def test_is_team_key_transaction_without_key_transactions(self) -> None:
+        self._create_my_team("Team A")
+        self._store_segments("foo")
+
+        assert self._request_team_key_transactions() == [("foo", False)]
+
+    def test_is_team_key_transaction_keyed_by_multiple_teams(self) -> None:
+        for name in ("Team A", "Team B"):
+            self._create_key_transaction(self._create_my_team(name), self.project, "foo")
+        self._store_segments("foo")
+
+        assert self._request_team_key_transactions() == [("foo", True)]
+
+    def test_is_team_key_transaction_ignores_unselected_projects(self) -> None:
+        team = self._create_my_team("Team A")
+        other_project = self.create_project(organization=self.organization, teams=[team])
+        self._create_key_transaction(team, other_project, "foo")
+        self._store_segments("foo")
+
+        assert self._request_team_key_transactions() == [("foo", False)]
+
+    def test_is_team_key_transaction_over_limit(self) -> None:
+        team = self._create_my_team("Team A")
+        for transaction in ("a", "b"):
+            self._create_key_transaction(team, self.project, transaction)
+        self._store_segments("a", "b")
+
+        with mock.patch(
+            "sentry.search.eap.spans.attributes.MAX_QUERYABLE_TEAM_KEY_TRANSACTIONS", 1
+        ):
+            assert self._request_team_key_transactions() == [("a", True), ("b", False)]
+
+    def test_is_team_key_transaction_invalid_team(self) -> None:
+        response = self.do_request(
+            {
+                "field": ["is_team_key_transaction", "transaction"],
+                "project": self.project.id,
+                "dataset": "spans",
+                "team": "not-a-team",
+            }
+        )
+        assert response.status_code == 400, response.content
 
     @mock.patch("sentry.api.utils.sentry_sdk.capture_exception")
     @mock.patch("sentry.utils.snuba_rpc._snuba_pool.urlopen")

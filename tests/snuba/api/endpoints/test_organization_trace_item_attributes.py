@@ -1744,8 +1744,7 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
         assert response.status_code == 200, response.content
 
         keys = {item["key"] for item in response.data}
-        assert len(keys) == 1
-        assert "is_starred_transaction" in keys
+        assert keys == {"is_starred_transaction", "is_team_key_transaction"}
 
         response = self.do_request(
             query={"attributeType": "boolean", "substringMatch": "is_starred"}
@@ -1755,6 +1754,15 @@ class OrganizationTraceItemAttributesEndpointSpansTest(
         keys = {item["key"] for item in response.data}
         assert len(keys) == 1
         assert "is_starred_transaction" in keys
+
+        response = self.do_request(
+            query={"attributeType": "boolean", "substringMatch": "key_transaction"}
+        )
+        assert response.status_code == 200, response.content
+
+        keys = {item["key"] for item in response.data}
+        assert len(keys) == 1
+        assert "is_team_key_transaction" in keys
 
     def test_aliased_attribute_with_paging(self) -> None:
         def matching_string_alias_count(substring: str) -> int:
