@@ -164,6 +164,11 @@ class InstallSessionBrowserTestCase(TestCase):
             )
             member.update(**changes)
 
+    def require_sso(self, organization: Any, owner: Any) -> None:
+        # Only applies once an owner has linked their identity.
+        provider = self.create_auth_provider(organization_id=organization.id, provider="dummy")
+        self.create_auth_identity(auth_provider=provider, user=owner, ident=str(owner.id))
+
     def remove_creator(self) -> None:
         with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
             OrganizationMember.objects.get(
@@ -263,6 +268,17 @@ class ConfirmAccessTest(InstallSessionBrowserTestCase):
         assert self.client.post(self.url()).status_code == 405
         assert self.reload() == self.install_session
 
+    def test_page_leaves_organization_domains(self) -> None:
+        # Signing in there would lead to that organization, not back to the page.
+        with self.feature("system:multi-region"):
+            response = self.client.get(self.url(), HTTP_HOST="acme.testserver")
+            assert response.status_code == 302
+            assert response["Location"] == f"http://testserver{self.url()}"
+
+            self.session["activeorg"] = self.org.slug
+            self.save_session()
+            assert self.client.get(self.url()).status_code == 200
+
     @override_settings(CSP_REPORT_ONLY=False)
     def test_enforced_csp_keeps_the_rest_of_the_policy(self) -> None:
         policy = self.decide()["Content-Security-Policy"]
@@ -304,6 +320,22 @@ class ConfirmAccessTest(InstallSessionBrowserTestCase):
         self.create_member(organization=self.org, user=user, role="member")
         self.login_as(user)
         self.assert_generic_refusal()
+
+    def test_member_without_scope_is_refused_before_sso(self) -> None:
+        self.change_membership(self.creator, role="owner")
+        self.require_sso(self.org, self.creator)
+        assert self.decide().status_code == 302
+
+        self.change_membership(role="member")
+        response = self.decide()
+        assert response.status_code == 403
+        assert "Location" not in response
+        assert self.reload() == self.install_session
+
+    def test_demo_user(self) -> None:
+        with self.options({"demo-mode.enabled": True, "demo-mode.users": [self.owner.id]}):
+            assert self.decide().status_code == 403
+        assert self.reload() == self.install_session
 
     def test_superuser_member_without_scope(self) -> None:
         user = self.create_user(is_superuser=True)
@@ -424,7 +456,7 @@ class ConfirmTest(InstallSessionBrowserTestCase):
         assert self.reload().step is InstallSessionStep.CONFIRM
 
     def test_impersonation_is_refused(self) -> None:
-        with mock.patch(f"{VIEWS}._is_impersonating", return_value=True):
+        with mock.patch(f"{VIEWS}.is_impersonating", return_value=True):
             assert self.decide().status_code == 403
         assert self.reload().step is InstallSessionStep.CONFIRM
 
@@ -640,7 +672,7 @@ class OAuthCallbackTest(InstallSessionBrowserTestCase):
 
     def test_impersonation_is_refused(self) -> None:
         state = self.approve()
-        with mock.patch(f"{VIEWS}._is_impersonating", return_value=True):
+        with mock.patch(f"{VIEWS}.is_impersonating", return_value=True):
             self.assert_to_page(self.callback(state=state, code="oauth-code"))
         assert len(responses.calls) == 0
         assert self.reload().status is InstallSessionStatus.PENDING
@@ -855,7 +887,7 @@ class InstallCallbackTest(InstallSessionBrowserTestCase):
     def test_flag_turned_off_while_asking_github(self) -> None:
         state = self.reach_install()
         self.stub_installation()
-        with mock.patch(f"{VIEWS}._is_available", side_effect=[True, False]):
+        with mock.patch(f"{VIEWS}.is_available", side_effect=[True, False]):
             self.install(state)
         self.assert_refused()
 
@@ -1288,7 +1320,7 @@ class TelemetryTest(InstallSessionBrowserTestCase):
         state = self.approve()
         transition(self.reload(), to=InstallSessionStep.OAUTH)
         self.start_sdk()
-        with mock.patch(f"{VIEWS}._page_path", side_effect=ValueError("x")):
+        with mock.patch(f"{VIEWS}.page_path", side_effect=ValueError("x")):
             assert self.send_callback(state=state) == 500
         self.assert_not_sent(self.get_sent("event", "span"), state, self.CODE)
 

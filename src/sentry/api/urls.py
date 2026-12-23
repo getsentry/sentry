@@ -250,6 +250,9 @@ from sentry.integrations.api.endpoints.external_team_details import ExternalTeam
 from sentry.integrations.api.endpoints.external_team_index import ExternalTeamEndpoint
 from sentry.integrations.api.endpoints.external_user_details import ExternalUserDetailsEndpoint
 from sentry.integrations.api.endpoints.external_user_index import ExternalUserEndpoint
+from sentry.integrations.api.endpoints.github_install_session_page import (
+    GithubInstallSessionPageEndpoint,
+)
 from sentry.integrations.api.endpoints.integration_features import IntegrationFeaturesEndpoint
 from sentry.integrations.api.endpoints.integration_proxy import InternalIntegrationProxyEndpoint
 from sentry.integrations.api.endpoints.organization_code_mapping_codeowners import (
@@ -4147,6 +4150,12 @@ urlpatterns = [
         r"^doc-integrations/(?P<doc_integration_id_or_slug>[^/]+)/avatar/$",
         DocIntegrationAvatarEndpoint.as_view(),
         name="sentry-api-0-doc-integration-avatar",
+    ),
+    # The approver opens this knowing only the session, so it isn't under an organization.
+    re_path(
+        r"^github-install-sessions/(?P<session_id>[^/]+)/$",
+        GithubInstallSessionPageEndpoint.as_view(),
+        name="sentry-api-0-github-install-session-page",
     ),
     # Integration Features
     re_path(
