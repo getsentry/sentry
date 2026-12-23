@@ -291,11 +291,7 @@ describe('GroupActions', () => {
   describe('add inbound filter', () => {
     const filterOrg = OrganizationFixture({
       ...organization,
-      features: [
-        'inbound-filters-v2',
-        'inbound-filters-v2-ui',
-        'inbound-filters-in-product-flows',
-      ],
+      features: ['inbound-filters-v2-ui', 'inbound-filters-in-product-flows'],
       access: [...organization.access, 'project:write'],
     });
     const filterProject = ProjectFixture({
@@ -403,7 +399,7 @@ describe('GroupActions', () => {
       render(<GroupActions group={group} project={project} event={event} />, {
         organization: OrganizationFixture({
           ...filterOrg,
-          features: ['inbound-filters-v2', 'inbound-filters-v2-ui'],
+          features: ['inbound-filters-v2-ui'],
         }),
       });
 
@@ -468,10 +464,7 @@ describe('GroupActions', () => {
       it.each([
         {
           case: 'without the in-product flows flag',
-          org: OrganizationFixture({
-            ...filterOrg,
-            features: ['inbound-filters-v2', 'inbound-filters-v2-ui'],
-          }),
+          org: OrganizationFixture({...filterOrg, features: ['inbound-filters-v2-ui']}),
           actionProject: filterProject,
         },
         {
