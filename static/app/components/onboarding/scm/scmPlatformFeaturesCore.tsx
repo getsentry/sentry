@@ -253,7 +253,10 @@ export function ScmPlatformFeaturesCore({
             organization={organization}
             selectedPlatform={baseSdk}
             onConfigure={selectedFramework => {
-              onPlatformChange(selectedFramework);
+              // Picking the active framework again must keep the user's features.
+              if (selectedFramework.key !== selectedPlatform?.key) {
+                onPlatformChange(selectedFramework);
+              }
               closeModal();
             }}
             onSkip={() => {

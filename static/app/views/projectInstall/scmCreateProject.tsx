@@ -171,7 +171,7 @@ function ScmCreateProjectWizard({
 
   useScmPlatformDetection(selectedRepository);
 
-  const currentFeatures = useScmSelectedFeatures({
+  const {currentFeatures, isPending: isFeaturesPending} = useScmSelectedFeatures({
     selectedFeatures,
     selectedPlatform,
     selectedRepository,
@@ -290,12 +290,16 @@ function ScmCreateProjectWizard({
     onComplete: handleComplete,
   });
 
+  const canSubmit = form.canSubmit && !isFeaturesPending;
+
   // A real form so Enter in the project name field submits through the
-  // Create project button (implicit submission). form.submit() is a no-op
-  // while canSubmit is false.
+  // Create project button (implicit submission). It does nothing while
+  // canSubmit is false.
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    form.submit();
+    if (canSubmit) {
+      form.submit();
+    }
   };
 
   return (
@@ -430,7 +434,7 @@ function ScmCreateProjectWizard({
                   <Button
                     type="submit"
                     variant="primary"
-                    aria-disabled={!form.canSubmit}
+                    aria-disabled={!canSubmit}
                     busy={form.isBusy}
                     icon={<IconProject />}
                     tooltipProps={{title: form.submitTooltipText}}

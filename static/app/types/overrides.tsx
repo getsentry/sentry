@@ -313,8 +313,16 @@ type ReactHookOverrides = {
     options: UseReplayForCriticalFlowOptions
   ) => void;
   'react-hook:use-scm-feature-meta': () => UseScmFeatureMetaResult;
-  'react-hook:use-tracing-by-default-eligibility': () => boolean;
+  'react-hook:use-tracing-by-default-eligibility': () => TracingByDefaultEligibility;
 };
+
+export interface TracingByDefaultEligibility {
+  isEligible: boolean;
+  /**
+   * True until the organization's eligibility is known.
+   */
+  isPending: boolean;
+}
 
 /**
  * Callback overrides.

@@ -766,11 +766,17 @@ describe('ScmCreateProject', () => {
     });
 
     beforeEach(() => {
-      registerOverride('react-hook:use-tracing-by-default-eligibility', () => true);
+      registerOverride('react-hook:use-tracing-by-default-eligibility', () => ({
+        isEligible: true,
+        isPending: false,
+      }));
     });
 
     afterEach(() => {
-      registerOverride('react-hook:use-tracing-by-default-eligibility', () => false);
+      registerOverride('react-hook:use-tracing-by-default-eligibility', () => ({
+        isEligible: false,
+        isPending: false,
+      }));
     });
 
     it('selects tracing for a supported platform and sends it to the setup docs', async () => {
@@ -791,6 +797,46 @@ describe('ScmCreateProject', () => {
         ProductSolution.ERROR_MONITORING,
         ProductSolution.PERFORMANCE_MONITORING,
       ]);
+    });
+
+    it('hides the products and blocks creation until the default is known', async () => {
+      registerOverride('react-hook:use-tracing-by-default-eligibility', () => ({
+        isEligible: false,
+        isPending: true,
+      }));
+      const {createRequest} = mockProjectCreation('python-django', 'python-django');
+      render(<ScmCreateProject />, {organization: tracingOrganization});
+
+      await userEvent.click(await screen.findByText('Search'));
+      await userEvent.keyboard('Django');
+      await userEvent.click(await screen.findByRole('option', {name: 'Django'}));
+
+      expect(await screen.findByRole('group', {name: 'Products'})).toHaveAttribute(
+        'aria-busy',
+        'true'
+      );
+      expect(screen.queryByRole('checkbox', {name: /Tracing/})).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Create project'}));
+      expect(createRequest).not.toHaveBeenCalled();
+    });
+
+    it('keeps the selection when the framework modal returns the same platform', async () => {
+      render(<ScmCreateProject />, {organization: tracingOrganization});
+      renderGlobalModal();
+
+      await userEvent.click(await screen.findByText('Search'));
+      await userEvent.keyboard('Django');
+      await userEvent.click(await screen.findByRole('option', {name: 'Django'}));
+      await userEvent.click(await screen.findByRole('checkbox', {name: /Tracing/}));
+
+      await userEvent.click(screen.getByText('Django'));
+      await userEvent.keyboard('Python');
+      await userEvent.click(await screen.findByRole('option', {name: 'Python'}));
+      await userEvent.click(await screen.findByRole('radio', {name: 'Django'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Configure SDK'}));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(screen.getByRole('checkbox', {name: /Tracing/})).not.toBeChecked();
     });
 
     it('goes back to the default when the platform changes', async () => {

@@ -31,6 +31,8 @@ describe('useScmSelectedFeatures', () => {
     isEligible: boolean;
     name: string;
     platform: PlatformKey | undefined;
+    isPending?: boolean;
+    pending?: boolean;
     selectedFeatures?: ProductSolution[];
   }>([
     {
@@ -75,6 +77,35 @@ describe('useScmSelectedFeatures', () => {
       exposed: false,
     },
     {
+      name: 'is pending while the org is unknown',
+      platform: 'python-django',
+      isEligible: false,
+      isPending: true,
+      inExperiment: true,
+      expected: ERRORS_ONLY,
+      exposed: false,
+      pending: true,
+    },
+    {
+      name: 'does not wait for the org when the user made a selection',
+      platform: 'python-django',
+      selectedFeatures: ERRORS_AND_LOGS,
+      isEligible: false,
+      isPending: true,
+      inExperiment: true,
+      expected: ERRORS_AND_LOGS,
+      exposed: false,
+    },
+    {
+      name: 'does not wait for the org on platforms without automatic spans',
+      platform: 'go',
+      isEligible: false,
+      isPending: true,
+      inExperiment: true,
+      expected: ERRORS_ONLY,
+      exposed: false,
+    },
+    {
       name: 'waits for a platform',
       platform: undefined,
       isEligible: true,
@@ -84,8 +115,20 @@ describe('useScmSelectedFeatures', () => {
     },
   ])(
     '$name',
-    ({platform, selectedFeatures, isEligible, inExperiment, expected, exposed}) => {
-      registerOverride('react-hook:use-tracing-by-default-eligibility', () => isEligible);
+    ({
+      platform,
+      selectedFeatures,
+      isEligible,
+      isPending = false,
+      inExperiment,
+      expected,
+      exposed,
+      pending = false,
+    }) => {
+      registerOverride('react-hook:use-tracing-by-default-eligibility', () => ({
+        isEligible,
+        isPending,
+      }));
       registerOverride('react-hook:use-experiment', useExperiment);
       useExperiment.mockReturnValue({
         inExperiment,
@@ -102,7 +145,7 @@ describe('useScmSelectedFeatures', () => {
         {organization: OrganizationFixture()}
       );
 
-      expect(result.current).toEqual(expected);
+      expect(result.current).toEqual({currentFeatures: expected, isPending: pending});
       expect(useExperiment).toHaveBeenLastCalledWith({
         feature: 'onboarding-tracing-by-default',
         reportExposure: exposed,

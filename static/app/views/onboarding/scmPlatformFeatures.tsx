@@ -68,7 +68,7 @@ export function ScmPlatformFeatures({
   )?.platform;
   const currentPlatformKey = selectedPlatform?.key ?? detectedPlatformKey;
 
-  const currentFeatures = useScmSelectedFeatures({
+  const {currentFeatures, isPending: isFeaturesPending} = useScmSelectedFeatures({
     selectedFeatures,
     selectedPlatform,
     selectedRepository,
@@ -173,7 +173,9 @@ export function ScmPlatformFeatures({
                 features: currentFeatures,
               }}
               onClick={handleContinue}
-              disabled={!currentPlatformKey || isCreating || isDataPending}
+              disabled={
+                !currentPlatformKey || isCreating || isDataPending || isFeaturesPending
+              }
               busy={isCreating}
             >
               {t('Continue')}

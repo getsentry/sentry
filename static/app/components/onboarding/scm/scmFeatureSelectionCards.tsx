@@ -27,6 +27,10 @@ interface ScmFeatureSelectionCardsProps {
   isOnboarding: boolean;
   onToggleFeature: (feature: ProductSolution) => void;
   selectedFeatures: ProductSolution[];
+  /**
+   * Shows placeholders instead of cards while the default selection is unknown.
+   */
+  isSelectionLoading?: boolean;
   isVolumeLoading?: boolean;
   /**
    * Names the card group. The heading it points at lives in the panel above,
@@ -41,16 +45,35 @@ export function ScmFeatureSelectionCards({
   disabledProducts,
   onToggleFeature,
   featureMeta,
+  isSelectionLoading,
   isVolumeLoading,
   isOnboarding,
   labelledBy,
 }: ScmFeatureSelectionCardsProps) {
   const groupId = useId();
+  const columns = {zero: '1fr', md: 'repeat(2, minmax(0, 1fr))'} as const;
+
+  if (isSelectionLoading) {
+    return (
+      <Grid
+        width="100%"
+        columns={columns}
+        gap="lg"
+        role="group"
+        aria-labelledby={labelledBy}
+        aria-busy
+      >
+        {availableFeatures.map(feature => (
+          <Placeholder key={feature} height={isOnboarding ? '150px' : '90px'} />
+        ))}
+      </Grid>
+    );
+  }
 
   return (
     <MotionGrid
       width="100%"
-      columns={{zero: '1fr', md: 'repeat(2, minmax(0, 1fr))'}}
+      columns={columns}
       gap="lg"
       role="group"
       aria-labelledby={labelledBy}

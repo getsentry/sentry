@@ -74,7 +74,7 @@ export function ScmFeatureSelectionPanel({
     selectedPlatform,
     selectedRepository,
   });
-  const currentFeatures = useScmSelectedFeatures({
+  const {currentFeatures, isPending: isFeaturesPending} = useScmSelectedFeatures({
     selectedFeatures,
     selectedPlatform,
     selectedRepository,
@@ -215,6 +215,7 @@ export function ScmFeatureSelectionPanel({
         onToggleFeature={handleToggleFeature}
         featureMeta={featureMeta}
         isVolumeLoading={isFeatureMetaLoading}
+        isSelectionLoading={isFeaturesPending}
         isOnboarding={isOnboarding}
         labelledBy={productsHeadingId}
       />

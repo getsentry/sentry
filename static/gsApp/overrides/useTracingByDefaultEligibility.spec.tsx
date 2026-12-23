@@ -1,7 +1,10 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
+import {MetricHistoryFixture} from 'getsentry-test/fixtures/metricHistory';
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
-import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
+import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+
+import {DataCategory} from 'sentry/types/core';
 
 import {UNLIMITED_ONDEMAND} from 'getsentry/constants';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
@@ -35,20 +38,67 @@ describe('useTracingByDefaultEligibility', () => {
       organization,
     });
 
-    expect(result.current).toBe(expected);
+    expect(result.current).toEqual({isEligible: expected, isPending: false});
   });
 
-  it('is not eligible before the subscription loads', () => {
+  it.each([DataCategory.SPANS, DataCategory.SPANS_INDEXED, DataCategory.TRANSACTIONS])(
+    'leaves out an org with a soft cap on %s',
+    category => {
+      SubscriptionStore.set(
+        organization.slug,
+        SubscriptionFixture({
+          organization,
+          onDemandMaxSpend: 0,
+          categories: {
+            [category]: MetricHistoryFixture({category, softCapType: 'TRUE_FORWARD'}),
+          },
+        })
+      );
+
+      const {result} = renderHookWithProviders(useTracingByDefaultEligibility, {
+        organization,
+      });
+
+      expect(result.current).toEqual({isEligible: false, isPending: false});
+    }
+  );
+
+  it('is pending until the subscription loads', async () => {
     MockApiClient.addMockResponse({
       url: `/customers/${organization.slug}/`,
-      body: {},
-      asyncDelay: new Promise(() => {}),
+      body: SubscriptionFixture({organization, onDemandMaxSpend: 0}),
     });
 
     const {result} = renderHookWithProviders(useTracingByDefaultEligibility, {
       organization,
     });
 
-    expect(result.current).toBe(false);
+    expect(result.current).toEqual({isEligible: false, isPending: true});
+    await waitFor(() =>
+      expect(result.current).toEqual({isEligible: true, isPending: false})
+    );
+  });
+
+  it('stays not eligible once the subscription fails to load', async () => {
+    MockApiClient.addMockResponse({
+      url: `/customers/${organization.slug}/`,
+      statusCode: 500,
+      body: {},
+    });
+
+    const {result} = renderHookWithProviders(useTracingByDefaultEligibility, {
+      organization,
+    });
+
+    await waitFor(() =>
+      expect(result.current).toEqual({isEligible: false, isPending: false})
+    );
+    act(() =>
+      SubscriptionStore.set(
+        organization.slug,
+        SubscriptionFixture({organization, onDemandMaxSpend: 0})
+      )
+    );
+    expect(result.current).toEqual({isEligible: false, isPending: false});
   });
 });
