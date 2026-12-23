@@ -21,15 +21,15 @@ import type {Event} from 'sentry/types/event';
 import type {DetailedProject} from 'sentry/types/project';
 import {useUpdateProject} from 'sentry/utils/project/useUpdateProject';
 import {escapeIssueTagKey, generateQueryWithTag} from 'sentry/utils/queryString';
+import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
+import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import * as qs from 'sentry/utils/url/qs';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
-import {makeReplaysPathname} from 'sentry/views/explore/replays/pathnames';
-import {makeFeedbackPathname} from 'sentry/views/feedback/pathnames';
-import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
+import {makeDistributionsDrawerLocation} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
 import {traceAnalytics} from 'sentry/views/performance/traceDetails/traceAnalytics';
 import {
   getSearchInExploreTarget,
@@ -144,10 +144,7 @@ function EventTagsTreeRowDropdown({
       key: 'tag-details',
       label: t('Tag breakdown'),
       hidden: !isIssueDetailsRoute,
-      to: {
-        pathname: `/organizations/${organization.slug}/issues/${event.groupID}/${TabPaths[Tab.DISTRIBUTIONS]}${encodeURIComponent(originalTag.key)}/`,
-        query: location.query,
-      },
+      to: makeDistributionsDrawerLocation({location, tagKey: originalTag.key}),
     },
     {
       key: 'view-events',
@@ -182,7 +179,7 @@ function EventTagsTreeRowDropdown({
       hidden: !hasExploreEnabled || isFeedback,
       to: getSearchInExploreTarget(
         organization,
-        location,
+        location.query,
         project.id,
         originalTag.key,
         originalTag.value,

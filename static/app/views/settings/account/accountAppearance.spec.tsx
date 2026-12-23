@@ -16,7 +16,7 @@ function renderAccountNavigation(features: string[]) {
       <SettingsSecondaryNavigation />
     </SecondaryNavigationContextProvider>,
     {
-      organization: OrganizationFixture({features: ['settings-v3', ...features]}),
+      organization: OrganizationFixture({features}),
       initialRouterConfig: {location: {pathname: '/settings/account/details/'}},
     }
   );
@@ -84,8 +84,8 @@ describe('AccountAppearance', () => {
       render(<AccountAppearance />, {organization});
 
       expect(screen.getByRole('heading', {name: 'Appearance'})).toBeInTheDocument();
-      await userEvent.click(screen.getByLabelText('Theme'));
-      await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Dark'}));
+      await userEvent.click(screen.getByRole('combobox', {name: 'Theme'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Dark'}));
 
       await waitFor(() => {
         expect(mockUserUpdate).toHaveBeenCalledWith(

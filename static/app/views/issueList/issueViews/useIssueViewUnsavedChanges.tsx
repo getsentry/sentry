@@ -1,6 +1,7 @@
+import {useLocation} from 'react-router';
 import isEqual from 'lodash/isEqual';
 
-import {useLocation} from 'sentry/utils/useLocation';
+import * as qs from 'sentry/utils/url/qs';
 
 import {createIssueViewFromUrl} from './createIssueViewFromUrl';
 import {getIssueViewQueryParams} from './getIssueViewQueryParams';
@@ -8,16 +9,16 @@ import {useSelectedGroupSearchView} from './useSelectedGroupSeachView';
 
 export function useIssueViewUnsavedChanges() {
   const {data: view} = useSelectedGroupSearchView();
-  const location = useLocation();
+  const {search} = useLocation();
 
   if (!view) {
     return {hasUnsavedChanges: false};
   }
 
-  const queryParams = getIssueViewQueryParams({view});
-
-  const currentViewData = createIssueViewFromUrl({query: queryParams});
-  const viewFromUrl = createIssueViewFromUrl({query: location.query});
+  const currentViewData = createIssueViewFromUrl(
+    qs.stringify(getIssueViewQueryParams({view}))
+  );
+  const viewFromUrl = createIssueViewFromUrl(search, view.querySort);
 
   const hasUnsavedChanges = !isEqual(currentViewData, viewFromUrl);
 

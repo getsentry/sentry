@@ -32,15 +32,57 @@ const tableComponentFiles = [
 export const incubator = defineConfig({
   rules: {
     '@sentry/prefer-nuqs': 'error',
+    '@sentry/scraps/no-direct-tooltip': 'error',
     '@sentry/scraps/no-dom-coupling': 'error',
     '@sentry/scraps/no-manual-table': 'error',
+    '@sentry/scraps/no-raw-values': 'error',
     '@sentry/scraps/prefer-primitives': 'error',
     '@sentry/scraps/prefer-container-responsive-props': 'error',
+    '@sentry/scraps/no-legacy-colors': 'error',
   },
   overrides: [
     {
+      files: ['static/app/{components,utils}/**/*'],
+      rules: {
+        'app-boundaries/no-views': [
+          'error',
+          {
+            default: 'allow',
+            checkInternals: true,
+            policies: [
+              {
+                disallow: {to: {file: {path: 'static/app/views/**/*'}}},
+                message:
+                  'Components and utils cannot import from views. Move shared code out of views.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      files: ['static/app/utils/**/*'],
+      rules: {
+        'app-boundaries/no-components': [
+          'error',
+          {
+            default: 'allow',
+            checkInternals: true,
+            policies: [
+              {
+                disallow: {to: {file: {path: 'static/app/components/**/*'}}},
+                message:
+                  'Utils cannot import from components. Move UI code into components or extract the shared logic.',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       files: coreComponentFiles,
       rules: {
+        '@sentry/scraps/no-direct-tooltip': 'off',
         '@sentry/scraps/no-dom-coupling': 'off',
         '@sentry/scraps/prefer-primitives': 'off',
       },
@@ -56,7 +98,11 @@ export const incubator = defineConfig({
     },
     {
       files: testFiles,
-      rules: {...fakeTimerRules, '@sentry/scraps/prefer-primitives': 'off'},
+      rules: {
+        ...fakeTimerRules,
+        '@sentry/scraps/no-direct-tooltip': 'off',
+        '@sentry/scraps/prefer-primitives': 'off',
+      },
     },
   ],
 });
@@ -95,6 +141,7 @@ const config = defineConfig({
   jsPlugins: [
     ...base.jsPlugins,
     {name: 'boundaries', specifier: '@boundaries/eslint-plugin'},
+    {name: 'app-boundaries', specifier: './static/oxlint/oxlintCompat/appBoundaries.ts'},
   ],
   options: {typeAware: true, reportUnusedDisableDirectives: 'error'},
   globals: {MockApiClient: 'writable', tick: 'writable'},
@@ -109,6 +156,8 @@ const config = defineConfig({
     // Analyze both static and dynamic imports for boundary checks.
     // https://www.jsboundaries.dev/docs/setup/settings/#boundariesdependency-nodes
     'boundaries/dependency-nodes': ['import', 'dynamic-import'],
+    // Match repo-relative patterns even when an editor runs lint from a subdirectory.
+    'boundaries/root-path': import.meta.dirname,
     // Order matters because several element roots are nested inside static/app.
     'boundaries/elements': [
       {type: 'icons', pattern: 'static/packages/icons/src', partialMatch: false},
@@ -167,6 +216,7 @@ const config = defineConfig({
       {
         category: 'test',
         pattern: [
+          'scripts/testCi.test.ts',
           'static/**/*.spec.{js,jsx,ts,tsx}',
           'static/**/*.test.{js,jsx,ts,tsx}',
           'static/**/*.snapshots.{js,jsx,ts,tsx}',
@@ -178,6 +228,7 @@ const config = defineConfig({
         category: 'test-support',
         pattern: [
           'jest.config.mjs',
+          'scripts/jestLimits.js',
           'scripts/testCi.js',
           'static/{app,gsApp,gsAdmin}/jest.config.mjs',
           'static/oxlint/*/jest.config.mjs',
@@ -242,6 +293,8 @@ const config = defineConfig({
     'fixtures/artifact_bundle_duplicated_debug_ids/**/*',
     'fixtures/profiles/embedded.js',
     'api-docs/**/*',
+    // Atlassian Forge apps, built and deployed by the Forge CLI rather than with Sentry.
+    'src/sentry/integrations/*/forge/**/*',
     'src/sentry/static/sentry/js/**/*',
     'src/sentry/templates/sentry/**/*',
     'stylelint.config.js',
@@ -252,7 +305,27 @@ const config = defineConfig({
   ],
   rules: {
     ...base.rules,
+    '@sentry/no-default-exports-outside-routes': [
+      'error',
+      {
+        // Route modules keep the default export that lazy routes load.
+        routeFiles: [
+          'static/app/router/routes.tsx',
+          'static/app/views/authV2/routes.tsx',
+          'static/app/views/automations/routes.tsx',
+          'static/app/views/detectors/routes.tsx',
+          'static/gsApp/overrides/rootRoutes.tsx',
+          'static/gsApp/overrides/seerSettingsRoutes.ts',
+          'static/gsApp/overrides/settingsRoutes.tsx',
+          'static/gsApp/overrides/statsRoutes.tsx',
+          'static/gsApp/overrides/subscriptionSettingsRoutes.tsx',
+        ],
+        aliases: {sentry: 'static/app', getsentry: 'static/gsApp'},
+      },
+    ],
     '@sentry/no-relative-api-url': 'error',
+    '@sentry/scraps/no-duplicate-modal-sections': 'error',
+    '@sentry/scraps/prefer-tokens': 'error',
     'no-restricted-imports': [
       'error',
       {patterns: restrictedImportPatterns, paths: restrictedImportPaths},
@@ -411,6 +484,8 @@ const config = defineConfig({
         'stylelint.base.js',
         '*.config.*',
         '**/__mocks__/*',
+        // The stories viewer renders each story module's default export.
+        '**/*.stories.tsx',
         'static/app/stories/*Loader.ts',
         'static/app/chartcuterie/config.tsx',
         'static/oxlint/eslintPluginSentry/index.ts',
@@ -419,8 +494,9 @@ const config = defineConfig({
         'tests/js/*-transform.*',
         'tests/js/test-*/*',
         'tests/js/sentry-test/testCountReporter.ts',
+        'tests/js/sentry-test/snapshots/buildAppStylesheet.ts',
       ],
-      rules: {'@sentry/no-default-exports': 'off'},
+      rules: {'@sentry/no-default-exports-outside-routes': 'off'},
     },
     {
       files: ['static/app/serviceWorker/worker/**/*.ts'],
@@ -538,29 +614,6 @@ const config = defineConfig({
       ],
       rules: {'import/no-nodejs-modules': 'off'},
       env: {node: true},
-    },
-    // These widgets are the intended public entry points for the restricted
-    // insights widget implementations.
-    {
-      files: ['static/app/views/insights/common/components/widgets/*.tsx'],
-      rules: {
-        'no-restricted-imports': [
-          'error',
-          {
-            patterns: [restrictedConventionsImportPattern],
-            // Allow these implementations only through the public widgets in
-            // the directory selected by this override.
-            paths: restrictedImportPaths.filter(
-              ({name}) =>
-                ![
-                  'sentry/views/insights/common/components/insightsLineChartWidget',
-                  'sentry/views/insights/common/components/insightsAreaChartWidget',
-                  'sentry/views/insights/common/components/insightsTimeSeriesWidget',
-                ].includes(name)
-            ),
-          },
-        ],
-      },
     },
     {
       files: coreComponentFiles,

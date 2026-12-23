@@ -73,7 +73,9 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
     return {
       browserSdkVersion,
       dynamicSdkLoaderOptions: {
-        hasDebug: data.dynamicSdkLoaderOptions.hasDebug,
+        hasDebug: sdkVersionSupportsDebug(browserSdkVersion)
+          ? data.dynamicSdkLoaderOptions.hasDebug
+          : false,
         hasLogsAndMetrics: false,
         hasFeedback: false,
         hasPerformance: false,
@@ -86,6 +88,7 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
     data.browserSdkVersion
   );
   const supportsLogs = sdkVersionSupportsLogsAndMetrics(data.browserSdkVersion);
+  const supportsDebug = sdkVersionSupportsDebug(data.browserSdkVersion);
   const logsHint =
     data.browserSdkVersion === '11.x'
       ? tct(
@@ -349,7 +352,7 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
           >
             {field => (
               <field.Layout.Row
-                label={t('Enable Feedback')}
+                label={t('Enable User Feedback Widget')}
                 hintText={
                   supportsPerformance
                     ? data.dynamicSdkLoaderOptions.hasFeedback
@@ -360,7 +363,7 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
                               data.browserSdkVersion === '7.x' ||
                               data.browserSdkVersion === 'latest'
                                 ? t(
-                                    'When using Feedback, the loader will load the ES6 bundle instead of the ES5 bundle.'
+                                    'When using the User Feedback Widget, the loader will load the ES6 bundle instead of the ES5 bundle.'
                                   ) + ' '
                                 : '',
                             codeAutoInject: <code />,
@@ -392,8 +395,9 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
 
           <AutoSaveForm
             name="hasDebug"
+            key={`hasDebug-${supportsDebug}`}
             schema={loaderSchema}
-            initialValue={data.dynamicSdkLoaderOptions.hasDebug}
+            initialValue={supportsDebug ? data.dynamicSdkLoaderOptions.hasDebug : false}
             mutationOptions={{
               mutationKey,
               mutationFn: (submitData: {hasDebug: boolean}) =>
@@ -406,7 +410,14 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
             }}
           >
             {field => (
-              <field.Layout.Row label={t('Enable SDK debugging')}>
+              <field.Layout.Row
+                label={t('Enable SDK debugging')}
+                hintText={
+                  supportsDebug
+                    ? undefined
+                    : t('Only available in SDK version 6.x and above')
+                }
+              >
                 <field.Switch
                   checked={field.state.value}
                   onChange={field.handleChange}
@@ -414,7 +425,9 @@ export function LoaderSettings({keyId, orgSlug, project, data, updateData}: Prop
                     isMutating
                       ? true
                       : hasAccess
-                        ? undefined
+                        ? supportsDebug
+                          ? undefined
+                          : t('Only available in SDK version 6.x and above')
                         : t('You do not have permission to edit this setting')
                   }
                 />
@@ -436,6 +449,11 @@ function sdkVersionSupportsPerformanceAndReplay(sdkVersion: string): boolean {
     sdkVersion === '10.x' ||
     sdkVersion === '11.x'
   );
+}
+
+// v4 and v5 never published debug bundles.
+function sdkVersionSupportsDebug(sdkVersion: string): boolean {
+  return sdkVersion !== '4.x' && sdkVersion !== '5.x';
 }
 
 function sdkVersionSupportsLogsAndMetrics(sdkVersion: string): boolean {

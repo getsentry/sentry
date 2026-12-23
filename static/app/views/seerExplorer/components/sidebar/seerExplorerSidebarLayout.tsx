@@ -1,21 +1,24 @@
-import {useCallback} from 'react';
+import {useCallback, useLayoutEffect, useMemo, useRef} from 'react';
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
+import {mergeRefs} from '@react-aria/utils';
 
 import {useDrawer, useDrawerPlacement} from '@sentry/scraps/drawer';
 import {Stack} from '@sentry/scraps/layout';
 import {SplitPanel, type SplitPanelHandle} from '@sentry/scraps/splitPanel';
+import {useMedia} from '@sentry/scraps/useMedia';
 
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useIsSeerExplorerSidebarEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {useIsContentPaneScroller} from 'sentry/views/seerExplorer/useIsContentPaneScroller';
 import {useSeerExplorerContext} from 'sentry/views/seerExplorer/useSeerExplorerContext';
 import {
   getSeerExplorerAnalyticsBrowserSize,
   roundSeerExplorerAnalyticsPixels,
   SEER_EXPLORER_SIDEBAR_SEER_SIZE_KEY,
-  useSeerExplorerSidebarOrientation,
 } from 'sentry/views/seerExplorer/utils';
 
 import {SeerExplorerPanel} from './seerExplorerPanel';
@@ -23,6 +26,8 @@ import {SeerExplorerPanel} from './seerExplorerPanel';
 // Minimum widths/heights so neither the app content nor Seer collapses to nothing.
 const MIN_CONTENT_WIDTH = 480;
 const MIN_SEER_WIDTH = 320;
+// A narrower Seer beside the app still beats covering it when there's little height.
+const MIN_SEER_WIDTH_SHORT_LANDSCAPE = 240;
 const DEFAULT_SEER_WIDTH = 420;
 const MIN_CONTENT_HEIGHT = 200;
 const MIN_SEER_HEIGHT = 240;
@@ -77,17 +82,36 @@ function SeerExplorerSidebarLayoutInSidebarMode({
 }) {
   const organization = useOrganization({allowNull: true});
   const {isOpen, sidebarPosition, sidebarContainerRef} = useSeerExplorerContext();
+  const isPaneScroller = useIsContentPaneScroller();
+  const contentPaneRef = useScrollHandoff(isPaneScroller);
   const {isAnyDrawerOpen} = useDrawer();
-  const {width, height} = useDimensions({elementRef: sidebarContainerRef});
-  // A phone-width container can't hold the app's minimum width, let alone Seer
-  // beside it: a right dock would push Seer out of view. Dock to the bottom and
-  // let Seer cover the whole pane; the divider stays, so the app can still be
-  // dragged back into view.
-  const isCompact = width > 0 && width < MIN_CONTENT_WIDTH;
-  const orientation = useSeerExplorerSidebarOrientation(
-    isCompact ? 'bottom' : sidebarPosition,
-    width >= MIN_CONTENT_WIDTH + MIN_SEER_WIDTH
+  const {ref: measureSidebarContainerRef, width, height} = useDimensions();
+  const mergedSidebarContainerRef = useMemo(
+    () => mergeRefs<HTMLDivElement>(sidebarContainerRef, measureSidebarContainerRef),
+    [sidebarContainerRef, measureSidebarContainerRef]
   );
+  const theme = useTheme();
+  const isShortLandscape = useMedia(
+    `(orientation: landscape) and (max-height: ${theme.breakpoints.xs})`
+  );
+  // Measured on the container that wraps both panes: the app pane shrinks when
+  // Seer docks right, so gating on its width would flip the dock back and forth.
+  const fitsSideBySide =
+    width >=
+    MIN_CONTENT_WIDTH +
+      (isShortLandscape ? MIN_SEER_WIDTH_SHORT_LANDSCAPE : MIN_SEER_WIDTH);
+  // Some phones have no room for both panes: portrait is narrower than the app's
+  // minimum width, and a small phone in landscape is too narrow for a right dock
+  // and too short for a bottom one. Open Seer as a bottom sheet over the whole
+  // pane; the divider stays, so the app can still be dragged back into view.
+  const isCompact =
+    width > 0 && (width < MIN_CONTENT_WIDTH || (isShortLandscape && !fitsSideBySide));
+  const autoOrientation = fitsSideBySide ? 'right' : 'bottom';
+  const orientation = isCompact
+    ? 'bottom'
+    : sidebarPosition === 'auto'
+      ? autoOrientation
+      : sidebarPosition;
 
   const isRight = orientation === 'right';
   const available = isRight ? width : height;
@@ -151,7 +175,13 @@ function SeerExplorerSidebarLayoutInSidebarMode({
   // Let the routed app content scroll within its own pane instead of growing the
   // split (which would push Seer's pane out of the viewport).
   const contentPane = (
-    <ContentPane flex="1" minWidth="0" minHeight="0" overflowY="auto">
+    <ContentPane
+      ref={contentPaneRef}
+      flex="1"
+      minWidth="0"
+      minHeight={isPaneScroller ? '0' : undefined}
+      overflowY={isPaneScroller ? 'auto' : undefined}
+    >
       {children}
     </ContentPane>
   );
@@ -159,20 +189,21 @@ function SeerExplorerSidebarLayoutInSidebarMode({
   // `contain="size"` decouples this element's size from its contents (like
   // `ViewportConstrainedPage`) so the flex algorithm sizes it to the remaining
   // space instead of letting the tall page content grow it — giving Seer's pane
-  // a viewport-bounded height.
+  // a viewport-bounded height. When the document scrolls, the content has to grow it.
   return (
     <Stack
-      ref={sidebarContainerRef}
+      ref={mergedSidebarContainerRef}
       flex="1"
       minWidth="0"
-      minHeight="0"
+      minHeight={isPaneScroller ? '0' : undefined}
       position="relative"
-      contain="size"
-      overflow="hidden"
+      contain={isPaneScroller ? 'size' : undefined}
+      overflow={isPaneScroller ? 'hidden' : undefined}
     >
       <SplitPanel
         ref={seedSplitPanelSize}
-        orientation={isRight ? 'horizontal' : 'vertical'}
+        // A row, unlike a column, takes its height from the page when the document scrolls.
+        orientation={isRight || !isPaneScroller ? 'horizontal' : 'vertical'}
         defaultSize={defaultContentSize}
         initialSize={contentSize}
         minSize={minContent}
@@ -187,6 +218,30 @@ function SeerExplorerSidebarLayoutInSidebarMode({
       />
     </Stack>
   );
+}
+
+/**
+ * Opening Seer on a phone moves scrolling from the document to the content pane,
+ * and closing it moves it back. Carry the scroll position across.
+ */
+function useScrollHandoff(isPaneScroller: boolean) {
+  const paneRef = useRef<HTMLDivElement>(null);
+  const scrollTopRef = useRef(0);
+
+  useLayoutEffect(() => {
+    const pane = paneRef.current;
+    const scroller = isPaneScroller ? pane : window;
+    if (scrollTopRef.current > 0) {
+      scroller?.scrollTo({top: scrollTopRef.current});
+    }
+    const save = () => {
+      scrollTopRef.current = isPaneScroller ? (pane?.scrollTop ?? 0) : window.scrollY;
+    };
+    scroller?.addEventListener('scroll', save, {passive: true});
+    return () => scroller?.removeEventListener('scroll', save);
+  }, [isPaneScroller]);
+
+  return paneRef;
 }
 
 // Match `html`'s scrollbar (the `*` default uses a transparent track) so the

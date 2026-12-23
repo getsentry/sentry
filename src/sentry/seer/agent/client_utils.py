@@ -13,13 +13,16 @@ import time
 from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any, Literal, NotRequired, TypedDict
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.db import router, transaction
+from django.db.models import Count
 from django.http import HttpRequest
 from django.utils.timezone import now
 from rest_framework.request import Request
-from urllib3 import BaseHTTPResponse, HTTPConnectionPool
+from urllib3 import BaseHTTPResponse, HTTPConnectionPool, Timeout
+from urllib3.exceptions import MaxRetryError, ProtocolError
+from urllib3.exceptions import TimeoutError as Urllib3TimeoutError
 
 from sentry import features
 from sentry.auth.principal import RequestPrincipal, acting_user
@@ -37,10 +40,16 @@ from sentry.models.project import Project
 from sentry.net.http import connection_from_url
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.seer.agent.client_models import SeerRunState
+from sentry.seer.agent.model_selection import ModelSelection
 from sentry.seer.autofix.utils import bulk_read_preferences_from_sentry_db
 from sentry.seer.models import SeerApiError, SeerUnavailableError
 from sentry.seer.models.run import SeerRun, SeerRunMirrorStatus, SeerRunType
-from sentry.seer.seer_setup import has_seer_access_with_detail
+from sentry.seer.scm_connect import (
+    get_seer_scm_integrations,
+    openable_repositories,
+    scm_account_path,
+)
+from sentry.seer.seer_setup import get_supported_scm_providers, has_seer_access_with_detail
 from sentry.seer.signed_seer_api import SeerViewerContext, make_signed_seer_api_request
 from sentry.users.services.user_option import user_option_service
 from sentry.users.services.user_option.service import get_option_from_list
@@ -49,9 +58,13 @@ from sentry.utils.strings import strip_lone_surrogates
 
 logger = logging.getLogger(__name__)
 
+# urllib3 retries a failed connect up to 3 times, even for POSTs, and each try
+# waits the full connect timeout. A short one keeps those tries well inside the
+# 65s deadline of the tasks that call Seer, so a timeout reaches the task's own
+# retry instead of the task being killed first.
 agent_connection_pool = connection_from_url(
     settings.SEER_AUTOFIX_URL,
-    timeout=settings.SEER_DEFAULT_TIMEOUT,
+    timeout=Timeout(connect=5, read=settings.SEER_DEFAULT_TIMEOUT),
 )
 
 
@@ -75,6 +88,14 @@ class UserOrgContextProject(TypedDict):
     repos: list[dict[str, Any]]
 
 
+class UserOrgContextScmProvider(TypedDict):
+    """A source control account connected to the organization."""
+
+    provider: str
+    name: str
+    repo_count: int
+
+
 class UserOrgContext(TypedDict):
     org_slug: str
     user_id: NotRequired[int]
@@ -85,6 +106,13 @@ class UserOrgContext(TypedDict):
     user_teams: NotRequired[list[UserOrgContextTeam]]
     user_projects: NotRequired[list[UserOrgContextProject]]
     all_org_projects: NotRequired[list[UserOrgContextProject]]
+    scm_providers: NotRequired[list[UserOrgContextScmProvider]]
+
+
+class SlackThread(TypedDict):
+    integration_id: int
+    channel_id: str
+    thread_ts: str
 
 
 class AgentChatRequest(TypedDict):
@@ -99,10 +127,12 @@ class AgentChatRequest(TypedDict):
     external_idempotency_key: NotRequired[str]
     page_name: NotRequired[str | None]
     page_location: NotRequired[dict[str, Any] | None]
+    slack_thread: NotRequired[SlackThread | None]
     sent_at: NotRequired[list[str] | None]
     user_org_context: NotRequired[UserOrgContext | None]
     intelligence_level: NotRequired[str]
     reasoning_effort: NotRequired[str]
+    model_selection: NotRequired[ModelSelection]
     is_interactive: NotRequired[bool]
     project_id: NotRequired[int]
     query_metadata: NotRequired[dict[str, str]]
@@ -114,10 +144,10 @@ class AgentChatRequest(TypedDict):
     metadata: NotRequired[dict[str, Any]]
     agent_run_options: NotRequired[dict[str, Any]]
     max_iterations: NotRequired[int]
-    proxy_headers: NotRequired[dict[str, str] | None]
     ui_tools: NotRequired[str | None]
     monitoring_providers: NotRequired[list[dict[str, Any]]]
     available_monitoring_providers: NotRequired[list[dict[str, Any]]]
+    enable_turn_queue: NotRequired[bool]
 
 
 class AgentUpdateRequest(TypedDict):
@@ -141,7 +171,9 @@ class AgentRunOptions(TypedDict):
     enable_write_pull_request: NotRequired[bool]
     enable_investigation_tools: NotRequired[bool]
     enable_inbox_tools: NotRequired[bool]
+    enable_automation_tools: NotRequired[bool]
     enable_scm_connect_prompt: NotRequired[bool]
+    code_mode_read_only: NotRequired[bool]
     enable_tool_summary: NotRequired[bool]
     embed_widgets: NotRequired[list[dict[str, Any]] | None]
     enable_streaming: NotRequired[bool]
@@ -154,9 +186,9 @@ class SeerFeatureRunRequest(TypedDict):
     payload: dict[str, Any]
     agent_run_options: NotRequired[AgentRunOptions]
     user_org_context: NotRequired[UserOrgContext]
-    proxy_headers: NotRequired[dict[str, str] | None]
     monitoring_providers: NotRequired[list[dict[str, Any]]]
     referrer: str
+    enable_turn_queue: NotRequired[bool]
 
 
 class SeerFeatureRunWireRequest(SeerFeatureRunRequest):
@@ -201,11 +233,13 @@ def make_agent_repos_request(
     body: AgentReposRequest,
     connection_pool: HTTPConnectionPool | None = None,
     viewer_context: SeerViewerContext | None = None,
+    timeout: int | float | None = None,
 ) -> BaseHTTPResponse:
     return make_signed_seer_api_request(
         connection_pool or agent_connection_pool,
         "/v1/automation/explorer/repos",
         body=orjson.dumps(body, option=orjson.OPT_NON_STR_KEYS),
+        timeout=timeout,
         viewer_context=viewer_context,
     )
 
@@ -361,11 +395,15 @@ def get_agent_state_from_pr_id(
     """
     Look up the Seer run that owns a pull request, or None if there isn't one.
 
-    A server error raises ``SeerUnavailableError`` so the calling task can try
-    again later.
+    A server error or a timeout raises ``SeerUnavailableError`` so the calling
+    task can try again later.
     """
     body = AgentPrStateRequest(organization_id=organization_id, provider=provider, pr_id=str(pr_id))
-    response = make_agent_state_pr_request(body)
+    try:
+        response = make_agent_state_pr_request(body)
+    except (Urllib3TimeoutError, MaxRetryError, ProtocolError) as e:
+        metrics.incr("seer.agent.state_from_pr", tags={"outcome": "unreachable"})
+        raise SeerUnavailableError("Seer request did not complete", 504) from e
 
     if response.status >= 500:
         metrics.incr("seer.agent.state_from_pr", tags={"outcome": "unavailable"})
@@ -423,17 +461,49 @@ def has_seer_agent_access_with_detail(
     return True, None
 
 
+def _collect_scm_providers(organization: Organization) -> list[UserOrgContextScmProvider]:
+    """The source control accounts Seer can open repositories from, most repositories first."""
+    providers = get_supported_scm_providers(organization)
+    integrations = get_seer_scm_integrations(organization.id, providers)
+    if not integrations:
+        return []
+    repo_counts = {
+        row["integration_id"]: row["repo_count"]
+        for row in openable_repositories(organization.id, providers)
+        .filter(integration_id__in=[integration.id for integration in integrations])
+        .values("integration_id")
+        .annotate(repo_count=Count("id"))
+    }
+    scm_providers = [
+        UserOrgContextScmProvider(
+            provider=integration.provider,
+            name=scm_account_path(integration),
+            repo_count=repo_counts.get(integration.id, 0),
+        )
+        for integration in integrations
+    ]
+    return sorted(
+        # A GitLab integration that never recorded its group's URL has no path to name it by.
+        (scm for scm in scm_providers if scm["name"]),
+        key=lambda scm: (-scm["repo_count"], scm["name"]),
+    )
+
+
 def collect_user_org_context(
     user: RequestPrincipal | None,
     organization: Organization,
     request: HttpRequest | Request | None = None,
     *,
     include_projects_and_teams: bool = True,
+    include_scm_providers: bool = False,
     priority_project_repo_ids: Collection[int] = (),
 ) -> UserOrgContext:
-    """Collect sender context and optionally the organization's projects and teams."""
+    """Collect sender context and optionally the organization's projects, teams and SCM accounts."""
     context = UserOrgContext(org_slug=organization.slug)
     sender = acting_user(user) if user is not None else None
+
+    if include_scm_providers:
+        context["scm_providers"] = _collect_scm_providers(organization)
 
     if include_projects_and_teams:
         all_projects = Project.objects.filter(
@@ -495,30 +565,6 @@ def collect_user_org_context(
         if sender.name.strip():
             context["user_name"] = sender.name
     return context
-
-
-def get_proxy_headers() -> dict[str, str] | None:
-    """Build auth headers for Seer to echo back to Sentry on callbacks.
-
-    Returns a single ``X-Viewer-Context`` JWT header, or ``None`` when no
-    ViewerContext is set. Matches the format used by the standard inbound
-    Seer → Sentry path (``X-Viewer-Context`` JWT, no separate signature
-    header), so Sentry's middleware decodes both with the same code path.
-    """
-    from sentry.viewer_context import encode_viewer_context, get_viewer_context
-
-    ctx = get_viewer_context()
-    if ctx is None:
-        return None
-
-    if not settings.SEER_API_SHARED_SECRET:
-        return None
-
-    try:
-        return {"X-Viewer-Context": encode_viewer_context(ctx)}
-    except Exception:
-        logger.exception("Failed to encode viewer context JWT for proxy headers")
-        return None
 
 
 def fetch_run_status(

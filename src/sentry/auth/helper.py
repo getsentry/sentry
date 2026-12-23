@@ -7,7 +7,7 @@ from functools import cached_property
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
-import orjson
+import meteorjson as orjson
 import sentry_sdk
 from django.conf import settings
 from django.contrib import messages
@@ -539,7 +539,7 @@ class AuthIdentityHandler:
         # violation since one might exist for (provider, user) as well as
         # (provider, ident)
         assert self.user.is_authenticated
-        with outbox_context(transaction.atomic(router.db_for_write(AuthIdentity))):
+        with outbox_context(transaction.atomic(router.db_for_write(AuthIdentity)), flush=True):
             deletion_result = (
                 AuthIdentity.objects.exclude(id=auth_identity.id)
                 .filter(auth_provider=self.auth_provider, user_id=self.user.id)

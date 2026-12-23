@@ -3,8 +3,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
 
+import {TraceItemDataset} from 'sentry/types/traceItem';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {TraceItemDataset} from 'sentry/views/explore/types';
 
 import {
   AddTransformationButton,
@@ -34,9 +34,7 @@ function Example({initial = []}: {initial?: string[]}) {
 }
 
 describe('VisualizeTransformations', () => {
-  const organization = OrganizationFixture({
-    features: ['explore-interpolation-and-smoothing'],
-  });
+  const organization = OrganizationFixture({});
 
   it('reports Explore as the analytics source by default', async () => {
     render(<Example />, {organization});
@@ -158,14 +156,24 @@ describe('VisualizeTransformations', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       '["fill(locf)","smooth(ema,1,0.75)"]'
     );
-    expect(screen.getByRole('button', {name: 'Window Size'})).toBeDisabled();
+    const windowSize = screen.getByRole('button', {name: 'Window Size'});
+    expect(windowSize).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.hover(windowSize);
+    expect(await screen.findByText(/clear the weight to return to auto/i)).toBeVisible();
+    await userEvent.click(windowSize);
+    expect(windowSize).toHaveFocus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(windowSize).toHaveAttribute('aria-expanded', 'false');
 
     await userEvent.click(screen.getByRole('button', {name: 'Smoothing Weight'}));
     await userEvent.click(screen.getByRole('button', {name: 'Clear'}));
     expect(screen.getByRole('button', {name: 'Smoothing Weight'})).toHaveTextContent(
       'Auto'
     );
-    expect(screen.getByRole('button', {name: 'Window Size'})).toBeEnabled();
+    expect(screen.getByRole('button', {name: 'Window Size'})).toHaveAttribute(
+      'aria-disabled',
+      'false'
+    );
     expect(screen.getByRole('status')).toHaveTextContent(
       '["fill(locf)","smooth(ema,1)"]'
     );

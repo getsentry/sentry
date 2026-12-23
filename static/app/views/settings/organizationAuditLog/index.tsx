@@ -1,6 +1,5 @@
 import {Fragment, useEffect} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import moment from 'moment-timezone';
 import {parseAsBoolean, parseAsString, useQueryStates} from 'nuqs';
 
 import type {CursorHandler} from '@sentry/scraps/pagination';
@@ -19,11 +18,7 @@ import {AuditLogList} from './auditLogList';
 
 type AuditLogResponse = {options: string[]; rows: AuditLog[]};
 
-function isValidDateString(value: string | null): value is string {
-  return !!value && moment.utc(value, moment.ISO_8601).isValid();
-}
-
-function OrganizationAuditLog() {
+export default function OrganizationAuditLog() {
   const organization = useOrganization();
 
   const hasPermission = organization.access.includes('org:write') || isActiveSuperuser();
@@ -42,10 +37,10 @@ function OrganizationAuditLog() {
   );
   const cursor = queryParams.cursor ?? undefined;
   const eventType = queryParams.event ?? undefined;
-  // Ignore malformed absolute ranges from the URL (e.g. hand-edited links) so
-  // they don't produce Invalid Dates downstream.
+  // Drop malformed dates (e.g. from a hand-edited URL), which would throw when formatted.
   const hasValidRange =
-    isValidDateString(queryParams.start) && isValidDateString(queryParams.end);
+    normalizeDateTimeString(queryParams.start) &&
+    normalizeDateTimeString(queryParams.end);
   const start = hasValidRange ? (queryParams.start ?? undefined) : undefined;
   const end = hasValidRange ? (queryParams.end ?? undefined) : undefined;
   const statsPeriod = queryParams.statsPeriod ?? undefined;
@@ -127,5 +122,3 @@ function OrganizationAuditLog() {
     </Fragment>
   );
 }
-
-export default OrganizationAuditLog;

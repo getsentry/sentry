@@ -5,7 +5,7 @@ from typing import Any, cast
 from unittest import mock
 from unittest.mock import MagicMock
 
-import orjson
+import meteorjson as orjson
 import pytest
 import responses
 from django.test import override_settings
@@ -1628,7 +1628,9 @@ class GithubProxyClientTest(TestCase):
                 "metadata": "read",
                 "pull_requests": "read",
             },
+            "repository_selection": "all",
         }
+        assert debug_data["repository_selection"] == "all"
 
     @responses.activate
     @mock.patch("sentry.integrations.github.client.get_jwt", return_value=jwt)

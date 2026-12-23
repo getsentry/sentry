@@ -1,5 +1,6 @@
 import zoneinfo
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
@@ -1654,6 +1655,43 @@ class WeeklyReportsTest(
         assert redis_cluster.get(key) is not None
         ttl = redis_cluster.ttl(key)
         assert 0 < ttl <= WeeklyReportProgressTracker.MIN_ORG_ID_TTL.total_seconds()
+
+    @freeze_time("2026-11-28T12:00:00Z")
+    @mock.patch("sentry.tasks.summaries.weekly_reports.schedule_organizations.delay")
+    @mock.patch("sentry.tasks.summaries.weekly_reports.prepare_organization_report")
+    def test_schedule_organizations_pins_timestamp_before_scheduling(
+        self,
+        mock_prepare_organization_report: mock.MagicMock,
+        mock_schedule_delay: mock.MagicMock,
+    ) -> None:
+        """A run without a timestamp re-enqueues itself with today's date so retries reuse it."""
+        schedule_organizations(dry_run=True)
+
+        mock_schedule_delay.assert_called_once_with(
+            dry_run=True,
+            timestamp=datetime(2026, 11, 28, tzinfo=zoneinfo.ZoneInfo("UTC")).timestamp(),
+            duration=None,
+        )
+        mock_prepare_organization_report.delay.assert_not_called()
+
+    @mock.patch("sentry.tasks.summaries.weekly_reports.current_task")
+    @mock.patch("sentry.tasks.summaries.weekly_reports.schedule_organizations.delay")
+    def test_schedule_organizations_redelivery_does_not_pin_a_second_date(
+        self, mock_schedule_delay: mock.MagicMock, mock_current_task: mock.MagicMock
+    ) -> None:
+        """A redelivered activation after midnight UTC does not enqueue a run for the next day."""
+        mock_current_task.return_value = SimpleNamespace(id="weekly-report-activation")
+
+        with freeze_time("2026-11-28T23:59:00Z"):
+            schedule_organizations()
+        with freeze_time("2026-11-29T00:01:00Z"):
+            schedule_organizations()
+
+        mock_schedule_delay.assert_called_once_with(
+            dry_run=False,
+            timestamp=datetime(2026, 11, 28, tzinfo=zoneinfo.ZoneInfo("UTC")).timestamp(),
+            duration=None,
+        )
 
     @mock.patch("sentry.tasks.summaries.weekly_reports.prepare_organization_report")
     def test_schedule_organizations_starts_from_beginning_when_no_redis_key(

@@ -189,7 +189,7 @@ describe('OrganizationLayout', () => {
         </OrganizationContext.Provider>
       );
 
-      expect(await screen.findByRole('link', {name: 'Account Details'})).toHaveAttribute(
+      expect(await screen.findByRole('link', {name: 'General'})).toHaveAttribute(
         'href',
         '/settings/account/details/'
       );

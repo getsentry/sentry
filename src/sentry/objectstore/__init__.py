@@ -283,6 +283,7 @@ def get_download_redirect_url(
     key: str,
     token_validity: timedelta | None = None,
     inline: bool = False,
+    presigned: bool = False,
 ) -> str:
     """
     Returns the URL that `request` should be redirected to in order to download the object at `key`
@@ -302,16 +303,24 @@ def get_download_redirect_url(
     if token_validity is None:
         token_validity = REDIRECT_VALIDITY
 
-    presigned_url = session.object_url(
-        key,
-        token_validity=token_validity,
-        response_content_disposition="inline" if inline else None,
-    )
+    if presigned:
+        url = session.presigned_object_url(
+            "GET",
+            key,
+            duration=token_validity,
+            response_content_disposition="inline" if inline else None,
+        )
+    else:
+        url = session.object_url(
+            key,
+            token_validity=token_validity,
+            response_content_disposition="inline" if inline else None,
+        )
 
     if is_internal:
-        return _maybe_rewrite_internal_url(presigned_url)
+        return _maybe_rewrite_internal_url(url)
 
-    parts = urlsplit(presigned_url)
+    parts = urlsplit(url)
     proxy_path = reverse(
         "sentry-api-0-organization-objectstore",
         kwargs={

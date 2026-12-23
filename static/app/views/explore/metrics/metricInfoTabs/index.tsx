@@ -35,6 +35,7 @@ export function MetricInfoTabs({
     <Container display="contents">
       {tabsRootProps => (
         <Tabs
+          aria-label={t('Metric data')}
           value={queryParamsMode}
           onChange={mode => {
             setAggregatesMode(mode);

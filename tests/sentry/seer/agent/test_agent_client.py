@@ -3,6 +3,7 @@ from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
+from django.test import override_settings
 from django.utils import timezone
 from pydantic import BaseModel
 from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
@@ -36,6 +37,7 @@ from sentry.testutils.requests import drf_request_from_request, make_request
 from sentry.users.services.user.serial import serialize_rpc_user
 from sentry.users.services.user_option import user_option_service
 from sentry.utils.prompts import seer_monitoring_provider_dont_ask_feature
+from sentry.viewer_context import Actor, ActorType, ViewerContext, viewer_context_scope
 
 
 class TestSeerAgentClient(TestCase):
@@ -102,7 +104,9 @@ class TestSeerAgentClient(TestCase):
         run = client.start_run("Test query")
 
         assert run.seer_run_state_id == 123
-        mock_collect_context.assert_called_once_with(self.user, self.organization, request=None)
+        mock_collect_context.assert_called_once_with(
+            self.user, self.organization, request=None, include_scm_providers=False
+        )
         assert mock_post.called
         body = mock_post.call_args[0][0]
         assert body["agent_run_options"]["enable_assisted_query_code_mode"] is False
@@ -257,6 +261,25 @@ class TestSeerAgentClient(TestCase):
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    def test_start_run_gates_automation_tools(
+        self, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_post.side_effect = [self._mock_run_response(1), self._mock_run_response(2)]
+
+        for flags, expected in (
+            (["organizations:seer-automations"], True),
+            ([], False),
+        ):
+            with self.feature(flags):
+                client = SeerAgentClient(self.organization, self.user, enable_automation_tools=True)
+                client.start_run("Test query")
+
+            body = mock_post.call_args[0][0]
+            assert body["agent_run_options"]["enable_automation_tools"] is expected
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
     @with_feature("organizations:universal-inbox")
     def test_start_run_inbox_tools_are_opt_in(
         self, mock_post: MagicMock, mock_access: MagicMock
@@ -317,8 +340,27 @@ class TestSeerAgentClient(TestCase):
         run_id = client.start_run("Test query", request=request).seer_run_state_id
 
         assert run_id == 123
-        mock_collect_context.assert_called_once_with(self.user, self.organization, request=request)
+        mock_collect_context.assert_called_once_with(
+            self.user, self.organization, request=request, include_scm_providers=False
+        )
         assert mock_post.called
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    @patch("sentry.seer.agent.client.collect_user_org_context")
+    def test_start_run_collects_scm_providers_when_it_can_ask_to_connect_scm(
+        self, mock_collect_context: MagicMock, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_collect_context.return_value = {"user_id": self.user.id}
+        mock_post.return_value = self._mock_run_response()
+
+        client = SeerAgentClient(self.organization, self.user, enable_scm_connect_prompt=True)
+        client.start_run("Test query")
+
+        mock_collect_context.assert_called_once_with(
+            self.user, self.organization, request=None, include_scm_providers=True
+        )
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
@@ -340,6 +382,36 @@ class TestSeerAgentClient(TestCase):
         call_args = mock_post.call_args
         assert call_args is not None
         assert call_args.args[0]["billing_feature"] == SEER_BILLING_FEATURE_SEER_AGENT_SLACK
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    def test_start_run_sends_model_selection(
+        self, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_post.return_value = self._mock_run_response()
+
+        client = SeerAgentClient(self.organization, self.user, reasoning_effort="medium")
+        client.start_run("Query", model_selection={"model": "haiku-5.5", "reasoning_effort": "low"})
+
+        body = mock_post.call_args.args[0]
+        assert body["model_selection"] == {"model": "haiku-5.5", "reasoning_effort": "low"}
+        assert body["reasoning_effort"] == "medium"
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    def test_start_run_omits_model_selection_by_default(
+        self, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_post.return_value = self._mock_run_response()
+
+        client = SeerAgentClient(self.organization, self.user, reasoning_effort="medium")
+        client.start_run("Query")
+
+        body = mock_post.call_args.args[0]
+        assert "model_selection" not in body
+        assert body["reasoning_effort"] == "medium"
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
@@ -424,6 +496,38 @@ class TestSeerAgentClient(TestCase):
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
     @patch("sentry.seer.agent.client.collect_user_org_context")
+    def test_start_run_defaults_code_mode_read_only_off(
+        self, mock_collect_context: MagicMock, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_collect_context.return_value = {"user_id": self.user.id}
+        mock_post.return_value = self._mock_run_response()
+
+        client = SeerAgentClient(self.organization, self.user)
+        client.start_run("Test query")
+
+        body = mock_post.call_args[0][0]
+        assert body["agent_run_options"]["code_mode_read_only"] is False
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    @patch("sentry.seer.agent.client.collect_user_org_context")
+    def test_start_run_passes_code_mode_read_only(
+        self, mock_collect_context: MagicMock, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_collect_context.return_value = {"user_id": self.user.id}
+        mock_post.return_value = self._mock_run_response()
+
+        client = SeerAgentClient(self.organization, self.user, code_mode_read_only=True)
+        client.start_run("Test query")
+
+        body = mock_post.call_args[0][0]
+        assert body["agent_run_options"]["code_mode_read_only"] is True
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    @patch("sentry.seer.agent.client.collect_user_org_context")
     @with_feature("organizations:seer-explorer-embeds")
     def test_start_run_includes_embed_widgets_by_default(
         self, mock_collect_context: MagicMock, mock_post: MagicMock, mock_access: MagicMock
@@ -473,6 +577,32 @@ class TestSeerAgentClient(TestCase):
 
         body = mock_post.call_args[0][0]
         assert "embed_widgets" in body["agent_run_options"]
+
+    @override_settings(SEER_API_SHARED_SECRET="test-secret-must-be-at-least-32-bytes-long")
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
+    @patch("sentry.seer.agent.client.make_agent_chat_request")
+    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
+    def test_code_mode_bodies_omit_proxy_headers(
+        self, mock_start: MagicMock, mock_continue: MagicMock, _mock_access: MagicMock
+    ) -> None:
+        mock_start.return_value = self._mock_run_response()
+        mock_continue.return_value = self._mock_run_response()
+        self.create_seer_run(organization=self.organization, seer_run_state_id=456)
+        client = SeerAgentClient(self.organization, self.user, enable_code_mode_tools="only")
+
+        with viewer_context_scope(
+            ViewerContext(
+                actor=Actor(type=ActorType.USER, actor_id=self.user.id),
+                organization_id=self.organization.id,
+            )
+        ):
+            client.start_run("Test query")
+            client.continue_run(456, "Follow-up query")
+
+        for mock_request in (mock_start, mock_continue):
+            body = mock_request.call_args.args[0]
+            assert body["agent_run_options"]["enable_code_mode_tools"] == "only"
+            assert "proxy_headers" not in body
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
@@ -738,6 +868,43 @@ class TestSeerAgentClient(TestCase):
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.seer.agent.client.make_agent_chat_request")
+    def test_continue_run_sends_model_selection(
+        self, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_post.return_value = self._mock_run_response(run_id=456)
+        self.create_seer_run(organization=self.organization, seer_run_state_id=456)
+
+        client = SeerAgentClient(self.organization, self.user, reasoning_effort="medium")
+        client.continue_run(
+            456,
+            "Follow up query",
+            model_selection={"model": "opus-5.5", "reasoning_effort": "xhigh"},
+        )
+
+        body = mock_post.call_args[0][0]
+        assert body["model_selection"] == {"model": "opus-5.5", "reasoning_effort": "xhigh"}
+        # The legacy effort only applies when a run starts.
+        assert "reasoning_effort" not in body
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.seer.agent.client.make_agent_chat_request")
+    def test_continue_run_omits_model_selection_by_default(
+        self, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_post.return_value = self._mock_run_response(run_id=456)
+        self.create_seer_run(organization=self.organization, seer_run_state_id=456)
+
+        client = SeerAgentClient(self.organization, self.user, reasoning_effort="medium")
+        client.continue_run(456, "Follow up query")
+
+        body = mock_post.call_args[0][0]
+        assert "model_selection" not in body
+        assert "reasoning_effort" not in body
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.seer.agent.client.make_agent_chat_request")
     @with_feature("organizations:seer-agent-enable-assisted-query-code-mode")
     def test_continue_run_enables_assisted_query_code_mode(
         self, mock_post: MagicMock, mock_access: MagicMock
@@ -884,6 +1051,21 @@ class TestSeerAgentClient(TestCase):
 
         body = mock_post.call_args[0][0]
         assert body["agent_run_options"]["enable_inbox_tools"] is True
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
+    @patch("sentry.seer.agent.client.make_agent_chat_request")
+    def test_continue_run_passes_code_mode_read_only(
+        self, mock_post: MagicMock, mock_access: MagicMock
+    ) -> None:
+        mock_access.return_value = (True, None)
+        mock_post.return_value = self._mock_run_response(run_id=789)
+        self.create_seer_run(organization=self.organization, seer_run_state_id=789)
+
+        client = SeerAgentClient(self.organization, self.user, code_mode_read_only=True)
+        client.continue_run(789, "Follow up")
+
+        body = mock_post.call_args[0][0]
+        assert body["agent_run_options"]["code_mode_read_only"] is True
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.seer.agent.client.make_agent_chat_request")
@@ -1403,15 +1585,18 @@ class TestSeerAgentClientPushChanges(TestCase):
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.seer.agent.client.fetch_run_status")
     @patch("sentry.seer.agent.client.make_agent_update_request")
-    @patch("sentry.seer.agent.client.time.sleep")
+    # Patch the module's own `time` reference. Patching `time.sleep` would also count the sleeps of
+    # every other thread in the test process.
+    @patch("sentry.seer.agent.client.time")
     def test_push_changes_polls_until_complete(
         self,
-        mock_sleep: MagicMock,
+        mock_time: MagicMock,
         mock_post: MagicMock,
         mock_fetch: MagicMock,
         mock_access: MagicMock,
     ) -> None:
         """Test that push_changes polls until PR creation completes"""
+        mock_time.time.return_value = 0
         mock_access.return_value = (True, None)
         mock_post.return_value = MagicMock(status=200)
 
@@ -1439,19 +1624,19 @@ class TestSeerAgentClientPushChanges(TestCase):
         result = client.push_changes(123)
 
         assert mock_fetch.call_count == 2
-        assert mock_sleep.call_count == 1
+        assert mock_time.sleep.call_count == 1
         assert result is not None
         assert result.repo_pr_states["owner/repo"].pr_creation_status == "completed"
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.seer.agent.client.fetch_run_status")
     @patch("sentry.seer.agent.client.make_agent_update_request")
-    @patch("sentry.seer.agent.client.time.sleep")
-    @patch("sentry.seer.agent.client.time.time")
+    # Patch the module's own `time` reference. Patching `time.time` would also feed the mocked
+    # times to every other caller in the test process.
+    @patch("sentry.seer.agent.client.time")
     def test_push_changes_timeout(
         self,
         mock_time: MagicMock,
-        mock_sleep: MagicMock,
         mock_post: MagicMock,
         mock_fetch: MagicMock,
         mock_access: MagicMock,
@@ -1468,14 +1653,12 @@ class TestSeerAgentClientPushChanges(TestCase):
                 "owner/repo": RepoPRState(repo_name="owner/repo", pr_creation_status="creating")
             },
         )
-        mock_time.side_effect = [0, 0, 200]  # Exceeds 120s timeout
+        mock_time.time.side_effect = [0, 0, 200]  # Exceeds 120s timeout
 
-        # get_option call in client init interferes with the mock time.time() - patch it
-        with patch.object(self.organization, "get_option", return_value=True):
-            client = SeerAgentClient(self.organization, self.user, enable_coding=True)
+        client = SeerAgentClient(self.organization, self.user, enable_coding=True)
 
-            with pytest.raises(TimeoutError, match="PR creation timed out"):
-                client.push_changes(123, poll_timeout=120.0)
+        with pytest.raises(TimeoutError, match="PR creation timed out"):
+            client.push_changes(123, poll_timeout=120.0)
 
 
 class TestSeerRunStateCodeChanges(TestCase):
@@ -1849,10 +2032,9 @@ class TestStartFeatureRun(TestCase):
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
     @patch("sentry.receivers.outbox.cell.make_feature_run_request")
-    def test_feature_run_enqueues_proxy_headers_and_billing_feature(
+    def test_feature_run_enqueues_enable_turn_queue(
         self, mock_request: MagicMock, _mock_access: MagicMock
     ) -> None:
-        proxy_headers = {"X-Viewer-Context": "signed-viewer-context"}
         client = SeerAgentClient(self.organization, self.user)
         run = client.start_feature_run(
             feature_id="autofix",
@@ -1860,14 +2042,31 @@ class TestStartFeatureRun(TestCase):
             title="Autofix RCA",
             flush=False,
             referrer="autofix",
-            proxy_headers=proxy_headers,
+            enable_turn_queue=True,
+        )
+
+        outbox = self._outbox_for(run)
+        assert outbox is not None and outbox.payload is not None
+        assert outbox.payload["body"]["enable_turn_queue"] is True
+
+    @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
+    @patch("sentry.receivers.outbox.cell.make_feature_run_request")
+    def test_feature_run_enqueues_billing_feature(
+        self, mock_request: MagicMock, _mock_access: MagicMock
+    ) -> None:
+        client = SeerAgentClient(self.organization, self.user)
+        run = client.start_feature_run(
+            feature_id="autofix",
+            payload={},
+            title="Autofix RCA",
+            flush=False,
+            referrer="autofix",
             billing_feature=SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
         )
 
         mock_request.assert_not_called()
         outbox = self._outbox_for(run)
         assert outbox is not None and outbox.payload is not None
-        assert outbox.payload["body"]["proxy_headers"] == proxy_headers
         assert (
             outbox.payload["body"]["billing_feature"] == SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE
         )
@@ -2100,7 +2299,6 @@ class TestContinueFeatureRun(TestCase):
             payload={"existing_run_id": 456, "insert_index": 2},
             referrer="autofix",
             user_org_context={"org_slug": self.organization.slug, "all_org_projects": []},
-            proxy_headers={"X-Viewer-Context": "signed-viewer-context"},
         )
 
         assert result == run
@@ -2117,7 +2315,6 @@ class TestContinueFeatureRun(TestCase):
             "external_idempotency_key": str(run.uuid),
             "referrer": "autofix",
             "user_org_context": {"org_slug": self.organization.slug, "all_org_projects": []},
-            "proxy_headers": {"X-Viewer-Context": "signed-viewer-context"},
             "monitoring_providers": [],
         }
 

@@ -6,7 +6,7 @@ from collections.abc import Iterator, Mapping, MutableMapping, Sequence
 from datetime import datetime
 from enum import Enum
 from functools import reduce
-from typing import Any, TypedDict
+from typing import Annotated, Any, TypedDict
 
 from django.core.cache import cache
 from django.db.models import Q
@@ -18,6 +18,7 @@ from sentry.api.serializers.models.commit import (
     get_users_for_commits,
 )
 from sentry.api.serializers.release_details_types import Author, NonMappableUser
+from sentry.apidocs.descriptions import ApiDescription
 from sentry.models.commit import Commit
 from sentry.models.commitfilechange import CommitFileChange
 from sentry.models.group import Group
@@ -193,9 +194,17 @@ class AuthorCommits(TypedDict):
 
 
 class AuthorCommitsSerialized(TypedDict):
-    group_owner_id: int
-    author: Author | None
-    commits: Sequence[CommitSerializerResponse]
+    group_owner_id: Annotated[int, ApiDescription("ID of the suspect commit record of the issue")]
+    author: Annotated[
+        Author | None,
+        ApiDescription(
+            "Author of the commits: a Sentry user when the email matches one, otherwise the name and email from the commit"
+        ),
+    ]
+    commits: Annotated[
+        Sequence[CommitSerializerResponse],
+        ApiDescription("The author's suspect commits, without their author"),
+    ]
 
 
 class AnnotatedFrame(TypedDict):

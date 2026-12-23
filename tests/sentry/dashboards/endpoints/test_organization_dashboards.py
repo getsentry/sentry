@@ -933,7 +933,6 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
     @with_feature(
         [
-            "organizations:service-accounts",
             "organizations:dashboards-prebuilt-insights-dashboards",
         ]
     )
@@ -1004,6 +1003,18 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         assert response.data[0].get("projects") == [-1]
         assert response.data[0].get("environment") == ["alpha"]
         assert response.data[0].get("filters") == {"release": ["v1"]}
+
+    def test_get_with_null_environment_filter(self) -> None:
+        Dashboard.objects.create(
+            title="Dashboard with null environment",
+            organization=self.organization,
+            created_by_id=self.user.id,
+            filters={"environment": None},
+        )
+        response = self.client.get(self.url, data={"query": "Dashboard with null environment"})
+        assert response.status_code == 200, response.content
+        assert len(response.data) == 1
+        assert response.data[0]["environment"] == []
 
     def test_recently_viewed_sort_is_per_user(self) -> None:
         Dashboard.objects.all().delete()
@@ -2591,6 +2602,43 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
             for dashboard in response.data
         )
 
+    def test_project_health_prebuilt_dashboard_sync(self) -> None:
+        with self.feature("organizations:dashboards-prebuilt-insights-dashboards"):
+            with override_options(
+                {"dashboards.prebuilt-dashboard-ids": [PrebuiltDashboardId.PROJECT_HEALTH]}
+            ):
+                response = self.do_request("get", self.url)
+        assert response.status_code == 200
+
+        dashboard = Dashboard.objects.get(
+            organization=self.organization,
+            prebuilt_id=PrebuiltDashboardId.PROJECT_HEALTH,
+        )
+        assert dashboard.title == "Project Health"
+
+        assert not any(
+            d.get("prebuiltId") == PrebuiltDashboardId.PROJECT_HEALTH for d in response.data
+        )
+
+    def test_projects_overview_prebuilt_dashboard_sync(self) -> None:
+        with self.feature("organizations:dashboards-prebuilt-insights-dashboards"):
+            with override_options(
+                {"dashboards.prebuilt-dashboard-ids": [PrebuiltDashboardId.PROJECTS_OVERVIEW]}
+            ):
+                response = self.do_request("get", self.url)
+        assert response.status_code == 200
+
+        dashboard = Dashboard.objects.get(
+            organization=self.organization,
+            prebuilt_id=PrebuiltDashboardId.PROJECTS_OVERVIEW,
+        )
+        assert dashboard.title == "Projects Overview"
+
+        prebuilt_in_response = [
+            d for d in response.data if d.get("prebuiltId") == PrebuiltDashboardId.PROJECTS_OVERVIEW
+        ]
+        assert len(prebuilt_in_response) == 1
+
     def test_endpoint_creates_pre_favorited_prebuilt_dashboards(self) -> None:
         assert (
             DashboardFavoriteUser.objects.filter(
@@ -3111,6 +3159,43 @@ class OrganizationDashboardsTest(OrganizationDashboardWidgetTestCase):
         assert response.status_code == 200, response.data
         assert not Dashboard.objects.filter(organization=org, title="Project Filters").exists()
 
+    def test_post_dashboard_with_accessible_project_filter_for_teamless_member(self) -> None:
+        org = self.create_organization(owner=self.user, flags=1)  # allow_joinleave
+        team = self.create_team(organization=org)
+        project = self.create_project(organization=org, teams=[team])
+        member = self.create_user()
+        self.create_member(organization=org, user=member, role="member", teams=[])
+        self.login_as(member)
+
+        url = reverse(
+            "sentry-api-0-organization-dashboards",
+            kwargs={"organization_id_or_slug": org.slug},
+        )
+        response = self.do_request(
+            "post", url, data={"title": "Open Org Project", "projects": [project.id]}
+        )
+        assert response.status_code == 201, response.data
+        dashboard = Dashboard.objects.get(organization=org, title="Open Org Project")
+        assert list(dashboard.projects.values_list("id", flat=True)) == [project.id]
+
+    def test_post_dashboard_with_inaccessible_project_filter_for_teamless_member(self) -> None:
+        org = self.create_organization(owner=self.user, flags=0)  # no allow_joinleave
+        team = self.create_team(organization=org)
+        project = self.create_project(organization=org, teams=[team])
+        member = self.create_user()
+        self.create_member(organization=org, user=member, role="member", teams=[])
+        self.login_as(member)
+
+        url = reverse(
+            "sentry-api-0-organization-dashboards",
+            kwargs={"organization_id_or_slug": org.slug},
+        )
+        response = self.do_request(
+            "post", url, data={"title": "Closed Org Project", "projects": [project.id]}
+        )
+        assert response.status_code == 403
+        assert not Dashboard.objects.filter(organization=org, title="Closed Org Project").exists()
+
     @patch("sentry.search.events.builder.base.in_test_environment", return_value=False)
     def test_post_validation_errors_when_no_project_is_accessible(
         self, mock_in_test_environment: MagicMock
@@ -3267,6 +3352,25 @@ class OrganizationDashboardsScopeTest(OrganizationDashboardWidgetTestCase):
         self.dashboard.refresh_from_db()
         assert self.dashboard.title == "Old Title"
 
+    def test_read_only_bundle_can_read(self) -> None:
+        self._use_token(["bundle:read_only"])
+        assert self.client.get(self.url).status_code == 200
+        assert self.client.get(self.details_url).status_code == 200
+
+    def test_read_only_bundle_cannot_write(self) -> None:
+        self._use_token(["bundle:read_only"])
+        assert self.client.post(self.url, data={"title": "Created"}).status_code == 403
+        response = self.client.put(self.details_url, data={"title": "Renamed"}, format="json")
+        assert response.status_code == 403
+        assert self.client.delete(self.details_url).status_code == 403
+        self.dashboard.refresh_from_db()
+        assert self.dashboard.title == "Dashboard 1"
+
+    @override_settings(SENTRY_SCOPE_BUNDLES={"bundle:read_only": frozenset()})
+    def test_read_only_bundle_expands_per_request(self) -> None:
+        self._use_token(["bundle:read_only"])
+        assert self.client.get(self.url).status_code == 403
+
 
 @with_feature("organizations:granular-permission-scopes")
 class OrganizationDashboardsGranularScopesTest(OrganizationDashboardWidgetTestCase):
@@ -3333,7 +3437,6 @@ class OrganizationDashboardsGranularScopesTest(OrganizationDashboardWidgetTestCa
         assert response.status_code == 201, response.content
 
 
-@with_feature("organizations:explore-interpolation-and-smoothing")
 class OrganizationDashboardTransformationsTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -3662,12 +3765,6 @@ class OrganizationDashboardTransformationsTest(APITestCase):
                 "revision_id": revision.id,
             },
         )
-        with self.feature({"organizations:explore-interpolation-and-smoothing": False}):
-            response = self.client.post(url)
-        assert response.status_code == 400, response.data
-        assert DashboardRevision.objects.filter(dashboard_id=dashboard_id).count() == 1
-        assert DashboardWidgetQuery.objects.filter(widget_id=widget["id"]).count() == 2
-
         response = self.client.post(url)
         assert response.status_code == 200, response.data
         assert response.data["widgets"][0]["queries"][0]["id"] != old_query_id
@@ -3813,34 +3910,25 @@ class OrganizationDashboardTransformationsTest(APITestCase):
         query = DashboardWidgetQuery.objects.get(id=response.data["widgets"][0]["queries"][0]["id"])
         assert query.transformations is None
 
-    def test_feature_disabled_rejects_new_transformations(self) -> None:
-        with self.feature({"organizations:explore-interpolation-and-smoothing": False}):
-            response = self.client.post(self.url, self.data)
-        assert response.status_code == 400, response.data
-        assert response.data["widgets"][0]["queries"][0]["transformations"] == [
-            "Transformations are not enabled for this organization."
-        ]
-
-    def test_feature_disabled_preserves_and_clears_saved_transformations(self) -> None:
+    def test_update_preserves_and_clears_saved_transformations(self) -> None:
         response = self.client.post(self.url, self.data)
         assert response.status_code == 201, response.data
         url = self.details_url(response.data["id"])
         widget = response.data["widgets"][0]
         query_id = widget["queries"][0]["id"]
-        with self.feature({"organizations:explore-interpolation-and-smoothing": False}):
-            response = self.client.put(url, {"title": "Renamed dashboard"})
-            assert response.status_code == 200, response.data
-            assert response.data["widgets"][0]["queries"][0]["transformations"] == {
-                "0": ["fill(locf)", "smooth(sma,3)"],
-                "1": ["fill(zero)"],
-            }
-            response = self.client.put(
-                url,
-                {
-                    "widgets": [
-                        {"id": widget["id"], "queries": [{"id": query_id, "transformations": {}}]}
-                    ]
-                },
-            )
+        response = self.client.put(url, {"title": "Renamed dashboard"})
+        assert response.status_code == 200, response.data
+        assert response.data["widgets"][0]["queries"][0]["transformations"] == {
+            "0": ["fill(locf)", "smooth(sma,3)"],
+            "1": ["fill(zero)"],
+        }
+        response = self.client.put(
+            url,
+            {
+                "widgets": [
+                    {"id": widget["id"], "queries": [{"id": query_id, "transformations": {}}]}
+                ]
+            },
+        )
         assert response.status_code == 200, response.data
         assert response.data["widgets"][0]["queries"][0]["transformations"] == {}

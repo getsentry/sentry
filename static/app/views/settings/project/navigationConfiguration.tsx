@@ -10,11 +10,6 @@ type ConfigParams = {
   debugFilesNeedsReview?: boolean;
   organization?: Organization;
   project?: DetailedProject | Project;
-  /**
-   * Whether the `settings-v3` navigation is enabled. The index item is titled
-   * "General" instead of "General Settings".
-   */
-  settingsV3?: boolean;
 };
 
 const pathPrefix = '/settings/:orgId/projects/:projectId';
@@ -22,7 +17,6 @@ const pathPrefix = '/settings/:orgId/projects/:projectId';
 export function getNavigationConfiguration({
   organization,
   debugFilesNeedsReview,
-  settingsV3,
 }: ConfigParams): NavigationSection[] {
   const isSelfHostedErrorsOnly = ConfigStore.get('isSelfHostedErrorsOnly');
   const isSelfHosted = ConfigStore.get('isSelfHosted');
@@ -35,7 +29,7 @@ export function getNavigationConfiguration({
           id: 'project_general',
           path: `${pathPrefix}/`,
           index: true,
-          title: settingsV3 ? t('General') : t('General Settings'),
+          title: t('General'),
           description: t('Configure general settings for a project'),
         },
         {

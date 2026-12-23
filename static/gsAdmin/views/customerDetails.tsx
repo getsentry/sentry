@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {useMutation, useQueryClient, useQuery} from '@tanstack/react-query';
 import cloneDeep from 'lodash/cloneDeep';
 import some from 'lodash/some';
+import moment from 'moment-timezone';
 
 import {openModal} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
@@ -11,18 +12,16 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {DataCategory} from 'sentry/types/core';
-import {DataCategoryExact} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {getLocalities} from 'sentry/utils/cells';
 import {defined} from 'sentry/utils/defined';
+import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 
 import {addGiftBudgetAction} from 'admin/components/addGiftBudgetAction';
@@ -48,20 +47,22 @@ import {CustomerPolicies} from 'admin/components/customers/customerPolicies';
 import {CustomerProjects} from 'admin/components/customers/customerProjects';
 import {CustomerStats} from 'admin/components/customers/customerStats';
 import {CustomerStatsFilters} from 'admin/components/customers/customerStatsFilters';
+import {useCustomerStatsDataType} from 'admin/components/customers/customerStatsQuery';
 import {OrganizationStatus} from 'admin/components/customers/organizationStatus';
 import {PendingChanges} from 'admin/components/customers/pendingChanges';
 import {openUpdateRetentionSettingsModal} from 'admin/components/customers/updateRetentionSettingsModal';
-import {deleteBillingMetricHistory} from 'admin/components/deleteBillingMetricHistory';
-import type {ActionItem, BadgeItem} from 'admin/components/detailsPage';
+import type {BadgeItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
+import type {ActionItem} from 'admin/components/dropdownActions';
 import {ForkCustomerAction} from 'admin/components/forkCustomer';
 import {triggerGrantLedgerCreditModal} from 'admin/components/grantLedgerCreditAction';
-import {MigrateLegacySeerAction} from 'admin/components/migrateLegacySeerAction';
+import {ManualPausesTable} from 'admin/components/manualPausesTable';
 import {triggerEndPeriodEarlyModal} from 'admin/components/nextBillingPeriodAction';
 import {triggerProvisionSubscription} from 'admin/components/provisionSubscriptionAction';
 import {refundVercelRequest} from 'admin/components/refundVercelRequestModal';
 import {SelectableContainer} from 'admin/components/selectableContainer';
 import {SendWeeklyEmailAction} from 'admin/components/sendWeeklyEmailAction';
+import {SetContractBillingDayAction} from 'admin/components/setContractBillingDayAction';
 import {SetContractPackageAction} from 'admin/components/setContractPackageAction';
 import {triggerSimulateLlmUsageModal} from 'admin/components/simulateLlmUsageAction';
 import {SponsorshipAction} from 'admin/components/sponsorshipAction';
@@ -73,7 +74,6 @@ import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
 import type {BilledDataCategoryInfo, BillingConfig, Subscription} from 'getsentry/types';
 import {
   hasActiveVCFeature,
-  hasPerformance,
   isBizPlanFamily,
   isTrial,
   isUnlimitedReserved,
@@ -95,8 +95,7 @@ function organizationApiOptions(orgId: string) {
 
 export function CustomerDetails() {
   const {orgId} = useParams<{orgId: string}>();
-  const location = useLocation();
-  const navigate = useNavigate();
+  const [activeDataType, setActiveDataType] = useCustomerStatsDataType();
 
   const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
@@ -276,6 +275,32 @@ export function CustomerDetails() {
     },
   });
 
+  const onSetContractBillingDayMutation = useMutation({
+    mutationFn: (params: Record<string, any>) =>
+      fetchMutation<{billingPeriodEnd: string; onDemandPeriodEnd: string}>({
+        url: getApiUrl('/_admin/customers/$organizationIdOrSlug/contract/billing-day/', {
+          path: {organizationIdOrSlug: orgId},
+        }),
+        method: 'POST',
+        data: params,
+      }),
+    onMutate: () => toast.loading('Saving changes\u2026'),
+    onSuccess: (data, variables) => {
+      toast.success(
+        `Set the billing day to ${variables.billingDayOfMonth}. The on-demand period now ends ${moment(data.onDemandPeriodEnd).format('ll')} and the billing period ends ${moment(data.billingPeriodEnd).format('ll')}.`
+      );
+      reloadData();
+      setContractsKey(key => key + 1);
+    },
+    onError: (error: RequestError) => {
+      const billingDayErrors = error.responseJSON?.billingDayOfMonth;
+      const detail =
+        error.responseJSON?.detail ??
+        (Array.isArray(billingDayErrors) ? billingDayErrors[0] : undefined);
+      toast.error(typeof detail === 'string' ? detail : DEFAULT_ERROR_MESSAGE);
+    },
+  });
+
   if (isPendingSubscription || isPendingOrganization || isPendingBillingConfig) {
     return <LoadingIndicator />;
   }
@@ -287,9 +312,6 @@ export function CustomerDetails() {
   if (subscription === null || organization === null || billingConfig === null) {
     return null;
   }
-
-  const activeDataType =
-    (location.query.dataType as DataCategoryExact) ?? DataCategoryExact.ERROR;
 
   const userPermissions = ConfigStore.get('user')?.permissions;
 
@@ -349,19 +371,6 @@ export function CustomerDetails() {
           ];
         })
     );
-  };
-
-  const handleStatsTypeChange = (dataType: DataCategoryExact) => {
-    navigate({pathname: location.pathname, query: {...location.query, dataType}});
-  };
-
-  const onForkCustomer = (params: Record<string, any>) => {
-    if (params.error) {
-      const detail: unknown = params.error.responseJSON?.detail;
-      toast.error(typeof detail === 'string' ? detail : DEFAULT_ERROR_MESSAGE);
-    } else {
-      toast.success('The relocation job has started!');
-    }
   };
 
   const onChangeGoogleDomain = (params: Record<string, any>) => {
@@ -477,9 +486,48 @@ export function CustomerDetails() {
 
   const orgFeatures = organization?.features ?? [];
   const hasAdminTestFeatures = orgFeatures.includes('add-billing-metric-usage-admin');
-  const hasAdminDeleteBillingMetricHistory = orgFeatures.includes(
-    'delete-billing-metric-history-admin'
-  );
+
+  // Billing platform trials run in whole UTC days: ending one early stops it at the next
+  // 00:00 UTC, and no other subscription trial can start while it runs.
+  const now = moment.utc();
+  const isPlatformTrial =
+    subscription.hasMigratedToBillingPlatform && isTrial(subscription);
+  const trialStopsAt = subscription.trialEnd ? moment.utc(subscription.trialEnd) : null;
+  const trialStopsAtLabel = trialStopsAt
+    ? `${trialStopsAt.format('MMM D, YYYY HH:mm')} UTC`
+    : 'the end of its last day';
+  // An exact duration, because a rounded one ("in a day") can't tell tonight from
+  // tomorrow night.
+  const timeUntilTrialStops = trialStopsAt
+    ? getExactDuration(Math.ceil(trialStopsAt.diff(now, 'seconds') / 60) * 60)
+    : null;
+  const platformTrialEndsTonight =
+    isPlatformTrial &&
+    trialStopsAt !== null &&
+    !trialStopsAt.isAfter(now.clone().add(1, 'day').startOf('day'));
+  // The page was loaded before 00:00 UTC, and the trial has stopped since.
+  const platformTrialHasStopped =
+    platformTrialEndsTonight && trialStopsAt !== null && !trialStopsAt.isAfter(now);
+
+  let endTrialEarlyDisabledReason = 'This account is not on trial.';
+  if (platformTrialHasStopped) {
+    endTrialEarlyDisabledReason = `This trial stopped at ${trialStopsAtLabel}. Reload the page.`;
+  } else if (platformTrialEndsTonight) {
+    endTrialEarlyDisabledReason = `This trial already stops at ${trialStopsAtLabel}, in ${timeUntilTrialStops}.`;
+  }
+
+  let startEnterpriseTrialDisabledReason = 'Already on an enterprise trial.';
+  if (subscription.isPartner) {
+    startEnterpriseTrialDisabledReason = 'This account is managed by a third-party.';
+  } else if (isPlatformTrial && !subscription.isEnterpriseTrial) {
+    if (platformTrialHasStopped) {
+      startEnterpriseTrialDisabledReason = `The current trial stopped at ${trialStopsAtLabel}. Reload the page to start the enterprise trial.`;
+    } else if (platformTrialEndsTonight) {
+      startEnterpriseTrialDisabledReason = `Available once the current trial stops at ${trialStopsAtLabel}, in ${timeUntilTrialStops}.`;
+    } else {
+      startEnterpriseTrialDisabledReason = `Another trial runs until ${trialStopsAtLabel}, in ${timeUntilTrialStops}. End it early, then start the enterprise trial after the next 00:00 UTC.`;
+    }
+  }
 
   return (
     <ErrorBoundary>
@@ -493,15 +541,18 @@ export function CustomerDetails() {
             name: 'Allow Trial',
             help: 'Allow this account to opt-in to a trial period.',
             visible: !subscription.canTrial && !isTrial(subscription),
-            onAction: params => onUpdateMutation.mutate({...params, canTrial: true}),
+            onConfirm: params => onUpdateMutation.mutate({...params, canTrial: true}),
           },
           {
             key: 'endTrialEarly',
-            name: 'End Trial Early',
-            help: 'End the current trial immediately.',
-            disabled: !isTrial(subscription),
-            disabledReason: 'This account is not on on trial.',
-            onAction: params => onUpdateMutation.mutate({...params, endTrialEarly: true}),
+            name: 'End Trial Tomorrow',
+            help: subscription.hasMigratedToBillingPlatform
+              ? 'End the current trial at the next 00:00 UTC. Billing platform trials cannot end sooner.'
+              : 'End the current trial immediately.',
+            disabled: !isTrial(subscription) || platformTrialEndsTonight,
+            disabledReason: endTrialEarlyDisabledReason,
+            onConfirm: params =>
+              onUpdateMutation.mutate({...params, endTrialEarly: true}),
           },
           {
             key: 'convertToSponsored',
@@ -513,19 +564,21 @@ export function CustomerDetails() {
               : 'Convert this account to a sponsored plan (e.g. education, open source).',
             disabled: subscription.isPartner,
             disabledReason: 'Partner accounts cannot be put on sponsored plans',
-            confirmModalOpts: {
-              renderModalSpecificContent: deps => (
-                <SponsorshipAction subscription={subscription} {...deps} />
-              ),
-            },
-            onAction: params => onUpdateMutation.mutate({...params}),
+            onAction: () =>
+              openModal(deps => (
+                <SponsorshipAction
+                  {...deps}
+                  subscription={subscription}
+                  onConfirm={params => onUpdateMutation.mutateAsync(params)}
+                />
+              )),
           },
           {
             key: 'clearPendingChanges',
             name: 'Clear Pending Changes',
             help: 'Remove pending subscription changes.',
             visible: !!subscription.pendingChanges,
-            onAction: params =>
+            onConfirm: params =>
               onUpdateMutation.mutate({...params, clearPendingChanges: true}),
           },
           {
@@ -533,7 +586,7 @@ export function CustomerDetails() {
             name: 'Clear Pending Pay-as-you-go',
             help: 'Remove pending pay-as-you-go budget changes, keeping other pending changes.',
             visible: !!subscription.pendingChanges,
-            onAction: params =>
+            onConfirm: params =>
               onUpdateMutation.mutate({...params, clearPendingPayg: true}),
             ...actionRequiresBillingAdmin,
           },
@@ -541,7 +594,6 @@ export function CustomerDetails() {
             key: 'changeBalance',
             name: 'Add or Remove Credit',
             help: 'Add or remove credit from this account.',
-            skipConfirmModal: true, // ZD ticket fields added in component rendered by triggerChangeBalanceModal
             onAction: () =>
               triggerChangeBalanceModal({orgId, subscription, onSuccess: reloadData}),
             ...actionRequiresBillingAdmin,
@@ -550,7 +602,6 @@ export function CustomerDetails() {
             key: 'addToStartupProgram',
             name: 'Add to Startup Program',
             help: 'Add credit for the Sentry for Startups program.',
-            skipConfirmModal: true,
             onAction: () =>
               triggerAddToStartupProgramModal({
                 orgId,
@@ -563,7 +614,6 @@ export function CustomerDetails() {
             key: 'grantLedgerCredit',
             name: 'Grant Ledger Credit',
             help: 'Add free credit to a credit-only line item, such as Seer credits.',
-            skipConfirmModal: true,
             onAction: () => triggerGrantLedgerCreditModal({orgId, onSuccess: reloadData}),
             ...actionRequiresBillingAdmin,
           },
@@ -580,7 +630,7 @@ export function CustomerDetails() {
               confirmText: subscription.isTest ? 'Remove test flag' : 'Mark as test',
               showTicketURL: false,
             },
-            onAction: ({notes}) =>
+            onConfirm: ({notes}) =>
               onSetTestFlagMutation.mutate({notes, isTest: !subscription.isTest}),
           },
           {
@@ -591,7 +641,7 @@ export function CustomerDetails() {
             help: subscription.hasMigratedToBillingPlatform
               ? 'Mark this org as not migrated to the billing platform.'
               : 'Mark this org as migrated to the billing platform.',
-            onAction: params =>
+            onConfirm: params =>
               onToggleBillingPlatformMigrationMutation.mutate({
                 ...params,
                 migrated: !subscription.hasMigratedToBillingPlatform,
@@ -602,10 +652,10 @@ export function CustomerDetails() {
             name: 'Recreate Billing Platform Models',
             help: 'Delete this org’s billing platform models and recreate them from the legacy subscription state.',
             confirmModalOpts: {
-              priority: 'danger',
+              variant: 'danger',
               confirmText: 'Recreate Billing Platform Models',
             },
-            onAction: params =>
+            onConfirm: params =>
               onUpdateMutation.mutate({...params, recreateBillingPlatformModels: true}),
           },
           {
@@ -613,11 +663,29 @@ export function CustomerDetails() {
             name: 'Set Contract Package',
             help: 'Move the current billing platform contract to another package immediately.',
             visible: subscription.hasMigratedToBillingPlatform,
-            confirmModalOpts: {
-              showTicketURL: false,
-              renderModalSpecificContent: deps => <SetContractPackageAction {...deps} />,
-            },
-            onAction: params => onSetContractPackageMutation.mutate(params),
+            onAction: () =>
+              openModal(deps => (
+                <SetContractPackageAction
+                  {...deps}
+                  onConfirm={params => onSetContractPackageMutation.mutateAsync(params)}
+                />
+              )),
+            ...actionRequiresBillingAdmin,
+          },
+          {
+            key: 'setContractBillingDay',
+            name: 'Set Billing Day',
+            help: 'Move the current billing platform contract to a new billing day of month. The on-demand and billing periods end on the new day.',
+            visible: subscription.hasMigratedToBillingPlatform,
+            onAction: () =>
+              openModal(deps => (
+                <SetContractBillingDayAction
+                  {...deps}
+                  onConfirm={params =>
+                    onSetContractBillingDayMutation.mutateAsync(params)
+                  }
+                />
+              )),
             ...actionRequiresBillingAdmin,
           },
           {
@@ -628,7 +696,7 @@ export function CustomerDetails() {
               !subscription.isPartner &&
               subscription.isFree &&
               !subscription.canSelfServe,
-            onAction: params => onUpdateMutation.mutate({...params, cancel: true}),
+            onConfirm: params => onUpdateMutation.mutate({...params, cancel: true}),
             ...actionRequiresBillingAdmin,
           },
           {
@@ -639,7 +707,7 @@ export function CustomerDetails() {
               subscription.billingInterval === 'annual' &&
               subscription.canCancel &&
               !subscription.cancelAtPeriodEnd,
-            onAction: params =>
+            onConfirm: params =>
               onUpdateMutation.mutate({...params, terminateContract: true}),
             ...actionRequiresBillingAdmin,
           },
@@ -655,7 +723,7 @@ export function CustomerDetails() {
               subscription.type === 'invoiced' &&
               !!subscription.paymentSource &&
               !subscription.onDemandInvoicedManual,
-            onAction: params =>
+            onConfirm: params =>
               onUpdateMutation.mutate({
                 ...params,
                 onDemandInvoiced: !subscription.onDemandInvoiced,
@@ -667,8 +735,6 @@ export function CustomerDetails() {
             name: 'Suspend Account',
             help: 'Suspend this account for abuse.',
             visible: !subscription.isSuspended,
-            // SuspendAccountAction provides its own confirmation dialog.
-            skipConfirmModal: true,
             onAction: () =>
               openModal(deps => (
                 <SuspendAccountAction
@@ -684,7 +750,7 @@ export function CustomerDetails() {
             name: 'Unsuspend Account',
             help: 'Remove the suspension on this account.',
             visible: subscription.isSuspended,
-            onAction: params => onUpdateMutation.mutate({...params, suspended: false}),
+            onConfirm: params => onUpdateMutation.mutate({...params, suspended: false}),
           },
           {
             key: 'startEnterpriseTrial',
@@ -692,38 +758,38 @@ export function CustomerDetails() {
             help: 'Start enterprise trial with capped event limits (includes SSO).',
             // Enterprise trials from admin are only offered on free/developer plans.
             visible: subscription.isFree,
-            disabled: subscription.isPartner || subscription.isEnterpriseTrial,
-            disabledReason: subscription.isPartner
-              ? 'This account is managed by a third-party.'
-              : 'Already on an enterprise trial.',
-            confirmModalOpts: {
-              renderModalSpecificContent: deps => (
+            disabled:
+              subscription.isPartner || subscription.isEnterpriseTrial || isPlatformTrial,
+            disabledReason: startEnterpriseTrialDisabledReason,
+            onAction: () =>
+              openModal(deps => (
                 <TrialSubscriptionAction
+                  {...deps}
                   subscription={subscription}
                   startEnterpriseTrial
-                  {...deps}
+                  onConfirm={params => onUpdateMutation.mutateAsync(params)}
                 />
-              ),
-            },
-            onAction: params => onUpdateMutation.mutate({...params}),
+              )),
           },
           {
             key: 'startTrial',
             name: isTrial(subscription) ? 'Extend Trial' : 'Start Trial',
             help: 'Start or extend a trial for this account. Starting a trial on a paid plan will not change quota limits and will only enable business features.',
-            confirmModalOpts: {
-              renderModalSpecificContent: deps => (
-                <TrialSubscriptionAction subscription={subscription} {...deps} />
-              ),
-            },
-            onAction: params => onUpdateMutation.mutate({...params}),
+            onAction: () =>
+              openModal(deps => (
+                <TrialSubscriptionAction
+                  {...deps}
+                  subscription={subscription}
+                  onConfirm={params => onUpdateMutation.mutateAsync(params)}
+                />
+              )),
           },
           {
             key: 'enableRestrictedMembers',
             name: 'Enable Restricted Members',
             help: 'Remove the member-limit restriction from every member of this organization.',
             confirmModalOpts: {confirmText: 'Enable Members'},
-            onAction: params => onEnableRestrictedMembersMutation.mutate(params),
+            onConfirm: params => onEnableRestrictedMembersMutation.mutate(params),
             ...actionRequiresBillingAdmin,
           },
           {
@@ -731,7 +797,6 @@ export function CustomerDetails() {
             name: 'Change Dates',
             // TODO(billing): Should we start calling On-Demand periods "Pay-as-you-go" periods?
             help: 'Change the contract and on-demand period dates.',
-            skipConfirmModal: true,
             visible: hasAdminTestFeatures,
             onAction: () =>
               triggerChangeDatesModal({orgId, subscription, onSuccess: reloadData}),
@@ -740,7 +805,6 @@ export function CustomerDetails() {
             key: 'endPeriodEarly',
             name: 'End Billing Period Immediately',
             help: 'End the current period immediately and start a new one.',
-            skipConfirmModal: true,
             visible: hasAdminTestFeatures,
             onAction: () =>
               triggerEndPeriodEarlyModal({orgId, subscription, onSuccess: reloadData}),
@@ -756,7 +820,6 @@ export function CustomerDetails() {
             disabledReason: subscription.partner?.isActive
               ? 'This account is managed by a third-party.'
               : 'No payment method on file.',
-            skipConfirmModal: true,
             onAction: () =>
               triggerChangePlanAction({
                 organization,
@@ -772,37 +835,33 @@ export function CustomerDetails() {
             name: 'Close Account',
             help: 'Close the account, and remove all data.',
             confirmModalOpts: {
-              priority: 'danger',
+              variant: 'danger',
               confirmText: 'Close Account',
               modalSpecificContent: <CloseAccountInfo />,
             },
-            onAction: params => onUpdateMutation.mutate({...params, orgClose: true}),
+            onConfirm: params => onUpdateMutation.mutate({...params, orgClose: true}),
           },
           {
             key: 'forkCustomer',
             name: 'Fork Customer',
             help: "Duplicate of this customer's metadata in a different region.",
-            confirmModalOpts: {
-              priority: 'danger',
-              confirmText: 'Fork Customer into Another Region',
-              renderModalSpecificContent: deps => (
-                <ForkCustomerAction organization={organization} {...deps} />
-              ),
-            },
-            onAction: params => onForkCustomer({...params, cancel: true}),
+            onAction: () =>
+              openModal(deps => (
+                <ForkCustomerAction {...deps} organization={organization} />
+              )),
           },
           {
             key: 'cancelSubscription',
             name: 'Cancel Subscription',
             help: 'Downgrade the subscription to free.',
             confirmModalOpts: {
-              priority: 'danger',
+              variant: 'danger',
               confirmText: 'Cancel Subscription',
               renderModalSpecificContent: deps => (
                 <CancelSubscriptionAction subscription={subscription} {...deps} />
               ),
             },
-            onAction: params => onUpdateMutation.mutate({...params, cancel: true}),
+            onConfirm: params => onUpdateMutation.mutate({...params, cancel: true}),
           },
           {
             key: 'provisionSubscription',
@@ -812,7 +871,6 @@ export function CustomerDetails() {
             disabledReason: isBillingAdmin
               ? 'Requires provisioning permissions.'
               : 'Requires billing admin permissions.',
-            skipConfirmModal: true,
             onAction: () =>
               triggerProvisionSubscription({
                 orgId,
@@ -830,7 +888,6 @@ export function CustomerDetails() {
               !isBizPlanFamily(subscription.planDetails),
             disabledReason:
               'Spend Allocations can only be enabled for Business and Enterprise plans.',
-            skipConfirmModal: true,
             onAction: () =>
               toggleSpendAllocationModal({
                 orgId,
@@ -843,13 +900,12 @@ export function CustomerDetails() {
             name: 'Generate Spike Projections',
             help: 'Generate spike projections for all eligible SKUs for all projects for the next 7 days.',
             disabled: !isBillingAdmin,
-            onAction: () => onGenerateSpikeProjectionsMutation.mutate(),
+            onConfirm: () => onGenerateSpikeProjectionsMutation.mutate(),
           },
           {
             key: 'changeGoogleDomain',
             name: 'Change Google Domain',
             help: 'Swap or add a Google Domain.',
-            skipConfirmModal: true,
             onAction: () =>
               triggerGoogleDomainModal({orgId, onUpdated: onChangeGoogleDomain}),
           },
@@ -857,15 +913,8 @@ export function CustomerDetails() {
             key: 'sendWeeklyReport',
             name: 'Send Weekly Report',
             help: 'Send a weekly report to one or all members of this organization',
-            confirmModalOpts: {
-              showAuditFields: false,
-              priority: 'danger',
-              confirmText: 'Send',
-              renderModalSpecificContent: deps => (
-                <SendWeeklyEmailAction orgId={orgId} {...deps} />
-              ),
-            },
-            onAction: params => onUpdateMutation.mutate({...params}),
+            onAction: () =>
+              openModal(deps => <SendWeeklyEmailAction {...deps} orgId={orgId} />),
           },
           {
             key: 'confirmMSAUpdatedForDataConsent',
@@ -874,9 +923,7 @@ export function CustomerDetails() {
             visible: defined(subscription.msaUpdatedForDataConsent),
             disabled: !isPolicyAdmin,
             disabledReason: 'Requires policies:admin permissions.',
-            skipConfirmModal: true,
-            onAction: params =>
-              onUpdateMutation.mutate({...params, msaUpdatedForDataConsent: true}),
+            onAction: () => onUpdateMutation.mutate({msaUpdatedForDataConsent: true}),
           },
           ...Object.entries(giftCategories()).map<ActionItem>(
             ([
@@ -892,17 +939,17 @@ export function CustomerDetails() {
                 : isReservedBudgetQuota
                   ? 'Gift to the reserved budget'
                   : `Plan does not support gifted ${displayName}.`,
-              confirmModalOpts: {
-                renderModalSpecificContent: deps => (
+              onAction: () =>
+                openModal(deps => (
                   <AddGiftEventsAction
+                    {...deps}
                     billedCategoryInfo={categoryInfo}
                     dataCategory={dataCategory as DataCategory}
+                    displayName={displayName}
                     subscription={subscription}
-                    {...deps}
+                    onConfirm={params => onUpdateMutation.mutateAsync(params)}
                   />
-                ),
-              },
-              onAction: params => onUpdateMutation.mutate({...params}),
+                )),
             })
           ),
           {
@@ -912,7 +959,6 @@ export function CustomerDetails() {
             visible:
               (subscription.reservedBudgets?.length ?? 0) > 0 &&
               some(subscription.reservedBudgets, budget => budget.reservedBudget > 0),
-            skipConfirmModal: true,
             onAction: () => {
               addGiftBudgetAction({onSuccess: reloadData, organization, subscription});
             },
@@ -921,23 +967,12 @@ export function CustomerDetails() {
             key: 'simulateLlmUsage',
             name: 'Simulate LLM usage',
             help: 'Record LLM usage without calling an LLM. test_paid usage is billed, so refund it afterwards.',
-            skipConfirmModal: true,
             onAction: () => triggerSimulateLlmUsageModal({orgId, onSuccess: reloadData}),
-          },
-          {
-            key: 'deleteBillingMetricHistory',
-            name: 'Delete Billing Metric History',
-            help: 'Delete billing metric history for a specific data category.',
-            skipConfirmModal: true,
-            visible: hasAdminDeleteBillingMetricHistory,
-            onAction: () =>
-              deleteBillingMetricHistory({onSuccess: reloadData, organization}),
           },
           {
             key: 'refundVercel',
             name: 'Vercel Refund',
             help: 'Send request to Vercel to initiate a refund for a given invoice.',
-            skipConfirmModal: true,
             visible: subscription.isSelfServePartner && hasActiveVCFeature(organization),
             onAction: () => refundVercelRequest({onSuccess: reloadData, subscription}),
           },
@@ -945,7 +980,6 @@ export function CustomerDetails() {
             key: 'toggleConsolePlatforms',
             name: 'Toggle Console Platforms',
             help: 'Enable or disable a console platform for this organization.',
-            skipConfirmModal: true,
             onAction: () => {
               openToggleConsolePlatformsModal({organization, onSuccess: reloadData});
             },
@@ -954,7 +988,6 @@ export function CustomerDetails() {
             key: 'updateRetentions',
             name: 'Update Retentions',
             help: 'Change the retention policy settings for a specific data category.',
-            skipConfirmModal: true,
             onAction: () => {
               openUpdateRetentionSettingsModal({
                 organization,
@@ -967,7 +1000,6 @@ export function CustomerDetails() {
             key: 'changeDashboardsParallelLimit',
             name: 'Change Dashboard Parallel Query Limit',
             help: 'Adjust how many dashboard widget queries can run in parallel for this organization.',
-            skipConfirmModal: true,
             onAction: () => {
               openChangeDashboardsParallelLimitModal({
                 organization,
@@ -979,34 +1011,9 @@ export function CustomerDetails() {
             key: 'changeAgenticTriageCohort',
             name: 'Change Agentic Triage Cohort',
             help: 'Force the agentic triage (night shift) cohort used to gate and bill Seer agentic triage for this organization.',
-            skipConfirmModal: true,
             onAction: () => {
               openChangeAgenticTriageCohortModal({organization, onSuccess: reloadData});
             },
-          },
-          {
-            key: 'migrateLegacySeer',
-            name: 'Migrate From Legacy Seer',
-            help: 'Migrate a user off Legacy Seer to allow them to use the seat-based Seer plan, effective immediately or at the next billing period. Applies a prorated credit for eligible annual plans. Optionally adds a 14-day Seer seat trial.',
-            disabled:
-              !hasPerformance(subscription.planDetails) ||
-              !subscription.addOns?.legacySeer?.enabled,
-            disabledReason: hasPerformance(subscription.planDetails)
-              ? 'Only available for organizations with active legacy Seer that have not yet been migrated.'
-              : 'Only available for AM1, AM2, and AM3 plans.',
-            confirmModalOpts: {
-              priority: 'danger',
-              confirmText: 'Migrate',
-              showAuditFields: false,
-              renderModalSpecificContent: deps => (
-                <MigrateLegacySeerAction
-                  orgId={orgId}
-                  subscription={subscription}
-                  {...deps}
-                />
-              ),
-            },
-            onAction: params => onUpdateMutation.mutate({...params}),
           },
         ]}
         sections={[
@@ -1025,7 +1032,7 @@ export function CustomerDetails() {
           {
             content: (
               <CustomerOverview
-                onAction={onUpdateMutation.mutateAsync}
+                updateMutation={onUpdateMutation}
                 customer={subscription}
                 organization={organization}
               />
@@ -1036,7 +1043,7 @@ export function CustomerDetails() {
             content: (
               <CustomerStatsFilters
                 dataType={activeDataType}
-                onChange={handleStatsTypeChange}
+                onChange={setActiveDataType}
                 onDemandPeriodStart={subscription.onDemandPeriodStart}
                 onDemandPeriodEnd={subscription.onDemandPeriodEnd}
                 organization={organization}
@@ -1057,13 +1064,14 @@ export function CustomerDetails() {
           {noPanel: true, content: <CustomerMembers orgId={orgId} />},
           {noPanel: true, content: <CustomerProjects orgId={orgId} />},
           {noPanel: true, content: <CustomerIntegrationDebugDetails orgId={orgId} />},
-          {noPanel: true, content: billingDetails},
-          {noPanel: true, content: <CustomerPolicies orgId={orgId} />},
           {
             noPanel: true,
             visible: subscription.hasMigratedToBillingPlatform,
             content: <CustomerContracts key={contractsKey} orgId={orgId} />,
           },
+          {noPanel: true, content: billingDetails},
+          {noPanel: true, content: <ManualPausesTable orgId={orgId} />},
+          {noPanel: true, content: <CustomerPolicies orgId={orgId} />},
           {
             name: 'Admin Audit Log',
             content: <CustomerAuditLog targetId={organization.id} orgSlug={orgId} />,

@@ -5,6 +5,8 @@ from django.utils import timezone
 
 from sentry.auth.exceptions import IdentityNotValid
 from sentry.auth.providers.dummy import DummyProvider
+from sentry.hybridcloud.models.outbox import ControlOutbox
+from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.models.organizationmember import OrganizationMember
@@ -130,3 +132,32 @@ class CheckAuthIdentityTest(TestCase):
         updated_ai = AuthIdentity.objects.get(id=ai.id)
         assert updated_ai.last_synced == ai.last_synced
         assert updated_ai.last_verified == ai.last_verified
+
+    def test_refreshed_identity_does_not_drain_outboxes_inline(self) -> None:
+        organization = self.create_organization(name="Test")
+        user = self.create_user(email="bar@example.com")
+        auth_provider = AuthProvider.objects.create(
+            organization_id=organization.id, provider="dummy"
+        )
+        self.create_member(
+            user_id=user.id, organization=organization, flags=OrganizationMember.flags["sso:linked"]
+        )
+        ai = AuthIdentity.objects.create(
+            auth_provider=auth_provider, user=user, last_verified=timezone.now() - timedelta(days=1)
+        )
+        ControlOutbox.objects.all().delete()
+        pending_after_refresh: list[bool] = []
+
+        def refresh(auth_identity: AuthIdentity) -> None:
+            auth_identity.update(data={"access_token": "new"})
+            pending_after_refresh.append(
+                ControlOutbox.objects.filter(
+                    category=OutboxCategory.AUTH_IDENTITY_UPDATE, object_identifier=ai.id
+                ).exists()
+            )
+
+        with patch.object(DummyProvider, "refresh_identity", side_effect=refresh):
+            check_auth_identity(auth_identity_id=ai.id)
+
+        assert pending_after_refresh == [True]
+        assert AuthIdentity.objects.get(id=ai.id).data == {"access_token": "new"}

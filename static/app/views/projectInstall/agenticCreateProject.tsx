@@ -14,9 +14,9 @@ import {useAgenticSetupRun} from 'sentry/components/onboarding/agenticProgress/u
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 function getSetupHeading({
   hasRunFailed,
@@ -108,7 +108,7 @@ export function AgenticCreateProject({
     <SentryDocumentTitle title={t('Create a project')}>
       <Access access={canCreateProject ? ['project:read'] : ['project:admin']}>
         <Activity mode={setupMethod === 'agent' ? 'visible' : 'hidden'}>
-          <Stack padding="3xl" gap="2xl" align="center">
+          <Stack padding={{zero: 'xl', md: '3xl'}} gap="2xl" align="center">
             <Stack maxWidth="700px" width="100%" gap="2xl">
               <Stack gap="md">
                 <Heading as="h1">{heading.title}</Heading>

@@ -19,7 +19,11 @@ from sentry import audit_log
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.organization import OrganizationEndpoint, OrganizationPermission
+from sentry.api.bases.organization import (
+    OrganizationEndpoint,
+    OrganizationPermission,
+    OrganizationProjectMetaPermission,
+)
 from sentry.api.exceptions import ConflictError
 from sentry.api.helpers.environments import get_environment_id
 from sentry.api.paginator import OffsetPaginator
@@ -62,7 +66,7 @@ from sentry.search.utils import tokenize_query
 from sentry.seer.agent_token import is_agent_auth
 from sentry.service_accounts.auth import is_service_account_auth
 from sentry.signals import project_created, team_created
-from sentry.snuba import discover, metrics_enhanced_performance
+from sentry.snuba import discover
 from sentry.users.models.user import User
 from sentry.utils.snowflake import MaxSnowflakeRetryError
 
@@ -85,14 +89,13 @@ class _OrganizationProjectCreateResponse(OrganizationProjectResponse):
     team_slug: str
 
 
-# Only applies to the error `stats`; `transactionStats` always queries spans. Kept for
-# now until we have the frontend stop sending it, though every option resolves to discover for the error query anyway since the
-# metrics datasets is not compatible with `!event.type:transaction`.
+# Only applies to error `stats`; `transactionStats` always queries spans.
+# Accept legacy metrics labels from older frontends, but query errors with discover.
 DATASETS = {
     "": discover,  # in case they pass an empty query string fall back on default
     "discover": discover,
-    "metricsEnhanced": metrics_enhanced_performance,
-    "metrics": metrics_enhanced_performance,
+    "metricsEnhanced": discover,
+    "metrics": discover,
 }
 
 CONFLICTING_TEAM_SLUG_ERROR = "A team with this slug already exists."
@@ -116,7 +119,7 @@ def fetch_slugifed_email_username(email: str) -> str:
 
 class OrganizationProjectsPermission(StaffPermissionMixin, OrganizationPermission):
     scope_map = {
-        "GET": ["org:read", "org:write", "org:admin"],
+        "GET": ["org:read", "org:write", "org:admin", "project_meta:read"],
         # Intentionally lowered: org members can create projects when
         # allowMemberProjectCreation is enabled on the org.
         "POST": ["project:read", "project:write", "project:admin"],
@@ -268,7 +271,9 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
                 serialize(
                     list(queryset),
                     request.user,
-                    ProjectSummarySerializer(collapse=collapse, dataset=dataset),
+                    ProjectSummarySerializer(
+                        collapse=collapse, dataset=dataset, access=request.access
+                    ),
                 )
             )
         else:
@@ -291,6 +296,7 @@ class OrganizationProjectsEndpoint(OrganizationEndpoint):
                     expand_context=expand_context,
                     collapse=collapse,
                     dataset=dataset,
+                    access=request.access,
                 )
                 return list(serialize(result, request.user, serializer))
 
@@ -480,6 +486,7 @@ class OrganizationProjectsCountEndpoint(OrganizationEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }
+    permission_classes = (OrganizationProjectMetaPermission,)
 
     def get(self, request: Request, organization: Organization) -> Response:
         queryset = Project.objects.filter(organization=organization)

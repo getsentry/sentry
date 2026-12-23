@@ -194,6 +194,10 @@ class GitlabIntegration(
         if isinstance(exc, ApiError):
             if exc.code == 404:
                 return "configuration_error"
+            # The instance URL redirects, e.g. http to https. Redirects aren't followed for a
+            # token refresh, so it fails until the URL is fixed.
+            if exc.code is not None and 300 <= exc.code < 400:
+                return "configuration_error"
             if exc.code == 403:
                 return "unauthorized"
         return super().is_broken_integration_error(exc)
@@ -525,12 +529,6 @@ The following issues were detected after merging:
 class GitlabPRCommentWorkflow(PRCommentWorkflow):
     referrer = Referrer.GITLAB_PR_COMMENT_BOT
     referrer_id = GITLAB_PR_BOT_REFERRER
-
-    @staticmethod
-    def format_comment_subtitle(subtitle: str | None) -> str:
-        if subtitle is None:
-            return ""
-        return subtitle[:47] + "..." if len(subtitle) > 50 else subtitle
 
     @staticmethod
     def format_comment_url(url: str, referrer: str) -> str:

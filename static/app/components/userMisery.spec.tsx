@@ -1,8 +1,26 @@
-import {render, screen} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {UserMisery} from './userMisery';
 
 describe('UserMisery', () => {
+  it('shows the translated counts and threshold as a text tooltip', async () => {
+    render(
+      <UserMisery
+        bars={10}
+        barHeight={20}
+        userMisery={0.06}
+        miseryLimit={300}
+        miserableUsers={6}
+        totalUsers={100}
+      />
+    );
+
+    await userEvent.hover(screen.getByTestId('score-bar-1'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      '6 out of 100 unique users waited more than 1200ms'
+    );
+  });
+
   it('renders no bars when user misery is less than 0.05', () => {
     render(
       <UserMisery

@@ -11,8 +11,6 @@ import {Form} from 'sentry/components/forms/form';
 import {FormModel} from 'sentry/components/forms/model';
 
 import {BooleanField} from './booleanField';
-import {CheckboxField} from './checkboxField';
-import {EmailField} from './emailField';
 import {HiddenField} from './hiddenField';
 import {NumberField} from './numberField';
 import {RadioField} from './radioField';
@@ -50,20 +48,10 @@ describe('Field accessibility', () => {
           help="This is a number input"
           name="myNumberInput"
         />
-        <EmailField
-          label="My Email Input"
-          help="This is a email input"
-          name="myEmailInput"
-        />
         <TextareaField
           label="My Textarea"
           help="This is a text area input"
           name="myTextarea"
-        />
-        <CheckboxField
-          label="My Checkbox"
-          help="This is a checkbox (not a switch)"
-          name="myCheckbox"
         />
         <BooleanField
           label="My Boolean"
@@ -130,23 +118,11 @@ describe('Field accessibility', () => {
     expect(numberInput).toHaveValue(1);
     expect(model.getValue('myNumberInput')).toBe('1');
 
-    // Number field
-    const emailInput = screen.getByRole('textbox', {name: 'My Email Input'});
-    await userEvent.type(emailInput, 'evan@p.com');
-    expect(emailInput).toHaveValue('evan@p.com');
-    expect(model.getValue('myEmailInput')).toBe('evan@p.com');
-
     // Textarea field
     const textarea = screen.getByRole('textbox', {name: 'My Textarea'});
     await userEvent.type(textarea, 'evan@p.com');
     expect(textarea).toHaveValue('evan@p.com');
-    expect(model.getValue('myEmailInput')).toBe('evan@p.com');
-
-    // Checkbox field
-    const checkbox = screen.getByRole('checkbox', {name: 'My Checkbox'});
-    await userEvent.click(checkbox);
-    expect(checkbox).toBeChecked();
-    expect(model.getValue('myCheckbox')).toBe(true);
+    expect(model.getValue('myTextarea')).toBe('evan@p.com');
 
     // Boolean switch field
     const boolean = screen.getByRole('checkbox', {name: 'My Boolean'});
@@ -182,7 +158,7 @@ describe('Field accessibility', () => {
     // Select field
     //
     // The input is a textbox, and we can test with `selectEvent`
-    const select = screen.getByRole('textbox', {name: 'My Select'});
+    const select = screen.getByRole('combobox', {name: 'My Select'});
 
     await selectEvent.select(select, ['Item 1']);
     expect(model.getValue('mySelectbox')).toBe('item1');
@@ -193,7 +169,7 @@ describe('Field accessibility', () => {
     // Multiple Select field
     //
     // The input is a textbox, and we can test with `selectEvent`
-    const multiSelect = screen.getByRole('textbox', {name: 'My Multiple Select'});
+    const multiSelect = screen.getByRole('combobox', {name: 'My Multiple Select'});
 
     await selectEvent.select(multiSelect, ['Item 1']);
     expect(model.getValue('myMultiSelectBox')).toEqual(['item1']);

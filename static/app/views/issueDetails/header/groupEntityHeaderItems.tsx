@@ -3,7 +3,7 @@ import {IconMegaphone} from '@sentry/icons/megaphone';
 import {IconPlay} from '@sentry/icons/play';
 import {IconSeer} from '@sentry/icons/seer';
 import {keepPreviousData} from '@tanstack/react-query';
-import type {Query} from 'history';
+import type {Location, Query} from 'history';
 
 import {FeatureBadge, Tag} from '@sentry/scraps/badge';
 import type {
@@ -21,13 +21,15 @@ import type {Project} from 'sentry/types/project';
 import {getTitle} from 'sentry/utils/events';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {getConfigForIssueType} from 'sentry/utils/issueTypeConfig';
-import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {useReplayCountForIssues} from 'sentry/utils/replayCount/useReplayCountForIssues';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {areAiFeaturesAllowed} from 'sentry/utils/seer/areAiFeaturesAllowed';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {useGroupEventAttachments} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
+import {makeDistributionsDrawerLocation} from 'sentry/views/issueDetails/groupDistributions/distributionsDrawerQuery';
+import {
+  MAX_ATTACHMENT_HEADER_COUNT,
+  useGroupEventAttachments,
+} from 'sentry/views/issueDetails/groupEventAttachments/useGroupEventAttachments';
 import {Tab, TabPaths} from 'sentry/views/issueDetails/types';
 import {useGroupDetailsRoute} from 'sentry/views/issueDetails/useGroupDetailsRoute';
 
@@ -68,14 +70,14 @@ export function getGroupStatItems({
   baseUrl,
   eventAndUserCountsEnabled,
   eventCount,
-  search,
+  location,
   userCount,
   userCountPeriod,
 }: {
   baseUrl: string;
   eventAndUserCountsEnabled: boolean;
   eventCount: number | string;
-  search: string;
+  location: Pick<Location, 'pathname' | 'query' | 'search'>;
   userCount: number;
   userCountPeriod: string;
 }): Array<EntityHeaderStatProps | null> {
@@ -90,7 +92,7 @@ export function getGroupStatItems({
       label: {
         type: 'link',
         content: t('Events (total)'),
-        to: `${baseUrl}events/${search}`,
+        to: `${baseUrl}events/${location.search}`,
       },
       value: countValue(eventCount),
     },
@@ -101,7 +103,7 @@ export function getGroupStatItems({
           : {
               type: 'link',
               content: usersLabel,
-              to: `${baseUrl}${TabPaths[Tab.DISTRIBUTIONS]}user/${search}`,
+              to: makeDistributionsDrawerLocation({location, tagKey: 'user'}),
             },
       value: countValue(userCount),
     },
@@ -196,11 +198,12 @@ export function getGroupMetadataItems({
 export function useGroupMetadataItems({
   group,
   project,
+  query = {},
 }: {
   group: Group;
   project: Project;
+  query?: Query;
 }) {
-  const location = useLocation();
   const organization = useOrganization();
   const {baseUrl} = useGroupDetailsRoute();
   const issueTypeConfig = getConfigForIssueType(group, project);
@@ -210,7 +213,6 @@ export function useGroupMetadataItems({
     activeAttachmentsTab: 'all',
     options: {placeholderData: keepPreviousData, fetchAllAvailable: true},
   });
-  const attachmentPagination = parseLinkHeader(attachments.pageLinks);
 
   const {getReplayCountForIssue} = useReplayCountForIssues({statsPeriod: '90d'});
   const replayCount = getReplayCountForIssue(group.id, group.issueCategory) ?? 0;
@@ -218,17 +220,15 @@ export function useGroupMetadataItems({
 
   return getGroupMetadataItems({
     attachments: {
-      count: attachments.attachments.length,
-      hasMore: Boolean(
-        attachmentPagination.next?.results || attachmentPagination.previous?.results
-      ),
+      count: Math.min(attachments.totalHits, MAX_ATTACHMENT_HEADER_COUNT),
+      hasMore: attachments.totalHits > MAX_ATTACHMENT_HEADER_COUNT,
     },
     baseUrl,
     culprit: getTitle(group).subtitle,
     isQuickFixable:
       areAiFeaturesAllowed(organization) && Boolean(isIssueQuickFixable(group)),
     isUnhandled: Boolean(group.isUnhandled),
-    query: location.query,
+    query,
     replayCount,
     replaysEnabled: issueTypeConfig.pages.replays.enabled,
     status: getBadgeProperties(group.status, group.substatus),

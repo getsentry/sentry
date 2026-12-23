@@ -1,3 +1,4 @@
+from typing import Any
 from uuid import UUID
 
 from django.db import router, transaction
@@ -11,8 +12,10 @@ from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
+from sentry.investigations.services.actor_access import workflow_owner_has_project_access
 from sentry.investigations.services.workflow_runtime import (
     create_run,
+    current_child_id,
     public_snapshot,
     update_checkpoint,
     worker_snapshot,
@@ -22,12 +25,23 @@ from sentry.seer.auth import SeerRpcViewerContextAuthentication
 from sentry.service_accounts.endpoints.organization_service_account_viewer_context import (
     SeerSystemViewerContextPermission,
 )
+from sentry.viewer_context import ActorType
 
 
 class ActivityUpdate(serializers.Serializer):
-    explorer_run_id = serializers.IntegerField(min_value=1)
+    explorer_run_id = serializers.IntegerField(min_value=1, required=False)
+    child_id = serializers.CharField(max_length=255, required=False)
+    attempt = serializers.IntegerField(min_value=0, required=False)
     updatedAt = serializers.DateTimeField()
     session = serializers.DictField()
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        has_child = "child_id" in attrs
+        if ("explorer_run_id" in attrs) == has_child or has_child != ("attempt" in attrs):
+            raise serializers.ValidationError(
+                {"detail": "Send explorer_run_id, or child_id and attempt."}
+            )
+        return attrs
 
 
 @cell_silo_endpoint
@@ -50,9 +64,22 @@ class WorkflowStorageEndpoint(OrganizationEndpoint):
                 raise ResourceDoesNotExist
             if request.GET.get("view") in ("check", "public"):
                 identity = run.checkpoint["execution_identity"]
-                if request.GET.get("owner") != str(run.user_id) or request.GET.get(
-                    "delegate", ""
-                ) != str(identity.get("delegated_user_id") or ""):
+                owner_type = request.GET.get("owner_type", ActorType.USER)
+                requested_owner = request.GET.get("owner")
+                if owner_type == ActorType.SERVICE_ACCOUNT:
+                    owner_id = run.service_account_id
+                    requested_owner = request.GET.get("service_account_id", requested_owner)
+                elif owner_type == ActorType.USER:
+                    owner_id = run.user_id
+                else:
+                    raise ResourceDoesNotExist
+                if (
+                    owner_id is None
+                    or requested_owner != str(owner_id)
+                    or request.GET.get("delegate", "")
+                    != str(identity.get("delegated_user_id") or "")
+                    or not workflow_owner_has_project_access(organization, run)
+                ):
                     raise ResourceDoesNotExist
                 return Response(
                     {}
@@ -99,9 +126,10 @@ class WorkflowStorageEndpoint(OrganizationEndpoint):
             validator = ActivityUpdate(data=request.data)
             validator.is_valid(raise_exception=True)
             entry = request.data
-            child = str(entry["explorer_run_id"])
+            data = validator.validated_data
+            child = str(data["child_id"] if "child_id" in data else data["explorer_run_id"])
             previous = node.activity.get(child)
-            if node.checkpoint.get("explorer_run_id") != int(child) and previous is None:
+            if current_child_id(node.checkpoint) != child and previous is None:
                 return Response(status=204)
             if (
                 previous is None

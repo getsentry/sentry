@@ -11,6 +11,7 @@ from sentry.analytics.events.notification_tracking import (
 from sentry.integrations.types import ExternalProviderEnum
 from sentry.notifications.platform.registry import template_registry
 from sentry.notifications.platform.tracking import (
+    TRACKING_KILLSWITCH_OPTION_KEY,
     NotificationEngagementMechanism,
     NotificationLink,
     NotificationLinkDecorator,
@@ -41,7 +42,7 @@ from sentry.testutils.helpers.analytics import (
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.notifications.platform import MockNotification
 
-ENABLED_OPTIONS = {"notifications.tracking.sources": ["activity-seer-rca-completed"]}
+KILLSWITCHED_OPTIONS = {TRACKING_KILLSWITCH_OPTION_KEY: ["activity-seer-rca-completed"]}
 
 CONTEXT = NotificationTrackingContext(
     source=NotificationSource.ACTIVITY_SEER_RCA_COMPLETED,
@@ -53,28 +54,29 @@ CONTEXT = NotificationTrackingContext(
 
 
 class IsTrackingEnabledTest(TestCase):
-    def test_disabled_by_default(self) -> None:
-        assert not is_tracking_enabled(
-            NotificationSource.ACTIVITY_SEER_RCA_COMPLETED, NotificationProviderKey.EMAIL
-        )
-
-    @override_options(ENABLED_OPTIONS)
-    def test_source_listed(self) -> None:
+    def test_enabled_by_default(self) -> None:
         assert is_tracking_enabled(
             NotificationSource.ACTIVITY_SEER_RCA_COMPLETED, NotificationProviderKey.EMAIL
         )
 
-    @override_options(ENABLED_OPTIONS)
-    def test_source_not_listed(self) -> None:
+    def test_source_string(self) -> None:
+        assert is_tracking_enabled("activity-seer-rca-completed", "email")
+
+    @override_options(KILLSWITCHED_OPTIONS)
+    def test_killswitched_source(self) -> None:
         assert not is_tracking_enabled(
+            NotificationSource.ACTIVITY_SEER_RCA_COMPLETED, NotificationProviderKey.EMAIL
+        )
+
+    @override_options(KILLSWITCHED_OPTIONS)
+    def test_killswitch_leaves_other_sources(self) -> None:
+        assert is_tracking_enabled(
             NotificationSource.DATA_EXPORT_SUCCESS, NotificationProviderKey.EMAIL
         )
 
-    @override_options({"notifications.tracking.sources": ["alert"]})
-    def test_legacy_source_and_provider(self) -> None:
-        assert is_tracking_enabled("alert", "pagerduty")
+    def test_unknown_source(self) -> None:
+        assert not is_tracking_enabled("alert", NotificationProviderKey.EMAIL)
 
-    @override_options(ENABLED_OPTIONS)
     def test_unknown_provider(self) -> None:
         assert not is_tracking_enabled(NotificationSource.ACTIVITY_SEER_RCA_COMPLETED, "carrier")
 
@@ -82,7 +84,6 @@ class IsTrackingEnabledTest(TestCase):
 @mock.patch("sentry.notifications.platform.tracking.metrics.incr")
 @mock.patch("sentry.analytics.record")
 class RecordSentTest(TestCase):
-    @override_options(ENABLED_OPTIONS)
     def test_records_metrics_and_event(
         self, mock_record: mock.MagicMock, mock_incr: mock.MagicMock
     ) -> None:
@@ -114,13 +115,13 @@ class RecordSentTest(TestCase):
             ),
         )
 
-    def test_disabled(self, mock_record: mock.MagicMock, mock_incr: mock.MagicMock) -> None:
+    @override_options(KILLSWITCHED_OPTIONS)
+    def test_killswitched(self, mock_record: mock.MagicMock, mock_incr: mock.MagicMock) -> None:
         record_sent(CONTEXT, links=["issue"])
 
         mock_incr.assert_not_called()
         mock_record.assert_not_called()
 
-    @override_options(ENABLED_OPTIONS)
     @mock.patch("sentry.notifications.platform.tracking.logger")
     def test_failure_does_not_raise(
         self,
@@ -138,7 +139,6 @@ class RecordSentTest(TestCase):
 @mock.patch("sentry.notifications.platform.tracking.metrics.incr")
 @mock.patch("sentry.analytics.record")
 class RecordEngagementTest(TestCase):
-    @override_options(ENABLED_OPTIONS)
     def test_records_metrics_and_event(
         self, mock_record: mock.MagicMock, mock_incr: mock.MagicMock
     ) -> None:
@@ -173,7 +173,6 @@ class RecordEngagementTest(TestCase):
             ),
         )
 
-    @override_options(ENABLED_OPTIONS)
     def test_unauthenticated(self, mock_record: mock.MagicMock, mock_incr: mock.MagicMock) -> None:
         record_engagement(
             CONTEXT, mechanism=NotificationEngagementMechanism.REDIRECT, link="view_pr"
@@ -183,7 +182,8 @@ class RecordEngagementTest(TestCase):
         assert isinstance(event, NotificationTrackingEngagementEvent)
         assert event.user_id is None
 
-    def test_disabled(self, mock_record: mock.MagicMock, mock_incr: mock.MagicMock) -> None:
+    @override_options(KILLSWITCHED_OPTIONS)
+    def test_killswitched(self, mock_record: mock.MagicMock, mock_incr: mock.MagicMock) -> None:
         record_engagement(
             CONTEXT, mechanism=NotificationEngagementMechanism.REDIRECT, link="view_pr"
         )
@@ -191,7 +191,6 @@ class RecordEngagementTest(TestCase):
         mock_incr.assert_not_called()
         mock_record.assert_not_called()
 
-    @override_options(ENABLED_OPTIONS)
     @mock.patch("sentry.notifications.platform.tracking.logger")
     def test_failure_does_not_raise(
         self,
@@ -223,6 +222,14 @@ class RecordEngagementTest(TestCase):
             NotificationLink.FEEDBACK,
         ),
         ("https://acme.sentry.io/feedback/?feedbackSlug=backend%3A1", NotificationLink.FEEDBACK),
+        (
+            "https://sentry.io/organizations/acme/issues/feedback/?feedbackSlug=backend%3A1&project=2",
+            NotificationLink.FEEDBACK,
+        ),
+        (
+            "https://acme.sentry.io/issues/feedback/?feedbackSlug=backend%3A1",
+            NotificationLink.FEEDBACK,
+        ),
         ("https://acme.sentry.io/monitors/alerts/3/", NotificationLink.ALERT),
         ("https://acme.sentry.io/monitors/3/", NotificationLink.ALERT),
         ("https://acme.sentry.io/alerts/rules/details/3/", NotificationLink.ALERT),
@@ -243,6 +250,11 @@ class RecordEngagementTest(TestCase):
             "https://acme.sentry.io/explore/agents/conversations/abc/",
             NotificationLink.SEER_AGENT_RUN,
         ),
+        (
+            "https://sentry.io/organizations/org-slug/seer/automations/42/",
+            NotificationLink.SEER_AUTOMATION,
+        ),
+        ("https://acme.sentry.io/seer/automations/42", NotificationLink.SEER_AUTOMATION),
         (
             "https://sentry.io/organizations/org-slug/seer/automations/42/runs/",
             NotificationLink.SEER_AUTOMATION_RUNS,
@@ -332,7 +344,6 @@ def test_parse_referrer_unrecognized(referrer: str) -> None:
 class RegisteredTemplateLinksTest(TestCase):
     def test_example_links_are_classified(self) -> None:
         options = {
-            "notifications.tracking.sources": list(template_registry.registrations),
             "system.url-prefix": "https://sentry.io",
         }
         with override_options(options):
@@ -363,9 +374,7 @@ class DecorateRenderedTemplateTest(TestCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.enterContext(
-            override_options({**ENABLED_OPTIONS, "system.url-prefix": "https://sentry.io"})
-        )
+        self.enterContext(override_options({"system.url-prefix": "https://sentry.io"}))
 
     def decorate_rendered_template(
         self, rendered_template: NotificationRenderedTemplate

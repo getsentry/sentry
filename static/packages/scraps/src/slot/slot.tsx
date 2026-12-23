@@ -390,7 +390,7 @@ function makeUseSlotOutletRef<T extends Slot>(
   };
 }
 
-export function slot<T extends readonly Slot[]>(names: T): SlotModule<T[number]> {
+export function slot<T extends readonly Slot[]>(_names: T): SlotModule<T[number]> {
   type SlotName = T[number];
 
   const SlotContext = createContext<SlotContextValue<SlotName> | null>(null);
@@ -404,9 +404,5 @@ export function slot<T extends readonly Slot[]>(names: T): SlotModule<T[number]>
   Slot.Outlet = makeSlotOutlet<SlotName>(SlotContext, OutletNameContext);
   Slot.Fallback = makeSlotFallback<SlotName>(SlotContext, OutletNameContext);
   Slot.useSlotOutletRef = makeUseSlotOutletRef<SlotName>(SlotContext, OutletNameContext);
-
-  // Keep `names` reference to preserve the const-narrowed type T
-  void names;
-
   return Slot;
 }

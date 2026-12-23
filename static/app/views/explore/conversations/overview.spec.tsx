@@ -1,10 +1,20 @@
+import {Fragment} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
+import {TelemetryClassifierFixture} from 'sentry-fixture/telemetryClassifier';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
+
+import {GlobalModal} from '@sentry/scraps/modal';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -413,6 +423,93 @@ describe('ConversationsOverviewPage', () => {
     expect(chartQueries.join(' ')).not.toContain('span.op:http');
   });
 
+  it('only shows the group breakdown in the full-screen view', async () => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      match: [MockApiClient.matchQuery({referrer: Referrer.CHART})],
+      body: {data: [{id: '1', 'sum(gen_ai.cost.total_tokens)': 12}]},
+    });
+    const tableRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      match: [MockApiClient.matchQuery({referrer: 'api.dashboards.tablewidget'})],
+      body: {
+        data: [
+          {'gen_ai.response.model': 'test-model', 'sum(gen_ai.cost.total_tokens)': 12},
+        ],
+        meta: {
+          fields: {
+            'gen_ai.response.model': 'string',
+            'sum(gen_ai.cost.total_tokens)': 'currency',
+          },
+          units: {},
+        },
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events-timeseries/`,
+      body: {
+        timeSeries: [
+          TimeSeriesFixture({
+            yAxis: 'sum(gen_ai.cost.total_tokens)',
+            groupBy: [{key: 'gen_ai.response.model', value: 'test-model'}],
+            meta: {valueType: 'currency', valueUnit: null, interval: 1_800_000},
+          }),
+          TimeSeriesFixture({
+            yAxis: 'sum(gen_ai.cost.total_tokens)',
+            groupBy: [{key: 'gen_ai.response.model', value: 'other-model'}],
+            meta: {valueType: 'currency', valueUnit: null, interval: 1_800_000},
+          }),
+        ],
+      },
+    });
+    const tableState = {query: 'span.op:http', sort: '-age', cursor: '0:10:0'};
+    const {router} = render(
+      <Fragment>
+        <ConversationsOverviewPage />
+        <GlobalModal />
+      </Fragment>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {
+            pathname: `/organizations/${organization.slug}/explore/agents/`,
+            query: tableState,
+          },
+        },
+      }
+    );
+
+    expect(await screen.findByText(/^\$12/)).toBeInTheDocument();
+    expect(screen.queryByText('test-model')).not.toBeInTheDocument();
+    expect(tableRequest).not.toHaveBeenCalled();
+
+    const [fullScreenButton] = screen.getAllByRole('button', {
+      name: 'Open Full-Screen View',
+    });
+    await userEvent.click(fullScreenButton!);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByRole('cell', {name: /test-model/})
+    ).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('link', {name: /Estimated Cost/}));
+    await waitFor(() =>
+      expect(tableRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({sort: ['sum(gen_ai.cost.total_tokens)']}),
+        })
+      )
+    );
+    expect(router.location.query).toEqual(tableState);
+
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Close Modal'}));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(router.location.query).toEqual(tableState);
+  });
+
   it('changes the interval for all agent charts', async () => {
     const {router} = render(<ConversationsOverviewPage />, {organization});
 
@@ -521,6 +618,27 @@ describe('ConversationsOverviewPage', () => {
       'conversations.onboarding.page-view',
       expect.objectContaining({empty_state: 'no_agent_spans'})
     );
+  });
+
+  it('offers to switch to other projects that send AI data', async () => {
+    localStorage.clear();
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [1]}));
+    ProjectsStore.loadInitialData([
+      ProjectFixture({id: '1', hasInsightsAgentMonitoring: false}),
+      ProjectFixture({id: '2', slug: 'ai-project', hasInsightsAgentMonitoring: true}),
+    ]);
+
+    render(<ConversationsOverviewPage />, {organization});
+
+    expect(
+      await screen.findByText('AI data was found in 1 other project.')
+    ).toBeInTheDocument();
+    expect(trackAnalytics).toHaveBeenCalledWith(
+      'conversations.onboarding.page-view',
+      expect.objectContaining({other_projects_with_data: 1})
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'View AI data'}));
+    expect(PageFiltersStore.getState().selection.projects).toEqual([2]);
   });
 
   it('shows agent data without the project flag or conversation IDs', async () => {
@@ -701,6 +819,52 @@ describe('ConversationsOverviewPage', () => {
     // `ai.toolCall.args` matches the input more literally.
     expect(matchedKeys[0]).toMatch(/^conversation\.toolCalls/);
     expect(matchedKeys[1]).toMatch(/^conversation\.toolErrors/);
+  });
+
+  it('filters conversations by classifier result', async () => {
+    const classifiersOrganization = OrganizationFixture({features: ['classifiers-ui']});
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/classifiers/`,
+      match: [MockApiClient.matchQuery({query: 'dataset:conversation'})],
+      body: [
+        TelemetryClassifierFixture({resultAttribute: 'user_frustration'}),
+        TelemetryClassifierFixture({
+          resultAttribute: 'user_mood',
+          outputType: 'choice',
+          binaryThreshold: null,
+        }),
+      ],
+    });
+    const conversationsRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/agents/conversations/`,
+      body: [],
+    });
+
+    render(<ConversationsOverviewPage />, {organization: classifiersOrganization});
+
+    await userEvent.click(
+      await screen.findByRole('combobox', {name: 'Add a search term'})
+    );
+    const option = await screen.findByRole('option', {
+      name: 'sentry.enrichment.user_frustration',
+    });
+    expect(
+      screen.queryByRole('option', {name: 'sentry.enrichment.user_mood'})
+    ).not.toBeInTheDocument();
+    await userEvent.click(option);
+    await userEvent.click(await screen.findByRole('option', {name: 'false'}));
+    await userEvent.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(conversationsRequest).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({
+            query: 'sentry.enrichment.user_frustration:false',
+          }),
+        })
+      )
+    );
   });
 
   it('offers conversation aggregate aliases as filters', async () => {

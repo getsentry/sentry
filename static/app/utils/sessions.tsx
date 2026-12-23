@@ -1,5 +1,4 @@
 import type {Theme} from '@emotion/react';
-import compact from 'lodash/compact';
 import moment from 'moment-timezone';
 
 import type {DateTimeObject} from 'sentry/components/charts/utils';
@@ -91,8 +90,8 @@ export function getCrashFreeRateSeries(
   intervals: SessionApiResponse['intervals'] = [],
   field: SessionFieldWithOperation
 ): SeriesDataUnit[] {
-  return compact(
-    intervals.map((interval, i) => {
+  return intervals
+    .map((interval, i) => {
       const intervalTotalSessions = groups.reduce(
         (acc, group) => acc + (group.series[field]?.[i] ?? 0),
         0
@@ -113,7 +112,7 @@ export function getCrashFreeRateSeries(
 
       return {name: interval, value: getCrashFreePercent(100 - crashedSessionsPercent)};
     })
-  );
+    .filter(defined);
 }
 
 export function getSessionStatusRateSeries(
@@ -122,8 +121,8 @@ export function getSessionStatusRateSeries(
   field: SessionFieldWithOperation,
   status: SessionStatus
 ): SeriesDataUnit[] {
-  return compact(
-    intervals.map((interval, i) => {
+  return intervals
+    .map((interval, i) => {
       const intervalTotalSessions = groups.reduce(
         (acc, group) => acc + group.series[field]![i]!,
         0
@@ -144,7 +143,7 @@ export function getSessionStatusRateSeries(
 
       return {name: interval, value: getSessionStatusPercent(statusSessionsPercent)};
     })
-  );
+    .filter(defined);
 }
 
 export function getAdoptionSeries(

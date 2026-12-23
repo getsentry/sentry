@@ -6,7 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime
 from typing import Any, cast
 
-import orjson
+import meteorjson as orjson
 from django.core.exceptions import ObjectDoesNotExist
 from sentry_relay.processing import parse_release
 from slack_sdk.models.blocks import SectionBlock
@@ -297,6 +297,8 @@ def build_actions(
     def _ignore_button() -> MessageAction | None:
         if group.issue_category == GroupCategory.FEEDBACK:
             return None
+        if status == GroupStatus.RESOLVED and not group.issue_type.enable_user_resolution:
+            return None
         if status == GroupStatus.IGNORED:
             return MessageAction(
                 name="status",
@@ -320,7 +322,9 @@ def build_actions(
             ),
         )
 
-    def _resolve_button() -> MessageAction:
+    def _resolve_button() -> MessageAction | None:
+        if not group.issue_type.enable_user_resolution:
+            return None
         if status == GroupStatus.RESOLVED:
             return MessageAction(
                 name="unresolved:ongoing",
@@ -442,7 +446,8 @@ class SlackIssuesMessageBuilder(BlockSlackMessageBuilder):
         has_action: bool,
         title_link: str | None = None,
     ) -> SlackBlock:
-        title = escape_slack_text(build_attachment_title(event_or_group))
+        # A newline in a Slack link label makes the whole link render as raw mrkdwn.
+        title = escape_slack_text(" ".join(build_attachment_title(event_or_group).split()))
         title_emojis = self.get_title_emoji(has_action)
         prefix = f"{title_emojis} <{title_link}|*"
         suffix = "*>"

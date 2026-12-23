@@ -1,7 +1,8 @@
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import timedelta, timezone
 from typing import Any
 from unittest import mock
 
+import msgspec
 import pytest
 from google.protobuf.timestamp_pb2 import Timestamp
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import (
@@ -10,23 +11,37 @@ from sentry_protos.snuba.v1.endpoint_time_series_pb2 import (
     TimeSeriesRequest,
     TimeSeriesResponse,
 )
-from snuba_sdk import Column, Function, Op
+from snuba_sdk import Column, Condition, Function, Op
 
 from sentry.anomaly_detection.contracts import (
+    ChangeType,
+    Episode,
     Metric,
+    Minute,
     SeriesKey,
     SeriesRow,
     Service,
     Signal,
+    hour_of,
+    utc_minute,
 )
-from sentry.anomaly_detection.inputs import measurements, new_failures
+from sentry.anomaly_detection.correlation.footprint import (
+    FOOTPRINT_DEFERRED,
+    CallEdge,
+    ServiceSlice,
+    TraceFootprint,
+)
+from sentry.anomaly_detection.inputs import measurements, new_failures, trace_lookup
 from sentry.anomaly_detection.inputs.measurements import (
     ERROR_RELEASE,
     ERROR_USER,
     MAX_ENVIRONMENTS,
     MAX_SLICES,
     REQUEST_QUERY,
+    ErrorInventory,
     IncompleteCollection,
+    RequestInventory,
+    bypass_environment_cache,
     collect,
 )
 from sentry.anomaly_detection.inputs.query import ScopedSpans
@@ -35,14 +50,26 @@ from sentry.anomaly_detection.state import client
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.rpc_dataset_common import LimitBy as SpanLimitBy
+from sentry.snuba.rpc_dataset_common import TableQuery
 from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.cases import TestCase
 from sentry.utils import snuba_rpc
 from sentry.utils.snuba import SnubaError
 
-START = datetime(2025, 10, 1, tzinfo=UTC)
+START = utc_minute(2025, 10, 1)
 MINUTE = timedelta(minutes=1)
 RAW_SNQL = "sentry.anomaly_detection.inputs.query.raw_snql_query"
+
+
+def _bulk(*replies: dict[str, list[dict[str, Any]]]) -> mock.Mock:
+    """Answer each bulk span call with its rows by query name; unnamed queries are empty."""
+    pending = list(replies)
+
+    def run(queries: list[TableQuery]) -> dict[str, dict[str, list[dict[str, Any]]]]:
+        reply = pending.pop(0) if pending else {}
+        return {str(query.name): {"data": reply.get(str(query.name), [])} for query in queries}
+
+    return mock.Mock(side_effect=run)
 
 
 class TestCollection(TestCase):
@@ -389,9 +416,11 @@ class TestCollection(TestCase):
             )
         project = self.project.id
         assert rows == [
-            SeriesRow(START, SeriesKey(project, "test", Signal.ERRORS, Metric.COUNT), 0.0),
+            SeriesRow(hour_of(START), SeriesKey(project, "test", Signal.ERRORS, Metric.COUNT), 0.0),
             SeriesRow(
-                START, SeriesKey(project, "test", Signal.ERRORS, Metric.COUNT_UNIQUE_USER), 0.0
+                hour_of(START),
+                SeriesKey(project, "test", Signal.ERRORS, Metric.COUNT_UNIQUE_USER),
+                0.0,
             ),
         ]
         assert raw.call_args.args[0].query.granularity.granularity == 3600
@@ -451,10 +480,39 @@ class TestCollection(TestCase):
         # Inventories live in the organization's Redis slot and expire on their own.
         for dataset in ("errors", "spans"):
             key = (
-                f"anomaly-detection:{{{self.organization.id}}}:environments:v1:"
+                f"anomaly-detection:{{{self.organization.id}}}:environments:v2:"
                 f"{self.project.id}:{dataset}:60"
             )
             assert 0 < client().ttl(key) <= 600
+
+    def test_errors_inventory_is_not_shared_between_periods(self) -> None:
+        past = START - timedelta(days=30)
+
+        def discover(request: Any, **kwargs: object) -> dict[str, list[dict[str, Any]]]:
+            start, end = (condition.rhs for condition in request.query.where[1:3])
+            if end - start < timedelta(days=1):
+                return {"data": []}  # Only the lookback has errors.
+            return {"data": [{"env": "current" if end >= START else "past"}]}
+
+        windows = [
+            (past, past + 150 * MINUTE),
+            (START, START + MINUTE),
+            (past, past + 150 * MINUTE),
+        ]
+        with (
+            mock.patch(RAW_SNQL, side_effect=discover),
+            mock.patch.object(Spans, "filter_project", return_value=False),
+        ):
+            runs = [
+                collect(self.organization, [self.project], start, end, "1m")
+                for start, end in windows
+            ]
+
+        assert [{row.key.env for row in rows} for rows in runs] == [
+            {"past"},
+            {"current"},
+            {"past"},
+        ]
 
     def test_cached_request_inventory_counts_traffic_since_it_was_built(self) -> None:
         def discover(
@@ -508,6 +566,247 @@ class TestCollection(TestCase):
             (START + MINUTE, START + 6 * MINUTE),
             (START + 30 * MINUTE - timedelta(days=1), START + 31 * MINUTE),
         ]
+
+    def test_bypassed_environment_cache_is_neither_read_nor_written(self) -> None:
+        lookback = START - timedelta(days=1)
+        keys = {
+            dataset: (
+                f"anomaly-detection:{{{self.organization.id}}}:environments:v2:"
+                f"{self.project.id}:{dataset}:60"
+            )
+            for dataset in ("errors", "spans")
+        }
+        # Inventories a live run cached just before START, naming an environment that
+        # only they know about.
+        cached = {
+            "errors": msgspec.msgpack.encode(ErrorInventory(START, ["stale"])),
+            "spans": msgspec.msgpack.encode(RequestInventory(START, {"stale": 1e6})),
+        }
+        for dataset, blob in cached.items():
+            client().set(keys[dataset], blob, ex=600)
+
+        def discover(
+            *, params: Any, query_string: str, selected_columns: list[str], **kwargs: object
+        ) -> dict[str, list[dict[str, Any]]]:
+            if query_string != REQUEST_QUERY or selected_columns != ["environment", "count()"]:
+                return {"data": []}
+            return {"data": [{"environment": "prod", "count()": 50}]}
+
+        with (
+            mock.patch(RAW_SNQL, return_value={"data": []}) as raw,
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(Spans, "run_table_query", side_effect=discover) as table,
+            mock.patch.object(snuba_rpc, "timeseries_rpc", return_value=[TimeSeriesResponse()]),
+        ):
+            with bypass_environment_cache():
+                bypassed = collect(self.organization, [self.project], START, START + MINUTE, "1m")
+            cached_run = collect(self.organization, [self.project], START, START + MINUTE, "1m")
+
+        def error_envs(rows: list[SeriesRow[Minute]]) -> set[str]:
+            return {row.key.env for row in rows if row.key.signal == Signal.ERRORS}
+
+        assert error_envs(bypassed) == {"prod"}
+        # The same window with the cache picks up the cached environment.
+        assert "stale" in error_envs(cached_run)
+        # The bypassed run scanned both lookbacks itself and left the cache untouched.
+        request_starts = [
+            call.kwargs["params"].start
+            for call in table.call_args_list
+            if call.kwargs["query_string"] == REQUEST_QUERY
+            and len(call.kwargs["selected_columns"]) == 2
+        ]
+        assert request_starts[0] == lookback
+        error_starts = [call.args[0].query.where[1].rhs for call in raw.call_args_list]
+        assert lookback in error_starts
+        for dataset, blob in cached.items():
+            assert client().get(keys[dataset]) == blob
+
+
+class TestTraceLookup(TestCase):
+    def test_trace_footprint_joins_parent_only_in_same_trace(self) -> None:
+        project = self.project.id
+        key = SeriesKey(project, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "GET /x")
+        episode = Episode(key, ChangeType.SLOWDOWN, START, 100, 10, 0.9)
+        trace1, trace2 = "a" * 32, "b" * 32
+        scope = {"project.id": self.project.id, "environment": "prod"}
+        observation_end = START + MINUTE
+        with (
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(
+                Spans,
+                "run_bulk_table_queries",
+                _bulk(
+                    {"sample": [{"trace": trace1}, {"trace": trace2}]},
+                    {
+                        "slice-requests": [
+                            {
+                                **scope,
+                                "count_unique(trace)": 1,
+                                "count_sample()": 3,
+                                "p95(span.duration)": 100,
+                            }
+                        ],
+                        "calls": [
+                            {
+                                **scope,
+                                "trace": trace1,
+                                "span_id": "parent",
+                                "span.domain": "backend",
+                            }
+                        ],
+                        "transactions": [
+                            {**scope, "trace": trace1, "span_id": "child", "parent_span": "parent"},
+                            {**scope, "trace": trace2, "span_id": "child", "parent_span": "parent"},
+                        ],
+                    },
+                ),
+            ) as bulk,
+        ):
+            lookup = trace_lookup.TraceLookup(self.organization, [self.project])
+            footprint = lookup.footprint(episode, START, observation_end)
+            assert isinstance(footprint, TraceFootprint)
+            assert lookup.footprint(episode, START, observation_end) is footprint
+        (sample,), footprint_queries = (call.args[0] for call in bulk.call_args_list)
+        queries = [sample, *footprint_queries]
+        assert all(
+            (query.resolver.params.start, query.resolver.params.end)
+            == (START - MINUTE, observation_end)
+            for query in queries
+        )
+        service = Service(project, "prod")
+        assert footprint.slices[ServiceSlice(service, None, "")].trace_share == 0.5
+        assert footprint.edges == {CallEdge(service, "backend", service): 1}
+        # One sample, then the slices and both sides of the call join in one batch.
+        assert len(footprint_queries) == 6
+        assert sample.resolver.config.filters == (
+            ("environment", ("prod",)),
+            ("transaction", ("GET /x",)),
+        )
+        assert all(
+            query.resolver.config.filters == (("trace", (trace1, trace2)),)
+            for query in footprint_queries
+        )
+
+    def test_late_new_issue_samples_near_detection_with_typed_issue_ids(self) -> None:
+        detected = START + 35 * MINUTE
+        trace = "a" * 32
+        episode = Episode(
+            SeriesKey(self.project.id, "prod", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, "11"),
+            ChangeType.NEW_FAILURE_MODE,
+            START,
+            10,
+            10,
+            0.9,
+            detected_at=detected,
+            issue_ids=(11, 12),
+        )
+        with (
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(
+                trace_lookup, "run_errors", return_value=[{"contexts[trace.trace_id]": trace}]
+            ) as errors,
+            mock.patch.object(Spans, "run_bulk_table_queries", _bulk()) as spans,
+        ):
+            lookup = trace_lookup.TraceLookup(self.organization, [self.project])
+            assert lookup.footprint(episode, detected, detected + MINUTE) is None
+
+        errors.assert_called_once()
+        snql = errors.call_args.args[1]
+        first, last, *_ = snql.where[1:]
+        assert first.rhs == detected - 15 * MINUTE
+        assert last.rhs == detected
+        assert last.op == Op.LT
+        assert snql.where[-1].lhs == Column("group_id")
+        assert snql.where[-1].rhs == [11, 12]
+        (queries,) = spans.call_args.args
+        assert len(queries) == 6
+        assert all(query.resolver.params.end == detected for query in queries)
+        assert all(query.resolver.config.filters == (("trace", (trace,)),) for query in queries)
+
+    def test_untraced_error_does_not_sample_matching_transaction_names(self) -> None:
+        episode = Episode(
+            SeriesKey(self.project.id, "prod", Signal.ERRORS, Metric.COUNT),
+            ChangeType.SPIKE,
+            START,
+            10,
+            1,
+            0.9,
+        )
+        with (
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(trace_lookup, "run_errors", return_value=[{}]) as errors,
+            mock.patch.object(Spans, "run_bulk_table_queries") as spans,
+        ):
+            lookup = trace_lookup.TraceLookup(self.organization, [self.project])
+            assert lookup.footprint(episode, START, START + MINUTE) is None
+        errors.assert_called_once()
+        _, snql, referrer = errors.call_args.args
+        assert Condition(Column("contexts[trace.trace_id]"), Op.IS_NOT_NULL) in snql.where
+        assert referrer == Referrer.ANOMALY_DETECTION_ENRICH
+        spans.assert_not_called()
+
+    def test_rescored_episode_reuses_its_lookup(self) -> None:
+        episode = Episode(
+            SeriesKey(self.project.id, "prod", Signal.REQUESTS, Metric.COUNT),
+            ChangeType.SPIKE,
+            START,
+            10,
+            1,
+            0.9,
+        )
+        rescored = episode.replace(confidence=0.5, actual=20)
+        observation_end = START + 10 * MINUTE
+
+        key = trace_lookup.footprint_key(episode, START, observation_end)
+        assert key is not None
+        assert trace_lookup.footprint_key(rescored, START, observation_end) == key
+        # A later detection samples a longer window, so it is another lookup.
+        assert trace_lookup.footprint_key(episode, START + 6 * MINUTE, observation_end) != key
+        assert trace_lookup.footprint_key(episode, START, START - MINUTE) is None
+        # Lookups TraceLookup never runs have no key.
+        dropped = episode.replace(change_type=ChangeType.DROP)
+        assert trace_lookup.footprint_key(dropped, START, observation_end) is None
+        issue = Episode(
+            SeriesKey(self.project.id, "prod", Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER),
+            ChangeType.SPIKE,
+            START,
+            10,
+            1,
+            0.9,
+            detected_at=START + MINUTE,
+        )
+        assert trace_lookup.footprint_key(issue, START + MINUTE, observation_end) is None
+        assert trace_lookup.footprint_key(
+            issue.replace(issue_ids=(1,)), START + MINUTE, observation_end
+        )
+        with (
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(Spans, "run_bulk_table_queries", _bulk()) as spans,
+        ):
+            lookup = trace_lookup.TraceLookup(self.organization, [self.project])
+            assert lookup.footprint(episode, START, observation_end) is None
+            assert lookup.footprint(rescored, START, observation_end) is None
+        spans.assert_called_once()
+
+    def test_exhausted_footprint_budget_does_not_cache_misses(self) -> None:
+        episode = Episode(
+            SeriesKey(self.project.id, "prod", Signal.REQUESTS, Metric.COUNT),
+            ChangeType.SPIKE,
+            START,
+            10,
+            1,
+            0.9,
+        )
+        with (
+            mock.patch.object(Spans, "filter_project", return_value=True),
+            mock.patch.object(Spans, "run_bulk_table_queries", _bulk()) as spans,
+            mock.patch.object(trace_lookup, "_MAX_LOOKUPS", 1),
+        ):
+            lookup = trace_lookup.TraceLookup(self.organization, [self.project])
+            assert lookup.footprint(episode, START, START + MINUTE) is None
+            assert lookup.footprint(episode, START, START + 2 * MINUTE) is FOOTPRINT_DEFERRED
+            assert lookup.footprint(episode, START, START + MINUTE) is None
+        spans.assert_called_once()
 
 
 def test_failure_thresholds_scale_with_each_days_median_users() -> None:

@@ -11,11 +11,12 @@ from rest_framework import serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import audit_log, features
+from sentry import audit_log
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationEndpoint
+from sentry.api.client_kind import ClientKind, get_client_kind
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.dashboard import (
@@ -230,7 +231,12 @@ class OrganizationDashboardDetailsEndpoint(OrganizationDashboardBase):
         snapshot = _take_dashboard_snapshot(dashboard, request.user)
 
         revision_source = request.data.get("revisionSource", "edit")
-        if revision_source not in ("edit", "edit-with-agent"):
+        client_kind = get_client_kind(request)
+        if client_kind == ClientKind.MCP:
+            revision_source = "edit-with-mcp"
+        elif client_kind not in (ClientKind.FRONTEND, ClientKind.SEER):
+            revision_source = "edit-with-api"
+        elif revision_source not in ("edit", "edit-with-agent"):
             revision_source = "edit"
 
         try:
@@ -271,6 +277,7 @@ class OrganizationDashboardVisitEndpoint(OrganizationDashboardBase):
         "POST": ApiPublishStatus.PRIVATE,
     }
     permission_classes = (OrganizationDashboardVisitPermission,)
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     @extend_schema(
         operation_id="visitOrganizationDashboard",

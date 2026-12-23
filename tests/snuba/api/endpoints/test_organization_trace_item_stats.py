@@ -1,3 +1,4 @@
+import contextlib
 from datetime import timedelta
 from typing import Any
 from unittest import mock
@@ -485,28 +486,45 @@ class OrganizationTraceItemStatsEndpointTest(
         for tag, duration in tags:
             self._store_span(sentry_tags=tag, tags=tag, duration=duration)
 
-        response = self.do_request(
-            query={
-                "query": "",
-                "statsType": ["attributeDistributions"],
-                "substringMatch": "user.geo",
-                "itemType": "spans",
-            }
-        )
-        assert response.status_code == 200, response.data
-        assert len(response.data["data"]) == 1
-        attribute_distribution = response.data["data"][0]["attributeDistributions"]["data"]
-        city_data = attribute_distribution["tags[user.geo.city,string]"]
-        assert {"label": "world", "value": 4.0} in city_data
-        assert {"label": "foobar", "value": 3.0} in city_data
+        run_stats_query = Spans.run_stats_query
 
-        region_data = attribute_distribution["tags[user.geo.subregion,string]"]
-        assert {"label": "hello", "value": 5.0} in region_data
-        assert {"label": "woop", "value": 1.0} in region_data
-        assert {"label": "oop", "value": 1.0} in region_data
+        def run_stats_query_with_reversed_preflight(**kwargs: Any) -> list[dict[str, Any]]:
+            results = run_stats_query(**kwargs)
+            if kwargs.get("max_buckets") == 1:
+                distributions = results[0]["attributeDistributions"]
+                distributions["data"] = dict(reversed(distributions["data"].items()))
+            return results
 
-        assert "user.geo.subregion" not in attribute_distribution
-        assert "user.geo.city" not in attribute_distribution
+        # `tag` and `sentry.tag` have equal counts, so Snuba may return either first.
+        for preflight_order in (
+            contextlib.nullcontext(),
+            mock.patch.object(
+                Spans, "run_stats_query", side_effect=run_stats_query_with_reversed_preflight
+            ),
+        ):
+            with preflight_order:
+                response = self.do_request(
+                    query={
+                        "query": "",
+                        "statsType": ["attributeDistributions"],
+                        "substringMatch": "user.geo",
+                        "itemType": "spans",
+                    }
+                )
+            assert response.status_code == 200, response.data
+            assert len(response.data["data"]) == 1
+            attribute_distribution = response.data["data"][0]["attributeDistributions"]["data"]
+            city_data = attribute_distribution["tags[user.geo.city,string]"]
+            assert {"label": "world", "value": 4.0} in city_data
+            assert {"label": "foobar", "value": 3.0} in city_data
+
+            region_data = attribute_distribution["tags[user.geo.subregion,string]"]
+            assert {"label": "hello", "value": 5.0} in region_data
+            assert {"label": "woop", "value": 1.0} in region_data
+            assert {"label": "oop", "value": 1.0} in region_data
+
+            assert "user.geo.subregion" not in attribute_distribution
+            assert "user.geo.city" not in attribute_distribution
 
     def test_preflight_narrows_time_range_to_sampled_items(self) -> None:
         oldest = before_now(hours=3).replace(microsecond=750_000)

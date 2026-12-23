@@ -64,7 +64,7 @@ describe('Loader Script Settings', () => {
 
     expect(screen.getByText('Enable Tracing')).toBeInTheDocument();
     expect(screen.getByText('Enable Session Replay')).toBeInTheDocument();
-    expect(screen.getByText('Enable Feedback')).toBeInTheDocument();
+    expect(screen.getByText('Enable User Feedback Widget')).toBeInTheDocument();
     expect(screen.getByText('Enable SDK debugging')).toBeInTheDocument();
 
     const performanceCheckbox = screen.getByRole('checkbox', {name: 'Enable Tracing'});
@@ -75,7 +75,9 @@ describe('Loader Script Settings', () => {
     expect(replayCheckbox).toBeEnabled();
     expect(replayCheckbox).toBeChecked();
 
-    const feedbackCheckbox = screen.getByRole('checkbox', {name: 'Enable Feedback'});
+    const feedbackCheckbox = screen.getByRole('checkbox', {
+      name: 'Enable User Feedback Widget',
+    });
     expect(feedbackCheckbox).toBeEnabled();
     expect(feedbackCheckbox).not.toBeChecked();
 
@@ -204,7 +206,9 @@ describe('Loader Script Settings', () => {
     const replayCheckbox = screen.getByRole('checkbox', {name: 'Enable Session Replay'});
     expect(replayCheckbox).not.toBeChecked();
 
-    const feedbackCheckbox = screen.getByRole('checkbox', {name: 'Enable Feedback'});
+    const feedbackCheckbox = screen.getByRole('checkbox', {
+      name: 'Enable User Feedback Widget',
+    });
     expect(feedbackCheckbox).not.toBeChecked();
 
     const debugCheckbox = screen.getByRole('checkbox', {name: 'Enable SDK debugging'});
@@ -402,6 +406,76 @@ describe('Loader Script Settings', () => {
       url,
       expect.objectContaining({data: {dynamicSdkLoaderOptions: {hasDebug: true}}})
     );
+  });
+
+  it('resets debug when selecting SDK version <6', async () => {
+    const {organization, project} = initializeOrg();
+    const params = {projectSlug: project.slug, keyId: '1'};
+
+    const mockRequests = renderMockRequests(
+      organization.slug,
+      params.projectSlug,
+      params.keyId
+    );
+
+    render(
+      <LoaderSettings
+        updateData={jest.fn()}
+        orgSlug={organization.slug}
+        keyId={params.keyId}
+        project={project}
+        data={{
+          ...ProjectKeysFixture()[0],
+          dynamicSdkLoaderOptions: fullDynamicSdkLoaderOptions,
+        }}
+      />
+    );
+
+    await selectEvent.select(screen.getByText('7.x'), '5.x');
+
+    await waitFor(() => {
+      expect(mockRequests.projectKeys).toHaveBeenCalledWith(
+        `/projects/${organization.slug}/${params.projectSlug}/keys/${params.keyId}/`,
+        expect.objectContaining({
+          data: {
+            browserSdkVersion: '5.x',
+            dynamicSdkLoaderOptions: {
+              hasDebug: false,
+              hasFeedback: false,
+              hasPerformance: false,
+              hasReplay: false,
+              hasLogsAndMetrics: false,
+            },
+          },
+        })
+      );
+    });
+  });
+
+  it.each(['4.x', '5.x'])('disables debug for SDK version %s', sdkVersion => {
+    const {organization, project} = initializeOrg();
+    const params = {projectSlug: project.slug, keyId: '1'};
+
+    render(
+      <LoaderSettings
+        updateData={jest.fn()}
+        orgSlug={organization.slug}
+        keyId={params.keyId}
+        project={project}
+        data={{
+          ...ProjectKeysFixture()[0],
+          dynamicSdkLoaderOptions: {...dynamicSdkLoaderOptions, hasDebug: true},
+          browserSdkVersion: sdkVersion,
+        }}
+      />
+    );
+
+    const debugCheckbox = screen.getByRole('checkbox', {name: 'Enable SDK debugging'});
+    expect(debugCheckbox).toBeDisabled();
+    expect(debugCheckbox).not.toBeChecked();
+    expect(
+      screen.getByText('Only available in SDK version 6.x and above')
+    ).toBeInTheDocument();
   });
 
   it('disables logs and metrics for SDK versions below 10.x', () => {

@@ -5,7 +5,6 @@ import {selectEvent} from 'sentry-test/selectEvent';
 
 import {
   makeClosableHeader,
-  makeCloseButton,
   ModalBody,
   ModalFooter,
   type ModalRenderProps,
@@ -23,7 +22,6 @@ describe('PrivateGamingSdkAccessModal', () => {
     Header: makeClosableHeader(closeModal),
     Body: ModalBody,
     Footer: ModalFooter,
-    CloseButton: makeCloseButton(closeModal),
     closeModal,
   };
   const organization = OrganizationFixture({
@@ -67,7 +65,7 @@ describe('PrivateGamingSdkAccessModal', () => {
     expect(sendButton).toBeEnabled();
 
     await selectEvent.select(
-      screen.getByRole('textbox', {name: 'Select Gaming Platforms'}),
+      screen.getByRole('combobox', {name: 'Select Gaming Platforms'}),
       'PlayStation'
     );
     expect(sendButton).toBeEnabled();
