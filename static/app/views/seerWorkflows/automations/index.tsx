@@ -3,15 +3,19 @@ import styled from '@emotion/styled';
 import {IconAllProjects} from '@sentry/icons/allProjects';
 import {IconClock} from '@sentry/icons/clock';
 import {IconFire} from '@sentry/icons/fire';
+import {IconSearch} from '@sentry/icons/search';
 import {IconSentry} from '@sentry/icons/sentry';
 import {IconSiren} from '@sentry/icons/siren';
+import {parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {InfoText} from '@sentry/scraps/info';
+import {InputGroup} from '@sentry/scraps/input';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Heading, Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -22,13 +26,17 @@ import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {ProjectList} from 'sentry/components/projectList';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
+import type {Project} from 'sentry/types/project';
+import type {User} from 'sentry/types/user';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
 import {userDisplayName} from 'sentry/utils/formatters';
+import {unreachable} from 'sentry/utils/unreachable';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {useUser} from 'sentry/utils/useUser';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
-import {STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
+import {getStrategyLabel, STRATEGY_META} from 'sentry/views/seerWorkflows/strategies';
 import type {
   SeerWorkflowConfigResponse,
   WorkflowStrategy,
@@ -69,8 +77,44 @@ type AdditionalConfig = {
 // TODO: can just be Response type once API updated
 export type AutomationConfig = SeerWorkflowConfigResponse & AdditionalConfig;
 
+const SHOW_OPTIONS = ['all', 'mine', 'my_projects', 'sentry'] as const;
+
+type Show = (typeof SHOW_OPTIONS)[number];
+
+const listParsers = {
+  query: parseAsString.withDefault(''),
+  show: parseAsStringLiteral(SHOW_OPTIONS).withDefault('all'),
+};
+
+function getTitle(config: AutomationConfig) {
+  return config.name ?? getStrategyLabel(config.strategy);
+}
+
+function isShown(config: AutomationConfig, show: Show, user: User, projects: Project[]) {
+  switch (show) {
+    case 'all':
+      return true;
+    case 'mine':
+      return config.createdBy === user.id;
+    case 'my_projects':
+      return (
+        config.projects.includes(ALL_ACCESS_PROJECTS) ||
+        projects.some(
+          project => project.isMember && config.projects.includes(Number(project.id))
+        )
+      );
+    case 'sentry':
+      return config.createdBy === undefined;
+    default:
+      return unreachable(show);
+  }
+}
+
 export default function AutomationsList() {
   const automationsEnabled = useAutomationsEnabled();
+  const user = useUser();
+  const {projects} = useProjects();
+  const [{query, show}, setListState] = useQueryStates(listParsers);
 
   const {data, isPending, isLoadingError, refetch} = useFetchConfigs(
     {},
@@ -99,18 +143,61 @@ export default function AutomationsList() {
     return <EmptyState title={t('No automations yet.')} />;
   }
 
+  const search = query.trim().toLowerCase();
+  const visibleConfigs = configs.filter(
+    config =>
+      isShown(config, show, user, projects) &&
+      getTitle(config).toLowerCase().includes(search)
+  );
+
   return (
-    <Grid
-      as="ul"
-      columns={`repeat(auto-fill, minmax(min(${MIN_CARD_WIDTH}, 100%), 1fr))`}
-      gap="lg"
-      margin="0"
-      padding="0"
-    >
-      {configs.map(config => (
-        <AutomationCard key={config.id} config={config} monitorsById={monitorsById} />
-      ))}
-    </Grid>
+    <Stack gap="lg">
+      <Flex gap="md" wrap="wrap">
+        <Container flex="1" minWidth="200px">
+          <InputGroup>
+            <InputGroup.LeadingItems disablePointerEvents>
+              <IconSearch size="sm" />
+            </InputGroup.LeadingItems>
+            <InputGroup.Input
+              type="search"
+              size="sm"
+              aria-label={t('Search automations')}
+              placeholder={t('Search automations')}
+              value={query}
+              onChange={event => setListState({query: event.target.value})}
+            />
+          </InputGroup>
+        </Container>
+        <SegmentedControl
+          aria-label={t('Show automations')}
+          size="sm"
+          value={show}
+          onChange={value => setListState({show: value})}
+        >
+          <SegmentedControl.Item key="all">{t('All')}</SegmentedControl.Item>
+          <SegmentedControl.Item key="mine">{t('Mine')}</SegmentedControl.Item>
+          <SegmentedControl.Item key="my_projects">
+            {t('My projects')}
+          </SegmentedControl.Item>
+          <SegmentedControl.Item key="sentry">{t('By Sentry')}</SegmentedControl.Item>
+        </SegmentedControl>
+      </Flex>
+      {visibleConfigs.length === 0 ? (
+        <EmptyState title={t('No automations match.')} />
+      ) : (
+        <Grid
+          as="ul"
+          columns={`repeat(auto-fill, minmax(min(${MIN_CARD_WIDTH}, 100%), 1fr))`}
+          gap="lg"
+          margin="0"
+          padding="0"
+        >
+          {visibleConfigs.map(config => (
+            <AutomationCard key={config.id} config={config} monitorsById={monitorsById} />
+          ))}
+        </Grid>
+      )}
+    </Stack>
   );
 }
 
@@ -133,7 +220,7 @@ function AutomationCard({
   const {enabled} = config;
   const isMetricStrategy = config.strategy === 'breached_metric_investigation';
   const trigger = isMetricStrategy ? t('Triggered by metric monitors') : config.trigger;
-  const title = config.name ?? strategyMeta?.label ?? config.strategy;
+  const title = getTitle(config);
   const description = strategyMeta?.description ?? t('No description');
   const projectSlugs = config.projects.includes(ALL_ACCESS_PROJECTS)
     ? ['all']

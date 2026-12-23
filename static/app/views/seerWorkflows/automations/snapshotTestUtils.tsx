@@ -129,6 +129,7 @@ export function AutomationSnapshotFrame({
   organization = snapshotOrganization,
   queryClient,
   route,
+  searchParams,
 }: {
   children: ReactNode;
   width: number;
@@ -138,10 +139,11 @@ export function AutomationSnapshotFrame({
    * For components that read route params
    */
   route?: {location: string; path: string};
+  searchParams?: Record<string, string>;
 }) {
   return (
     <MemoryRouter initialEntries={route ? [route.location] : undefined}>
-      <NuqsTestingAdapter>
+      <NuqsTestingAdapter searchParams={searchParams}>
         <QueryClientProvider client={queryClient ?? makeSnapshotQueryClient()}>
           <OrganizationContext value={organization}>
             <Global styles={globalStyles} />

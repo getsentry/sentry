@@ -121,6 +121,39 @@ describe('AutomationsList', () => {
     expect(await screen.findByRole('img', {name: 'Succeeded'})).toBeInTheDocument();
   });
 
+  it('filters by search and by who created the automation', async () => {
+    mockConfigs([
+      SeerWorkflowConfigFixture({id: '1', name: 'Checkout triage'}),
+      SeerWorkflowConfigFixture({id: '2', name: 'Checkout digest', createdBy: '1'}),
+      SeerWorkflowConfigFixture({id: '3', name: 'Weekly report', createdBy: '1'}),
+    ]);
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/users/1/`,
+      body: UserFixture({id: '1'}),
+    });
+
+    render(<AutomationsList />, {organization});
+
+    await userEvent.type(
+      await screen.findByRole('searchbox', {name: 'Search automations'}),
+      'checkout'
+    );
+    expect(screen.getAllByRole('heading').map(h => h.textContent)).toEqual([
+      'Checkout triage',
+      'Checkout digest',
+    ]);
+
+    await userEvent.click(screen.getByRole('radio', {name: 'Mine'}));
+    expect(screen.getAllByRole('heading').map(h => h.textContent)).toEqual([
+      'Checkout digest',
+    ]);
+
+    await userEvent.click(screen.getByRole('radio', {name: 'By Sentry'}));
+    expect(screen.getAllByRole('heading').map(h => h.textContent)).toEqual([
+      'Checkout triage',
+    ]);
+  });
+
   it('shows an empty state when there are no automations', async () => {
     mockConfigs([]);
 

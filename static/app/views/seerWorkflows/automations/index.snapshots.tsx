@@ -3,6 +3,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
 import {UserFixture} from 'sentry-fixture/user';
 
+import {ConfigStore} from 'sentry/stores/configStore';
 import type {User} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import AutomationsList, {
@@ -99,7 +100,11 @@ const CONFIGS: Record<string, AutomationConfig[]> = {
   ],
 };
 
-function renderList(width: number, result: Partial<ReturnType<typeof useFetchConfigs>>) {
+function renderList(
+  width: number,
+  result: Partial<ReturnType<typeof useFetchConfigs>>,
+  searchParams?: Record<string, string>
+) {
   jest
     .mocked(useFetchConfigs)
     .mockReturnValue({
@@ -124,7 +129,11 @@ function renderList(width: number, result: Partial<ReturnType<typeof useFetchCon
   ]);
 
   return (
-    <AutomationSnapshotFrame width={width} queryClient={queryClient}>
+    <AutomationSnapshotFrame
+      width={width}
+      queryClient={queryClient}
+      searchParams={searchParams}
+    >
       <AutomationsList />
     </AutomationSnapshotFrame>
   );
@@ -135,12 +144,35 @@ describe('AutomationsList', () => {
 
   loadSnapshotProjects(PROJECTS);
 
+  beforeAll(() => {
+    ConfigStore.set('user', creator);
+    // SSR reads the store's initial state, which has no user
+    jest.spyOn(ConfigStore, 'getInitialState').mockImplementation(ConfigStore.getState);
+  });
+
   for (const [name, configs] of Object.entries(CONFIGS)) {
     it.snapshot(name, () => renderList(1280, {data: configs}), {
       viewport: 1280,
       tags: SNAPSHOT_TAGS,
     });
   }
+
+  it.snapshot(
+    'mine-with-search',
+    () =>
+      renderList(
+        1280,
+        {data: CONFIGS['long-and-unknown-content']},
+        {show: 'mine', query: 'checkout'}
+      ),
+    {viewport: 1280, tags: SNAPSHOT_TAGS}
+  );
+
+  it.snapshot(
+    'no-matches',
+    () => renderList(1280, {data: CONFIGS['long-and-unknown-content']}, {query: 'zzz'}),
+    {viewport: 1280, tags: SNAPSHOT_TAGS}
+  );
 
   it.snapshot(
     'long-and-unknown-content',
