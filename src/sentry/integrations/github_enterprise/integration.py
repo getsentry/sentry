@@ -27,6 +27,7 @@ from sentry.integrations.github.constants import (
 from sentry.integrations.github.integration import (
     GitHubIntegrationProvider,
     build_repository_query,
+    is_ip_allow_list_error,
     token_mint_status,
 )
 from sentry.integrations.github.issue_sync import GitHubIssueSyncSpec
@@ -71,8 +72,13 @@ from .repository import GitHubEnterpriseRepositoryProvider
 logger = logging.getLogger("sentry.integrations.github_enterprise")
 
 
+def _is_github_hosted(host: str) -> bool:
+    """Whether GitHub runs the instance: Enterprise Cloud on github.com, or with data residency."""
+    return host == "github.com" or host.endswith(".ghe.com")
+
+
 def _api_base_url(url: str) -> str:
-    if url == "github.com" or url.endswith(".ghe.com"):
+    if _is_github_hosted(url):
         return f"https://api.{url}"
     return f"https://{url}/api/v3"
 
@@ -237,6 +243,11 @@ class GitHubEnterpriseIntegration(
             return True
         return False
 
+    def is_customer_hosted(self) -> bool:
+        # GitHub Enterprise Server runs on the customer's hosts, but Enterprise Cloud runs on
+        # GitHub's, where a host Sentry can't reach is GitHub's outage.
+        return not _is_github_hosted(self.model.metadata["domain_name"].split("/")[0])
+
     def is_broken_integration_error(self, exc: Exception) -> HaltReason | None:
         mint_status = token_mint_status(exc)
         # The app was uninstalled on GitHub's side, so the installation token
@@ -252,6 +263,8 @@ class GitHubEnterpriseIntegration(
                 return "rate_limited"
             if "suspended" in str(exc):
                 return "installation_suspended"
+            if is_ip_allow_list_error(exc):
+                return "ip_allow_list"
             return "unauthorized"
         return super().is_broken_integration_error(exc)
 
