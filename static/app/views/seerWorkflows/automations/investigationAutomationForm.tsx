@@ -457,6 +457,30 @@ export function InvestigationAutomationForm(
                   </Text>
                 </Container>
               )}
+              {isCustom && (
+                <form.AppField name="prompt">
+                  {field => (
+                    <field.Layout.Stack
+                      label={t('Prompt')}
+                      required
+                      hintText={t(
+                        'What Seer does on each run, as the service account below.'
+                      )}
+                    >
+                      <field.TextArea
+                        value={field.state.value}
+                        onChange={field.handleChange}
+                        placeholder={t(
+                          'e.g. Summarize the new errors in checkout since the last run and call out any that started after a release.'
+                        )}
+                        rows={5}
+                        maxLength={MAX_PROMPT_LENGTH}
+                        disabled={readOnly}
+                      />
+                    </field.Layout.Stack>
+                  )}
+                </form.AppField>
+              )}
             </form.FieldGroup>
           </FormSection>
 
@@ -543,30 +567,6 @@ export function InvestigationAutomationForm(
 
           <FormSection title={t('Actions')}>
             <form.FieldGroup>
-              {isCustom && (
-                <form.AppField name="prompt">
-                  {field => (
-                    <field.Layout.Stack
-                      label={t('Prompt')}
-                      required
-                      hintText={t(
-                        'What Seer does on each run, as the service account below.'
-                      )}
-                    >
-                      <field.TextArea
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                        placeholder={t(
-                          'e.g. Summarize the new errors in checkout since the last run and call out any that started after a release.'
-                        )}
-                        rows={5}
-                        maxLength={MAX_PROMPT_LENGTH}
-                        disabled={readOnly}
-                      />
-                    </field.Layout.Stack>
-                  )}
-                </form.AppField>
-              )}
               <SlackNotificationsField
                 form={form}
                 fields={{slackChannel: 'slackChannel'}}
