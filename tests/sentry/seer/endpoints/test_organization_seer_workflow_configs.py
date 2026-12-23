@@ -444,15 +444,10 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
 
     def test_filters_by_last_run(self) -> None:
         recent, old, never = self.create_config(), self.create_config(), self.create_config()
-        now = timezone.now()
-        Factories.create_seer_workflow_run(
-            self.organization, workflow_config=recent, date_added=now - timedelta(hours=2)
-        )
-        Factories.create_seer_workflow_run(
-            self.organization, workflow_config=recent, date_added=now - timedelta(days=20)
-        )
-        Factories.create_seer_workflow_run(
-            self.organization, workflow_config=old, date_added=now - timedelta(days=20)
+        Factories.create_seer_workflow_run(self.organization, workflow_config=recent)
+        old_run = Factories.create_seer_workflow_run(self.organization, workflow_config=old)
+        SeerWorkflowRun.objects.filter(id=old_run.id).update(
+            date_added=timezone.now() - timedelta(days=20)
         )
 
         def listed(last_run: str) -> list[str]:
