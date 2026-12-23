@@ -1,3 +1,9 @@
+## 4.10.0
+
+### New Features ✨
+
+- (ai-monitoring) Detect deprecated AI models in agent traces by @jonbesga in [#135476](https://github.com/getsentry/sentry/pull/135476)
+
 ## 4.9.0
 
 ### New Features ✨
