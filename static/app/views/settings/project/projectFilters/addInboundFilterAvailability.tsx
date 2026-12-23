@@ -12,16 +12,14 @@ type AddInboundFilterAvailability = {
 // Gating shared by the places outside project settings that open the custom
 // filter modal, like the issue and release actions menus.
 //
-// `inbound-filters-v2` and `inbound-filters-v2-ui` also gate the filters table
-// in project settings. `inbound-filters-in-product-flows` gates the entry points
-// outside it.
+// `inbound-filters-v2` also gates the filters table in project settings.
+// `inbound-filters-in-product-flows` gates the entry points outside it.
 export function getAddInboundFilterAvailability(
   organization: Organization,
   project: Project
 ): AddInboundFilterAvailability {
   const isVisible =
     organization.features.includes('inbound-filters-v2') &&
-    organization.features.includes('inbound-filters-v2-ui') &&
     organization.features.includes('inbound-filters-in-product-flows');
 
   // The API refuses writes without the plan feature or write access, so say so
