@@ -19,7 +19,7 @@ from uuid import UUID, uuid4
 import sentry_sdk
 from django.contrib.auth.models import AnonymousUser
 from django.db import OperationalError, router, transaction
-from django.db.models import QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 from pydantic import BaseModel, root_validator, validator
 from rest_framework.exceptions import PermissionDenied
@@ -201,6 +201,18 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
                 id__in=SeerWorkflowConfigProject.objects.filter(config=config).values("project_id")
             )
         return projects
+
+    def covering(self, project_ids: Collection[int]) -> Q:
+        return Q(strategy=self.strategy) & (
+            Q(filters__all_projects=True)
+            | Exists(
+                SeerWorkflowConfigProject.objects.filter(
+                    config_id=OuterRef("id"),
+                    project_id__in=project_ids,
+                    project__status=ObjectStatus.ACTIVE,
+                )
+            )
+        )
 
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
         match selection:

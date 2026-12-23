@@ -10,7 +10,7 @@ from enum import StrEnum
 from typing import Annotated, Any, ClassVar, Literal, NamedTuple, NewType, Protocol
 
 from django.db import router, transaction
-from django.db.models import QuerySet
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 from jsonschema import ValidationError as JSONSchemaValidationError
 from pydantic import BaseModel, Field, ValidationError
@@ -267,6 +267,10 @@ class AutomationDefinition[Inputs: BaseModel](Protocol):
         """Return the monitors each of this type's ``configs`` is connected to, by config id."""
         return {}
 
+    def covering(self, project_ids: Collection[int]) -> Q:
+        """Match this type's configs whose scope includes any of the projects."""
+        ...
+
     def sync(self, config: SeerWorkflowConfig) -> None:
         """Bring anything the trigger keeps outside the config in line with it."""
         return None
@@ -453,6 +457,20 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
             ]
         )
         return True
+
+    def covering(self, project_ids: Collection[int]) -> Q:
+        return Q(strategy=self.strategy) & (
+            Q(filters__all_projects=True)
+            | Exists(
+                DetectorWorkflow.objects.filter(
+                    workflow_id=OuterRef("backing_workflow_id"),
+                    workflow__status=ObjectStatus.ACTIVE,
+                    detector__status__in=self.monitor_statuses,
+                    detector__project__status=ObjectStatus.ACTIVE,
+                    detector__project_id__in=project_ids,
+                )
+            )
+        )
 
     def connected_monitors(
         self,

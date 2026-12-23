@@ -3,7 +3,8 @@ from collections import defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from functools import partial
+from functools import partial, reduce
+from operator import or_
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -747,6 +748,37 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                 explode=True,
                 description="Filter by config IDs. Repeat the parameter for multiple IDs.",
             ),
+            OpenApiParameter(
+                name="project",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                many=True,
+                explode=True,
+                description="Only automations that cover at least one of these projects, including ones that cover all projects. Omit or pass `-1` for no project filter.",
+            ),
+            OpenApiParameter(
+                name="strategy",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                many=True,
+                explode=True,
+                enum=sorted(SEER_CONFIGURABLE_WORKFLOW_STRATEGIES),
+                description="Only automations of these types.",
+            ),
+            OpenApiParameter(
+                name="createdBy",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                many=True,
+                explode=True,
+                description="Only automations created by these user IDs.",
+            ),
+            OpenApiParameter(
+                name="query",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                description="Only automations whose name contains this text, ignoring case.",
+            ),
         ],
         responses={
             200: inline_sentry_response_serializer(
@@ -762,6 +794,8 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
 
         The ``configs`` list contains the current page; pagination links are in headers.
         Filter by config IDs with ``?id=123&id=456``; omit ``id`` to list all configs.
+        ``project``, ``strategy``, ``createdBy`` and ``query`` narrow the list further;
+        an automation must match every filter given.
         Invalid IDs return 400; no visible matches return ``{"configs": []}``.
         ``projects`` is ``[-1]`` for all projects, ``[]`` for no projects, or a list
         of selected active project IDs accessible to the caller. An empty
@@ -785,15 +819,33 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
 
         try:
             config_ids = to_valid_int_id_list("id", request.query_params.getlist("id"))
+            creator_ids = to_valid_int_id_list(
+                "createdBy", request.query_params.getlist("createdBy")
+            )
         except ValidationError as error:
             return Response({"detail": error.detail}, status=400)
 
-        projects = self.get_projects(request, organization, include_all_accessible=True)
+        projects = self.get_projects(request, organization, project_ids={ALL_ACCESS_PROJECT_ID})
         configs = SeerWorkflowConfig.objects.filter(
             organization=organization, strategy__in=SEER_CONFIGURABLE_WORKFLOW_STRATEGIES
         )
         if config_ids:
             configs = configs.filter(id__in=config_ids)
+        requested_projects = self.get_requested_project_params_unchecked(request)
+        if requested_projects.has_values and not requested_projects.has_all_projects_sentinel:
+            project_ids = [project.id for project in self.get_projects(request, organization)]
+            configs = configs.filter(
+                reduce(
+                    or_,
+                    (definition.covering(project_ids) for definition in DEFINITIONS.values()),
+                )
+            )
+        if strategies := request.query_params.getlist("strategy"):
+            configs = configs.filter(strategy__in=strategies)
+        if creator_ids:
+            configs = configs.filter(backing_workflow__created_by_id__in=creator_ids)
+        if query := request.query_params.get("query"):
+            configs = configs.filter(backing_workflow__name__icontains=query)
         return self.paginate(
             request=request,
             queryset=configs,
