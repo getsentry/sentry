@@ -186,22 +186,22 @@ export function WeeklyReportProjectExclusions({
     : undefined;
   const reportEnabled = orgOverride ? orgOverride.value === 'always' : defaultEnabled;
 
-  const handleReportToggle = () => {
-    if (!organization) {
+  const handleReportToggle = (enabled: boolean) => {
+    if (!organization || enabled === reportEnabled) {
       return;
     }
-    if (orgOverride) {
-      if (reportEnabled) {
-        handleEditNotificationOption({...orgOverride, value: 'never'});
-      } else {
-        handleRemoveNotificationOption(orgOverride.id);
-      }
+
+    const value = enabled ? 'always' : 'never';
+    if (orgOverride && enabled === defaultEnabled) {
+      handleRemoveNotificationOption(orgOverride.id);
+    } else if (orgOverride) {
+      handleEditNotificationOption({...orgOverride, value});
     } else {
       handleAddNotificationOption({
         type: 'reports',
         scopeType: 'organization',
         scopeIdentifier: organization.id,
-        value: 'never',
+        value,
       });
     }
   };
@@ -240,12 +240,7 @@ export function WeeklyReportProjectExclusions({
                 {value: 'always', label: t('On')},
                 {value: 'never', label: t('Off')},
               ]}
-              onChange={({value}: {value: string}) => {
-                if ((value === 'always') === reportEnabled) {
-                  return;
-                }
-                handleReportToggle();
-              }}
+              onChange={({value}) => handleReportToggle(value === 'always')}
               aria-label={t('Toggle weekly report for %s', organization.name)}
             />
           )}

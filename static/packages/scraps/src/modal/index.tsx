@@ -1,5 +1,13 @@
 import type * as React from 'react';
-import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {css, useTheme} from '@emotion/react';
 import {Overlay, UNSAFE_PortalProvider} from '@react-aria/overlays';
 import {mergeRefs} from '@react-aria/utils';
@@ -16,7 +24,6 @@ import {
   type FlexProps,
 } from '@sentry/scraps/layout';
 import {useOverlayContext} from '@sentry/scraps/overlayContext';
-import {Heading} from '@sentry/scraps/text';
 import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
@@ -24,7 +31,7 @@ import {useRegisterOverlayHost} from '../overlayHosts';
 import {useModalOverlay} from '../useModalOverlay';
 import {useOverlayInitialFocus} from '../useOverlayInitialFocus';
 
-import {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
+import {makeClosableHeader, ModalBody, ModalFooter} from './components';
 import {DefaultModalBoundary} from './errorBoundary';
 import {getModalPortal} from './portal';
 import {
@@ -126,17 +133,14 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
 
   const onCloseButtonClick = useCallback(() => closeModal('close-button'), [closeModal]);
 
-  const CloseButton = useMemo(
-    () => makeCloseButton(onCloseButtonClick),
-    [onCloseButtonClick]
-  );
+  const titleId = useId();
+  const descriptionId = useId();
   const Header = useMemo(
-    () => makeClosableHeader(onCloseButtonClick),
-    [onCloseButtonClick]
+    () => makeClosableHeader(onCloseButtonClick, titleId, descriptionId),
+    [onCloseButtonClick, titleId, descriptionId]
   );
 
   const renderProps: ModalRenderProps = {
-    CloseButton,
     Header,
     Body: ModalBody,
     Footer: ModalFooter,
@@ -172,6 +176,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
               justify="center"
               align="start"
               overflowY="auto"
+              // oxlint-disable-next-line react/todo
               css={css`
                 z-index: ${theme.zIndex.modal};
               `}
@@ -187,12 +192,15 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                     ref={panelRef}
                     role="dialog"
                     aria-modal
+                    aria-labelledby={titleId}
+                    aria-describedby={descriptionId}
                     tabIndex={-1}
                     width="640px"
                     maxWidth="100%"
                     pointerEvents="none"
                     padding={{zero: 'xl lg', '3xl': '3xl xl'}}
                     css={[
+                      // oxlint-disable-next-line react/todo
                       css`
                         outline: none;
                         margin-top: 64px;
@@ -223,11 +231,7 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
                           <Boundary
                             resetKey={modalId}
                             onDismiss={onCloseButtonClick}
-                            header={
-                              <Header>
-                                <Heading as="h4">{t('Something went wrong')}</Heading>
-                              </Header>
-                            }
+                            header={<Header title={t('Something went wrong')} />}
                           >
                             <ModalContent renderer={renderer} renderProps={renderProps} />
                           </Boundary>
@@ -250,6 +254,27 @@ function ModalOverlay({
   portal,
 }: React.PropsWithChildren<{portal: HTMLDivElement}>) {
   const isPresent = useIsPresent();
+  const theme = useTheme();
+
+  // The portal is a query container with no height of its own. Safari before 18.4
+  // makes a query container the containing block of its fixed descendants, which
+  // sizes the backdrop and dialog to the empty portal. While the overlay is mounted
+  // (through its exit animation), give the portal the viewport's box.
+  useLayoutEffect(() => {
+    const viewportBox = {
+      position: 'fixed',
+      inset: '0',
+      'z-index': `${theme.zIndex.modal}`,
+    };
+    for (const [property, value] of Object.entries(viewportBox)) {
+      portal.style.setProperty(property, value);
+    }
+    return () => {
+      for (const property of Object.keys(viewportBox)) {
+        portal.style.removeProperty(property);
+      }
+    };
+  }, [portal, theme.zIndex.modal]);
 
   return (
     <Overlay portalContainer={portal} isExiting={!isPresent}>
@@ -302,7 +327,7 @@ function ModalUnderlay({
  *
  * openModal(({Header, Body, Footer, closeModal}) => (
  *   <Fragment>
- *     <Header closeButton>Title</Header>
+ *     <Header title="Title" />
  *     <Body>Content</Body>
  *     <Footer>
  *       <Button onClick={closeModal}>Done</Button>
@@ -333,4 +358,4 @@ export type {
 } from './types';
 
 /** @internal only used in tests & stories */
-export {makeClosableHeader, makeCloseButton, ModalBody, ModalFooter} from './components';
+export {makeClosableHeader, ModalBody, ModalFooter} from './components';

@@ -2077,7 +2077,22 @@ class OrganizationAIConversationsEndpointTest(
             ("sentry.enrichment.unknown:true", None),
             ("sentry.enrichment.refused:>0.5", None),
             ("sentry.enrichment.refused:true OR gen_ai.tool.name:search", None),
-            ("sentry.enrichment.refused:true conversation.totalCost:>1", None),
+            (
+                "(sentry.enrichment.refused:true OR sentry.enrichment.refused:false) "
+                "and (gen_ai.operation.type:ai_client)",
+                ["no", "yes"],
+            ),
+            (
+                "gen_ai.tool.name:search sentry.enrichment.refused:true "
+                "OR sentry.enrichment.refused:false",
+                None,
+            ),
+            ("sentry.enrichment.refused:true conversation.llmCalls:>0", ["yes"]),
+            (
+                "(gen_ai.tool.name:x OR gen_ai.operation.type:ai_client) "
+                "and (sentry.enrichment.refused:true)",
+                ["yes"],
+            ),
         ]:
             params = {"project": [self.project.id], "query": query}
             with self.feature("organizations:classifiers-ui"):

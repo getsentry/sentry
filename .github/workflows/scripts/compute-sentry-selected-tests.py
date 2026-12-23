@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 from count_test_items import count_tests_in_file
+from find_coverage_blind_tests import find_coverage_blind_tests
 from find_test_imports import find_test_imports
 from selected_tests_common import PYTHON_FULL_SUITE_TRIGGERS, covering_contexts, matches_trigger
 
@@ -74,6 +75,8 @@ EXTRA_FILE_TO_TEST_MAPPING: dict[str, list[str]] = {
 # Like EXTRA_FILE_TO_TEST_MAPPING but keys are directory prefixes: any changed file
 # whose path starts with the prefix will trigger the listed tests.
 EXTRA_DIR_TO_TEST_MAPPING: dict[str, list[str]] = {
+    # test_client.py reads the published CloudFormation template JSON; coverage won't see it
+    "src/sentry/integrations/aws/cloudformation/": ["tests/sentry/integrations/aws/test_client.py"],
     # 74 parametrized JSON fixtures loaded via os.listdir(); coverage won't see them
     "fixtures/search-syntax/": ["tests/sentry/api/test_event_search.py"],
 }
@@ -83,6 +86,9 @@ EXCLUDED_TEST_PATTERNS: list[re.Pattern[str]] = [
 ]
 
 # Tests that should always be run even if not explicitly selected.
+# find_coverage_blind_tests.py also finds tests that run a subprocess, read
+# source, or walk a registry, and those always run too. Add a test here when
+# that scan doesn't flag it.
 ALWAYS_RUN_TESTS: set[str] = {
     "tests/sentry/taskworker/test_config.py",
     "tests/sentry/management/commands/test_generate_controlsilo_urls.py",
@@ -145,6 +151,17 @@ PUBLIC_API_MATRIX_PATH_TRIGGERS: list[re.Pattern[str]] = [
 
 def _is_test(path: str) -> bool:
     return any(path.startswith(d) for d in TEST_DIRS)
+
+
+def _coverage_blind_tests(repo_root: Path) -> dict[str, list[str]]:
+    test_files = [
+        path.relative_to(repo_root).as_posix()
+        for test_dir in TEST_DIRS
+        for path in sorted((repo_root / test_dir).rglob("test_*.py"))
+    ]
+    return find_coverage_blind_tests(
+        [f for f in test_files if f not in EXCLUDED_TEST_FILES], repo_root
+    )
 
 
 def _changed_files_match_public_api_matrix_paths(changed_files: list[str]) -> list[str]:
@@ -285,6 +302,13 @@ def main() -> int:
 
             # Always run these tests
             affected_test_files.update(ALWAYS_RUN_TESTS)
+
+            coverage_blind = _coverage_blind_tests(Path.cwd())
+            if coverage_blind:
+                print(f"Including {len(coverage_blind)} tests that coverage can't link to source:")
+                for test_file, reasons in sorted(coverage_blind.items()):
+                    print(f"  {test_file}: {'; '.join(reasons)}")
+                affected_test_files.update(coverage_blind)
 
             endpoint_sources = _changed_files_match_public_api_matrix_paths(changed)
             if endpoint_sources:

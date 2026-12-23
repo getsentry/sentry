@@ -191,28 +191,47 @@ def _compile_classifier_filter(condition: str, resolver: SearchResolver) -> str:
     return " OR ".join(filters)
 
 
+def _has_classifier_filter(node: Node) -> bool:
+    keys = _nodes(node, {"aggregate_key", "search_key", "text_key"})
+    return any(key.text.startswith(RESULT_ATTRIBUTE_PREFIX) for key in keys)
+
+
+def _group_classifier_filters(group: Node) -> Iterator[list[Node]]:
+    """Yield classifier filters, keeping the ones joined by OR together.
+
+    `a AND (b OR c)` yields `[a]` and `[b, c]`.
+    """
+    names = {"filter", "free_text", "or_operator", "paren_group"}
+    nodes = [node for child in group.children for node in _nodes(child, names)]
+    classifiers = [node for node in nodes if _has_classifier_filter(node)]
+    or_count = sum(node.expr_name == "or_operator" for node in nodes)
+
+    if not or_count:
+        for node in classifiers:
+            if node.expr_name == "paren_group":
+                yield from _group_classifier_filters(node)
+            else:
+                yield [node]
+    elif classifiers:
+        only_ors = ["filter", "or_operator"] * or_count + ["filter"]
+        if [node.expr_name for node in nodes] != only_ors or len(classifiers) <= or_count:
+            # Cross-trace filters always have to match, so this OR would silently behave like AND.
+            raise InvalidSearchQuery("Classifier filters can only be in an OR with each other.")
+        yield classifiers
+
+
 def split_classifier_filters(query: str, resolver: SearchResolver) -> tuple[str, list[str]]:
     """Move classifier filters out of a query, to run them as cross-trace filters."""
     try:
-        # Classifier filters are always combined with the rest of the query using AND. We look
-        # for OR so we can return an error, because it would silently behave like AND.
-        nodes = list(_nodes(event_search_grammar.parse(query), {"filter", "or_operator"}))
+        groups = list(_group_classifier_filters(event_search_grammar.parse(query)))
     except (ParseError, RecursionError):
         return query, []  # compile_conversation_query reports malformed queries.
 
     filters = []
-    can_combine = True
-    for node in reversed(nodes):
-        keys = list(_nodes(node, {"aggregate_key", "search_key", "text_key"}))
-        if any(key.text.startswith(RESULT_ATTRIBUTE_PREFIX) for key in keys):
-            filters.append(_compile_classifier_filter(node.text, resolver))
-            # Always true, so the operators around the filter stay valid.
-            query = f"{query[: node.start]}count():>0{query[node.end :]}"
-        elif not keys or keys[0].expr_name == "aggregate_key" or _is_aggregate_alias(keys[0].text):
-            can_combine = False
-    if filters and not can_combine:
-        # Cross-trace filters drop the other traces before OR and totals are evaluated.
-        raise InvalidSearchQuery("Classifier filters can't be combined with OR or totals.")
+    for nodes in reversed(groups):
+        filters.append(" OR ".join(_compile_classifier_filter(n.text, resolver) for n in nodes))
+        # Always true, so the operators around the filter stay valid.
+        query = f"{query[: nodes[0].start]}count():>0{query[nodes[-1].end :]}"
     return query, filters
 
 

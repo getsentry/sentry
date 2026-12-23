@@ -581,6 +581,22 @@ describe('getFieldRenderer', () => {
     expect(screen.getByText('text@example.com')).toBeInTheDocument();
   });
 
+  it.each([
+    ['id:tenant:42', 'tenant:42'],
+    ['ip:2001:db8::1', '2001:db8::1'],
+  ])('preserves colons in the user value %s', (userValue, expected) => {
+    const renderer = getFieldRenderer('user', {user: 'string'});
+
+    render(
+      renderer(
+        {...data, user: userValue},
+        {location, navigate: jest.fn(), organization, theme}
+      ) as React.ReactElement
+    );
+
+    expect(screen.getByText(expected)).toBeInTheDocument();
+  });
+
   it('can render null user fields', () => {
     const renderer = getFieldRenderer('user', {user: 'string'});
 

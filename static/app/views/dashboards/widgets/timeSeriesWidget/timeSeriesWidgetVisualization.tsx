@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useLocation, useNavigate} from 'react-router';
 import {mergeRefs} from '@react-aria/utils';
 import {IconWarning} from '@sentry/icons/warning';
 import * as Sentry from '@sentry/react';
@@ -15,10 +16,7 @@ import {useRenderToString} from '@sentry/scraps/renderToString';
 import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
-import type {
-  AnnotationCount,
-  AnnotationItem,
-} from 'sentry/components/charts/annotations/types';
+import type {ChartAnnotations} from 'sentry/components/charts/annotations/types';
 import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
 import {BAND_Y_AXIS, type BandBucket} from 'sentry/components/charts/bands/bandShapes';
 import {useBandTooltips} from 'sentry/components/charts/bands/bandTooltip';
@@ -54,8 +52,7 @@ import {defined} from 'sentry/utils/defined';
 import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
 import {getTimestampOfEChartsData} from 'sentry/utils/timeSeries/getTimestampOfEChartsData';
 import {mergeTimeRanges} from 'sentry/utils/timeSeries/mergeTimeRanges';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {useWidgetSyncContext} from 'sentry/views/dashboards/contexts/widgetSyncContext';
 import {getAxisRange, type AxisRange} from 'sentry/views/dashboards/utils/axisRange';
 import {NO_PLOTTABLE_VALUES} from 'sentry/views/dashboards/widgets/common/settings';
@@ -74,12 +71,14 @@ import {formatTooltipValue} from './formatters/formatTooltipValue';
 import {formatXAxisTimestamp} from './formatters/formatXAxisTimestamp';
 import {formatYAxisValue} from './formatters/formatYAxisValue';
 import type {Anomalies} from './plottables/anomalies';
+import {Area} from './plottables/area';
 import {
   ContinuousTimeSeries,
   isLowConfidenceDataPoint,
 } from './plottables/continuousTimeSeries';
-import {HatchAreas} from './plottables/hatchAreas';
+import {HatchAreas, lowConfidenceAreaColors} from './plottables/hatchAreas';
 import type {Plottable, PlottableTimeSeriesValueType} from './plottables/plottable';
+import {YAxisOffsets} from './plottables/yAxisOffsets';
 import {renderAnomalyDelta, renderAnomalyTooltipDetails} from './anomalyTooltip';
 import {assignPlottablesToYAxes} from './assignPlottablesToYAxes';
 import {createReleaseSeriesOptions} from './createReleaseSeriesOptions';
@@ -96,11 +95,10 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   plottables: Plottable[];
 
   /**
-   * How many releases, flag changes, and other annotations start in each chart
-   * bucket, drawn as a band under the plot that marks each bucket with
-   * annotations.
+   * Releases, flag changes, and other annotations, drawn as a band under the
+   * plot and as pinned markers.
    */
-  annotationCounts?: AnnotationCount[];
+  annotations?: ChartAnnotations;
 
   /**
    * Seer anomaly detection results. Includes both the predicted band and anomalies.
@@ -145,12 +143,6 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   droppedData?: DroppedDataProps;
 
   /**
-   * Keeps the annotations band's space, as an empty track, until
-   * `annotationCounts` arrive.
-   */
-  isAnnotationsLoading?: boolean;
-
-  /**
    * Controls rendered at the end of the legend row. They render even when the legend is hidden.
    */
   legendActions?: React.ReactNode;
@@ -161,12 +153,6 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
   legendSelection?: LegendSelection;
 
   /**
-   * Called with a bucket's range when it's clicked in the annotations band or
-   * on a pinned marker.
-   */
-  onAnnotationClick?: (range: BandBucket) => void;
-
-  /**
    * Callback that returns an updated `LegendSelection` after a user manipulations the selection via the legend
    */
   onLegendSelectionChange?: (selection: LegendSelection) => void;
@@ -175,11 +161,6 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * Callback that returns an updated ECharts zoom selection. If omitted, the default behavior is to update the URL with updated `start` and `end` query parameters.
    */
   onZoom?: EChartDataZoomHandler;
-
-  /**
-   * Annotations that get a marker on the plot, at the bucket they start in.
-   */
-  pinnedAnnotations?: AnnotationItem[];
 
   ref?: React.Ref<ReactEchartsRef>;
 
@@ -209,12 +190,6 @@ export interface TimeSeriesWidgetVisualizationProps extends Partial<LoadableChar
    * Default: `auto`
    */
   showLegend?: 'auto' | 'never' | 'always';
-
-  /**
-   * Hides the tooltip. The axis pointer still follows the cursor and
-   * highlights the hovered values.
-   */
-  showTooltip?: boolean;
 
   /**
    * Defines the X axis visibility. Note that hiding the X axis also hides release bubbles.
@@ -619,9 +594,9 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const releaseGridBottom = 'bottom' in releaseBubbleGrid ? releaseBubbleGrid.bottom : 0;
 
   const hasAnnotations =
-    props.isAnnotationsLoading ||
-    (props.annotationCounts?.length ?? 0) > 0 ||
-    (props.pinnedAnnotations?.length ?? 0) > 0;
+    props.annotations?.isLoading ||
+    (props.annotations?.counts?.length ?? 0) > 0 ||
+    (props.annotations?.pinned?.length ?? 0) > 0;
   const bandBuckets = useMemo(
     () => (hasAnnotations ? getBandBuckets(props.plottables) : []),
     [hasAnnotations, props.plottables]
@@ -634,15 +609,15 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const annotationBand = useAnnotationBand({
     buckets: bandBuckets,
     barsPerBucket: barsPerAnnotationBucket,
-    counts: props.annotationCounts,
-    isLoading: props.isAnnotationsLoading,
-    onClick: props.onAnnotationClick,
+    counts: props.annotations?.counts,
+    isLoading: props.annotations?.isLoading,
+    onClick: props.annotations?.onClick,
   });
   const annotationMarkers = useAnnotationMarkers({
     buckets: bandBuckets,
     chartRef,
-    items: props.pinnedAnnotations,
-    onClick: props.onAnnotationClick,
+    items: props.annotations?.pinned,
+    onClick: props.annotations?.onClick,
     utc,
   });
   const annotationMarkerSeries = annotationMarkers
@@ -666,13 +641,12 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
             theme,
             props.releases,
             function onReleaseClick(release: Release) {
-              navigate(
-                makeReleaseDrawerPathname({
-                  query: location.query,
-                  release: release.version,
-                  source: 'time-series-widget',
-                })
-              );
+              const {query} = makeReleaseDrawerPathname({
+                query: qs.parse(location.search),
+                release: release.version,
+                source: 'time-series-widget',
+              });
+              navigate({search: qs.stringifySearch(query)});
             },
             utc ?? false
           )
@@ -780,6 +754,8 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const showLegendProp = props.showLegend ?? 'auto';
   const showLegend =
     (showLegendProp !== 'never' && visibleSeriesCount > 1) || showLegendProp === 'always';
+  const isShownInLegend = (plottable: Plottable) =>
+    !showLegend || legendSelection[plottable.name] !== false;
 
   const thresholdMaxOffset = 10;
 
@@ -788,7 +764,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         mergeTimeRanges(
           props.plottables
             // Series hidden from the legend don't mark their low confidence data
-            .filter(plottable => !showLegend || legendSelection[plottable.name] !== false)
+            .filter(isShownInLegend)
             .flatMap(plottable =>
               plottable instanceof ContinuousTimeSeries
                 ? plottable.lowConfidenceRanges
@@ -797,8 +773,7 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
         ),
         {
           name: LOW_CONFIDENCE_AREAS_NAME,
-          color: theme.tokens.background.tertiary,
-          fadeColor: theme.tokens.background.primary,
+          ...lowConfidenceAreaColors(theme),
           // The first plottable's type always gets the left axis
           dataType: props.plottables[0]?.dataType ?? FALLBACK_TYPE,
         }
@@ -827,6 +802,14 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       ? {start: earliestTimeStamp, end: latestTimeStamp}
       : undefined;
 
+  // Keeping track of the area series stacking manually. We need this for painting
+  // custom area series for hatching. Each custom series needs to be "offset" upward
+  // to account for stacking, and this is how we keep track of that offset.
+  const yAxisOffsets: Record<'left' | 'right', YAxisOffsets> = {
+    left: new YAxisOffsets(),
+    right: new YAxisOffsets(),
+  };
+
   // Keep track of what color in the chosen palette we're assigning
   let seriesColorIndex = 0;
   const seriesFromPlottables: SeriesOption[] = [];
@@ -839,15 +822,34 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
       seriesColorIndex += 1;
     }
 
+    const yAxisPosition = getYAxisPosition(plottable);
+    const unit = unitForType[plottable.dataType ?? FALLBACK_TYPE];
+    const areaYAxisOffsets =
+      props.showConfidence && plottable instanceof Area
+        ? yAxisOffsets[yAxisPosition]
+        : undefined;
+
     // TODO: Type checking would be welcome here, but `plottingOptions` is unknown, since it depends on the implementation of the `Plottable` interface
     const seriesOfPlottable = plottable.toSeries({
       color,
-      yAxisPosition: getYAxisPosition(plottable),
-      unit: unitForType[plottable.dataType ?? FALLBACK_TYPE],
+      yAxisPosition,
+      unit,
       theme,
       maxOffset: thresholdMaxOffset,
       bounds: dataBounds,
+      lowConfidenceStripes: props.showConfidence,
+      yAxisOffsets: areaYAxisOffsets,
     });
+
+    // Raise the next area on this Y axis to the top of this one. An area hidden
+    // from the legend isn't drawn, so ECharts doesn't stack it, and it doesn't
+    // raise the areas after it
+    if (plottable instanceof Area && areaYAxisOffsets && isShownInLegend(plottable)) {
+      yAxisOffsets[yAxisPosition] = plottable.addToYAxisOffsets(
+        areaYAxisOffsets,
+        unit ?? null
+      );
+    }
 
     seriesIndexToPlottableMapRanges.push({
       min: seriesIndex,
@@ -1016,7 +1018,6 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
             appendToBody: true,
             trigger: 'axis',
             axisPointer: {type: 'cross'},
-            showContent: props.showTooltip ?? true,
             formatter: formatTooltip,
           }}
           xAxis={band.xAxis}

@@ -44,6 +44,10 @@ import {
   useChartInfosPlottables,
 } from 'sentry/views/explore/components/chart/chartVisualization';
 import {ExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
+import {
+  LowConfidenceTimeSeriesBadge,
+  useShowLowConfidenceTimeSeriesBadge,
+} from 'sentry/views/explore/components/chart/lowConfidenceTimeSeriesBadge';
 import {SamplingWarning} from 'sentry/views/explore/components/chart/samplingWarning';
 import type {ChartInfo} from 'sentry/views/explore/components/chart/types';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -335,9 +339,7 @@ function Chart({
   const isCombinedChart = visualizes.length > 1;
   const heatMapYAxis = getSpansHeatMapYAxis(visualize);
   const isHeatMap = !isCombinedChart && isSpansHeatMap(visualize, organization);
-  const showTransformationControls =
-    visualize.visible &&
-    organization.features.includes('explore-interpolation-and-smoothing');
+  const showTransformationControls = visualize.visible;
   const heatMapOutlierBound = useSpansHeatMapOutlierBound({
     enabled: isHeatMap && visualize.visible,
     query,
@@ -382,25 +384,17 @@ function Chart({
     yAxisCount: visualizes.length,
   });
 
-  const {
-    droppedData,
-    annotationCounts,
-    pinnedAnnotations,
-    isAnnotationsLoading,
-    layerControl,
-    onAnnotationClick,
-    showAnomalies,
-    showConfidence,
-  } = useChartLayers({
-    anomalies: hasAnomalyDetection
-      ? {disabledReason: anomalyWindow.disabledReason}
-      : undefined,
-    dataset,
-    interval: chartInterval,
-    plottables,
-    source: 'explore',
-    enabled: !isHeatMap,
-  });
+  const {droppedData, annotations, layerControl, showAnomalies, showConfidence} =
+    useChartLayers({
+      anomalies: hasAnomalyDetection
+        ? {disabledReason: anomalyWindow.disabledReason}
+        : undefined,
+      dataset,
+      interval: chartInterval,
+      plottables,
+      source: 'explore',
+      enabled: !isHeatMap,
+    });
 
   const anomaliesResult = useAnomalies({
     // Wait for the final result, so a faster, less accurate one isn't sent to Seer
@@ -419,15 +413,15 @@ function Chart({
       logQuery: queryExtras?.logQuery,
       metricQuery: queryExtras?.metricQuery,
       spanQuery: queryExtras?.spanQuery,
-      transformations: organization.features.includes(
-        'explore-interpolation-and-smoothing'
-      )
-        ? [visualize.transformations]
-        : undefined,
+      transformations: [visualize.transformations],
     },
     window: showAnomalies ? anomalyWindow.window : null,
   });
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
+  const showLowConfidenceTimeSeriesBadge = useShowLowConfidenceTimeSeriesBadge({
+    plottables,
+    enabled: !isHeatMap,
+  });
 
   const Title = (
     <Widget.WidgetTitle
@@ -445,10 +439,17 @@ function Chart({
     />
   );
 
-  const samplingWarnings = chartInfos.flatMap(info => {
-    const reason = getSamplingWarningReason(info.yAxis, info.series, info.dataScanned);
-    return reason ? [{yAxis: info.yAxis, reason}] : [];
-  });
+  // The confidence flag replaces sampling warnings with `LowConfidenceTimeSeriesBadge`
+  const samplingWarnings = hasExtrapolationConfidenceFooter
+    ? []
+    : chartInfos.flatMap(info => {
+        const reason = getSamplingWarningReason(
+          info.yAxis,
+          info.series,
+          info.dataScanned
+        );
+        return reason ? [{yAxis: info.yAxis, reason}] : [];
+      });
   const appliedOutlierCutoff =
     outlierCutoff === OUTLIERS_OFF ||
     heatMapOutlierBound.isPending ||
@@ -499,13 +500,15 @@ function Chart({
         )}
       />
     ) : null;
-  const TitleBadges = samplingWarnings.length ? (
-    <Fragment>
-      {samplingWarnings.map(({yAxis, reason}, i) => (
-        <SamplingWarning key={`${yAxis}-${i}`} yAxis={yAxis} reason={reason} />
-      ))}
-    </Fragment>
-  ) : null;
+  const TitleBadges =
+    samplingWarnings.length || showLowConfidenceTimeSeriesBadge ? (
+      <Fragment>
+        {samplingWarnings.map(({yAxis, reason}, i) => (
+          <SamplingWarning key={`${yAxis}-${i}`} yAxis={yAxis} reason={reason} />
+        ))}
+        {showLowConfidenceTimeSeriesBadge ? <LowConfidenceTimeSeriesBadge /> : null}
+      </Fragment>
+    ) : null;
 
   const Actions = visualize.visible ? (
     <Fragment>
@@ -640,10 +643,7 @@ function Chart({
               tooltipLimit={MAX_TOOLTIP_SERIES}
               droppedData={droppedData.band}
               isDroppedDataLoading={droppedData.isLoading}
-              annotationCounts={annotationCounts}
-              pinnedAnnotations={pinnedAnnotations}
-              isAnnotationsLoading={isAnnotationsLoading}
-              onAnnotationClick={onAnnotationClick}
+              annotations={annotations}
               showConfidence={showConfidence}
               chartXRangeSelection={
                 isAttributeBreakdown

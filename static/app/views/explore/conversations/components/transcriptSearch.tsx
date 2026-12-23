@@ -10,7 +10,10 @@ import {Container} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
-import {useTranscriptSearch} from 'sentry/views/explore/conversations/hooks/useTranscriptSearch';
+import {
+  type TranscriptMatch,
+  useTranscriptSearch,
+} from 'sentry/views/explore/conversations/hooks/useTranscriptSearch';
 
 const MAX_QUERY_LENGTH = 256;
 
@@ -19,7 +22,7 @@ interface TranscriptSearchProps {
   hasReachedPageLimit: boolean;
   isLoadingMore: boolean;
   loadMore: () => void;
-  onSelectMatch: (spanId: string, range: Range) => void;
+  onSelectMatch: (match: TranscriptMatch) => void;
   rootRef: RefObject<HTMLElement | null>;
 }
 
@@ -69,6 +72,7 @@ export function TranscriptSearch({
       style={{zIndex: theme.zIndex.initial}}
     >
       <Global
+        // oxlint-disable-next-line react/todo
         styles={css`
           ::highlight(conversation-search-match) {
             background-color: ${theme.colors.yellow100};

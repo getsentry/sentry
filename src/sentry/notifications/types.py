@@ -114,9 +114,6 @@ class NotificationSettingEnum(ValueEqualityEnum):
     INBOX_MENTIONS = "inboxMentions"
     INBOX_PULL_REQUESTS_READY = "inboxPullRequestsReady"
     INBOX_INVESTIGATIONS = "inboxInvestigations"
-    # Renamed to INBOX_INVESTIGATIONS. Only kept so rows saved under the old name still load until
-    # notifications migration 0021 renames them. It can't be saved anymore.
-    INBOX_COMPLETION_STATUS = "inboxCompletionStatus"
 
 
 INBOX_NOTIFICATION_SETTINGS = frozenset(

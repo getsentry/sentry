@@ -13,6 +13,7 @@ import {isSimilarOrigin} from './utils/api/isSimilarOrigin';
 import {resolveHostname} from './utils/api/resolveHostname';
 import {isDemoModeActive} from './utils/demoMode';
 import {getCsrfToken} from './utils/getCsrfToken';
+import {getErrorLogAttributes} from './utils/getErrorLogAttributes';
 import {uniqueId} from './utils/guid';
 import {RelativePathSegmentError, RequestError} from './utils/requestError/requestError';
 import {sanitizePath} from './utils/requestError/sanitizePath';
@@ -236,8 +237,11 @@ type RequestCallbacks = {
   /**
    * Callback for the request failing with an error
    */
-  // TODO(ts): Update this when sentry is mostly migrated to TS
-  error?: FunctionCallback;
+  error?: (
+    resp: ResponseMeta | RequestError,
+    textStatus?: string,
+    errorThrown?: string
+  ) => void;
   /**
    * Callback for the request completing successfully
    */
@@ -391,7 +395,8 @@ export class Client {
             requestOptions.success?.(retryData, retryTextStatus, retryResponse);
             didSuccessfullyRetry = true;
           } catch (err) {
-            requestOptions.error?.(err);
+            // `requestPromise` rejects with a `RequestError`
+            requestOptions.error?.(err as RequestError);
           }
         },
         onClose: () =>
@@ -649,8 +654,10 @@ export class Client {
         }
       )
       .catch((error: Error) => {
-        // eslint-disable-next-line no-console
-        console.error(error);
+        Sentry.logger.error(
+          'Failed to process API response',
+          getErrorLogAttributes(error)
+        );
 
         if (error?.name !== 'AbortError' && error?.message !== 'Response is undefined') {
           Sentry.captureException(error);
@@ -695,7 +702,7 @@ export class Client {
             resolve(data);
           }
         },
-        error: (resp: ResponseMeta) => {
+        error: resp => {
           const errorObjectToUse = new RequestError(
             options.method,
             path,

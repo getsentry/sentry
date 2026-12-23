@@ -97,7 +97,6 @@ const releases = [
 
 const releaseAnnotations: AnnotationItem[] = releases.map(({timestamp, version}) => ({
   id: `release:${version}`,
-  kind: 'release',
   category: 'release',
   start: new Date(timestamp).getTime(),
   title: version,
@@ -108,7 +107,6 @@ const flagAnnotations: AnnotationItem[] = [
   {flag: 'search-v2', index: 12},
 ].map(({flag, index}) => ({
   id: `flag:${flag}`,
-  kind: 'flag',
   category: 'feature_flag_change',
   start: new Date(sampleThroughputTimeSeries.values.at(index)!.timestamp).getTime(),
   title: flag,
@@ -136,7 +134,6 @@ const changeAnnotations: AnnotationItem[] = (
   ] as const
 ).map(([index, severity, pinned, category, title, endIndex]) => ({
   id: `change:${index}`,
-  kind: 'timeseriesAnnotation',
   start: sampleThroughputTimeSeries.values.at(index)!.timestamp,
   end:
     typeof endIndex === 'number'
@@ -900,6 +897,24 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
     // 47 of 49 points, just over 95% of the chart
     const mostlyLowConfidence: LowConfidenceInterval[] = [[2, 48]];
 
+    // A low confidence stretch with no height, stacked on an area that reaches
+    // the top of the Y axis
+    const fullValues = [100, 200, 200, 200, 100];
+    const fullThroughput: TimeSeries = {
+      ...sampleThroughputTimeSeries,
+      values: sampleThroughputTimeSeries.values
+        .slice(0, fullValues.length)
+        .map((item, index) => ({...item, value: fullValues[index] ?? 0})),
+    };
+    const zeroThroughput = withLowConfidenceIntervals(
+      {
+        ...fullThroughput,
+        yAxis: 'eps(zero)',
+        values: fullThroughput.values.map(item => ({...item, value: 0})),
+      },
+      [[2, 2]]
+    );
+
     return (
       <Fragment>
         <p>
@@ -975,6 +990,22 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
             )}
           />
         </LargeWidget>
+
+        <Heading as="h3" size="md">
+          Stacked areas, low confidence data with no height
+        </Heading>
+        <p>
+          The columns rise a little above the plot, so they still show where an opaque
+          area covers the whole plot.
+        </p>
+        <Storybook.Grid columns={3}>
+          <GridWidget>
+            <TimeSeriesWidgetVisualization
+              showConfidence
+              plottables={[new Area(fullThroughput), new Area(zeroThroughput)]}
+            />
+          </GridWidget>
+        </Storybook.Grid>
 
         <Heading as="h3" size="md">
           Multiple bars, more than 95% low confidence
@@ -1372,10 +1403,10 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
 
         <p>
           Counts of releases and flag changes per time bucket can also be passed as{' '}
-          <code>annotationCounts</code>, which draws a band that marks each of the chart's
-          time buckets that has annotations, so it lines up with the other bands under the
-          plot, like dropped data. Its tooltip counts each kind of annotation in the
-          bucket.
+          <code>annotations.counts</code>, which draws a band that marks each of the
+          chart's time buckets that has annotations, so it lines up with the other bands
+          under the plot, like dropped data. Its tooltip counts each kind of annotation in
+          the bucket.
         </p>
 
         <Storybook.SideBySide>
@@ -1418,7 +1449,9 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
                 new Line(sampleDurationTimeSeries),
                 new Line(sampleDurationTimeSeriesP50),
               ]}
-              annotationCounts={countEach([...releaseAnnotations, ...flagAnnotations])}
+              annotations={{
+                counts: countEach([...releaseAnnotations, ...flagAnnotations]),
+              }}
             />
           </MediumWidget>
         </Storybook.SideBySide>
@@ -1430,20 +1463,22 @@ export default Storybook.story('TimeSeriesWidgetVisualization', story => {
     return (
       <Fragment>
         <p>
-          <code>pinnedAnnotations</code> get a marker on the plot: a dotted vertical line
+          <code>annotations.pinned</code> get a marker on the plot: a dotted vertical line
           with a circle on top, at the center of their time bucket. Pinned annotations in
           the same bucket share one marker. A pinned annotation that covers a range of
           time also gets a solid line along the top of the plot, up to the bucket it ends
           in, or to the right edge when it's ongoing. Hovering a marker shows the
           annotations it stands for. The band under the plot comes from{' '}
-          <code>annotationCounts</code>, which count pinned annotations too.
+          <code>annotations.counts</code>, which count pinned annotations too.
         </p>
 
         <MediumWidget>
           <TimeSeriesWidgetVisualization
             plottables={[new Bars(sampleThroughputTimeSeries)]}
-            annotationCounts={countEach([...releaseAnnotations, ...changeAnnotations])}
-            pinnedAnnotations={changeAnnotations.filter(({pinned}) => pinned)}
+            annotations={{
+              counts: countEach([...releaseAnnotations, ...changeAnnotations]),
+              pinned: changeAnnotations.filter(({pinned}) => pinned),
+            }}
           />
         </MediumWidget>
       </Fragment>

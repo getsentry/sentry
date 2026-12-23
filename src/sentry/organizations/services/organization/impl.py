@@ -476,7 +476,7 @@ class DatabaseBackedOrganizationService(OrganizationService):
             else:
                 raise TypeError(f"Invalid value received for update_flags: {name}={value!r}")
 
-        with outbox_context(transaction.atomic(router.db_for_write(Organization))):
+        with outbox_context(transaction.atomic(router.db_for_write(Organization)), flush=True):
             Organization.objects.filter(id=organization_id).update(flags=updates)
             Organization(id=organization_id).outbox_for_update().save()
 

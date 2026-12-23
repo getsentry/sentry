@@ -11,13 +11,16 @@ import {
 import type {
   AnnotationCategory,
   AnnotationCount,
-  AnnotationItem,
 } from 'sentry/components/charts/annotations/types';
 import {useBarsPerAnnotationBucket} from 'sentry/components/charts/bands/annotationBucketSize';
 import {t} from 'sentry/locale';
+import {trackAnalytics} from 'sentry/utils/analytics';
+import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
+import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {intervalToMilliseconds} from 'sentry/utils/duration/intervalToMilliseconds';
 import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
 import {Bars} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/bars';
 import {FocusArea} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/focusArea';
@@ -125,18 +128,21 @@ export function annotationsToSeries(
 interface AnnotationsChartProps {
   colors: AnnotationCategoryColors;
   counts: readonly AnnotationCount[];
+  dataset: DiscoverDatasets;
   interval: string;
-  pinned: AnnotationItem[];
+  source: DroppedDataAnalyticsSource;
   timeRange: TimeRange;
 }
 
 export function AnnotationsChart({
   counts,
-  pinned,
   colors,
+  dataset,
   interval,
+  source,
   timeRange,
 }: AnnotationsChartProps) {
+  const organization = useOrganization();
   const [{contextStart, contextEnd}, setFocusQuery] = useQueryStates(
     ANNOTATION_FOCUS_PARSERS,
     {history: 'replace'}
@@ -159,8 +165,28 @@ export function AnnotationsChart({
   const plottables = useMemo((): Plottable[] => {
     const range = {start: rangeStart, end: rangeEnd};
     const series = annotationsToSeries(counts, chipDuration, range);
+    const categories = annotationCategoriesIn(counts);
+    const focusChip = (start: number) => {
+      focusBucket({start, end: start + chipDuration});
+      const chipCounts = categories
+        .map(category => ({
+          category,
+          count:
+            series[category]?.values.find(({timestamp}) => timestamp === start)?.value ??
+            0,
+        }))
+        .filter(({count}) => count > 0);
+      trackAnalytics('explore.chart_context.annotation_chart_clicked', {
+        organization,
+        dataset,
+        source,
+        element: 'chip',
+        categories: chipCounts.map(({category}) => category),
+        annotation_count: chipCounts.reduce((total, {count}) => total + count, 0),
+      });
+    };
 
-    const bars = annotationCategoriesIn(counts).map(
+    const bars = categories.map(
       category =>
         new Bars(series[category]!, {
           stack: STACK_NAME,
@@ -168,8 +194,7 @@ export function AnnotationsChart({
           barWidth: '50%',
           color: colors[category],
           alias: ANNOTATION_CATEGORIES[category].label,
-          onClick: ({timestamp}) =>
-            focusBucket({start: timestamp, end: timestamp + chipDuration}),
+          onClick: ({timestamp}) => focusChip(timestamp),
           // The axis pointer highlights every category's value in the hovered
           // chip, including empty ones, so only shade chips with annotations
           onHighlight: ({timestamp, value}) => {
@@ -208,7 +233,7 @@ export function AnnotationsChart({
             name: HOVER_AREA_NAME,
             dataType: 'integer',
             barInterval: chipDuration,
-            onClick: focusBucket,
+            onClick: ({start}) => focusChip(start),
           }
         )
       );
@@ -224,6 +249,9 @@ export function AnnotationsChart({
     hoveredChip,
     rangeStart,
     rangeEnd,
+    organization,
+    dataset,
+    source,
   ]);
 
   return (
@@ -232,11 +260,8 @@ export function AnnotationsChart({
         {plottables.length > 0 ? (
           <TimeSeriesWidgetVisualization
             plottables={plottables}
-            pinnedAnnotations={pinned}
-            onAnnotationClick={focusBucket}
             showLegend="never"
             disableZoom
-            showTooltip={false}
             cursor="crosshair"
             yAxisMinInterval={1}
           />
@@ -244,7 +269,7 @@ export function AnnotationsChart({
           <Flex height="100%" align="center">
             <EmptyState
               title={t('No annotation types selected.')}
-              description={t('Select a type in the menu below to see its annotations.')}
+              description={t('Select a type in the legend to see its annotations.')}
             />
           </Flex>
         )}

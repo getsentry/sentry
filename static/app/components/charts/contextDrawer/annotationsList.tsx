@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconPin} from '@sentry/icons/pin';
@@ -32,40 +33,45 @@ const COLUMNS: TableColumnConfig[] = [
 
 interface AnnotationsListProps {
   colors: AnnotationCategoryColors;
+  empty: ReactNode;
   hasNext: boolean;
   hasPrevious: boolean;
   isUpdating: boolean;
   onPageChange: (delta: -1 | 1) => void;
   rows: readonly AnnotationItem[];
+  onReleaseClick?: () => void;
 }
 
 export function AnnotationsList({
   rows,
   colors,
+  empty,
   hasPrevious,
   hasNext,
   isUpdating,
   onPageChange,
+  onReleaseClick,
 }: AnnotationsListProps) {
   return (
     <Stack>
       <Container position="relative">
         <Table aria-label={t('Annotations')} columns={COLUMNS} aria-busy={isUpdating}>
+          {rows.length === 0 ? <Table.Empty>{empty}</Table.Empty> : null}
           {rows.map(item => {
-            const {label, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
+            const {itemLabel, icon: CategoryIcon} = ANNOTATION_CATEGORIES[item.category];
             return (
               <AnnotationRow key={item.id} pinned={item.pinned ?? false}>
                 <Table.RowCell>
-                  <Tooltip title={label} skipWrapper>
+                  <Tooltip title={itemLabel} skipWrapper>
                     <CategoryIcon
                       size="xs"
-                      aria-label={label}
+                      aria-label={itemLabel}
                       style={{color: colors[item.category]}}
                     />
                   </Tooltip>
                 </Table.RowCell>
                 <Table.RowCell>
-                  <AnnotationText item={item} />
+                  <AnnotationText item={item} onReleaseClick={onReleaseClick} />
                 </Table.RowCell>
                 <Table.RowCell>
                   <AnnotationTime item={item} />
@@ -97,11 +103,23 @@ export function AnnotationsList({
   );
 }
 
-function AnnotationText({item: {kind, title, description}}: {item: AnnotationItem}) {
+interface AnnotationTextProps {
+  item: AnnotationItem;
+  onReleaseClick?: () => void;
+}
+
+function AnnotationText({
+  item: {category, title, description},
+  onReleaseClick,
+}: AnnotationTextProps) {
   return (
     <Stack gap="2xs">
       <Text wordBreak="break-word">
-        {kind === 'release' ? <ReleaseLink version={title} /> : title}
+        {category === 'release' ? (
+          <ReleaseLink version={title} onClick={onReleaseClick} />
+        ) : (
+          title
+        )}
       </Text>
       {description && description !== title ? (
         <Text variant="muted" wordBreak="break-word">
@@ -112,7 +130,7 @@ function AnnotationText({item: {kind, title, description}}: {item: AnnotationIte
   );
 }
 
-function ReleaseLink({version}: {version: string}) {
+function ReleaseLink({version, onClick}: {version: string; onClick?: () => void}) {
   const organization = useOrganization();
   const {selection} = usePageFilters();
   return (
@@ -125,6 +143,7 @@ function ReleaseLink({version}: {version: string}) {
         // "All Projects" isn't a project the release page can show.
         query: {project: selection.projects.filter(id => id !== ALL_ACCESS_PROJECTS)},
       }}
+      onClick={onClick}
     >
       {version}
     </Link>

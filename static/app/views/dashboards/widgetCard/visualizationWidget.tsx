@@ -1,5 +1,5 @@
-import {Fragment, memo} from 'react';
-import {Link} from 'react-router';
+import {Fragment, memo, useMemo} from 'react';
+import {Link, useLocation} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
 import isEqual from 'lodash/isEqual';
 
@@ -9,11 +9,7 @@ import {Text} from '@sentry/scraps/text';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import type {
-  AnnotationCount,
-  AnnotationItem,
-} from 'sentry/components/charts/annotations/types';
-import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
+import type {ChartAnnotations} from 'sentry/components/charts/annotations/types';
 import {
   ChartLayersControl,
   type ChartLayersControlProps,
@@ -34,7 +30,7 @@ import {isAggregateField} from 'sentry/utils/discover/fields';
 import {omit} from 'sentry/utils/object/omit';
 import type {IngestionMeta} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
-import {useLocation} from 'sentry/utils/useLocation';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useReleaseStats} from 'sentry/utils/useReleaseStats';
 import {useWidgetErrorCallback} from 'sentry/views/dashboards/contexts/widgetErrorContext';
@@ -68,7 +64,7 @@ import {TimeSeriesWidgetVisualization} from 'sentry/views/dashboards/widgets/tim
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 import {
   ExtrapolationConfidenceFooter,
-  hasLowConfidencePlottables,
+  shouldShowExtrapolationConfidenceFooter,
 } from 'sentry/views/explore/components/chart/extrapolationConfidenceFooter';
 import {useIncompleteBucketTooltipDetails} from 'sentry/views/explore/components/chart/incompleteBucketTooltip';
 import {useHasExtrapolationConfidenceFooter} from 'sentry/views/explore/components/chart/useHasExtrapolationConfidenceFooter';
@@ -93,16 +89,14 @@ import {WidgetCardDataLoader} from './widgetCardDataLoader';
 interface VisualizationWidgetProps {
   selection: PageFilters;
   widget: TWidget;
-  annotationCounts?: AnnotationCount[];
+  annotations?: ChartAnnotations;
   dashboardFilters?: DashboardFilters;
   droppedData?: DroppedDataProps;
   droppedDataFilterNote?: DroppedDataFilterNoteProps;
-  isAnnotationsLoading?: boolean;
   isDroppedDataLoading?: boolean;
   isFullScreen?: boolean;
   layerControl?: ChartLayersControlProps;
   legendSelection?: LegendSelection;
-  onAnnotationClick?: (range: BandBucket) => void;
   onDataFetchStart?: () => void;
   onDataFetched?: (results: {
     breakdownTotal?: number | null;
@@ -112,9 +106,9 @@ interface VisualizationWidgetProps {
   }) => void;
   onLegendSelectionChange?: (selection: LegendSelection) => void;
   onZoom?: EChartDataZoomHandler;
-  pinnedAnnotations?: AnnotationItem[];
   showConfidence?: boolean;
   showConfidenceWarning?: boolean;
+  showLegend?: 'auto' | 'never' | 'always';
   showReleases?: boolean;
   tableItemLimit?: number;
   widgetInterval?: string;
@@ -129,17 +123,15 @@ function VisualizationWidgetComponent({
   tableItemLimit,
   widgetInterval,
   showConfidenceWarning,
+  showLegend,
   onZoom,
   legendSelection,
   onLegendSelectionChange,
   isFullScreen,
   droppedData,
   droppedDataFilterNote,
-  isAnnotationsLoading,
   isDroppedDataLoading,
-  annotationCounts,
-  pinnedAnnotations,
-  onAnnotationClick,
+  annotations,
   layerControl,
   showConfidence,
   showReleases = true,
@@ -205,6 +197,7 @@ function VisualizationWidgetComponent({
             dashboardFilters={dashboardFilters}
             showConfidence={showConfidence}
             showConfidenceWarning={showConfidenceWarning}
+            showLegend={showLegend}
             confidence={confidence}
             dataScanned={dataScanned}
             isSampled={isSampled}
@@ -216,11 +209,8 @@ function VisualizationWidgetComponent({
             isFullScreen={isFullScreen}
             droppedData={droppedData}
             droppedDataFilterNote={droppedDataFilterNote}
-            isAnnotationsLoading={isAnnotationsLoading}
             isDroppedDataLoading={isDroppedDataLoading}
-            annotationCounts={annotationCounts}
-            pinnedAnnotations={pinnedAnnotations}
-            onAnnotationClick={onAnnotationClick}
+            annotations={annotations}
             layerControl={layerControl}
             widgetInterval={timeseriesInterval ?? widgetInterval}
           />
@@ -254,7 +244,7 @@ interface VisualizationWidgetContentProps {
   showReleaseAs: LoadableChartWidgetProps['showReleaseAs'];
   timeseriesResults: WidgetTimeSeries[];
   widget: TWidget;
-  annotationCounts?: AnnotationCount[];
+  annotations?: ChartAnnotations;
   confidence?: Confidence;
   dashboardFilters?: DashboardFilters;
   dataScanned?: 'full' | 'partial';
@@ -262,19 +252,17 @@ interface VisualizationWidgetContentProps {
   droppedDataFilterNote?: DroppedDataFilterNoteProps;
   errorMessage?: string;
   ingestion?: IngestionMeta;
-  isAnnotationsLoading?: boolean;
   isDroppedDataLoading?: boolean;
   isFullScreen?: boolean;
   isSampled?: boolean | null;
   layerControl?: ChartLayersControlProps;
   legendSelection?: LegendSelection;
-  onAnnotationClick?: (range: BandBucket) => void;
   onLegendSelectionChange?: (selection: LegendSelection) => void;
   onZoom?: EChartDataZoomHandler;
-  pinnedAnnotations?: AnnotationItem[];
   sampleCount?: number;
   showConfidence?: boolean;
   showConfidenceWarning?: boolean;
+  showLegend?: 'auto' | 'never' | 'always';
   tableResults?: TableDataWithTitle[];
   widgetInterval?: string;
 }
@@ -290,6 +278,7 @@ function VisualizationWidgetContent({
   dashboardFilters,
   showConfidence,
   showConfidenceWarning,
+  showLegend,
   confidence,
   dataScanned,
   isSampled,
@@ -301,18 +290,16 @@ function VisualizationWidgetContent({
   isFullScreen,
   droppedData,
   droppedDataFilterNote,
-  isAnnotationsLoading,
   isDroppedDataLoading,
-  annotationCounts,
-  pinnedAnnotations,
-  onAnnotationClick,
+  annotations,
   layerControl,
   widgetInterval,
 }: VisualizationWidgetContentProps) {
   const theme = useResolvedTheme();
   const organization = useOrganization();
   const hasExtrapolationConfidenceFooter = useHasExtrapolationConfidenceFooter();
-  const location = useLocation();
+  const {search} = useLocation();
+  const locationQuery = useMemo(() => qs.parse(search), [search]);
   const {selection} = usePageFilters();
 
   const timeSeriesWithPlottable = timeseriesResults
@@ -439,17 +426,17 @@ function VisualizationWidgetContent({
           widget.widgetType &&
           typeof firstColumnGroupByValue === 'string'
         ) {
-          const linkedDashbordUrl = getLinkedDashboardUrl({
+          const linkedDashboardUrl = getLinkedDashboardUrl({
             linkedDashboard,
             organizationSlug: organization.slug,
             field: firstColumn,
             value: firstColumnGroupByValue,
             widgetType: widget.widgetType,
             dashboardFilters,
-            locationQuery: location.query,
+            locationQuery,
           });
-          if (linkedDashbordUrl) {
-            labelContent = <Link to={linkedDashbordUrl}>{labelDisplay}</Link>;
+          if (linkedDashboardUrl) {
+            labelContent = <Link to={linkedDashboardUrl}>{labelDisplay}</Link>;
           }
         }
 
@@ -519,7 +506,7 @@ function VisualizationWidgetContent({
   let confidenceFooter: React.ReactNode = null;
   if (showConfidenceWarning && hasExtrapolationConfidenceFooter) {
     confidenceFooter =
-      loading || !hasLowConfidencePlottables(plottables) ? null : (
+      loading || !shouldShowExtrapolationConfidenceFooter(plottables) ? null : (
         <ExtrapolationConfidenceFooter plottables={plottables} />
       );
   } else if (showConfidenceWarning) {
@@ -568,10 +555,7 @@ function VisualizationWidgetContent({
             onLegendSelectionChange={onLegendSelectionChange}
             renderTooltipSeriesDetails={renderTooltipSeriesDetails}
             droppedData={droppedData}
-            annotationCounts={annotationCounts}
-            pinnedAnnotations={pinnedAnnotations}
-            isAnnotationsLoading={isAnnotationsLoading}
-            onAnnotationClick={onAnnotationClick}
+            annotations={annotations}
             showConfidence={showConfidence}
             legendActions={legendActions}
           />
@@ -615,16 +599,14 @@ function VisualizationWidgetContent({
           plottables={plottables}
           releases={releases}
           showReleaseAs={showReleaseAs}
+          showLegend={showLegend}
           axisRange={widget.axisRange}
           onZoom={onZoom}
           legendSelection={legendSelection}
           onLegendSelectionChange={onLegendSelectionChange}
           renderTooltipSeriesDetails={renderTooltipSeriesDetails}
           droppedData={droppedData}
-          annotationCounts={annotationCounts}
-          pinnedAnnotations={pinnedAnnotations}
-          isAnnotationsLoading={isAnnotationsLoading}
-          onAnnotationClick={onAnnotationClick}
+          annotations={annotations}
           showConfidence={showConfidence}
           legendActions={legendActions}
         />

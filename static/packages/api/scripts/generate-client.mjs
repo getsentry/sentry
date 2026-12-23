@@ -3,7 +3,18 @@
  * duplicating request logic. Preserve their arguments and documentation.
  */
 import { writeFileSync } from "node:fs";
-import ts from "typescript";
+import {
+  SyntaxKind,
+  getLeadingCommentRanges,
+  isArrayBindingPattern,
+  isArrowFunction,
+  isIdentifier,
+  isIntersectionTypeNode,
+  isNamedTupleMember,
+  isTupleTypeNode,
+  isTypeReferenceNode,
+  isVariableStatement,
+} from "tsrs/ast";
 import { parse, srcPath } from "../lib/generated-source.mjs";
 
 const paginationKinds = ["fetchPage", "paginateAll", "paginateUpTo"];
@@ -13,31 +24,31 @@ export function emit() {
   const methods = [];
   const paginationMethods = Object.fromEntries(paginationKinds.map(kind => [kind, []]));
   // Name the client type so declaration emit references it instead of
-  // inlining every bound method, which exceeds tsc's serialization limit.
+  // inlining every bound method, which exceeds the compiler's serialization limit.
   const members = [];
   const paginationMembers = Object.fromEntries(paginationKinds.map(kind => [kind, []]));
 
   for (const module of ["sdk", "pagination"]) {
-    const { source } = parse(`${module}.gen.ts`);
+    const { source, text } = parse(`${module}.gen.ts`);
     for (const statement of source.statements) {
       if (
-        !ts.isVariableStatement(statement) ||
-        !statement.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)
+        !isVariableStatement(statement) ||
+        !statement.modifiers?.some((modifier) => modifier.kind === SyntaxKind.ExportKeyword)
       ) continue;
 
       for (const declaration of statement.declarationList.declarations) {
         const fn = declaration.initializer;
-        const tupleOptions = fn && ts.isArrowFunction(fn) && module === "sdk" &&
+        const tupleOptions = fn && isArrowFunction(fn) && module === "sdk" &&
           fn.parameters.length === 1 && fn.parameters[0].dotDotDotToken &&
-          ts.isArrayBindingPattern(fn.parameters[0].name) &&
+          isArrayBindingPattern(fn.parameters[0].name) &&
           fn.parameters[0].name.elements.length === 1 &&
           fn.parameters[0].name.elements[0].name?.getText(source) === "options";
         if (
-          !ts.isIdentifier(declaration.name) ||
-          !fn || !ts.isArrowFunction(fn) ||
+          !isIdentifier(declaration.name) ||
+          !fn || !isArrowFunction(fn) ||
           fn.parameters.length === 0 ||
           (!tupleOptions && fn.parameters.some(parameter =>
-            !ts.isIdentifier(parameter.name) || parameter.dotDotDotToken || parameter.initializer)
+            !isIdentifier(parameter.name) || parameter.dotDotDotToken || parameter.initializer)
           )
         ) {
           throw new Error(`Unsupported ${module} function: ${declaration.name.getText(source)}`);
@@ -67,8 +78,12 @@ export function emit() {
           : "";
         const operation = `${module}.${name}${typeArguments}`;
         const optional = fn.parameters[0].questionToken ? "?" : "";
+        // A JSDoc node also spans the plain comments before it, so take the
+        // comment's own range.
+        const comments = getLeadingCommentRanges(text, statement.pos);
         for (const doc of statement.jsDoc ?? []) {
-          const lines = doc.getText(source).split("\n").map((line) => `${indent}${line}`);
+          const { pos, end } = comments.find(range => range.end === doc.end);
+          const lines = text.slice(pos, end).split("\n").map((line) => `${indent}${line}`);
           destination.push(...lines);
           memberDestination.push(...lines);
         }
@@ -78,13 +93,13 @@ export function emit() {
           let argsType = `BoundOperationArgs<Parameters<typeof ${operation}>>`;
           if (tupleOptions) {
             const parameterType = fn.parameters[0].type;
-            const tupleType = parameterType && ts.isIntersectionTypeNode(parameterType) && parameterType.types[0];
-            const member = tupleType && ts.isTupleTypeNode(tupleType) && tupleType.elements[0];
-            const optionsType = member && ts.isNamedTupleMember(member) && member.type;
-            if (!optionsType || !ts.isTypeReferenceNode(optionsType) ||
+            const tupleType = parameterType && isIntersectionTypeNode(parameterType) && parameterType.types[0];
+            const member = tupleType && isTupleTypeNode(tupleType) && tupleType.elements[0];
+            const optionsType = member && isNamedTupleMember(member) && member.type;
+            if (!optionsType || !isTypeReferenceNode(optionsType) ||
                 optionsType.typeName.getText(source) !== "Options" || optionsType.typeArguments?.length !== 2 ||
-                !ts.isTypeReferenceNode(optionsType.typeArguments[0]) ||
-                !ts.isIdentifier(optionsType.typeArguments[0].typeName) ||
+                !isTypeReferenceNode(optionsType.typeArguments[0]) ||
+                !isIdentifier(optionsType.typeArguments[0].typeName) ||
                 optionsType.typeArguments[1].getText(source) !== "ThrowOnError") {
               throw new Error(`Unsupported optional SDK arguments: ${name}`);
             }
@@ -127,10 +142,10 @@ export function emit() {
     "// This file is auto-generated by scripts/generate-client.mjs",
     "// Do not edit directly. Re-run `pnpm build` to regenerate.",
     "",
-    "import { createClient, type Config, type PreparedClient } from './client';",
-    "import * as sdk from './sdk.gen';",
-    "import * as pagination from './pagination.gen';",
-    "import type * as types from './types.gen';",
+    "import { createClient, type Config, type PreparedClient } from './client/index.ts';",
+    "import * as sdk from './sdk.gen.ts';",
+    "import * as pagination from './pagination.gen.ts';",
+    "import type * as types from './types.gen.ts';",
     "",
     "// Preserve conditional argument requirements while binding the transport.",
     "type BoundOperationArgs<Args extends readonly unknown[]> = {",

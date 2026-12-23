@@ -1,4 +1,4 @@
-import {useLocation, useNavigate} from 'react-router';
+import {useNavigate} from 'react-router';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -6,6 +6,7 @@ import {Stack} from '@sentry/scraps/layout';
 import {Tabs} from '@sentry/scraps/tabs';
 
 import {updateProjects} from 'sentry/components/pageFilters/actions';
+import {useGetPageFilterLocation} from 'sentry/components/pageFilters/useGetPageFilterLocation';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {TableNoDataPanel} from 'sentry/components/tables/tableNoDataPanel';
 import {t, tn} from 'sentry/locale';
@@ -19,9 +20,12 @@ import {SPANS_TABLE_LIMIT} from 'sentry/views/explore/spans/constants';
 import {useValidatedSpansTabColumns} from 'sentry/views/explore/spans/hooks/useValidatedSpansTabColumns';
 import {SpansQueryParamsProvider} from 'sentry/views/explore/spans/spansQueryParamsProvider';
 import {SpansTable} from 'sentry/views/explore/tables/spansTable';
+import {AgentTracingEmptyState} from 'sentry/views/insights/pages/agents/agentTracingEmptyState';
 import {TracesTable} from 'sentry/views/insights/pages/agents/components/tracesTable';
 import {useCombinedQuery} from 'sentry/views/insights/pages/agents/hooks/useCombinedQuery';
+import {useAgentTracingOnboardingVariant} from 'sentry/views/insights/pages/agents/useAgentTracingOnboardingVariant';
 import {getAiClientSpansFilter} from 'sentry/views/insights/pages/agents/utils/query';
+import {useOnboardingProject} from 'sentry/views/insights/pages/onboardingUtils';
 import {SpanFields} from 'sentry/views/insights/types';
 
 import {ConversationsTable} from './conversationsTable';
@@ -66,7 +70,10 @@ export function AgentsTable({
     return (
       <Stack gap="md">
         <AgentDataInOtherProjectsAlert />
-        <ConversationOnboarding onDismiss={onConversationOnboardingDismiss} />
+        <ConversationsOnboarding
+          hasAgenticSpans={false}
+          onDismiss={onConversationOnboardingDismiss}
+        />
       </Stack>
     );
   }
@@ -92,7 +99,10 @@ export function AgentsTable({
         (hasConversations ? (
           <ConversationsTable conversations={conversations} />
         ) : (
-          <ConversationOnboarding onDismiss={onConversationOnboardingDismiss} />
+          <ConversationsOnboarding
+            hasAgenticSpans
+            onDismiss={onConversationOnboardingDismiss}
+          />
         ))}
       {activeTab === 'traces' && (
         <TracesTable agentFilterMode="page-agent" limit={TRACES_TABLE_LIMIT} />
@@ -102,12 +112,33 @@ export function AgentsTable({
   );
 }
 
+function ConversationsOnboarding({
+  hasAgenticSpans,
+  onDismiss,
+}: {
+  hasAgenticSpans: boolean;
+  onDismiss: () => void;
+}) {
+  const project = useOnboardingProject();
+  const variant = useAgentTracingOnboardingVariant({page: 'conversations', project});
+  return variant === 'agent_handoff' ? (
+    <AgentTracingEmptyState
+      surface="conversations"
+      // Projects that already send agent spans only need a conversation ID.
+      setup={hasAgenticSpans ? 'conversation' : 'agent_tracing'}
+      onReceived={onDismiss}
+    />
+  ) : (
+    <ConversationOnboarding onDismiss={onDismiss} />
+  );
+}
+
 /**
  * The onboarding only checks the selected projects, so point people at the
  * projects that already send AI data.
  */
 function AgentDataInOtherProjectsAlert() {
-  const location = useLocation();
+  const getLocation = useGetPageFilterLocation();
   const navigate = useNavigate();
   const projectIds = useOtherProjectIdsWithAgentData();
 
@@ -125,7 +156,7 @@ function AgentDataInOtherProjectsAlert() {
           analyticsEventName="Conversations: Onboarding Interaction"
           analyticsParams={{action: 'view_other_projects'}}
           onClick={() =>
-            updateProjects(projectIds, location, navigate, {environments: []})
+            updateProjects(projectIds, getLocation, navigate, {environments: []})
           }
         >
           {t('View AI data')}

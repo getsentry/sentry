@@ -43,21 +43,21 @@ interface AnnotationSummary {
 }
 
 export function summarizeAnnotation(item: AnnotationItem): AnnotationSummary {
-  switch (item.kind) {
-    case 'timeseriesAnnotation': {
+  switch (item.category) {
+    case 'release':
+      return {
+        heading: ANNOTATION_CATEGORIES[item.category].itemLabel,
+        description: item.title,
+      };
+    case 'feature_flag_change':
+      return {heading: item.title};
+    default: {
       const severity = item.severity ? SEVERITY_TAGS[item.severity] : undefined;
       return {
-        heading: ANNOTATION_CATEGORIES[item.category].label,
+        heading: ANNOTATION_CATEGORIES[item.category].itemLabel,
         description: item.title,
         tag: severity ? <Tag variant={severity.variant}>{severity.label}</Tag> : null,
       };
     }
-    case 'release':
-      return {
-        heading: ANNOTATION_CATEGORIES[item.category].label,
-        description: item.title,
-      };
-    case 'flag':
-      return {heading: item.title};
   }
 }

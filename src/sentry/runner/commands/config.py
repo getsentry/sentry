@@ -52,6 +52,13 @@ def get(option: str, silent: bool) -> None:
     )
 
 
+def _require_self_hosted() -> None:
+    from django.conf import settings
+
+    if not settings.SENTRY_SELF_HOSTED:
+        raise click.ClickException("Changing options requires a self-hosted installation.")
+
+
 @config.command()
 @click.option(
     "--secret", default=False, is_flag=True, help="Hide prompt input when inputting secret data."
@@ -65,6 +72,7 @@ def set(key: str, value: str | None, secret: bool) -> None:
     from sentry.options import UpdateChannel
     from sentry.options.manager import UnknownOption
 
+    _require_self_hosted()
     if value is None:
         if secret:
             value = click.prompt("(hidden) Value", hide_input=True)
@@ -88,6 +96,7 @@ def delete(option: str, no_input: bool) -> None:
     from sentry import options
     from sentry.options.manager import UnknownOption
 
+    _require_self_hosted()
     if not no_input:
         click.confirm('Are you sure you want to delete "%s"?' % option, default=False, abort=True)
     try:
