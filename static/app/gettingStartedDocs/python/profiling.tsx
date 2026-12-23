@@ -46,8 +46,7 @@ sentry_sdk.init(
     # Set profile_session_sample_rate to 1.0 to profile 100%
     # of profile sessions.
     profile_session_sample_rate=1.0,
-    # Set profile_lifecycle to "trace" to automatically
-    # run the profiler while there is an active span
+    # Profile automatically while a span is active
     profile_lifecycle="trace"`
         : `
     # Tracing is not required for profiling to work
@@ -92,16 +91,15 @@ export const alternativeProfiling = (params: DocsParams): ContentBlock => ({
     isContinuousProfilingAvailable(params)
       ? {
           type: 'text',
-          text: tct(
-            'Alternatively, you can also explicitly control continuous profiling. See our [link:documentation] for more information.',
-            {link: <ExternalLink href={PROFILING_DOCS_URL} />}
-          ),
+          text: tct('You can also [link:control the profiler manually].', {
+            link: <ExternalLink href={PROFILING_DOCS_URL} />,
+          }),
         }
       : {
           type: 'text',
           text: tct(
-            "Profiling on sentry-sdk 3.x needs continuous profiling, which isn't enabled for this organization. Transaction profiling ([code:profiles_sample_rate]) is only available on sentry-sdk 2.x. See our [link:documentation] for more information.",
-            {code: <code />, link: <ExternalLink href={PROFILING_DOCS_URL} />}
+            "Profiling on SDK 3.x requires continuous profiling, which isn't enabled for your organization. [link:Learn more].",
+            {link: <ExternalLink href={PROFILING_DOCS_URL} />}
           ),
         },
   ],

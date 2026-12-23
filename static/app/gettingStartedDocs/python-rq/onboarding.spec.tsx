@@ -32,7 +32,7 @@ describe('rq onboarding docs', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('renders no profiling config without the continuous-profiling feature', () => {
+  it('renders tracing config and a profiling note without the continuous-profiling feature', () => {
     renderWithOnboardingLayout(docs);
 
     expect(
@@ -40,7 +40,7 @@ describe('rq onboarding docs', () => {
     ).toHaveLength(3);
 
     expect(
-      screen.getByText(textWithMarkupMatcher(/only available on sentry-sdk 2\.x/))
+      screen.getByText(textWithMarkupMatcher(/requires continuous profiling/))
     ).toBeInTheDocument();
   });
 

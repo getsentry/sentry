@@ -27,7 +27,7 @@ describe('tornado onboarding docs', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('renders no profiling config without the continuous-profiling feature', () => {
+  it('renders tracing config and a profiling note without the continuous-profiling feature', () => {
     renderWithOnboardingLayout(docs);
 
     expect(
@@ -35,7 +35,7 @@ describe('tornado onboarding docs', () => {
     ).toHaveLength(2);
 
     expect(
-      screen.getByText(textWithMarkupMatcher(/only available on sentry-sdk 2\.x/))
+      screen.getByText(textWithMarkupMatcher(/requires continuous profiling/))
     ).toBeInTheDocument();
   });
 

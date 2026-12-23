@@ -188,7 +188,7 @@ describe('LowValueSpanTroubleshootingSection', () => {
 
     expect(
       screen.getByText(
-        /will also drop other spans with this op\. "attributes": \{"sentry\.op": "function"\}, \},/
+        /drops all spans with this op "attributes": \{"sentry\.op": "function"\}, \},/
       )
     ).toBeInTheDocument();
   });
