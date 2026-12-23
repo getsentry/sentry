@@ -38,11 +38,14 @@ from sentry.seer.models.workflow import (
     SeerWorkflowRunStatus,
     SeerWorkflowStrategy,
 )
+from sentry.seer.workflows.agentic_triage import DEFAULT_LOOKBACK
 from sentry.seer.workflows.base import ACTION_WORKFLOW_ID
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import (
+    AGENTIC_TRIAGE_FALLBACK_LOOKBACK,
     SCHEDULED_EXECUTION_FEATURE,
     SeerWorkflowTriggerHandler,
+    _agentic_triage_lookback,
     record_scheduled_automation_run,
     schedule_for,
     start_automation_prompt,
@@ -55,10 +58,11 @@ from sentry.seer_workflow_outputs.models import SeerWorkflowOutputLink
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
-from sentry.testutils.helpers.datetime import freeze_time
+from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
+from sentry.types.group import PriorityLevel
 from sentry.viewer_context import Actor, ActorType, ViewerContext, get_viewer_context
 from sentry.workflow_engine.generated_schema_types import SeerInvestigationActionData
 from sentry.workflow_engine.models import Action, Workflow
@@ -469,6 +473,105 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert execution.extras["error"]["code"] == "no_issue"
         post.assert_not_called()
 
+    def set_up_agentic_triage_start(self, post: MagicMock) -> None:
+        """Give the automation a project, a service account and a Seer response to start with."""
+        Factories.create_seer_workflow_config_project(self.config, self.project)
+        with outbox_runner():
+            account = self.create_service_account(
+                organization=self.organization, project_ids=[self.project.id]
+            )
+        self.config.update(service_account_id=account.id)
+        notebook = self.create_notebook(organization=self.organization)
+        post.return_value.data = {
+            "id": str(uuid4()),
+            "notebook": True,
+            "notebookId": str(notebook.id),
+        }
+
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.scheduled.fetch_issue_candidates", return_value=ISSUES)
+    def test_agentic_triage_searches_the_automation_environments(
+        self, fetch_issues: MagicMock, post: MagicMock
+    ) -> None:
+        self.set_up_agentic_triage_start(post)
+        workflow = SeerWorkflow(config_id=self.config.id, organization_id=self.organization.id)
+        with workflow.update_config() as update:
+            update.set_environments(["production"])
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.run_task()
+
+        fetch_issues.assert_called_once()
+        assert fetch_issues.call_args.kwargs["environments"] == ["production"]
+        post.assert_called_once()
+
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.scheduled.fetch_issue_candidates", return_value=ISSUES)
+    def test_agentic_triage_searches_all_environments_without_a_filter(
+        self, fetch_issues: MagicMock, post: MagicMock
+    ) -> None:
+        self.set_up_agentic_triage_start(post)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.run_task()
+
+        fetch_issues.assert_called_once()
+        assert fetch_issues.call_args.kwargs["environments"] == []
+        post.assert_called_once()
+
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.agentic_triage.agentic_triage_snuba_factors", return_value={})
+    def test_agentic_triage_sends_the_selected_batch_of_issues(
+        self, _: MagicMock, post: MagicMock
+    ) -> None:
+        self.set_up_agentic_triage_start(post)
+        first_seen = before_now(days=2)
+        medium, best, good = (
+            self.create_group(
+                project=self.project,
+                message=message,
+                culprit="app.views.checkout",
+                times_seen=times_seen,
+                first_seen=first_seen,
+                priority=PriorityLevel.HIGH,
+                seer_fixability_score=fixability,
+            )
+            for message, times_seen, fixability in [
+                ("Medium", 3, 0.7),
+                ("Best", 5, 0.9),
+                ("Good", 4, 0.8),
+            ]
+        )
+        # Outside the automation's projects.
+        self.create_group(
+            project=self.create_project(organization=self.organization),
+            seer_fixability_score=1.0,
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.run_task()
+
+        post.assert_called_once()
+        assert post.call_args.kwargs["data"]["input"] == {
+            "issues": [
+                {
+                    "group_id": group.id,
+                    "short_id": group.qualified_short_id,
+                    "project_id": self.project.id,
+                    "title": title,
+                    "culprit": "app.views.checkout",
+                    "times_seen": times_seen,
+                    "first_seen": first_seen.isoformat(),
+                    "priority": "high",
+                }
+                for group, title, times_seen in [
+                    (best, "Best", 5),
+                    (good, "Good", 4),
+                    (medium, "Medium", 3),
+                ]
+            ]
+        }
+
     def configure_slack(self, integration_id: int) -> None:
         destination = {
             "integration_id": integration_id,
@@ -774,3 +877,72 @@ class SyncScheduleTest(TestCase):
         config.backing_workflow.enabled = False
         sync_schedule(config)
         assert self.next_run(config) is None
+
+
+class AgenticTriageLookbackTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION, extras=DAILY
+        )
+        self.current_run = self.create_run(timedelta(), status=SeerWorkflowRunStatus.RUNNING)
+
+    def create_run(
+        self,
+        age: timedelta,
+        *,
+        source: SeerWorkflowRunSource = SeerWorkflowRunSource.CRON,
+        status: SeerWorkflowRunStatus = SeerWorkflowRunStatus.COMPLETE,
+    ) -> SeerWorkflowRun:
+        run = Factories.create_seer_workflow_run(
+            self.organization, workflow_config=self.config, source=source, status=status
+        )
+        # date_added is set on insert, so it has to be changed afterwards.
+        run.update(date_added=SCHEDULED_FOR - age)
+        return run
+
+    def lookback(self) -> timedelta:
+        with freeze_time(SCHEDULED_FOR):
+            return _agentic_triage_lookback(self.config, self.current_run.id)
+
+    def test_falls_back_without_an_earlier_run(self) -> None:
+        assert self.lookback() == AGENTIC_TRIAGE_FALLBACK_LOOKBACK == timedelta(hours=6)
+
+    def test_reaches_back_to_the_last_successful_scheduled_run(self) -> None:
+        self.create_run(timedelta(hours=5))
+        self.create_run(timedelta(hours=2))
+
+        assert self.lookback() == timedelta(hours=2, minutes=1)
+
+    def test_ignores_manual_failed_and_running_runs(self) -> None:
+        self.create_run(timedelta(hours=1), source=SeerWorkflowRunSource.MANUAL)
+        self.create_run(timedelta(hours=2), status=SeerWorkflowRunStatus.FAILED)
+        self.create_run(timedelta(hours=3), status=SeerWorkflowRunStatus.RUNNING)
+        self.create_run(timedelta(hours=4))
+
+        assert self.lookback() == timedelta(hours=4, minutes=1)
+
+    def test_ignores_runs_of_other_automations(self) -> None:
+        other_config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION, extras=DAILY
+        )
+        other_run = Factories.create_seer_workflow_run(
+            self.organization,
+            workflow_config=other_config,
+            source=SeerWorkflowRunSource.CRON,
+            status=SeerWorkflowRunStatus.COMPLETE,
+        )
+        other_run.update(date_added=SCHEDULED_FOR - timedelta(hours=1))
+
+        assert self.lookback() == AGENTIC_TRIAGE_FALLBACK_LOOKBACK
+
+    def test_is_capped_at_the_default_lookback(self) -> None:
+        self.create_run(timedelta(days=30))
+
+        assert self.lookback() == DEFAULT_LOOKBACK == timedelta(days=14)
+
+    def test_never_reaches_back_to_the_current_run(self) -> None:
+        self.current_run.update(status=SeerWorkflowRunStatus.COMPLETE)
+        self.create_run(timedelta(hours=3))
+
+        assert self.lookback() == timedelta(hours=3, minutes=1)
