@@ -50,7 +50,7 @@ const FINDING: Finding = {
 };
 
 // a different read in the same file, so a different signature
-const OTHER_FINDING = {
+const OTHER_FINDING: Finding = {
   ...FINDING,
   signature: signature({
     rule: 'S026',
@@ -63,7 +63,7 @@ const OTHER_FINDING = {
 };
 
 // a finding from a tool without source lines, i.e a field the schema diff saw removed
-const SPEC_FINDING = {
+const SPEC_FINDING: Finding = {
   ...FINDING,
   signature: signature({
     rule: 'S039',
@@ -80,7 +80,7 @@ const SPEC_FINDING = {
 };
 
 // a response check finding, on an experimental endpoint since those can get one too
-const RESPONSE_FINDING = {
+const RESPONSE_FINDING: Finding = {
   ...FINDING,
   signature: signature({
     rule: 'S036',
@@ -92,6 +92,26 @@ const RESPONSE_FINDING = {
   rule: 'S036',
   title: "Response status that isn't in the schema",
   publish_status: 'experimental',
+};
+
+// a decision-lint finding, on a file rather than an endpoint, so it has no publish status
+const DECISION_LINT_PATH = 'src/sentry/api/serializers/models/team.py';
+const DECISION_LINT_FINDING: Finding = {
+  ...FINDING,
+  signature: signature({
+    rule: 'S045',
+    path: DECISION_LINT_PATH,
+    scope: DECISION_LINT_PATH,
+    key: null,
+  }),
+  path: DECISION_LINT_PATH,
+  line: 42,
+  scope: DECISION_LINT_PATH,
+  key: null,
+  rule: 'S045',
+  title: 'Numeric ID returned as an integer',
+  fix: 'Return it as a string.',
+  publish_status: null,
 };
 
 const ORG_SCOPE = 'GET /organizations/{organization_id_or_slug}/';
@@ -147,6 +167,7 @@ const ALL_CLEAN = {
   [Tool.FLAKE8]: 'clean',
   [Tool.SCHEMA_DIFF]: 'clean',
   [Tool.OPENAPI_RESPONSE]: 'clean',
+  [Tool.DECISION_LINT]: 'clean',
 };
 
 function writeFindings(findings: unknown): string {
@@ -490,10 +511,15 @@ describe('syncNewApiFindingsComment', () => {
       tool: Tool.SCHEMA_DIFF,
     });
 
-    const calls = await run(writeFindings([]), {
-      comments: [schemaDiffClean],
+    const responseClean = await afterRun(writeFindings([]), schemaDiffClean, {
       sha: 'cafef00d',
       tool: Tool.OPENAPI_RESPONSE,
+    });
+
+    const calls = await run(writeFindings([]), {
+      comments: [responseClean],
+      sha: 'cafef00d',
+      tool: Tool.DECISION_LINT,
     });
 
     assert.deepEqual(calls, {create: [], update: [], hide: [], delete: [99]});
@@ -759,6 +785,30 @@ describe('syncNewApiFindingsComment', () => {
     assert.ok(body.includes('#L12) · `status:402` (experimental)'));
   });
 
+  it('lists a decision-lint finding on its line, with no tag for its unknown endpoint', async () => {
+    const calls = await run(writeFindings([DECISION_LINT_FINDING]), {
+      tool: Tool.DECISION_LINT,
+    });
+    const body = calls.create[0]!.body!;
+
+    assert.equal(sectionStates(body)[Tool.DECISION_LINT], 'findings');
+    assert.ok(body.includes('API design'));
+    assert.ok(body.includes(`team.py#L42](https://github.com/`));
+    assert.ok(body.includes('#L42) | Return it as a string.'));
+  });
+
+  it('lists a decision-lint finding without a line on its file', async () => {
+    const calls = await run(writeFindings([{...DECISION_LINT_FINDING, line: null}]), {
+      tool: Tool.DECISION_LINT,
+    });
+
+    assert.ok(
+      calls.create[0]!.body!.includes(
+        `| \`${DECISION_LINT_PATH}\` | Return it as a string.`
+      )
+    );
+  });
+
   it('shows a tool that found nothing before the comment existed as clean', async () => {
     const calls = await run(writeFindings([FINDING]), {toolsDone: [Tool.SCHEMA_DIFF]});
 
@@ -781,12 +831,20 @@ describe('syncNewApiFindingsComment', () => {
       sha: 'cafef00d',
       tool: Tool.OPENAPI_RESPONSE,
     });
+    const responseBody = responseClean.update[0]!.body!;
+    const decisionLintClean = await run(writeFindings([]), {
+      comments: [{id: 99, body: responseBody}],
+      sha: 'cafef00d',
+      tool: Tool.DECISION_LINT,
+    });
 
     assert.equal(sectionStates(flake8Fixed.body)[Tool.SCHEMA_DIFF], 'running');
     assert.equal(flake8Fixed.body.includes(FIXED_MARKER), false);
     assert.equal(sectionStates(schemaDiffBody)[Tool.OPENAPI_RESPONSE], 'running');
     assert.equal(schemaDiffBody.includes(FIXED_MARKER), false);
-    assert.ok(responseClean.update[0]!.body!.includes(FIXED_MARKER));
+    assert.equal(sectionStates(responseBody)[Tool.DECISION_LINT], 'running');
+    assert.equal(responseBody.includes(FIXED_MARKER), false);
+    assert.ok(decisionLintClean.update[0]!.body!.includes(FIXED_MARKER));
   });
 
   it("pings Junior once with every tool's new findings after the last one reports", async () => {

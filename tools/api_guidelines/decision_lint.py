@@ -46,13 +46,19 @@ class DecisionLintCheckFailed(Exception):
     """The linter couldn't ask the model about a file, so a finding there could be missing"""
 
 
-def findings_from_report(report: str) -> list[ApiEnforcementFinding]:
+def findings_from_report(report: str, linter_succeeded: bool) -> list[ApiEnforcementFinding]:
     """The `api` suite's findings in a linter report
     `report` the linter's `--format json` output, which is empty when no file matched a suite
+    `linter_succeeded` whether the linter exited 0. It also exits 1 after a finding at error
+    severity, so a report with content is read either way
     Returns one finding per rule per file, in path then rule order. Raises DecisionLintCheckFailed
-    when a call errored, and ValueError for an `api` rule DECISION_LINT_RULES doesn't have
+    when a call errored or the linter failed without a report, and ValueError for an `api` rule
+    DECISION_LINT_RULES doesn't have
     """
     if not report.strip():
+        # the linter exits 1 when it never started too, which leaves the report empty
+        if not linter_succeeded:
+            raise DecisionLintCheckFailed("The linter failed without writing a report")
         return []
     findings: list[ApiEnforcementFinding] = []
     calls: list[dict[str, Any]] = json.loads(report)
@@ -98,16 +104,18 @@ def findings_from_report(report: str) -> list[ApiEnforcementFinding]:
 class DecisionLintApiEnforcementTool(ApiEnforcementTool):
     """What the decision-lint `api` rules found in the PR's changed files
     `report` the linter's `--format json` output
+    `linter_succeeded` whether the linter exited 0
     """
 
     name: ClassVar[ApiEnforcementToolName] = ApiEnforcementToolName.DECISION_LINT
     rules: ClassVar[frozenset[ApiRule]] = frozenset(DECISION_LINT_RULES.values())
 
     report: Path
+    linter_succeeded: bool
 
     def pr_findings(self) -> list[ApiEnforcementFinding]:
         """Returns the api suite's findings. Raises when the report is missing"""
-        return findings_from_report(self.report.read_text())
+        return findings_from_report(self.report.read_text(), self.linter_succeeded)
 
     def _format_finding(self, finding: ApiEnforcementFinding) -> str:
         """One finding as a github warning annotation, on its file and on its line when it has one
@@ -126,16 +134,24 @@ class DecisionLintApiEnforcementTool(ApiEnforcementTool):
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Reads the linter's report and writes the `api` suite's findings for the comment step
-    `argv` the report, and the file to write the rows to
-    Returns 1 when the linter couldn't check a file, so the comment shows the check as failed. A
-    missing report raises, which fails the step the same way
+    `argv` the report, the file to write the rows to, and --linter-outcome
+    Returns 1 when the linter couldn't check a file or failed without a report, so the comment
+    shows the check as failed. A missing report raises, which fails the step the same way
     """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path, help="the linter's --format json output")
     parser.add_argument("out", type=Path, help="where to write the findings rows")
+    parser.add_argument(
+        "--linter-outcome",
+        required=True,
+        choices=("success", "failure", "cancelled", "skipped"),
+        help="the linter step's outcome, from steps.<id>.outcome",
+    )
     args = parser.parse_args(argv)
 
-    tool = DecisionLintApiEnforcementTool(report=args.report)
+    tool = DecisionLintApiEnforcementTool(
+        report=args.report, linter_succeeded=args.linter_outcome == "success"
+    )
     try:
         findings = tool.pr_findings()
     except DecisionLintCheckFailed as error:

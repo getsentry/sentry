@@ -6,6 +6,9 @@ on:
       - 'Makefile'
       - '.github/workflows/development-environment.yml'
       - '.github/workflows/scripts/**'
+      # decision-lint-config.test.ts checks these match tools/api_guidelines/decision_lint.py
+      - '.github/workflows/decision-model-lint.yml'
+      - 'decisionModelLinter.config.ts'
       - 'requirements-*.txt'
       - 'pyproject.toml'
       - 'uv.lock'
