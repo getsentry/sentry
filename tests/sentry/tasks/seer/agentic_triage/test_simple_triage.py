@@ -72,7 +72,7 @@ def test_excludes_prior_seer_pull_requests_after_cooldown(
 
     with (
         patch(
-            "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+            "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
             return_value={},
         ),
         patch("sentry.tasks.seer.agentic_triage.simple_triage.AGENTIC_TRIAGE_ISSUE_FETCH_LIMIT", 2),

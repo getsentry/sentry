@@ -580,6 +580,7 @@ class Referrer(StrEnum):
     SEER_EXPLORER_SERVICE_MAP = "seer.explorer_service_map"
     SEER_EXPLORER_TOOLS = "seer.explorer_tools"
     SEER_AUTOFIX_GET_TRACE_EVENTS = "seer.autofix.trace.get-events"
+    SEER_AUTOMATION_AGENTIC_TRIAGE = "seer.automation.agentic_triage"
     SEER_SCHEDULED_AUTOMATION_TOP_ISSUE = "seer.scheduled_automation.top_issue"
     SEER_AGENT_IN_CHAT_LINK = "seer.agent.in-chat-link"
     SEER_DASHBOARDS_GENERATE_DRY_RUN = "seer.dashboards.generate.dry-run"

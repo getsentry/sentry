@@ -2,13 +2,16 @@ from unittest.mock import patch
 
 from sentry.models.group import GroupStatus
 from sentry.models.project import Project
-from sentry.seer.workflows.agentic_triage import DEFAULT_MAX_CANDIDATES, select_issue_candidates
-from sentry.tasks.seer.agentic_triage.simple_triage import ScoredCandidate
+from sentry.seer.workflows.agentic_triage import (
+    DEFAULT_LOOKBACK,
+    DEFAULT_MAX_CANDIDATES,
+    select_issue_candidates,
+)
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.types.group import PriorityLevel
 
-STRATEGY = "sentry.seer.workflows.agentic_triage.fixability_score_strategy"
+RANK_ISSUES = "sentry.seer.workflows.agentic_triage._rank_issues"
 
 
 class SelectIssueCandidatesTest(TestCase):
@@ -91,12 +94,11 @@ class SelectIssueCandidatesTest(TestCase):
 
         assert [c["group_id"] for c in candidates] == [group.id]
 
-    def test_uses_agentic_triage_issue_filters(self) -> None:
+    def test_leaves_out_resolved_and_stale_issues(self) -> None:
         project = self.create_project_with_repo()
         eligible = self.create_group(project=project)
         self.create_group(project=project, status=GroupStatus.RESOLVED)
         self.create_group(project=project, last_seen=before_now(days=15))
-        self.create_group(project=project, seer_explorer_autofix_last_triggered=before_now(days=1))
 
         candidates = select_issue_candidates(self.organization, [project])
 
@@ -106,20 +108,26 @@ class SelectIssueCandidatesTest(TestCase):
         with_repo = self.create_project_with_repo()
         without_repo = self.create_project(organization=self.organization)
 
-        with patch(STRATEGY, return_value=[]) as strategy:
+        with patch(RANK_ISSUES, return_value=[]) as rank_issues:
             assert select_issue_candidates(self.organization, [with_repo, without_repo]) == []
 
-        strategy.assert_called_once_with([with_repo], DEFAULT_MAX_CANDIDATES)
+        rank_issues.assert_called_once_with(
+            self.organization,
+            [with_repo],
+            environments=[],
+            lookback=DEFAULT_LOOKBACK,
+            max_candidates=DEFAULT_MAX_CANDIDATES,
+        )
 
     def test_does_not_search_when_no_project_has_a_connected_repo(self) -> None:
         without_repo = self.create_project(organization=self.organization)
         self.create_group(project=without_repo)
 
-        with patch(STRATEGY) as strategy:
+        with patch(RANK_ISSUES) as rank_issues:
             assert select_issue_candidates(self.organization, [without_repo]) == []
             assert select_issue_candidates(self.organization, []) == []
 
-        strategy.assert_not_called()
+        rank_issues.assert_not_called()
 
     def test_leaves_out_issues_without_a_short_id(self) -> None:
         project = self.create_project_with_repo()
@@ -127,10 +135,10 @@ class SelectIssueCandidatesTest(TestCase):
         without_short_id = self.create_group(project=project, short_id=None)
 
         with patch(
-            STRATEGY,
+            RANK_ISSUES,
             return_value=[
-                ScoredCandidate(group=without_short_id),
-                ScoredCandidate(group=with_short_id),
+                without_short_id,
+                with_short_id,
             ],
         ):
             candidates = select_issue_candidates(self.organization, [project])

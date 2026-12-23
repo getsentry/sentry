@@ -1928,7 +1928,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
         lvs_group = self.create_group(project=project, type=LowValueSpanConfigurationType.type_id)
 
         with patch(
-            "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+            "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
             return_value={},
         ):
             result = fixability_score_strategy([project], max_candidates=10)
@@ -1941,7 +1941,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
             self.create_group(project=project)
 
         with patch(
-            "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+            "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
             return_value={},
         ) as mock_factors:
             fixability_score_strategy_per_project([project], max_candidates=5)
@@ -1959,7 +1959,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
                 "sentry.tasks.seer.agentic_triage.simple_triage.AGENTIC_TRIAGE_ISSUE_FETCH_LIMIT", 4
             ),
             patch(
-                "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+                "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
                 return_value={},
             ) as mock_factors,
         ):
@@ -1980,7 +1980,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
 
         with (
             patch(
-                "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+                "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
                 return_value={},
             ),
             patch(
@@ -2002,7 +2002,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
 
         with (
             patch(
-                "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+                "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
                 return_value={},
             ),
             patch(
@@ -2025,7 +2025,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
 
         with (
             patch(
-                "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+                "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
                 return_value={},
             ),
             patch(
@@ -2049,7 +2049,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
 
         with (
             patch(
-                "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+                "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
                 return_value={},
             ) as mock_factors,
             patch(

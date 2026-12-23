@@ -81,13 +81,23 @@ def fixability_score_strategy_per_project(
     return selected
 
 
-def _agentic_triage_snuba_factors(
+def agentic_triage_snuba_factors(
     group_ids: Sequence[int],
     project_ids: Sequence[int],
     organization_id: int,
+    *,
+    environments: Sequence[str] | None = None,
+    max_lookback: timedelta | None = None,
+    referrer: Referrer = Referrer.SEER_AGENTIC_TRIAGE_FIXABILITY_SCORE_STRATEGY,
 ) -> dict[int, dict[str, float]]:
-    """Single Snuba query returning 4 raw factor values per group over the lookback window."""
+    """Single Snuba query returning 4 raw factor values per group over the lookback window.
+
+    `environments` limits the events counted to those environments. Empty or None means all.
+    `max_lookback` shortens the lookback window if the configured one is longer.
+    """
     lookback = options.get("snuba.search.agentic-triage.lookback-seconds")
+    if max_lookback is not None:
+        lookback = min(lookback, int(max_lookback.total_seconds()))
     now = timezone.now()
     start = now - timedelta(seconds=lookback)
 
@@ -121,15 +131,19 @@ def _agentic_triage_snuba_factors(
     if options.get("snuba.search.agentic-triage.user-impact-weight"):
         select.append(Function("uniq", [Column("tags[sentry:user]")], alias="unique_users"))
 
+    where = [
+        Condition(Column("group_id"), Op.IN, list(group_ids)),
+        Condition(Column("project_id"), Op.IN, list(project_ids)),
+        Condition(Column("timestamp"), Op.GTE, start),
+        Condition(Column("timestamp"), Op.LT, now),
+    ]
+    if environments:
+        where.append(Condition(Column("environment"), Op.IN, list(environments)))
+
     query = Query(
         match=Entity("events"),
         select=select,
-        where=[
-            Condition(Column("group_id"), Op.IN, list(group_ids)),
-            Condition(Column("project_id"), Op.IN, list(project_ids)),
-            Condition(Column("timestamp"), Op.GTE, start),
-            Condition(Column("timestamp"), Op.LT, now),
-        ],
+        where=where,
         groupby=[Column("group_id")],
         limit=Limit(len(group_ids)),
     )
@@ -139,9 +153,7 @@ def _agentic_triage_snuba_factors(
         query=query,
         tenant_ids={"organization_id": organization_id},
     )
-    rows = raw_snql_query(
-        request, referrer=Referrer.SEER_AGENTIC_TRIAGE_FIXABILITY_SCORE_STRATEGY.value
-    )["data"]
+    rows = raw_snql_query(request, referrer=referrer.value)["data"]
     result: dict[int, dict[str, float]] = {}
     for row in rows:
         factors = dict(row)
@@ -202,6 +214,47 @@ def _agentic_triage_score(
         },
     )
     return scores
+
+
+def agentic_triage_sort_by_score(
+    groups: Sequence[Group],
+    snuba_factors: dict[int, dict[str, float]],
+) -> tuple[list[Group], list[Group]]:
+    """Split groups into those with Snuba factors, best score first, and those without.
+
+    Only groups that got Snuba results are scored. Non-error types (issue-platform) won't
+    have rows in the events entity. They are returned separately, in their given order, so
+    they don't distort min-max normalization.
+    """
+    with_data = [g for g in groups if g.id in snuba_factors]
+    without_data = [g for g in groups if g.id not in snuba_factors]
+    scores = _agentic_triage_score([g.id for g in with_data], snuba_factors)
+    with_data.sort(key=lambda g: scores.get(g.id, 0.0), reverse=True)
+    return with_data, without_data
+
+
+def agentic_triage_rerank_by_fixability(
+    with_data: Sequence[Group],
+    without_data: Sequence[Group],
+    max_candidates: int,
+) -> list[Group]:
+    """Take the top 2x max_candidates from each pool, re-rank them by fixability, and
+    return the best max_candidates.
+
+    Groups scored below the fixability threshold are dropped. Groups with no fixability
+    score are kept, after the ones that have one.
+    """
+    pool_size = max_candidates * 2
+    eligible = [
+        g
+        for g in [*with_data[:pool_size], *without_data[:pool_size]]
+        if g.seer_fixability_score is None or g.seer_fixability_score >= FIXABILITY_SCORE_THRESHOLD
+    ]
+    eligible.sort(
+        key=lambda g: (g.seer_fixability_score is not None, g.seer_fixability_score or 0.0),
+        reverse=True,
+    )
+    return eligible[:max_candidates]
 
 
 def _fetch_and_score_agentic(
@@ -278,31 +331,15 @@ def _fetch_and_score_agentic(
     # Step 2: One Snuba query for all 4 scoring factors on these groups.
     group_ids = [g.id for g in candidates]
     project_ids = [p.id for p in projects]
-    factors = _agentic_triage_snuba_factors(group_ids, project_ids, projects[0].organization_id)
+    factors = agentic_triage_snuba_factors(group_ids, project_ids, projects[0].organization_id)
 
-    # Step 3: Only score groups that got Snuba results. Non-error types
-    # (issue-platform) won't have rows in the events entity — append them
-    # after scored groups so they don't distort min-max normalization.
-    with_data = [g for g in candidates if g.id in factors]
-    without_data = [g for g in candidates if g.id not in factors]
-    scores = _agentic_triage_score([g.id for g in with_data], factors)
-    with_data.sort(key=lambda g: scores.get(g.id, 0.0), reverse=True)
+    # Step 3: Score the groups that got Snuba results, best first.
+    with_data, without_data = agentic_triage_sort_by_score(candidates, factors)
 
-    # Step 4: Take the top 2x max_candidates from each pool and re-rank by fixability.
-    pool_size = max_candidates * 2
-    eligible = [
-        g
-        for g in with_data[:pool_size] + without_data[:pool_size]
-        if g.seer_fixability_score is None or g.seer_fixability_score >= FIXABILITY_SCORE_THRESHOLD
-    ]
-    eligible.sort(
-        key=lambda g: (g.seer_fixability_score is not None, g.seer_fixability_score or 0.0),
-        reverse=True,
-    )
-
+    # Step 4: Re-rank the top of each pool by fixability.
     selected = [
         ScoredCandidate(group=g, fixability=g.seer_fixability_score, times_seen=g.times_seen)
-        for g in eligible[:max_candidates]
+        for g in agentic_triage_rerank_by_fixability(with_data, without_data, max_candidates)
     ]
 
     logger.info(
