@@ -476,7 +476,7 @@ describe('useChartContextDrawer', () => {
       jest.restoreAllMocks();
     });
 
-    it('filters the total and outcome list to the selected outcomes', async () => {
+    it('hides outcomes on the chart without filtering the total or outcome list', async () => {
       mockMultiOutcomeDroppedData();
 
       render(<DroppedDataTrigger dataset={DiscoverDatasets.SPANS} />, {
@@ -485,13 +485,13 @@ describe('useChartContextDrawer', () => {
       });
 
       await userEvent.click(screen.getByRole('button', {name: 'Open dropped data'}));
-      await userEvent.click(await screen.findByRole('radio', {name: 'All'}));
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'Dropped outcomes'})
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Reset'}));
       expect(
         await screen.findByText('40 dropped and filtered spans')
       ).toBeInTheDocument();
-      expect(screen.getByText('Dropped by before send')).toBeInTheDocument();
-      expect(screen.getByText('Dropped by ignored spans')).toBeInTheDocument();
-      expect(screen.getByText('10%')).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('checkbox', {name: 'Inbound Filters'}));
 
@@ -505,11 +505,8 @@ describe('useChartContextDrawer', () => {
         })
       );
       expect(screen.getByRole('checkbox', {name: 'Inbound Filters'})).not.toBeChecked();
-      expect(screen.getByText('10 dropped and filtered spans')).toBeInTheDocument();
-      expect(screen.queryByText('Dropped by ignored spans')).not.toBeInTheDocument();
-      expect(screen.getByText('Dropped by before send')).toBeInTheDocument();
-      // Shares stay relative to all events, not just the selected outcomes.
-      expect(screen.getByText('10%')).toBeInTheDocument();
+      expect(screen.getByText('40 dropped and filtered spans')).toBeInTheDocument();
+      expect(screen.getByText('Dropped by ignored spans')).toBeInTheDocument();
     });
 
     it('lists unintentional and intentional drops under their headings', async () => {
@@ -521,7 +518,10 @@ describe('useChartContextDrawer', () => {
       });
 
       await userEvent.click(screen.getByRole('button', {name: 'Open dropped data'}));
-      await userEvent.click(await screen.findByRole('radio', {name: 'All'}));
+      await userEvent.click(
+        await screen.findByRole('button', {name: 'Dropped outcomes'})
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Reset'}));
       const unexpectedHeading = await screen.findByRole('heading', {
         name: 'Unexpected Drops',
       });
@@ -534,16 +534,9 @@ describe('useChartContextDrawer', () => {
       expect(isAfter(unexpectedHeading, 'Dropped by before send')).toBe(true);
       expect(isAfter(expectedHeading, 'Dropped by before send')).toBe(false);
       expect(isAfter(expectedHeading, 'Dropped by ignored spans')).toBe(true);
-
-      await userEvent.click(screen.getByRole('checkbox', {name: 'Inbound Filters'}));
-
-      expect(screen.getByRole('heading', {name: 'Unexpected Drops'})).toBeInTheDocument();
-      expect(
-        screen.queryByRole('heading', {name: 'Expected Drops'})
-      ).not.toBeInTheDocument();
     });
 
-    it('shows an empty state when every outcome is deselected', async () => {
+    it('shows an empty chart when every outcome is deselected', async () => {
       mockMultiOutcomeDroppedData();
 
       render(<DroppedDataTrigger dataset={DiscoverDatasets.SPANS} />, {
@@ -552,28 +545,20 @@ describe('useChartContextDrawer', () => {
       });
 
       await userEvent.click(screen.getByRole('button', {name: 'Open dropped data'}));
-      await userEvent.click(await screen.findByRole('radio', {name: 'All'}));
-      expect(
-        await screen.findByText('40 dropped and filtered spans')
-      ).toBeInTheDocument();
+      await userEvent.click(
+        await screen.findByRole('checkbox', {name: 'Client Discard'})
+      );
 
-      await userEvent.click(screen.getByRole('checkbox', {name: 'Client Discard'}));
-      await userEvent.click(screen.getByRole('checkbox', {name: 'Inbound Filters'}));
-
-      expect(screen.getByText('0 dropped and filtered spans')).toBeInTheDocument();
       expect(screen.getByText('No outcomes selected.')).toBeInTheDocument();
-      expect(screen.queryByText('Dropped by before send')).not.toBeInTheDocument();
-      expect(screen.queryByText('Dropped by ignored spans')).not.toBeInTheDocument();
+      expect(screen.getByText('Dropped by before send')).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('checkbox', {name: 'Client Discard'}));
 
-      expect(screen.getByText('10 dropped and filtered spans')).toBeInTheDocument();
       expect(screen.queryByText('No outcomes selected.')).not.toBeInTheDocument();
-      expect(screen.getByText('Dropped by before send')).toBeInTheDocument();
     });
   });
 
-  describe('unexpected and all toggle', () => {
+  describe('outcome filter', () => {
     beforeEach(() => {
       jest.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(1000);
     });
@@ -594,7 +579,9 @@ describe('useChartContextDrawer', () => {
       expect(
         await screen.findByText('10 dropped and filtered spans')
       ).toBeInTheDocument();
-      expect(screen.getByRole('radio', {name: 'Unexpected'})).toBeChecked();
+      expect(screen.getByRole('button', {name: 'Dropped outcomes'})).toHaveTextContent(
+        'Unexpected'
+      );
       expect(screen.getByRole('checkbox', {name: 'Client Discard'})).toBeInTheDocument();
       expect(
         screen.queryByRole('checkbox', {name: 'Inbound Filters'})
@@ -609,7 +596,7 @@ describe('useChartContextDrawer', () => {
       expect(screen.getByText('14.29%')).toBeInTheDocument();
     });
 
-    it('recomputes shares when switching to all values and back', async () => {
+    it('recomputes shares when picking all drops and unexpected again', async () => {
       mockMultiOutcomeDroppedData();
 
       render(<DroppedDataTrigger dataset={DiscoverDatasets.SPANS} />, {
@@ -620,31 +607,163 @@ describe('useChartContextDrawer', () => {
       await userEvent.click(screen.getByRole('button', {name: 'Open dropped data'}));
       expect(await screen.findByText('14.29%')).toBeInTheDocument();
 
-      await userEvent.click(screen.getByRole('radio', {name: 'All'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Dropped outcomes'}));
+      await userEvent.click(
+        within(screen.getByRole('grid')).getByRole('row', {name: /All/})
+      );
 
+      expect(screen.getByRole('button', {name: 'Dropped outcomes'})).toHaveTextContent(
+        'All'
+      );
       expect(screen.getByText('40 dropped and filtered spans')).toBeInTheDocument();
       expect(screen.getByRole('checkbox', {name: 'Inbound Filters'})).toBeInTheDocument();
       expect(screen.getByRole('heading', {name: 'Expected Drops'})).toBeInTheDocument();
-      expect(screen.getByText('Dropped by ignored spans')).toBeInTheDocument();
       // 10 unintentional drops out of 60 accepted + 40 dropped.
       expect(screen.getByText('10%')).toBeInTheDocument();
       expect(screen.queryByText('14.29%')).not.toBeInTheDocument();
       expect(trackAnalytics).toHaveBeenCalledWith(
-        'explore.dropped_data.scope_toggled',
+        'explore.dropped_data.outcome_filter_changed',
         expect.objectContaining({
           dataset: DiscoverDatasets.SPANS,
           source: 'explore',
           scope: 'all',
+          kinds: [],
         })
       );
 
-      await userEvent.click(screen.getByRole('radio', {name: 'Unexpected'}));
+      await userEvent.click(screen.getByRole('button', {name: 'Dropped outcomes'}));
+      await userEvent.click(
+        within(screen.getByRole('grid')).getByRole('row', {name: /Client Discard/})
+      );
 
+      expect(screen.getByRole('button', {name: 'Dropped outcomes'})).toHaveTextContent(
+        'Unexpected'
+      );
       expect(screen.getByText('10 dropped and filtered spans')).toBeInTheDocument();
       expect(screen.getByText('14.29%')).toBeInTheDocument();
       expect(
         screen.queryByRole('heading', {name: 'Expected Drops'})
       ).not.toBeInTheDocument();
+    });
+
+    it('filters the breakdown to the outcomes picked', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events-dropped/`,
+        body: {
+          meta: {dataset: 'spans', start: 0, end: 0, interval: 0},
+          droppedEvents: [
+            OutcomeRowFixture({
+              outcome: 'client_discard',
+              reason: 'before_send',
+              count: 10,
+            }),
+            OutcomeRowFixture({count: 20}),
+            OutcomeRowFixture({
+              outcome: 'filtered',
+              reason: 'ignore_spans',
+              count: 30,
+              tags: ['intentional'],
+            }),
+          ],
+          acceptedEvents: [OutcomeRowFixture({outcome: 'accepted', count: 40})],
+        },
+      });
+
+      render(<DroppedDataTrigger dataset={DiscoverDatasets.SPANS} />, {
+        organization,
+        initialRouterConfig: {location: {pathname: '/explore/traces/'}},
+      });
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open dropped data'}));
+      expect(
+        await screen.findByText('30 dropped and filtered spans')
+      ).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Dropped outcomes'}));
+      await userEvent.click(screen.getByRole('checkbox', {name: 'Select Rate Limited'}));
+      await userEvent.click(
+        screen.getByRole('checkbox', {name: 'Select Inbound Filters'})
+      );
+      await userEvent.click(screen.getByRole('button', {name: 'Apply'}));
+
+      const trigger = screen.getByRole('button', {name: 'Dropped outcomes'});
+      expect(trigger).toHaveTextContent('Client Discard');
+      expect(trigger).toHaveTextContent('+1');
+      expect(screen.getByText('40 dropped and filtered spans')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('checkbox', {name: 'Rate Limited'})
+      ).not.toBeInTheDocument();
+      expect(screen.getByText('Dropped by before send')).toBeInTheDocument();
+      expect(screen.getByText('Dropped by ignored spans')).toBeInTheDocument();
+      // Shares count expected drops once one is picked: 10 out of 40 accepted + 60 dropped.
+      expect(screen.getAllByText('10%')).toHaveLength(2);
+    });
+
+    it('clears picks missing from the current range when picking all', async () => {
+      const clientDiscard = OutcomeRowFixture({
+        outcome: 'client_discard',
+        reason: 'before_send',
+        count: 10,
+      });
+      const mockDrops = (
+        statsPeriod: string,
+        droppedEvents: Array<ReturnType<typeof OutcomeRowFixture>>
+      ) =>
+        MockApiClient.addMockResponse({
+          url: `/organizations/${organization.slug}/events-dropped/`,
+          match: [MockApiClient.matchQuery({statsPeriod})],
+          body: {
+            meta: {dataset: 'spans', start: 0, end: 0, interval: 0},
+            droppedEvents,
+            acceptedEvents: [],
+          },
+        });
+      mockDrops('14d', [clientDiscard, OutcomeRowFixture({count: 20})]);
+      mockDrops('1h', [clientDiscard]);
+
+      render(<DroppedDataTrigger dataset={DiscoverDatasets.SPANS} />, {
+        organization,
+        initialRouterConfig: {location: {pathname: '/explore/traces/'}},
+      });
+
+      await userEvent.click(screen.getByRole('button', {name: 'Open dropped data'}));
+      await screen.findByText('30 dropped and filtered spans');
+      await userEvent.click(screen.getByRole('button', {name: 'Dropped outcomes'}));
+      await userEvent.click(
+        within(screen.getByRole('grid')).getByRole('row', {name: /Rate Limited/})
+      );
+      expect(screen.getByText('20 dropped and filtered spans')).toBeInTheDocument();
+
+      act(() =>
+        PageFiltersStore.updateDateTime({
+          period: '1h',
+          start: null,
+          end: null,
+          utc: false,
+        })
+      );
+      expect(
+        await screen.findByText('10 dropped and filtered spans')
+      ).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Dropped outcomes'}));
+      await userEvent.click(
+        within(screen.getByRole('grid')).getByRole('row', {name: /All/})
+      );
+
+      act(() =>
+        PageFiltersStore.updateDateTime({
+          period: '14d',
+          start: null,
+          end: null,
+          utc: false,
+        })
+      );
+      expect(
+        await screen.findByText('30 dropped and filtered spans')
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Dropped outcomes'})).toHaveTextContent(
+        'All'
+      );
     });
 
     it('explains when every drop is expected and offers to show them', async () => {
@@ -677,7 +796,9 @@ describe('useChartContextDrawer', () => {
 
       await userEvent.click(screen.getByRole('button', {name: 'Show all drops'}));
 
-      expect(screen.getByRole('radio', {name: 'All'})).toBeChecked();
+      expect(screen.getByRole('button', {name: 'Dropped outcomes'})).toHaveTextContent(
+        'All'
+      );
       expect(screen.getByText('30 dropped and filtered spans')).toBeInTheDocument();
       expect(screen.getByText('Dropped by ignored spans')).toBeInTheDocument();
       expect(
@@ -707,53 +828,6 @@ describe('useChartContextDrawer', () => {
       expect(
         screen.queryByRole('button', {name: 'Show all drops'})
       ).not.toBeInTheDocument();
-
-      await userEvent.click(screen.getByRole('radio', {name: 'All'}));
-
-      expect(
-        screen.getByRole('heading', {name: 'No dropped or filtered events.'})
-      ).toBeInTheDocument();
-    });
-
-    it('keeps unexpected shares when a legend outcome is deselected', async () => {
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/events-dropped/`,
-        body: {
-          meta: {dataset: 'spans', start: 0, end: 0, interval: 0},
-          droppedEvents: [
-            OutcomeRowFixture({
-              outcome: 'client_discard',
-              reason: 'before_send',
-              count: 10,
-            }),
-            OutcomeRowFixture({count: 20}),
-            OutcomeRowFixture({
-              outcome: 'filtered',
-              reason: 'ignore_spans',
-              count: 30,
-              tags: ['intentional'],
-            }),
-          ],
-          acceptedEvents: [OutcomeRowFixture({outcome: 'accepted', count: 40})],
-        },
-      });
-
-      render(<DroppedDataTrigger dataset={DiscoverDatasets.SPANS} />, {
-        organization,
-        initialRouterConfig: {location: {pathname: '/explore/traces/'}},
-      });
-
-      await userEvent.click(screen.getByRole('button', {name: 'Open dropped data'}));
-      expect(
-        await screen.findByText('30 dropped and filtered spans')
-      ).toBeInTheDocument();
-      // 10 client discards out of 40 accepted + 30 unintentional drops.
-      expect(screen.getAllByText('14.29%')).toHaveLength(2);
-
-      await userEvent.click(screen.getByRole('checkbox', {name: 'Rate Limited'}));
-
-      expect(screen.getByText('10 dropped and filtered spans')).toBeInTheDocument();
-      expect(screen.getAllByText('14.29%')).toHaveLength(2);
     });
   });
 
@@ -847,7 +921,7 @@ describe('useChartContextDrawer', () => {
       ).toBeInTheDocument();
       expect(screen.queryByText('10 dropped and filtered spans')).not.toBeInTheDocument();
       expect(
-        screen.queryByRole('radiogroup', {name: 'Filter dropped events'})
+        screen.queryByRole('button', {name: 'Dropped outcomes'})
       ).not.toBeInTheDocument();
       expect(router.location.query.contextTab).toBe('annotations');
       expect(router.location.query.droppedData).toBe('spans');
