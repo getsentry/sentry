@@ -270,6 +270,10 @@ from sentry.integrations.api.endpoints.organization_coding_agents import (
 from sentry.integrations.api.endpoints.organization_config_integrations import (
     OrganizationConfigIntegrationsEndpoint,
 )
+from sentry.integrations.api.endpoints.organization_github_install_sessions import (
+    OrganizationGithubInstallSessionDetailsEndpoint,
+    OrganizationGithubInstallSessionsEndpoint,
+)
 from sentry.integrations.api.endpoints.organization_integration_channel_validate import (
     OrganizationIntegrationChannelValidateEndpoint,
 )
@@ -2105,6 +2109,16 @@ ORGANIZATION_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/integrations/coding-agents/$",
         OrganizationCodingAgentsEndpoint.as_view(),
         name="sentry-api-0-organization-coding-agents",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/integrations/github/install-sessions/$",
+        OrganizationGithubInstallSessionsEndpoint.as_view(),
+        name="sentry-api-0-organization-github-install-sessions",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/integrations/github/install-sessions/(?P<session_id>[^/]+)/$",
+        OrganizationGithubInstallSessionDetailsEndpoint.as_view(),
+        name="sentry-api-0-organization-github-install-session-details",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/integrations/(?P<integration_id>[^/]+)/$",
