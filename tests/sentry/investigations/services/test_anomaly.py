@@ -1,9 +1,21 @@
 from typing import Any
+from unittest.mock import patch
+from uuid import UUID, uuid4
 
 import pytest
+from rest_framework.response import Response
 
 from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
-from sentry.investigations.services.anomaly import WorkflowAnomaly, anomaly_investigation_title
+from sentry.investigations.services.anomaly import (
+    AnomalyInput,
+    WorkflowAnomaly,
+    anomaly_investigation_title,
+    start_detector_investigation_workflow,
+)
+from sentry.notebooks.models import NotebookSourceType
+from sentry.testutils.cases import TestCase
+from sentry.testutils.silo import cell_silo_test
+from sentry.viewer_context import Actor, ActorType, ViewerContext
 
 
 def _anomaly(evidence: dict[str, Any], environment: str) -> WorkflowAnomaly:
@@ -84,3 +96,69 @@ def test_anomaly_title_names_what_moved(
     evidence: dict[str, Any], environment: str, title: str
 ) -> None:
     assert anomaly_investigation_title(_anomaly(evidence, environment)) == title
+
+
+@cell_silo_test
+class TestStartDetectorInvestigationWorkflow(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.request_id = str(uuid4())
+        self.input: AnomalyInput = {
+            "type": "anomaly",
+            "detectorId": 1,
+            "projectIds": [self.project.id],
+            "environment": "production",
+            "groupKey": "group",
+            "urgency": "medium",
+            "detectedAt": "2025-01-01T12:00:00+00:00",
+            "evidence": {
+                "signal": Signal.ERRORS,
+                "change_type": ChangeType.SPIKE,
+                "started_at": "2025-01-01T11:57:00+00:00",
+                "metric": Metric.COUNT,
+                "series": {"dataset": "errors", "aggregate": "count()", "query": ""},
+            },
+        }
+        services = "sentry.investigations.services.anomaly"
+        self.enterContext(
+            patch(
+                f"{services}.resolve_investigation_service_account",
+                return_value=ViewerContext(
+                    organization_id=self.organization.id,
+                    actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=5),
+                ),
+            )
+        )
+        self.collect = self.enterContext(patch(f"{services}.collect_anomaly_context"))
+        self.start_run = self.enterContext(
+            patch(f"{services}.start_workflow_run", return_value=Response(status=200))
+        )
+
+    def start(self) -> bool:
+        return start_detector_investigation_workflow(
+            organization=self.organization,
+            service_account_id=5,
+            project_ids=[self.project.id],
+            workflow="anomaly_verification",
+            input=self.input,
+            request_id=self.request_id,
+        )
+
+    def test_an_anomaly_is_investigated_without_its_context(self) -> None:
+        self.collect.return_value = None
+
+        assert self.start()
+        [run] = self.start_run.call_args.args
+        assert run["input"] == {**self.input, "anomalyContext": None}
+
+    def test_a_run_an_earlier_attempt_started_is_not_rejected(self) -> None:
+        self.start_run.return_value = Response(status=409)
+        assert not self.start()
+
+        self.create_notebook(
+            organization=self.organization,
+            source_type=NotebookSourceType.DETECTOR,
+            source_key=UUID(self.request_id).hex,
+            source_revision=1,
+        )
+        assert self.start()

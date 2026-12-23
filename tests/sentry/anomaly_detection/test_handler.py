@@ -1,7 +1,6 @@
 from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
-from uuid import UUID
 
 import pytest
 from rest_framework.response import Response
@@ -26,7 +25,6 @@ from sentry.anomaly_detection.evaluation.organization import (
     Checkpoint,
     EvaluatorState,
 )
-from sentry.notebooks.models import NotebookSourceType
 from sentry.seer.sentry_data_models import GcpSaImpersonationConnectionData
 from sentry.testutils.cases import TestCase
 from sentry.testutils.outbox import outbox_runner
@@ -61,7 +59,7 @@ EVIDENCE: AnomalyEvidence = {
     "metric": Metric.COUNT,
     "series": {"dataset": "errors", "aggregate": "count()", "query": ""},
 }
-MEASUREMENTS = {"endedAt": "2025-01-01T12:01:00+00:00"}
+ANOMALY_CONTEXT = {"placeholder": True}
 
 
 def test_prepare_window_keeps_last_decision_and_reconciles_every_selected_project() -> None:
@@ -116,8 +114,8 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         self.produce: MagicMock = self.enterContext(patch(PRODUCE))
         self.enterContext(
             patch(
-                "sentry.investigations.services.anomaly.anomaly_measurements",
-                return_value=MEASUREMENTS,
+                "sentry.investigations.services.anomaly.collect_anomaly_context",
+                return_value=ANOMALY_CONTEXT,
             )
         )
         self.seer: MagicMock = self.enterContext(
@@ -228,7 +226,7 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
                     "urgency": "medium",
                     "detectedAt": MINUTE.isoformat(),
                     "evidence": EVIDENCE,
-                    "measurements": MEASUREMENTS,
+                    "anomalyContext": ANOMALY_CONTEXT,
                 },
                 "monitoringProviders": [gcp.dict()],
                 "userOrgContext": {
@@ -385,27 +383,6 @@ class TestAnomalyDetectionDetectorHandler(TestCase):
         incr.assert_any_call(
             "workflow_engine.seer_investigation.skipped",
             tags={"detector_type": DetectorType.ANOMALY_DETECTION.value, "reason": "rejected"},
-            sample_rate=1,
-        )
-
-    def test_a_run_an_earlier_attempt_started_is_not_skipped(self) -> None:
-        with patch.object(create_detector_investigation, "delay") as enqueue:
-            self.process(self.decision(MINUTE))
-        [enqueued] = enqueue.call_args_list
-        self.create_notebook(
-            organization=self.organization,
-            source_type=NotebookSourceType.DETECTOR,
-            source_key=UUID(enqueued.kwargs["occurrence_id"]).hex,
-            source_revision=1,
-        )
-        self.seer.return_value = Response(status=409)
-
-        with patch.object(metrics, "incr") as incr:
-            create_detector_investigation(*enqueued.args, **enqueued.kwargs)
-
-        incr.assert_any_call(
-            "workflow_engine.seer_investigation.started",
-            tags={"detector_type": DetectorType.ANOMALY_DETECTION.value},
             sample_rate=1,
         )
 

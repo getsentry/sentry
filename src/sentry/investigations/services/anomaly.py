@@ -8,7 +8,6 @@ from pydantic import BaseModel, ValidationError
 
 from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
 from sentry.investigations.services.actor_access import resolve_investigation_service_account
-from sentry.investigations.services.anomaly_measurements import anomaly_measurements
 from sentry.investigations.services.workflow_client import start_workflow_run
 from sentry.models.organization import Organization
 from sentry.notebooks.models import Notebook, NotebookSourceType
@@ -17,6 +16,7 @@ from sentry.notebooks.services.notebooks import (
     create_notebook,
     get_or_create_source_notebook,
 )
+from sentry.seer.anomaly_context.collect import collect_anomaly_context
 from sentry.viewer_context import ActorId, ActorType, viewer_context_scope
 from sentry.workflow_engine.models import Detector
 from sentry.workflow_engine.types import DetectorType
@@ -59,7 +59,7 @@ def start_detector_investigation_workflow(
         organization=organization, account_id=service_account_id, project_ids=project_ids
     )
     with viewer_context_scope(viewer):
-        measurements = anomaly_measurements(
+        context = collect_anomaly_context(
             organization=organization,
             viewer=viewer,
             project_ids=project_ids,
@@ -71,7 +71,7 @@ def start_detector_investigation_workflow(
             {
                 "workflow": workflow,
                 "requestId": request_id,
-                "input": {**input, "measurements": measurements},
+                "input": {**input, "anomalyContext": context},
             }
         )
     if response.status_code >= 500 or response.status_code in (408, 429):
@@ -82,7 +82,7 @@ def start_detector_investigation_workflow(
             organization=organization, source_key=UUID(request_id).hex
         ).exists()
     ):
-        # An earlier attempt started the run, and this one sent other measurements.
+        # An earlier attempt started the run, and this one sent another context.
         return True
     if response.status_code >= 400:
         logger.warning(

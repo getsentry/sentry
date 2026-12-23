@@ -11,8 +11,9 @@ from rest_framework.response import Response
 from sentry.anomaly_detection.contracts import ChangeType, Metric, Signal
 from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
 from sentry.api.client import ApiClient, ApiError
-from sentry.investigations.services.anomaly_measurements import anomaly_measurements
 from sentry.models.organization import Organization
+from sentry.seer.anomaly_context.collect import collect_anomaly_context
+from sentry.seer.anomaly_context.types import AnomalyContext
 from sentry.service_accounts.auth import SERVICE_ACCOUNT_TOKEN_KIND
 from sentry.testutils.helpers.datetime import freeze_time
 from sentry.viewer_context import Actor, ActorType, ViewerContext
@@ -123,17 +124,17 @@ def sentry() -> Iterator[FakeSentry]:
         freeze_time(NOW),
         patch.object(ApiClient, "get", side_effect=fake.get),
         patch(
-            "sentry.investigations.services.anomaly_measurements.authenticate_service_account",
+            "sentry.seer.anomaly_context.reader.authenticate_service_account",
             return_value=(object(), token),
         ),
     ):
         yield fake
 
 
-def _measure(
+def _collect(
     evidence: AnomalyEvidence, *, environment: str = "production", request_id: str = "request"
-) -> dict[str, Any]:
-    measured = anomaly_measurements(
+) -> AnomalyContext:
+    context = collect_anomaly_context(
         organization=Organization(id=1, slug="org-slug"),
         viewer=VIEWER,
         project_ids=[2],
@@ -141,21 +142,22 @@ def _measure(
         evidence=evidence,
         request_id=request_id,
     )
-    assert measured is not None
-    return measured
+    assert context is not None
+    return context
 
 
 def test_a_grouped_failure_series_is_read_on_its_row_and_split_by_its_failures(
     sentry: FakeSentry,
 ) -> None:
-    measured = _measure(OUTBOUND)
+    context = _collect(OUTBOUND)
 
     row = r'(span.op:http.client) AND span.domain:"api\example.com/\"\*"'
-    assert [(s["series"]["aggregate"], s["series"]["query"]) for s in measured["series"]] == [
+    assert [(s["series"]["aggregate"], s["series"]["query"]) for s in context["series"]] == [
         ("failure_rate()", "span.op:http.client"),
         ("count()", row),
         ("p95(span.duration)", row),
     ]
+    assert context["series"][0]["series"]["dimension_value"] == 'api\\example.com/"*'
     reads = {params["query"]: params["yAxis"] for params in sentry.params("events-timeseries")}
     assert reads == {
         row: ["count()", "failure_count()", "failure_rate()", "p95(span.duration)"],
@@ -163,13 +165,16 @@ def test_a_grouped_failure_series_is_read_on_its_row_and_split_by_its_failures(
         "span.op:http.client": ["failure_count()"],
     }
     assert {params["sampling"] for params in sentry.params("events")} == {"HIGHEST_ACCURACY"}
-    assert {b["field"]: b["aggregate"] for b in measured["breakdowns"]} == dict.fromkeys(
-        ["release", "transaction", "user.id", "span.domain"], "failure_count()"
-    )
+    assert [b["summary"].split(":")[0] for b in context["breakdowns"]] == [
+        "Top release by failed spans",
+        "Top transaction by failed spans",
+        "Top span.domain by failed spans",
+        "Top user.id by failed spans",
+    ]
 
 
 def test_an_issue_is_read_by_its_unquoted_id(sentry: FakeSentry) -> None:
-    measured = _measure(NEW_ISSUE)
+    _collect(NEW_ISSUE)
 
     # Search refuses issue.id:"50".
     assert {params["query"] for params in sentry.params("events-timeseries")} == {
@@ -177,35 +182,33 @@ def test_an_issue_is_read_by_its_unquoted_id(sentry: FakeSentry) -> None:
         "issue.id:50",
         "is_transaction:true",
     }
-    # The order get_anomaly_context returns them in.
-    assert [b["field"] for b in measured["breakdowns"]] == [
-        "release",
-        "transaction",
-        "issue.id",
-        "user.id",
+
+
+def test_a_rate_is_divided_by_its_denominator(sentry: FakeSentry) -> None:
+    context = _collect(ERROR_RATE)
+
+    firing = context["series"][0]
+    assert firing["ok"]
+    assert firing["incident_values"] == [1] * 10
+    significance = firing["significance"]
+    assert significance is not None
+    assert (significance["events"], significance["total"]) == (10, 10)
+    release = context["breakdowns"][0]["rows"]
+    assert [(row["value"], row["incidentShare"]) for row in release] == [("a", 0.7), (None, 0.3)]
+    [deploys, *_] = context["lookups"]
+    assert deploys["result"] == [
+        {
+            "release": "1.0",
+            "environment": "production",
+            "at": "2025-01-02T12:00:00",
+            "minutesBeforeStart": 0.0,
+            "projects": ["project-slug"],
+        }
     ]
 
 
-def test_a_rate_is_sent_with_its_denominator_and_the_totals_of_each_window(
-    sentry: FakeSentry,
-) -> None:
-    measured = _measure(ERROR_RATE)
-
-    firing = measured["series"][0]
-    assert len(firing["minutes"]["values"]) == len(firing["perMinutes"]["values"]) == 1450
-    assert firing["minutes"]["startedAt"] == (START - timedelta(days=1)).isoformat()
-    release = measured["breakdowns"][0]
-    assert (release["incidentTotal"], release["baselineTotal"]) == (10, 60)
-    # Events without the field are a row with no value.
-    assert release["incident"] == [{"value": "a", "count": 7}, {"count": 3}]
-    # Only the fields Seer compares are sent.
-    [deploy] = measured["deploys"]
-    assert deploy["projects"] == [{"slug": "project-slug"}]
-    assert deploy["dateFinished"] == "2025-01-02T12:00:00Z"
-
-
 def test_no_environment_reads_only_untagged_events(sentry: FakeSentry) -> None:
-    _measure(ERROR_RATE, environment="")
+    _collect(ERROR_RATE, environment="")
 
     for params in sentry.params("events-timeseries"):
         assert params["query"].startswith('(!has:environment OR environment:"")')
@@ -214,21 +217,32 @@ def test_no_environment_reads_only_untagged_events(sentry: FakeSentry) -> None:
     assert issues["environment"] == [""]
 
 
-def test_a_failed_read_leaves_out_only_its_part(sentry: FakeSentry) -> None:
+def test_a_failed_read_fails_only_its_parts(sentry: FakeSentry) -> None:
     sentry.failing = {"releases", "events"}
-    measured = _measure(ERROR_RATE)
+    context = _collect(ERROR_RATE)
 
-    assert "releases" not in measured
-    assert all("incident" not in breakdown for breakdown in measured["breakdowns"])
-    assert "minutes" in measured["series"][0]
-    assert measured["newIssues"] == []
+    lookups = {lookup["name"]: lookup for lookup in context["lookups"]}
+    assert [name for name, lookup in lookups.items() if not lookup["ok"]] == ["releases"]
+    assert lookups["releases"]["error"] is not None
+    assert "ApiError" in lookups["releases"]["error"]
+    assert all(not b["ok"] and b["error"] for b in context["breakdowns"])
+    assert all(series["ok"] for series in context["series"])
 
 
-def test_a_retry_sends_the_same_numbers_without_reading_again(sentry: FakeSentry) -> None:
-    first = _measure(ERROR_RATE)
+def test_an_unread_series_is_kept_with_its_error(sentry: FakeSentry) -> None:
+    sentry.failing = {"events-timeseries"}
+    [firing, *_] = _collect(ERROR_RATE)["series"]
+
+    assert firing["series"]["query"] == ERROR_RATE["series"]["query"]
+    assert not firing["ok"]
+    assert firing["error"]
+
+
+def test_a_retry_sends_the_same_context_without_reading_again(sentry: FakeSentry) -> None:
+    first = _collect(ERROR_RATE)
     requested = len(sentry.requests)
 
-    assert _measure(ERROR_RATE) == first
+    assert _collect(ERROR_RATE) == first
     assert len(sentry.requests) == requested
-    _measure(ERROR_RATE, request_id="another")
+    _collect(ERROR_RATE, request_id="another")
     assert len(sentry.requests) == 2 * requested
