@@ -79,30 +79,33 @@ export function useInboxFilterSearch(filters: InboxFilters) {
   return filterSearch;
 }
 
-export function useInboxFilters() {
+export function useSavedInboxFilters() {
   const organization = useOrganization();
   const user = useUser();
   const [savedSearch, setSavedSearch] = useSyncedLocalStorageState(
     `universal-inbox-filters:${organization.id}:${user.id}`,
     ''
   );
+  const savedFilters = useMemo(() => loadFilters(savedSearch), [savedSearch]);
+  return {savedFilters, setSavedSearch};
+}
+
+export function useInboxFilters() {
+  const {savedFilters, setSavedSearch} = useSavedInboxFilters();
   const location = useLocation();
   const [filters, setQueryFilters] = useQueryStates(inboxFilterParsers);
 
   const restoreLocation = useMemo(() => {
     // nuqs can already have a filter edit queued before the URL updates.
-    if (!savedSearch || hasInboxFilters(filters)) {
+    if (!hasInboxFilters(savedFilters) || hasInboxFilters(filters)) {
       return null;
     }
     const search = new URLSearchParams(location.search);
     if (Object.keys(inboxFilterParsers).some(key => search.has(key))) {
       return null;
     }
-    const savedFilters = loadFilters(savedSearch);
-    return hasInboxFilters(savedFilters)
-      ? {...location, search: serializeInboxFilters(search, savedFilters)}
-      : null;
-  }, [location, filters, savedSearch]);
+    return {...location, search: serializeInboxFilters(search, savedFilters)};
+  }, [location, filters, savedFilters]);
 
   // Only an edit to the filters should change the preference. Opening a shared
   // link can temporarily show a different set of filters.

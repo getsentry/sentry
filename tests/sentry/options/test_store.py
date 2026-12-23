@@ -72,6 +72,26 @@ def test_historical_automator_metadata_remains_readable(name: str) -> None:
     assert cache.mock_calls == []
 
 
+@override_settings(SENTRY_SELF_HOSTED=False)
+def test_saas_rejects_direct_store_access() -> None:
+    cache = Mock()
+    store = OptionsStore(cache=cache)
+    key = options.default_manager.lookup_key("sentry:install-id")
+    with pytest.raises(RuntimeError, match="self-hosted only"):
+        store.get(key)
+    with pytest.raises(RuntimeError, match="self-hosted only"):
+        store.get_store(key)
+    with pytest.raises(RuntimeError, match="self-hosted only"):
+        store.set(key, "changed", UpdateChannel.APPLICATION)
+    with pytest.raises(RuntimeError, match="self-hosted only"):
+        store.delete(key)
+    with pytest.raises(RuntimeError, match="self-hosted only"):
+        store.set_cache(key, "changed")
+    with pytest.raises(RuntimeError, match="self-hosted only"):
+        store.delete_cache(key)
+    assert cache.mock_calls == []
+
+
 @pytest.mark.parametrize("self_hosted", [True, False])
 @pytest.mark.parametrize("setting_name", ["SENTRY_OPTIONS", "SENTRY_DEFAULT_OPTIONS"])
 @pytest.mark.parametrize("value", [1234.5, 1234, "", "legacy-timestamp", True, None, [123]])
@@ -91,7 +111,10 @@ def test_state_preserves_configured_fallbacks(
         patch.object(options.default_manager, "store", store),
     ):
         assert options.get(name) is value
-    assert store.set_cache.call_args.args[1] is value
+    if self_hosted:
+        assert store.set_cache.call_args.args[1] is value
+    else:
+        assert store.mock_calls == []
 
 
 def test_state_missing_value_fallback() -> None:
@@ -320,23 +343,22 @@ class ApplicationStateTest(TestCase):
             ("sentry:last_worker_version", "1.2.3"),
             ("sentry:version-configured", "1.2.3"),
         ]
-        for self_hosted in [True, False]:
-            for name, value in string_states:
-                with self.subTest(name=name), self.settings(SENTRY_SELF_HOSTED=self_hosted):
-                    key = self.manager.make_key(
-                        name, lambda: "", AnyType, DEFAULT_FLAGS, 0, 0, None
-                    )
-                    self.store.set_store(key, value, UpdateChannel.UNKNOWN)
-                    self.store.delete_cache(key)
-                    assert options.get(name) == value
-                    assert options.set(name, value)
-                    assert Option.objects.get(key=name).value == value
-                    assert self.store.get(key) == value
-                    assert self.store.cache is not None
-                    assert self.store.cache.get(key.cache_key) == value
-                    assert options.delete(name)
-                    assert not Option.objects.filter(key=name).exists()
+        for name, value in string_states:
+            with self.subTest(name=name), self.settings(SENTRY_SELF_HOSTED=True):
+                key = self.manager.make_key(name, lambda: "", AnyType, DEFAULT_FLAGS, 0, 0, None)
+                self.store.set_store(key, value, UpdateChannel.UNKNOWN)
+                self.store.delete_cache(key)
+                with self.settings(SENTRY_SELF_HOSTED=False):
                     assert options.get(name) == ""
+                assert options.get(name) == value
+                assert options.set(name, value)
+                assert Option.objects.get(key=name).value == value
+                assert self.store.get(key) == value
+                assert self.store.cache is not None
+                assert self.store.cache.get(key.cache_key) == value
+                assert options.delete(name)
+                assert not Option.objects.filter(key=name).exists()
+                assert options.get(name) == ""
 
     def test_timestamp_state_round_trip_uses_existing_storage(self) -> None:
         name = "sentry:last_worker_ping"

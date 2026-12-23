@@ -5,6 +5,7 @@ import {Heading, Text} from '@sentry/scraps/text';
 import {Collapsible} from 'sentry/components/collapsible';
 import {t, tn} from 'sentry/locale';
 import type {LinkedInvestigation} from 'sentry/types/group';
+import {InvestigationSummaryFindings} from 'sentry/views/investigations/investigationSummaryFindings';
 import {
   ensureSentenceEnd,
   formatInvestigationSummary,
@@ -38,9 +39,10 @@ export function InvestigationNotebookPreview({
         </Heading>
       )}
       {findings && (
-        <Text as="p" size="md" density="comfortable" wordBreak="break-word">
-          {findings}
-        </Text>
+        <InvestigationSummaryFindings
+          summary={summary}
+          summaryDescription={summaryDescription}
+        />
       )}
       {suggestedActions.length > 0 && (
         <Stack align="start" gap="md">

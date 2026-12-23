@@ -850,20 +850,6 @@ SENTRY_FALLBACK_CELL: str = "--monolith--"
 SENTRY_SUBNET_SECRET = os.environ.get("SENTRY_SUBNET_SECRET", None)
 
 
-# We prefer using crontab, as the time for timedelta will reset on each deployment.
-TIMEDELTA_ALLOW_LIST = {
-    "cadence-tick",
-    "outage-detector-detect",
-    "deliver-from-outbox-control",
-    "deliver-webhooks-control",
-    "flush-buffers",
-    "flush-delayed-workflows",
-    "sync-options",
-    "sync-options-control",
-    "schedule-digests",
-    "snuba-broken-subscription-recheck",
-}
-
 BGTASKS: dict[str, BgTaskConfig] = {
     "sentry.bgtasks.clean_dsymcache:clean_dsymcache": {
         "interval": 5 * 60,
@@ -968,6 +954,7 @@ TASKWORKER_IMPORTS: tuple[str, ...] = (
     "sentry.monitors.tasks.clock_pulse",
     "sentry.monitors.tasks.detect_broken_monitor_envs",
     "sentry.notebooks.tasks",
+    "sentry.notifications.platform.inbox",
     "sentry.notifications.platform.service",
     "sentry.notifications.utils.tasks",
     "sentry.preprod.size_analysis.tasks",
@@ -1345,6 +1332,14 @@ TASKWORKER_REGION_SCHEDULES: ScheduleConfigMap = {
     "fetch-ai-model-metadata": {
         "task": "ai_agent_monitoring:sentry.tasks.ai_agent_monitoring.fetch_ai_model_metadata",
         "schedule": crontab("*/30", "*", "*", "*", "*"),
+    },
+    "fetch-deprecated-ai-models": {
+        "task": "ai_agent_monitoring:sentry.ai_monitoring.tasks.fetch_deprecated_ai_models",
+        "schedule": crontab("45", "3", "*", "*", "*"),
+    },
+    "deprecated-ai-model-detection-schedule": {
+        "task": "ai_agent_monitoring:sentry.ai_monitoring.tasks.schedule_deprecated_ai_model_detection",
+        "schedule": timedelta(minutes=1),
     },
     "preprod-detect-expired-artifacts": {
         "task": "preprod.size:sentry.preprod.tasks.detect_expired_preprod_artifacts",
@@ -3105,7 +3100,7 @@ SENTRY_API_DEPRECATION_BROWNOUTS = True
 
 # only referenced in getsentry to provide the stable beacon version
 # updated with scripts/bump-version.sh
-SELF_HOSTED_STABLE_VERSION = "26.12.1"
+SELF_HOSTED_STABLE_VERSION = "26.12.2"
 
 # Whether we should look at X-Forwarded-For header or not
 # when checking REMOTE_ADDR ip addresses

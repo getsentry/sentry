@@ -42,11 +42,12 @@ import {
   getScheduleFields,
   getStartFields,
   getTriggerFields,
-  START_COVERS_ALL_PROJECTS,
+  START_DEFAULTS_TO_ALL_PROJECTS,
   START_KINDS,
   START_LABELS,
   START_STRATEGIES,
   startsSchema,
+  type StartKind,
   type Starts,
 } from './automationStarts';
 import {
@@ -76,36 +77,31 @@ import {SlackNotificationsField} from './slackNotificationsField';
 // Matches the backend's limit
 const MAX_PROMPT_LENGTH = 4096;
 
-const schema = z
-  .object({
-    name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
-    enabled: z.boolean(),
-    starts: startsSchema,
-    projects: z
-      .object({allProjects: z.boolean(), projectIds: z.array(z.string())})
-      .refine(projects => projects.allProjects || projects.projectIds.length > 0, {
-        message: t('Choose at least one project.'),
-      }),
-    serviceAccountProjects: z.object({
-      allProjects: z.boolean(),
-      projectIds: z.array(z.string()),
+const schema = z.object({
+  name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
+  enabled: z.boolean(),
+  starts: startsSchema,
+  projects: z
+    .object({allProjects: z.boolean(), projectIds: z.array(z.string())})
+    .refine(projects => projects.allProjects || projects.projectIds.length > 0, {
+      message: t('Choose at least one project.'),
     }),
-    scopes: z
-      .array(z.string())
-      .min(1, t('Give the service account at least one permission.')),
-    prompt: z
-      .string()
-      .trim()
-      .max(
-        MAX_PROMPT_LENGTH,
-        t('A prompt can be at most %s characters.', MAX_PROMPT_LENGTH)
-      ),
-    slackChannel: slackChannelSchema,
-  })
-  .refine(
-    value => START_COVERS_ALL_PROJECTS[value.starts.on] || !value.projects.allProjects,
-    {path: ['projects'], message: t('Choose the projects whose issues start a run.')}
-  );
+  serviceAccountProjects: z.object({
+    allProjects: z.boolean(),
+    projectIds: z.array(z.string()),
+  }),
+  scopes: z
+    .array(z.string())
+    .min(1, t('Give the service account at least one permission.')),
+  prompt: z
+    .string()
+    .trim()
+    .max(
+      MAX_PROMPT_LENGTH,
+      t('A prompt can be at most %s characters.', MAX_PROMPT_LENGTH)
+    ),
+  slackChannel: slackChannelSchema,
+});
 
 const ENVIRONMENTS = ['production', 'staging', 'development'];
 
@@ -140,17 +136,21 @@ export function InvestigationAutomationForm(
     .filter(project => project.hasAccess)
     .sort((a, b) => a.slug.localeCompare(b.slug))[0];
 
-  // All projects when the user can grant them, otherwise their first project
-  const defaultProjects: ProjectSelection =
-    props.mode === 'edit'
-      ? getProjectSelection(props.config.projects)
-      : {
-          allProjects: hasAllProjectsAccess,
-          projectIds: !hasAllProjectsAccess && firstProject ? [firstProject.id] : [],
-        };
-
   const savedStarts: Starts =
     props.mode === 'edit' ? getSavedStarts(props.config) : DEFAULT_STARTS.schedule;
+
+  // All projects when the user can grant them, otherwise their first project
+  const getDefaultProjects = (kind: StartKind): ProjectSelection => {
+    const allProjects = hasAllProjectsAccess && START_DEFAULTS_TO_ALL_PROJECTS[kind];
+    return {
+      allProjects,
+      projectIds: !allProjects && firstProject ? [firstProject.id] : [],
+    };
+  };
+  const defaultProjects: ProjectSelection =
+    props.mode === 'edit'
+      ? getProjectSelection(props.config.projectIds)
+      : getDefaultProjects(savedStarts.on);
 
   // Keeps a saved environment outside the presets selectable
   const currEnvironment =
@@ -267,7 +267,7 @@ export function InvestigationAutomationForm(
             name: value.name,
             enabled: config.enabled,
             starts: getSavedStarts(config),
-            projects: getProjectSelection(config.projects),
+            projects: getProjectSelection(config.projectIds),
             prompt: getSavedPrompt(config),
             serviceAccountProjects: getServiceAccountProjectSelection(
               config.serviceAccount
@@ -470,7 +470,16 @@ export function InvestigationAutomationForm(
                         <Container>
                           <field.CompactSelect
                             value={field.state.value.on}
-                            onChange={value => field.handleChange(DEFAULT_STARTS[value])}
+                            onChange={value => {
+                              field.handleChange(DEFAULT_STARTS[value]);
+                              if (!form.getFieldMeta('projects')?.isDirty) {
+                                form.setFieldValue(
+                                  'projects',
+                                  getDefaultProjects(value),
+                                  {dontUpdateMeta: true}
+                                );
+                              }
+                            }}
                             options={START_KINDS.map(kind => ({
                               value: kind,
                               label: START_LABELS[kind],

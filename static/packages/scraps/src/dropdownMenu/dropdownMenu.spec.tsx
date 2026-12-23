@@ -1,6 +1,7 @@
 import {Fragment, useState} from 'react';
 import type * as React from 'react';
 import {ThemeProvider} from '@emotion/react';
+import {getFocusableTreeWalker} from '@react-aria/focus';
 import {IconStar} from '@sentry/icons/star';
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import {userEvent} from '@testing-library/user-event';
@@ -467,7 +468,7 @@ describe('DropdownMenu', () => {
         closeOnSelect={false}
         items={[
           {key: 'status', label: 'Status', isSelected: true},
-          {key: 'reset', label: 'Reset', onAction},
+          {key: 'reset', label: 'Reset', selectable: false, onAction},
         ]}
       />,
       {wrapper: ThemeWrapper}
@@ -478,6 +479,87 @@ describe('DropdownMenu', () => {
     expect(onAction).toHaveBeenCalledTimes(1);
     expect(onSelectionChange).not.toHaveBeenCalled();
     expect(screen.getByRole('menuitemcheckbox', {name: 'Status'})).toBeChecked();
+  });
+
+  it('defaults to unchecked checkboxes except for links and submenu triggers', async () => {
+    render(
+      <DropdownMenu
+        triggerLabel="Columns"
+        selectionMode="multiple"
+        items={[
+          {key: 'status', label: 'Status'},
+          {key: 'owner', label: 'Owner', isSelected: false},
+          {key: 'settings', label: 'Settings', to: '/settings'},
+          {key: 'docs', label: 'Docs', externalHref: 'https://example.com'},
+          {
+            key: 'dates',
+            label: 'Dates',
+            disabled: true,
+            submenu: true,
+            isSelected: true,
+            children: [{key: 'date', label: 'Date'}],
+          },
+        ]}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Columns'}));
+    expect(screen.getByRole('menuitemcheckbox', {name: 'Status'})).not.toBeChecked();
+    expect(screen.getByRole('menuitemcheckbox', {name: 'Owner'})).not.toBeChecked();
+    for (const name of ['Settings', 'Docs', 'Dates']) {
+      const item = screen.getByRole('menuitem', {name});
+      expect(item.ariaChecked).toBeNull();
+    }
+  });
+
+  it('exposes selection to item details without adding a second focus target', async () => {
+    render(
+      <DropdownMenu
+        triggerLabel="Columns"
+        selectionMode="multiple"
+        items={[
+          {
+            key: 'status',
+            label: 'Status',
+            isSelected: true,
+            details: ({isSelected}) => (isSelected ? 'Visible' : 'Hidden'),
+          },
+        ]}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Columns'}));
+    const status = screen.getByRole('menuitemcheckbox', {name: 'Status'});
+    expect(getFocusableTreeWalker(status).nextNode()).toBeNull();
+    expect(status).toHaveAccessibleDescription('Visible');
+  });
+
+  it('keeps the menu open on checkbox clicks and closes it on Enter or an action', async () => {
+    render(
+      <DropdownMenu
+        triggerLabel="Columns"
+        selectionMode="multiple"
+        items={[
+          {key: 'status', label: 'Status'},
+          {key: 'reset', label: 'Reset', selectable: false},
+        ]}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    const trigger = screen.getByRole('button', {name: 'Columns'});
+    await userEvent.click(trigger);
+    const status = screen.getByRole('menuitemcheckbox', {name: 'Status'});
+    await userEvent.click(status);
+    expect(status).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole('menuitem', {name: 'Reset'}));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('allows multiple selections in the root menu without changing the submenu default', async () => {
@@ -513,7 +595,6 @@ describe('DropdownMenu', () => {
       return (
         <DropdownMenu
           triggerLabel="Menu"
-          closeOnSelect={false}
           items={[
             {
               key: 'columns',
@@ -527,7 +608,13 @@ describe('DropdownMenu', () => {
                   isSelected: showStatus,
                   onAction: () => setShowStatus(value => !value),
                 },
-                {key: 'reset', label: 'Reset', onAction: () => setShowStatus(false)},
+                {
+                  key: 'reset',
+                  label: 'Reset',
+                  selectable: false,
+                  closeOnSelect: false,
+                  onAction: () => setShowStatus(false),
+                },
               ],
             },
           ]}
@@ -560,6 +647,33 @@ describe('DropdownMenu', () => {
 
     await userEvent.keyboard('{Escape}');
     expect(columns).toHaveFocus();
+  });
+
+  it('lets submenus and individual items override closeOnSelect', async () => {
+    render(
+      <DropdownMenu
+        triggerLabel="View options"
+        closeOnSelect={false}
+        items={[
+          {
+            key: 'columns',
+            label: 'Columns',
+            submenu: {selectionMode: 'multiple', closeOnSelect: true},
+            children: [
+              {key: 'status', label: 'Status', closeOnSelect: false},
+              {key: 'owner', label: 'Owner'},
+            ],
+          },
+        ]}
+      />,
+      {wrapper: ThemeWrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'View options'}));
+    await userEvent.hover(screen.getByRole('menuitem', {name: 'Columns'}));
+    await userEvent.click(await screen.findByRole('menuitemcheckbox', {name: 'Status'}));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', {name: 'Owner'}));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('renders disabled items', async () => {

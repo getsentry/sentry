@@ -56,6 +56,7 @@ import {
   countMenuItems,
   filterMenuItems,
   getDisabledKeys,
+  getMenuItemSelection,
   isMenuSection,
   removeHiddenItemsAndSetHref,
 } from './utils';
@@ -66,6 +67,7 @@ export interface DropdownMenuListProps
   extends
     Omit<
       AriaMenuOptions<MenuItemProps> & TreeProps<MenuItemProps>,
+      | 'selectionMode'
       | 'selectedKeys'
       | 'defaultSelectedKeys'
       | 'onSelectionChange'
@@ -78,7 +80,8 @@ export interface DropdownMenuListProps
   menuLevel: DropdownMenuLevel;
   overlayPositionProps: React.HTMLAttributes<HTMLDivElement>;
   /**
-   * Whether the menu should close when an item has been clicked/selected
+   * By default, selecting an item closes the menu unless the user toggles a
+   * checkbox with a click or Space. Submenus inherit this setting.
    */
   closeOnSelect?: boolean;
   /**
@@ -110,6 +113,7 @@ export interface DropdownMenuListProps
     onChange: (value: string) => void;
     value: string;
   };
+  selectionMode?: 'single' | 'multiple';
   size?: MenuItemProps['size'];
   /**
    * Number of items, counting the items inside sections, above which only the
@@ -147,7 +151,7 @@ type DropdownMenuLevel =
     };
 
 type DropdownMenuCollectionProps = {
-  closeOnSelect: boolean;
+  closeOnSelect: boolean | undefined;
   /** Top-level nodes of the menu, in order. */
   collection: Array<Node<MenuItemProps>>;
   onClose: DropdownMenuListProps['onClose'];
@@ -317,7 +321,7 @@ function DropdownMenuRows({
 }
 
 function DropdownMenuList({
-  closeOnSelect = true,
+  closeOnSelect,
   selectionMode = 'single',
   onClose,
   size,
@@ -369,7 +373,9 @@ function DropdownMenuList({
     [items, state.disabledKeys]
   );
   const hasLeadingItems = items.some(
-    node => node.value?.leadingItems || node.value?.isSelected !== undefined
+    node =>
+      node.value?.leadingItems ||
+      getMenuItemSelection(node.value, selectionMode === 'multiple').showIndicator
   );
 
   // Implement focus states, keyboard navigation, aria-label,...
@@ -745,16 +751,16 @@ function DropdownSubmenu({
           <ThemeScopePortalContents>
             <DropdownMenuContent
               onClose={onClose}
-              closeOnSelect={closeOnSelect}
+              closeOnSelect={options.closeOnSelect ?? closeOnSelect}
               disableTextSelection={disableTextSelection}
               menuTitle={options.title}
-              selectionMode={options.selectionMode}
               emptyMessage={options.emptyMessage}
               maxHeight={options.maxHeight}
               maxWidth={options.maxWidth}
               search={options.search}
               size={size}
               {...submenuMenuProps}
+              selectionMode={options.selectionMode}
               menuLevel={{
                 type: 'submenu',
                 level: submenuLevel,

@@ -1,3 +1,33 @@
+## 4.9.0
+
+### New Features ✨
+
+- (api) Describe Sentry's web pages in @sentry/api by @BYK with @sentry-junior in [#135832](https://github.com/getsentry/sentry/pull/135832)
+
+## 4.8.0
+
+### New Features ✨
+
+- (inbox) Include issue status in subject metadata by @malwilley in [#135829](https://github.com/getsentry/sentry/pull/135829)
+
+## 4.7.1
+
+### Internal Changes 🔧
+
+- (deps) Bump tsrs to 7.1.0 and add it to the pnpm catalog by @scttcper with @sentry-junior in [#135811](https://github.com/getsentry/sentry/pull/135811)
+
+## 4.7.0
+
+### Bug Fixes 🐛
+
+- (integrations) Return 429 from stacktrace-link when a provider rate limits us by @giovanni-guidini in [#135783](https://github.com/getsentry/sentry/pull/135783)
+
+## 4.6.0
+
+### New Features ✨
+
+- (attributes) Publish the trace item attribute details endpoint by @BYK with @sentry-junior in [#135641](https://github.com/getsentry/sentry/pull/135641)
+
 ## 4.5.0
 
 ### New Features ✨

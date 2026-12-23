@@ -14,6 +14,7 @@ from sentry.auth.access import from_request
 from sentry.constants import ObjectStatus
 from sentry.db.models.fields.bounded import I64_MAX
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
+from sentry.grouping.grouptype import ErrorGroupType
 from sentry.incidents.grouptype import MetricIssue
 from sentry.integrations.slack.actions.form import SlackNotifyServiceForm
 from sentry.integrations.slack.utils.channel import SlackChannelIdData
@@ -38,11 +39,13 @@ from sentry.seer.workflows.base import (
     AllProjects,
     AutomationDefinition,
     ConfigUpdate,
+    ConnectedMonitor,
+    IssueTrigger,
     SeerServiceAccountGrant,
     SelectedMonitors,
     WorkflowUpdateError,
 )
-from sentry.seer.workflows.breached_metrics import ConnectedMonitor
+from sentry.seer.workflows.triggered import TriggeredDefinition
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.service_accounts.models import (
     ServiceAccount,
@@ -175,6 +178,7 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
             "enabled": False,
             "version": 4,
             "projects": [project.id],
+            "projectIds": [project.id],
             "monitorIds": [],
             "serviceAccount": None,
             "environments": ["production"],
@@ -999,6 +1003,44 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         assert config.filters["all_projects"] is True
         assert AutomationDefinition.is_enabled(config) is False
         assert self.selected_project_ids(config) == []
+
+    def test_triggered_all_projects_is_the_all_projects_monitor(self) -> None:
+        member, accessible = self.create_member_with_project(open_membership=False)
+        monitor = self.create_all_projects_detector(organization=self.organization)
+        config = SeerWorkflow.create(
+            organization_id=self.organization.id,
+            strategy=SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
+            scope=TriggeredDefinition().scope(
+                self.organization.id, project_ids=[-1], monitor_ids=()
+            ),
+            action_settings=PROMPT,
+            triggers=[IssueTrigger.ISSUE_CREATED],
+            service_account_grant=GRANT,
+        ).get_config()
+        connection = DetectorWorkflow.objects.get(workflow_id=config.backing_workflow_id)
+        assert connection.detector_id == monitor.id
+        assert config.filters["all_projects"] is True
+        self.login_as(member)
+
+        response = self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            projectIds=[accessible.id],
+            status_code=403,
+        )
+
+        assert response.data["detail"] == (
+            "You do not have permission to narrow this config's project scope"
+        )
+        self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            monitorIds=[connection.detector_id],
+            status_code=400,
+        )
+        assert DetectorWorkflow.objects.get(workflow_id=config.backing_workflow_id) == connection
 
     def test_member_cannot_put_all_projects(self) -> None:
         member, accessible = self.create_member_with_project(open_membership=False)
@@ -1949,6 +1991,39 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         )
         assert listed.data["configs"][0]["slackChannel"] == created.data["slackChannel"]
 
+    def test_triggered_automation_scope_is_its_monitors(self) -> None:
+        other_project = self.create_project(organization=self.organization)
+        error_monitor = Detector.objects.get(project=other_project, type=ErrorGroupType.slug)
+
+        created = self.get_success_response(
+            self.organization.slug,
+            strategy="triggered_investigation",
+            actionSettings=PROMPT,
+            triggers=["issue.created"],
+            projectIds=[self.project.id],
+            monitorIds=[error_monitor.id],
+            status_code=201,
+        )
+        assert created.data["monitorIds"] == [error_monitor.id]
+        assert created.data["projectIds"] == [self.project.id]
+        assert created.data["projects"] == sorted([self.project.id, other_project.id])
+
+        url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/{created.data['id']}/"
+        unchanged = self.client.put(
+            url,
+            {
+                "monitorIds": created.data["monitorIds"],
+                "projectIds": created.data["projectIds"],
+            },
+            format="json",
+        )
+        assert unchanged.data["version"] == created.data["version"]
+        error_monitor.update(status=ObjectStatus.DISABLED)
+        swapped = self.client.put(url, {"projectIds": [other_project.id]}, format="json")
+        assert swapped.data["projectIds"] == [other_project.id]
+        assert swapped.data["monitorIds"] == [error_monitor.id]
+        assert swapped.data["projects"] == [other_project.id]
+
     def test_creates_config_with_defaults(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
@@ -1964,6 +2039,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "enabled": False,
             "version": 1,
             "projects": [],
+            "projectIds": [],
             "monitorIds": [],
             "serviceAccount": {
                 "serviceAccountId": str(config.service_account_id),
@@ -2758,7 +2834,7 @@ class WithNoAccessIdsTest(TestCase):
             # Everything else is a monitor in a project the caller can't read.
             assert set(result) - set(requested) <= no_access_ids
             # No current monitor without access is dropped.
-            assert {monitor_id for monitor_id, _ in curr} & no_access_ids <= set(result)
+            assert {m.monitor_id for m in curr} & no_access_ids <= set(result)
 
 
 def get_service_account(config_id: int) -> ServiceAccount:

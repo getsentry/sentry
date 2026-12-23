@@ -1894,6 +1894,81 @@ describe('desktop navigation', () => {
         expect(countRequest).not.toHaveBeenCalled();
       });
 
+      it('counts unread items using saved filters even when a link overrides them', async () => {
+        const context = navigationContext({
+          organization: universalInbox,
+          initialRouterConfig: {
+            location: {pathname: inboxPath, query: {recipient: 'user'}},
+          },
+        });
+        localStorage.setItem(
+          `universal-inbox-filters:${context.organization.id}:${UserFixture().id}`,
+          JSON.stringify(
+            '?recipient=team&subjectType=issue&eventType=issue.team_mentioned'
+          )
+        );
+        MockApiClient.addMockResponse({url: inboxPath, body: []});
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/inbox/count/',
+          match: [
+            MockApiClient.matchQuery({
+              is_read: 'false',
+              recipient: ['team'],
+              subject_type: ['issue'],
+              event_type: ['issue.team_mentioned'],
+            }),
+          ],
+          body: {count: 2},
+        });
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+            <Inbox />
+          </PrimaryNavigationContextProvider>,
+          context
+        );
+
+        expect(
+          await screen.findByRole('link', {name: 'Inbox (2 unread items)'})
+        ).toBeInTheDocument();
+
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/inbox/count/',
+          match: [MockApiClient.matchQuery({is_read: 'false', recipient: undefined})],
+          body: {count: 5},
+        });
+        await userEvent.click(screen.getByRole('button', {name: 'Filters, Me'}));
+        await userEvent.hover(screen.getByRole('menuitem', {name: 'Recipient'}));
+        await userEvent.click(
+          await screen.findByRole('menuitemcheckbox', {name: 'My teams'})
+        );
+        await userEvent.keyboard('{Escape}{Escape}');
+        expect(
+          await screen.findByRole('link', {name: 'Inbox (5 unread items)'})
+        ).toBeInTheDocument();
+      });
+
+      it.each(['subjectType', 'eventType', 'recipient'])(
+        'skips the unread count when no %s is selected',
+        async key => {
+          const context = navigationContext({organization: universalInbox});
+          localStorage.setItem(
+            `universal-inbox-filters:${context.organization.id}:${UserFixture().id}`,
+            JSON.stringify(`?${key}=`)
+          );
+          const countRequest = mockUnreadCount(5);
+          render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            context
+          );
+
+          expect(await screen.findByRole('link', {name: 'Inbox'})).toBeInTheDocument();
+          expect(countRequest).not.toHaveBeenCalled();
+        }
+      );
+
       it('updates the unread count after reading, archiving, and restoring inbox items', async () => {
         const firstItem = InboxItemFixture();
         const secondItem = InboxItemFixture({
@@ -1957,7 +2032,7 @@ describe('desktop navigation', () => {
       it('refetches unread count when the window regains focus', async () => {
         MockApiClient.addMockResponse({
           url: '/organizations/org-slug/inbox/count/',
-          match: [MockApiClient.matchQuery({is_read: 'false'})],
+          match: [MockApiClient.matchQuery({is_read: 'false', recipient: ['user']})],
           body: {count: 2},
         });
         render(

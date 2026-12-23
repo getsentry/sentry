@@ -25,6 +25,7 @@ import {
 } from '@sentry/scraps/useVirtualCollection';
 
 import {DropdownMenuContext, DropdownMenuTreeStateContext} from './context';
+import {getMenuItemSelection} from './utils';
 
 /**
  * Data attributes `DropdownMenuSection` spaces its items by: every item of a
@@ -104,6 +105,11 @@ export interface MenuItemProps extends ListItemProps {
    */
   ref?: React.Ref<HTMLLIElement>;
   /**
+   * When the parent menu or submenu uses `selectionMode`, set this to `false`
+   * to render an item like Reset as a plain action.
+   */
+  selectable?: boolean;
+  /**
    * Renders this item as a trigger for a nested sub-menu (only works when
    * `children` is also defined). Pass `true` for the defaults, or an object to
    * customize the sub-menu: `title` is shown as its header, and `position`
@@ -114,6 +120,8 @@ export interface MenuItemProps extends ListItemProps {
   submenu?:
     | boolean
     | (DropdownMenuContentSizeOptions & {
+        /** Overrides the parent menu's `closeOnSelect` for items in this submenu. */
+        closeOnSelect?: boolean;
         emptyMessage?: React.ReactNode;
         position?: UseOverlayProps['position'];
         search?: DropdownMenuSearchOptions;
@@ -140,7 +148,7 @@ interface DropdownMenuItemProps<T extends React.ElementType = 'li'> {
   /**
    * Whether to close the menu when an item has been clicked/selected
    */
-  closeOnSelect: boolean;
+  closeOnSelect: boolean | undefined;
   /**
    * Node representation (from @react-aria) of the item
    */
@@ -205,8 +213,9 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
     onAction,
     to,
     label,
-    isSelected,
+    isSelected = false,
     leadingItems,
+    selectable: _selectable,
     submenu,
     trailingItems,
     trailingAction,
@@ -216,13 +225,17 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
     ...itemProps
   } = node.value ?? {};
   const isSubmenu = !!submenu;
+  const {isSelectable, showIndicator} = getMenuItemSelection(node.value, isMultiSelect);
+  const isCheckbox = isMultiSelect && isSelectable;
   const {size} = node.props;
   const {rootMenuState} = useContext(DropdownMenuContext);
   const isLink = to || externalHref;
   // The router link that Link styles. Rendering StyledInnerWrap `as` Link would
   // make Emotion serialize both components' styles on every hover.
   const {Component: RouterLink, behavior: linkBehavior} = useLinkBehavior({to: to ?? ''});
-  const resolvedCloseOnSelect = itemCloseOnSelect ?? closeOnSelect;
+  // Let React Aria keep checkboxes open on click or Space and close them on Enter.
+  const resolvedCloseOnSelect =
+    itemCloseOnSelect ?? closeOnSelect ?? (isCheckbox ? undefined : true);
 
   const actionHandler = () => {
     if (isLink) {
@@ -302,13 +315,10 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
   };
   const mergedMenuItemContentProps: React.HTMLAttributes<HTMLElement> = mergeProps(
     props,
-    // React Aria treats every leaf in a multi-select menu as a checkbox.
-    // Only items with an explicit isSelected are toggles.
-    isMultiSelect && isSelected === undefined
-      ? {...menuItemProps, role: 'menuitem', 'aria-checked': undefined}
-      : menuItemProps,
-    // The caller controls the checked state through isSelected.
-    isSelected === undefined || isSubmenu ? {} : {'aria-checked': isSelected},
+    // React Aria applies the menu's selection mode to actions and disabled submenu triggers.
+    isSelectable
+      ? {...menuItemProps, 'aria-checked': isSelected}
+      : {...menuItemProps, role: 'menuitem', 'aria-checked': undefined},
     keyboardProps,
     makeInnerWrapProps(),
     // oxlint-disable-next-line react/refs
@@ -359,12 +369,11 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
       as={renderAs}
       label={itemLabel}
       leadingItems={
-        isSelected === undefined
-          ? leadingItems
-          : itemState => (
+        showIndicator
+          ? itemState => (
               <Fragment>
-                {isMultiSelect ? (
-                  <Flex aria-hidden pointerEvents="none">
+                {isCheckbox ? (
+                  <Flex aria-hidden inert pointerEvents="none">
                     <Checkbox
                       size={size === 'xs' ? 'xs' : 'sm'}
                       checked={isSelected}
@@ -386,9 +395,11 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
                   : leadingItems}
               </Fragment>
             )
+          : leadingItems
       }
       disabled={isDisabled}
       isFocused={isFocused}
+      isSelected={isSelected}
       innerWrapProps={menuItemContentProps}
       labelProps={labelProps}
       detailsProps={descriptionProps}

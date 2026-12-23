@@ -1,6 +1,4 @@
-import {Fragment, useState, type ReactNode} from 'react';
-import {IconHide} from '@sentry/icons/hide';
-import {IconShow} from '@sentry/icons/show';
+import type {ReactNode} from 'react';
 import {useMutation} from '@tanstack/react-query';
 import {z} from 'zod';
 
@@ -9,7 +7,6 @@ import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
 import {Flex, Stack} from '@sentry/scraps/layout';
 
-import {PasswordStrengthIndicator} from 'sentry/components/passwordStrengthIndicator';
 import {t} from 'sentry/locale';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -41,7 +38,6 @@ export function RegistrationForm({
   onSuccess,
   secondaryAction,
 }: Props) {
-  const [isPasswordVisible, setPasswordVisible] = useState(false);
   const mutation = useMutation({
     mutationFn: (value: RegistrationValues) =>
       fetchMutation<AuthenticatedResult>({
@@ -119,31 +115,11 @@ export function RegistrationForm({
           <form.AppField name="password">
             {field => (
               <field.Layout.Stack label={t('Password')} required>
-                <field.Input
-                  type={isPasswordVisible ? 'text' : 'password'}
+                <field.Password
                   value={field.state.value}
                   onChange={field.handleChange}
                   autoComplete="new-password"
-                  trailingItems={
-                    <Fragment>
-                      <PasswordStrengthIndicator value={field.state.value} />
-                      <Button
-                        size="xs"
-                        variant="transparent"
-                        icon={
-                          isPasswordVisible ? (
-                            <IconShow size="xs" />
-                          ) : (
-                            <IconHide size="xs" />
-                          )
-                        }
-                        aria-label={
-                          isPasswordVisible ? t('Hide password') : t('Show password')
-                        }
-                        onClick={() => setPasswordVisible(visible => !visible)}
-                      />
-                    </Fragment>
-                  }
+                  showStrength
                 />
               </field.Layout.Stack>
             )}

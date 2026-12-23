@@ -38,6 +38,7 @@ export type KnownGetsentryApiUrls =
   | '/_admin/customers/$organizationIdOrSlug/contract/billing-day/'
   | '/_admin/customers/$organizationIdOrSlug/contract/package/'
   | '/_admin/customers/$organizationIdOrSlug/contracts/'
+  | '/_admin/customers/$organizationIdOrSlug/employees/sync-privileges/'
   | '/_admin/customers/$organizationIdOrSlug/ledger-grants/'
   | '/_admin/customers/$organizationIdOrSlug/members/enable-restricted/'
   | '/_admin/customers/$organizationIdOrSlug/pauses/'

@@ -10,6 +10,7 @@ on:
       - 'pyproject.toml'
       - 'uv.lock'
       - '.python-version'
+      - '.env.defaults'
       - '.envrc'
       - 'Brewfile'
       - 'devenv/**'

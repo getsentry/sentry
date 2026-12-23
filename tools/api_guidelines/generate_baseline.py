@@ -265,6 +265,10 @@ def main(argv: list[str] | None = None) -> int:
             report_dir = _REPO_ROOT / openapi_response.REPORT_DIR
             try:
                 reports = openapi_response.read_reports(report_dir)
+            except openapi_response.OpenApiResponseCheckFailed as error:
+                # the flake8 rescan doesn't depend on the reports, so it still goes in
+                print(f"::notice::{error}. Only the flake8 rules were recorded")
+                reports = {}
             except ValueError as error:
                 print(error, file=sys.stderr)
                 return 1
@@ -273,7 +277,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Recording {len(reports)} response check reports from {report_dir}:")
                 for report_path in reports:
                     print(f"    {report_path.relative_to(report_dir)}")
-                responses = openapi_response.repo_findings(tuple(reports.values()))
+                responses = openapi_response.OpenApiResponseApiEnforcementTool.for_repo(
+                    tuple(reports.values())
+                ).repo_findings()
                 entries += build_baseline_entries(responses.findings, today=args.date)
                 coverages.append(responses.coverage)
 
