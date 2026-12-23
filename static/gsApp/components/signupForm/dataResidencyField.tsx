@@ -1,4 +1,4 @@
-import {withForm} from '@sentry/scraps/form';
+import {withFieldGroup} from '@sentry/scraps/form';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
@@ -7,14 +7,12 @@ import {ToggleCard} from '@sentry/scraps/toggleCard';
 import {t, tct} from 'sentry/locale';
 import {getSignupLocalities} from 'sentry/utils/cells';
 
-import {signupFormOptions} from 'getsentry/components/signupForm/signupFormOptions';
-
 const shortLocalityLabels: Partial<Record<string, string>> = {
   US: t('United States'),
   DE: t('European Union'),
 };
 
-const defaultProps: {name: 'dataStorageLocation'} = {name: 'dataStorageLocation'};
+const defaultValues: {dataStorageLocation: string | null} = {dataStorageLocation: null};
 
 /**
  * Shows the signup localities as side-by-side cards, so the choice reads as a
@@ -22,14 +20,13 @@ const defaultProps: {name: 'dataStorageLocation'} = {name: 'dataStorageLocation'
  * cards are composed here instead of with `field.RadioGroup` so the error
  * status sits beside the label rather than shrinking the cards.
  */
-export const DataResidencyField = withForm({
-  ...signupFormOptions,
-  props: defaultProps,
-  render: function DataResidencyFieldRender({form, name}) {
+export const DataResidencyField = withFieldGroup({
+  defaultValues,
+  render: function DataResidencyFieldRender({group}) {
     const localities = getSignupLocalities();
 
     return (
-      <form.AppField name={name}>
+      <group.AppField name="dataStorageLocation">
         {/* eslint-disable-next-line @sentry/scraps/require-field-component -- field.RadioGroup and field.Base render the error status beside the control, which shrinks the cards. */}
         {field => (
           <Stack gap="md">
@@ -80,7 +77,7 @@ export const DataResidencyField = withForm({
             </field.Meta.HintText>
           </Stack>
         )}
-      </form.AppField>
+      </group.AppField>
     );
   },
 });

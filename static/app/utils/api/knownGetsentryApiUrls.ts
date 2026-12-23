@@ -119,6 +119,7 @@ export type KnownGetsentryApiUrls =
   | '/promocodes/$code/'
   | '/promocodes/$code/claimants/'
   | '/signup/'
+  | '/signup/social/'
   | '/staff-auth/'
   | '/users/$userId/customers/'
   | '/users/$userId/merge-accounts/';

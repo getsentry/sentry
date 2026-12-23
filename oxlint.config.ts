@@ -314,6 +314,7 @@ const config = defineConfig({
           'static/app/views/authV2/routes.tsx',
           'static/app/views/automations/routes.tsx',
           'static/app/views/detectors/routes.tsx',
+          'static/gsApp/overrides/authRoutes.tsx',
           'static/gsApp/overrides/rootRoutes.tsx',
           'static/gsApp/overrides/seerSettingsRoutes.ts',
           'static/gsApp/overrides/settingsRoutes.tsx',

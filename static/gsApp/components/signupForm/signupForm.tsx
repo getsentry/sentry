@@ -23,11 +23,13 @@ import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorT
 import {RecaptchaField} from './recaptcha/recaptchaField';
 import {getCaptchaChallengeError} from './recaptcha/recaptchaProof';
 import {DataResidencyField} from './dataResidencyField';
+import {SignupAgreementFields} from './signupAgreementFields';
 import {
   signupDataSchema,
   signupFormOptions,
   type SignupValues,
 } from './signupFormOptions';
+import {SignupProfileFields} from './signupProfileFields';
 
 export type SignupCaptcha = {v2SiteKey: string; v3SiteKey: string};
 
@@ -147,33 +149,10 @@ export function SignupForm({
               {errorMessage}
             </Alert>
           )}
-          <Grid columns="repeat(auto-fit, minmax(min(100%, 150px), 1fr))" gap="lg">
-            <form.AppField name="name">
-              {field => (
-                <field.Layout.Stack label={t('Name')} required>
-                  <field.Input
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    autoComplete="name"
-                    placeholder={t('John Doe')}
-                  />
-                </field.Layout.Stack>
-              )}
-            </form.AppField>
-            <form.AppField name="organizationName">
-              {field => (
-                <field.Layout.Stack label={t('Organization Name')} required>
-                  <field.Input
-                    value={field.state.value}
-                    onChange={field.handleChange}
-                    autoComplete="organization"
-                    data-1p-ignore
-                    placeholder={t('e.g. My Company')}
-                  />
-                </field.Layout.Stack>
-              )}
-            </form.AppField>
-          </Grid>
+          <SignupProfileFields
+            form={form}
+            fields={{name: 'name', organizationName: 'organizationName'}}
+          />
           <form.AppField name="email">
             {field => (
               <field.Layout.Stack label={t('Email')} required>
@@ -200,33 +179,15 @@ export function SignupForm({
               </field.Layout.Stack>
             )}
           </form.AppField>
-          <DataResidencyField form={form} name="dataStorageLocation" />
+          <DataResidencyField
+            form={form}
+            fields={{dataStorageLocation: 'dataStorageLocation'}}
+          />
           <Stack gap="md" padding="md 0">
-            <form.AppField name="iAgree">
-              {field => (
-                <field.Checkbox
-                  checked={field.state.value}
-                  onChange={field.handleChange}
-                  required
-                  label={tct(
-                    'I agree to the [terms:Terms of Service] and the [privacy:Privacy Policy].',
-                    {
-                      terms: <ExternalLink href="https://sentry.io/terms/" />,
-                      privacy: <ExternalLink href="https://sentry.io/privacy/" />,
-                    }
-                  )}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="subscribe">
-              {field => (
-                <field.Checkbox
-                  checked={field.state.value}
-                  onChange={field.handleChange}
-                  label={t('I would like to receive updates via email.')}
-                />
-              )}
-            </form.AppField>
+            <SignupAgreementFields
+              form={form}
+              fields={{iAgree: 'iAgree', subscribe: 'subscribe'}}
+            />
             <Grid columns="max-content minmax(0, 1fr)" gap="sm" align="center">
               <Checkbox
                 id={promoCheckboxId}

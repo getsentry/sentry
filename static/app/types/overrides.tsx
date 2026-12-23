@@ -66,6 +66,7 @@ export type OverrideName = keyof Overrides;
  * Route Overrides.
  */
 type RouteOverrides = {
+  'routes:auth': RouteObjectOverride;
   'routes:legacy-organization-redirects': RouteObjectOverride;
   'routes:org-settings': RouteObjectOverride;
   'routes:project-settings': RouteObjectOverride;
