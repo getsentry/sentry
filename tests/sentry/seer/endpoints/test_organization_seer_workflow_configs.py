@@ -2116,6 +2116,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert swapped.data["monitorIds"] == [error_monitor.id]
         assert swapped.data["projects"] == [other_project.id]
 
+    @freeze_time("2024-03-08 12:00:00")
     def test_creates_config_with_defaults(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
@@ -2128,7 +2129,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert response.data == {
             "id": str(config.id),
             "strategy": "scheduled_investigation",
-            "enabled": False,
+            "enabled": True,
             "version": 1,
             "projects": [],
             "projectIds": [],
@@ -2147,7 +2148,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "actionSettings": PROMPT,
             "cronSchedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}],
             "triggers": None,
-            "nextFireAt": None,
+            "nextFireAt": datetime(2024, 3, 9, 10, 0, tzinfo=UTC),
             "dateAdded": config.date_added,
             "dateUpdated": config.date_updated,
             "name": "Seer automation",
@@ -2362,14 +2363,14 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             self.organization.slug,
             strategy="scheduled_investigation",
             actionSettings=PROMPT,
-            enabled=True,
+            enabled=False,
             environments=["production"],
             projectIds=[self.project.id, other.id, other.id],
             status_code=201,
         )
 
         config = SeerWorkflowConfig.objects.get(id=response.data["id"])
-        assert AutomationDefinition.is_enabled(config) is True
+        assert AutomationDefinition.is_enabled(config) is False
         assert response.data["environments"] == ["production"]
         assert sorted(response.data["projects"]) == sorted([self.project.id, other.id])
         assert self.selected_project_ids(config) == sorted([self.project.id, other.id])
