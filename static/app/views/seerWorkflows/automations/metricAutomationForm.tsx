@@ -254,6 +254,7 @@ export function MetricAutomationForm(props: Props) {
                         value={field.state.value}
                         onChange={field.handleChange}
                         placeholder={t('e.g. Investigate checkout errors')}
+                        data-1p-ignore
                         maxLength={64}
                       />
                     </field.Layout.Stack>
