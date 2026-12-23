@@ -13,7 +13,7 @@ import {
   type AutomationConfig,
 } from 'sentry/views/seerWorkflows/automations';
 
-import {useFetchConfigPage, useFetchConfigs} from './hooks/configs';
+import {useFetchConfigs} from './hooks/configs';
 import {useMonitorsById} from './hooks/useMonitorsById';
 import {
   AutomationSnapshotFrame,
@@ -115,17 +115,18 @@ function renderList(
     searchParams?: Record<string, string>;
   }
 ) {
+  // The page's filtered request passes filters; the creator options request passes none
   jest
     .mocked(useFetchConfigs)
-    .mockReturnValue({data: configs} as ReturnType<typeof useFetchConfigs>);
-  jest
-    .mocked(useFetchConfigPage)
-    .mockReturnValue({
-      data: {json: {configs: matching}, headers: {}},
-      isPending: false,
-      isLoadingError: false,
-      refetch: jest.fn(),
-    } as unknown as ReturnType<typeof useFetchConfigPage>);
+    .mockImplementation(
+      filters =>
+        ({
+          data: {json: {configs: filters ? matching : configs}, headers: {}},
+          isPending: false,
+          isLoadingError: false,
+          refetch: jest.fn(),
+        }) as unknown as ReturnType<typeof useFetchConfigs>
+    );
   jest
     .mocked(useMonitorsById)
     .mockReturnValue({data: MONITORS} as ReturnType<typeof useMonitorsById>);

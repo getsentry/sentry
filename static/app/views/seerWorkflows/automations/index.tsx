@@ -54,7 +54,7 @@ import {
   useAutomationsEnabled,
 } from 'sentry/views/seerWorkflows/utils';
 
-import {useFetchConfigPage, useFetchConfigs} from './hooks/configs';
+import {useFetchConfigs} from './hooks/configs';
 import {useMonitorsById} from './hooks/useMonitorsById';
 
 /**
@@ -163,7 +163,7 @@ export function AutomationsList() {
       ? selection.projects
       : projects.filter(p => p.isMember).map(p => Number(p.id));
 
-  const {data, isPending, isLoadingError, refetch} = useFetchConfigPage(
+  const {data, isPending, isLoadingError, refetch} = useFetchConfigs(
     {
       createdBy,
       cursor: cursor ?? undefined,
@@ -174,7 +174,8 @@ export function AutomationsList() {
     {refetchInterval: AUTO_REFRESH_INTERVAL}
   );
   // The creator options come from every automation, not only the ones on this page
-  const {data: allConfigs, isPending: isAllPending} = useFetchConfigs();
+  const {data: unfiltered, isPending: isAllPending} = useFetchConfigs();
+  const allConfigs = unfiltered?.json.configs;
 
   const configs = data?.json.configs ?? [];
   const creators = useCreators(allConfigs ?? []);

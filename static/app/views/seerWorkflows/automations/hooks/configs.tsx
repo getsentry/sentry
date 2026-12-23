@@ -7,7 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
-import {apiOptions, selectJson, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
+import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -40,46 +40,22 @@ function useConfigUrls(configId = '') {
   };
 }
 
-type ConfigListFilters = {
-  createdBy: string[];
-  cursor: string | undefined;
-  // Undefined lists automations for every project
-  project: number[] | undefined;
-  query: string;
-  strategy: string[];
+type ConfigFilters = {
+  createdBy?: string[];
+  cursor?: string;
+  // An empty list fetches nothing
+  ids?: string[];
+  project?: number[];
+  query?: string;
+  strategy?: string[];
 };
 
 /**
  * Fetches one page of the organization's automation configs matching `filters`.
- */
-export function useFetchConfigPage(
-  filters: ConfigListFilters,
-  options: AutomationQueryOptions = {}
-) {
-  const organization = useOrganization();
-  const automationsEnabled = useAutomationsEnabled();
-
-  return useQuery({
-    ...apiOptions.as<SeerWorkflowConfigsResponse>()(
-      '/organizations/$organizationIdOrSlug/seer/workflows/configs/',
-      {
-        path: automationsEnabled ? {organizationIdOrSlug: organization.slug} : skipToken,
-        query: {...filters, query: filters.query || undefined},
-        staleTime: 0,
-      }
-    ),
-    select: selectJsonWithHeaders,
-    placeholderData: keepPreviousData,
-    ...options,
-  });
-}
-
-/**
- * Fetches the organization's automation configs. Pass `ids` to only fetch those configs;
- * an empty list fetches nothing. `options` override the query's options.
+ * `options` override the query's options.
  */
 export function useFetchConfigs(
-  {ids}: {ids?: string[]} = {},
+  {ids, ...filters}: ConfigFilters = {},
   options: AutomationQueryOptions = {}
 ) {
   const organization = useOrganization();
@@ -93,11 +69,12 @@ export function useFetchConfigs(
           automationsEnabled && ids?.length !== 0
             ? {organizationIdOrSlug: organization.slug}
             : skipToken,
-        query: {id: ids},
+        query: {...filters, id: ids, query: filters.query || undefined},
         staleTime: 0,
       }
     ),
-    select: data => selectJson(data).configs,
+    select: selectJsonWithHeaders,
+    placeholderData: keepPreviousData,
     ...options,
   });
 }
