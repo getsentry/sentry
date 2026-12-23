@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, Literal, Self
+from typing import Any, Literal
 
 from django.db import models
-from pydantic import BaseModel, Field, StrictStr, ValidationError, root_validator, validator
+from pydantic import BaseModel, StrictStr, ValidationError, validator
 
 from sentry.backup.dependencies import NormalizedModelName, PrimaryKeyMap
 from sentry.backup.helpers import ImportFlags
@@ -58,81 +58,11 @@ class WorkflowSlackDestination(BaseModel):
     channel_name: str
 
 
-class _ReportModel(BaseModel):
-    class Config:
-        extra = "forbid"
-
-    @classmethod
-    def validate(cls, value: object) -> Self:
-        # Pydantic v1 otherwise accepts arrays of key-value pairs in place of JSON objects.
-        if not isinstance(value, (dict, cls)):
-            raise TypeError("Expected a report object")
-        return super().validate(value)
-
-
-class _ReportProperty(_ReportModel):
-    name: StrictStr = Field(regex=r"^[a-z][a-z0-9_]{0,39}\Z")
-    description: StrictStr = Field(min_length=1, max_length=180)
-
-    @validator("description", pre=True)
-    def trim_description(cls, value: object) -> object:
-        return value.strip() if isinstance(value, str) else value
-
-
-ReportScalar = Literal["string", "integer", "number", "boolean"]
-
-
-class AutomationReportColumn(_ReportProperty):
-    type: ReportScalar
-
-
-class AutomationReportField(_ReportProperty):
-    type: ReportScalar | Literal["strings", "records"]
-    columns: list[AutomationReportColumn] | None = Field(default=None, min_items=1, max_items=6)
-
-    @root_validator(skip_on_failure=True)
-    def validate_columns(cls, values: dict[str, Any]) -> dict[str, Any]:
-        columns = values["columns"]
-        if (values["type"] == "records") != (columns is not None):
-            raise ValueError("Only record fields require and accept columns")
-        if columns and len({column.name for column in columns}) != len(columns):
-            raise ValueError("Column names must be unique within a record")
-        return values
-
-
-class AutomationOutputSchema(_ReportModel):
-    fields: list[AutomationReportField] = Field(min_items=1, max_items=6)
-
-    @validator("fields")
-    def validate_fields(cls, fields: list[AutomationReportField]) -> list[AutomationReportField]:
-        if len({field.name for field in fields}) != len(fields):
-            raise ValueError("Field names must be unique")
-        if sum(len(field.columns or []) for field in fields) > 12:
-            raise ValueError("A report can have at most 12 columns")
-        return fields
-
-
-class AutomationReportSchema(_ReportModel):
-    """The report's ordered headings and the fields to cover across them."""
-
-    reportSections: list[StrictStr] = Field(min_items=1, max_items=6)
-    outputSchema: AutomationOutputSchema
-
-    @validator("reportSections")
-    def validate_sections(cls, headings: list[str]) -> list[str]:
-        headings = [heading.strip() for heading in headings]
-        if any(not (1 <= len(h) <= 100) or len(h.splitlines()) != 1 for h in headings):
-            raise ValueError("Headings must be single lines of 1 to 100 characters")
-        if len(set(headings)) != len(headings):
-            raise ValueError("Headings must be unique")
-        return headings
-
-
-class CachedAutomationReport(_ReportModel):
-    """The schema generated for one version of an automation's saved prompt."""
+class CachedAutomationReport(BaseModel):
+    """Keep the layout opaque until a run needs to validate and render it."""
 
     prompt_hash: StrictStr
-    report_schema: AutomationReportSchema
+    report_schema: dict[str, Any]
 
 
 class SeerWorkflowConfigExtras(BaseModel):

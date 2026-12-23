@@ -3,6 +3,8 @@ from __future__ import annotations
 from unittest.mock import patch
 from uuid import uuid4
 
+import meteorjson as orjson
+
 from sentry.eventstream.base import GroupState
 from sentry.models.activity import Activity
 from sentry.seer.models.workflow import SeerWorkflowRun, SeerWorkflowStrategy
@@ -114,7 +116,12 @@ class TriggeredAutomationTest(TestCase):
         schema = {
             "reportSections": ["Triage"],
             "outputSchema": {
-                "fields": [{"name": "triage", "type": "string", "description": "Assess the issue."}]
+                "type": "object",
+                "properties": {
+                    "triage": {"type": "string", "description": "Assess the issue."},
+                    "priority": {"type": "string", "enum": ["low", "medium", "high"]},
+                },
+                "required": ["triage"],
             },
         }
         with (
@@ -132,6 +139,7 @@ class TriggeredAutomationTest(TestCase):
         assert self.group.qualified_short_id in prompt
         assert prompt.startswith(f"{PROMPT}\n\n<trigger>")
         assert prompt.index("</trigger>") < prompt.index("<output_sections>")
-        assert "Assess the issue." in prompt
+        layout = orjson.loads(prompt.split("<output_sections>")[1].split("</output_sections>")[0])
+        assert layout == schema
         assert "report_schema" not in start.call_args.kwargs
         assert start.call_args.kwargs["project_ids"] == [self.project.id]

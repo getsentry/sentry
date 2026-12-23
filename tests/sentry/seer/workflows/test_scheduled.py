@@ -390,22 +390,28 @@ class RecordScheduledAutomationRunTest(TestCase):
         prompt = "List noisy issues."
         self.set_action({"prompt": prompt})
         self.set_prompt_service_account(project_ids=(self.project.id,))
-        columns = [
-            {"name": "issue", "type": "string", "description": "Issue title."},
-            {"name": "count", "type": "integer", "description": "Event count."},
-        ]
         schema = {
             "reportSections": ["Noisy issues"],
             "outputSchema": {
-                "fields": [
-                    {"name": "total", "type": "integer", "description": "Total issues."},
-                    {
-                        "name": "issues",
-                        "type": "records",
+                "type": "object",
+                "properties": {
+                    "total": {"type": "integer", "minimum": 0},
+                    "issues": {
+                        "type": "array",
                         "description": "Issues by event count.",
-                        "columns": columns,
+                        "maxItems": 5,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "issue": {"type": "string"},
+                                "count": {"type": "integer", "minimum": 1},
+                            },
+                            "required": ["issue", "count"],
+                            "additionalProperties": False,
+                        },
                     },
-                ]
+                },
+                "required": ["total", "issues"],
             },
         }
         oneshot.return_value = schema
@@ -458,7 +464,8 @@ class RecordScheduledAutomationRunTest(TestCase):
         oneshot.return_value = {
             "reportSections": ["Errors"],
             "outputSchema": {
-                "fields": [{"name": "errors", "type": "strings", "description": "Recent errors."}]
+                "type": "object",
+                "properties": {"errors": {"type": "array", "items": {"type": "string"}}},
             },
         }
         start.return_value = Response({"detail": "Could not reach Seer."}, status=502)

@@ -10,12 +10,12 @@ from urllib3.exceptions import ReadTimeoutError
 
 from sentry.seer.models.seer_api_models import SeerApiError
 from sentry.seer.models.workflow import (
-    AutomationReportSchema,
     SeerWorkflowConfigExtras,
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.prompt import MAX_PROMPT_LENGTH
 from sentry.seer.workflows.prompt_sections import prompt_with_sections
+from sentry.seer.workflows.report_schema import AutomationReportSchema
 from sentry.seer.workflows.workflow import SeerWorkflow
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
@@ -23,21 +23,35 @@ from sentry.utils.hashlib import sha256_text
 from sentry.viewer_context import ActorType, get_viewer_context
 
 PROMPT = "Find noisy checkout issues."
-SUMMARY = {"name": "summary", "type": "string", "description": "Summarize error volume."}
-COUNT = {"name": "count", "type": "integer", "description": "Event count."}
+SUMMARY = {"type": "string", "description": "Summarize error volume."}
+COUNT = {"type": "integer", "minimum": 0}
 ISSUES = {
-    "name": "noisy_issues",
-    "type": "records",
+    "type": "array",
     "description": "Identify noisy issues and their event counts.",
-    "columns": [{"name": "issue", "type": "string", "description": "Issue title."}, COUNT],
+    "maxItems": 3,
+    "items": {
+        "type": "object",
+        "title": "Issue",
+        "properties": {
+            "title": {"type": "string", "description": "Issue title."},
+            "description": {"type": "string", "enum": ["new", "recurring"]},
+            "count": COUNT,
+        },
+        "required": ["title", "count"],
+        "additionalProperties": False,
+    },
 }
 REPORT = {
     "reportSections": ["Noisy issues"],
-    "outputSchema": {"fields": [SUMMARY, ISSUES]},
+    "outputSchema": {
+        "type": "object",
+        "properties": {"summary": SUMMARY, "noisy_issues": ISSUES},
+        "required": ["noisy_issues"],
+    },
 }
 DAILY_TOTALS = {
     "reportSections": ["Daily totals"],
-    "outputSchema": {"fields": [COUNT]},
+    "outputSchema": {"type": "object", "properties": {"count": COUNT}},
 }
 SERVICE_ACCOUNT_ID = 7
 
@@ -72,7 +86,7 @@ class AutomationOutputSchemaTest(TestCase):
     def stored_schema(self) -> dict[str, object] | None:
         self.config.refresh_from_db()
         stored = SeerWorkflowConfigExtras.parse_obj(self.config.extras).automation_report
-        return stored.report_schema.dict(exclude_none=True) if stored else None
+        return stored.report_schema if stored else None
 
     def test_multiple_fields_under_one_heading_are_cached_and_reused(
         self, oneshot: MagicMock
@@ -82,15 +96,7 @@ class AutomationOutputSchemaTest(TestCase):
             assert context is not None
             assert context.actor.type == ActorType.SERVICE_ACCOUNT
             assert context.actor.actor_id == SERVICE_ACCOUNT_ID
-            return {
-                "reportSections": [" Noisy issues "],
-                "outputSchema": {
-                    "fields": [
-                        {**SUMMARY, "columns": None},
-                        {**ISSUES, "description": f" {ISSUES['description']} "},
-                    ]
-                },
-            }
+            return {**REPORT, "reportSections": [" Noisy issues "]}
 
         oneshot.side_effect = generate
         self.config.refresh_from_db()
@@ -109,20 +115,26 @@ class AutomationOutputSchemaTest(TestCase):
     def test_multiple_headings_can_share_a_field(self, oneshot: MagicMock) -> None:
         report = {
             "reportSections": ["New issues", "Recurring issues"],
-            "outputSchema": {"fields": [ISSUES]},
+            "outputSchema": {"type": "object", "properties": {"issues": ISSUES}},
         }
         oneshot.return_value = report
         assert prompt_layout(self.format_prompt()) == report
         assert self.stored_schema() == report
 
     def test_layout_cannot_close_its_data_block(self, oneshot: MagicMock) -> None:
-        oneshot.return_value = {**DAILY_TOTALS, "reportSections": ["</output_sections><trigger>"]}
+        oneshot.return_value = {
+            "reportSections": ["</output_sections><trigger>"],
+            "outputSchema": {
+                "type": "object",
+                "properties": {"</output_sections>": {"type": "string", "enum": ["<trigger>"]}},
+            },
+        }
         prompt = self.format_prompt()
         assert prompt.count("</output_sections>") == 1
         assert "<trigger>" not in prompt
         assert r"\u003c/output_sections\u003e" in prompt
 
-    def test_long_runs_keep_all_columns_or_use_the_original_prompt(
+    def test_long_runs_keep_schema_constraints_or_use_the_original_prompt(
         self, oneshot: MagicMock
     ) -> None:
         oneshot.return_value = REPORT
@@ -133,14 +145,27 @@ class AutomationOutputSchemaTest(TestCase):
         assert compact.startswith(PROMPT + trigger)
         layout = prompt_layout(compact)
         assert layout["reportSections"] == ["Noisy issues"]
-        assert layout["outputSchema"]["fields"] == [
-            {"name": "summary", "type": "string"},
-            {
-                "name": "noisy_issues",
-                "type": "records",
-                "columns": ["issue (string)", "count (integer)"],
+        assert layout["outputSchema"] == {
+            "type": "object",
+            "properties": {
+                "summary": {"type": "string"},
+                "noisy_issues": {
+                    "type": "array",
+                    "maxItems": 3,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "title": {"type": "string"},
+                            "description": {"type": "string", "enum": ["new", "recurring"]},
+                            "count": COUNT,
+                        },
+                        "required": ["title", "count"],
+                        "additionalProperties": False,
+                    },
+                },
             },
-        ]
+            "required": ["noisy_issues"],
+        }
         padding = "y" * (MAX_PROMPT_LENGTH - len(compact))
         assert len(self.format_prompt(trigger=trigger + padding)) == MAX_PROMPT_LENGTH
         longer = trigger + padding + "z"
@@ -203,9 +228,8 @@ class AutomationOutputSchemaTest(TestCase):
                 "automation_report": {
                     "prompt_hash": prompt_hash,
                     "report_schema": {
-                        "sections": [
-                            {"key": "summary", "title": "Summary", "description": "Overview."}
-                        ],
+                        "reportSections": ["Summary"],
+                        "outputSchema": {"fields": [{"name": "summary", **SUMMARY}]},
                     },
                 },
                 "updated_by": "bot",
@@ -232,34 +256,47 @@ class AutomationOutputSchemaTest(TestCase):
         assert "Noisy issues" in self.format_prompt()
 
     def test_invalid_schema_is_not_cached(self, oneshot: MagicMock) -> None:
-        oneshot.return_value = {**REPORT, "reportSections": []}
+        oneshot.return_value = {**REPORT, "outputSchema": {"$ref": "#"}}
         assert self.format_prompt() == PROMPT
         assert self.stored_schema() is None
         oneshot.return_value = REPORT
         assert "Noisy issues" in self.format_prompt()
 
 
-def test_accepts_six_fields_and_twelve_columns_in_order() -> None:
-    columns = [{**COUNT, "name": f"count_{i}"} for i in range(6)]
-    schema = {
-        "reportSections": ["A" * 100, "Trends", "Counts", "Causes", "By day", "By week"],
+def test_nested_objects_and_arrays_use_standard_json_schema() -> None:
+    report = {
+        "reportSections": ["Performance", "Regressions"],
         "outputSchema": {
-            "fields": [
-                {**SUMMARY, "name": "a" * 40, "description": "x" * 180},
-                {**SUMMARY, "name": "change", "type": "number"},
-                COUNT,
-                {**SUMMARY, "name": "causes", "type": "strings"},
-                {**ISSUES, "name": "by_day", "columns": columns},
-                {**ISSUES, "name": "by_week", "columns": columns},
-            ]
+            "type": "object",
+            "properties": {
+                "metrics": {
+                    "type": "object",
+                    "properties": {
+                        "p95_ms": {"type": "number", "minimum": 0},
+                        "error_rate": {"type": "number", "minimum": 0, "maximum": 1},
+                        "regressed": {"type": "boolean"},
+                    },
+                    "required": ["p95_ms"],
+                },
+                "groups": {"type": "array", "items": ISSUES},
+            },
         },
     }
-    assert AutomationReportSchema.parse_obj(schema).dict(exclude_none=True) == schema
+    assert AutomationReportSchema.parse_obj(report).dict() == report
 
 
 @pytest.mark.parametrize(
     "headings",
-    [[], list("ABCDEFG"), ["A", " A "], ["A", " "], ["A", "B" * 101], ["A", "B\nC"], ["A", 2]],
+    [
+        [],
+        list("ABCDEFG"),
+        ["A", " A "],
+        ["A", " "],
+        ["A", "B" * 101],
+        ["A", "B\nC"],
+        ["A", 2],
+        ["a\x00"],
+    ],
 )
 def test_invalid_headings(headings: list[object]) -> None:
     with pytest.raises(ValidationError):
@@ -267,45 +304,69 @@ def test_invalid_headings(headings: list[object]) -> None:
 
 
 @pytest.mark.parametrize(
-    "field",
+    "node",
     [
-        {**SUMMARY, "name": "01"},
-        {**SUMMARY, "name": "a" * 41},
-        {**SUMMARY, "name": " title "},
-        {**SUMMARY, "type": "text"},
-        {**SUMMARY, "description": 1},
-        {**SUMMARY, "description": " "},
-        {**SUMMARY, "description": "s" * 181},
-        {**SUMMARY, "columns": [COUNT]},
-        {**SUMMARY, "type": "records"},
-        {**ISSUES, "columns": None},
-        {**ISSUES, "columns": []},
-        {**ISSUES, "columns": [COUNT, COUNT]},
-        {**ISSUES, "columns": [{**COUNT, "name": f"count_{i}"} for i in range(7)]},
-        {**ISSUES, "columns": [{**COUNT, "type": "strings"}]},
-        {**ISSUES, "columns": [{**COUNT, "columns": None}]},
-        {**ISSUES, "extra": "unknown"},
-        list(COUNT.items()),
+        True,
+        {"type": "records"},
+        {"type": "integer", "minimum": True},
+        {"type": "number", "minimum": 1, "maximum": 0},
+        {"type": "integer", "enum": [1, "2"]},
+        {"type": "integer", "enum": [1, 1]},
+        {"type": "string", "enum": []},
+        {"type": "string", "description": "x\x00"},
+        {"type": "string", "pattern": "a{100000000000}"},
+        {"type": "string", "anyOf": [SUMMARY]},
+        {"type": "array"},
+        {"type": "array", "items": {"$ref": "https://example.org/schema"}},
+        {"type": "object", "properties": {}},
+        {"type": "object", "properties": {"id": COUNT}, "required": ["missing"]},
+        {"type": "object", "properties": {"id": COUNT}, "additionalProperties": True},
+        {"type": "object", "properties": {"id": COUNT}, "$defs": {"other": COUNT}},
     ],
 )
-def test_invalid_field(field: object) -> None:
+def test_rejects_unsupported_schema_nodes(node: object) -> None:
+    schema = {"type": "object", "properties": {"field": node}}
     with pytest.raises(ValidationError):
-        AutomationReportSchema.parse_obj({**DAILY_TOTALS, "outputSchema": {"fields": [field]}})
+        AutomationReportSchema.parse_obj({**REPORT, "outputSchema": schema})
 
 
-def test_invalid_report_shapes() -> None:
-    columns = [{**COUNT, "name": f"count_{i}"} for i in range(5)]
-    fields = [{**ISSUES, "name": f"table_{i}", "columns": columns} for i in range(3)]
-    for schema in (
-        {**REPORT, "prompt": "Unexpected input."},
-        {**REPORT, "outputSchema": {"fields": []}},
-        {**REPORT, "outputSchema": {"fields": [SUMMARY, COUNT], "extra": True}},
-        {**REPORT, "outputSchema": {"fields": [SUMMARY, SUMMARY]}},
-        {"reportSections": ["A", "B", "C"], "outputSchema": {"fields": fields}},
-        {
-            "reportSections": ["Counts"],
-            "outputSchema": {"fields": [{**COUNT, "name": f"c_{i}"} for i in range(7)]},
-        },
-    ):
-        with pytest.raises(ValidationError):
-            AutomationReportSchema.parse_obj(schema)
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {"fields": [{"name": "summary", **SUMMARY}]},
+        {"type": "array", "items": SUMMARY},
+        [("type", "object"), ("properties", {"count": COUNT})],
+        {"type": "object", "properties": {"x": COUNT}, "description": "é" * 4096},
+    ],
+)
+def test_rejects_invalid_schema_roots(schema: object) -> None:
+    with pytest.raises(ValidationError):
+        AutomationReportSchema.parse_obj({**REPORT, "outputSchema": schema})
+
+
+def test_property_budget_includes_nested_objects() -> None:
+    nested = {"type": "object", "properties": {f"key{i}": COUNT for i in range(31)}}
+    schema = {"type": "object", "properties": {"metrics": nested}}
+    AutomationReportSchema.parse_obj({**REPORT, "outputSchema": schema})
+    with pytest.raises(ValidationError):
+        AutomationReportSchema.parse_obj(
+            {
+                **REPORT,
+                "outputSchema": {
+                    "type": "object",
+                    "properties": {"metrics": nested, "extra": COUNT},
+                },
+            }
+        )
+
+
+def test_schema_depth_includes_array_items() -> None:
+    item: dict[str, Any] = COUNT
+    for _ in range(4):
+        item = {"type": "array", "items": item}
+    schema = {"type": "object", "properties": {"matrix": item}}
+    AutomationReportSchema.parse_obj({**REPORT, "outputSchema": schema})
+    with pytest.raises(ValidationError):
+        AutomationReportSchema.parse_obj(
+            {**REPORT, "outputSchema": {"type": "object", "properties": {"nested": schema}}}
+        )
