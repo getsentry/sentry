@@ -408,7 +408,7 @@ BOTH_ON = {"teapot.shader-sources.enabled": True, "teapot.custom-sources.enabled
 
 
 @django_db_all
-def test_try_symbolicate_sends_the_projects_http_sources(default_project: Project) -> None:
+def test_try_symbolicate_sends_the_projects_http_and_s3_sources(default_project: Project) -> None:
     default_project.update_option(
         "sentry:symbol_sources",
         json.dumps(
@@ -424,6 +424,15 @@ def test_try_symbolicate_sends_the_projects_http_sources(default_project: Projec
                     "secret_key": "s",
                     "layout": {"type": "native"},
                 },
+                {
+                    "type": "gcs",
+                    "id": "gcs",
+                    "name": "gcs",
+                    "bucket": "b",
+                    "client_email": "c@example.com",
+                    "private_key": "k",
+                    "layout": {"type": "native"},
+                },
                 _http_source("second"),
             ]
         ),
@@ -433,8 +442,10 @@ def test_try_symbolicate_sends_the_projects_http_sources(default_project: Projec
     with Feature("organizations:custom-symbol-sources"):
         sources = _sources_sent_to_teapot(default_project, BOTH_ON)
 
-    # Sentry first, then the project's HTTP servers in order; s3 and builtins left out.
-    assert [s["id"] for s in sources] == ["sentry:project", "first", "second"]
+    # Sentry first, then the project's HTTP servers and S3 buckets in order;
+    # gcs and builtins left out.
+    assert [s["id"] for s in sources] == ["sentry:project", "first", "bucket", "second"]
+    assert sources[2]["secret_key"] == "s"
     first = sources[1]
     assert "username" not in first
     assert "password" not in first

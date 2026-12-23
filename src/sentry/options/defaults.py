@@ -501,7 +501,7 @@ register(
     flags=FLAG_AUTOMATOR_MODIFIABLE,
 )
 # With teapot.shader-sources.enabled, also sends the project's own HTTP symbol
-# servers (Custom Repositories, with their credentials).
+# servers and S3 buckets (Custom Repositories, with their credentials).
 register(
     "teapot.custom-sources.enabled",
     default=False,

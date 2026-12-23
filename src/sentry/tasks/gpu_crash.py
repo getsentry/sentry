@@ -49,20 +49,6 @@ def _teapot_circuit_breaker() -> CircuitBreaker:
     return CircuitBreaker(_CIRCUIT_BREAKER_KEY, config, CountBasedTripStrategy.from_config(config))
 
 
-def _teapot_sources(project: Project, event_id: str) -> list[dict[str, Any]] | None:
-    """The sources teapot looks up shader binaries in: the project's debug files,
-    then the project's own HTTP symbol servers (Custom Repositories). Builtin
-    sources never hold shader binaries, and teapot only reads HTTP ones."""
-    if not options.get("teapot.shader-sources.enabled"):
-        return None
-    sources = [get_internal_source(project)]
-    if options.get("teapot.custom-sources.enabled"):
-        sources += filter_ignored_sources(
-            [s for s in get_custom_sources(project, event_id) if s["type"] == "http"]
-        )
-    return sources
-
-
 @instrumented_task(
     name="sentry.tasks.symbolicate_gpu_crash_event",
     namespace=gpu_crash_dump_tasks,
@@ -153,7 +139,14 @@ def _try_symbolicate(data: MutableMapping[str, Any], project_id: int, event_id: 
             metrics.incr("tasks.gpu_crash.skipped", tags={"reason": "project_missing"})
             return False
 
-        sources = _teapot_sources(project, event_id)
+        sources = (
+            [get_internal_source(project)] if options.get("teapot.shader-sources.enabled") else None
+        )
+        # Then the project's own HTTP servers and S3 buckets, the only types teapot reads.
+        if sources and options.get("teapot.custom-sources.enabled"):
+            sources += filter_ignored_sources(
+                [s for s in get_custom_sources(project, event_id) if s["type"] in ("http", "s3")]
+            )
         try:
             with metrics.timer("tasks.gpu_crash.teapot"):
                 response = submit_to_teapot(
