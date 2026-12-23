@@ -80,7 +80,7 @@ from sentry.seer.workflows.prompt import (
     create_automation_investigation,
     start_automation_prompt_workflow,
 )
-from sentry.seer.workflows.prompt_sections import PROMPT_SECTIONS_FEATURE, prompt_with_sections
+from sentry.seer.workflows.prompt_sections import PROMPT_SECTIONS_FEATURE, prompt_with_output_format
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.service_accounts.auth import resolve_service_account
 from sentry.silo.base import SiloMode
@@ -400,7 +400,7 @@ def _record_prompt_start_outcome(error: WorkflowRunError | None, **log_extra: ob
 
 
 # Separate from start_automation_prompt because Seer refuses a retried request whose prompt
-# changed, which would happen if only the retry managed to generate the sections.
+# changed, which would happen if only the retry managed to generate the output format.
 @instrumented_task(
     name="sentry.seer.workflows.scheduled.add_prompt_sections",
     namespace=seer_tasks,
@@ -423,7 +423,7 @@ def add_prompt_sections(
     project_ids: list[int],
     **kwargs: Any,
 ) -> None:
-    """Add the automation's notebook sections to the prompt, then start it."""
+    """Apply the automation's saved output format to the prompt, then start it."""
     start_automation_prompt.delay(
         organization_id=organization_id,
         run_id=run_id,
@@ -432,7 +432,7 @@ def add_prompt_sections(
         service_account_id=service_account_id,
         request_id=request_id,
         title=title,
-        prompt=prompt_with_sections(
+        prompt=prompt_with_output_format(
             prompt,
             organization_id=organization_id,
             config_id=automation_id,

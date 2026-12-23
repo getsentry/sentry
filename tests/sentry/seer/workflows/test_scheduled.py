@@ -386,15 +386,9 @@ class RecordScheduledAutomationRunTest(TestCase):
         self.set_action({"prompt": prompt})
         self.set_prompt_service_account(project_ids=(self.project.id,))
         schema = {
-            "sections": [
-                {
-                    "key": "issues",
-                    "title": "Issues",
-                    "type": "table",
-                    "description": "One row per issue",
-                    "columns": ["Issue", "Events"],
-                }
-            ]
+            "type": "table",
+            "description": "One row per issue",
+            "columns": ["Issue", "Events"],
         }
         oneshot.return_value = schema
         with (
@@ -438,11 +432,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         task_kwargs = enqueue.call_args.kwargs
 
         oneshot.side_effect = None
-        oneshot.return_value = {
-            "sections": [
-                {"key": "summary", "title": "Summary", "type": "text", "description": "Overview"}
-            ]
-        }
+        oneshot.return_value = {"type": "text", "description": "Overview"}
         start.return_value = Response({"detail": "Could not reach Seer."}, status=502)
         with pytest.raises(SeerApiError):
             start_automation_prompt(**task_kwargs)

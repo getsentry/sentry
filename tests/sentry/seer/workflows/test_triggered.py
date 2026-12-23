@@ -111,11 +111,7 @@ class TriggeredAutomationTest(TestCase):
         new = GroupState(
             id=self.group.id, is_new=True, is_regression=False, is_new_group_environment=True
         )
-        schema = {
-            "sections": [
-                {"key": "summary", "title": "Summary", "type": "text", "description": "Overview"}
-            ]
-        }
+        schema = {"type": "text", "description": "Overview"}
         with (
             patch(
                 "sentry.seer.workflows.prompt_sections.run_oneshot",
@@ -129,6 +125,6 @@ class TriggeredAutomationTest(TestCase):
         assert oneshot.call_args.args[1] == {"prompt": PROMPT}
         prompt = start.call_args.kwargs["prompt"]
         assert self.group.qualified_short_id in prompt
-        assert prompt.index("</trigger>") < prompt.index("<sections>")
-        assert '"title":"Summary"' in prompt
+        assert prompt.index("</trigger>") < prompt.index("<output_format>")
+        assert '"description":"Overview"' in prompt
         assert "report_schema" not in start.call_args.kwargs

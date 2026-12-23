@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from django.db import models
 from pydantic import BaseModel, Field, StrictStr, ValidationError, validator
@@ -58,15 +58,14 @@ class WorkflowSlackDestination(BaseModel):
     channel_name: str
 
 
-class AutomationReportSection(BaseModel):
-    key: StrictStr = Field(regex=r"^[a-z][a-z0-9_]{0,63}$")
-    title: StrictStr = Field(min_length=1, max_length=80, regex=r"^[^\r\n]+$")
+class AutomationSingleOutput(BaseModel):
     type: Literal["text", "table", "chart"]
     description: StrictStr = Field(min_length=1, max_length=200)
     columns: list[StrictStr] | None = Field(default=None, min_items=1, max_items=12)
 
     class Config:
         anystr_strip_whitespace = True
+        extra = "forbid"
 
     @validator("columns", always=True)
     def validate_columns(
@@ -82,8 +81,17 @@ class AutomationReportSection(BaseModel):
         return columns
 
 
-class AutomationReportSchema(BaseModel):
-    sections: list[AutomationReportSection] = Field(min_items=1, max_items=6)
+class AutomationReportSection(AutomationSingleOutput):
+    key: StrictStr = Field(regex=r"^[a-z][a-z0-9_]{0,63}$")
+    title: StrictStr = Field(min_length=1, max_length=80, regex=r"^[^\r\n]+$")
+
+
+class AutomationReport(BaseModel):
+    type: Literal["report"]
+    sections: list[AutomationReportSection] = Field(min_items=2, max_items=6)
+
+    class Config:
+        extra = "forbid"
 
     @validator("sections")
     def unique_keys(cls, sections: list[AutomationReportSection]) -> list[AutomationReportSection]:
@@ -92,11 +100,16 @@ class AutomationReportSchema(BaseModel):
         return sections
 
 
+AutomationOutputSchema = Annotated[
+    AutomationSingleOutput | AutomationReport, Field(discriminator="type")
+]
+
+
 class CachedAutomationReport(BaseModel):
     """The schema generated for one version of an automation's saved prompt."""
 
     prompt_hash: str
-    report_schema: AutomationReportSchema
+    report_schema: AutomationOutputSchema
 
 
 class SeerWorkflowConfigExtras(BaseModel):
