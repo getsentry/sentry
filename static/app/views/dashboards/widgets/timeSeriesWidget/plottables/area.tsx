@@ -134,36 +134,27 @@ export class Area extends ContinuousTimeSeries implements Plottable {
   ): CustomSeriesOption {
     const {values} = this.scaleToUnit(unit);
 
-    const stripes = this.lowConfidenceTimeline.timeRanges
-      .map(({start, end}) => ({
-        start,
-        end,
-        items: getItemsAcrossTimeRange(values, {start, end}).map(
-          ({timestamp, value}) => ({timestamp, ...yAxisOffsets.place(timestamp, value)})
-        ),
-      }))
-      // An item with a gap on both sides draws no area to stripe
-      .filter(({items}) => items.length > 1);
-
     return {
       // The area's own name, so hiding it from the legend hides its stripes
       name: this.name,
       type: 'custom',
       yAxisIndex: yAxisPosition === 'left' ? 0 : 1,
-      data: stripes.map(({start, end}) => [start, end]),
+      data: this.lowConfidenceTimeline.timeRanges.map(({start, end}) => [start, end]),
       // Mapping only `x` keeps the timestamps out of the Y axis extent
       encode: {x: [0, 1]},
       renderItem: (params, api) => {
-        // ECharts calls this for each item of `data`, but passes its index
-        // rather than the item, and `api.value` only reads numbers from it
-        const stripe = stripes[params.dataIndex];
-        if (!stripe) {
+        const start = Number(api.value(0));
+        const end = Number(api.value(1));
+
+        const items = getItemsAcrossTimeRange(values, {start, end});
+        if (items.length < 2) {
+          // An item with a gap on both sides draws no area to stripe
           return null;
         }
 
         const {y: plotTop, height} = params.coordSys as CartesianCoordSys;
-        const [left = 0, zeroY] = api.coord([stripe.start, 0]);
-        const [right = 0] = api.coord([stripe.end, 0]);
+        const [left = 0, zeroY] = api.coord([start, 0]);
+        const [right = 0] = api.coord([end, 0]);
 
         // Where ECharts starts an area with nothing under it: the zero line, or
         // the edge of the plot closest to zero if the Y axis doesn't include it
@@ -173,14 +164,15 @@ export class Area extends ContinuousTimeSeries implements Plottable {
             ? clamp(zeroY, plotTop, plotBottom)
             : plotBottom;
 
-        const topEdge = stripe.items.map(({timestamp, top}) =>
-          api.coord([timestamp, top])
+        const topEdge = items.map(({timestamp, value}) =>
+          api.coord([timestamp, yAxisOffsets.place(timestamp, value).top])
         );
-        const bottomEdge = stripe.items.map(({timestamp, bottom}) =>
-          defined(bottom)
+        const bottomEdge = items.map(({timestamp, value}) => {
+          const {bottom} = yAxisOffsets.place(timestamp, value);
+          return defined(bottom)
             ? api.coord([timestamp, bottom])
-            : [api.coord([timestamp, 0])[0] ?? 0, baselineY]
-        );
+            : [api.coord([timestamp, 0])[0] ?? 0, baselineY];
+        });
 
         return {
           type: 'polygon',

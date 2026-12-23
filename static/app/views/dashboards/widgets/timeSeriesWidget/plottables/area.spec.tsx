@@ -122,9 +122,22 @@ describe('Area', () => {
 
     // A plot from 0 to 1000 pixels on both axes, with data drawn at its value
     const coordSys = {type: 'cartesian2d', x: 0, y: 0, width: 1000, height: 1000};
-    const identityApi = {
-      coord: (point: number[]) => point,
-    } as unknown as CustomSeriesRenderItemAPI;
+    const identityCoord = (point: number[]) => point;
+
+    function renderStripe(
+      stripes: CustomSeriesOption | undefined,
+      dataIndex: number,
+      coord = identityCoord
+    ) {
+      const data = (stripes?.data ?? []) as number[][];
+      return stripes?.renderItem?.(
+        {dataIndex, coordSys} as unknown as CustomSeriesRenderItemParams,
+        {
+          value: (dimension: number) => data[dataIndex]?.[dimension],
+          coord,
+        } as unknown as CustomSeriesRenderItemAPI
+      );
+    }
 
     function stripesSeries(
       area: Area,
@@ -143,15 +156,14 @@ describe('Area', () => {
 
     function stripePolygons(
       stripes: CustomSeriesOption | undefined,
-      api = identityApi
+      coord = identityCoord
     ): number[][][] {
       const data = (stripes?.data ?? []) as unknown[];
-      return data.map((_, dataIndex) => {
-        const item = stripes?.renderItem?.(
-          {dataIndex, coordSys} as unknown as CustomSeriesRenderItemParams,
-          api
-        ) as {shape: {points: number[][]}};
-        return item.shape.points;
+      return data.flatMap((_, dataIndex) => {
+        const item = renderStripe(stripes, dataIndex, coord) as {
+          shape: {points: number[][]};
+        } | null;
+        return item ? [item.shape.points] : [];
       });
     }
 
@@ -186,12 +198,7 @@ describe('Area', () => {
       // ECharts assigns the ID, since two areas can share a name
       expect(stripes?.id).toBeUndefined();
 
-      const item = stripes?.renderItem?.(
-        {dataIndex: 0, coordSys} as unknown as CustomSeriesRenderItemParams,
-        identityApi
-      );
-
-      expect(item).toEqual(
+      expect(renderStripe(stripes, 0)).toEqual(
         expect.objectContaining({
           type: 'polygon',
           z2: 0,
@@ -295,10 +302,14 @@ describe('Area', () => {
 
       // A Y axis fitted to the data, from 100 at the bottom of the plot (pixel
       // 1000) to 400 at the top (pixel 0)
-      const fittedApi = {
-        coord: ([x = 0, value = 0]: number[]) => [x, ((400 - value) / 300) * 1000],
-      } as unknown as CustomSeriesRenderItemAPI;
-      const [polygon] = stripePolygons(stripesSeries(over, offsetsOf(under)), fittedApi);
+      const fittedCoord = ([x = 0, value = 0]: number[]) => [
+        x,
+        ((400 - value) / 300) * 1000,
+      ];
+      const [polygon] = stripePolygons(
+        stripesSeries(over, offsetsOf(under)),
+        fittedCoord
+      );
 
       // At timestamp 100 the area under has no value, so the stripes start on the
       // bottom of the plot, where 100 is, instead of at 0

@@ -4,23 +4,25 @@ import type {TimeSeriesItem} from 'sentry/views/dashboards/widgets/common/types'
 type ItemWithValue = {timestamp: number; value: number};
 
 /**
- * The items to connect to draw a line, or the edge of an area, all the way
- * across a time range: the items in the time range, and the nearest one on each
- * side of it.
+ * The items needed to draw a line, or the edge of an area, over whole buckets:
+ * the items in the time range, and the nearest one on each side of it.
  *
- * The items on each side are needed because a bucket starts and ends halfway
- * between two items. With only the items in the time range, `B` and `C` here,
- * the drawing would stop short of both ends of it:
+ * Low confidence marks cover whole buckets, but a chart draws a line between
+ * items, and a bucket has only one item, in its middle. For example, say only
+ * the 02:00 bucket has low confidence. It runs from 01:30 to 02:30:
  *
- *              time range
- *           |<----------->|
- *       A   |  B-------C  |   D       items in the time range
- *       A------B-------C------D       with the item on each side
+ *              01:30           02:30
+ *                |    bucket     |
+ *     01:00 -----|---- 02:00 ----|----- 03:00
  *
- * The result reaches past the time range, so clip the drawing to it.
+ * The line inside the bucket is half of the line from 01:00 to 02:00, and half
+ * of the line from 02:00 to 03:00. Drawing those two lines takes all three
+ * items. The 02:00 item on its own is a single point, so nothing would show.
  *
- * An item on either side that has no value is left out. Charts leave a gap
- * there, so there's nothing to draw across
+ * The lines reach past the bucket, so clip the drawing to the time range.
+ *
+ * An item on either side that has no value is left out. The chart has a gap
+ * there, so there's no line to draw
  */
 export function getItemsAcrossTimeRange(
   items: readonly TimeSeriesItem[],
