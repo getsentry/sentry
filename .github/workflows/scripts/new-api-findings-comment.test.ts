@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {describe, it} from 'node:test';
 
 import {
+  type DeletedLineMatch,
   type Finding,
   syncNewApiFindingsComment,
   Tool,
