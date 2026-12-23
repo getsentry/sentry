@@ -1,12 +1,16 @@
 import {MetricDetectorFixture} from 'sentry-fixture/detectors';
+import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
 import {UserFixture} from 'sentry-fixture/user';
 
+import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {User} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import AutomationsList, {
+import {
+  AutomationsList,
   type AutomationConfig,
 } from 'sentry/views/seerWorkflows/automations';
 
@@ -146,8 +150,14 @@ describe('AutomationsList', () => {
 
   beforeAll(() => {
     ConfigStore.set('user', creator);
-    // SSR reads the store's initial state, which has no user
+    PageFiltersStore.onInitializeUrlState(
+      PageFiltersFixture({projects: [ALL_ACCESS_PROJECTS]})
+    );
+    // SSR reads each store's initial state, which has no user or selection
     jest.spyOn(ConfigStore, 'getInitialState').mockImplementation(ConfigStore.getState);
+    jest
+      .spyOn(PageFiltersStore, 'getInitialState')
+      .mockImplementation(PageFiltersStore.getState);
   });
 
   for (const [name, configs] of Object.entries(CONFIGS)) {
@@ -158,12 +168,17 @@ describe('AutomationsList', () => {
   }
 
   it.snapshot(
-    'mine-with-search',
+    'all-filters-set',
     () =>
       renderList(
         1280,
         {data: CONFIGS['long-and-unknown-content']},
-        {show: 'mine', query: 'checkout'}
+        {
+          show: 'mine',
+          query: 'checkout',
+          type: 'breached_metric_investigation',
+          lastRun: 'never',
+        }
       ),
     {viewport: 1280, tags: SNAPSHOT_TAGS}
   );

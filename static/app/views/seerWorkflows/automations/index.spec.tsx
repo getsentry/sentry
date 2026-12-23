@@ -125,7 +125,12 @@ describe('AutomationsList', () => {
     mockConfigs([
       SeerWorkflowConfigFixture({id: '1', name: 'Checkout triage'}),
       SeerWorkflowConfigFixture({id: '2', name: 'Checkout digest', createdBy: '1'}),
-      SeerWorkflowConfigFixture({id: '3', name: 'Weekly report', createdBy: '1'}),
+      SeerWorkflowConfigFixture({
+        id: '3',
+        name: 'Weekly report',
+        createdBy: '1',
+        strategy: 'breached_metric_investigation',
+      }),
     ]);
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/users/1/`,
@@ -151,6 +156,14 @@ describe('AutomationsList', () => {
     await userEvent.click(screen.getByRole('radio', {name: 'By Sentry'}));
     expect(screen.getAllByRole('heading').map(h => h.textContent)).toEqual([
       'Checkout triage',
+    ]);
+
+    await userEvent.click(screen.getByRole('radio', {name: 'All'}));
+    await userEvent.clear(screen.getByRole('searchbox', {name: 'Search automations'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Type All'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Breached Metrics'}));
+    expect(screen.getAllByRole('heading').map(h => h.textContent)).toEqual([
+      'Weekly report',
     ]);
   });
 

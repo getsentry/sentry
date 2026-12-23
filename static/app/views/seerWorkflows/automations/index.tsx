@@ -6,15 +6,17 @@ import {IconFire} from '@sentry/icons/fire';
 import {IconSearch} from '@sentry/icons/search';
 import {IconSentry} from '@sentry/icons/sentry';
 import {IconSiren} from '@sentry/icons/siren';
-import {parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
+import {parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
+import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {InfoText} from '@sentry/scraps/info';
 import {InputGroup} from '@sentry/scraps/input';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {SegmentedControl} from '@sentry/scraps/segmentedControl';
 import {Heading, Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
@@ -23,6 +25,9 @@ import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
+import {ProjectPageFilter} from 'sentry/components/pageFilters/project/projectPageFilter';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {ProjectList} from 'sentry/components/projectList';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
@@ -77,32 +82,61 @@ type AdditionalConfig = {
 // TODO: can just be Response type once API updated
 export type AutomationConfig = SeerWorkflowConfigResponse & AdditionalConfig;
 
-const SHOW_OPTIONS = ['all', 'mine', 'my_projects', 'sentry'] as const;
+const SHOW_OPTIONS = ['all', 'mine', 'sentry'] as const;
 
 type Show = (typeof SHOW_OPTIONS)[number];
 
+const LAST_RUN_OPTIONS = ['any', 'day', 'week', 'month', 'never'] as const;
+
+type LastRun = (typeof LAST_RUN_OPTIONS)[number];
+
+const LAST_RUN_LABELS: Record<LastRun, string> = {
+  any: t('Any time'),
+  day: t('Past 24 hours'),
+  week: t('Past 7 days'),
+  month: t('Past 30 days'),
+  never: t('Never'),
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function ranWithin(config: AutomationConfig, lastRun: LastRun) {
+  const elapsed = config.dateLastRun
+    ? Date.now() - new Date(config.dateLastRun).getTime()
+    : Infinity;
+  switch (lastRun) {
+    case 'any':
+      return true;
+    case 'day':
+      return elapsed <= DAY_MS;
+    case 'week':
+      return elapsed <= 7 * DAY_MS;
+    case 'month':
+      return elapsed <= 30 * DAY_MS;
+    case 'never':
+      return config.dateLastRun === undefined;
+    default:
+      return unreachable(lastRun);
+  }
+}
+
 const listParsers = {
+  lastRun: parseAsStringLiteral(LAST_RUN_OPTIONS).withDefault('any'),
   query: parseAsString.withDefault(''),
   show: parseAsStringLiteral(SHOW_OPTIONS).withDefault('all'),
+  type: parseAsArrayOf(parseAsString).withDefault([]),
 };
 
 function getTitle(config: AutomationConfig) {
   return config.name ?? getStrategyLabel(config.strategy);
 }
 
-function isShown(config: AutomationConfig, show: Show, user: User, projects: Project[]) {
+function isShown(config: AutomationConfig, show: Show, user: User) {
   switch (show) {
     case 'all':
       return true;
     case 'mine':
       return config.createdBy === user.id;
-    case 'my_projects':
-      return (
-        config.projects.includes(ALL_ACCESS_PROJECTS) ||
-        projects.some(
-          project => project.isMember && config.projects.includes(Number(project.id))
-        )
-      );
     case 'sentry':
       return config.createdBy === undefined;
     default:
@@ -110,11 +144,43 @@ function isShown(config: AutomationConfig, show: Show, user: User, projects: Pro
   }
 }
 
-export default function AutomationsList() {
+// An empty selection means "My Projects"
+function coversProjects(
+  config: AutomationConfig,
+  selectedProjects: number[],
+  projects: Project[]
+) {
+  if (selectedProjects.includes(ALL_ACCESS_PROJECTS)) {
+    return true;
+  }
+  const projectIds =
+    selectedProjects.length > 0
+      ? selectedProjects
+      : projects.filter(project => project.isMember).map(project => Number(project.id));
+  return (
+    config.projects.includes(ALL_ACCESS_PROJECTS) ||
+    config.projects.some(id => projectIds.includes(id))
+  );
+}
+
+export default function AutomationsListPage() {
+  return (
+    <PageFiltersContainer
+      defaultSelection={{projects: [ALL_ACCESS_PROJECTS]}}
+      skipLoadLastUsed
+      disablePersistence
+    >
+      <AutomationsList />
+    </PageFiltersContainer>
+  );
+}
+
+export function AutomationsList() {
   const automationsEnabled = useAutomationsEnabled();
   const user = useUser();
   const {projects} = useProjects();
-  const [{query, show}, setListState] = useQueryStates(listParsers);
+  const {selection} = usePageFilters();
+  const [{lastRun, query, show, type}, setListState] = useQueryStates(listParsers);
 
   const {data, isPending, isLoadingError, refetch} = useFetchConfigs(
     {},
@@ -146,7 +212,10 @@ export default function AutomationsList() {
   const search = query.trim().toLowerCase();
   const visibleConfigs = configs.filter(
     config =>
-      isShown(config, show, user, projects) &&
+      isShown(config, show, user) &&
+      (type.length === 0 || type.includes(config.strategy)) &&
+      ranWithin(config, lastRun) &&
+      coversProjects(config, selection.projects, projects) &&
       getTitle(config).toLowerCase().includes(search)
   );
 
@@ -160,7 +229,6 @@ export default function AutomationsList() {
             </InputGroup.LeadingItems>
             <InputGroup.Input
               type="search"
-              size="sm"
               aria-label={t('Search automations')}
               placeholder={t('Search automations')}
               value={query}
@@ -168,17 +236,42 @@ export default function AutomationsList() {
             />
           </InputGroup>
         </Container>
+        <ProjectPageFilter />
+        <CompactSelect
+          multiple
+          clearable
+          options={Array.from(
+            new Set(configs.map(config => config.strategy)),
+            strategy => ({value: strategy, label: getStrategyLabel(strategy)})
+          )}
+          value={type}
+          onChange={selected =>
+            setListState({type: selected.map(option => option.value)})
+          }
+          trigger={triggerProps => (
+            <OverlayTrigger.Button {...triggerProps} prefix={t('Type')}>
+              {type.length === 0 ? t('All') : triggerProps.children}
+            </OverlayTrigger.Button>
+          )}
+        />
+        <CompactSelect
+          options={LAST_RUN_OPTIONS.map(value => ({
+            value,
+            label: LAST_RUN_LABELS[value],
+          }))}
+          value={lastRun}
+          onChange={selected => setListState({lastRun: selected.value})}
+          trigger={triggerProps => (
+            <OverlayTrigger.Button {...triggerProps} prefix={t('Last run')} />
+          )}
+        />
         <SegmentedControl
           aria-label={t('Show automations')}
-          size="sm"
           value={show}
           onChange={value => setListState({show: value})}
         >
           <SegmentedControl.Item key="all">{t('All')}</SegmentedControl.Item>
           <SegmentedControl.Item key="mine">{t('Mine')}</SegmentedControl.Item>
-          <SegmentedControl.Item key="my_projects">
-            {t('My projects')}
-          </SegmentedControl.Item>
           <SegmentedControl.Item key="sentry">{t('By Sentry')}</SegmentedControl.Item>
         </SegmentedControl>
       </Flex>

@@ -1,5 +1,5 @@
 import type {ReactNode} from 'react';
-import {MemoryRouter, Route, Routes} from 'react-router';
+import {createMemoryRouter, RouterProvider} from 'react-router';
 import {css, Global} from '@emotion/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {NuqsTestingAdapter} from 'nuqs/adapters/testing';
@@ -141,31 +141,34 @@ export function AutomationSnapshotFrame({
   route?: {location: string; path: string};
   searchParams?: Record<string, string>;
 }) {
-  return (
-    <MemoryRouter initialEntries={route ? [route.location] : undefined}>
-      <NuqsTestingAdapter searchParams={searchParams}>
-        <QueryClientProvider client={queryClient ?? makeSnapshotQueryClient()}>
-          <OrganizationContext value={organization}>
-            <Global styles={globalStyles} />
-            <Container padding="xl" background="primary">
-              <Container containerType="inline-size">
-                {/* SSR does not run the container measurement effect. */}
-                <ContainerQueryContext
-                  value={getContainerBreakpoint(width - FRAME_PADDING * 2)}
-                >
-                  {route ? (
-                    <Routes>
-                      <Route path={route.path} element={children} />
-                    </Routes>
-                  ) : (
-                    children
-                  )}
-                </ContainerQueryContext>
-              </Container>
-            </Container>
-          </OrganizationContext>
-        </QueryClientProvider>
-      </NuqsTestingAdapter>
-    </MemoryRouter>
+  // A data router, which the project page filter needs
+  const router = createMemoryRouter(
+    [
+      {
+        path: route?.path ?? '*',
+        element: (
+          <NuqsTestingAdapter searchParams={searchParams}>
+            <QueryClientProvider client={queryClient ?? makeSnapshotQueryClient()}>
+              <OrganizationContext value={organization}>
+                <Global styles={globalStyles} />
+                <Container padding="xl" background="primary">
+                  <Container containerType="inline-size">
+                    {/* SSR does not run the container measurement effect. */}
+                    <ContainerQueryContext
+                      value={getContainerBreakpoint(width - FRAME_PADDING * 2)}
+                    >
+                      {children}
+                    </ContainerQueryContext>
+                  </Container>
+                </Container>
+              </OrganizationContext>
+            </QueryClientProvider>
+          </NuqsTestingAdapter>
+        ),
+      },
+    ],
+    {initialEntries: [route?.location ?? '/']}
   );
+
+  return <RouterProvider router={router} />;
 }
