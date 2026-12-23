@@ -18,7 +18,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import ts from "typescript";
+import { API } from "tsrs/sync";
 import { changeMessage, isBreakingChange } from "./breaking-change.mjs";
 
 const [tarball, baselineTarball] = process.argv.slice(2);
@@ -41,8 +41,15 @@ function majorOf(directory) {
 function exportsOf(directory) {
   const { exports } = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
   const entries = Object.entries(exports).map(([subpath, { types }]) => [subpath, join(directory, types)]);
-  const program = ts.createProgram(entries.map(([, file]) => file), { noEmit: true, skipLibCheck: true, types: [] });
-  const checker = program.getTypeChecker();
+  using api = new API({ cwd: directory });
+  using snapshot = api.createSnapshot({
+    createPrograms: [{
+      rootFiles: entries.map(([, file]) => file),
+      compilerOptions: { noEmit: true, skipLibCheck: true, types: [] },
+    }],
+  });
+  const [program] = snapshot.operation.createdPrograms;
+  const { checker } = program.getProject();
   return new Map(entries.map(([subpath, file]) => {
     const module = checker.getSymbolAtLocation(program.getSourceFile(file));
     const names = module ? checker.getExportsOfModule(module).map(symbol => symbol.name) : [];

@@ -19,12 +19,12 @@ import {selectEvent} from 'sentry-test/selectEvent';
 import {Form} from 'sentry/components/forms/form';
 import {FormModel} from 'sentry/components/forms/model';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
-import {EnvironmentSelector} from 'sentry/components/workflowEngine/form/environmentSelector';
 import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {DataConditionGroupLogicType} from 'sentry/types/workflowEngine/dataConditions';
 import {useAutomationBuilderErrors} from 'sentry/views/automations/hooks/useAutomationBuilderErrors';
 
+import {EnvironmentSelector} from './forms/environmentSelector';
 import {AutomationBuilderErrorContext} from './automationBuilderErrorContext';
 import {
   validateAutomationBuilderState,

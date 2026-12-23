@@ -108,6 +108,7 @@ interface VisualizationWidgetProps {
   onZoom?: EChartDataZoomHandler;
   showConfidence?: boolean;
   showConfidenceWarning?: boolean;
+  showLegend?: 'auto' | 'never' | 'always';
   showReleases?: boolean;
   tableItemLimit?: number;
   widgetInterval?: string;
@@ -122,6 +123,7 @@ function VisualizationWidgetComponent({
   tableItemLimit,
   widgetInterval,
   showConfidenceWarning,
+  showLegend,
   onZoom,
   legendSelection,
   onLegendSelectionChange,
@@ -195,6 +197,7 @@ function VisualizationWidgetComponent({
             dashboardFilters={dashboardFilters}
             showConfidence={showConfidence}
             showConfidenceWarning={showConfidenceWarning}
+            showLegend={showLegend}
             confidence={confidence}
             dataScanned={dataScanned}
             isSampled={isSampled}
@@ -259,6 +262,7 @@ interface VisualizationWidgetContentProps {
   sampleCount?: number;
   showConfidence?: boolean;
   showConfidenceWarning?: boolean;
+  showLegend?: 'auto' | 'never' | 'always';
   tableResults?: TableDataWithTitle[];
   widgetInterval?: string;
 }
@@ -274,6 +278,7 @@ function VisualizationWidgetContent({
   dashboardFilters,
   showConfidence,
   showConfidenceWarning,
+  showLegend,
   confidence,
   dataScanned,
   isSampled,
@@ -594,6 +599,7 @@ function VisualizationWidgetContent({
           plottables={plottables}
           releases={releases}
           showReleaseAs={showReleaseAs}
+          showLegend={showLegend}
           axisRange={widget.axisRange}
           onZoom={onZoom}
           legendSelection={legendSelection}

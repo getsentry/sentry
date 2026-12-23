@@ -29,7 +29,6 @@ import {
   setGroupedEntityTag,
 } from 'sentry/utils/performanceForSentry';
 import {sortProjects} from 'sentry/utils/project/sortProjects';
-import {useIsSeerExplorerSidebarEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -38,6 +37,7 @@ import {useTeamsById} from 'sentry/utils/useTeamsById';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 import {TopBar} from 'sentry/views/navigation/topBar';
+import {useIsContentPaneScroller} from 'sentry/views/seerExplorer/useIsContentPaneScroller';
 
 import {ProjectCard} from './projectCard';
 import {Resources} from './resources';
@@ -48,8 +48,7 @@ const PROJECT_CARD_OBSERVER_OPTIONS = {rootMargin: '400px 0px'};
 function ProjectCardList({projects}: {projects: Project[]}) {
   const organization = useOrganization();
   const hasProjectAccess = organization.access.includes('project:read');
-  // Sidebar mode scrolls the content pane instead of the window, even when Seer is closed.
-  const isSidebarMode = useIsSeerExplorerSidebarEnabled();
+  const isPaneScroller = useIsContentPaneScroller();
 
   return (
     <Grid
@@ -63,7 +62,7 @@ function ProjectCardList({projects}: {projects: Project[]}) {
         <LazyRender
           containerHeight={330}
           observerOptions={PROJECT_CARD_OBSERVER_OPTIONS}
-          observeScrollParent={isSidebarMode}
+          observeScrollParent={isPaneScroller}
           unmountWhenHidden
           key={project.slug}
         >

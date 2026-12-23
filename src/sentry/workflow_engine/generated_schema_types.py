@@ -472,11 +472,12 @@ class IssueTypeComparison(TypedDict):
         "issue_stream",
         "metric_issue",
         "error",
+        "sourcemap_configuration",
+        "low_value_span_configuration",
         "send-test-notification",
         "uptime_domain_failure",
         "monitor_check_in_failure",
-        "sourcemap_configuration",
-        "low_value_span_configuration",
+        "deprecated_ai_model",
         "preprod_size_analysis",
     ]
     include: NotRequired[bool]

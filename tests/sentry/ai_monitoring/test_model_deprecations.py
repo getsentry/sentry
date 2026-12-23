@@ -8,6 +8,7 @@ from sentry.ai_monitoring.model_deprecations import (
     LITELLM_URL,
     Deprecation,
     find_host,
+    get_deprecations,
     parse_litellm_deprecations,
     refresh_deprecations,
 )
@@ -182,6 +183,25 @@ def test_deprecation_survives_serialization() -> None:
 
 class RefreshDeprecationsTest(TestCase):
     today = date(2024, 5, 1)
+
+    def test_get_returns_none_without_a_list(self) -> None:
+        assert get_deprecations(self.today) is None
+
+    def test_get_keeps_only_shutdowns_within_the_horizon(self) -> None:
+        # A cached copy can be days old, so deprecations can pass their date while cached.
+        cached = [
+            _deprecation("shut-down", "2024-04-30"),
+            _deprecation("shuts-down-today", "2024-05-01"),
+            _deprecation("tomorrow", "2024-05-02"),
+            _deprecation("in-90-days", "2024-07-30"),
+            _deprecation("in-91-days", "2024-07-31"),
+        ]
+        cache.set(CACHE_KEY, [deprecation.serialize() for deprecation in cached], 3600)
+
+        assert get_deprecations(self.today) == {
+            ("openai", "tomorrow"): _deprecation("tomorrow", "2024-05-02"),
+            ("openai", "in-90-days"): _deprecation("in-90-days", "2024-07-30"),
+        }
 
     @responses.activate
     def test_refresh_caches_the_parsed_shutdowns_within_the_horizon(self) -> None:

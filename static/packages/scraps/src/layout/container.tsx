@@ -20,6 +20,7 @@ import {
   getBorderStyles,
   getMargin,
   getRadius,
+  getEdgeGutter,
   getSpacing,
   rc,
   type Responsive,
@@ -41,6 +42,13 @@ interface ContainerLayoutProps {
   paddingBottom?: Responsive<SpaceSize>;
   paddingLeft?: Responsive<SpaceSize>;
   paddingRight?: Responsive<SpaceSize>;
+
+  /**
+   * Left and right padding for an element that touches the screen edge. It grows
+   * when needed to keep content clear of a phone's notch, while the background
+   * still runs underneath. Wins over the other horizontal padding props.
+   */
+  edgeGutter?: Responsive<SpaceSize>;
 
   position?: Responsive<CSS['position']>;
 
@@ -250,6 +258,7 @@ const omitContainerProps = new Set<keyof ContainerLayoutProps | 'as'>([
   'paddingBottom',
   'paddingLeft',
   'paddingRight',
+  'edgeGutter',
   'position',
   'radius',
   'right',
@@ -341,6 +350,8 @@ export const Container = styled(
   ${p => rc('padding-bottom', p.paddingBottom, p.theme, getSpacing)};
   ${p => rc('padding-left', p.paddingLeft, p.theme, getSpacing)};
   ${p => rc('padding-right', p.paddingRight, p.theme, getSpacing)};
+  ${p => rc('padding-left', p.edgeGutter, p.theme, getEdgeGutter('left'))};
+  ${p => rc('padding-right', p.edgeGutter, p.theme, getEdgeGutter('right'))};
 
   ${p => rc('margin', p.margin, p.theme, getMargin)};
   ${p => rc('margin-top', p.marginTop, p.theme, getMargin)};

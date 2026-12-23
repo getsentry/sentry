@@ -236,7 +236,7 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
         # Relay caches its own config and still needs to rebuild if eviction fails.
         if transaction.get_autocommit(using):
             try:
-                cache.delete(cache_key)
+                self._evict_shared_cache(cache_key, scope="project")
             finally:
                 invalidate_relay_config()
             return
@@ -251,7 +251,7 @@ class ProjectOptionManager(OptionManager["ProjectOption"]):
                 "option_key": option_key,
             }
             try:
-                cache.delete(cache_key)
+                self._evict_shared_cache(cache_key, scope="project")
             except Exception:
                 logger.exception("projectoption.cache_eviction_failed", extra=log_context)
 

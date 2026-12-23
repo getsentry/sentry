@@ -3,15 +3,23 @@ import styled from '@emotion/styled';
 import {IconAllProjects} from '@sentry/icons/allProjects';
 import {IconClock} from '@sentry/icons/clock';
 import {IconFire} from '@sentry/icons/fire';
+import {IconSearch} from '@sentry/icons/search';
 import {IconSentry} from '@sentry/icons/sentry';
 import {IconSiren} from '@sentry/icons/siren';
+import {useDebouncedValue} from '@tanstack/react-pacer';
+import uniqBy from 'lodash/uniqBy';
+import {parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
 import {Tag} from '@sentry/scraps/badge';
+import {CompactSelect} from '@sentry/scraps/compactSelect';
 import {EmptyState} from '@sentry/scraps/emptyState';
 import {InfoText} from '@sentry/scraps/info';
+import {InputGroup} from '@sentry/scraps/input';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
+import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Pagination} from '@sentry/scraps/pagination';
 import {Heading, Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -19,11 +27,17 @@ import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
+import {ProjectPageFilter} from 'sentry/components/pageFilters/project/projectPageFilter';
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {ProjectList} from 'sentry/components/projectList';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
 import {userDisplayName} from 'sentry/utils/formatters';
+import {useMembers} from 'sentry/utils/members/useMembers';
+import {useOrganizationMemberSearch} from 'sentry/utils/members/useOrganizationMemberSearch';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
@@ -69,15 +83,76 @@ type AdditionalConfig = {
 // TODO: can just be Response type once API updated
 export type AutomationConfig = SeerWorkflowConfigResponse & AdditionalConfig;
 
-export default function AutomationsList() {
+const LAST_RUN_LABELS = {
+  any: t('Any time'),
+  '24h': t('Past 24 hours'),
+  '7d': t('Past 7 days'),
+  '30d': t('Past 30 days'),
+  never: t('Never'),
+};
+
+const LAST_RUN_VALUES = ['any', '24h', '7d', '30d', 'never'] as const satisfies Array<
+  keyof typeof LAST_RUN_LABELS
+>;
+
+const TYPE_VALUES = [
+  'scheduled_investigation',
+  'triggered_investigation',
+  'breached_metric_investigation',
+] as const satisfies WorkflowStrategy[];
+
+const filterParsers = {
+  cursor: parseAsString,
+  lastRun: parseAsStringLiteral(LAST_RUN_VALUES).withDefault('any'),
+  query: parseAsString.withDefault(''),
+  createdBy: parseAsArrayOf(parseAsString).withDefault([]),
+  type: parseAsArrayOf(parseAsStringLiteral(TYPE_VALUES)).withDefault([]),
+};
+
+export default function AutomationsListPage() {
+  return (
+    <PageFiltersContainer
+      defaultSelection={{projects: [ALL_ACCESS_PROJECTS]}}
+      skipLoadLastUsed
+      disablePersistence
+    >
+      <AutomationsList />
+    </PageFiltersContainer>
+  );
+}
+
+export function AutomationsList() {
   const automationsEnabled = useAutomationsEnabled();
+  const {projects} = useProjects();
+  const {selection} = usePageFilters();
+  const [{createdBy, cursor, lastRun, query, type}, setFilters] =
+    useQueryStates(filterParsers);
+  const [debouncedQuery] = useDebouncedValue(query, {wait: 250});
+
+  // An empty selection means "My Projects"
+  const project = selection.projects.includes(ALL_ACCESS_PROJECTS)
+    ? undefined
+    : selection.projects.length > 0
+      ? selection.projects
+      : projects.filter(p => p.isMember).map(p => Number(p.id));
 
   const {data, isPending, isLoadingError, refetch} = useFetchConfigs(
-    {},
+    {
+      createdBy,
+      cursor: cursor ?? undefined,
+      lastRun: lastRun === 'any' ? undefined : lastRun,
+      project,
+      query: debouncedQuery,
+      strategy: type,
+    },
     {refetchInterval: AUTO_REFRESH_INTERVAL}
   );
+  const {members, onSearch} = useOrganizationMemberSearch();
+  // Keeps the chosen creators listed when they are not in the loaded members
+  const {data: chosenCreators = []} = useMembers({ids: createdBy});
+  const creators = uniqBy([...chosenCreators, ...members], 'id');
 
-  const configs = data ?? [];
+  const configs = data?.json.configs ?? [];
   const {data: monitorsById} = useMonitorsById(
     configs.flatMap(config => config.monitorIds),
     {refetchInterval: AUTO_REFRESH_INTERVAL}
@@ -95,22 +170,86 @@ export default function AutomationsList() {
     return <LoadingError onRetry={refetch} />;
   }
 
-  if (configs.length === 0) {
-    return <EmptyState title={t('No automations yet.')} />;
-  }
-
   return (
-    <Grid
-      as="ul"
-      columns={`repeat(auto-fill, minmax(min(${MIN_CARD_WIDTH}, 100%), 1fr))`}
-      gap="lg"
-      margin="0"
-      padding="0"
-    >
-      {configs.map(config => (
-        <AutomationCard key={config.id} config={config} monitorsById={monitorsById} />
-      ))}
-    </Grid>
+    <Stack gap="lg">
+      <Flex gap="md" wrap="wrap">
+        <Container flex="1" minWidth="200px">
+          <InputGroup>
+            <InputGroup.LeadingItems disablePointerEvents>
+              <IconSearch size="sm" />
+            </InputGroup.LeadingItems>
+            <InputGroup.Input
+              type="search"
+              aria-label={t('Search automations')}
+              placeholder={t('Search automations')}
+              value={query}
+              onChange={event => setFilters({query: event.target.value, cursor: null})}
+            />
+          </InputGroup>
+        </Container>
+        <ProjectPageFilter resetParamsOnChange={['cursor']} />
+        <CompactSelect
+          multiple
+          clearable
+          options={TYPE_VALUES.map(value => ({value, label: STRATEGY_META[value].label}))}
+          value={type}
+          onChange={selected =>
+            setFilters({type: selected.map(option => option.value), cursor: null})
+          }
+          trigger={triggerProps => (
+            <OverlayTrigger.Button {...triggerProps} prefix={t('Type')}>
+              {type.length === 0 ? t('All') : triggerProps.children}
+            </OverlayTrigger.Button>
+          )}
+        />
+        <CompactSelect
+          options={LAST_RUN_VALUES.map(value => ({value, label: LAST_RUN_LABELS[value]}))}
+          value={lastRun}
+          onChange={selected => setFilters({lastRun: selected.value, cursor: null})}
+          trigger={triggerProps => (
+            <OverlayTrigger.Button {...triggerProps} prefix={t('Last run')} />
+          )}
+        />
+        <CompactSelect
+          multiple
+          clearable
+          search={{onChange: onSearch}}
+          options={creators.map(user => ({
+            value: user.id,
+            label: userDisplayName(user, false),
+            leadingItems: <UserAvatar user={user} size={16} />,
+          }))}
+          value={createdBy}
+          onChange={selected =>
+            setFilters({createdBy: selected.map(option => option.value), cursor: null})
+          }
+          trigger={triggerProps => (
+            <OverlayTrigger.Button {...triggerProps} prefix={t('Created by')}>
+              {createdBy.length === 0 ? t('Anyone') : triggerProps.children}
+            </OverlayTrigger.Button>
+          )}
+        />
+      </Flex>
+      {configs.length === 0 ? (
+        <EmptyState title={t('No automations found.')} />
+      ) : (
+        <Grid
+          as="ul"
+          columns={`repeat(auto-fill, minmax(min(${MIN_CARD_WIDTH}, 100%), 1fr))`}
+          gap="lg"
+          margin="0"
+          padding="0"
+        >
+          {configs.map(config => (
+            <AutomationCard key={config.id} config={config} monitorsById={monitorsById} />
+          ))}
+        </Grid>
+      )}
+      <Pagination
+        {...getPaginationProps(data?.headers.Link)}
+        onCursor={newCursor => setFilters({cursor: newCursor ?? null})}
+      />
+    </Stack>
   );
 }
 

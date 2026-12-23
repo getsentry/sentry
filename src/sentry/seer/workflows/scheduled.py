@@ -11,25 +11,21 @@ from __future__ import annotations
 import logging
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from functools import partial
 from typing import Any, ClassVar, Literal, assert_never
 from uuid import UUID, uuid4
 
 import sentry_sdk
-from django.contrib.auth.models import AnonymousUser
 from django.db import OperationalError, router, transaction
-from django.db.models import QuerySet
-from django.utils import timezone
+from django.db.models import Q, QuerySet
 from pydantic import BaseModel, root_validator, validator
 from rest_framework.exceptions import PermissionDenied
 from taskbroker_client.retry import Retry
 from taskbroker_client.state import current_task
 
-from sentry import features, search
+from sentry import features
 from sentry.api.client import client
-from sentry.api.event_search import SearchFilter
-from sentry.api.helpers.group_index.index import parse_and_convert_issue_search_query
 from sentry.auth.access import ServiceAccountAccess, from_service_account_auth
 from sentry.cadence.api import (
     Schedule,
@@ -63,6 +59,10 @@ from sentry.seer.models.workflow import (
     SeerWorkflowStrategy,
     WorkflowRunError,
 )
+from sentry.seer.workflows.agentic_triage import (
+    fetch_issue_candidates,
+    last_run_delta,
+)
 from sentry.seer.workflows.base import (
     ACTION_WORKFLOW_ID,
     AllProjects,
@@ -84,7 +84,6 @@ from sentry.seer.workflows.prompt_sections import PROMPT_SECTIONS_FEATURE, promp
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.service_accounts.auth import resolve_service_account
 from sentry.silo.base import SiloMode
-from sentry.snuba.referrer import Referrer
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import seer_tasks
 from sentry.utils import metrics
@@ -203,6 +202,12 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
             )
         return projects
 
+    def scoped_to(self, project_ids: Collection[int]) -> Q:
+        config_ids = SeerWorkflowConfigProject.objects.filter(
+            project_id__in=project_ids, project__status=ObjectStatus.ACTIVE
+        ).values("config_id")
+        return Q(id__in=config_ids)
+
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
         match selection:
             case AllProjects():
@@ -272,8 +277,10 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         return ScheduledRunOutcome("accepted", run=admitted.lifecycle.get_run())
 
     def admit_manual_run(self, config: LockedConfig, user_id: int | None) -> ScheduledRunOutcome:
-        if not self.is_enabled(config):
-            return ScheduledRunOutcome("ignored", reason="config_disabled")
+        """Record and dispatch a run now. Pausing only stops the schedule, so a paused config runs."""
+        workflow = config.backing_workflow
+        if workflow is None or workflow.status != ObjectStatus.ACTIVE:
+            return ScheduledRunOutcome("ignored", reason="workflow_unavailable")
         admitted = self.admit_run(
             config,
             trigger_key=f"manual:{uuid4().hex}",
@@ -555,16 +562,22 @@ def _start_agentic_triage(
         access = from_service_account_auth(credential, run.organization_id)
         assert isinstance(access, ServiceAccountAccess)
         assert set(access.accessible_project_ids) >= {p.id for p in config_scope_projects}
-        # TODO: The top issue by volume is a temporary input for the scheduled investigation proof
-        # of concept. Future versions will delegate issue triage and discovery to Seer.
-        issue = top_issue_by_volume(run.organization_id, config_scope_projects)
-        if issue is None:
+        issues = fetch_issue_candidates(
+            Organization.objects.get_from_cache(id=run.organization_id),
+            config_scope_projects,
+            environments=SeerWorkflowFilters.parse_obj(config.filters).environments,
+            lookback=last_run_delta(config, run.run_id),
+        )
+        if not issues:
             logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
             run.complete_execution(
                 execution.id,
                 error=WorkflowRunError(
                     code="no_issue",
-                    message="Cancelled - No unresolved issue had events in the last 6 hours.",
+                    message=(
+                        "Cancelled - No eligible unresolved issue was seen since the last "
+                        "successful scheduled run."
+                    ),
                 ),
             )
             return
@@ -578,7 +591,11 @@ def _start_agentic_triage(
             # TODO: make this request in an outbox handler after notebook/output commit, using a util rather than api client
             response = client.post(
                 path=f"/organizations/{run.organization_id}/investigation-workflows/runs/",
-                data={"workflow": "agentic_triage", "requestId": str(request_id), "input": issue},
+                data={
+                    "workflow": "agentic_triage",
+                    "requestId": str(request_id),
+                    "input": {"issues": issues},
+                },
                 user=principal,
                 auth=credential,
             )
@@ -606,38 +623,6 @@ def _start_agentic_triage(
                 code="dispatch_failed", message="Could not start the investigation workflow."
             ),
         )
-
-
-def top_issue_by_volume(organization_id: int, projects: list[Project]) -> dict[str, Any] | None:
-    """The unresolved issue with the most events in the last 6 hours in `projects`."""
-    if not projects:
-        return None
-    organization = Organization.objects.get_from_cache(id=organization_id)
-    search_filters = parse_and_convert_issue_search_query(
-        "is:unresolved", organization, projects, [], AnonymousUser()
-    )
-    now = timezone.now()
-    groups = list(
-        search.backend.query(
-            projects=projects,
-            date_from=now - timedelta(hours=6),
-            date_to=now,
-            search_filters=[f for f in search_filters if isinstance(f, SearchFilter)],
-            sort_by="freq",
-            limit=1,
-            referrer=Referrer.SEER_SCHEDULED_AUTOMATION_TOP_ISSUE,
-        )
-    )
-    if not groups:
-        return None
-    (group,) = groups
-    return {
-        "group_id": group.id,
-        "short_id": group.qualified_short_id,
-        "title": group.title,
-        "culprit": group.culprit or None,
-        "project_id": group.project_id,
-    }
 
 
 def trigger_key_for(scheduled_for: datetime) -> str:

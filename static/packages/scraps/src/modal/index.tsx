@@ -179,6 +179,8 @@ function ModalHost({portal}: {portal: HTMLDivElement}) {
               // oxlint-disable-next-line react/todo
               css={css`
                 z-index: ${theme.zIndex.modal};
+                padding: 0 var(--safe-area-right, 0px) var(--safe-area-bottom, 0px)
+                  var(--safe-area-left, 0px);
               `}
             >
               {/* Keep nested React Aria overlays, such as BottomSheet, inside the

@@ -383,6 +383,82 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
         )
         assert configs[str(triage.id)]["monitorIds"] == []
 
+    def test_project_filter_keeps_configs_covering_the_project(self) -> None:
+        project, other_project = self.create_project(), self.create_project()
+        selected = self.create_config()
+        Factories.create_seer_workflow_config_project(selected, project)
+        Factories.create_seer_workflow_config_project(selected, other_project)
+        all_projects = self.create_config(filters={"all_projects": True})
+        metric = SeerWorkflow.create(
+            organization_id=self.organization.id,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            scope=SelectedMonitors(
+                (self.create_detector(project=project, type=MetricIssue.slug).id,)
+            ),
+            service_account_grant=GRANT,
+        )
+        elsewhere = self.create_config()
+        Factories.create_seer_workflow_config_project(elsewhere, other_project)
+        self.create_config()
+
+        response = self.get_success_response(self.organization.slug, project=[project.id])
+
+        assert [item["id"] for item in response.data["configs"]] == [
+            str(selected.id),
+            str(all_projects.id),
+            str(metric.config_id),
+        ]
+        assert response.data["configs"][0]["projects"] == [project.id, other_project.id]
+
+    def test_filters_by_strategy_creator_and_name(self) -> None:
+        mine = self.create_config()
+        Workflow.objects.filter(id=mine.backing_workflow_id).update(
+            name="Checkout digest", created_by_id=self.user.id
+        )
+        theirs = self.create_config()
+        Workflow.objects.filter(id=theirs.backing_workflow_id).update(
+            name="Checkout triage", created_by_id=self.create_user().id
+        )
+        metric = SeerWorkflow.create(
+            organization_id=self.organization.id,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            scope=SelectedMonitors(
+                (self.create_detector(project=self.project, type=MetricIssue.slug).id,)
+            ),
+            name="Checkout latency",
+            created_by_id=self.user.id,
+            service_account_grant=GRANT,
+        )
+
+        def listed(**params: Any) -> list[str]:
+            response = self.get_success_response(self.organization.slug, **params)
+            return [item["id"] for item in response.data["configs"]]
+
+        assert listed(strategy=["breached_metric_investigation"]) == [str(metric.config_id)]
+        assert listed(createdBy=[self.user.id]) == [str(mine.id), str(metric.config_id)]
+        assert listed(query="checkout t") == [str(theirs.id)]
+        assert listed(
+            query="checkout", createdBy=[self.user.id], strategy=["scheduled_investigation"]
+        ) == [str(mine.id)]
+        self.get_error_response(self.organization.slug, createdBy=["nope"], status_code=400)
+
+    def test_filters_by_last_run(self) -> None:
+        recent, old, never = self.create_config(), self.create_config(), self.create_config()
+        Factories.create_seer_workflow_run(self.organization, workflow_config=recent)
+        old_run = Factories.create_seer_workflow_run(self.organization, workflow_config=old)
+        SeerWorkflowRun.objects.filter(id=old_run.id).update(
+            date_added=timezone.now() - timedelta(days=20)
+        )
+
+        def listed(last_run: str) -> list[str]:
+            response = self.get_success_response(self.organization.slug, lastRun=last_run)
+            return [item["id"] for item in response.data["configs"]]
+
+        assert listed("24h") == [str(recent.id)]
+        assert listed("30d") == [str(recent.id), str(old.id)]
+        assert listed("never") == [str(never.id)]
+        self.get_error_response(self.organization.slug, lastRun="soon", status_code=400)
+
     def test_breached_metric_hides_monitors_in_inaccessible_projects(self) -> None:
         self.organization.flags.allow_joinleave = False
         self.organization.save()
@@ -1813,16 +1889,23 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
             update.set_enabled(True)
 
     @patch("sentry.seer.workflows.scheduled.client.post")
-    @patch("sentry.seer.workflows.scheduled.top_issue_by_volume")
-    def test_starts_a_manual_run_as_the_caller(self, top_issue: MagicMock, post: MagicMock) -> None:
-        issue = {
-            "group_id": 1,
-            "short_id": "P-1",
-            "title": "Error",
-            "culprit": None,
-            "project_id": 2,
-        }
-        top_issue.return_value = issue
+    @patch("sentry.seer.workflows.scheduled.fetch_issue_candidates")
+    def test_starts_a_manual_run_as_the_caller(
+        self, fetch_issues: MagicMock, post: MagicMock
+    ) -> None:
+        issues = [
+            {
+                "group_id": 1,
+                "short_id": "P-1",
+                "project_id": 2,
+                "title": "Error",
+                "culprit": None,
+                "times_seen": 1,
+                "first_seen": "2020-01-01T00:00:00+00:00",
+                "priority": None,
+            }
+        ]
+        fetch_issues.return_value = issues
         # Add sva for seer request
         with outbox_runner():
             account = self.create_service_account(
@@ -1850,7 +1933,7 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         assert run.extras["snapshot"]["inputs"] == {"source": "manual", "user_id": self.user.id}
         # The workflow starts as the automation's service account, not the caller.
         post.assert_called_once()
-        assert post.call_args.kwargs["data"]["input"] == issue
+        assert post.call_args.kwargs["data"]["input"] == {"issues": issues}
         assert post.call_args.kwargs["user"].service_account_id == account.id
         assert post.call_args.kwargs["auth"].entity_id == account.id
 
@@ -1890,9 +1973,25 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         assert notebook.created_by_service_account_id == account.id
         assert not notebook.projects.exists()
 
-    def test_disabled_config_returns_400(self) -> None:
+    @patch("sentry.seer.workflows.scheduled._start_agentic_triage")
+    def test_paused_config_runs_and_stays_paused(self, start: MagicMock) -> None:
         with self.workflow.update_config() as update:
             update.set_enabled(False)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.get_success_response(
+                self.organization.slug, configId=self.config.id, status_code=201
+            )
+
+        run = self.workflow.get_runs().get()
+        assert response.data == {"runId": str(run.id)}
+        assert run.source == SeerWorkflowRunSource.MANUAL
+        assert run.status == SeerWorkflowRunStatus.RUNNING
+        start.assert_called_once()
+        assert AutomationDefinition.is_enabled(self.workflow.get_config()) is False
+
+    def test_deleted_backing_workflow_returns_400(self) -> None:
+        Workflow.objects.filter(id=self.workflow.get_config().backing_workflow_id).delete()
 
         self.get_error_response(self.organization.slug, configId=self.config.id, status_code=400)
 
@@ -2024,6 +2123,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert swapped.data["monitorIds"] == [error_monitor.id]
         assert swapped.data["projects"] == [other_project.id]
 
+    @freeze_time("2024-03-08 12:00:00")
     def test_creates_config_with_defaults(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
@@ -2036,7 +2136,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert response.data == {
             "id": str(config.id),
             "strategy": "scheduled_investigation",
-            "enabled": False,
+            "enabled": True,
             "version": 1,
             "projects": [],
             "projectIds": [],
@@ -2055,7 +2155,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             "actionSettings": PROMPT,
             "cronSchedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}],
             "triggers": None,
-            "nextFireAt": None,
+            "nextFireAt": datetime(2024, 3, 9, 10, 0, tzinfo=UTC),
             "dateAdded": config.date_added,
             "dateUpdated": config.date_updated,
             "name": "Seer automation",
@@ -2270,14 +2370,14 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             self.organization.slug,
             strategy="scheduled_investigation",
             actionSettings=PROMPT,
-            enabled=True,
+            enabled=False,
             environments=["production"],
             projectIds=[self.project.id, other.id, other.id],
             status_code=201,
         )
 
         config = SeerWorkflowConfig.objects.get(id=response.data["id"])
-        assert AutomationDefinition.is_enabled(config) is True
+        assert AutomationDefinition.is_enabled(config) is False
         assert response.data["environments"] == ["production"]
         assert sorted(response.data["projects"]) == sorted([self.project.id, other.id])
         assert self.selected_project_ids(config) == sorted([self.project.id, other.id])

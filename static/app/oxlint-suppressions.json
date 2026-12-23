@@ -152,9 +152,6 @@
   "components/checkInTimeline/gridLines.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 2}
   },
-  "components/checkInTimeline/utils/getAggregateStatus.spec.tsx": {
-    "app-boundaries/no-views": {"count": 1}
-  },
   "components/clippedBox.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/no-raw-values": {"count": 1},
@@ -201,8 +198,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "components/core/badge/alertBadge.spec.tsx": {"app-boundaries/no-views": {"count": 1}},
-  "components/core/badge/alertBadge.tsx": {"app-boundaries/no-views": {"count": 1}},
   "components/core/chat/thinkingBlock.spec.tsx": {
     "@sentry/require-fake-timer-cleanup": {"count": 1}
   },
@@ -212,8 +207,6 @@
   "components/core/form/field/rangeField.spec.tsx": {
     "@sentry/prefer-fake-timers": {"count": 1}
   },
-  "components/createAlertButton.spec.tsx": {"app-boundaries/no-views": {"count": 1}},
-  "components/createAlertButton.tsx": {"app-boundaries/no-views": {"count": 3}},
   "components/customIgnoreDurationModal.tsx": {
     "@sentry/scraps/no-raw-values": {"count": 2}
   },
@@ -1628,18 +1621,9 @@
   "components/workflowEngine/form/automationBuilderSelect.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
-  "components/workflowEngine/form/environmentSelector.tsx": {
-    "app-boundaries/no-views": {"count": 1}
-  },
   "components/workflowEngine/form/fullHeightForm.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "components/workflowEngine/gridCell/actionCell.tsx": {
-    "app-boundaries/no-views": {"count": 1}
-  },
-  "components/workflowEngine/gridCell/automationTitleCell.tsx": {
-    "app-boundaries/no-views": {"count": 1}
   },
   "components/workflowEngine/gridCell/titleCell.tsx": {
     "@sentry/scraps/no-direct-tooltip": {"count": 2},
