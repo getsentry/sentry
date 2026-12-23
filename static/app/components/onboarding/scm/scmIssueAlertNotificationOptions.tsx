@@ -30,7 +30,7 @@ import {ScmMessagingIntegrationAlertRule} from './scmMessagingIntegrationAlertRu
  * trial and then downgraded) would fail the rule save, and the project it just
  * created would be rolled back, so the integration option is gated on it.
  */
-export const ALERT_RULE_INTEGRATION_FEATURES = [
+const ALERT_RULE_INTEGRATION_FEATURES = [
   {featureGate: 'integrations-alert-rule', description: ''},
 ];
 
@@ -41,9 +41,16 @@ export const ALERT_RULE_INTEGRATION_FEATURES = [
  * renders the messaging rule stacked (`ScmMessagingIntegrationAlertRule`)
  * instead of the classic inline card.
  */
-type Props = IssueAlertNotificationProps & {analyticsFlow?: ScmAnalyticsFlow};
+type Props = IssueAlertNotificationProps & {
+  analyticsFlow?: ScmAnalyticsFlow;
+  hideEmail?: boolean;
+};
 
-export function ScmIssueAlertNotificationOptions({analyticsFlow, ...props}: Props) {
+export function ScmIssueAlertNotificationOptions({
+  analyticsFlow,
+  hideEmail,
+  ...props
+}: Props) {
   const {actions, setActions} = props;
   const organization = useOrganization();
   const {querySuccess, shouldRenderNotificationConfigs, shouldRenderSetupButton} =
@@ -64,10 +71,12 @@ export function ScmIssueAlertNotificationOptions({analyticsFlow, ...props}: Prop
       </Text>
       <Stack gap="md" width="100%" role="group" aria-labelledby={labelId}>
         <Stack gap="md">
-          <Flex as="label" align="start" gap="md">
-            <Checkbox checked disabled readOnly />
-            <Text bold={false}>{t('Email')}</Text>
-          </Flex>
+          {!hideEmail && (
+            <Flex as="label" align="start" gap="md">
+              <Checkbox checked disabled readOnly />
+              <Text bold={false}>{t('Email')}</Text>
+            </Flex>
+          )}
           {shouldRenderSetupButton ? null : (
             <IntegrationFeatures
               organization={organization}

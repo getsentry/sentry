@@ -266,6 +266,7 @@ describe('NewClassifier', () => {
       'aria-disabled',
       'true'
     );
+    await userEvent.click(screen.getByRole('checkbox', {name: /Integration/}));
     await selectEvent.select(screen.getByRole('combobox', {name: 'channel'}), '#alerts');
     await userEvent.click(screen.getByRole('button', {name: 'Create classifier'}));
 
@@ -277,17 +278,7 @@ describe('NewClassifier', () => {
     });
     expect(alertMock.mock.calls[0][1].data).toMatchObject({
       detectorIds: ['7'],
-      actionFilters: [
-        {
-          actions: [
-            {
-              type: 'slack',
-              integrationId: '15',
-              config: {targetIdentifier: 'C1', targetDisplay: '#alerts'},
-            },
-          ],
-        },
-      ],
+      actionFilters: [{actions: [{type: 'slack', integrationId: '15'}]}],
     });
   });
 

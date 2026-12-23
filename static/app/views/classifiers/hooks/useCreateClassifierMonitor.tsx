@@ -7,10 +7,6 @@ import {
   DataConditionType,
 } from 'sentry/types/workflowEngine/dataConditions';
 import {defined} from 'sentry/utils/defined';
-import {
-  buildIntegrationAction,
-  getChannelTarget,
-} from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {useCreateAutomation} from 'sentry/views/automations/hooks';
 import {getMonitorFormData} from 'sentry/views/classifiers/getMonitorFormData';
 import type {
@@ -62,14 +58,7 @@ export function getDefaultMonitorSettings(
 export function useCreateClassifierMonitor() {
   const {mutateAsync: createDetector} = useCreateDetector();
   const {mutateAsync: createAutomation} = useCreateAutomation();
-  const {notificationProps} = useScmNotificationAction();
-  const {provider, integration, channel} = notificationProps;
-  const integrationAction = buildIntegrationAction({
-    provider,
-    integrationId: integration?.id,
-    channel: getChannelTarget(provider, channel),
-    channelId: channel?.channelId,
-  });
+  const {integrationAction, notificationProps} = useScmNotificationAction();
 
   const createMonitor = async (
     classifier: TelemetryClassifier,
@@ -117,7 +106,7 @@ export function useCreateClassifierMonitor() {
 
   const missingChannelMessage = integrationAction
     ? undefined
-    : t('Choose a channel for notifications, or set up alerts later');
+    : t('Please provide an integration channel for alert notifications');
 
   return {createMonitor, missingChannelMessage, notificationProps};
 }
