@@ -10,23 +10,6 @@ import {t, tct} from 'sentry/locale';
 
 import {getPythonInstallCodeBlock} from './utils';
 
-const PROFILING_DOCS_URL = 'https://docs.sentry.io/platforms/python/profiling/';
-
-// sentry-sdk 3.x only has continuous profiling, and Relay drops continuous
-// profile chunks for organizations without the continuous-profiling feature.
-const isContinuousProfilingAvailable = (params: DocsParams) =>
-  params.profilingOptions?.defaultProfilingMode !== 'transaction';
-
-const getTracingSdkSetupSnippet = (params: DocsParams) => `
-import sentry_sdk
-
-sentry_sdk.init(
-    dsn="${params.dsn.public}",
-    # Set traces_sample_rate to 1.0 to capture 100%
-    # of transactions for tracing.
-    traces_sample_rate=1.0,
-)`;
-
 const getProfilingSdkSetupSnippet = (
   params: DocsParams,
   traceLifecycle: 'manual' | 'trace'
@@ -85,19 +68,25 @@ export const alternativeProfiling = (params: DocsParams): ContentBlock => ({
   type: 'conditional',
   condition: params.isProfilingSelected,
   content: [
-    isContinuousProfilingAvailable(params)
+    params.profilingOptions?.defaultProfilingMode === 'transaction'
       ? {
-          type: 'text',
-          text: tct('You can also [link:control the profiler manually].', {
-            link: <ExternalLink href={PROFILING_DOCS_URL} />,
-          }),
-        }
-      : {
           type: 'text',
           text: tct(
             "Profiling on SDK 3.x requires continuous profiling, which isn't enabled for your organization. [link:Learn more].",
-            {link: <ExternalLink href={PROFILING_DOCS_URL} />}
+            {
+              link: (
+                <ExternalLink href="https://docs.sentry.io/platforms/python/profiling/" />
+              ),
+            }
           ),
+        }
+      : {
+          type: 'text',
+          text: tct('You can also [link:control the profiler manually].', {
+            link: (
+              <ExternalLink href="https://docs.sentry.io/platforms/python/profiling/" />
+            ),
+          }),
         },
   ],
 });
@@ -133,15 +122,17 @@ export const profiling = ({
         {
           type: 'code',
           language: 'python',
-          code: isContinuousProfilingAvailable(params)
-            ? getProfilingSdkSetupSnippet(params, traceLifecycle)
-            : getTracingSdkSetupSnippet(params),
+          code: getProfilingSdkSetupSnippet(params, traceLifecycle),
         },
         {
           type: 'text',
           text: tct(
             'For more detailed information on profiling, see the [link:profiling documentation].',
-            {link: <ExternalLink href={PROFILING_DOCS_URL} />}
+            {
+              link: (
+                <ExternalLink href="https://docs.sentry.io/platforms/python/profiling/" />
+              ),
+            }
           ),
         },
         alternativeProfiling(params),
