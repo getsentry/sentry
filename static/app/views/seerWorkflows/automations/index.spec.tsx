@@ -121,16 +121,9 @@ describe('AutomationsList', () => {
     expect(await screen.findByRole('img', {name: 'Succeeded'})).toBeInTheDocument();
   });
 
-  it('filters by search, creator and type', async () => {
-    mockConfigs([
-      SeerWorkflowConfigFixture({id: '1', name: 'Checkout triage'}),
-      SeerWorkflowConfigFixture({id: '2', name: 'Checkout digest', createdBy: '1'}),
-      SeerWorkflowConfigFixture({
-        id: '3',
-        name: 'Weekly report',
-        createdBy: '1',
-        strategy: 'breached_metric_investigation',
-      }),
+  it('sends the chosen filters to the API', async () => {
+    const request = mockConfigs([
+      SeerWorkflowConfigFixture({id: '1', name: 'Checkout digest', createdBy: '1'}),
     ]);
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/users/1/`,
@@ -143,24 +136,24 @@ describe('AutomationsList', () => {
       await screen.findByRole('searchbox', {name: 'Search automations'}),
       'checkout'
     );
-    expect(screen.getAllByRole('heading').map(h => h.textContent)).toEqual([
-      'Checkout triage',
-      'Checkout digest',
-    ]);
-
     await userEvent.click(screen.getByRole('button', {name: 'Created by Anyone'}));
     await userEvent.click(await screen.findByRole('option', {name: 'Foo Bar'}));
-    expect(screen.getAllByRole('heading').map(h => h.textContent)).toEqual([
-      'Checkout digest',
-    ]);
-
     await userEvent.keyboard('{Escape}');
-    await userEvent.clear(screen.getByRole('searchbox', {name: 'Search automations'}));
     await userEvent.click(screen.getByRole('button', {name: 'Type All'}));
     await userEvent.click(screen.getByRole('option', {name: 'Breached Metrics'}));
-    expect(screen.getAllByRole('heading').map(h => h.textContent)).toEqual([
-      'Weekly report',
-    ]);
+
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        configsUrl,
+        expect.objectContaining({
+          query: expect.objectContaining({
+            query: 'checkout',
+            createdBy: ['1'],
+            strategy: ['breached_metric_investigation'],
+          }),
+        })
+      )
+    );
   });
 
   it('shows an empty state when there are no automations', async () => {

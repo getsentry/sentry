@@ -1,4 +1,5 @@
 import {
+  keepPreviousData,
   skipToken,
   useIsMutating,
   useMutation,
@@ -6,7 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
-import {apiOptions, selectJson} from 'sentry/utils/api/apiOptions';
+import {apiOptions, selectJson, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -37,6 +38,43 @@ function useConfigUrls(configId = '') {
       {path: {organizationIdOrSlug: organization.slug, configId}}
     ),
   };
+}
+
+export type ConfigListFilters = {
+  createdBy: string[];
+  cursor: string | undefined;
+  /**
+   * Undefined lists automations for every project
+   */
+  project: number[] | undefined;
+  query: string;
+  strategy: string[];
+};
+
+/**
+ * Fetches one page of the organization's automation configs matching `filters`, with
+ * the response headers that hold the page links. `options` override the query's options.
+ */
+export function useFetchConfigPage(
+  filters: ConfigListFilters,
+  options: AutomationQueryOptions = {}
+) {
+  const organization = useOrganization();
+  const automationsEnabled = useAutomationsEnabled();
+
+  return useQuery({
+    ...apiOptions.as<SeerWorkflowConfigsResponse>()(
+      '/organizations/$organizationIdOrSlug/seer/workflows/configs/',
+      {
+        path: automationsEnabled ? {organizationIdOrSlug: organization.slug} : skipToken,
+        query: {...filters, query: filters.query || undefined},
+        staleTime: 0,
+      }
+    ),
+    select: selectJsonWithHeaders,
+    placeholderData: keepPreviousData,
+    ...options,
+  });
 }
 
 /**

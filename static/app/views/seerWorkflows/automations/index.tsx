@@ -6,6 +6,7 @@ import {IconFire} from '@sentry/icons/fire';
 import {IconSearch} from '@sentry/icons/search';
 import {IconSentry} from '@sentry/icons/sentry';
 import {IconSiren} from '@sentry/icons/siren';
+import {useDebouncedValue} from '@tanstack/react-pacer';
 import {useQueries} from '@tanstack/react-query';
 import {parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
@@ -18,6 +19,7 @@ import {InputGroup} from '@sentry/scraps/input';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {Pagination} from '@sentry/scraps/pagination';
 import {Heading, Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -31,12 +33,12 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {ProjectList} from 'sentry/components/projectList';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
-import type {Project} from 'sentry/types/project';
 import type {User} from 'sentry/types/user';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {defined} from 'sentry/utils/defined';
 import {userDisplayName} from 'sentry/utils/formatters';
+import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
@@ -52,7 +54,7 @@ import {
   useAutomationsEnabled,
 } from 'sentry/views/seerWorkflows/utils';
 
-import {useFetchConfigs} from './hooks/configs';
+import {useFetchConfigPage, useFetchConfigs} from './hooks/configs';
 import {useMonitorsById} from './hooks/useMonitorsById';
 
 /**
@@ -103,34 +105,22 @@ const LAST_RUN_FILTERS: Record<
   never: {label: t('Never'), matches: dateLastRun => dateLastRun === undefined},
 };
 
+const TYPE_VALUES = [
+  'scheduled_investigation',
+  'triggered_investigation',
+  'breached_metric_investigation',
+] as const satisfies WorkflowStrategy[];
+
 const listParsers = {
+  cursor: parseAsString,
   lastRun: parseAsStringLiteral(LAST_RUN_VALUES).withDefault('any'),
   query: parseAsString.withDefault(''),
   createdBy: parseAsArrayOf(parseAsString).withDefault([]),
-  type: parseAsArrayOf(parseAsString).withDefault([]),
+  type: parseAsArrayOf(parseAsStringLiteral(TYPE_VALUES)).withDefault([]),
 };
 
 function getTitle(config: AutomationConfig) {
   return config.name ?? getStrategyLabel(config.strategy);
-}
-
-// An empty selection means "My Projects"
-function coversProjects(
-  config: AutomationConfig,
-  selectedProjects: number[],
-  projects: Project[]
-) {
-  if (selectedProjects.includes(ALL_ACCESS_PROJECTS)) {
-    return true;
-  }
-  const projectIds =
-    selectedProjects.length > 0
-      ? selectedProjects
-      : projects.filter(project => project.isMember).map(project => Number(project.id));
-  return (
-    config.projects.includes(ALL_ACCESS_PROJECTS) ||
-    config.projects.some(id => projectIds.includes(id))
-  );
 }
 
 function useCreators(configs: AutomationConfig[]) {
@@ -166,15 +156,32 @@ export function AutomationsList() {
   const automationsEnabled = useAutomationsEnabled();
   const {projects} = useProjects();
   const {selection} = usePageFilters();
-  const [{createdBy, lastRun, query, type}, setListState] = useQueryStates(listParsers);
+  const [{createdBy, cursor, lastRun, query, type}, setListState] =
+    useQueryStates(listParsers);
+  const [debouncedQuery] = useDebouncedValue(query, {wait: 250});
 
-  const {data, isPending, isLoadingError, refetch} = useFetchConfigs(
-    {},
+  // An empty selection means "My Projects"
+  const project = selection.projects.includes(ALL_ACCESS_PROJECTS)
+    ? undefined
+    : selection.projects.length > 0
+      ? selection.projects
+      : projects.filter(p => p.isMember).map(p => Number(p.id));
+
+  const {data, isPending, isLoadingError, refetch} = useFetchConfigPage(
+    {
+      createdBy,
+      cursor: cursor ?? undefined,
+      project,
+      query: debouncedQuery,
+      strategy: type,
+    },
     {refetchInterval: AUTO_REFRESH_INTERVAL}
   );
+  // The creator options come from every automation, not only the ones on this page
+  const {data: allConfigs} = useFetchConfigs();
 
-  const configs = data ?? [];
-  const creators = useCreators(configs);
+  const configs = data?.json.configs ?? [];
+  const creators = useCreators(allConfigs ?? []);
   const {data: monitorsById} = useMonitorsById(
     configs.flatMap(config => config.monitorIds),
     {refetchInterval: AUTO_REFRESH_INTERVAL}
@@ -192,19 +199,12 @@ export function AutomationsList() {
     return <LoadingError onRetry={refetch} />;
   }
 
-  if (configs.length === 0) {
+  if (allConfigs?.length === 0) {
     return <EmptyState title={t('No automations yet.')} />;
   }
 
-  const search = query.trim().toLowerCase();
-  const visibleConfigs = configs.filter(
-    config =>
-      (createdBy.length === 0 ||
-        (config.createdBy !== undefined && createdBy.includes(config.createdBy))) &&
-      (type.length === 0 || type.includes(config.strategy)) &&
-      LAST_RUN_FILTERS[lastRun].matches(config.dateLastRun) &&
-      coversProjects(config, selection.projects, projects) &&
-      getTitle(config).toLowerCase().includes(search)
+  const visibleConfigs = configs.filter(config =>
+    LAST_RUN_FILTERS[lastRun].matches(config.dateLastRun)
   );
 
   return (
@@ -220,21 +220,18 @@ export function AutomationsList() {
               aria-label={t('Search automations')}
               placeholder={t('Search automations')}
               value={query}
-              onChange={event => setListState({query: event.target.value})}
+              onChange={event => setListState({query: event.target.value, cursor: null})}
             />
           </InputGroup>
         </Container>
-        <ProjectPageFilter />
+        <ProjectPageFilter resetParamsOnChange={['cursor']} />
         <CompactSelect
           multiple
           clearable
-          options={Array.from(
-            new Set(configs.map(config => config.strategy)),
-            strategy => ({value: strategy, label: getStrategyLabel(strategy)})
-          )}
+          options={TYPE_VALUES.map(value => ({value, label: STRATEGY_META[value].label}))}
           value={type}
           onChange={selected =>
-            setListState({type: selected.map(option => option.value)})
+            setListState({type: selected.map(option => option.value), cursor: null})
           }
           trigger={triggerProps => (
             <OverlayTrigger.Button {...triggerProps} prefix={t('Type')}>
@@ -264,7 +261,7 @@ export function AutomationsList() {
           }))}
           value={createdBy}
           onChange={selected =>
-            setListState({createdBy: selected.map(option => option.value)})
+            setListState({createdBy: selected.map(option => option.value), cursor: null})
           }
           trigger={triggerProps => (
             <OverlayTrigger.Button {...triggerProps} prefix={t('Created by')}>
@@ -288,6 +285,10 @@ export function AutomationsList() {
           ))}
         </Grid>
       )}
+      <Pagination
+        {...getPaginationProps(data?.headers.Link)}
+        onCursor={newCursor => setListState({cursor: newCursor ?? null})}
+      />
     </Stack>
   );
 }

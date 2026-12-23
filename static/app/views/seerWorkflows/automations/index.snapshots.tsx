@@ -13,7 +13,7 @@ import {
   type AutomationConfig,
 } from 'sentry/views/seerWorkflows/automations';
 
-import {useFetchConfigs} from './hooks/configs';
+import {useFetchConfigPage, useFetchConfigs} from './hooks/configs';
 import {useMonitorsById} from './hooks/useMonitorsById';
 import {
   AutomationSnapshotFrame,
@@ -105,18 +105,27 @@ const CONFIGS: Record<string, AutomationConfig[]> = {
 
 function renderList(
   width: number,
-  result: Partial<ReturnType<typeof useFetchConfigs>>,
-  searchParams?: Record<string, string>
+  {
+    configs,
+    matching = configs,
+    searchParams,
+  }: {
+    configs: AutomationConfig[];
+    matching?: AutomationConfig[];
+    searchParams?: Record<string, string>;
+  }
 ) {
   jest
     .mocked(useFetchConfigs)
+    .mockReturnValue({data: configs} as ReturnType<typeof useFetchConfigs>);
+  jest
+    .mocked(useFetchConfigPage)
     .mockReturnValue({
-      data: undefined,
+      data: {json: {configs: matching}, headers: {}},
       isPending: false,
       isLoadingError: false,
       refetch: jest.fn(),
-      ...result,
-    } as ReturnType<typeof useFetchConfigs>);
+    } as unknown as ReturnType<typeof useFetchConfigPage>);
   jest
     .mocked(useMonitorsById)
     .mockReturnValue({data: MONITORS} as ReturnType<typeof useMonitorsById>);
@@ -158,7 +167,7 @@ describe('AutomationsList', () => {
   });
 
   for (const [name, configs] of Object.entries(CONFIGS)) {
-    it.snapshot(name, () => renderList(1280, {data: configs}), {
+    it.snapshot(name, () => renderList(1280, {configs}), {
       viewport: 1280,
       tags: SNAPSHOT_TAGS,
     });
@@ -167,28 +176,33 @@ describe('AutomationsList', () => {
   it.snapshot(
     'all-filters-set',
     () =>
-      renderList(
-        1280,
-        {data: CONFIGS['long-and-unknown-content']},
-        {
+      renderList(1280, {
+        configs: CONFIGS['long-and-unknown-content']!,
+        matching: CONFIGS['long-and-unknown-content']!.slice(0, 1),
+        searchParams: {
           createdBy: '7',
           query: 'checkout',
           type: 'breached_metric_investigation',
           lastRun: 'never',
-        }
-      ),
+        },
+      }),
     {viewport: 1280, tags: SNAPSHOT_TAGS}
   );
 
   it.snapshot(
     'no-matches',
-    () => renderList(1280, {data: CONFIGS['long-and-unknown-content']}, {query: 'zzz'}),
+    () =>
+      renderList(1280, {
+        configs: CONFIGS['long-and-unknown-content']!,
+        matching: [],
+        searchParams: {query: 'zzz'},
+      }),
     {viewport: 1280, tags: SNAPSHOT_TAGS}
   );
 
   it.snapshot(
     'long-and-unknown-content',
-    () => renderList(360, {data: CONFIGS['long-and-unknown-content']}),
+    () => renderList(360, {configs: CONFIGS['long-and-unknown-content']!}),
     {viewport: 360, tags: SNAPSHOT_TAGS}
   );
 });
