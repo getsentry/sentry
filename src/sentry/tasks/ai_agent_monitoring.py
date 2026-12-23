@@ -222,9 +222,7 @@ def _fetch_models_dev_models() -> dict[ModelId, AIModelMetadata]:
     # Process first-party providers last so their prices overwrite any
     # reseller entries for the same model id (see #135758). The sort is
     # stable, so order within each group is unchanged.
-    providers = sorted(
-        data.items(), key=lambda item: item[0] in MODELS_DEV_FIRST_PARTY_PROVIDERS
-    )
+    providers = sorted(data.items(), key=lambda item: item[0] in MODELS_DEV_FIRST_PARTY_PROVIDERS)
     for provider_name, provider_data in providers:
         if not isinstance(provider_data, dict):
             continue
