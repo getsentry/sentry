@@ -1,11 +1,18 @@
+from unittest import mock
+
 from sentry.integrations.types import ExternalProviders, IntegrationProviderSlug
 from sentry.models.team import Team
+from sentry.notifications.platform.push.provider import PushNotificationProvider
 from sentry.notifications.platform.strategies.actor_routing import (
     InboxUserRoutingStrategy,
     TeamRoutingStrategy,
     UserRoutingStrategy,
 )
-from sentry.notifications.platform.types import NotificationProviderKey
+from sentry.notifications.platform.types import (
+    NotificationProviderKey,
+    NotificationTarget,
+    NotificationTargetResourceType,
+)
 from sentry.notifications.types import NotificationSettingEnum
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.slack import add_identity, install_slack
@@ -267,6 +274,84 @@ class InboxUserRoutingStrategyTest(TestCase):
         ).get_targets()
 
         assert targets == []
+
+
+@mock.patch("sentry.notifications.platform.push.provider.get_apns_client")
+class InboxPushRoutingTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(self.feature("organizations:inbox-push-notifications"))
+        self.devices = [self.create_push_device(), self.create_push_device()]
+
+    def _get_targets(self) -> list[NotificationTarget]:
+        return InboxUserRoutingStrategy(
+            organization_id=self.organization.id,
+            user_ids=[self.user.id],
+            settings_key=NotificationSettingEnum.INBOX_MENTIONS,
+        ).get_targets()
+
+    def _get_push_targets(self) -> list[NotificationTarget]:
+        return [
+            target
+            for target in self._get_targets()
+            if target.provider_key == NotificationProviderKey.PUSH
+        ]
+
+    def _assert_only_email(self) -> None:
+        assert [target.provider_key for target in self._get_targets()] == [
+            NotificationProviderKey.EMAIL
+        ]
+
+    def test_targets_each_device(self, mock_get_client: mock.MagicMock) -> None:
+        self.create_push_device(user=self.create_user())
+
+        targets = self._get_push_targets()
+
+        assert [(target.resource_type, target.resource_id) for target in targets] == [
+            (NotificationTargetResourceType.DEVICE, str(device.id)) for device in self.devices
+        ]
+        assert all(target.specific_data == {"user_id": self.user.id} for target in targets)
+        for target in targets:
+            PushNotificationProvider.validate_target(target=target)
+
+    def test_flag_off(self, mock_get_client: mock.MagicMock) -> None:
+        with self.feature({"organizations:inbox-push-notifications": False}):
+            self._assert_only_email()
+
+    def test_missing_credentials(self, mock_get_client: mock.MagicMock) -> None:
+        mock_get_client.return_value = None
+
+        self._assert_only_email()
+
+    def test_failed_device_lookup_keeps_other_targets(
+        self, mock_get_client: mock.MagicMock
+    ) -> None:
+        with mock.patch(
+            "sentry.notifications.platform.strategies.actor_routing.notifications_service.get_push_devices",
+            side_effect=RuntimeError,
+        ):
+            self._assert_only_email()
+
+    def test_push_off(self, mock_get_client: mock.MagicMock) -> None:
+        self.create_notification_settings_provider(
+            user_id=self.user.id,
+            scope_type="user",
+            scope_identifier=self.user.id,
+            provider="push",
+            type=NotificationSettingEnum.INBOX.value,
+            value="never",
+        )
+
+        self._assert_only_email()
+
+    def test_other_notifications_never_push(self, mock_get_client: mock.MagicMock) -> None:
+        targets = UserRoutingStrategy(
+            project=self.project,
+            user_ids=[self.user.id],
+            settings_key=NotificationSettingEnum.WORKFLOW,
+        ).get_targets()
+
+        assert [target.provider_key for target in targets] == [NotificationProviderKey.EMAIL]
 
 
 class TeamRoutingStrategyTest(TestCase):

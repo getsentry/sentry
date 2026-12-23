@@ -12,6 +12,7 @@ class NotificationDefaultTest(APITestCase):
         response = self.get_success_response()
         assert response.data == {
             "providerDefaults": ["email", "slack"],
+            "providerDefaultsByType": {"inbox": ["email", "slack", "push"]},
             "typeDefaults": {
                 "alerts": "always",
                 "approval": "always",
