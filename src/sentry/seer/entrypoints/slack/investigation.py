@@ -690,7 +690,7 @@ def get_direct_message_fields(
 
     announcement_url = get_visible_announcement_url(
         investigation=investigation,
-        integration_id=target.integration_id,
+        workspace_integration_id=target.integration_id,
         slack_user_id=target.resource_id,
     )
     if announcement_url is not None:
@@ -711,11 +711,12 @@ def get_direct_message_fields(
 
 
 def get_visible_announcement_url(
-    *, investigation: Notebook, integration_id: int, slack_user_id: str
+    *, investigation: Notebook, workspace_integration_id: int, slack_user_id: str
 ) -> str | None:
     """
-    A link to the investigation's first announcement in the workspace of `integration_id` that
-    the Slack user can see: anyone can see a public channel, and only its members a private one.
+    A link to the investigation's first announcement that the Slack user can see, in the workspace
+    of `workspace_integration_id`: anyone can see a public channel, and only its members a
+    private one.
     The first announcement is the investigation's home thread; a later one counts only when the
     user can't see the channels of the earlier ones.
 
@@ -742,17 +743,20 @@ def get_visible_announcement_url(
     integrations = {
         integration.id: integration
         for integration in integration_service.get_integrations(
-            integration_ids=list({integration_id} | {posted_by for _, posted_by in announcements}),
+            integration_ids=list(
+                {workspace_integration_id}
+                | {posting_integration_id for _, posting_integration_id in announcements}
+            ),
             status=ObjectStatus.ACTIVE,
         )
     }
-    recipient_install = integrations.get(integration_id)
-    if recipient_install is None:
+    workspace_install = integrations.get(workspace_integration_id)
+    if workspace_install is None:
         return None
     checked_channels: set[str] = set()
-    for announcement, posted_by in announcements:
-        install = integrations.get(posted_by)
-        if install is None or install.external_id != recipient_install.external_id:
+    for announcement, posting_integration_id in announcements:
+        install = integrations.get(posting_integration_id)
+        if install is None or install.external_id != workspace_install.external_id:
             continue
         channel_id = announcement.target_id
         # The first announcement in each channel is enough to decide whether it's visible.

@@ -234,7 +234,9 @@ class NotebookSlackDirectMessageTest(TestCase):
             sent = self.add_participant(notify_async)
 
         visible_url.assert_called_once_with(
-            investigation=self.notebook, integration_id=self.integration.id, slack_user_id="U123"
+            investigation=self.notebook,
+            workspace_integration_id=self.integration.id,
+            slack_user_id="U123",
         )
         slack = sent[NotificationProviderKey.SLACK]
         assert isinstance(slack, NotebookParticipantAdded)

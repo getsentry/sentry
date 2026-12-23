@@ -229,10 +229,10 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
 
 
 class GetVisibleAnnouncementUrlTest(AnnouncementTestBase):
-    def url(self, integration_id: int | None = None) -> str | None:
+    def url(self, workspace_integration_id: int | None = None) -> str | None:
         return get_visible_announcement_url(
             investigation=self.investigation,
-            integration_id=integration_id or self.integration.id,
+            workspace_integration_id=workspace_integration_id or self.integration.id,
             slack_user_id=SLACK_USER_ID,
         )
 
@@ -286,7 +286,7 @@ class GetVisibleAnnouncementUrlTest(AnnouncementTestBase):
             self.announce(workflow_run_id=LATER_WORKFLOW_RUN_ID, channel_id=later_channel_id)
 
     def url_with_private_channel(
-        self, integration_id: int | None = None
+        self, workspace_integration_id: int | None = None
     ) -> tuple[str | None, MagicMock]:
         """The URL, with PRIVATE_CHANNEL_ID private and the user in no private channel."""
         with (
@@ -301,7 +301,7 @@ class GetVisibleAnnouncementUrlTest(AnnouncementTestBase):
                 "sentry.integrations.slack.workspace.get_permalink", return_value=PERMALINK
             ) as get_permalink,
         ):
-            return self.url(integration_id=integration_id), get_permalink
+            return self.url(workspace_integration_id=workspace_integration_id), get_permalink
 
     def test_first_announcement_is_linked(self) -> None:
         self.announce_twice(first_channel_id=CHANNEL_ID, later_channel_id=OTHER_CHANNEL_ID)
@@ -331,7 +331,7 @@ class GetVisibleAnnouncementUrlTest(AnnouncementTestBase):
         production = self.create_production_install(external_id=self.integration.external_id)
         self.announce()
 
-        url, get_permalink = self.url_with_private_channel(integration_id=production.id)
+        url, get_permalink = self.url_with_private_channel(workspace_integration_id=production.id)
 
         assert url == PERMALINK
         # The staging app looks it up: its bot is in the channel.
@@ -343,7 +343,7 @@ class GetVisibleAnnouncementUrlTest(AnnouncementTestBase):
         other_workspace = self.create_production_install(external_id="TOTHERWORKSPACE")
         self.announce()
 
-        assert self.url(integration_id=other_workspace.id) is None
+        assert self.url(workspace_integration_id=other_workspace.id) is None
 
     def test_direct_message_threads_are_not_announcements(self) -> None:
         self.create_direct_message_thread()
