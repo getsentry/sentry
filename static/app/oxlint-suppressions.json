@@ -1881,7 +1881,6 @@
   "utils/fields/index.spec.tsx": {"app-boundaries/no-views": {"count": 2}},
   "utils/fields/index.ts": {"app-boundaries/no-views": {"count": 4}},
   "utils/fields/types.ts": {"app-boundaries/no-components": {"count": 1}},
-  "utils/getSourceMapsWizardSnippet.ts": {"app-boundaries/no-components": {"count": 1}},
   "utils/getStacktraceBody.tsx": {"app-boundaries/no-components": {"count": 1}},
   "utils/gettingStartedDocs/getPackageVersion.ts": {
     "app-boundaries/no-components": {"count": 1}
