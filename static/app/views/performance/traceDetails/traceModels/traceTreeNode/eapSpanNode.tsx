@@ -237,8 +237,7 @@ export class EapSpanNode extends BaseNode<TraceTree.EAPSpan> {
   }
 
   get isColdStart(): boolean {
-    const value = this.value.additional_attributes?.[FAAS_COLDSTART_ATTRIBUTE];
-    return value === true || value === 'true' || value === 1;
+    return this.value.additional_attributes?.[FAAS_COLDSTART_ATTRIBUTE] === true;
   }
 
   get profilerId(): string | undefined {

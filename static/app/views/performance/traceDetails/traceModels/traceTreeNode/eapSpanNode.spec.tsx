@@ -1148,12 +1148,12 @@ describe('EapSpanNode', () => {
       expect(node.isColdStart).toBe(false);
     });
 
-    it.each([true, 'true', 1])('is true when faas.coldstart is %p', value => {
+    it('is true when faas.coldstart is true', () => {
       const node = new EapSpanNode(
         null,
         makeEAPSpan({
           event_id: 'test',
-          additional_attributes: {[FAAS_COLDSTART_ATTRIBUTE]: value},
+          additional_attributes: {[FAAS_COLDSTART_ATTRIBUTE]: true},
         }),
         createMockExtra()
       );
