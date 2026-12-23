@@ -51,6 +51,21 @@ logger = logging.getLogger("sentry.integrations.issues")
 MAX_CHAR = 50
 
 
+def add_user_attribution(text: str, principal: RequestPrincipal) -> str:
+    """
+    Credit the user behind a request in text we post to an external issue tracker.
+
+    The external issue may be public, so this never uses the user's email. Some SSO providers
+    store the email as the name, so a name with an "@" doesn't count. The text is unchanged
+    when no name is available.
+    """
+    name = " ".join(principal.name.split()) if has_user(principal) else ""
+    if not text or not name or "@" in name:
+        return text
+    # Underscores mean italics in both Markdown and Jira's wiki markup.
+    return f"{text}\n\n_Created by Sentry on behalf of {name}_"
+
+
 class ResolveSyncAction(enum.Enum):
     """
     When an issue's state changes, we may have to sync the state based on the
