@@ -53,7 +53,7 @@ function makeConfig(params: Partial<SeerWorkflowConfigResponse> = {}) {
     id: '7',
     strategy: 'scheduled_investigation',
     name: 'Checkout investigation',
-    projects: [1, 2],
+    projectIds: [1, 2],
     environments: ['production'],
     serviceAccount: {
       serviceAccountId: '99',
@@ -171,7 +171,7 @@ describe('InvestigationAutomationForm', () => {
 
   it.snapshot(
     'edit-all-projects',
-    () => renderEdit(1024, {config: makeConfig({projects: [-1]})}),
+    () => renderEdit(1024, {config: makeConfig({projectIds: [-1]})}),
     wide
   );
 });

@@ -1,7 +1,6 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
-import {selectEvent} from 'sentry-test/selectEvent';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
@@ -166,7 +165,9 @@ describe('OrganizationCreate', () => {
     ConfigStore.set('features', new Set(['system:multi-region']));
 
     render(<OrganizationCreate />);
-    expect(screen.queryByLabelText('Data Storage Location')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('radiogroup', {name: 'Data Storage Location'})
+    ).not.toBeInTheDocument();
     await userEvent.type(screen.getByPlaceholderText('e.g. My Company'), 'Good Burger');
     await userEvent.click(screen.getByText('Create Organization'));
 
@@ -191,7 +192,9 @@ describe('OrganizationCreate', () => {
 
     const orgCreateMock = multiLocalitySetup();
     render(<OrganizationCreate />);
-    expect(screen.getByLabelText('Data Storage Location')).toBeInTheDocument();
+    expect(
+      screen.getByRole('radiogroup', {name: 'Data Storage Location'})
+    ).toBeInTheDocument();
     const link = screen.getByText<HTMLAnchorElement>('Learn More');
     expect(link).toBeInTheDocument();
     expect(link.href).toBe(DATA_STORAGE_DOCS_LINK);
@@ -201,10 +204,7 @@ describe('OrganizationCreate', () => {
     expect(orgCreateMock).not.toHaveBeenCalled();
     expect(testableWindowLocation.assign).not.toHaveBeenCalled();
 
-    await selectEvent.select(
-      screen.getByRole('combobox', {name: 'Data Storage Location'}),
-      'United States of America (US)'
-    );
+    await userEvent.click(screen.getByRole('radio', {name: 'United States'}));
     await userEvent.click(screen.getByText('Create Organization'));
 
     await waitFor(() => {
@@ -233,15 +233,14 @@ describe('OrganizationCreate', () => {
 
     const orgCreateMock = multiLocalitySetup();
     render(<OrganizationCreate />);
-    expect(screen.getByLabelText('Data Storage Location')).toBeInTheDocument();
+    expect(
+      screen.getByRole('radiogroup', {name: 'Data Storage Location'})
+    ).toBeInTheDocument();
     const link = screen.getByText<HTMLAnchorElement>('Learn More');
     expect(link).toBeInTheDocument();
     expect(link.href).toBe(DATA_STORAGE_DOCS_LINK);
     await userEvent.type(screen.getByPlaceholderText('e.g. My Company'), 'Good Burger');
-    await selectEvent.select(
-      screen.getByRole('combobox', {name: 'Data Storage Location'}),
-      'European Union (EU)'
-    );
+    await userEvent.click(screen.getByRole('radio', {name: 'European Union'}));
     await userEvent.click(screen.getByText('Create Organization'));
 
     await waitFor(() => {
@@ -281,15 +280,14 @@ describe('OrganizationCreate', () => {
     });
 
     render(<OrganizationCreate />);
-    expect(screen.getByLabelText('Data Storage Location')).toBeInTheDocument();
+    expect(
+      screen.getByRole('radiogroup', {name: 'Data Storage Location'})
+    ).toBeInTheDocument();
     const link = screen.getByText<HTMLAnchorElement>('Learn More');
     expect(link).toBeInTheDocument();
     expect(link.href).toBe(DATA_STORAGE_DOCS_LINK);
     await userEvent.type(screen.getByPlaceholderText('e.g. My Company'), 'Good Burger');
-    await selectEvent.select(
-      screen.getByRole('combobox', {name: 'Data Storage Location'}),
-      'European Union (EU)'
-    );
+    await userEvent.click(screen.getByRole('radio', {name: 'European Union'}));
     await userEvent.click(screen.getByText('Create Organization'));
 
     await waitFor(() => {

@@ -3,6 +3,7 @@ import {UserFixture} from 'sentry-fixture/user';
 
 import type {User} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import type {AutomationConfig} from 'sentry/views/seerWorkflows/automations';
 import {useFetchConfigs} from 'sentry/views/seerWorkflows/automations/hooks/configs';
 import {
   AutomationSnapshotFrame,
@@ -40,6 +41,7 @@ const CONFIGS: Record<string, SeerWorkflowConfigResponse> = {
   'scheduled-active': SeerWorkflowConfigFixture({
     id: '7',
     projects: [-1],
+    projectIds: [-1],
     dateLastRun: minutesAgo(90),
   }),
   'scheduled-paused-never-run': SeerWorkflowConfigFixture({
@@ -47,6 +49,7 @@ const CONFIGS: Record<string, SeerWorkflowConfigResponse> = {
     enabled: false,
     nextFireAt: null,
     projects: [1, 2, 3],
+    projectIds: [1, 2, 3],
   }),
   'metric-active-updated-by-user': SeerWorkflowConfigFixture({
     id: '7',
@@ -67,19 +70,15 @@ const CONFIGS: Record<string, SeerWorkflowConfigResponse> = {
   }),
 };
 
-function renderDetail(
-  width: number,
-  result: Partial<ReturnType<typeof useFetchConfigs>>
-) {
+function renderDetail(width: number, config: AutomationConfig) {
   jest
     .mocked(useFetchConfigs)
     .mockReturnValue({
-      data: undefined,
+      data: {json: {configs: [config]}, headers: {}},
       isPending: false,
       isError: false,
       refetch: jest.fn(),
-      ...result,
-    } as ReturnType<typeof useFetchConfigs>);
+    } as unknown as ReturnType<typeof useFetchConfigs>);
 
   const queryClient = makeSnapshotQueryClient([
     [
@@ -118,10 +117,10 @@ describe('AutomationDetail', () => {
   const wide = {viewport: 1200, tags: SNAPSHOT_TAGS};
 
   for (const [name, config] of Object.entries(CONFIGS)) {
-    it.snapshot(name, () => renderDetail(1200, {data: [config]}), wide);
+    it.snapshot(name, () => renderDetail(1200, config), wide);
   }
 
-  it.snapshot('long-name', () => renderDetail(520, {data: [LONG_NAME_CONFIG]}), {
+  it.snapshot('long-name', () => renderDetail(520, LONG_NAME_CONFIG), {
     viewport: 520,
     tags: SNAPSHOT_TAGS,
   });

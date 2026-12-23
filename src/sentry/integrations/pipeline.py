@@ -44,10 +44,18 @@ from sentry.pipeline.types import PipelineStepResult
 from sentry.pipeline.views.base import ApiPipelineSteps, PipelineView
 from sentry.shared_integrations.exceptions import IntegrationError, IntegrationProviderError
 from sentry.users.models.identity import Identity, IdentityProvider, IdentityStatus
+from sentry.users.models.user import User
+from sentry.users.services.user.model import RpcUser
 from sentry.utils import metrics
 from sentry.web.helpers import render_to_response
 
-__all__ = ["IntegrationPipeline", "IntegrationPipelineError", "initialize_integration_pipeline"]
+__all__ = [
+    "IntegrationPipeline",
+    "IntegrationPipelineError",
+    "get_enabled_features",
+    "initialize_integration_pipeline",
+    "install_integration",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +66,24 @@ class IntegrationPipelineError(Exception):
     def __init__(self, message: str, not_found: bool = False) -> None:
         self.not_found = not_found
         super().__init__(message)
+
+
+def get_enabled_features(
+    provider: IntegrationProvider, organization: Organization | RpcOrganization
+) -> dict[str, bool]:
+    """
+    Whether the organization has each of the provider's features, by feature flag. An integration
+    can only be set up with at least one of them. Features without a flag count as enabled.
+    """
+    is_feature_enabled: dict[str, bool] = {}
+    for feature in provider.features:
+        feature_flag_name = "organizations:integrations-%s" % feature.value
+        try:
+            features.get(feature_flag_name, None)
+            is_feature_enabled[feature_flag_name] = features.has(feature_flag_name, organization)
+        except FeatureNotRegistered:
+            is_feature_enabled[feature_flag_name] = True
+    return is_feature_enabled
 
 
 def initialize_integration_pipeline(
@@ -84,15 +110,7 @@ def initialize_integration_pipeline(
             "This integration is not available for your organization.", not_found=True
         )
 
-    is_feature_enabled: dict[str, bool] = {}
-    for feature in pipeline.provider.features:
-        feature_flag_name = "organizations:integrations-%s" % feature.value
-        try:
-            features.get(feature_flag_name, None)
-            is_feature_enabled[feature_flag_name] = features.has(feature_flag_name, organization)
-        except FeatureNotRegistered:
-            is_feature_enabled[feature_flag_name] = True
-
+    is_feature_enabled = get_enabled_features(pipeline.provider, organization)
     if not any(is_feature_enabled.values()):
         raise IntegrationPipelineError(
             "At least one feature from this list has to be enabled in order to setup the integration:\n%s"
@@ -162,6 +180,150 @@ def _has_live_installations(integration: Integration) -> bool:
         .exclude(status__in=[ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS])
         .exists()
     )
+
+
+def install_integration(
+    *,
+    provider: IntegrationProvider,
+    data: IntegrationData,
+    organization: RpcOrganization,
+    user: User | RpcUser,
+) -> tuple[Integration, OrganizationIntegration]:
+    """
+    Core model operations for installing an integration: create/update
+    Integration, link identity, create OrganizationIntegration.
+
+    Doesn't check that the user may install integrations, write the audit log or
+    run the provider's post_install: those are up to the caller.
+
+    Raises IntegrationError on failure.
+    """
+    if not provider.reject_pending_deletion_reinstall:
+        return _install_integration_transaction(provider, data, organization, user)
+
+    try:
+        with transaction.atomic(using=router.db_for_write(Integration)):
+            return _install_integration_transaction(provider, data, organization, user)
+    except OrganizationIntegrationDeletionInProgress as error:
+        raise IntegrationError(
+            _(
+                "This integration is already being removed. "
+                "Removal is queued automatically; try installing it again in about 15 minutes."
+            )
+        ) from error
+
+
+def _install_integration_transaction(
+    provider: IntegrationProvider,
+    data: IntegrationData,
+    organization: RpcOrganization,
+    user: User | RpcUser,
+) -> tuple[Integration, OrganizationIntegration]:
+    if "expect_exists" in data:
+        # Created by the provider's install webhook, and it may have been uninstalled
+        # since the link was opened.
+        integration = Integration.objects.get_or_none(
+            provider=provider.integration_key,
+            external_id=data["external_id"],
+            status=ObjectStatus.ACTIVE,
+        )
+        if integration is None:
+            raise IntegrationError(
+                "This installation no longer exists. Reinstall the app and try again."
+            )
+    else:
+        integration = ensure_integration(
+            provider.integration_key,
+            data,
+            overwrite_existing_integration=provider.overwrite_existing_integration,
+        )
+
+    # Does this integration provide a user identity for the user setting up
+    # the integration?
+    identity = data.get("user_identity")
+    identity_model = None
+    if identity:
+        # Some identity providers may not be directly associated to the
+        # external integration. Integrations may specify the external_id to
+        # be used for the idp.
+        idp_external_id = data.get("idp_external_id", data["external_id"])
+        idp_config = data.get("idp_config", {})
+
+        idp, created = IdentityProvider.objects.get_or_create(
+            external_id=idp_external_id, type=identity["type"], defaults={"config": idp_config}
+        )
+        if not created:
+            idp.update(config=idp_config)
+
+        identity_data = {
+            "status": IdentityStatus.VALID,
+            "scopes": identity["scopes"],
+            "data": identity["data"],
+            "date_verified": timezone.now(),
+        }
+
+        try:
+            identity_model = Identity.objects.link_identity(
+                user=user,
+                idp=idp,
+                external_id=identity["external_id"],
+                should_reattach=False,
+                defaults=identity_data,
+            )
+        except IntegrityError:
+            # If the external_id is already used for a different user then throw an error
+            # otherwise we have the same user with a new external id
+            # and we update the identity with the new external_id and identity data
+            try:
+                matched_identity = Identity.objects.get(
+                    idp=idp, external_id=identity["external_id"]
+                )
+            except Identity.DoesNotExist:
+                # The user is linked to a different external_id. It's ok to relink
+                # here because they'll still be able to log in with the new external_id.
+                identity_model = Identity.objects.update_external_id_and_defaults(
+                    idp, identity["external_id"], user, identity_data
+                )
+            else:
+                provider.get_logger().info(
+                    "finish_pipeline.identity_linked_different_user",
+                    extra={
+                        "idp_id": idp.id,
+                        "external_id": identity["external_id"],
+                        "object_id": matched_identity.id,
+                        "user_id": user.id,
+                        "type": identity["type"],
+                        "organization_id": organization.id,
+                        "provider_key": provider.key,
+                    },
+                )
+                # If we don't need a default identity, we don't have to throw an error
+                if provider.needs_default_identity:
+                    proper_name = idp.get_provider().name
+                    raise IntegrationError(
+                        _(
+                            "The provided %(proper_name)s account is linked to a different Sentry user. "
+                            "To continue linking the current Sentry user, please use a different %(proper_name)s account."
+                        )
+                        % ({"proper_name": proper_name})
+                    )
+
+    default_auth_id = None
+    if provider.needs_default_identity:
+        if not (identity and identity_model):
+            raise NotImplementedError("Integration requires an identity")
+        default_auth_id = identity_model.id
+
+    org_integration = integration.add_organization(
+        organization,
+        user,
+        default_auth_id=default_auth_id,
+        reject_pending_deletion=provider.reject_pending_deletion_reinstall,
+    )
+    if org_integration is None:
+        raise IntegrationError("Could not create the integration for this organization.")
+
+    return integration, org_integration
 
 
 class IntegrationPipeline(Pipeline[Never, PipelineSessionStore]):
@@ -279,134 +441,13 @@ class IntegrationPipeline(Pipeline[Never, PipelineSessionStore]):
         return response
 
     def _install_integration(self, data: IntegrationData) -> OrganizationIntegration:
-        """
-        Core model operations for finishing the pipeline: create/update
-        Integration, link identity, create OrganizationIntegration.
-
-        Raises IntegrationError on failure. Returns the created OrganizationIntegration.
-        """
-        if not self.provider.reject_pending_deletion_reinstall:
-            return self._install_integration_transaction(data)
-
-        try:
-            with transaction.atomic(using=router.db_for_write(Integration)):
-                return self._install_integration_transaction(data)
-        except OrganizationIntegrationDeletionInProgress as error:
-            raise IntegrationError(
-                _(
-                    "This integration is already being removed. "
-                    "Removal is queued automatically; try installing it again in about 15 minutes."
-                )
-            ) from error
-
-    def _install_integration_transaction(self, data: IntegrationData) -> OrganizationIntegration:
-        if "expect_exists" in data:
-            # Created by the provider's install webhook, and it may have been uninstalled
-            # since the link was opened.
-            integration = Integration.objects.get_or_none(
-                provider=self.provider.integration_key,
-                external_id=data["external_id"],
-                status=ObjectStatus.ACTIVE,
-            )
-            if integration is None:
-                raise IntegrationError(
-                    "This installation no longer exists. Reinstall the app and try again."
-                )
-            self.integration = integration
-        else:
-            self.integration = ensure_integration(
-                self.provider.integration_key,
-                data,
-                overwrite_existing_integration=self.provider.overwrite_existing_integration,
-            )
-
         assert self.request.user.is_authenticated
-
-        # Does this integration provide a user identity for the user setting up
-        # the integration?
-        identity = data.get("user_identity")
-        identity_model = None
-        if identity:
-            # Some identity providers may not be directly associated to the
-            # external integration. Integrations may specify the external_id to
-            # be used for the idp.
-            idp_external_id = data.get("idp_external_id", data["external_id"])
-            idp_config = data.get("idp_config", {})
-
-            idp, created = IdentityProvider.objects.get_or_create(
-                external_id=idp_external_id, type=identity["type"], defaults={"config": idp_config}
-            )
-            if not created:
-                idp.update(config=idp_config)
-
-            identity_data = {
-                "status": IdentityStatus.VALID,
-                "scopes": identity["scopes"],
-                "data": identity["data"],
-                "date_verified": timezone.now(),
-            }
-
-            try:
-                identity_model = Identity.objects.link_identity(
-                    user=self.request.user,
-                    idp=idp,
-                    external_id=identity["external_id"],
-                    should_reattach=False,
-                    defaults=identity_data,
-                )
-            except IntegrityError:
-                # If the external_id is already used for a different user then throw an error
-                # otherwise we have the same user with a new external id
-                # and we update the identity with the new external_id and identity data
-                try:
-                    matched_identity = Identity.objects.get(
-                        idp=idp, external_id=identity["external_id"]
-                    )
-                except Identity.DoesNotExist:
-                    # The user is linked to a different external_id. It's ok to relink
-                    # here because they'll still be able to log in with the new external_id.
-                    identity_model = Identity.objects.update_external_id_and_defaults(
-                        idp, identity["external_id"], self.request.user, identity_data
-                    )
-                else:
-                    self.get_logger().info(
-                        "finish_pipeline.identity_linked_different_user",
-                        extra={
-                            "idp_id": idp.id,
-                            "external_id": identity["external_id"],
-                            "object_id": matched_identity.id,
-                            "user_id": self.request.user.id,
-                            "type": identity["type"],
-                            "organization_id": self.organization.id if self.organization else None,
-                            "provider_key": self.provider.key,
-                        },
-                    )
-                    # If we don't need a default identity, we don't have to throw an error
-                    if self.provider.needs_default_identity:
-                        proper_name = idp.get_provider().name
-                        raise IntegrationError(
-                            _(
-                                "The provided %(proper_name)s account is linked to a different Sentry user. "
-                                "To continue linking the current Sentry user, please use a different %(proper_name)s account."
-                            )
-                            % ({"proper_name": proper_name})
-                        )
-
-        default_auth_id = None
-        if self.provider.needs_default_identity:
-            if not (identity and identity_model):
-                raise NotImplementedError("Integration requires an identity")
-            default_auth_id = identity_model.id
-
-        org_integration = self.integration.add_organization(
-            self.organization,
-            self.request.user,
-            default_auth_id=default_auth_id,
-            reject_pending_deletion=self.provider.reject_pending_deletion_reinstall,
+        self.integration, org_integration = install_integration(
+            provider=self.provider,
+            data=data,
+            organization=self.organization,
+            user=self.request.user,
         )
-        if org_integration is None:
-            raise IntegrationError("Could not create the integration for this organization.")
-
         return org_integration
 
     def _finish_pipeline(self, data: IntegrationData) -> HttpResponseBase:

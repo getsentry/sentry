@@ -291,13 +291,12 @@ function ReceiptTable({
             </Table.RowCell>
             <Table.RowCell justify="end">
               <Flex justify="end" gap="md" wrap="wrap">
-                {organization.features.includes('invoice-usage-downloads') &&
-                  payment.usageCsvLinks && (
-                    <UsageCsvDownloads
-                      links={payment.usageCsvLinks}
-                      iconOnly={isSmallContainer}
-                    />
-                  )}
+                {payment.usageCsvLinks && (
+                  <UsageCsvDownloads
+                    links={payment.usageCsvLinks}
+                    iconOnly={isSmallContainer}
+                  />
+                )}
                 <LinkButton
                   aria-label={t('Download PDF')}
                   icon={<IconDownload />}

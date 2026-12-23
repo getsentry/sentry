@@ -12,13 +12,13 @@ import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {
   ANNOTATION_CATEGORIES,
+  ANNOTATION_CATEGORY_ORDER,
   annotationCategoriesIn,
   totalAnnotationCount,
 } from 'sentry/components/charts/annotations/kinds';
 import type {
   AnnotationCategory,
   AnnotationCount,
-  AnnotationKind,
 } from 'sentry/components/charts/annotations/types';
 import {usePageFilterDates} from 'sentry/components/checkInTimeline/hooks/useMonitorDates';
 import {Count} from 'sentry/components/count';
@@ -50,8 +50,6 @@ import {
   type AnnotationListSortDirection,
 } from './useAnnotationListRows';
 
-const CATEGORY_ORDER = Object.keys(ANNOTATION_CATEGORIES) as AnnotationCategory[];
-
 function intersectRanges(a: TimeRange, b: TimeRange): TimeRange | null {
   const start = Math.max(a.start, b.start);
   const end = Math.min(a.end, b.end);
@@ -59,7 +57,6 @@ function intersectRanges(a: TimeRange, b: TimeRange): TimeRange | null {
 }
 
 interface AnnotationsPanelProps {
-  annotationKinds: readonly AnnotationKind[];
   counts: readonly AnnotationCount[];
   dataset: DiscoverDatasets;
   interval: string;
@@ -70,7 +67,6 @@ interface AnnotationsPanelProps {
 }
 
 export function AnnotationsPanel({
-  annotationKinds,
   counts,
   dataset,
   interval,
@@ -120,9 +116,15 @@ export function AnnotationsPanel({
     direction,
     setTypes,
     setDirection,
-  } = useAnnotationListRows({annotationKinds, dataset, interval, focus});
+  } = useAnnotationListRows({
+    dataset,
+    interval,
+    focus,
+    // The list isn't shown without counts
+    enabled: isLoading || counts.length > 0,
+  });
 
-  const categoryCounts = CATEGORY_ORDER.filter(
+  const categoryCounts = ANNOTATION_CATEGORY_ORDER.filter(
     category =>
       selectedTypes?.includes(category) ||
       focusedCounts.some(count => count.category === category)
@@ -253,15 +255,16 @@ export function AnnotationsPanel({
       focused: defined(focus),
     });
 
+  const hasNoTypesSelected = selectedTypes?.length === 0;
+  const noTypesMatchTitle = hasNoTypesSelected
+    ? t('No annotation types selected.')
+    : t('No annotations match these types.');
+
   const listEmptyState = hasPrevious ? (
     <EmptyState title={t('No more annotations.')} />
   ) : selectedTypes ? (
     <EmptyState
-      title={
-        selectedTypes.length === 0
-          ? t('No annotation types selected.')
-          : t('No annotations match these types.')
-      }
+      title={noTypesMatchTitle}
       action={
         <Button size="sm" onClick={showAllTypes}>
           {t('Show all types')}
@@ -338,6 +341,16 @@ export function AnnotationsPanel({
           counts={chartCounts}
           colors={categoryColors}
           dataset={dataset}
+          empty={
+            <EmptyState
+              title={noTypesMatchTitle}
+              description={
+                hasNoTypesSelected
+                  ? t('Select a type in the legend to see its annotations.')
+                  : undefined
+              }
+            />
+          }
           interval={interval}
           source={source}
           timeRange={timeRange}
@@ -381,7 +394,7 @@ export function AnnotationsPanel({
               <OverlayTrigger.Button {...triggerProps} aria-label={t('Annotation types')}>
                 {typeSelect.value.length > 0
                   ? triggerProps.children
-                  : selectedTypes?.length === 0
+                  : hasNoTypesSelected
                     ? t('None')
                     : t('All')}
               </OverlayTrigger.Button>

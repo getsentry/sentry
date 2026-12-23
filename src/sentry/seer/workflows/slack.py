@@ -73,12 +73,14 @@ def _sync_parent(run: SeerWorkflowRun, destination: WorkflowSlackDestination, na
         logger.info("seer.workflow.slack.installation_unavailable", extra={"run_id": run.id})
         return bool(existing)
     organization = run.organization
+    automation_path = (
+        f"/organizations/{organization.slug}/seer/automations/{run.workflow_config_id}/"
+    )
     data = SeerAutomationRunStarted(
         organization_id=organization.id,
         automation_name=name,
-        runs_url=organization.absolute_url(
-            f"/organizations/{organization.slug}/seer/automations/{run.workflow_config_id}/runs/"
-        ),
+        automation_url=organization.absolute_url(automation_path),
+        runs_url=organization.absolute_url(f"{automation_path}runs/"),
         investigation_urls=[investigation.get_absolute_url() for investigation in investigations],
     )
     renderable, _ = NotificationService.render_template(

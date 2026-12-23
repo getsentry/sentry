@@ -40,7 +40,9 @@ describe('NewAutomationPage', () => {
 
     await userEvent.click(screen.getByRole('button', {name: card}));
 
-    expect(await screen.findByRole('textbox', {name: 'Name'})).toHaveValue(name);
+    const nameInput = await screen.findByRole('textbox', {name: 'Name'});
+    expect(nameInput).toHaveValue(name);
+    expect(nameInput).toHaveAttribute('data-1p-ignore');
     expect(router.location.query.start).toBe(start);
   });
 });

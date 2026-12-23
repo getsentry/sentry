@@ -52,7 +52,7 @@ export const startsSchema = z.discriminatedUnion('on', [
  */
 export type Starts = z.infer<typeof startsSchema>;
 
-type StartKind = Starts['on'];
+export type StartKind = Starts['on'];
 
 export const START_KINDS = ['schedule', 'trigger'] as const satisfies StartKind[];
 
@@ -66,8 +66,8 @@ export const START_STRATEGIES = {
   trigger: 'triggered_investigation',
 } as const satisfies Record<StartKind, WorkflowStrategy>;
 
-// Triggers can't cover every project until all-project detectors roll out
-export const START_COVERS_ALL_PROJECTS: Record<StartKind, boolean> = {
+// A trigger on every project can start a lot of runs
+export const START_DEFAULTS_TO_ALL_PROJECTS: Record<StartKind, boolean> = {
   schedule: true,
   trigger: false,
 };

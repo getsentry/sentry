@@ -5,9 +5,7 @@ from django.views.generic import View
 
 from sentry.charts import backend as charts
 from sentry.charts.types import ChartType
-from sentry.integrations.slack.work_objects.investigations import (
-    CHART_SIZE as INVESTIGATION_CARD_CHART_SIZE,
-)
+from sentry.investigations.services.card import CHART_SIZE as INVESTIGATION_CARD_CHART_SIZE
 from sentry.web.frontend.base import internal_cell_silo_view
 from sentry.web.frontend.debug.charts.anomaly_investigation_example import (
     ANOMALY_INVESTIGATION_EXAMPLE,
