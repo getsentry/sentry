@@ -67,6 +67,8 @@ def test_try_symbolicate_happy_path(default_project: Project, circuit_breaker: m
         in (source["url"])
     )
     assert source["token"]
+    # The UI names each source that teapot reports on.
+    assert apply.call_args.args[2] == {"sentry:project": "Sentry"}
 
     # A successful decode closes the loop on the breaker.
     circuit_breaker.record_success.assert_called_once()
