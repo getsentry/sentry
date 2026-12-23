@@ -1,8 +1,6 @@
-import {useCallback, useMemo} from 'react';
-import styled from '@emotion/styled';
 import * as Sentry from '@sentry/react';
 import {useQueryClient} from '@tanstack/react-query';
-import {Observer} from 'mobx-react-lite';
+import {z} from 'zod';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -10,21 +8,20 @@ import {DrawerBody, DrawerHeader} from '@sentry/scraps/drawer';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
-import {TextField} from 'sentry/components/forms/fields/textField';
-import {Form} from 'sentry/components/forms/form';
-import {FormModel} from 'sentry/components/forms/model';
-import type {OnSubmitCallback} from 'sentry/components/forms/types';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useCreateAutomation} from 'sentry/views/automations/hooks';
 import {useAutomationBuilderErrors} from 'sentry/views/automations/hooks/useAutomationBuilderErrors';
-import {mapAutomationFormErrors} from 'sentry/views/automations/utils/mapAutomationFormErrors';
 import {resolveDetectorIdsForProjects} from 'sentry/views/automations/utils/resolveDetectorIdsForProjects';
 
 import {ActionThrottleSelectField} from './forms/actionThrottleSelectField';
 import {getAutomationAnalyticsPayload} from './forms/common/getAutomationAnalyticsPayload';
-import {AutomationFormProvider, useAutomationFormContext} from './forms/context';
+import {
+  AutomationFormProvider,
+  useAutomationForm,
+  useAutomationFormContext,
+} from './forms/context';
 import {useSetAutomaticAutomationName} from './forms/useSetAutomaticAutomationName';
 import {AutomationBuilder} from './automationBuilder';
 import {
@@ -35,13 +32,15 @@ import {AutomationBuilderErrorContext} from './automationBuilderErrorContext';
 import type {AutomationFormData} from './automationFormData';
 import {getNewAutomationData, validateAutomationBuilderState} from './automationFormData';
 
-const DEFAULT_INITIAL_DATA = {
+const DEFAULT_INITIAL_DATA: AutomationFormData = {
   allProjects: false,
-  name: '',
+  detectorIds: [],
+  enabled: true,
   environment: null,
   frequency: 0,
+  name: '',
   projectIds: [],
-  detectorIds: [],
+  specificMonitors: false,
 };
 
 interface AutomationBuilderDrawerProps {
@@ -55,9 +54,9 @@ interface AutomationBuilderDrawerProps {
   onSuccess?: (automationId: string) => void;
 }
 
-function FormBody({closeDrawer, model}: {closeDrawer: () => void; model: FormModel}) {
+function FormBody({closeDrawer}: {closeDrawer: () => void}) {
   useSetAutomaticAutomationName();
-  const {setHasSetAutomationName} = useAutomationFormContext();
+  const {form, setHasSetAutomationName} = useAutomationFormContext();
 
   return (
     <DrawerBody>
@@ -71,23 +70,24 @@ function FormBody({closeDrawer, model}: {closeDrawer: () => void; model: FormMod
           </Stack>
           <ActionThrottleSelectField />
         </Stack>
-        <EmbeddedTextField
-          required
+        <form.AppField
           name="name"
-          label={t('Alert Name')}
-          placeholder={t('Notify via Email')}
-          onKeyDown={() => setHasSetAutomationName(true)}
-          inline={false}
-        />
+          validators={{onDynamic: z.string().min(1, t('Alert name is required'))}}
+        >
+          {field => (
+            <field.Layout.Stack label={t('Alert Name')} required>
+              <field.Input
+                value={field.state.value}
+                onChange={field.handleChange}
+                onKeyDown={() => setHasSetAutomationName(true)}
+                placeholder={t('Notify via Email')}
+              />
+            </field.Layout.Stack>
+          )}
+        </form.AppField>
         <Flex justify="end" gap="md">
           <Button onClick={closeDrawer}>{t('Cancel')}</Button>
-          <Observer>
-            {() => (
-              <Button variant="primary" type="submit" busy={model.isSaving}>
-                {t('Create Alert')}
-              </Button>
-            )}
-          </Observer>
+          <form.SubmitButton>{t('Create Alert')}</form.SubmitButton>
         </Flex>
       </Stack>
     </DrawerBody>
@@ -103,7 +103,6 @@ export function AutomationBuilderDrawerForm({
   initialData,
 }: AutomationBuilderDrawerProps) {
   const organization = useOrganization();
-  const model = useMemo(() => new FormModel(), []);
   const {state, actions} = useAutomationBuilderReducer();
   const queryClient = useQueryClient();
 
@@ -113,13 +112,12 @@ export function AutomationBuilderDrawerForm({
     removeError,
   } = useAutomationBuilderErrors();
 
-  const {mutateAsync: createAutomation, error} = useCreateAutomation({
-    suppressErrorMessage: true,
-  });
+  const {mutateAsync: createAutomation, error} = useCreateAutomation();
 
-  const handleSubmit = useCallback<OnSubmitCallback>(
-    async (data, onSubmitSuccess, onSubmitError, _event, formModel) => {
-      const errors = validateAutomationBuilderState(state, data as AutomationFormData, {
+  const form = useAutomationForm({
+    defaultValues: {...DEFAULT_INITIAL_DATA, ...initialData},
+    submit: async data => {
+      const errors = validateAutomationBuilderState(state, data, {
         validateConnectedMonitors: false,
       });
       setAutomationBuilderErrors(errors);
@@ -127,9 +125,7 @@ export function AutomationBuilderDrawerForm({
       if (Object.keys(errors).length > 0) {
         trackAnalytics('automation.created', {
           organization,
-          ...getAutomationAnalyticsPayload(
-            getNewAutomationData({data: data as AutomationFormData, state})
-          ),
+          ...getAutomationAnalyticsPayload(getNewAutomationData({data, state})),
           source: 'drawer',
           success: false,
         });
@@ -137,8 +133,7 @@ export function AutomationBuilderDrawerForm({
       }
 
       const formData = await resolveDetectorIdsForProjects({
-        formData: data as AutomationFormData,
-        onSubmitError,
+        formData: data,
         organization,
         projectIds: data.projectIds,
         queryClient,
@@ -146,16 +141,12 @@ export function AutomationBuilderDrawerForm({
       if (!formData) {
         return;
       }
-      const analyticsPayload = getAutomationAnalyticsPayload(
-        getNewAutomationData({data: formData, state})
-      );
+      const newAutomationData = getNewAutomationData({data: formData, state});
+      const analyticsPayload = getAutomationAnalyticsPayload(newAutomationData);
 
       try {
-        formModel.setFormSaving();
         toast.loading(t('Creating Alert...'));
-        const newAutomationData = getNewAutomationData({data: formData, state});
         const automation = await createAutomation(newAutomationData);
-        onSubmitSuccess(formModel.getData());
         trackAnalytics('automation.created', {
           organization,
           ...analyticsPayload,
@@ -165,7 +156,6 @@ export function AutomationBuilderDrawerForm({
         onSuccess?.(automation.id);
         toast.success(t('Alert created'));
       } catch (err) {
-        onSubmitError(err);
         Sentry.logger.warn('Create alert request failure (drawer)', {
           error: err,
           details: analyticsPayload,
@@ -176,47 +166,28 @@ export function AutomationBuilderDrawerForm({
           source: 'drawer',
           success: false,
         });
+        throw err;
       }
     },
-    [
-      state,
-      setAutomationBuilderErrors,
-      queryClient,
-      organization,
-      createAutomation,
-      onSuccess,
-    ]
-  );
+  });
 
   return (
-    <Form
-      hideFooter
-      initialData={{...DEFAULT_INITIAL_DATA, ...initialData}}
-      onSubmit={handleSubmit}
-      model={model}
-      mapFormErrors={mapAutomationFormErrors}
-    >
-      <AutomationFormProvider>
-        <DrawerHeader hideBar />
-        <AutomationBuilderErrorContext.Provider
-          value={{
-            errors: automationBuilderErrors,
-            setErrors: setAutomationBuilderErrors,
-            removeError,
-            mutationErrors: error?.responseJSON,
-          }}
+    <AutomationFormProvider form={form}>
+      <DrawerHeader hideBar />
+      <AutomationBuilderErrorContext.Provider
+        value={{
+          errors: automationBuilderErrors,
+          setErrors: setAutomationBuilderErrors,
+          removeError,
+          mutationErrors: error?.responseJSON,
+        }}
+      >
+        <AutomationBuilderContext.Provider
+          value={{state, actions, showTriggerLogicTypeSelector: false}}
         >
-          <AutomationBuilderContext.Provider
-            value={{state, actions, showTriggerLogicTypeSelector: false}}
-          >
-            <FormBody closeDrawer={closeDrawer} model={model} />
-          </AutomationBuilderContext.Provider>
-        </AutomationBuilderErrorContext.Provider>
-      </AutomationFormProvider>
-    </Form>
+          <FormBody closeDrawer={closeDrawer} />
+        </AutomationBuilderContext.Provider>
+      </AutomationBuilderErrorContext.Provider>
+    </AutomationFormProvider>
   );
 }
-
-const EmbeddedTextField = styled(TextField)`
-  padding: 0;
-`;

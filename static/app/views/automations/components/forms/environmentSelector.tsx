@@ -1,27 +1,26 @@
-import {useContext, useMemo} from 'react';
+import {useMemo} from 'react';
 
 import type {SelectOption, SelectOptionOrSection} from '@sentry/scraps/compactSelect';
-import {CompactSelect} from '@sentry/scraps/compactSelect';
+import {Container} from '@sentry/scraps/layout';
 
-import {FormContext} from 'sentry/components/forms/formContext';
 import {t} from 'sentry/locale';
 import {useProjects} from 'sentry/utils/useProjects';
 import {useConnectedDetectors} from 'sentry/views/automations/hooks/useConnectedDetectors';
 
-import {useFormField} from './useFormField';
+import {useAutomationFormContext, useAutomationFormValue} from './context';
 
 export function EnvironmentSelector() {
-  const value = useFormField<string | null>('environment');
-  const allProjects = useFormField<boolean>('allProjects');
-  const projectIds = useFormField<string[]>('projectIds');
+  const {form} = useAutomationFormContext();
+  const value = useAutomationFormValue('environment');
+  const allProjects = useAutomationFormValue('allProjects');
+  const projectIds = useAutomationFormValue('projectIds');
   const {connectedDetectors} = useConnectedDetectors();
-  const {form} = useContext(FormContext);
   const {projects, initiallyLoaded: projectsLoaded} = useProjects();
 
   const options = useMemo<Array<SelectOptionOrSection<string>>>(() => {
     // Project selection overrides saved detector IDs until the form is submitted.
     const selectedProjectIds = new Set(
-      projectIds?.length
+      projectIds.length
         ? projectIds
         : connectedDetectors.map(detector => detector.projectId)
     );
@@ -63,15 +62,22 @@ export function EnvironmentSelector() {
   }, [allProjects, connectedDetectors, projectIds, projects, value]);
 
   return (
-    <CompactSelect
-      options={options}
-      search
-      disabled={!projectsLoaded}
-      sizeLimit={20}
-      multiple={false}
-      value={value ?? ''}
-      onChange={selected => form?.setValue('environment', selected.value || null)}
-    />
+    <form.AppField name="environment">
+      {field => (
+        <field.Layout.Stack label={t('Environment')}>
+          <Container maxWidth="400px">
+            <field.CompactSelect
+              options={options}
+              search
+              disabled={!projectsLoaded}
+              sizeLimit={20}
+              value={field.state.value ?? ''}
+              onChange={selected => field.handleChange(selected || null)}
+            />
+          </Container>
+        </field.Layout.Stack>
+      )}
+    </form.AppField>
   );
 }
 

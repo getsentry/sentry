@@ -1,5 +1,4 @@
 import {useNavigate} from 'react-router';
-import {Observer} from 'mobx-react-lite';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {openConfirmModal} from '@sentry/scraps/confirm';
@@ -7,7 +6,6 @@ import {Grid} from '@sentry/scraps/layout';
 import {Separator} from '@sentry/scraps/separator';
 import {toast} from '@sentry/scraps/toast';
 
-import type {FormModel} from 'sentry/components/forms/model';
 import {t} from 'sentry/locale';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
 import {
@@ -21,12 +19,14 @@ import {
 } from 'sentry/views/automations/hooks';
 import {useAutomationEditPermission} from 'sentry/views/automations/hooks/useCanEditAutomation';
 
+import {useAutomationFormContext} from './forms/context';
+
 interface EditAutomationActionsProps {
   automation: Automation;
-  form: FormModel;
 }
 
-export function EditAutomationActions({automation, form}: EditAutomationActionsProps) {
+export function EditAutomationActions({automation}: EditAutomationActionsProps) {
+  const {form} = useAutomationFormContext();
   const organization = useOrganization();
   const navigate = useNavigate();
   const {
@@ -94,20 +94,14 @@ export function EditAutomationActions({automation, form}: EditAutomationActionsP
         >
           {t('Cancel')}
         </LinkButton>
-        <Observer>
-          {() => (
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              busy={form.isSaving || isPermissionPending}
-              disabled={!canEdit}
-              tooltipProps={permissionTooltip}
-            >
-              {t('Save')}
-            </Button>
-          )}
-        </Observer>
+        <form.SubmitButton
+          size="sm"
+          busy={isPermissionPending}
+          disabled={!canEdit}
+          tooltipProps={permissionTooltip}
+        >
+          {t('Save')}
+        </form.SubmitButton>
       </Grid>
     </div>
   );

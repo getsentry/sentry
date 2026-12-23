@@ -1,7 +1,6 @@
-import styled from '@emotion/styled';
-
-import {SelectField} from 'sentry/components/forms/fields/selectField';
 import {t} from 'sentry/locale';
+
+import {useAutomationFormContext} from './context';
 
 const FREQUENCY_OPTIONS = [
   {value: 0, label: t('Get notified on every trigger')},
@@ -17,20 +16,18 @@ const FREQUENCY_OPTIONS = [
 ];
 
 export function ActionThrottleSelectField() {
+  const {form} = useAutomationFormContext();
   return (
-    <EmbeddedSelectField
-      required
-      name="frequency"
-      inline={false}
-      clearable={false}
-      options={FREQUENCY_OPTIONS}
-      label={t('Action Throttle')}
-    />
+    <form.AppField name="frequency">
+      {field => (
+        <field.Layout.Stack label={t('Action Throttle')} required>
+          <field.Select
+            value={field.state.value}
+            onChange={field.handleChange}
+            options={FREQUENCY_OPTIONS}
+          />
+        </field.Layout.Stack>
+      )}
+    </form.AppField>
   );
 }
-
-const EmbeddedSelectField = styled(SelectField)`
-  padding: 0;
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  text-transform: none;
-`;

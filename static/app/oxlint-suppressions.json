@@ -1628,9 +1628,6 @@
   "components/workflowEngine/form/automationBuilderSelect.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
-  "components/workflowEngine/form/environmentSelector.tsx": {
-    "app-boundaries/no-views": {"count": 1}
-  },
   "components/workflowEngine/form/fullHeightForm.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 2},
     "@sentry/scraps/prefer-primitives": {"count": 1}
@@ -2253,13 +2250,7 @@
     "@sentry/scraps/no-direct-tooltip": {"count": 1},
     "@sentry/scraps/prefer-primitives": {"count": 2}
   },
-  "views/automations/components/automationAlertPreview.spec.tsx": {
-    "@sentry/require-fake-timer-cleanup": {"count": 2}
-  },
   "views/automations/components/automationBuilder.tsx": {
-    "@sentry/scraps/prefer-primitives": {"count": 1}
-  },
-  "views/automations/components/automationBuilderDrawerForm.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
   "views/automations/components/automationBuilderRow.tsx": {

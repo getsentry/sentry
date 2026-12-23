@@ -1,9 +1,15 @@
 import {
   ActionFilterFixture,
+  ActionFixture,
   AutomationFixture,
   DataConditionFixture,
 } from 'sentry-fixture/automations';
+import {
+  IssueStreamDetectorFixture,
+  MetricDetectorFixture,
+} from 'sentry-fixture/detectors';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {ProjectFixture} from 'sentry-fixture/project';
 import {ActionHandlerFixture} from 'sentry-fixture/workflowEngine';
 
 import {
@@ -19,7 +25,12 @@ import {selectEvent} from 'sentry-test/selectEvent';
 
 import {toast} from '@sentry/scraps/toast';
 
-import {ActionGroup, ActionType} from 'sentry/types/workflowEngine/actions';
+import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {
+  ActionGroup,
+  ActionType,
+  type ActionHandler,
+} from 'sentry/types/workflowEngine/actions';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
 import {
   DataConditionGroupLogicType,
@@ -284,8 +295,7 @@ describe('EditAutomation', () => {
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith(
-        'Organization does not allow this action type: slack',
-        {duration: 10000}
+        'Organization does not allow this action type: slack'
       );
     });
     expect(toast.error).toHaveBeenCalledTimes(1);
@@ -522,5 +532,311 @@ describe('EditAutomation', () => {
         });
       });
     });
+  });
+
+  describe('actions', () => {
+    const slackActionHandler = ActionHandlerFixture({
+      integrations: [{id: 'integration-1', name: 'My Slack Workspace'}],
+    });
+    const actionHandlers: ActionHandler[] = [
+      slackActionHandler,
+      ActionHandlerFixture({type: ActionType.EMAIL}),
+      ActionHandlerFixture({
+        type: ActionType.PAGERDUTY,
+        integrations: [
+          {
+            id: 'integration-1',
+            name: 'My PagerDuty',
+            services: [{id: 'service-1', name: 'Service 1'}],
+          },
+        ],
+      }),
+      ActionHandlerFixture({
+        type: ActionType.SENTRY_APP,
+        handlerGroup: ActionGroup.OTHER,
+        sentryApp: {
+          id: 'id',
+          installationId: 'installation-id',
+          installationUuid: 'installation-uuid',
+          name: 'My Sentry App',
+          status: 0,
+        },
+      }),
+      ActionHandlerFixture({
+        type: ActionType.JIRA,
+        handlerGroup: ActionGroup.TICKET_CREATION,
+      }),
+    ];
+    const slackAction = ActionFixture();
+
+    beforeEach(() => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/available-actions/`,
+        body: actionHandlers,
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/workflows/${automation.id}/`,
+        body: {
+          ...automation,
+          actionFilters: [ActionFilterFixture({conditions: [], actions: [slackAction]})],
+        },
+      });
+    });
+
+    it('offers the available actions except legacy plugins', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/available-actions/`,
+        body: [
+          ...actionHandlers,
+          ActionHandlerFixture({
+            type: ActionType.PLUGIN,
+            handlerGroup: ActionGroup.OTHER,
+            integrations: undefined,
+          }),
+        ],
+      });
+      render(<AutomationEdit />, {organization, initialRouterConfig});
+
+      await userEvent.click(await screen.findByRole('combobox', {name: 'Add action'}));
+
+      expect(screen.getAllByRole('option')).toHaveLength(5);
+      expect(screen.getByRole('option', {name: 'Slack'})).toBeInTheDocument();
+      expect(
+        screen.getByRole('option', {name: 'Notify on preferred channel'})
+      ).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Pagerduty'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'My Sentry App'})).toBeInTheDocument();
+      expect(screen.getByRole('option', {name: 'Jira'})).toBeInTheDocument();
+      expect(
+        screen.queryByRole('option', {name: 'Legacy integrations'})
+      ).not.toBeInTheDocument();
+    });
+
+    it('adds an action', async () => {
+      render(<AutomationEdit />, {organization, initialRouterConfig});
+
+      await selectEvent.select(
+        await screen.findByRole('combobox', {name: 'Add action'}),
+        'Notify on preferred channel'
+      );
+
+      expect(
+        screen.getByRole('combobox', {name: 'Notification target type'})
+      ).toBeInTheDocument();
+    });
+
+    it('saves edits to an existing action', async () => {
+      const mockUpdateAutomation = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/workflows/${automation.id}/`,
+        method: 'PUT',
+        body: automation,
+      });
+      render(<AutomationEdit />, {organization, initialRouterConfig});
+
+      await userEvent.type(await screen.findByRole('textbox', {name: 'Tags'}), 's');
+      await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+      await waitFor(() =>
+        expect(mockUpdateAutomation).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            data: expect.objectContaining({
+              actionFilters: [
+                expect.objectContaining({
+                  actions: [
+                    expect.objectContaining({type: ActionType.SLACK, data: {tags: 's'}}),
+                  ],
+                }),
+              ],
+            }),
+          })
+        )
+      );
+    });
+
+    it('deletes an existing action', async () => {
+      render(<AutomationEdit />, {organization, initialRouterConfig});
+
+      expect(await screen.findByRole('textbox', {name: 'Tags'})).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Delete row'}));
+
+      expect(screen.queryByRole('textbox', {name: 'Tags'})).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['is no longer available', []],
+      ['is not included in the plan', [ActionHandlerFixture({disabledReason: 'plan'})]],
+    ])('flags an action whose handler %s', async (_description, handlers) => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/available-actions/`,
+        body: handlers,
+      });
+      render(<AutomationEdit />, {organization, initialRouterConfig});
+
+      expect(
+        await screen.findByText(
+          'This action is no longer available. Remove it to save changes.'
+        )
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Delete row'})).toBeInTheDocument();
+    });
+
+    it('shows warnings for incompatible actions', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/workflows/${automation.id}/`,
+        body: {
+          ...automation,
+          detectorIds: ['123'],
+          triggers: {
+            id: 'triggers',
+            logicType: DataConditionGroupLogicType.ANY,
+            conditions: [
+              DataConditionFixture({
+                id: 'condition-1',
+                type: DataConditionType.SEER_ACTIVITY_TRIGGER,
+                comparison: ['pr_ready_for_review'],
+              }),
+            ],
+          },
+          actionFilters: [
+            ActionFilterFixture({
+              conditions: [],
+              actions: [ActionFixture({type: ActionType.JIRA})],
+            }),
+          ],
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/detectors/`,
+        body: [MetricDetectorFixture({id: '123'})],
+      });
+      render(<AutomationEdit />, {organization, initialRouterConfig});
+
+      expect(
+        await screen.findByText(
+          'This action is incompatible with the current configuration.'
+        )
+      ).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', {name: 'Expand'}));
+      expect(
+        screen.getByText('This action is not supported for Seer activity triggers.')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('This action will not fire for metric issues.')
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('ticket action settings', () => {
+    const jiraAction = ActionFixture({
+      id: '42',
+      type: ActionType.JIRA,
+      integrationId: 'int-1',
+    });
+
+    beforeEach(() => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/available-actions/`,
+        body: [
+          ActionHandlerFixture({
+            type: ActionType.JIRA,
+            handlerGroup: ActionGroup.TICKET_CREATION,
+            integrations: [{id: 'int-1', name: 'Jira Cloud'}],
+          }),
+        ],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/integrations/int-1/`,
+        body: {
+          createIssueConfig: ['project', 'issuetype', 'reporter'].map(name => ({
+            name,
+            label: name,
+            type: 'string',
+          })),
+        },
+      });
+    });
+
+    it.each([
+      [
+        'snake_case keys written by the frontend',
+        {
+          additional_fields: {project: 'SNAKE', reporter: 'them'},
+          dynamic_form_fields: [{name: 'priority', label: 'Priority', type: 'select'}],
+        },
+        {project: 'SNAKE', reporter: 'them'},
+      ],
+      [
+        'camelCase keys from the API response',
+        {
+          additionalFields: {project: 'CAMEL', reporter: 'me'},
+          dynamicFormFields: [{name: 'camelField', label: 'Camel', type: 'text'}],
+        },
+        {project: 'CAMEL', reporter: 'me'},
+      ],
+      [
+        'an empty dynamic_form_fields array next to the saved fields',
+        {
+          additional_fields: {project: 'DIRECT'},
+          dynamic_form_fields: [],
+          dynamicFormFields: [{name: 'fromSaved', label: 'From Saved', type: 'select'}],
+        },
+        {project: 'DIRECT'},
+      ],
+    ])(
+      'opens the saved ticket settings with %s',
+      async (_description, data, expected) => {
+        MockApiClient.addMockResponse({
+          url: `/organizations/${organization.slug}/workflows/${automation.id}/`,
+          body: {
+            ...automation,
+            actionFilters: [
+              ActionFilterFixture({conditions: [], actions: [{...jiraAction, data}]}),
+            ],
+          },
+        });
+        render(<AutomationEdit />, {organization, initialRouterConfig});
+        renderGlobalModal();
+
+        await userEvent.click(
+          await screen.findByRole('button', {name: 'Action Settings'})
+        );
+
+        for (const [name, value] of Object.entries(expected)) {
+          expect(await screen.findByRole('textbox', {name})).toHaveValue(value);
+        }
+      }
+    );
+  });
+
+  it('offers a saved environment that is not in the connected projects', async () => {
+    ProjectsStore.loadInitialData([
+      ProjectFixture({
+        id: '1',
+        slug: 'project-1',
+        environments: ['prod'],
+        isMember: true,
+      }),
+      ProjectFixture({id: '2', slug: 'project-2', environments: ['staging']}),
+    ]);
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/workflows/${automation.id}/`,
+      body: {...automation, detectorIds: ['10'], environment: 'configured'},
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/detectors/`,
+      body: [IssueStreamDetectorFixture({id: '10', projectId: '2'})],
+    });
+    render(<AutomationEdit />, {organization, initialRouterConfig});
+
+    const environment = await screen.findByRole('button', {name: 'Environment'});
+    expect(environment).toHaveTextContent('configured');
+    await userEvent.click(environment);
+
+    expect(await screen.findByRole('option', {name: 'staging'})).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', {name: 'configured', selected: true})
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('option', {name: 'prod'})).not.toBeInTheDocument();
   });
 });

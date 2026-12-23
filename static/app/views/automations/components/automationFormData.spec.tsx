@@ -28,6 +28,7 @@ describe('validateAutomationBuilderState', () => {
       frequency: 0,
       name: 'All projects alert',
       projectIds: [],
+      specificMonitors: false,
     };
 
     expect(validateAutomationBuilderState(state, data)).not.toHaveProperty(

@@ -5,7 +5,6 @@ import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {SelectMembers} from 'sentry/components/selectMembers';
 import {TeamSelector} from 'sentry/components/teamSelector';
 import {AutomationBuilderSelect} from 'sentry/components/workflowEngine/form/automationBuilderSelect';
-import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {t, tct} from 'sentry/locale';
 import type {Action} from 'sentry/types/workflowEngine/actions';
 import {ActionTarget} from 'sentry/types/workflowEngine/actions';
@@ -14,6 +13,7 @@ import {useTeamsById} from 'sentry/utils/useTeamsById';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {useActionNodeContext} from 'sentry/views/automations/components/actionNodeContext';
 import {useAutomationBuilderErrorContext} from 'sentry/views/automations/components/automationBuilderErrorContext';
+import {useAutomationFormValue} from 'sentry/views/automations/components/forms/context';
 
 enum FallthroughChoiceType {
   ALL_MEMBERS = 'AllMembers',
@@ -100,8 +100,8 @@ function IdentifierField() {
   const {action, actionId, onUpdate} = useActionNodeContext();
   const {removeError} = useAutomationBuilderErrorContext();
   const organization = useOrganization();
-  const projectIds = useFormField<string[]>('projectIds');
-  const allProjects = useFormField<boolean>('allProjects');
+  const projectIds = useAutomationFormValue('projectIds');
+  const allProjects = useAutomationFormValue('allProjects');
 
   if (action.config.targetType === ActionTarget.TEAM) {
     return (

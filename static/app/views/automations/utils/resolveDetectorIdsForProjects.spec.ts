@@ -29,6 +29,7 @@ describe('resolveDetectorIdsForProjects', () => {
       frequency: 0,
       name: 'All projects alert',
       projectIds: [],
+      specificMonitors: false,
     };
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/detectors/`,
