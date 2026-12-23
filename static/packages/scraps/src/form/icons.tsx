@@ -39,6 +39,7 @@ export const Checkmark = styled(IconCheckmark)`
 `;
 
 export const Warning = styled(IconWarning)`
+  flex-shrink: 0;
   animation: ${pulse} 1s ease infinite;
 `;
 
