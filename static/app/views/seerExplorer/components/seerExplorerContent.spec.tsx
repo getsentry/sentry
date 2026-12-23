@@ -1046,6 +1046,47 @@ describe('SeerExplorerContent', () => {
       expect(screen.queryByRole('button', {name: 'Dismiss'})).not.toBeInTheDocument();
     });
 
+    it('shows the legacy read-only state when the backend refuses a continuation', async () => {
+      jest
+        .spyOn(useSeerExplorerModule, 'useSeerExplorer')
+        .mockReturnValue({
+          ...defaultHookReturn,
+          runId: 123,
+          billingFeature: 1,
+          requestError: {
+            query: 'Failed message',
+            isLegacyRunReadOnly: true,
+            isOutOfCredits: false,
+          },
+          sessionData: {
+            blocks: [],
+            status: 'completed',
+            updated_at: '2024-01-01T00:00:00Z',
+          },
+        });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization}
+      );
+
+      expect(await screen.findByTestId('seer-explorer-input')).toBeDisabled();
+      expect(screen.getByTestId('seer-explorer-input')).toHaveAttribute(
+        'placeholder',
+        'Start a new chat to keep talking to Seer'
+      );
+      expect(
+        screen.queryByText('There was an error sending your message, wait and try again.')
+      ).not.toBeInTheDocument();
+    });
+
     it('shows an error alert without touching the draft when a response fails', async () => {
       jest
         .spyOn(useSeerExplorerModule, 'useSeerExplorer')

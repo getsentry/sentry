@@ -70,6 +70,8 @@ type SessionSnapshot = {
 
 type SeerExplorerUpdateResponse = {run_id: number};
 
+const LEGACY_RUN_READ_ONLY_CODE = 'legacy_run_read_only';
+
 /**
  * Build the explorer-update endpoint URL. `runId` can originate from an
  * attacker-controlled `explorerRunId` deep link, so it must be encoded to
@@ -165,6 +167,7 @@ export const useSeerExplorer = () => {
     chatKey: SeerExplorerRunId;
     chatPrompt?: ChatPrompt;
     creditDenialReason?: SeerCreditDenialReason;
+    isLegacyRunReadOnly?: boolean;
     isOutOfCredits?: boolean;
     query?: string;
   } | null>(null);
@@ -382,10 +385,13 @@ export const useSeerExplorer = () => {
       }
       if (isCurrentChat(params)) {
         const denialReason = error.responseJSON?.denialReason;
+        const isLegacyRunReadOnly =
+          error.status === 409 && error.responseJSON?.code === LEGACY_RUN_READ_ONLY_CODE;
         setRequestError({
           chatKey: params.chatKey,
           query: params.query,
           chatPrompt: params.pendingChatPrompt ?? undefined,
+          ...(isLegacyRunReadOnly ? {isLegacyRunReadOnly: true} : {}),
           isOutOfCredits: error.status === 402,
           creditDenialReason:
             denialReason === 'not_enough_credits' || denialReason === 'daily_cap_exceeded'
@@ -477,6 +483,7 @@ export const useSeerExplorer = () => {
   const currentRequestError = useMemo<{
     chatPrompt?: ChatPrompt;
     creditDenialReason?: SeerCreditDenialReason;
+    isLegacyRunReadOnly?: boolean;
     isOutOfCredits?: boolean;
     query?: string;
   } | null>(
@@ -486,6 +493,7 @@ export const useSeerExplorer = () => {
             query: requestError.query,
             chatPrompt: requestError.chatPrompt,
             creditDenialReason: requestError.creditDenialReason,
+            ...(requestError.isLegacyRunReadOnly ? {isLegacyRunReadOnly: true} : {}),
             isOutOfCredits: requestError.isOutOfCredits,
           }
         : null,

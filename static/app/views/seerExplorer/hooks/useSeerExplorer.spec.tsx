@@ -427,6 +427,42 @@ describe('useSeerExplorer', () => {
       });
     });
 
+    it('classifies a legacy read-only rejection separately from a send failure', async () => {
+      const runId = 123;
+      const getMock = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`,
+        method: 'GET',
+        body: {billing_feature: 1, session: {blocks: [], status: 'completed'}},
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/${runId}/`,
+        method: 'POST',
+        statusCode: 409,
+        body: {
+          detail: 'This run can no longer be continued. Start a new run.',
+          code: 'legacy_run_read_only',
+        },
+      });
+
+      const {result} = renderHookWithProviders(() => useSeerExplorer(), {
+        organization,
+        additionalWrapper: SeerExplorerChatStateProvider,
+      });
+      act(() => result.current.switchToRun(runId));
+      await waitFor(() => expect(result.current.billingFeature).toBe(1));
+
+      act(() => result.current.sendMessage('Second question'));
+
+      await waitFor(() => {
+        expect(result.current.requestError).toEqual({
+          query: 'Second question',
+          isLegacyRunReadOnly: true,
+          isOutOfCredits: false,
+        });
+      });
+      await waitFor(() => expect(getMock).toHaveBeenCalledTimes(2));
+    });
+
     it('keeps the chat and pending question when answering fails', async () => {
       const runId = 'run-with-question';
       const pendingInput = {
