@@ -423,10 +423,10 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         from sentry.integrations.slack.utils.escape import escape_slack_text
 
         (action,) = rendered_template.actions
+        automation_url = link_decorator.decorate_url(data.automation_url)
+        automation_name = escape_slack_text(data.automation_name)
         section = SectionBlock(
-            text=MarkdownTextObject(
-                text=f"*{escape_slack_text(data.automation_name)}* started a run"
-            ),
+            text=MarkdownTextObject(text=f"*<{automation_url}|{automation_name}>* started a run"),
             accessory=ButtonElement(
                 text=action.label,
                 url=link_decorator.decorate_url(action.link),
