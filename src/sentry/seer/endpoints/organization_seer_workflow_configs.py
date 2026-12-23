@@ -63,6 +63,7 @@ from sentry.seer.workflows.base import (
     AllProjects,
     AutomationDefinition,
     ConnectedMonitor,
+    IssueFilter,
     IssueTrigger,
     ScopeSelection,
     SeerServiceAccountGrant,
@@ -144,6 +145,10 @@ class SeerWorkflowConfigResponse(TypedDict):
     # None when no cron schedules are stored.
     cronSchedules: list[CronScheduleResponse] | None
     triggers: list[IssueTrigger] | None
+    issueFilters: Annotated[
+        list[IssueFilter] | None,
+        ApiDescription("Workflow engine filters an issue must match, for triggered automations"),
+    ]
     # When the automation next starts a run on its schedule, or None if it isn't scheduled to.
     nextFireAt: datetime | None
     dateAdded: datetime
@@ -493,6 +498,24 @@ class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerial
         child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
         allow_empty=False,
     )
+    environments = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        default=list,
+        help_text=(
+            "Environments to run in; `[]` means all. Can't be combined with `issue.resolved`."
+        ),
+    )
+    issueFilters = serializers.ListField(
+        child=serializers.DictField(),
+        required=False,
+        default=list,
+        help_text=(
+            "Run only for issues that match every filter. Each is a workflow engine action "
+            "filter, `{type, comparison}`, as monitors take them. Frequency filters are not "
+            "supported, and filters that read the event can't be combined with `issue.resolved`."
+        ),
+    )
     actionSettings = PromptSettingsSerializer()
 
     def scope_project_ids(self, organization: Organization) -> list[int]:
@@ -524,6 +547,8 @@ class TriggeredCreateSerializer(TriggeredScopeFields, WorkflowConfigCreateSerial
             extras=SeerWorkflowConfigExtras(slack_destination=slack_destination),
             action_settings=data.get("actionSettings"),
             triggers=[IssueTrigger(trigger) for trigger in data["triggers"]],
+            environments=data["environments"],
+            issue_filters=data["issueFilters"],
             service_account_grant=data["serviceAccount"],
         )
 
@@ -608,6 +633,22 @@ class TriggeredUpdateSerializer(TriggeredScopeFields, WorkflowConfigUpdateSerial
         child=serializers.ChoiceField(choices=[trigger.value for trigger in IssueTrigger]),
         required=False,
         allow_empty=False,
+    )
+    environments = serializers.ListField(
+        child=serializers.CharField(),
+        required=False,
+        help_text=(
+            "Environments to run in; `[]` means all. Can't be combined with `issue.resolved`."
+        ),
+    )
+    issueFilters = serializers.ListField(
+        child=serializers.DictField(),
+        required=False,
+        help_text=(
+            "Run only for issues that match every filter. Each is a workflow engine action "
+            "filter, `{type, comparison}`, as monitors take them. Frequency filters are not "
+            "supported, and filters that read the event can't be combined with `issue.resolved`."
+        ),
     )
     actionSettings = PromptSettingsSerializer(required=False)
 
@@ -1052,6 +1093,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
         # None means not sent.
         cron_schedules: list[dict[str, str]] | None = serializer.validated_data.get("cronSchedules")
         triggers: list[str] | None = serializer.validated_data.get("triggers")
+        issue_filters: list[IssueFilter] | None = serializer.validated_data.get("issueFilters")
 
         denied = _check_project_access(
             [
@@ -1110,6 +1152,7 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
                     or action_settings_changed
                     or trigger_settings_changed
                     or triggers_changed
+                    or issue_filters is not None
                     or edit_destination
                 ):
                     denied = _check_project_access(
@@ -1196,6 +1239,9 @@ class OrganizationSeerWorkflowConfigDetailsEndpoint(OrganizationEndpoint):
 
                 if triggers is not None:
                     update.set_triggers([IssueTrigger(trigger) for trigger in triggers])
+
+                if issue_filters is not None:
+                    update.set_issue_filters(issue_filters)
 
                 if edit_destination:
                     extras = SeerWorkflowConfigExtras.parse_obj(update.config.extras)
@@ -1546,6 +1592,9 @@ def serialize_workflow_config(
             ]
         ),
         "triggers": triggers,
+        "issueFilters": (
+            TriggeredDefinition().filters(config.backing_workflow) if triggers is not None else None
+        ),
         "nextFireAt": trigger.next_fire_at if trigger else None,
         "dateAdded": config.date_added,
         "dateUpdated": config.date_updated,

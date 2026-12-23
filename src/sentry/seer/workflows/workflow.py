@@ -27,6 +27,7 @@ from sentry.seer.models.workflow import (
 from sentry.seer.workflows.base import (
     ACTION_WORKFLOW_ID,
     ConfigUpdate,
+    IssueFilter,
     IssueTrigger,
     LockedConfig,
     ProjectSelection,
@@ -147,11 +148,13 @@ class SeerWorkflow:
         strategy: Literal[SeerWorkflowStrategy.TRIGGERED_INVESTIGATION],
         enabled: bool = ...,
         scope: SelectedMonitors,
+        environments: Sequence[str] = ...,
         name: str | None = ...,
         created_by_id: int | None = ...,
         extras: SeerWorkflowConfigExtras | None = ...,
         action_settings: Mapping[str, Any] | None = ...,
         triggers: Collection[IssueTrigger],
+        issue_filters: Sequence[IssueFilter] = ...,
         service_account_grant: SeerServiceAccountGrant,
     ) -> SeerWorkflow: ...
 
@@ -169,6 +172,7 @@ class SeerWorkflow:
         extras: SeerWorkflowConfigExtras | None = None,
         action_settings: Mapping[str, Any] | None = None,
         triggers: Collection[IssueTrigger] | None = None,
+        issue_filters: Sequence[IssueFilter] = (),
         service_account_grant: SeerServiceAccountGrant,
     ) -> SeerWorkflow:
         """
@@ -234,6 +238,8 @@ class SeerWorkflow:
                 update.set_scope(scope)
                 if triggers is not None:
                     update.set_triggers(triggers)
+                if issue_filters:
+                    update.set_issue_filters(issue_filters)
                 if update.dirty_fields:
                     config.save(using=database, update_fields=sorted(update.dirty_fields))
                 definition.sync(config)

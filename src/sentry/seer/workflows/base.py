@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Any, ClassVar, Literal, NamedTuple, NewType, Protocol
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple, NewType, Protocol, TypedDict
 
 from django.db import router, transaction
 from django.db.models import QuerySet
@@ -16,7 +16,6 @@ from jsonschema import ValidationError as JSONSchemaValidationError
 from pydantic import BaseModel, Field, ValidationError
 
 from sentry.constants import ObjectStatus
-from sentry.issues.grouptype import GroupType
 from sentry.models.project import Project
 from sentry.seer.models.workflow import (
     SeerWorkflowConfig,
@@ -39,6 +38,9 @@ from sentry.service_accounts.models import (
 )
 from sentry.service_accounts.outbox import service_account_grant_update_outbox
 from sentry.utils import json
+from sentry.workflow_engine.endpoints.validators.base.data_condition_group import (
+    BaseDataConditionGroupValidator,
+)
 from sentry.workflow_engine.models import (
     Action,
     DataCondition,
@@ -49,7 +51,8 @@ from sentry.workflow_engine.models import (
     WorkflowDataConditionGroup,
 )
 from sentry.workflow_engine.models.data_condition import Condition
-from sentry.workflow_engine.types import ActionInvocation, WorkflowType
+from sentry.workflow_engine.registry import condition_handler_registry
+from sentry.workflow_engine.types import ActionInvocation, DataConditionHandler, WorkflowType
 from sentry.workflow_engine.typings.grouptype import IssueStreamGroupType
 
 logger = logging.getLogger(__name__)
@@ -213,6 +216,13 @@ class IssueTrigger(StrEnum):
     ISSUE_RESOLVED = "issue.resolved"
     ISSUE_UNRESOLVED = "issue.unresolved"
     ISSUE_ESCALATED = "issue.escalated"
+
+
+class IssueFilter(TypedDict):
+    """A workflow engine action filter, in the shape its API takes."""
+
+    type: str
+    comparison: Any
 
 
 TRIGGER_CONDITIONS = {
@@ -405,14 +415,8 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
             if conditions.issuperset(TRIGGER_CONDITIONS[trigger])
         ]
 
-    def set_triggers(
-        self,
-        workflow: Workflow,
-        triggers: Collection[IssueTrigger],
-        *,
-        issue_type: type[GroupType] | None = None,
-    ) -> bool:
-        """Fire the backing workflow when a trigger happens to an issue, of ``issue_type`` if given."""
+    def set_triggers(self, workflow: Workflow, triggers: Collection[IssueTrigger]) -> bool:
+        """Fire the backing workflow when a trigger happens to an issue."""
         if not triggers:
             raise WorkflowUpdateError("Choose at least one trigger")
         group = workflow.when_condition_group
@@ -423,33 +427,83 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
             )
             workflow.when_condition_group = group
             workflow.save(update_fields=["when_condition_group", "date_updated"])
-        changed = self._set_conditions(
+        return self._set_conditions(
             group,
-            {condition: True for trigger in triggers for condition in TRIGGER_CONDITIONS[trigger]},
+            [
+                IssueFilter(type=condition, comparison=True)
+                for trigger in triggers
+                for condition in TRIGGER_CONDITIONS[trigger]
+            ],
         )
-        # Workflow engine keeps what an issue must match on the action, apart from what happened.
-        for filters in DataConditionGroup.objects.filter(
+
+    def filters(self, workflow: Workflow) -> list[IssueFilter]:
+        return [
+            IssueFilter(type=type, comparison=comparison)
+            for type, comparison in DataCondition.objects.filter(
+                condition_group__workflowdataconditiongroup__workflow=workflow
+            )
+            .order_by("id")
+            .values_list("type", "comparison")
+        ]
+
+    def set_filters(self, workflow: Workflow, filters: Sequence[IssueFilter]) -> bool:
+        """Run only for issues that match every filter. Workflow engine validates them."""
+        validator = BaseDataConditionGroupValidator(
+            data={"logicType": DataConditionGroup.Type.ALL, "conditions": list(filters)},
+            handler_group=DataConditionHandler.Group.ACTION_FILTER,
+        )
+        if not validator.is_valid():
+            raise WorkflowUpdateError(f"Invalid issueFilters: {validator.errors}")
+        wanted = [
+            IssueFilter(type=condition["type"], comparison=condition["comparison"])
+            for condition in validator.validated_data.get("conditions", [])
+        ]
+        if any(
+            condition_handler_registry.get(condition["type"]).subgroup
+            == DataConditionHandler.Subgroup.FREQUENCY
+            for condition in wanted
+        ):
+            raise WorkflowUpdateError("Frequency filters are not supported.")
+        changed = False
+        for group in DataConditionGroup.objects.filter(
             workflowdataconditiongroup__workflow=workflow
         ):
-            changed |= self._set_conditions(
-                filters, {Condition.ISSUE_TYPE: {"value": issue_type.slug}} if issue_type else {}
-            )
+            changed |= self._set_conditions(group, wanted)
         return changed
 
-    def _set_conditions(self, group: DataConditionGroup, wanted: Mapping[Condition, Any]) -> bool:
+    def check_resolved_trigger(self, config: SeerWorkflowConfig, workflow: Workflow) -> None:
+        """An issue resolves without an event, so nothing that reads the event can match."""
+        if IssueTrigger.ISSUE_RESOLVED not in self.triggers(workflow):
+            return
+        if SeerWorkflowFilters.parse_obj(config.filters).environments:
+            raise WorkflowUpdateError(
+                "The issue.resolved trigger cannot be limited to environments."
+            )
+        for condition in self.filters(workflow):
+            if (
+                condition_handler_registry.get(condition["type"]).subgroup
+                == DataConditionHandler.Subgroup.EVENT_ATTRIBUTES
+            ):
+                raise WorkflowUpdateError(
+                    f"The issue.resolved trigger cannot be combined with the {condition['type']} "
+                    "filter, which reads the event."
+                )
+
+    def _set_conditions(self, group: DataConditionGroup, wanted: Sequence[IssueFilter]) -> bool:
         existing = DataCondition.objects.filter(condition_group=group)
-        if dict(existing.values_list("type", "comparison")) == wanted:
+        stored = list(existing.order_by("id").values_list("type", "comparison"))
+        if stored == [(condition["type"], condition["comparison"]) for condition in wanted]:
             return False
         existing.delete()
         DataCondition.objects.bulk_create(
             [
                 DataCondition(
                     condition_group=group,
-                    type=condition,
-                    comparison=comparison,
+                    type=condition["type"],
+                    comparison=condition["comparison"],
                     condition_result=True,
                 )
-                for condition, comparison in sorted(wanted.items())
+                for condition in wanted
             ]
         )
         return True
@@ -609,6 +663,8 @@ class ConfigUpdate:
             filters.environments = list(environments)
             self.config.filters = filters.dict()
             self.mark("filters")
+            if isinstance(self.definition, IssueTriggeredDefinition):
+                self.definition.check_resolved_trigger(self.config, self._backing_workflow())
 
     def set_action_settings(self, action_settings: Mapping[str, Any]) -> None:
         """Replace the investigation action's prompt or skill, which the action's schema checks."""
@@ -629,8 +685,18 @@ class ConfigUpdate:
     def set_triggers(self, triggers: Collection[IssueTrigger]) -> None:
         if not isinstance(self.definition, IssueTriggeredDefinition):
             raise WorkflowUpdateError(f"{self.definition.strategy} automations take no triggers")
-        if self.definition.set_triggers(self._backing_workflow(), triggers):
+        workflow = self._backing_workflow()
+        if self.definition.set_triggers(workflow, triggers):
             self.mark_related_changed()
+            self.definition.check_resolved_trigger(self.config, workflow)
+
+    def set_issue_filters(self, filters: Sequence[IssueFilter]) -> None:
+        if not isinstance(self.definition, IssueTriggeredDefinition):
+            raise WorkflowUpdateError(f"{self.definition.strategy} automations take no filters")
+        workflow = self._backing_workflow()
+        if self.definition.set_filters(workflow, filters):
+            self.mark_related_changed()
+            self.definition.check_resolved_trigger(self.config, workflow)
 
     def set_trigger_settings(self, trigger_settings: Mapping[str, Any]) -> None:
         """Replace the settings the automation's trigger takes, which its settings type checks."""

@@ -32,6 +32,7 @@ from sentry.seer.workflows.base import (
     ActionAdmission,
     ConfigUpdate,
     IgnoredRun,
+    IssueFilter,
     IssueTrigger,
     IssueTriggeredDefinition,
     NoSettings,
@@ -48,6 +49,7 @@ from sentry.workflow_engine.models import (
     DetectorWorkflow,
     Workflow,
 )
+from sentry.workflow_engine.models.data_condition import Condition
 from sentry.workflow_engine.types import ActionInvocation
 
 logger = logging.getLogger(__name__)
@@ -97,7 +99,11 @@ class MetricAlertDefinition(IssueTriggeredDefinition[MetricBreachInputs]):
 
     def setup(self, update: ConfigUpdate, workflow: Workflow) -> None:
         self.add_investigation_action(workflow)
-        self.set_triggers(workflow, [IssueTrigger.ISSUE_CREATED], issue_type=MetricIssue)
+        self.set_triggers(workflow, [IssueTrigger.ISSUE_CREATED])
+        self.set_filters(
+            workflow,
+            [IssueFilter(type=Condition.ISSUE_TYPE, comparison={"value": MetricIssue.slug})],
+        )
 
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
         """Callers must authorize and audit the change."""
