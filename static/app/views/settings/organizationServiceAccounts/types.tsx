@@ -22,6 +22,8 @@ export interface ServiceAccountInput {
 }
 
 export interface ServiceAccountToken {
+  /** The OAuth application the token was issued to. Null for a token created here. */
+  application: {clientId: string; id: string; name: string} | null;
   dateCreated: string;
   dateExpires: string | null;
   dateLastUsed: string | null;

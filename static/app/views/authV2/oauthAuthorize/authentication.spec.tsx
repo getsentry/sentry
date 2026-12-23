@@ -70,7 +70,12 @@ describe('OAuth account authentication', () => {
       consentUrl: '/auth/oauth/device/',
       route: {pathname: '/oauth/device/', query: {user_code: 'ABCD-EFGH'}},
       context: {...OAuthContextFixture(), userCode: 'ABCD-EFGH'},
-      prepared: {stage: 'consent', userCode: 'ABCD-EFGH', organizationOptions: []},
+      prepared: {
+        stage: 'consent',
+        userCode: 'ABCD-EFGH',
+        organizationOptions: [],
+        serviceAccountOrganizationOptions: [],
+      },
       attribution: {
         referrer: 'oauth-device',
         href: 'http://localhost/oauth/device/?client_id=example-client',
@@ -151,7 +156,12 @@ describe('OAuth account authentication', () => {
       contextUrl: '/auth/oauth/device/context/',
       consentUrl: '/auth/oauth/device/',
       route: {pathname: '/oauth/device/', query: {user_code: 'ABCD-EFGH'}},
-      prepared: {stage: 'consent', userCode: 'ABCD-EFGH', organizationOptions: []},
+      prepared: {
+        stage: 'consent',
+        userCode: 'ABCD-EFGH',
+        organizationOptions: [],
+        serviceAccountOrganizationOptions: [],
+      },
       context: {...OAuthContextFixture(), userCode: 'ABCD-EFGH'},
     },
   ])(
@@ -258,7 +268,12 @@ describe('OAuth account authentication', () => {
       consentUrl: '/auth/oauth/device/',
       route: {pathname: '/oauth/device/', query: {user_code: 'ABCD-EFGH'}},
       context: {...OAuthContextFixture(), userCode: 'ABCD-EFGH'},
-      prepared: {stage: 'consent', userCode: 'ABCD-EFGH', organizationOptions: []},
+      prepared: {
+        stage: 'consent',
+        userCode: 'ABCD-EFGH',
+        organizationOptions: [],
+        serviceAccountOrganizationOptions: [],
+      },
     },
   ])(
     'keeps $name sign-in busy until organization consent is ready',

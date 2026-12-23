@@ -31,6 +31,7 @@ describe('ServiceAccountTokens', () => {
     dateCreated: '2026-11-01T00:00:00Z',
   };
   const token: ServiceAccountToken = {
+    application: null,
     id: '5',
     name: 'GitHub Actions: prod',
     scopes: ['project:read'],
@@ -70,6 +71,23 @@ describe('ServiceAccountTokens', () => {
     expect(screen.getByText('sntrym_************a1b2')).toBeInTheDocument();
     expect(screen.getByText('1 scope')).toBeInTheDocument();
     expect(screen.getAllByText('Never')).toHaveLength(2);
+  });
+
+  it('names the application an OAuth token was issued to', async () => {
+    MockApiClient.addMockResponse({
+      url: tokensUrl,
+      body: [
+        {
+          ...token,
+          name: 'Sentry MCP',
+          application: {id: '3', clientId: 'abc', name: 'Sentry MCP'},
+        },
+      ],
+    });
+
+    renderTokens();
+
+    expect(await screen.findByText('Authorized for Sentry MCP')).toBeInTheDocument();
   });
 
   it('counts only the scopes the account still has', async () => {
