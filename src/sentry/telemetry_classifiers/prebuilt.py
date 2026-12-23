@@ -92,6 +92,7 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         result_attribute="agent_padded_replies",
         binary_threshold=0.8,
         processor=user_visible_messages,
+        availability=PrebuiltClassifierAvailability.EXPERIMENTAL,
     ),
 )
 
