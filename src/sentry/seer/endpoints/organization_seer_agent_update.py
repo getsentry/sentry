@@ -4,6 +4,7 @@ import logging
 from typing import Any
 
 import meteorjson as orjson
+import sentry_sdk
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import SAFE_METHODS
 from rest_framework.request import Request
@@ -18,6 +19,7 @@ from sentry.auth.principal import acting_user_id
 from sentry.constants import ENABLE_SEER_CODING_DEFAULT
 from sentry.demo_mode.utils import is_demo_mode_enabled, is_demo_org, is_demo_user
 from sentry.models.organization import Organization
+from sentry.seer.agent.client import SeerAgentClient
 from sentry.seer.agent.client_utils import (
     agent_connection_pool,
     has_seer_agent_access_with_detail,
@@ -25,7 +27,7 @@ from sentry.seer.agent.client_utils import (
 from sentry.seer.agent.scm_connect_analytics import record_scm_connect_answered
 from sentry.seer.autofix.commit_author import commit_author_for_user
 from sentry.seer.autofix.constants import CODING_PAYLOAD_TYPES
-from sentry.seer.endpoints.utils import resolve_seer_run
+from sentry.seer.endpoints.utils import legacy_run_read_only_response, resolve_seer_run
 from sentry.seer.models import SeerApiError
 from sentry.seer.signed_seer_api import make_signed_seer_api_request
 
@@ -102,6 +104,23 @@ class OrganizationSeerAgentUpdateEndpoint(OrganizationEndpoint):
         )
         if isinstance(resolved, Response):
             return resolved
+
+        if payload_type != "interrupt":
+            try:
+                run_state = SeerAgentClient(organization, request.user).get_run(
+                    run_id=resolved.seer_run_state_id
+                )
+            except SeerApiError as e:
+                if e.status == 404:
+                    return Response({"detail": "Run not found"}, status=404)
+                sentry_sdk.capture_exception(e)
+                return Response({"detail": "Failed to update conversation"}, status=500)
+            except ValueError:
+                logger.exception("Error getting agent run state")
+                return Response({"detail": "Run not found"}, status=404)
+
+            if not run_state.billing_feature:
+                return legacy_run_read_only_response()
 
         path = "/v1/automation/explorer/update"
 

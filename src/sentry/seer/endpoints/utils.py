@@ -42,6 +42,8 @@ SEER_AUTOFIX_CONTINUE_OUT_OF_CREDITS_DETAIL = (
 SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL = (
     "Your organization does not have enough credit left for you to message Seer."
 )
+LEGACY_RUN_READ_ONLY_CODE = "legacy_run_read_only"
+LEGACY_RUN_READ_ONLY_DETAIL = "This run can no longer be continued. Start a new run."
 
 
 def record_manual_continuation(request: Request, *, run_id: int) -> None:
@@ -76,6 +78,13 @@ def seer_out_of_credits_response(
     return Response(
         {"detail": detail, "code": SEER_OUT_OF_CREDITS_CODE, "denialReason": denial_reason},
         status=status.HTTP_402_PAYMENT_REQUIRED,
+    )
+
+
+def legacy_run_read_only_response() -> Response:
+    return Response(
+        {"detail": LEGACY_RUN_READ_ONLY_DETAIL, "code": LEGACY_RUN_READ_ONLY_CODE},
+        status=status.HTTP_409_CONFLICT,
     )
 
 

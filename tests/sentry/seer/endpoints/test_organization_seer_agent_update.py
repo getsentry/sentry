@@ -3,6 +3,9 @@ from unittest.mock import MagicMock, patch
 import meteorjson as orjson
 from django.test import override_settings
 from rest_framework import status
+from sentry_protos.billing.v1.common.v1.seer_billing_feature_pb2 import (
+    SEER_BILLING_FEATURE_SEER_AGENT,
+)
 
 from sentry.analytics.events.seer_scm_connect_events import SeerScmConnectResolvedEvent
 from sentry.integrations.types import ExternalProviders
@@ -28,6 +31,16 @@ class TestOrganizationSeerAgentUpdate(APITestCase):
         self.url = f"/api/0/organizations/{self.organization.slug}/seer/explorer-update/123/"
         self.create_seer_run(
             organization=self.organization, seer_run_state_id=123, user_id=self.user.id
+        )
+        self.mock_agent_client_class = self.enterContext(
+            patch("sentry.seer.endpoints.organization_seer_agent_update.SeerAgentClient")
+        )
+        self.mock_agent_client_class.return_value.get_run.return_value = SeerRunState(
+            run_id=123,
+            blocks=[],
+            status="completed",
+            updated_at="2024-01-01T00:00:00Z",
+            billing_feature=SEER_BILLING_FEATURE_SEER_AGENT,
         )
 
     @patch("sentry.seer.endpoints.organization_seer_agent_update.has_seer_agent_access_with_detail")
@@ -62,6 +75,58 @@ class TestOrganizationSeerAgentUpdate(APITestCase):
         assert sent_data["run_id"] == 123
         assert sent_data["organization_id"] == self.organization.id
         assert sent_data["payload"]["type"] == "interrupt"
+        self.mock_agent_client_class.return_value.get_run.assert_not_called()
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_update.has_seer_agent_access_with_detail")
+    @patch("sentry.seer.endpoints.organization_seer_agent_update.make_signed_seer_api_request")
+    def test_legacy_run_cannot_resume_from_user_input(
+        self, mock_request: MagicMock, mock_has_access: MagicMock
+    ) -> None:
+        mock_has_access.return_value = (True, None)
+        self.mock_agent_client_class.return_value.get_run.return_value.billing_feature = None
+
+        response = self.client.post(
+            self.url,
+            data={
+                "payload": {
+                    "type": "user_input_response",
+                    "input_id": "input-1",
+                    "response_data": {"decision": "retry"},
+                }
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_409_CONFLICT
+        assert response.data == {
+            "detail": "This run can no longer be continued. Start a new run.",
+            "code": "legacy_run_read_only",
+        }
+        mock_request.assert_not_called()
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_update.has_seer_agent_access_with_detail")
+    @patch("sentry.seer.endpoints.organization_seer_agent_update.make_signed_seer_api_request")
+    def test_legacy_run_cannot_create_pr(
+        self, mock_request: MagicMock, mock_has_access: MagicMock
+    ) -> None:
+        mock_has_access.return_value = (True, None)
+        self.mock_agent_client_class.return_value.get_run.return_value.billing_feature = None
+
+        response = self.client.post(
+            self.url,
+            data={
+                "payload": {
+                    "type": "create_pr",
+                    "repo_name": "acme/app",
+                    "idempotency_key": "key-1",
+                }
+            },
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_409_CONFLICT
+        assert response.data["code"] == "legacy_run_read_only"
+        mock_request.assert_not_called()
 
     @patch("sentry.seer.endpoints.organization_seer_agent_update.has_seer_agent_access_with_detail")
     @patch("sentry.seer.endpoints.organization_seer_agent_update.make_signed_seer_api_request")
@@ -394,6 +459,16 @@ class TestOrganizationSeerAgentUpdateCommitAuthor(APITestCase):
         self.url = f"/api/0/organizations/{self.organization.slug}/seer/explorer-update/123/"
         self.create_seer_run(
             organization=self.organization, seer_run_state_id=123, user_id=self.user.id
+        )
+        mock_agent_client_class = self.enterContext(
+            patch("sentry.seer.endpoints.organization_seer_agent_update.SeerAgentClient")
+        )
+        mock_agent_client_class.return_value.get_run.return_value = SeerRunState(
+            run_id=123,
+            blocks=[],
+            status="completed",
+            updated_at="2024-01-01T00:00:00Z",
+            billing_feature=SEER_BILLING_FEATURE_SEER_AGENT,
         )
 
     def _sent_payload(self, mock_request: MagicMock, payload_type: str) -> dict[str, object]:
