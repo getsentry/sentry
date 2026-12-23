@@ -45,6 +45,7 @@ type ConfigFilters = {
   cursor?: string;
   // An empty list fetches nothing
   ids?: string[];
+  lastRun?: string;
   project?: number[];
   query?: string;
   strategy?: string[];

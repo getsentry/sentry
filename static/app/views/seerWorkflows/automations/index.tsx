@@ -7,7 +7,7 @@ import {IconSearch} from '@sentry/icons/search';
 import {IconSentry} from '@sentry/icons/sentry';
 import {IconSiren} from '@sentry/icons/siren';
 import {useDebouncedValue} from '@tanstack/react-pacer';
-import {useQueries} from '@tanstack/react-query';
+import uniqBy from 'lodash/uniqBy';
 import {parseAsArrayOf, parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
@@ -33,11 +33,10 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {ProjectList} from 'sentry/components/projectList';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
-import type {User} from 'sentry/types/user';
 import type {Detector} from 'sentry/types/workflowEngine/detectors';
-import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {defined} from 'sentry/utils/defined';
 import {userDisplayName} from 'sentry/utils/formatters';
+import {useMembers} from 'sentry/utils/members/useMembers';
+import {useOrganizationMemberSearch} from 'sentry/utils/members/useOrganizationMemberSearch';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -84,26 +83,17 @@ type AdditionalConfig = {
 // TODO: can just be Response type once API updated
 export type AutomationConfig = SeerWorkflowConfigResponse & AdditionalConfig;
 
-const LAST_RUN_VALUES = ['any', 'day', 'week', 'month', 'never'] as const;
-
-type LastRun = (typeof LAST_RUN_VALUES)[number];
-
-function ranInPastDays(days: number) {
-  return (dateLastRun: string | undefined) =>
-    dateLastRun !== undefined &&
-    Date.now() - new Date(dateLastRun).getTime() <= days * 24 * 60 * 60 * 1000;
-}
-
-const LAST_RUN_FILTERS: Record<
-  LastRun,
-  {label: string; matches: (dateLastRun: string | undefined) => boolean}
-> = {
-  any: {label: t('Any time'), matches: () => true},
-  day: {label: t('Past 24 hours'), matches: ranInPastDays(1)},
-  week: {label: t('Past 7 days'), matches: ranInPastDays(7)},
-  month: {label: t('Past 30 days'), matches: ranInPastDays(30)},
-  never: {label: t('Never'), matches: dateLastRun => dateLastRun === undefined},
+const LAST_RUN_LABELS = {
+  any: t('Any time'),
+  '24h': t('Past 24 hours'),
+  '7d': t('Past 7 days'),
+  '30d': t('Past 30 days'),
+  never: t('Never'),
 };
+
+const LAST_RUN_VALUES = ['any', '24h', '7d', '30d', 'never'] as const satisfies Array<
+  keyof typeof LAST_RUN_LABELS
+>;
 
 const TYPE_VALUES = [
   'scheduled_investigation',
@@ -118,23 +108,6 @@ const listParsers = {
   createdBy: parseAsArrayOf(parseAsString).withDefault([]),
   type: parseAsArrayOf(parseAsStringLiteral(TYPE_VALUES)).withDefault([]),
 };
-
-function useCreators(configs: AutomationConfig[]) {
-  const organization = useOrganization();
-  const ids = Array.from(new Set(configs.map(config => config.createdBy))).filter(
-    defined
-  );
-  return useQueries({
-    queries: ids.map(id => ({
-      ...apiOptions.as<User>()('/organizations/$organizationIdOrSlug/users/$userId/', {
-        path: {organizationIdOrSlug: organization.slug, userId: id},
-        staleTime: Infinity,
-      }),
-      retry: false,
-    })),
-    combine: results => results.map(result => result.data).filter(defined),
-  });
-}
 
 export default function AutomationsListPage() {
   return (
@@ -167,18 +140,19 @@ export function AutomationsList() {
     {
       createdBy,
       cursor: cursor ?? undefined,
+      lastRun: lastRun === 'any' ? undefined : lastRun,
       project,
       query: debouncedQuery,
       strategy: type,
     },
     {refetchInterval: AUTO_REFRESH_INTERVAL}
   );
-  // The creator options come from every automation, not only the ones on this page
-  const {data: unfiltered, isPending: isAllPending} = useFetchConfigs();
-  const allConfigs = unfiltered?.json.configs;
+  const {members, onSearch} = useOrganizationMemberSearch();
+  // Keeps the chosen creators listed when they are not in the loaded members
+  const {data: chosenCreators = []} = useMembers({ids: createdBy});
+  const creators = uniqBy([...chosenCreators, ...members], 'id');
 
   const configs = data?.json.configs ?? [];
-  const creators = useCreators(allConfigs ?? []);
   const {data: monitorsById} = useMonitorsById(
     configs.flatMap(config => config.monitorIds),
     {refetchInterval: AUTO_REFRESH_INTERVAL}
@@ -188,21 +162,13 @@ export function AutomationsList() {
     return <NotFound />;
   }
 
-  if (isPending || isAllPending) {
+  if (isPending) {
     return <LoadingIndicator />;
   }
 
   if (isLoadingError) {
     return <LoadingError onRetry={refetch} />;
   }
-
-  if (allConfigs?.length === 0) {
-    return <EmptyState title={t('No automations yet.')} />;
-  }
-
-  const visibleConfigs = configs.filter(config =>
-    LAST_RUN_FILTERS[lastRun].matches(config.dateLastRun)
-  );
 
   return (
     <Stack gap="lg">
@@ -237,10 +203,7 @@ export function AutomationsList() {
           )}
         />
         <CompactSelect
-          options={LAST_RUN_VALUES.map(value => ({
-            value,
-            label: LAST_RUN_FILTERS[value].label,
-          }))}
+          options={LAST_RUN_VALUES.map(value => ({value, label: LAST_RUN_LABELS[value]}))}
           value={lastRun}
           onChange={selected => setListState({lastRun: selected.value, cursor: null})}
           trigger={triggerProps => (
@@ -250,7 +213,7 @@ export function AutomationsList() {
         <CompactSelect
           multiple
           clearable
-          search
+          search={{onChange: onSearch}}
           options={creators.map(user => ({
             value: user.id,
             label: userDisplayName(user, false),
@@ -267,8 +230,8 @@ export function AutomationsList() {
           )}
         />
       </Flex>
-      {visibleConfigs.length === 0 ? (
-        <EmptyState title={t('No automations match.')} />
+      {configs.length === 0 ? (
+        <EmptyState title={t('No automations found.')} />
       ) : (
         <Grid
           as="ul"
@@ -277,7 +240,7 @@ export function AutomationsList() {
           margin="0"
           padding="0"
         >
-          {visibleConfigs.map(config => (
+          {configs.map(config => (
             <AutomationCard key={config.id} config={config} monitorsById={monitorsById} />
           ))}
         </Grid>

@@ -1,4 +1,5 @@
 import {MetricDetectorFixture} from 'sentry-fixture/detectors';
+import {MemberFixture} from 'sentry-fixture/member';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
 import {SeerWorkflowConfigFixture} from 'sentry-fixture/seerWorkflowConfig';
@@ -8,6 +9,7 @@ import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import type {User} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {memberUsersQueryOptions} from 'sentry/utils/members/shared';
 import {
   AutomationsList,
   type AutomationConfig,
@@ -107,26 +109,17 @@ function renderList(
   width: number,
   {
     configs,
-    matching = configs,
     searchParams,
-  }: {
-    configs: AutomationConfig[];
-    matching?: AutomationConfig[];
-    searchParams?: Record<string, string>;
-  }
+  }: {configs: AutomationConfig[]; searchParams?: Record<string, string>}
 ) {
-  // The page's filtered request passes filters; the creator options request passes none
   jest
     .mocked(useFetchConfigs)
-    .mockImplementation(
-      filters =>
-        ({
-          data: {json: {configs: filters ? matching : configs}, headers: {}},
-          isPending: false,
-          isLoadingError: false,
-          refetch: jest.fn(),
-        }) as unknown as ReturnType<typeof useFetchConfigs>
-    );
+    .mockReturnValue({
+      data: {json: {configs}, headers: {}},
+      isPending: false,
+      isLoadingError: false,
+      refetch: jest.fn(),
+    } as unknown as ReturnType<typeof useFetchConfigs>);
   jest
     .mocked(useMonitorsById)
     .mockReturnValue({data: MONITORS} as ReturnType<typeof useMonitorsById>);
@@ -138,6 +131,14 @@ function renderList(
         staleTime: Infinity,
       }).queryKey,
       {json: creator, headers: {}},
+    ],
+    [
+      memberUsersQueryOptions({orgSlug: snapshotOrganization.slug}).queryKey,
+      {json: [MemberFixture({user: creator})], headers: {}},
+    ],
+    [
+      memberUsersQueryOptions({orgSlug: snapshotOrganization.slug, ids: ['7']}).queryKey,
+      {json: [MemberFixture({user: creator})], headers: {}},
     ],
   ]);
 
@@ -178,8 +179,7 @@ describe('AutomationsList', () => {
     'all-filters-set',
     () =>
       renderList(1280, {
-        configs: CONFIGS['long-and-unknown-content'],
-        matching: CONFIGS['long-and-unknown-content'].slice(0, 1),
+        configs: CONFIGS['long-and-unknown-content'].slice(0, 1),
         searchParams: {
           createdBy: '7',
           query: 'checkout',
@@ -192,12 +192,7 @@ describe('AutomationsList', () => {
 
   it.snapshot(
     'no-matches',
-    () =>
-      renderList(1280, {
-        configs: CONFIGS['long-and-unknown-content'],
-        matching: [],
-        searchParams: {query: 'zzz'},
-      }),
+    () => renderList(1280, {configs: [], searchParams: {query: 'zzz'}}),
     {viewport: 1280, tags: SNAPSHOT_TAGS}
   );
 
