@@ -1890,9 +1890,25 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         assert notebook.created_by_service_account_id == account.id
         assert not notebook.projects.exists()
 
-    def test_disabled_config_returns_400(self) -> None:
+    @patch("sentry.seer.workflows.scheduled._start_agentic_triage")
+    def test_paused_config_runs_and_stays_paused(self, start: MagicMock) -> None:
         with self.workflow.update_config() as update:
             update.set_enabled(False)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.get_success_response(
+                self.organization.slug, configId=self.config.id, status_code=201
+            )
+
+        run = self.workflow.get_runs().get()
+        assert response.data == {"runId": str(run.id)}
+        assert run.source == SeerWorkflowRunSource.MANUAL
+        assert run.status == SeerWorkflowRunStatus.RUNNING
+        start.assert_called_once()
+        assert AutomationDefinition.is_enabled(self.workflow.get_config()) is False
+
+    def test_deleted_backing_workflow_returns_400(self) -> None:
+        Workflow.objects.filter(id=self.workflow.get_config().backing_workflow_id).delete()
 
         self.get_error_response(self.organization.slug, configId=self.config.id, status_code=400)
 
