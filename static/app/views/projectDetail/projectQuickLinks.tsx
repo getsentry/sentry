@@ -15,8 +15,8 @@ import type {Project} from 'sentry/types/project';
 import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {useLocation} from 'sentry/utils/useLocation';
 import {BACKEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/backend/settings';
+import {DOMAIN_VIEW_BASE_URL} from 'sentry/views/insights/pages/domainViewBaseUrl';
 import {FRONTEND_LANDING_SUB_PATH} from 'sentry/views/insights/pages/frontend/settings';
-import {DOMAIN_VIEW_BASE_URL} from 'sentry/views/insights/pages/settings';
 import {
   getPerformanceBaseUrl,
   platformToDomainView,

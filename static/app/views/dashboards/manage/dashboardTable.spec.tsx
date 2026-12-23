@@ -13,7 +13,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import {DisplayType, type DashboardListItem} from 'sentry/views/dashboards/types';
-import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
+import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltDashboardId';
 
 import {DashboardTable} from './dashboardTable';
 

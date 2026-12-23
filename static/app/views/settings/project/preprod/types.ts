@@ -3,24 +3,14 @@ import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import type {Platform} from 'sentry/views/preprod/types/sharedTypes';
 
+import {METRICS_ARTIFACT_TYPES} from './metricsArtifactTypes';
+
 export const ALL_METRIC_TYPES = ['install_size', 'download_size'] as const;
 export type MetricType = (typeof ALL_METRIC_TYPES)[number];
 
 export const ALL_MEASUREMENTS = ['absolute', 'absolute_diff', 'relative_diff'] as const;
 
 export type MeasurementType = (typeof ALL_MEASUREMENTS)[number];
-
-/**
- * Canonical list of metrics artifact types.
- * Keep in sync with PreprodArtifactSizeMetrics.MetricsArtifactType.as_choices() in
- * src/sentry/preprod/models.py
- */
-export const METRICS_ARTIFACT_TYPES = [
-  'main_artifact',
-  'watch_artifact',
-  'android_dynamic_feature_artifact',
-  'app_clip_artifact',
-] as const;
 
 const ALL_ARTIFACT_TYPES = ['all_artifacts', ...METRICS_ARTIFACT_TYPES] as const;
 

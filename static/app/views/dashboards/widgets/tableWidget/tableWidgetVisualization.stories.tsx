@@ -15,7 +15,7 @@ import type {
   TabularData,
   TabularRow,
 } from 'sentry/views/dashboards/widgets/common/types';
-import {Actions} from 'sentry/views/discover/table/cellAction';
+import {Actions} from 'sentry/views/discover/table/types';
 
 import {sampleHTTPRequestTableData} from './fixtures/sampleHTTPRequestTableData';
 import {TableWidgetVisualization} from './tableWidgetVisualization';

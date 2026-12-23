@@ -1,5 +1,6 @@
 import type {EventsTableData} from 'sentry/utils/discover/discoverQuery';
-import {parseFunction, RateUnit} from 'sentry/utils/discover/fields';
+import {parseFunction} from 'sentry/utils/discover/fields';
+import {RateUnit} from 'sentry/utils/discover/rateUnit';
 import type {EventsTimeSeriesResponse} from 'sentry/utils/timeSeries/useFetchEventsTimeSeries';
 import {type DatasetConfig} from 'sentry/views/dashboards/datasetConfig/base';
 import {transformEventsResponseToTable} from 'sentry/views/dashboards/datasetConfig/events';

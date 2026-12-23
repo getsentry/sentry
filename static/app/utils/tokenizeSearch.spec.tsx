@@ -1,4 +1,4 @@
-import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
+import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 
 import {MutableSearch, TokenType} from './tokenizeSearch';
 

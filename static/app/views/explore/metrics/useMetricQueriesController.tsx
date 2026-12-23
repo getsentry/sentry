@@ -7,7 +7,7 @@ import {
   isVisualizeFunction,
   VisualizeFunction,
 } from 'sentry/views/explore/queryParams/visualize';
-import {ChartType} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 
 import {syncEquationMetricQueries} from './equationBuilder/utils';
 import {getMetricReferences} from './hooks/useMetricReferences';

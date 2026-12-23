@@ -57,7 +57,7 @@ import {formatTooltipValue} from 'sentry/views/dashboards/widgets/timeSeriesWidg
 import {QuickContextHoverWrapper} from 'sentry/views/discover/table/quickContext/quickContextWrapper';
 import {ContextType} from 'sentry/views/discover/table/quickContext/utils';
 import type {TraceItemDetailsMeta} from 'sentry/views/explore/hooks/useTraceItemDetails';
-import {ADOPTION_STAGE_LABELS} from 'sentry/views/explore/releases/utils';
+import {ADOPTION_STAGE_LABELS} from 'sentry/views/explore/releases/utils/adoptionStageLabels';
 import {PerformanceBadge} from 'sentry/views/insights/browser/webVitals/components/performanceBadge';
 import {CurrencyCell} from 'sentry/views/insights/common/components/tableCells/currencyCell';
 import {PercentChangeCell} from 'sentry/views/insights/common/components/tableCells/percentChangeCell';
@@ -77,7 +77,6 @@ import {
 import {ArrayValue} from './arrayValue';
 import {emptyStringValue, emptyValue, nullableValue} from './emptyFieldValues';
 import type {EventData, EventView, MetaType} from './eventView';
-import type {RateUnit} from './fields';
 import {
   ABYTE_UNITS,
   getAggregateAlias,
@@ -91,6 +90,7 @@ import {
 } from './fields';
 import {DURATION_UNITS, SIZE_UNITS} from './fieldUnits';
 import type {FieldFormatterType, SpecialFieldKey} from './getSortField';
+import type {RateUnit} from './rateUnit';
 import {
   BarContainer,
   Container,

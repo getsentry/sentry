@@ -21,19 +21,7 @@ import {
 import type {MutableSearch} from 'sentry/utils/tokenizeSearch';
 
 import type {TableColumn} from './types';
-
-export enum Actions {
-  ADD = 'add',
-  EXCLUDE = 'exclude',
-  SHOW_GREATER_THAN = 'show_greater_than',
-  SHOW_LESS_THAN = 'show_less_than',
-  RELEASE = 'release',
-  DRILLDOWN = 'drilldown',
-  EDIT_THRESHOLD = 'edit_threshold',
-  COPY_TO_CLIPBOARD = 'copy_to_clipboard',
-  OPEN_ROW_IN_EXPLORE = 'open_row_in_explore',
-  COPY_LINK = 'copy_link',
-}
+import {Actions} from './types';
 
 export function updateQuery(
   results: MutableSearch,

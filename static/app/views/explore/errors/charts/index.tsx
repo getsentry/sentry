@@ -20,7 +20,7 @@ import {
   EXPLORE_CHART_TYPE_OPTIONS,
 } from 'sentry/views/explore/spans/charts';
 import {prettifyAggregation} from 'sentry/views/explore/utils';
-import {ChartType} from 'sentry/views/insights/common/components/chart';
+import {ChartType} from 'sentry/views/insights/common/components/chartTypes';
 import type {SortedTimeSeries} from 'sentry/views/insights/common/queries/useSortedTimeSeries';
 
 import {ChartContextMenu} from './chartContextMenu';

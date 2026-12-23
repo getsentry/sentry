@@ -1,12 +1,7 @@
 import {formatBytesBase2} from 'sentry/utils/bytes/formatBytesBase2';
 import {formatBytesBase10} from 'sentry/utils/bytes/formatBytesBase10';
-import {
-  ABYTE_UNITS,
-  DurationUnit,
-  RATE_UNIT_LABELS,
-  RateUnit,
-  SizeUnit,
-} from 'sentry/utils/discover/fields';
+import {ABYTE_UNITS, DurationUnit, SizeUnit} from 'sentry/utils/discover/fields';
+import {RATE_UNIT_LABELS, RateUnit} from 'sentry/utils/discover/rateUnit';
 import {formatAbbreviatedNumber, formatDollars} from 'sentry/utils/formatters';
 import {formatNumberWithDynamicDecimalPoints} from 'sentry/utils/number/formatNumberWithDynamicDecimalPoints';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';

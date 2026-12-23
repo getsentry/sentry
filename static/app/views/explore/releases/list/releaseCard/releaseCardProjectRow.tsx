@@ -27,12 +27,12 @@ import {defined} from 'sentry/utils/defined';
 import {ReleasesDisplayOption} from 'sentry/views/explore/releases/list/releasesDisplayOptions';
 import type {ReleasesRequestRenderProps} from 'sentry/views/explore/releases/list/releasesRequest';
 import {
-  ADOPTION_STAGE_LABELS,
   displayCrashFreePercent,
   getReleaseNewIssuesUrl,
   getReleaseUnhandledIssuesUrl,
   isMobileRelease,
 } from 'sentry/views/explore/releases/utils';
+import {ADOPTION_STAGE_LABELS} from 'sentry/views/explore/releases/utils/adoptionStageLabels';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
 
 const CRASH_FREE_DANGER_THRESHOLD = 98;

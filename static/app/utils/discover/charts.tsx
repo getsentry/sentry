@@ -16,8 +16,9 @@ import {
 } from 'sentry/views/dashboards/widgets/common/typePredicates';
 
 import {categorizeDuration} from './categorizeDuration';
-import type {AggregationOutputType, DataUnit, RateUnit} from './fields';
+import type {AggregationOutputType, DataUnit} from './fields';
 import {ABYTE_UNITS, DURATION_UNIT_MULTIPLIERS, SizeUnit} from './fields';
+import type {RateUnit} from './rateUnit';
 
 /**
  * Formatter for chart tooltips that handle a variety of discover and metrics result values.

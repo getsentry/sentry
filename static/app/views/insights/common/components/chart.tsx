@@ -44,8 +44,6 @@ import {aggregateOutputType} from 'sentry/utils/discover/fields';
 
 import {ChartType} from './chartTypes';
 
-export {ChartType, isChartType} from 'sentry/views/insights/common/components/chartTypes';
-
 const STARFISH_CHART_GROUP = 'starfish_chart_group';
 
 type PairOfSeries = [Series[], Series[]];

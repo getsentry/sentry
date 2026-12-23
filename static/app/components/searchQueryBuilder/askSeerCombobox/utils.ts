@@ -12,8 +12,8 @@ import {
   Token,
   type WildcardOperator,
   wildcardOperators,
-  WildcardOperators,
 } from 'sentry/components/searchSyntax/parser';
+import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';

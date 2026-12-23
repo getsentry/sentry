@@ -58,12 +58,6 @@ export const DiscoverDatasetToUrlParam: Record<DiscoverDatasets, string> = {
   [DiscoverDatasets.TRACEMETRICS]: 'metrics',
 };
 
-export enum SavedQueryDatasets {
-  DISCOVER = 'discover',
-  ERRORS = 'error-events',
-  TRANSACTIONS = 'transaction-like',
-}
-
 export enum DatasetSource {
   USER = 'user',
   UNKNOWN = 'unknown',

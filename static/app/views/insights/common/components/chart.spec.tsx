@@ -4,7 +4,8 @@ import {BaseChart} from 'sentry/components/charts/baseChart';
 import {markLine} from 'sentry/components/charts/components/markLine';
 import type {Series} from 'sentry/types/echarts';
 
-import {Chart, ChartType} from './chart';
+import {Chart} from './chart';
+import {ChartType} from './chartTypes';
 
 jest.mock('sentry/components/charts/baseChart', () => ({
   BaseChart: jest.fn().mockImplementation(() => <div />),

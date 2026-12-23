@@ -6,7 +6,7 @@ import {act, renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
 import type {DashboardFilters} from 'sentry/views/dashboards/types';
 import {WidgetType} from 'sentry/views/dashboards/types';
-import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltConfigs';
+import {PrebuiltDashboardId} from 'sentry/views/dashboards/utils/prebuiltDashboardId';
 
 import {useDuplicateDashboard} from './useDuplicateDashboard';
 
