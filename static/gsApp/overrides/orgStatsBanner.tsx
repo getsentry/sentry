@@ -12,6 +12,7 @@ import {openUpsellModal} from 'getsentry/actionCreators/modal';
 import {AddEventsCTA} from 'getsentry/components/addEventsCTA';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {
+  displayBudgetName,
   getBestActionToIncreaseEventLimits,
   hasPerformance,
 } from 'getsentry/utils/billing';
@@ -43,7 +44,8 @@ export function OrgStatsBanner({organization, referrer}: Props) {
   const isPaidPlan = subscription.planDetails.totalPrice > 0;
   // only show start trial if on a free plan and trial available
   const showStartTrial = !isPaidPlan && subscription.canTrial;
-  const getTextContent = (): [string, string | React.JSX.Element] => {
+  const budget = displayBudgetName(subscription.planDetails, {withBudget: true});
+  const getTextContent = (): [React.ReactNode, React.ReactNode] => {
     const action = getBestActionToIncreaseEventLimits(organization, subscription);
     switch (action) {
       case 'start_trial':
@@ -53,13 +55,15 @@ export function OrgStatsBanner({organization, referrer}: Props) {
         ];
       case 'add_events':
         return [
-          t('Increase your Reserved Quotas'),
-          t('Increase your reserved limits, because no one likes dropped data.'),
+          subscription.onDemandBudgets?.enabled
+            ? tct('Increase your [budget]', {budget})
+            : tct('Set up your [budget]', {budget}),
+          t('Cover usage past your quota, because no one likes dropped data.'),
         ];
       case 'request_add_events':
         return [
-          t('Request an Increase to Reserved Limits'),
-          t('Bump your Organization’s owner to bump your limits.'),
+          t('Request Additional Quota'),
+          t('Bump your Organization’s owner to bump your quota.'),
         ];
       case 'request_upgrade':
         return [

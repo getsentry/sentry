@@ -51,7 +51,7 @@ describe('OrgStatsBanner', () => {
 
     wrapper = render(<OrgStatsBanner organization={organization} />);
     expect(screen.getByText('Setup On-Demand')).toBeInTheDocument();
-    expect(screen.getByText('Increase your Reserved Quotas')).toBeInTheDocument();
+    expect(screen.getByText('Set up your on-demand budget')).toBeInTheDocument();
   });
 
   it('renders request increase event limit CTA for non-billing user', () => {
@@ -69,9 +69,11 @@ describe('OrgStatsBanner', () => {
     SubscriptionStore.set(organization.slug, subscription);
 
     wrapper = render(<OrgStatsBanner organization={organization} />);
-    expect(screen.getByText('Request Additional Quota')).toBeInTheDocument();
     expect(
-      screen.getByText('Request an Increase to Reserved Limits')
+      screen.getByRole('button', {name: 'Request Additional Quota'})
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Bump your Organization’s owner to bump your quota.')
     ).toBeInTheDocument();
   });
 
