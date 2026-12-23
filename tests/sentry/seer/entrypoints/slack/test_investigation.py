@@ -229,11 +229,19 @@ class UpdateInvestigationWorkObjectTest(AnnouncementTestBase):
 
 
 class GetVisibleAnnouncementUrlTest(AnnouncementTestBase):
-    def url(self) -> str | None:
+    def url(self, integration_id: int | None = None) -> str | None:
         return get_visible_announcement_url(
             investigation=self.investigation,
-            integration_id=self.integration.id,
+            integration_id=integration_id or self.integration.id,
             slack_user_id=SLACK_USER_ID,
+        )
+
+    def create_production_install(self, *, external_id: str) -> Any:
+        return self.create_integration(
+            organization=self.organization,
+            external_id=external_id,
+            provider="slack",
+            metadata={"access_token": "xoxb-xxxxxxxxx-xxxxxxxxxx-xxxxxxxxxxxx"},
         )
 
     def test_public_channel_announcement_is_linked(self) -> None:
@@ -277,7 +285,9 @@ class GetVisibleAnnouncementUrlTest(AnnouncementTestBase):
         with mock_slack_response("chat_postMessage", body={"ok": True, "ts": LATER_TS}):
             self.announce(workflow_run_id=LATER_WORKFLOW_RUN_ID, channel_id=later_channel_id)
 
-    def url_with_private_channel(self) -> tuple[str | None, MagicMock]:
+    def url_with_private_channel(
+        self, integration_id: int | None = None
+    ) -> tuple[str | None, MagicMock]:
         """The URL, with PRIVATE_CHANNEL_ID private and the user in no private channel."""
         with (
             patch(
@@ -291,7 +301,7 @@ class GetVisibleAnnouncementUrlTest(AnnouncementTestBase):
                 "sentry.integrations.slack.workspace.get_permalink", return_value=PERMALINK
             ) as get_permalink,
         ):
-            return self.url(), get_permalink
+            return self.url(integration_id=integration_id), get_permalink
 
     def test_first_announcement_is_linked(self) -> None:
         self.announce_twice(first_channel_id=CHANNEL_ID, later_channel_id=OTHER_CHANNEL_ID)
@@ -315,6 +325,25 @@ class GetVisibleAnnouncementUrlTest(AnnouncementTestBase):
 
     def test_no_announcement_means_no_link(self) -> None:
         assert self.url() is None
+
+    def test_announcement_from_the_other_app_in_the_workspace_is_linked(self) -> None:
+        # The staging app announced; the direct message comes from the production app.
+        production = self.create_production_install(external_id=self.integration.external_id)
+        self.announce()
+
+        url, get_permalink = self.url_with_private_channel(integration_id=production.id)
+
+        assert url == PERMALINK
+        # The staging app looks it up: its bot is in the channel.
+        get_permalink.assert_called_once_with(
+            integration_id=self.integration.id, channel_id=CHANNEL_ID, message_ts=ANNOUNCEMENT_TS
+        )
+
+    def test_announcement_in_another_workspace_is_not_linked(self) -> None:
+        other_workspace = self.create_production_install(external_id="TOTHERWORKSPACE")
+        self.announce()
+
+        assert self.url(integration_id=other_workspace.id) is None
 
     def test_direct_message_threads_are_not_announcements(self) -> None:
         self.create_direct_message_thread()

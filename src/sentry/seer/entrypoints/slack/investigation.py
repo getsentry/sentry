@@ -707,42 +707,62 @@ def get_visible_announcement_url(
     *, investigation: Notebook, integration_id: int, slack_user_id: str
 ) -> str | None:
     """
-    A link to the investigation's first announcement in this workspace that the Slack user can
-    see: anyone can see a public channel, and only its members a private one. The first
-    announcement is the investigation's home thread; a later one counts only when the user can't
-    see the channels of the earlier ones.
+    A link to the investigation's first announcement in the workspace of `integration_id` that
+    the Slack user can see: anyone can see a public channel, and only its members a private one.
+    The first announcement is the investigation's home thread; a later one counts only when the
+    user can't see the channels of the earlier ones.
+
+    The announcement can come from another Sentry app in the same workspace, such as the staging
+    app while the direct message comes from the production app. Its own install looks it up,
+    since that app's bot is in the channel.
     """
     # Importing the Slack integration package at module level creates an import cycle.
     from sentry.integrations.slack import workspace
 
+    # Each announcement with the install that posted it.
     announcements = sorted(
         (
-            thread
+            (thread, thread.integration_id)
             for thread in ThreadingService.get_threads_for_object(
                 object_type=NotificationThreadObjectType.INVESTIGATION, object_id=investigation.id
             )
-            if thread.integration_id == integration_id and _is_announcement(thread)
+            if thread.integration_id is not None and _is_announcement(thread)
         ),
-        key=lambda thread: (thread.date_added, thread.id),
+        key=lambda pair: (pair[0].date_added, pair[0].id),
     )
+    if not announcements:
+        return None
+    integrations = {
+        integration.id: integration
+        for integration in integration_service.get_integrations(
+            integration_ids=list({integration_id} | {posted_by for _, posted_by in announcements}),
+            status=ObjectStatus.ACTIVE,
+        )
+    }
+    recipient_install = integrations.get(integration_id)
+    if recipient_install is None:
+        return None
     checked_channels: set[str] = set()
-    for announcement in announcements:
+    for announcement, posted_by in announcements:
+        install = integrations.get(posted_by)
+        if install is None or install.external_id != recipient_install.external_id:
+            continue
         channel_id = announcement.target_id
         # The first announcement in each channel is enough to decide whether it's visible.
         if channel_id in checked_channels:
             continue
         checked_channels.add(channel_id)
         channel = workspace.get_conversations_info(
-            integration_id=integration_id, channel_id=channel_id
+            integration_id=install.id, channel_id=channel_id
         ).get("channel")
         if not isinstance(channel, dict):
             continue
         if channel.get("is_private") and not workspace.is_channel_member(
-            integration_id=integration_id, channel_id=channel_id, user_id=slack_user_id
+            integration_id=install.id, channel_id=channel_id, user_id=slack_user_id
         ):
             continue
         return workspace.get_permalink(
-            integration_id=integration_id,
+            integration_id=install.id,
             channel_id=channel_id,
             message_ts=announcement.thread_identifier,
         )
