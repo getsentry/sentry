@@ -13,7 +13,11 @@ import {HighlightText, type SelectOptionWithKey} from '@sentry/scraps/compactSel
 import {Flex, Grid} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
-import {DeviceName} from 'sentry/components/deviceName';
+import {
+  DeviceName,
+  deviceNameMapper,
+  findDevicesByName,
+} from 'sentry/components/deviceName';
 import {
   ItemType,
   type SearchGroup,
@@ -463,7 +467,8 @@ function useFilterSuggestions({
         value: suggestion.value,
         tag: suggestion.tag,
         details: suggestion.description,
-        textValue: typeof label === 'string' ? label : suggestion.value,
+        textValue:
+          suggestion.textValue ?? (typeof label === 'string' ? label : suggestion.value),
         hideCheck: true,
         leadingItems: isSeverityFilterKey(keyName) ? (
           <SeverityValueIndicator value={suggestion.value} />
@@ -503,15 +508,28 @@ function useFilterSuggestions({
         [];
       groups = [{sectionText: '', suggestions}];
     } else if (shouldFetchValues) {
-      const suggestions = data?.map(item => {
+      const isDeviceKey = key?.key === FieldKey.DEVICE;
+      const fetchedValues = data ?? [];
+      const knownValues = new Set(
+        fetchedValues.map(item => (typeof item === 'string' ? item : item.value))
+      );
+      // Values are fetched by raw identifier (iPhone14,5), so a readable name
+      // (iPhone 13) finds nothing. Suggest the identifiers that go by that name.
+      const devicesByName = isDeviceKey
+        ? findDevicesByName(filterValue).filter(value => !knownValues.has(value))
+        : [];
+
+      const suggestions = [...fetchedValues, ...devicesByName].map(item => {
         const value = typeof item === 'string' ? item : item.value;
         const count = typeof item === 'string' ? undefined : item.count;
         return {
           value,
           count,
+          // Keep the option visible when the readable name is typed
+          textValue: isDeviceKey ? `${value} ${deviceNameMapper(value)}` : undefined,
           description:
             // When the key is device, we can help users by displaying the readable name
-            key?.key === FieldKey.DEVICE ? (
+            isDeviceKey ? (
               <DeviceName value={value}>
                 {/* Prevent the same value from being displayed twice */}
                 {name => (name === value ? null : name)}
@@ -520,7 +538,7 @@ function useFilterSuggestions({
         };
       });
 
-      groups = [{sectionText: '', suggestions: suggestions ?? []}];
+      groups = [{sectionText: '', suggestions}];
     } else {
       groups = predefinedValues ?? [];
     }

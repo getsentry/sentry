@@ -14,6 +14,24 @@ export function deviceNameMapper(model: string | undefined): string | null {
   return modelName === undefined ? model : `${modelName} ${rest.join(' ')}`.trim();
 }
 
+/**
+ * Finds the Apple model identifiers whose readable name contains the search text,
+ * e.g. "iPhone 13" finds iPhone14,5. Returns nothing when the text is part of an
+ * identifier, since a search by identifier already covers it.
+ */
+export function findDevicesByName(search: string): string[] {
+  const query = search.trim().toLowerCase();
+  const devices = Object.entries(iOSDeviceMapping);
+
+  if (!query || devices.some(([id]) => id.toLowerCase().includes(query))) {
+    return [];
+  }
+
+  return devices
+    .filter(([, name]) => name.toLowerCase().includes(query))
+    .map(([id]) => id);
+}
+
 interface DeviceNameProps {
   value: string;
   children?: (name: string) => React.ReactNode;
