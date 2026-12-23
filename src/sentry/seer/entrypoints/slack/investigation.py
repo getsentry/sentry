@@ -657,11 +657,18 @@ def get_direct_message_fields(
     *, investigation: Notebook, target: NotificationTarget, url: str, thread_key: ThreadKey
 ) -> DirectMessageInvestigationFields:
     """
-    How a Slack direct message about the investigation shows it, decided when the notification
-    is built so the renderer looks nothing up. The first of these that applies: nothing more in a
-    DM thread (`thread_key`) whose first message already shows it, a preview of its channel
-    announcement if the recipient can see that channel, or its Work Object card if the
-    organization has first-class Slack investigations. Nothing, for any other delivery.
+    Decides how a Slack DM shows the investigation. Runs when the notification is built to avoid
+    lookups in the renderer.
+
+    Returns the field for the first of these that applies:
+    - `slack_in_thread`: the recipient already has a DM thread for it (`thread_key`), whose
+      first message already shows the investigation.
+    - `slack_announcement_url`: the recipient can see a channel where the investigation was
+      announced, so the DM previews that announcement.
+    - `slack_work_object`: the organization has first-class Slack investigations, so the DM shows
+      the investigation's Work Object card.
+
+    Returns no fields for email and other non-Slack notifications, or when none of these apply.
     """
     if not (
         isinstance(target, IntegrationNotificationTarget) and target.provider_key in SLACK_PROVIDERS
