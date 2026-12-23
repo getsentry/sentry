@@ -1,5 +1,6 @@
 export const NotificationDefaultsFixture = () => ({
   providerDefaults: ['email', 'slack'],
+  providerDefaultsByType: {inbox: ['email', 'slack', 'push']},
   typeDefaults: {
     alerts: 'always',
     approval: 'always',
