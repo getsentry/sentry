@@ -58,50 +58,68 @@ class WorkflowSlackDestination(BaseModel):
     channel_name: str
 
 
-class AutomationSingleOutput(BaseModel):
-    type: Literal["text", "table", "chart"]
-    description: StrictStr = Field(min_length=1, max_length=200)
-    columns: list[StrictStr] | None = Field(default=None, min_items=1, max_items=12)
-
+class _AutomationOutput(BaseModel):
     class Config:
         anystr_strip_whitespace = True
         extra = "forbid"
 
-    @validator("columns", always=True)
-    def validate_columns(
-        cls, columns: list[str] | None, values: dict[str, Any]
-    ) -> list[str] | None:
-        if (values.get("type") == "table") != (columns is not None):
-            raise ValueError("Only tables require columns")
-        if columns is not None:
-            if len(set(columns)) != len(columns):
-                raise ValueError("Column names must be unique")
-            if any(not 1 <= len(c) <= 64 or "\n" in c or "\r" in c for c in columns):
-                raise ValueError("Column names must be a single line of 1 to 64 characters")
+
+class AutomationTextOrChart(_AutomationOutput):
+    type: Literal["text", "chart"]
+    description: StrictStr = Field(min_length=1, max_length=200)
+    columns: None = None
+
+
+class AutomationTable(_AutomationOutput):
+    type: Literal["table"]
+    description: StrictStr = Field(min_length=1, max_length=200)
+    columns: list[StrictStr] = Field(min_items=1, max_items=12)
+
+    @validator("columns")
+    def validate_columns(cls, columns: list[str]) -> list[str]:
+        if len(set(columns)) != len(columns):
+            raise ValueError("Column names must be unique")
+        if any(not 1 <= len(c) <= 64 or "\n" in c or "\r" in c for c in columns):
+            raise ValueError("Column names must be a single line of 1 to 64 characters")
         return columns
 
 
-class AutomationReportSection(AutomationSingleOutput):
+class _SectionHeading(_AutomationOutput):
     key: StrictStr = Field(regex=r"^[a-z][a-z0-9_]{0,63}$")
     title: StrictStr = Field(min_length=1, max_length=80, regex=r"^[^\r\n]+$")
 
 
-class AutomationReport(BaseModel):
-    type: Literal["report"]
-    sections: list[AutomationReportSection] = Field(min_items=2, max_items=6)
+class AutomationTextOrChartSection(AutomationTextOrChart, _SectionHeading):
+    pass
 
-    class Config:
-        extra = "forbid"
+
+class AutomationTableSection(AutomationTable, _SectionHeading):
+    pass
+
+
+AutomationReportSection = Annotated[
+    AutomationTextOrChartSection | AutomationTableSection, Field(discriminator="type")
+]
+
+
+class AutomationReport(_AutomationOutput):
+    type: Literal["report"]
+    sections: list[AutomationReportSection]
 
     @validator("sections")
-    def unique_keys(cls, sections: list[AutomationReportSection]) -> list[AutomationReportSection]:
+    def validate_sections(
+        cls, sections: list[AutomationReportSection]
+    ) -> list[AutomationReportSection]:
+        # Pydantic v1 drops the item discriminator when Field constrains the list length.
+        if not 2 <= len(sections) <= 6:
+            raise ValueError("Reports require 2 to 6 sections")
         if len({section.key for section in sections}) != len(sections):
             raise ValueError("Section keys must be unique")
         return sections
 
 
 AutomationOutputSchema = Annotated[
-    AutomationSingleOutput | AutomationReport, Field(discriminator="type")
+    AutomationTextOrChart | AutomationTable | AutomationReport, Field(discriminator="type")
 ]
 
 

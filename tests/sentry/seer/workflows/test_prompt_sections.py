@@ -105,7 +105,9 @@ class AutomationOutputSchemaTest(TestCase):
                 "description": f" {schema['description']} ",
             }
             first = self.add_format(prompt, saved_prompt=prompt)
-            assert "without extra headings or sections" in first
+            assert "Use this format for the result" in first
+            assert "without a title, headings or sections" in first
+            assert "notebook" not in first
             assert schema_in_prompt(first) == schema
             assert self.stored_schema() == schema
             assert self.add_format(prompt, saved_prompt=prompt) == first
@@ -232,6 +234,8 @@ class AutomationOutputSchemaTest(TestCase):
             {**TEXT, "columns": ["Issue"]},
             {**CHART, "sections": [SUMMARY, ISSUES]},
             {**CHART, "title": "Unexpected title"},
+            {**TEXT, "title": "Unexpected title"},
+            {**TABLE, "title": "Unexpected title"},
             {**TEXT, "type": "table"},
             {**TABLE, "columns": []},
             {**TABLE, "columns": ["Issue", " Issue "]},
@@ -240,6 +244,7 @@ class AutomationOutputSchemaTest(TestCase):
             {**TABLE, "columns": ["x" * 65]},
             {**TABLE, "columns": [str(i) for i in range(13)]},
             {**REPORT, "columns": ["Issue"]},
+            {**REPORT, "title": "Unexpected title"},
             {**REPORT, "description": "Extra description"},
         ):
             oneshot.return_value = schema
@@ -258,6 +263,8 @@ class AutomationOutputSchemaTest(TestCase):
             [ISSUES, {**SUMMARY, "key": "a" * 65}],
             [ISSUES, {**SUMMARY, "type": "unknown"}],
             [ISSUES, {**SUMMARY, **REPORT}],
+            [ISSUES, {**TEXT, "key": "summary"}],
+            [SUMMARY, {**TABLE, "key": "issues"}],
             [ISSUES, {**SUMMARY, "title": "Line\nbreak"}],
             [ISSUES, {**SUMMARY, "title": "a" * 81}],
             [ISSUES, {**SUMMARY, "description": " "}],
