@@ -17,7 +17,7 @@ export interface InstallSessionConfirm extends InstallSessionAccounts {
   userCode: string;
 }
 
-export interface InstallSessionProgress extends InstallSessionAccounts {
+interface InstallSessionProgress extends InstallSessionAccounts {
   stage: 'github' | 'linking' | 'elsewhere';
 }
 
