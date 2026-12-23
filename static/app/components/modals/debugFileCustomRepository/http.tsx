@@ -153,8 +153,7 @@ export function Http({Header, Body, Footer, onSubmit, initialData}: Props) {
                   label={t('Password')}
                   hintText={t('Password for HTTP basic auth')}
                 >
-                  <field.Input
-                    type={isUnchanged ? 'text' : 'password'}
+                  <field.Secret
                     placeholder={isUnchanged ? t('(Password unchanged)') : 'open-sesame'}
                     value={field.state.value ?? ''}
                     onChange={field.handleChange}

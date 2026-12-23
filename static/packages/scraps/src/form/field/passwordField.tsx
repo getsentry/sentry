@@ -1,13 +1,10 @@
-import {Fragment, lazy, Suspense, useState} from 'react';
+import {lazy, Suspense} from 'react';
 import {useTheme} from '@emotion/react';
-import {IconHide} from '@sentry/icons/hide';
-import {IconShow} from '@sentry/icons/show';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import {AnimatePresence, motion} from 'motion/react';
 import type {DistributedOmit} from 'type-fest';
 
-import {Button} from '@sentry/scraps/button';
-import {InputField} from '@sentry/scraps/form/field/inputField';
+import {MaskedField} from '@sentry/scraps/form/field/maskedField';
 import {Flex} from '@sentry/scraps/layout';
 import {ProgressRing} from '@sentry/scraps/progressRing';
 import {useTranslation} from '@sentry/scraps/translation/useTranslation';
@@ -35,44 +32,29 @@ type PasswordFieldProps = DistributedOmit<InputFieldProps, 'type' | 'trailingIte
   showStrength?: boolean;
 };
 
-export function PasswordField({
-  allowShowHide = true,
-  showStrength,
-  ...props
-}: PasswordFieldProps) {
-  const [isFieldVisible, setisFieldVisible] = useState(false);
+export function PasswordField({showStrength, ...props}: PasswordFieldProps) {
   const {t} = useTranslation();
   const theme = useTheme();
 
   return (
-    <InputField
+    <MaskedField
       {...props}
-      type={allowShowHide && isFieldVisible ? 'text' : 'password'}
+      showLabel={t('Show password')}
+      hideLabel={t('Hide password')}
       trailingItems={
-        <Fragment>
-          <AnimatePresence initial={false}>
-            {showStrength && props.value !== '' && (
-              <MotionFlex
-                key="strength"
-                initial={{opacity: 0}}
-                animate={{opacity: 1}}
-                exit={{opacity: 0}}
-                transition={theme.motion.framer.smooth.fast}
-              >
-                <PasswordStrengthIndicator value={props.value} />
-              </MotionFlex>
-            )}
-          </AnimatePresence>
-          {allowShowHide && (
-            <Button
-              size="xs"
-              variant="transparent"
-              icon={isFieldVisible ? <IconShow size="xs" /> : <IconHide size="xs" />}
-              aria-label={isFieldVisible ? t('Hide password') : t('Show password')}
-              onClick={() => setisFieldVisible(v => !v)}
-            />
+        <AnimatePresence initial={false}>
+          {showStrength && props.value !== '' && (
+            <MotionFlex
+              key="strength"
+              initial={{opacity: 0}}
+              animate={{opacity: 1}}
+              exit={{opacity: 0}}
+              transition={theme.motion.framer.smooth.fast}
+            >
+              <PasswordStrengthIndicator value={props.value} />
+            </MotionFlex>
           )}
-        </Fragment>
+        </AnimatePresence>
       }
     />
   );

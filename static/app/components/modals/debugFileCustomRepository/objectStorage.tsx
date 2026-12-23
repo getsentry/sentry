@@ -668,7 +668,7 @@ export function AzureRepository({
           <form.AppField name="client_secret">
             {field => (
               <field.Layout.Stack label={t('Client Secret')} required={!secretAlreadySet}>
-                <field.Password
+                <field.Secret
                   value={field.state.value}
                   onChange={field.handleChange}
                   placeholder={

@@ -79,10 +79,9 @@ function GrafanaCredentialsStep({
               )}
               required
             >
-              <field.Password
+              <field.Secret
                 value={field.state.value}
                 onChange={field.handleChange}
-                autoComplete="new-password"
                 disabled={isAdvancing}
               />
             </field.Layout.Stack>

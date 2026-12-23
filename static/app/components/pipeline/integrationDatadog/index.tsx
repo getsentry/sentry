@@ -112,7 +112,7 @@ function DatadogCredentialsStep({
                       )}
                       required
                     >
-                      <field.Password
+                      <field.Secret
                         value={field.state.value}
                         onChange={value => field.handleChange(value.trim())}
                         placeholder="********************************"
@@ -136,7 +136,7 @@ function DatadogCredentialsStep({
                       )}
                       required
                     >
-                      <field.Password
+                      <field.Secret
                         value={field.state.value}
                         onChange={value => field.handleChange(value.trim())}
                         placeholder="****************************************"
