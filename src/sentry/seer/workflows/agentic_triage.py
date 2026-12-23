@@ -16,7 +16,6 @@ from sentry.models.groupenvironment import GroupEnvironment
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.seer.autofix.utils import (
-    bulk_read_preferences_from_sentry_db,
     get_eligible_group_types,
 )
 from sentry.snuba.referrer import Referrer
@@ -45,7 +44,7 @@ class IssueCandidate(TypedDict):
     priority: str | None
 
 
-def select_issue_candidates(
+def fetch_issue_candidates(
     organization: Organization,
     projects: Sequence[Project],
     *,
@@ -57,34 +56,26 @@ def select_issue_candidates(
     The issues in `projects` most worth investigating, best first.
 
     Ranks issues the way agentic triage does, without its history: an issue Seer has already
-    worked on, or that agentic triage skipped, can still be picked. Projects without a connected
-    repo are left out. `max_candidates` is shared by all the projects, so one busy project can
-    use it up.
+    worked on, or that agentic triage skipped, can still be picked. `max_candidates` is shared
+    by all the projects, so one busy project can use it up.
 
     `environments` are environment names, as an automation's filters hold them. An empty list
     means all environments. `lookback` is how recently an issue must have been seen.
     """
-    preferences = bulk_read_preferences_from_sentry_db(
-        organization.id, [project.id for project in projects], limit_repos=True
-    )
-    eligible_projects = {
-        project.id: project
-        for project in projects
-        if project.id in preferences and preferences[project.id].repositories
-    }
-    if not eligible_projects:
+    if not projects:
         return []
+    projects_by_id = {project.id: project for project in projects}
 
     candidates: list[IssueCandidate] = []
-    for group in _rank_issues(
+    for group in _fetch_and_score_issues(
         organization,
-        list(eligible_projects.values()),
+        projects,
         environments=list(environments),
         lookback=lookback,
         max_candidates=max_candidates,
     ):
         # Reading the short ID needs the project's slug. Reuse the loaded project.
-        group.project = eligible_projects[group.project_id]
+        group.project = projects_by_id[group.project_id]
         short_id = group.qualified_short_id
         if short_id is None:
             continue
@@ -103,7 +94,7 @@ def select_issue_candidates(
     return candidates
 
 
-def _rank_issues(
+def _fetch_and_score_issues(
     organization: Organization,
     projects: Sequence[Project],
     *,
