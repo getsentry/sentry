@@ -228,6 +228,7 @@ class SeerSlackRendererTest(TestCase):
         assert element.text is not None
         assert element.text.text == "Fix with Seer"
         assert element.value == AutofixStoppingPoint.ROOT_CAUSE.value
+        assert "style" not in element.to_dict()
 
     @patch(
         "sentry.notifications.platform.templates.seer.organization_service.get_option",
@@ -254,6 +255,7 @@ class SeerSlackRendererTest(TestCase):
         # Second button is trigger for next stage
         assert isinstance(actions_block.elements[1], ButtonElement)
         assert actions_block.elements[1].value == AutofixStoppingPoint.SOLUTION.value
+        assert actions_block.elements[1].style == "primary"
 
     @patch(
         "sentry.notifications.platform.templates.seer.organization_service.get_option",

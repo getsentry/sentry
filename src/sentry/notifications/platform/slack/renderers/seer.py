@@ -184,13 +184,15 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
         return orjson.dumps({"issue": group_id, "run_id": run_id}).decode()
 
     @classmethod
-    def _render_autofix_button(cls, data: SeerAutofixTrigger) -> ButtonElement:
+    def _render_autofix_button(
+        cls, data: SeerAutofixTrigger, style: str | None = "primary"
+    ) -> ButtonElement:
         from sentry.integrations.slack.message_builder.routing import encode_action_id
         from sentry.integrations.slack.message_builder.types import SlackAction
 
         return ButtonElement(
             text=AUTOFIX_CONFIG[data.stopping_point]["label"],
-            style="primary",
+            style=style,
             value=data.stopping_point,
             action_id=encode_action_id(
                 action=SlackAction.SEER_AUTOFIX_START.value,
@@ -686,5 +688,6 @@ class SeerSlackRenderer(NotificationRenderer[SlackRenderable]):
                 project_id=group.project_id,
                 organization_id=group.project.organization_id,
                 stopping_point=AutofixStoppingPoint.ROOT_CAUSE,
-            )
+            ),
+            style=None,
         )
