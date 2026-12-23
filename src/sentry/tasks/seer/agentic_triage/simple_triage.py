@@ -86,9 +86,9 @@ def agentic_triage_snuba_factors(
     project_ids: Sequence[int],
     organization_id: int,
     *,
+    referrer: Referrer,
     environments: Sequence[str] | None = None,
     max_lookback: timedelta | None = None,
-    referrer: Referrer = Referrer.SEER_AGENTIC_TRIAGE_FIXABILITY_SCORE_STRATEGY,
 ) -> dict[int, dict[str, float]]:
     """Single Snuba query returning 4 raw factor values per group over the lookback window.
 
@@ -331,7 +331,12 @@ def _fetch_and_score_agentic(
     # Step 2: One Snuba query for all 4 scoring factors on these groups.
     group_ids = [g.id for g in candidates]
     project_ids = [p.id for p in projects]
-    factors = agentic_triage_snuba_factors(group_ids, project_ids, projects[0].organization_id)
+    factors = agentic_triage_snuba_factors(
+        group_ids,
+        project_ids,
+        projects[0].organization_id,
+        referrer=Referrer.SEER_AGENTIC_TRIAGE_FIXABILITY_SCORE_STRATEGY,
+    )
 
     # Step 3: Score the groups that got Snuba results, best first.
     with_data, without_data = agentic_triage_sort_by_score(candidates, factors)

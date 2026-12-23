@@ -37,6 +37,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowRunExecution,
     SeerWorkflowStrategy,
 )
+from sentry.snuba.referrer import Referrer
 from sentry.tasks.seer.agentic_triage.cron import (
     TOKEN_BILLING_CUTOFF,
     TOKEN_BILLING_PRIOR_RUN_WINDOW,
@@ -2088,7 +2089,11 @@ class TestAgenticTriageSnubaFactors(TestCase, SnubaTestCase):
         self, project: Project, group_ids: list[int], **kwargs: Any
     ) -> dict[int, float]:
         factors = agentic_triage_snuba_factors(
-            group_ids, [project.id], project.organization_id, **kwargs
+            group_ids,
+            [project.id],
+            project.organization_id,
+            referrer=Referrer.SEER_AGENTIC_TRIAGE_FIXABILITY_SCORE_STRATEGY,
+            **kwargs,
         )
         return {
             group_id: group_factors["event_count"] for group_id, group_factors in factors.items()
