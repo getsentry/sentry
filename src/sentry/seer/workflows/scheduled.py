@@ -11,7 +11,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from functools import partial
 from typing import Any, ClassVar, Literal, assert_never
 from uuid import UUID, uuid4
@@ -19,7 +19,6 @@ from uuid import UUID, uuid4
 import sentry_sdk
 from django.db import OperationalError, router, transaction
 from django.db.models import Q, QuerySet
-from django.utils import timezone
 from pydantic import BaseModel, root_validator, validator
 from rest_framework.exceptions import PermissionDenied
 from taskbroker_client.retry import Retry
@@ -57,11 +56,13 @@ from sentry.seer.models.workflow import (
     SeerWorkflowRun,
     SeerWorkflowRunExecution,
     SeerWorkflowRunSource,
-    SeerWorkflowRunStatus,
     SeerWorkflowStrategy,
     WorkflowRunError,
 )
-from sentry.seer.workflows.agentic_triage import DEFAULT_LOOKBACK, fetch_issue_candidates
+from sentry.seer.workflows.agentic_triage import (
+    fetch_issue_candidates,
+    last_run_delta,
+)
 from sentry.seer.workflows.base import (
     ACTION_WORKFLOW_ID,
     AllProjects,
@@ -94,12 +95,6 @@ from sentry.workflow_engine.models import (
 logger = logging.getLogger(__name__)
 
 SCHEDULED_EXECUTION_FEATURE = "organizations:seer-scheduled-automations"
-# How far back a scheduled agentic triage run looks for issues when the automation has no
-# earlier successful scheduled run.
-AGENTIC_TRIAGE_DEFAULT_LOOKBACK = timedelta(hours=24)
-AGENTIC_TRIAGE_LOOKBACK_BUFFER = timedelta(minutes=1)
-# The most issues a scheduled agentic triage run sends to Seer.
-AGENTIC_TRIAGE_MAX_CANDIDATES = 12
 
 
 class CronScheduleSettings(BaseModel):
@@ -507,8 +502,7 @@ def _start_agentic_triage(
             Organization.objects.get_from_cache(id=run.organization_id),
             config_scope_projects,
             environments=SeerWorkflowFilters.parse_obj(config.filters).environments,
-            lookback=_agentic_triage_lookback(config, run.run_id),
-            max_candidates=AGENTIC_TRIAGE_MAX_CANDIDATES,
+            lookback=last_run_delta(config, run.run_id),
         )
         if not issues:
             logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
@@ -565,29 +559,6 @@ def _start_agentic_triage(
                 code="dispatch_failed", message="Could not start the investigation workflow."
             ),
         )
-
-
-def _agentic_triage_lookback(config: SeerWorkflowConfig, run_id: int) -> timedelta:
-    """How recently an issue must have been seen for the run to pick it.
-
-    Reaches back to the automation's last successful scheduled run, so each run covers the
-    time since the one before it. Never more than the default lookback.
-    """
-    last_run_at = (
-        SeerWorkflowRun.objects.filter(
-            organization_id=config.organization_id,
-            workflow_config_id=config.id,
-            source=SeerWorkflowRunSource.CRON,
-            status=SeerWorkflowRunStatus.COMPLETE,
-        )
-        .exclude(id=run_id)
-        .order_by("-date_added", "-id")
-        .values_list("date_added", flat=True)
-        .first()
-    )
-    if last_run_at is None:
-        return AGENTIC_TRIAGE_DEFAULT_LOOKBACK
-    return min(timezone.now() - last_run_at + AGENTIC_TRIAGE_LOOKBACK_BUFFER, DEFAULT_LOOKBACK)
 
 
 def trigger_key_for(scheduled_for: datetime) -> str:

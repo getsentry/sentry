@@ -18,6 +18,12 @@ from sentry.models.project import Project
 from sentry.seer.autofix.utils import (
     get_eligible_group_types,
 )
+from sentry.seer.models.workflow import (
+    SeerWorkflowConfig,
+    SeerWorkflowRun,
+    SeerWorkflowRunSource,
+    SeerWorkflowRunStatus,
+)
 from sentry.snuba.referrer import Referrer
 from sentry.tasks.seer.agentic_triage.simple_triage import (
     agentic_triage_rerank_by_fixability,
@@ -28,8 +34,14 @@ from sentry.tasks.seer.agentic_triage.simple_triage import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_LOOKBACK = timedelta(days=14)
+MAX_LOOKBACK = timedelta(days=14)
 ISSUE_FETCH_LIMIT = 100
+# How far back a scheduled agentic triage run looks for issues when the automation has no
+# earlier successful scheduled run.
+AGENTIC_TRIAGE_DEFAULT_LOOKBACK = timedelta(hours=24)
+AGENTIC_TRIAGE_LOOKBACK_BUFFER = timedelta(minutes=1)
+# The most issues a scheduled agentic triage run sends to Seer.
+AGENTIC_TRIAGE_MAX_CANDIDATES = 12
 
 
 class IssueCandidate(TypedDict):
@@ -47,9 +59,9 @@ def fetch_issue_candidates(
     organization: Organization,
     projects: Sequence[Project],
     *,
-    max_candidates: int,
     environments: Sequence[str] = (),
-    lookback: timedelta = DEFAULT_LOOKBACK,
+    lookback: timedelta = MAX_LOOKBACK,
+    max_candidates: int = AGENTIC_TRIAGE_MAX_CANDIDATES,
 ) -> list[IssueCandidate]:
     """
     The issues in `projects` most worth investigating, best first.
@@ -159,3 +171,26 @@ def _fetch_and_score_issues(
         },
     )
     return selected
+
+
+def last_run_delta(config: SeerWorkflowConfig, run_id: int) -> timedelta:
+    """How recently an issue must have been seen for the run to pick it.
+
+    Reaches back to the automation's last successful scheduled run, so each run covers the
+    time since the one before it. Never more than the max lookback.
+    """
+    last_run_at = (
+        SeerWorkflowRun.objects.filter(
+            organization_id=config.organization_id,
+            workflow_config_id=config.id,
+            source=SeerWorkflowRunSource.CRON,
+            status=SeerWorkflowRunStatus.COMPLETE,
+        )
+        .exclude(id=run_id)
+        .order_by("-date_added", "-id")
+        .values_list("date_added", flat=True)
+        .first()
+    )
+    if last_run_at is None:
+        return AGENTIC_TRIAGE_DEFAULT_LOOKBACK
+    return min(timezone.now() - last_run_at + AGENTIC_TRIAGE_LOOKBACK_BUFFER, MAX_LOOKBACK)

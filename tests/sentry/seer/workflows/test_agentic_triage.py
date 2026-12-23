@@ -1,23 +1,33 @@
 from collections.abc import Sequence
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 from sentry.models.group import Group, GroupStatus
 from sentry.models.groupenvironment import GroupEnvironment
 from sentry.models.project import Project
+from sentry.seer.models.workflow import (
+    SeerWorkflowRun,
+    SeerWorkflowRunSource,
+    SeerWorkflowRunStatus,
+    SeerWorkflowStrategy,
+)
 from sentry.seer.workflows.agentic_triage import (
-    DEFAULT_LOOKBACK,
+    AGENTIC_TRIAGE_DEFAULT_LOOKBACK,
+    MAX_LOOKBACK,
     _fetch_and_score_issues,
     fetch_issue_candidates,
+    last_run_delta,
 )
 from sentry.snuba.referrer import Referrer
 from sentry.tasks.seer.agentic_triage.skip_cache import mark_skipped
 from sentry.testutils.cases import TestCase
-from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.factories import Factories
+from sentry.testutils.helpers.datetime import before_now, freeze_time
 from sentry.types.group import PriorityLevel
 
 FETCH_AND_SCORE_ISSUES = "sentry.seer.workflows.agentic_triage._fetch_and_score_issues"
 MAX_CANDIDATES = 10
+NOW = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
 SNUBA_FACTORS = "sentry.seer.workflows.agentic_triage.agentic_triage_snuba_factors"
 
 
@@ -118,7 +128,7 @@ class FetchAndScoreIssuesTest(TestCase):
         projects: Sequence[Project],
         *,
         environments: Sequence[str] = (),
-        lookback: timedelta = DEFAULT_LOOKBACK,
+        lookback: timedelta = MAX_LOOKBACK,
     ) -> list[Group]:
         with patch(SNUBA_FACTORS, return_value={}):
             return _fetch_and_score_issues(
@@ -208,7 +218,7 @@ class FetchAndScoreIssuesTest(TestCase):
                 self.organization,
                 [self.project],
                 environments=["nonexistent"],
-                lookback=DEFAULT_LOOKBACK,
+                lookback=MAX_LOOKBACK,
                 max_candidates=MAX_CANDIDATES,
             )
 
@@ -237,3 +247,72 @@ class FetchAndScoreIssuesTest(TestCase):
             max_lookback=timedelta(days=7),
             referrer=Referrer.SEER_AUTOMATION_AGENTIC_TRIAGE,
         )
+
+
+class AgenticTriageLookbackTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+        )
+        self.current_run = self.create_run(timedelta(), status=SeerWorkflowRunStatus.RUNNING)
+
+    def create_run(
+        self,
+        age: timedelta,
+        *,
+        source: SeerWorkflowRunSource = SeerWorkflowRunSource.CRON,
+        status: SeerWorkflowRunStatus = SeerWorkflowRunStatus.COMPLETE,
+    ) -> SeerWorkflowRun:
+        run = Factories.create_seer_workflow_run(
+            self.organization, workflow_config=self.config, source=source, status=status
+        )
+        # date_added is set on insert, so it has to be changed afterwards.
+        run.update(date_added=NOW - age)
+        return run
+
+    def lookback(self) -> timedelta:
+        with freeze_time(NOW):
+            return last_run_delta(self.config, self.current_run.id)
+
+    def test_falls_back_without_an_earlier_run(self) -> None:
+        assert self.lookback() == AGENTIC_TRIAGE_DEFAULT_LOOKBACK == timedelta(hours=24)
+
+    def test_reaches_back_to_the_last_successful_scheduled_run(self) -> None:
+        self.create_run(timedelta(hours=5))
+        self.create_run(timedelta(hours=2))
+
+        assert self.lookback() == timedelta(hours=2, minutes=1)
+
+    def test_ignores_manual_failed_and_running_runs(self) -> None:
+        self.create_run(timedelta(hours=1), source=SeerWorkflowRunSource.MANUAL)
+        self.create_run(timedelta(hours=2), status=SeerWorkflowRunStatus.FAILED)
+        self.create_run(timedelta(hours=3), status=SeerWorkflowRunStatus.RUNNING)
+        self.create_run(timedelta(hours=4))
+
+        assert self.lookback() == timedelta(hours=4, minutes=1)
+
+    def test_ignores_runs_of_other_automations(self) -> None:
+        other_config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+        )
+        other_run = Factories.create_seer_workflow_run(
+            self.organization,
+            workflow_config=other_config,
+            source=SeerWorkflowRunSource.CRON,
+            status=SeerWorkflowRunStatus.COMPLETE,
+        )
+        other_run.update(date_added=NOW - timedelta(hours=1))
+
+        assert self.lookback() == AGENTIC_TRIAGE_DEFAULT_LOOKBACK
+
+    def test_is_capped_at_the_max_lookback(self) -> None:
+        self.create_run(timedelta(days=30))
+
+        assert self.lookback() == MAX_LOOKBACK == timedelta(days=14)
+
+    def test_never_reaches_back_to_the_current_run(self) -> None:
+        self.current_run.update(status=SeerWorkflowRunStatus.COMPLETE)
+        self.create_run(timedelta(hours=3))
+
+        assert self.lookback() == timedelta(hours=3, minutes=1)
