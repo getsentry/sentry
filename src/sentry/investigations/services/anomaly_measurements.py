@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 from django.core.cache import cache
 from django.db import connections
 from pydantic import BaseModel, parse_obj_as
+from rest_framework.renderers import JSONRenderer
 
 from sentry.anomaly_detection.inputs.measurements import REQUEST_QUERY
 from sentry.api.client import ApiClient
@@ -49,7 +50,7 @@ _BASELINE_ROWS = 100
 _PAGE = 100
 
 _USER_FIELD = "user.id"
-_BREAKDOWN_FIELDS = ("release", "transaction", _USER_FIELD)
+_BREAKDOWN_FIELDS = ("release", "transaction")
 _FAILURE_AGGREGATES = ("failure_rate()", "failure_count()")
 
 
@@ -194,7 +195,7 @@ def anomaly_measurements(
             f"/organizations/{organization.slug}/{path}/", user=principal, auth=token, params=params
         )
         # The view's own objects (datetimes, lazy strings) become what an API caller gets.
-        return json.loads(json.dumps(response.data))
+        return json.loads(JSONRenderer().render(response.data))
 
     try:
         with metrics.timer("investigations.anomaly_measurements.duration"):
@@ -260,9 +261,15 @@ def _row_query(series: Series) -> Query:
     return Query(dataset=series.dataset, aggregate=series.aggregate, query=query)
 
 
+_BARE_VALUE = re.compile(r"[\w.@-]+")
+
+
 def _row_condition(field: str, value: str) -> str:
     if value == "":
         return f'(!has:{field} OR {field}:"")'
+    if _BARE_VALUE.fullmatch(value):
+        # Search refuses a quoted number for a numeric field, such as issue.id.
+        return f"{field}:{value}"
     # Search reads a backslash as an escape and * as a wildcard, even in quotes.
     escaped = re.sub(r'([\\*"])', r"\\\1", value)
     return f'{field}:"{escaped}"'
@@ -310,8 +317,9 @@ class _Reader:
     def read(self, firing: Series) -> AnomalyMeasurements:
         series = _series_to_read(firing)
         fields = list(_BREAKDOWN_FIELDS)
-        if firing.group_by is not None and firing.group_by not in fields:
-            fields.append(firing.group_by)
+        for field in (firing.group_by, _USER_FIELD):
+            if field is not None and field not in fields:
+                fields.append(field)
         splits = {field: _breakdown_query(firing, field) for field in fields}
 
         aggregates: dict[_Events, set[str]] = {}

@@ -45,6 +45,19 @@ ERROR_RATE: AnomalyEvidence = {
         "per": {"dataset": "spans", "aggregate": "count()", "query": "is_transaction:true"},
     },
 }
+NEW_ISSUE: AnomalyEvidence = {
+    "signal": Signal.NEW_ISSUE,
+    "change_type": ChangeType.NEW_FAILURE_MODE,
+    "started_at": START.isoformat(),
+    "metric": Metric.COUNT_UNIQUE_USER,
+    "dimension_value": "50",
+    "series": {
+        "dataset": "errors",
+        "aggregate": "count_unique(user)",
+        "query": "",
+        "group_by": "issue.id",
+    },
+}
 
 
 class FakeSentry:
@@ -155,6 +168,24 @@ def test_a_grouped_failure_series_is_read_on_its_row_and_split_by_its_failures(
     )
 
 
+def test_an_issue_is_read_by_its_unquoted_id(sentry: FakeSentry) -> None:
+    measured = _measure(NEW_ISSUE)
+
+    # Search refuses issue.id:"50".
+    assert {params["query"] for params in sentry.params("events-timeseries")} == {
+        "",
+        "issue.id:50",
+        "is_transaction:true",
+    }
+    # The order get_anomaly_context returns them in.
+    assert [b["field"] for b in measured["breakdowns"]] == [
+        "release",
+        "transaction",
+        "issue.id",
+        "user.id",
+    ]
+
+
 def test_a_rate_is_sent_with_its_denominator_and_the_totals_of_each_window(
     sentry: FakeSentry,
 ) -> None:
@@ -170,6 +201,7 @@ def test_a_rate_is_sent_with_its_denominator_and_the_totals_of_each_window(
     # Only the fields Seer compares are sent.
     [deploy] = measured["deploys"]
     assert deploy["projects"] == [{"slug": "project-slug"}]
+    assert deploy["dateFinished"] == "2025-01-02T12:00:00Z"
 
 
 def test_no_environment_reads_only_untagged_events(sentry: FakeSentry) -> None:
