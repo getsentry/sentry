@@ -101,7 +101,7 @@ const TYPE_VALUES = [
   'breached_metric_investigation',
 ] as const satisfies WorkflowStrategy[];
 
-const listParsers = {
+const filterParsers = {
   cursor: parseAsString,
   lastRun: parseAsStringLiteral(LAST_RUN_VALUES).withDefault('any'),
   query: parseAsString.withDefault(''),
@@ -125,8 +125,8 @@ export function AutomationsList() {
   const automationsEnabled = useAutomationsEnabled();
   const {projects} = useProjects();
   const {selection} = usePageFilters();
-  const [{createdBy, cursor, lastRun, query, type}, setListState] =
-    useQueryStates(listParsers);
+  const [{createdBy, cursor, lastRun, query, type}, setFilters] =
+    useQueryStates(filterParsers);
   const [debouncedQuery] = useDebouncedValue(query, {wait: 250});
 
   // An empty selection means "My Projects"
@@ -183,7 +183,7 @@ export function AutomationsList() {
               aria-label={t('Search automations')}
               placeholder={t('Search automations')}
               value={query}
-              onChange={event => setListState({query: event.target.value, cursor: null})}
+              onChange={event => setFilters({query: event.target.value, cursor: null})}
             />
           </InputGroup>
         </Container>
@@ -194,7 +194,7 @@ export function AutomationsList() {
           options={TYPE_VALUES.map(value => ({value, label: STRATEGY_META[value].label}))}
           value={type}
           onChange={selected =>
-            setListState({type: selected.map(option => option.value), cursor: null})
+            setFilters({type: selected.map(option => option.value), cursor: null})
           }
           trigger={triggerProps => (
             <OverlayTrigger.Button {...triggerProps} prefix={t('Type')}>
@@ -205,7 +205,7 @@ export function AutomationsList() {
         <CompactSelect
           options={LAST_RUN_VALUES.map(value => ({value, label: LAST_RUN_LABELS[value]}))}
           value={lastRun}
-          onChange={selected => setListState({lastRun: selected.value, cursor: null})}
+          onChange={selected => setFilters({lastRun: selected.value, cursor: null})}
           trigger={triggerProps => (
             <OverlayTrigger.Button {...triggerProps} prefix={t('Last run')} />
           )}
@@ -221,7 +221,7 @@ export function AutomationsList() {
           }))}
           value={createdBy}
           onChange={selected =>
-            setListState({createdBy: selected.map(option => option.value), cursor: null})
+            setFilters({createdBy: selected.map(option => option.value), cursor: null})
           }
           trigger={triggerProps => (
             <OverlayTrigger.Button {...triggerProps} prefix={t('Created by')}>
@@ -247,7 +247,7 @@ export function AutomationsList() {
       )}
       <Pagination
         {...getPaginationProps(data?.headers.Link)}
-        onCursor={newCursor => setListState({cursor: newCursor ?? null})}
+        onCursor={newCursor => setFilters({cursor: newCursor ?? null})}
       />
     </Stack>
   );
