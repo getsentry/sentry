@@ -378,11 +378,11 @@ class RecordScheduledAutomationRunTest(TestCase):
     @with_feature(["organizations:investigations", PROMPT_SECTIONS_FEATURE])
     @patch("sentry.seer.workflows.prompt_sections.run_oneshot")
     @patch("sentry.seer.workflows.prompt.start_workflow_run")
-    def test_prompt_start_retry_keeps_schema_separate_from_full_length_prompt(
+    def test_prompt_start_retry_reuses_the_same_layout_in_the_prompt(
         self, start: MagicMock, oneshot: MagicMock
     ) -> None:
         Factories.create_seer_workflow_config_project(self.config, self.project)
-        prompt = "A" * 4096
+        prompt = "Which issues are noisy?"
         self.set_action({"prompt": prompt})
         self.set_prompt_service_account(project_ids=(self.project.id,))
         schema = {
@@ -414,8 +414,9 @@ class RecordScheduledAutomationRunTest(TestCase):
 
         first, second = (attempt.args[0] for attempt in start.call_args_list)
         assert first == second
-        assert first["input"]["prompt"] == prompt
-        assert first["input"]["reportSchema"] == schema
+        assert set(first["input"]) == {"prompt", "notebookId", "projectIds"}
+        assert first["input"]["prompt"].startswith(f"{prompt}\n\n")
+        assert orjson.dumps(schema).decode() in first["input"]["prompt"]
         oneshot.assert_called_once()
 
     @with_feature(["organizations:investigations", PROMPT_SECTIONS_FEATURE])

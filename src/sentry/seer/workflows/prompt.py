@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
 from uuid import UUID
 
 from rest_framework.exceptions import PermissionDenied
@@ -17,6 +16,8 @@ from sentry.viewer_context import Actor, ViewerContext, viewer_context_scope
 logger = logging.getLogger(__name__)
 
 AUTOMATION_PROMPT_WORKFLOW = "automation_prompt"
+# Seer rejects longer prompts.
+MAX_PROMPT_LENGTH = 4096
 
 
 def create_automation_investigation(
@@ -55,13 +56,7 @@ def create_automation_investigation(
     return notebook
 
 
-def start_automation_prompt_workflow(
-    *,
-    notebook: Notebook,
-    prompt: str,
-    request_id: UUID,
-    report_schema: Mapping[str, object] | None = None,
-) -> bool:
+def start_automation_prompt_workflow(*, notebook: Notebook, prompt: str, request_id: UUID) -> bool:
     """Returns False when Seer rejects the run. Raises SeerApiError when a retry could succeed."""
     creator = notebook.creator_actor
     if creator is None:
@@ -78,7 +73,6 @@ def start_automation_prompt_workflow(
                 "requestId": str(request_id),
                 "input": {
                     "prompt": prompt,
-                    **({"reportSchema": report_schema} if report_schema is not None else {}),
                     "notebookId": str(notebook.id),
                     # Sorted so a retry sends Seer the same input.
                     "projectIds": sorted(notebook.projects.values_list("id", flat=True)),

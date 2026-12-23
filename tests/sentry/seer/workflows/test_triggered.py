@@ -129,5 +129,6 @@ class TriggeredAutomationTest(TestCase):
         assert oneshot.call_args.args[1] == {"prompt": PROMPT}
         prompt = start.call_args.kwargs["prompt"]
         assert self.group.qualified_short_id in prompt
-        assert prompt.endswith("</trigger>")
-        assert start.call_args.kwargs["report_schema"] == schema
+        assert prompt.index("</trigger>") < prompt.index("<sections>")
+        assert '"title":"Summary"' in prompt
+        assert "report_schema" not in start.call_args.kwargs
