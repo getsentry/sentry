@@ -205,11 +205,13 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
     def covering(self, project_ids: Collection[int]) -> Q:
         return Q(strategy=self.strategy) & (
             Q(filters__all_projects=True)
-            | Exists(
-                SeerWorkflowConfigProject.objects.filter(
-                    config_id=OuterRef("id"),
-                    project_id__in=project_ids,
-                    project__status=ObjectStatus.ACTIVE,
+            | Q(
+                Exists(
+                    SeerWorkflowConfigProject.objects.filter(
+                        config_id=OuterRef("id"),
+                        project_id__in=project_ids,
+                        project__status=ObjectStatus.ACTIVE,
+                    )
                 )
             )
         )

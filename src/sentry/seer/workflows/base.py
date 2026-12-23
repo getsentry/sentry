@@ -461,13 +461,15 @@ class IssueTriggeredDefinition[Inputs: BaseModel](AutomationDefinition[Inputs]):
     def covering(self, project_ids: Collection[int]) -> Q:
         return Q(strategy=self.strategy) & (
             Q(filters__all_projects=True)
-            | Exists(
-                DetectorWorkflow.objects.filter(
-                    workflow_id=OuterRef("backing_workflow_id"),
-                    workflow__status=ObjectStatus.ACTIVE,
-                    detector__status__in=self.monitor_statuses,
-                    detector__project__status=ObjectStatus.ACTIVE,
-                    detector__project_id__in=project_ids,
+            | Q(
+                Exists(
+                    DetectorWorkflow.objects.filter(
+                        workflow_id=OuterRef("backing_workflow_id"),
+                        workflow__status=ObjectStatus.ACTIVE,
+                        detector__status__in=self.monitor_statuses,
+                        detector__project__status=ObjectStatus.ACTIVE,
+                        detector__project_id__in=project_ids,
+                    )
                 )
             )
         )
