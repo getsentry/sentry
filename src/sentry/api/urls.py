@@ -540,6 +540,10 @@ from sentry.notifications.api.endpoints.user_notification_settings_options_detai
 from sentry.notifications.api.endpoints.user_notification_settings_providers import (
     UserNotificationSettingsProvidersEndpoint,
 )
+from sentry.notifications.api.endpoints.user_push_devices import (
+    UserPushDeviceDetailsEndpoint,
+    UserPushDevicesEndpoint,
+)
 from sentry.notifications.platform.api.endpoints import urls as notification_platform_urls
 from sentry.objectstore.endpoints.organization import ObjectstoreEndpoint
 from sentry.preprod.api.endpoints import urls as preprod_urls
@@ -1429,6 +1433,16 @@ USER_URLS = [
         r"^(?P<user_id>[^/]+)/notification-providers/$",
         UserNotificationSettingsProvidersEndpoint.as_view(),
         name="sentry-api-0-user-notification-providers",
+    ),
+    re_path(
+        r"^(?P<user_id>[^/]+)/push-devices/$",
+        UserPushDevicesEndpoint.as_view(),
+        name="sentry-api-0-user-push-devices",
+    ),
+    re_path(
+        r"^(?P<user_id>[^/]+)/push-devices/(?P<device_id>[^/]+)/$",
+        UserPushDeviceDetailsEndpoint.as_view(),
+        name="sentry-api-0-user-push-device-details",
     ),
     re_path(
         r"^(?P<user_id>[^/]+)/password/$",

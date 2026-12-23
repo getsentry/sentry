@@ -4,10 +4,15 @@
 # defined, because we want to reflect on type annotations and avoid forward references.
 from abc import abstractmethod
 from collections.abc import Mapping, MutableMapping
+from datetime import datetime
 
 from sentry.hybridcloud.rpc.service import RpcService, rpc_method
 from sentry.integrations.types import ExternalProviderEnum, ExternalProviders
-from sentry.notifications.services.model import RpcSubscriptionStatus
+from sentry.notifications.services.model import (
+    RpcPushDevice,
+    RpcPushDeviceWithToken,
+    RpcSubscriptionStatus,
+)
 from sentry.notifications.types import (
     NotificationScopeEnum,
     NotificationSettingEnum,
@@ -113,6 +118,34 @@ class NotificationsService(RpcService):
         project_ids: list[int] | None = None,
         actor_type: ActorType | None = None,
     ) -> Mapping[str, set[Actor]]:
+        pass
+
+    @rpc_method
+    @abstractmethod
+    def get_push_devices(self, *, user_ids: list[int]) -> list[RpcPushDevice]:
+        """
+        Every device the users have registered for push notifications, without their tokens.
+        """
+        pass
+
+    @rpc_method
+    @abstractmethod
+    def get_push_device(self, *, device_id: int, user_id: int) -> RpcPushDeviceWithToken | None:
+        """
+        The device, unless it was unregistered or now belongs to another user.
+        """
+        pass
+
+    @rpc_method
+    @abstractmethod
+    def delete_dead_push_device(
+        self, *, device_id: int, user_id: int, dead_since: datetime
+    ) -> bool:
+        """
+        Deletes a device whose token the push service reported as dead since the given time.
+        Returns False if there's nothing to delete, such as when the device has registered again
+        since then or now belongs to another user.
+        """
         pass
 
 

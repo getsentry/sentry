@@ -251,6 +251,12 @@ URL_PATH = re.compile(r"(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?(?://[^/?#]*)?([^?#]*)")
 REFERER_SPAN_ATTRIBUTE = "http.request.header.referer"
 # Replacing every occurrence of a shorter value could garble the rest of an error report.
 MIN_SETUP_CALLBACK_SECRET_LENGTH = 8
+# Where devices are registered, and where cells look up the token of the device they send to.
+PUSH_DEVICES_PATH = re.compile(
+    r"/api/0/(?:users/[^/]+/push-devices|internal/rpc/notifications/get_push_device)/.*"
+)
+# APNs device tokens are at least 32 bytes, so this leaves shorter hex values such as trace IDs.
+PUSH_DEVICE_TOKEN = re.compile(r"[0-9a-f]{64,}", re.IGNORECASE)
 
 
 def _filter_setup_callback_query(query: str) -> str:
@@ -323,6 +329,19 @@ def _filter_setup_callback_event(event: Event) -> Event:
     return _replace_in_strings(event, pattern)
 
 
+def _filter_push_device_event(event: Event) -> Event:
+    """
+    Removes device tokens from errors in requests that register or look up push devices. Besides
+    the request body, they can be in SQL breadcrumbs, exception messages and the local variables
+    of frames.
+    """
+    request = event.get("request")
+    if not request or not PUSH_DEVICES_PATH.fullmatch(_url_path(str(request.get("url", "")))):
+        return event
+    request.pop("data", None)
+    return _replace_in_strings(event, PUSH_DEVICE_TOKEN)
+
+
 def before_send_span(span: SpanJSON, _: Hint) -> SpanJSON | None:
     # Only the span of the whole request has its URL.
     if not span["is_segment"]:
@@ -362,6 +381,7 @@ def before_send(event: Event, hint: Hint) -> Event | None:
         event["level"] = "warning"
 
     try:
+        event = _filter_push_device_event(event)
         return _filter_setup_callback_event(event)
     except Exception:
         # A bug in the filter must not drop the report, nor send what it was meant to remove.
