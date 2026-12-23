@@ -41,16 +41,9 @@ const ALERT_RULE_INTEGRATION_FEATURES = [
  * renders the messaging rule stacked (`ScmMessagingIntegrationAlertRule`)
  * instead of the classic inline card.
  */
-type Props = IssueAlertNotificationProps & {
-  analyticsFlow?: ScmAnalyticsFlow;
-  hideEmail?: boolean;
-};
+type Props = IssueAlertNotificationProps & {analyticsFlow?: ScmAnalyticsFlow};
 
-export function ScmIssueAlertNotificationOptions({
-  analyticsFlow,
-  hideEmail,
-  ...props
-}: Props) {
+export function ScmIssueAlertNotificationOptions({analyticsFlow, ...props}: Props) {
   const {actions, setActions} = props;
   const organization = useOrganization();
   const {querySuccess, shouldRenderNotificationConfigs, shouldRenderSetupButton} =
@@ -71,7 +64,7 @@ export function ScmIssueAlertNotificationOptions({
       </Text>
       <Stack gap="md" width="100%" role="group" aria-labelledby={labelId}>
         <Stack gap="md">
-          {!hideEmail && (
+          {actions.includes(MultipleCheckboxOptions.EMAIL) && (
             <Flex as="label" align="start" gap="md">
               <Checkbox checked disabled readOnly />
               <Text bold={false}>{t('Email')}</Text>
