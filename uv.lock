@@ -3286,7 +3286,7 @@ requires-dist = [
     { name = "sentry-kafka-schemas", specifier = ">=3.0.2" },
     { name = "sentry-ophio", specifier = ">=1.3.1" },
     { name = "sentry-options", specifier = ">=1.2.15" },
-    { name = "sentry-protos", specifier = ">=0.141.0" },
+    { name = "sentry-protos", specifier = ">=0.142.0" },
     { name = "sentry-redis-tools", specifier = ">=0.6.0" },
     { name = "sentry-relay", specifier = ">=0.10.4" },
     { name = "sentry-scm", specifier = ">=4.8.0" },
@@ -3464,16 +3464,16 @@ wheels = [
 
 [[package]]
 name = "sentry-protos"
-version = "0.141.0"
+version = "0.142.0"
 source = { registry = "https://sfw.security.sentry.io/pypi/simple" }
 dependencies = [
     { name = "grpc-stubs" },
     { name = "grpcio" },
     { name = "protobuf" },
 ]
-sdist = { url = "https://sfw.security.sentry.io/pypi/packages/34/f6/28dd4eb3d7c5061664414fcca504913df02a1299c7730660b924c4150bf3/sentry_protos-0.141.0.tar.gz", hash = "sha256:eb88231cf2dd57a284ffaa193764f8a8b055ab4c392b116eea8e7e9283dd0106", size = 314956, upload-time = "2026-12-18T22:19:37.443Z" }
+sdist = { url = "https://sfw.security.sentry.io/pypi/packages/c2/32/b6160ca1cecb586239aa5ffffd4bd8eb96f31118f7ef3c9c996fd300fa57/sentry_protos-0.142.0.tar.gz", hash = "sha256:02c091157eee0e948074b9cdb577da5b5cb898a8afcbc0de59b3b4bb62517219", size = 315549, upload-time = "2026-12-23T00:16:41.63Z" }
 wheels = [
-    { url = "https://sfw.security.sentry.io/pypi/packages/20/9d/b9145c43a16779f26811510a7bc4d8cdb4ad7758c8dcf2c2272edc9bc67c/sentry_protos-0.141.0-py3-none-any.whl", hash = "sha256:786f77bb1a552053df37e0ed4caac00fe2ec042c1644596875b6cd0ec009a267", size = 998921, upload-time = "2026-12-18T22:19:36.112Z" },
+    { url = "https://sfw.security.sentry.io/pypi/packages/eb/56/2f7ed96dcc90e2920b39395a556ef5ea7606fb70dcaf216df94f9ed94c91/sentry_protos-0.142.0-py3-none-any.whl", hash = "sha256:55f090f84827716a09c80eaa8c5d50e09d20ce2eda9423a650cc55ff2aef0918", size = 1002477, upload-time = "2026-12-23T00:16:40.336Z" },
 ]
 
 [[package]]
