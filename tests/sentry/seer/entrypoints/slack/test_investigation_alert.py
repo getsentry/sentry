@@ -11,7 +11,9 @@ from tests.sentry.integrations.slack.work_objects.test_investigations import (
     create_breached_metric_notebook,
 )
 
-CHART = "sentry.integrations.slack.work_objects.investigations.get_investigation_chart"
+# The alert message renders the chart itself, and its Work Object card does through the card fields.
+ALERT_CHART = "sentry.integrations.slack.work_objects.investigations.get_investigation_chart"
+CARD_CHART = "sentry.investigations.services.card.get_investigation_chart"
 CHART_URL = "https://charts.example.com/breach.png"
 CHANNEL_ID = "CXXXXXXXXX3"
 ALERT_TS = "1712345678.111111"
@@ -119,7 +121,8 @@ class InvestigationAlertTest(TestCase):
         )
 
         with (
-            patch(CHART, return_value=CHART_URL),
+            patch(ALERT_CHART, return_value=CHART_URL),
+            patch(CARD_CHART, return_value=CHART_URL),
             mock_slack_response("chat_postMessage", body={"ok": True, "ts": ALERT_TS}) as post,
             mock_slack_response("chat_update", body={"ok": True}) as update,
             self.tasks(),
