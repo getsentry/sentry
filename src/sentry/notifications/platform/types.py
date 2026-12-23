@@ -200,6 +200,7 @@ class NotificationProviderKey(StrEnum):
     SLACK_STAGING = ExternalProviderEnum.SLACK_STAGING
     MSTEAMS = ExternalProviderEnum.MSTEAMS
     DISCORD = ExternalProviderEnum.DISCORD
+    PUSH = ExternalProviderEnum.PUSH
 
 
 SLACK_PROVIDERS = frozenset({NotificationProviderKey.SLACK, NotificationProviderKey.SLACK_STAGING})
@@ -220,6 +221,7 @@ class NotificationTargetResourceType(StrEnum):
     EMAIL = "email"
     CHANNEL = "channel"
     DIRECT_MESSAGE = "direct_message"
+    DEVICE = "device"
 
 
 class NotificationTarget(BaseModel):
@@ -304,6 +306,19 @@ class NotificationRenderedImage:
 
 
 @dataclass(frozen=True)
+class NotificationRenderedPush:
+    """
+    A push notification, as plain text. Phones only show the first few lines, and anyone nearby can
+    read them on the lock screen.
+    """
+
+    title: str
+    body: str
+    url: str
+    """The page the app opens when the notification is tapped."""
+
+
+@dataclass(frozen=True)
 class NotificationRenderedTemplate:
     subject: str | list[NotificationTextBlock]
     """
@@ -342,6 +357,11 @@ class NotificationRenderedTemplate:
     actions: list[NotificationRenderedAction] = field(default_factory=list)
     """
     The list of actions that a receiver may take after having received the notification.
+    """
+    push: NotificationRenderedPush | None = None
+    """
+    What a push notification says, since the text above is too long for a phone's lock screen.
+    Without it, a push only has the subject.
     """
     chart: NotificationRenderedImage | None = None
     """

@@ -1,10 +1,13 @@
+from typing import Any
 from urllib.parse import urlencode
 
+from sentry.notifications.platform.registry import template_registry
 from sentry.notifications.platform.target import GenericNotificationTarget
 from sentry.notifications.platform.templates.activity.assigned import get_assigned_subject
 from sentry.notifications.platform.templates.activity.base import (
     ACTIVITY_NOTIFICATION_REFERRER,
     ACTIVITY_TYPE_TO_SOURCE,
+    ENHANCED_PRIVACY_PUSH_BODY,
     EXAMPLE_ALERT_URL,
     EXAMPLE_ISSUE_URL,
     EXAMPLE_PROJECT_URL,
@@ -408,3 +411,48 @@ class NoteActivityTemplateTest(TestCase):
                 blocks=[PlainTextBlock(text="> **@Jane Doe** take a look\n>\n> - one\n> - two")]
             )
         ]
+
+
+class ActivityPushTest(TestCase):
+    def _render(self, source: NotificationSource, **overrides: Any) -> tuple[str, str]:
+        template_cls = template_registry.get(source)
+        data = template_cls.example_data
+        push = template_cls().render(data.copy(update=overrides)).push
+        assert push is not None
+        assert push.url == data.issue_url
+        return push.title, push.body
+
+    def test_text(self) -> None:
+        assert self._render(NotificationSource.ACTIVITY_NOTE) == (
+            "Jane Doe commented on JAVASCRIPT-1",
+            "@Jane Doe this looks like it might be related to the `auth` migration.",
+        )
+        assert self._render(NotificationSource.ACTIVITY_ASSIGNED) == (
+            "JAVASCRIPT-1 assigned to Jane Doe",
+            "ExampleError: something went wrong",
+        )
+        assert self._render(NotificationSource.ACTIVITY_SEER_PR_READY_FOR_REVIEW) == (
+            "Pull request ready for JAVASCRIPT-1",
+            "ExampleError: something went wrong",
+        )
+
+    def test_without_optional_data(self) -> None:
+        assert self._render(
+            NotificationSource.ACTIVITY_NOTE,
+            activity_user_name=None,
+            issue_short_id=None,
+            activity_data=None,
+        ) == ("New comment on an issue", "")
+
+    def test_enhanced_privacy_hides_details(self) -> None:
+        for source in (
+            NotificationSource.ACTIVITY_NOTE,
+            NotificationSource.ACTIVITY_ASSIGNED,
+            NotificationSource.ACTIVITY_SEER_PR_READY_FOR_REVIEW,
+        ):
+            with self.subTest(source=str(source)):
+                title, body = self._render(source, enhanced_privacy=True)
+
+                assert "JAVASCRIPT-1" in title
+                assert "ExampleError" not in title
+                assert body == ENHANCED_PRIVACY_PUSH_BODY

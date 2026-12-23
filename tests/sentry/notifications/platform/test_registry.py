@@ -1,6 +1,7 @@
 from sentry.notifications.platform.discord.provider import DiscordNotificationProvider
 from sentry.notifications.platform.email.provider import EmailNotificationProvider
 from sentry.notifications.platform.msteams.provider import MSTeamsNotificationProvider
+from sentry.notifications.platform.push.provider import PushNotificationProvider
 from sentry.notifications.platform.registry import provider_registry, template_registry
 from sentry.notifications.platform.slack.provider import (
     SlackNotificationProvider,
@@ -18,6 +19,7 @@ class NotificationProviderRegistryTest(TestCase):
             SlackStagingNotificationProvider,
             MSTeamsNotificationProvider,
             DiscordNotificationProvider,
+            PushNotificationProvider,
         ]
 
         assert len(providers) == len(expected_providers)
