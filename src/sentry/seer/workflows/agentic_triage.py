@@ -28,14 +28,14 @@ from sentry.tasks.seer.agentic_triage.simple_triage import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_MAX_CANDIDATES = 10
+DEFAULT_MAX_CANDIDATES = 20
 DEFAULT_LOOKBACK = timedelta(days=14)
 ISSUE_FETCH_LIMIT = 100
 
 
 class IssueCandidate(TypedDict):
     group_id: int
-    short_id: str
+    short_id: str | None
     project_id: int
     title: str
     culprit: str | None
@@ -78,7 +78,14 @@ def fetch_issue_candidates(
         group.project = projects_by_id[group.project_id]
         short_id = group.qualified_short_id
         if short_id is None:
-            continue
+            logger.warning(
+                "issue_candidates.missing_short_id",
+                extra={
+                    "organization_id": organization.id,
+                    "project_id": group.project_id,
+                    "group_id": group.id,
+                },
+            )
         candidates.append(
             IssueCandidate(
                 group_id=group.id,
@@ -144,7 +151,7 @@ def _fetch_and_score_issues(
     selected = agentic_triage_rerank_by_fixability(with_data, without_data, max_candidates)
 
     logger.info(
-        "scheduled_automation.issue_candidates.selected",
+        "issue_candidates.selected",
         extra={
             "organization_id": organization.id,
             "num_fetched": len(groups),

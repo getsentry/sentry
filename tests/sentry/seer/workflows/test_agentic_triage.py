@@ -1,12 +1,24 @@
+from collections.abc import Sequence
+from datetime import timedelta
 from unittest.mock import patch
 
-from sentry.models.group import GroupStatus
-from sentry.seer.workflows.agentic_triage import fetch_issue_candidates
+from sentry.models.group import Group, GroupStatus
+from sentry.models.groupenvironment import GroupEnvironment
+from sentry.models.project import Project
+from sentry.seer.workflows.agentic_triage import (
+    DEFAULT_LOOKBACK,
+    DEFAULT_MAX_CANDIDATES,
+    _fetch_and_score_issues,
+    fetch_issue_candidates,
+)
+from sentry.snuba.referrer import Referrer
+from sentry.tasks.seer.agentic_triage.skip_cache import mark_skipped
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.types.group import PriorityLevel
 
 FETCH_AND_SCORE_ISSUES = "sentry.seer.workflows.agentic_triage._fetch_and_score_issues"
+SNUBA_FACTORS = "sentry.seer.workflows.agentic_triage.agentic_triage_snuba_factors"
 
 
 class FetchIssueCandidatesTest(TestCase):
@@ -89,18 +101,129 @@ class FetchIssueCandidatesTest(TestCase):
 
         fetch_and_score_issues.assert_not_called()
 
-    def test_leaves_out_issues_without_a_short_id(self) -> None:
-        project = self.create_project(organization=self.organization)
-        with_short_id = self.create_group(project=project)
-        without_short_id = self.create_group(project=project, short_id=None)
 
-        with patch(
-            FETCH_AND_SCORE_ISSUES,
-            return_value=[
-                without_short_id,
-                with_short_id,
-            ],
-        ):
-            candidates = fetch_issue_candidates(self.organization, [project])
+class FetchAndScoreIssuesTest(TestCase):
+    def fetch_and_score(
+        self,
+        projects: Sequence[Project],
+        *,
+        environments: Sequence[str] = (),
+        lookback: timedelta = DEFAULT_LOOKBACK,
+    ) -> list[Group]:
+        with patch(SNUBA_FACTORS, return_value={}):
+            return _fetch_and_score_issues(
+                self.organization,
+                projects,
+                environments=environments,
+                lookback=lookback,
+                max_candidates=DEFAULT_MAX_CANDIDATES,
+            )
 
-        assert [c["group_id"] for c in candidates] == [with_short_id.id]
+    def test_leaves_out_issues_that_are_not_unresolved(self) -> None:
+        unresolved = self.create_group(project=self.project)
+        self.create_group(project=self.project, status=GroupStatus.RESOLVED)
+        self.create_group(project=self.project, status=GroupStatus.IGNORED)
+
+        assert self.fetch_and_score([self.project]) == [unresolved]
+
+    def test_leaves_out_issues_last_seen_before_the_lookback(self) -> None:
+        recent = self.create_group(project=self.project, last_seen=before_now(days=1))
+        older = self.create_group(project=self.project, last_seen=before_now(days=10))
+        self.create_group(project=self.project, last_seen=before_now(days=20))
+
+        assert self.fetch_and_score([self.project]) == [recent, older]
+        assert self.fetch_and_score([self.project], lookback=timedelta(days=7)) == [recent]
+
+    def test_only_returns_issues_in_the_given_projects(self) -> None:
+        other_project = self.create_project(organization=self.organization)
+        group = self.create_group(project=self.project)
+        self.create_group(project=other_project)
+
+        assert self.fetch_and_score([self.project]) == [group]
+
+    def test_keeps_issues_that_agentic_triage_history_would_hide(self) -> None:
+        recently_run = self.create_group(
+            project=self.project, seer_explorer_autofix_last_triggered=before_now(days=1)
+        )
+        skipped = self.create_group(project=self.project)
+        mark_skipped(skipped.id)
+        has_seer_pr = self.create_group(project=self.project)
+        repository = self.create_repo(project=self.project)
+        pull_request = self.create_pull_request(
+            repository_id=repository.id, organization_id=self.organization.id
+        )
+        run = self.create_seer_run(organization=self.organization)
+        self.create_seer_agent_run(
+            run=run, project=self.project, group=has_seer_pr, source="autofix"
+        )
+        self.create_seer_run_pull_request(run=run, pull_request=pull_request)
+
+        groups = self.fetch_and_score([self.project])
+
+        assert {group.id for group in groups} == {recently_run.id, skipped.id, has_seer_pr.id}
+
+    def test_keeps_issues_seen_in_one_of_the_environments(self) -> None:
+        production = self.create_environment(project=self.project, name="production")
+        staging = self.create_environment(project=self.project, name="staging")
+        self.create_environment(project=self.project, name="development")
+        in_production = self.create_group(project=self.project)
+        GroupEnvironment.get_or_create(in_production.id, production.id)
+        in_staging = self.create_group(project=self.project)
+        GroupEnvironment.get_or_create(in_staging.id, staging.id)
+        in_both = self.create_group(project=self.project)
+        GroupEnvironment.get_or_create(in_both.id, production.id)
+        GroupEnvironment.get_or_create(in_both.id, staging.id)
+        in_none = self.create_group(project=self.project)
+
+        def group_ids(environments: Sequence[str]) -> set[int]:
+            return {
+                group.id
+                for group in self.fetch_and_score([self.project], environments=environments)
+            }
+
+        assert group_ids(["production"]) == {in_production.id, in_both.id}
+        assert group_ids(["production", "staging"]) == {
+            in_production.id,
+            in_staging.id,
+            in_both.id,
+        }
+        assert group_ids(["development"]) == set()
+        assert group_ids([]) == {in_production.id, in_staging.id, in_both.id, in_none.id}
+
+    def test_unknown_environments_return_nothing_without_scoring(self) -> None:
+        self.create_group(project=self.project)
+
+        with patch(SNUBA_FACTORS) as snuba_factors:
+            groups = _fetch_and_score_issues(
+                self.organization,
+                [self.project],
+                environments=["nonexistent"],
+                lookback=DEFAULT_LOOKBACK,
+                max_candidates=DEFAULT_MAX_CANDIDATES,
+            )
+
+        assert groups == []
+        snuba_factors.assert_not_called()
+
+    def test_scores_with_the_environments_and_lookback(self) -> None:
+        production = self.create_environment(project=self.project, name="production")
+        group = self.create_group(project=self.project)
+        GroupEnvironment.get_or_create(group.id, production.id)
+
+        with patch(SNUBA_FACTORS, return_value={}) as snuba_factors:
+            _fetch_and_score_issues(
+                self.organization,
+                [self.project],
+                environments=["production"],
+                lookback=timedelta(days=7),
+                max_candidates=DEFAULT_MAX_CANDIDATES,
+            )
+
+        snuba_factors.assert_called_once_with(
+            [group.id],
+            [self.project.id],
+            self.organization.id,
+            environments=["production"],
+            max_lookback=timedelta(days=7),
+            referrer=Referrer.SEER_AUTOMATION_AGENTIC_TRIAGE,
+        )
