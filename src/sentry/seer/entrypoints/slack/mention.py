@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from sentry.integrations.slack.unfurl.handlers import match_link
 from sentry.integrations.slack.unfurl.types import LinkType
+from sentry.seer.entrypoints.slack.types import SlackMessage
 
 
 @dataclass(frozen=True)
@@ -327,12 +328,9 @@ def _extract_text_from_attachments(attachments: Sequence[Mapping[str, Any]]) -> 
     return "\n".join(parts)
 
 
-def build_thread_context(messages: Sequence[Mapping[str, Any]]) -> str:
-    """Build a context string from thread history for Seer Agent."""
-    if not messages:
-        return ""
-
-    parts: list[str] = []
+def build_slack_messages(messages: Sequence[Mapping[str, Any]]) -> list[SlackMessage]:
+    """Extract the readable messages from thread history, in the same order."""
+    slack_messages: list[SlackMessage] = []
     for msg in messages:
         user = msg.get("user", "unknown")
 
@@ -350,10 +348,16 @@ def build_thread_context(messages: Sequence[Mapping[str, Any]]) -> str:
 
         if not text_parts:
             continue
-        text = "\n".join(text_parts)
-        parts.append(f"<@{user}>: {text}")
+        slack_messages.append(
+            SlackMessage(ts=msg.get("ts", ""), user=user, text="\n".join(text_parts))
+        )
 
-    return "\n".join(parts)
+    return slack_messages
+
+
+def build_thread_context(messages: Sequence[Mapping[str, Any]]) -> str:
+    """Build a context string from thread history for Seer Agent."""
+    return "\n".join(f"<@{msg['user']}>: {msg['text']}" for msg in build_slack_messages(messages))
 
 
 def build_linked_messages_context(
