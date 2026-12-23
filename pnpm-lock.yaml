@@ -225,8 +225,8 @@ importers:
         specifier: 11.29.0
         version: 11.29.0
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/sqlish':
         specifier: 1.0.1
         version: 1.0.1(react@19.3.0)
@@ -542,8 +542,8 @@ importers:
         specifier: 11.29.0
         version: 11.29.0
       '@sentry/conventions':
-        specifier: ^0.38.0
-        version: 0.38.0
+        specifier: ^0.39.0
+        version: 0.39.0
       '@sentry/core':
         specifier: 11.29.0
         version: 11.29.0
@@ -4042,6 +4042,10 @@ packages:
 
   '@sentry/conventions@0.38.0':
     resolution: {integrity: sha512-JMjECG8vRRZUffebxoqx9BVorVd0J0u4t9xJGY3E2VAGce47v/C6JutV+5muoEXHgDrx68OnMFaQA8qNeD/0tw==}
+    engines: {node: '>=14'}
+
+  '@sentry/conventions@0.39.0':
+    resolution: {integrity: sha512-w1PE4ItpDwltvbxpmy8gHSwZwgKAt6z1+xJboFSPbHcnL71oeFDDKVQxXmzQiP09UDwOVxu4WIZl74fI/+NwBQ==}
     engines: {node: '>=14'}
 
   '@sentry/core@11.29.0':
@@ -11695,6 +11699,8 @@ snapshots:
       sentry: 0.50.0
 
   '@sentry/conventions@0.38.0': {}
+
+  '@sentry/conventions@0.39.0': {}
 
   '@sentry/core@11.29.0':
     dependencies:
