@@ -423,7 +423,6 @@ export type CustomerUsage = {
   periodStart: string;
   stats: Record<string, BillingStats>;
   totals: Record<string, BillingStatTotal>;
-  eventTotals?: Record<string, Record<string, BillingStatTotal>>;
 };
 
 type StructuredAddress = {
