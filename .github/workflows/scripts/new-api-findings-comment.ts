@@ -13,19 +13,28 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
-// mirrors PublishStatus in tools/flake8_plugin.py, which every tool writes. A literal union
-// since node only runs erasable TS
+// mirrors PublishStatus in tools/flake8_plugin.py, which every tool but decision lint writes. A
+// literal union since node only runs erasable TS
 type PublishStatus = 'private' | 'experimental' | 'public_experimental' | 'public';
 
+// the line the PR deleted that a spec-level finding comes from. Keep in sync with
+// ApiEnforcementDeletedLineRow in tools/api_guidelines/findings.py
+export interface DeletedLineMatch {
+  // the field name it matched
+  field: string;
+  // its number at the merge base
+  line: number;
+  path: string;
+}
+
 // the row every tool writes. Keep in sync with ApiEnforcementFindingRow in tools/api_guidelines/findings.py
-interface Finding {
+export interface Finding {
   // (rule, path, scope, key) as one JSON string, the same on every push since it has no line
   signature: string;
   path: string;
   // null when the tool has no source line, i.e the schema diff
   line: number | null;
-  // the line the PR deleted that a spec-level finding comes from
-  deleted: {field: string; line: number; path: string} | null;
+  deleted: DeletedLineMatch | null;
   scope: string;
   key: string | null;
   // an ApiRule code, a string rather than a union so a new rule doesn't need a TS change
@@ -33,7 +42,8 @@ interface Finding {
   title: string;
   fix: string;
   docs_url: string;
-  publish_status: PublishStatus;
+  // null when the tool can't tell which endpoint it's in, i.e decision lint
+  publish_status: PublishStatus | null;
 }
 
 // const objects rather than enums, since node runs this file by stripping types and that can't
@@ -43,6 +53,7 @@ export const Tool = {
   FLAKE8: 'flake8',
   SCHEMA_DIFF: 'schema-diff',
   OPENAPI_RESPONSE: 'openapi-response',
+  DECISION_LINT: 'decision-lint',
 } as const;
 export type Tool = (typeof Tool)[keyof typeof Tool];
 const TOOLS = Object.values(Tool);
@@ -171,6 +182,7 @@ const TOOL_LABELS: Record<Tool, string> = {
   [Tool.FLAKE8]: 'Undeclared inputs',
   [Tool.SCHEMA_DIFF]: 'Removed response fields',
   [Tool.OPENAPI_RESPONSE]: 'Undocumented responses',
+  [Tool.DECISION_LINT]: 'API design',
 };
 // why each tool's findings matter, collapsed under its findings since the table is what
 // the author acts on
@@ -181,6 +193,8 @@ const TOOL_WHY: Record<Tool, string> = {
     "Removing a response field breaks clients that read it. Doesn't block merge.",
   [Tool.OPENAPI_RESPONSE]:
     "A test got a response the schema doesn't describe, so clients built from the docs won't expect it. Doesn't block merge.",
+  [Tool.DECISION_LINT]:
+    "These can break existing clients or go against our API design rules. A model finds them, so some can be wrong. Doesn't block merge.",
 };
 // how to mark a tool's finding intentional, or null when the tool has no way to. Kept out
 // of the tool's section in one block at the end, since it's how an author opts out of the check
@@ -193,6 +207,8 @@ Every read is listed when the PR didn't add any of them, i.e. it made the endpoi
   // a response has no line of its own to mark, so its exception lives in exceptions.json
   [Tool.OPENAPI_RESPONSE]:
     'Run the test with `SENTRY_OPENAPI_RESPONSE_CHECK=report`, then `make api-baseline ARGS="--update"`, and set the finding\'s `status` in `api_exceptions/exceptions.json`.',
+  // the linter has no exceptions, only the override label for the whole check
+  [Tool.DECISION_LINT]: null,
 };
 
 /**
@@ -476,10 +492,11 @@ function cell(text: string): string {
 /**
  * The tag after a finding on an endpoint that isn't public
  * `finding` the finding
- * Returns i.e " (public experimental)", or nothing for a public one
+ * Returns i.e " (public experimental)", or nothing for a public one or one whose endpoint
+ * isn't known
  */
 function statusTag(finding: Finding): string {
-  if (finding.publish_status === 'public') {
+  if (finding.publish_status === null || finding.publish_status === 'public') {
     return '';
   }
   return ` (${finding.publish_status.replaceAll('_', ' ')})`;
@@ -530,8 +547,7 @@ function whereTable(findings: Finding[], {blobUrl}: FindingLinks): string {
 /**
  * An endpoint | field table
  * `findings` the findings, one row each
- * `filesUrl` the PR's Files changed tab, which a field links into when the PR deleted it,
- * or null under a group's link, which already points there
+ * `filesUrl` the PR's Files changed tab, or null to skip links, i.e under a group's link
  * Returns the table's lines
  */
 function endpointTable(findings: Finding[], filesUrl: string | null): string[] {
@@ -548,8 +564,34 @@ function endpointTable(findings: Finding[], filesUrl: string | null): string[] {
 
 // the findings of one field removed on one deleted line
 interface DeletedFieldGroup {
-  deleted: {field: string; line: number; path: string};
+  deleted: DeletedLineMatch;
   findings: Finding[];
+}
+
+/**
+ * The findings grouped by the deleted line and field they link to
+ * `findings` the findings of one rule
+ * Returns the groups in first-seen order, and the findings with no deleted line
+ */
+function groupByDeletedLine(findings: Finding[]): {
+  groups: DeletedFieldGroup[];
+  unlinked: Finding[];
+} {
+  // by field too, since one line can name two fields, i.e "role": attrs["teamRole"]
+  const byGroupKey = new Map<string, DeletedFieldGroup>();
+  const unlinked: Finding[] = [];
+  for (const finding of findings) {
+    if (finding.deleted === null) {
+      unlinked.push(finding);
+      continue;
+    }
+    const {path, line, field} = finding.deleted;
+    const groupKey = `${path}:${line}:${field}`;
+    const group = byGroupKey.get(groupKey) ?? {deleted: finding.deleted, findings: []};
+    group.findings.push(finding);
+    byGroupKey.set(groupKey, group);
+  }
+  return {groups: [...byGroupKey.values()], unlinked};
 }
 
 /**
@@ -564,29 +606,13 @@ function fieldTables(findings: Finding[], {filesUrl}: FindingLinks): string {
   const blocks: string[] = [];
   for (const [rule, ruleFindings] of groupByRule(findings)) {
     const {fix, docs_url} = ruleFindings[0]!;
-    // by field too, since one line can name two fields, i.e "role": attrs["teamRole"]
-    const groups = new Map<string, DeletedFieldGroup>();
-    const unlinked: Finding[] = [];
-    for (const finding of ruleFindings) {
-      if (finding.deleted === null) {
-        unlinked.push(finding);
-        continue;
-      }
-      const {path, line, field} = finding.deleted;
-      const id = `${path}:${line}:${field}`;
-      const group = groups.get(id);
-      if (group === undefined) {
-        groups.set(id, {deleted: finding.deleted, findings: [finding]});
-      } else {
-        group.findings.push(finding);
-      }
-    }
+    const {groups, unlinked} = groupByDeletedLine(ruleFindings);
     const lines = [`\`${rule}\` ${fix} [Docs](${docs_url})`];
-    const rest: Finding[] = [];
-    for (const {deleted, findings: grouped} of groups.values()) {
-      // one response has nothing to collapse, so it's a linked row like the rest
+    const tableFindings: Finding[] = [];
+    for (const {deleted, findings: grouped} of groups) {
+      // one response has nothing to collapse, so it's a linked row in the table
       if (grouped.length === 1) {
-        rest.push(grouped[0]!);
+        tableFindings.push(grouped[0]!);
         continue;
       }
       const url = deletedLineUrl(filesUrl, deleted.path, deleted.line);
@@ -597,9 +623,9 @@ function fieldTables(findings: Finding[], {filesUrl}: FindingLinks): string {
         collapsed('Responses', endpointTable(grouped, null).join('\n'))
       );
     }
-    rest.push(...unlinked);
-    if (rest.length > 0) {
-      lines.push('', ...endpointTable(rest, filesUrl));
+    tableFindings.push(...unlinked);
+    if (tableFindings.length > 0) {
+      lines.push('', ...endpointTable(tableFindings, filesUrl));
     }
     blocks.push(lines.join('\n'));
   }
@@ -611,6 +637,7 @@ const TOOL_TABLES: Record<Tool, (findings: Finding[], links: FindingLinks) => st
   [Tool.FLAKE8]: whereTable,
   [Tool.SCHEMA_DIFF]: fieldTables,
   [Tool.OPENAPI_RESPONSE]: whereTable,
+  [Tool.DECISION_LINT]: whereTable,
 };
 
 /**

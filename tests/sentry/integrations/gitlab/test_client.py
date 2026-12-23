@@ -539,6 +539,32 @@ class GitlabRefreshAuthTest(GitLabClientTest):
         assert len(mock_record.mock_calls) == 2
         assert mock_record.mock_calls[1].args[0] == EventLifecycleOutcome.HALTED
 
+    @responses.activate
+    @mock.patch("sentry.integrations.source_code_management.repository.metrics.incr")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_get_stacktrace_link_rate_limited_halts(
+        self, mock_record: mock.MagicMock, mock_incr: mock.MagicMock
+    ) -> None:
+        responses.add(
+            responses.HEAD,
+            f"https://example.gitlab.com/api/v4/projects/{self.gitlab_id}/repository/files/src%2Ffile.py?ref=master",
+            status=429,
+        )
+
+        with pytest.raises(ApiRateLimitedError):
+            self.installation.get_stacktrace_link(self.repo, "/src/file.py", "master", None)
+
+        assert len(mock_record.mock_calls) == 2
+        assert mock_record.mock_calls[1].args[0] == EventLifecycleOutcome.HALTED
+        mock_incr.assert_any_call(
+            "integrations.source_code_management.check_file",
+            tags={
+                "integration_name": "gitlab",
+                "parent_interaction_type": "get_stacktrace_link",
+                "result": "rate_limited",
+            },
+        )
+
     @mock.patch(
         "sentry.integrations.gitlab.client.GitLabApiClient.get_blame_for_files",
         side_effect=ValueError("Not a valid response type: <!doctype html>"),

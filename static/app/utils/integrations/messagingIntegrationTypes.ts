@@ -24,7 +24,7 @@ interface MessagingProviderDetail {
  * also carries the id of a channel picked from the list (see
  * `buildIntegrationAction`).
  */
-export const providerDetails = {
+const providerDetails = {
   slack: {
     name: t('Slack'),
     action: IssueAlertActionType.SLACK,
@@ -69,15 +69,26 @@ export const providerDetails = {
 
 type MessagingProviderKey = keyof typeof providerDetails;
 
+export function isMessagingProvider(provider: string): provider is MessagingProviderKey {
+  return Object.hasOwn(providerDetails, provider);
+}
+
+/** The details of a known messaging provider, or undefined for any other value. */
+export function getProviderDetails(
+  provider: string | undefined
+): MessagingProviderDetail | undefined {
+  return provider && isMessagingProvider(provider)
+    ? providerDetails[provider]
+    : undefined;
+}
+
 /**
  * Defaults to `channelId` for an unrecognized provider, preserving the prior
  * inline conditional that singled out Slack and treated everything else as
  * id-keyed.
  */
 export function getChannelSelectedBy(provider: string | undefined): ChannelIdentityField {
-  return (
-    providerDetails[provider as MessagingProviderKey]?.channelSelectedBy ?? 'channelId'
-  );
+  return getProviderDetails(provider)?.channelSelectedBy ?? 'channelId';
 }
 
 /**
@@ -93,7 +104,7 @@ export function getChannelTarget(
   if (!channel) {
     return undefined;
   }
-  const targetedBy = providerDetails[provider as MessagingProviderKey]?.channelTargetedBy;
+  const targetedBy = getProviderDetails(provider)?.channelTargetedBy;
   return (targetedBy && channel[targetedBy]) || channel.value;
 }
 

@@ -177,6 +177,7 @@ export type SeerWorkflowConfigResponse = {
    */
   nextFireAt: string | null;
   outputPolicy: Record<string, unknown>;
+  projectIds: number[];
   /**
    * [-1] for all projects, [] for none, otherwise selected project IDs
    */

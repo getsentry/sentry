@@ -19,10 +19,7 @@ import {
 } from 'getsentry/views/amCheckout/components/checkoutSuccessLayout';
 
 import {PostPaymentHeader} from './postPaymentHeader';
-import {
-  POST_PAYMENT_SETUP_EXPERIMENT,
-  POST_PAYMENT_SETUP_EXPOSURE_ENABLED,
-} from './postPaymentSetupExperiment';
+import {POST_PAYMENT_SETUP_EXPERIMENT} from './postPaymentSetupExperiment';
 import {PostPaymentWelcome} from './postPaymentWelcome';
 
 interface CheckoutSuccessExperimentProps extends CheckoutSuccessProps {
@@ -43,8 +40,7 @@ export function CheckoutSuccessExperiment({
     !!invoice && isFirstPaidUpgrade({previousSubscription, plan: basePlan});
   const {inExperiment} = useExperiment({
     feature: POST_PAYMENT_SETUP_EXPERIMENT,
-    reportExposure:
-      POST_PAYMENT_SETUP_EXPOSURE_ENABLED && isEligible && !isSentryEmployee,
+    reportExposure: isEligible && !isSentryEmployee,
   });
 
   return (

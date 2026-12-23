@@ -17,7 +17,7 @@
 #       With BASE_SHA and HEAD_SHA set (CI), the merge-base comes from the
 #       GitHub API. Otherwise it is `git merge-base origin/master HEAD`.
 #       BASELINE_SHA names the commit to use in its place. A baseline built
-#       from the merge-base also writes its sha to DIR/merge_base.
+#       from that commit also writes its sha to DIR/merge_base.
 #   openapi-diff.sh pr-diff DIR
 #       Write the .py diff since DIR/merge_base to DIR/pr_py.diff. Nothing
 #       when the baseline wasn't built.

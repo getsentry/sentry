@@ -47,26 +47,41 @@ def mapping(values: dict[str, Any]) -> dict[str, Any]:
     return {"type": "object", "additionalProperties": values}
 
 
+def query(name: str, *, deprecated: bool = False) -> dict[str, Any]:
+    parameter: dict[str, Any] = {"in": "query", "name": name, "schema": string()}
+    if deprecated:
+        parameter["deprecated"] = True
+    return parameter
+
+
 def spec(
     schema: dict[str, Any],
     *,
     path: str = ORG,
     status: str = "200",
     deprecated: bool = False,
+    parameters: list[dict[str, Any]] | None = None,
+    request: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """A spec with one GET whose `status` response returns `schema`"""
+    """A spec with one GET whose `status` response returns `schema`, taking `parameters` and a
+    `request` JSON body
+    """
     operation: dict[str, Any] = {
-        "responses": {status: {"content": {"application/json": {"schema": schema}}}}
+        "responses": {status: {"content": {"application/json": {"schema": schema}}}},
+        "parameters": parameters or [],
     }
+    if request is not None:
+        operation["requestBody"] = {"content": {"application/json": {"schema": request}}}
     if deprecated:
         operation["deprecated"] = True
     return {"paths": {path: {"get": operation}}}
 
 
-def _keys(base: dict[str, Any], head: dict[str, Any]) -> list[str | None]:
-    keys: list[str | None] = []
+def _keys(base: dict[str, Any], head: dict[str, Any]) -> list[str]:
+    """Each finding's rule and key, i.e "S039 200:role" """
+    keys: list[str] = []
     for finding in removed_fields(base, head):
-        keys.append(finding.key)
+        keys.append(f"{finding.rule} {finding.key}")
     return keys
 
 
@@ -79,7 +94,7 @@ TEAM_ROLES = array(obj(teamSlug=string(), role=string()))
         pytest.param(
             spec(obj(teamRoles=TEAM_ROLES)),
             spec(obj(teamRoles=array(obj(teamSlug=string())))),
-            ["200:teamRoles/items/role"],
+            ["S039 200:teamRoles/items/role"],
             id="nested_removal_fires",
         ),
         pytest.param(
@@ -91,13 +106,13 @@ TEAM_ROLES = array(obj(teamSlug=string(), role=string()))
         pytest.param(
             spec(obj(id=string(), role=string())),
             spec(obj(id=string())),
-            ["200:role"],
+            ["S039 200:role"],
             id="top_level_removal_fires",
         ),
         pytest.param(
             spec(any_of(obj(id=string(), role=string()), obj(id=string(), role=string()))),
             spec(any_of(obj(id=string()), obj(id=string()))),
-            ["200:role"],
+            ["S039 200:role"],
             id="removed_from_every_anyof_branch_fires",
         ),
         pytest.param(
@@ -125,7 +140,7 @@ TEAM_ROLES = array(obj(teamSlug=string(), role=string()))
                 )
             ),
             spec(any_of(obj(id=string()), obj(id=string()))),
-            ["200:role"],
+            ["S039 200:role"],
             id="deprecated_in_one_branch_fires",
         ),
         pytest.param(
@@ -143,7 +158,7 @@ TEAM_ROLES = array(obj(teamSlug=string(), role=string()))
         pytest.param(
             spec(obj(id=string(), role=string()), path="/api/0/organizations/{org}/"),
             spec(obj(id=string())),
-            ["200:role"],
+            ["S039 200:role"],
             id="renamed_path_param_that_drops_a_field_fires",
         ),
         pytest.param(
@@ -155,13 +170,13 @@ TEAM_ROLES = array(obj(teamSlug=string(), role=string()))
         pytest.param(
             spec(obj(projects=mapping(obj(id=string(), slug=string())))),
             spec(obj(projects=mapping(obj(id=string())))),
-            ["200:projects/*/slug"],
+            ["S039 200:projects/*/slug"],
             id="removed_under_additional_properties_fires",
         ),
         pytest.param(
             spec(obj(id=string(), owner=obj(name=string(), email=string()))),
             spec(obj(id=string())),
-            ["200:owner"],
+            ["S039 200:owner"],
             id="removing_an_object_reports_only_the_object",
         ),
         pytest.param(
@@ -169,6 +184,107 @@ TEAM_ROLES = array(obj(teamSlug=string(), role=string()))
             {"paths": {}},
             [],
             id="removed_endpoint_passes",
+        ),
+        pytest.param(
+            spec(
+                any_of(obj(slug=string()), obj(name=string(), members=array(obj(email=string()))))
+            ),
+            spec(obj(slug=string())),
+            ["S040 200:(members, name)"],
+            id="removed_shape_is_one_finding",
+        ),
+        pytest.param(
+            spec(any_of(obj(id=string(), slug=string()), obj(id=string(), name=string()))),
+            spec(obj(id=string(), slug=string())),
+            ["S040 200:(name)"],
+            id="removed_shape_leaves_out_a_field_another_shape_shares",
+        ),
+        pytest.param(
+            spec(obj(teams=array(any_of(obj(slug=string()), obj(name=string(), role=string()))))),
+            spec(obj(teams=array(obj(slug=string())))),
+            ["S040 200:teams/items(name, role)"],
+            id="removed_shape_in_a_nested_union",
+        ),
+        pytest.param(
+            spec(any_of(obj(slug=string()), obj(name=string(), role=string()))),
+            spec(any_of(obj(slug=string()), obj(name=string()))),
+            ["S039 200:role"],
+            id="edited_shape_stays_s039",
+        ),
+        pytest.param(
+            spec(
+                any_of(
+                    obj(id=string(), name=string()), obj(id=string(), name=string(), role=string())
+                )
+            ),
+            spec(obj(id=string(), name=string())),
+            ["S039 200:role"],
+            id="remaining_shape_inside_the_removed_one_stays_s039",
+        ),
+        pytest.param(
+            spec(
+                any_of(
+                    obj(slug=string()),
+                    obj(name=string(deprecated=True), role=string(deprecated=True)),
+                )
+            ),
+            spec(obj(slug=string())),
+            [],
+            id="removed_shape_of_deprecated_fields_passes",
+        ),
+        pytest.param(
+            spec(any_of(obj(slug=string()), obj(name=string(deprecated=True), role=string()))),
+            spec(obj(slug=string())),
+            ["S040 200:(role)"],
+            id="removed_shape_lists_only_its_fields_not_deprecated",
+        ),
+        pytest.param(
+            spec(any_of(obj(slug=string()), obj(name=string()), mapping(string()))),
+            spec(any_of(obj(slug=string()), mapping(string()))),
+            ["S040 200:(name)"],
+            id="object_with_no_properties_isnt_a_shape",
+        ),
+        pytest.param(
+            spec(
+                any_of(obj(slug=string()), obj(name=string())),
+                parameters=[query("expand", deprecated=True)],
+            ),
+            spec(obj(slug=string())),
+            [],
+            id="removing_a_deprecated_query_param_and_its_shape_passes",
+        ),
+        pytest.param(
+            spec(
+                any_of(obj(slug=string()), obj(name=string())),
+                request=obj(dataset=string(deprecated=True)),
+            ),
+            spec(obj(slug=string()), request=obj()),
+            [],
+            id="removing_a_deprecated_body_field_and_its_shape_passes",
+        ),
+        pytest.param(
+            spec(any_of(obj(slug=string()), obj(name=string())), request=obj(dataset=string())),
+            spec(obj(slug=string()), request=obj()),
+            ["S040 200:(name)"],
+            id="removing_a_body_field_not_deprecated_and_its_shape_fires",
+        ),
+        pytest.param(
+            spec(
+                any_of(obj(slug=string()), obj(name=string())),
+                request=obj(dataset=string(deprecated=True)),
+            ),
+            spec(obj(slug=string()), request=obj(dataset=string(deprecated=True))),
+            ["S040 200:(name)"],
+            id="removing_a_shape_while_keeping_its_deprecated_body_field_fires",
+        ),
+        pytest.param(
+            spec(
+                obj(role=string(), teams=array(any_of(obj(slug=string()), obj(name=string())))),
+                parameters=[query("expand", deprecated=True)],
+            ),
+            spec(obj(teams=array(obj(slug=string())))),
+            ["S039 200:role"],
+            id="removing_a_deprecated_query_param_still_reports_other_fields",
         ),
     ],
 )

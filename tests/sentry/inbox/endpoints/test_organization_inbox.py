@@ -141,6 +141,7 @@ class OrganizationInboxIndexTest(APITestCase):
             "title": self.group.title,
             "metadata": {
                 "shortId": self.group.qualified_short_id,
+                "status": "unresolved",
                 "project": {"id": str(self.group.project_id), "slug": self.group.project.slug},
             },
         }

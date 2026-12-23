@@ -1,3 +1,412 @@
+26.12.2
+-------
+
+### Breaking Changes 🛠
+
+- (options) Restrict the global option store to self-hosted by @joshuarli in [#135022](https://github.com/getsentry/sentry/pull/135022)
+
+### New Features ✨
+
+#### AI Monitoring
+
+- Cache conversation titles by first message by @vaind with @claude in [#135769](https://github.com/getsentry/sentry/pull/135769)
+- Fetch LiteLLM's deprecated AI models list daily by @jonbesga and @vgrozdanic in [#135533](https://github.com/getsentry/sentry/pull/135533)
+
+#### API
+
+- Describe Sentry's web pages in @sentry/api by @BYK with @sentry-junior in [#135832](https://github.com/getsentry/sentry/pull/135832)
+- Treat metrics labels as legacy datasets by @mjq with @sentry-junior in [#135499](https://github.com/getsentry/sentry/pull/135499)
+
+#### Apidocs
+
+- Show new S036/S037 findings in the API findings comment by @akhilp117 in [#135749](https://github.com/getsentry/sentry/pull/135749)
+- Record the OpenAPI response check in the daily API baseline by @akhilp117 in [#135564](https://github.com/getsentry/sentry/pull/135564)
+
+#### Auth
+
+- Offer permission bundles on new personal tokens by @DominikB2014 and @TkDodo with @sentry-junior in [#135372](https://github.com/getsentry/sentry/pull/135372)
+- List scope bundles and the permissions they include by @DominikB2014 with @sentry-junior in [#135407](https://github.com/getsentry/sentry/pull/135407)
+
+#### Bitbucket
+
+- Backfill repo webhooks that hit the rate limit by @wedamija in [#135475](https://github.com/getsentry/sentry/pull/135475)
+- Store commits from Forge push events by @giovanni-guidini with @getsantry in [#134483](https://github.com/getsentry/sentry/pull/134483)
+- Receive Forge push events through the control silo by @giovanni-guidini in [#134482](https://github.com/getsentry/sentry/pull/134482)
+
+#### Charts
+
+- Use plural names for annotation types by @adrianviquez in [#135701](https://github.com/getsentry/sentry/pull/135701)
+- Add a legend to the annotations drawer chart by @adrianviquez in [#135587](https://github.com/getsentry/sentry/pull/135587)
+- Keep only the sort direction toggle in the annotations list by @adrianviquez in [#135585](https://github.com/getsentry/sentry/pull/135585)
+
+#### Checkout
+
+- Start logging post-payment setup experiment exposures by @Abdkhan14 in [#135720](https://github.com/getsentry/sentry/pull/135720)
+- Track Give Feedback and Edit plan clicks on checkout success by @Abdkhan14 in [#135736](https://github.com/getsentry/sentry/pull/135736)
+- Update the copy on the post-payment setup modals by @Abdkhan14 in [#135711](https://github.com/getsentry/sentry/pull/135711)
+- Track the setup page and its cards by @Abdkhan14 in [#135363](https://github.com/getsentry/sentry/pull/135363)
+- Track views and clicks on the checkout success screen by @Abdkhan14 in [#135362](https://github.com/getsentry/sentry/pull/135362)
+- Add the Connect code task to the setup page by @Abdkhan14 in [#135320](https://github.com/getsentry/sentry/pull/135320)
+- Add the Connect chat task to the setup page by @Abdkhan14 in [#135318](https://github.com/getsentry/sentry/pull/135318)
+- Welcome first-time payers and link to the setup page by @Abdkhan14 in [#135577](https://github.com/getsentry/sentry/pull/135577)
+- Add the post-payment setup page by @Abdkhan14 in [#135317](https://github.com/getsentry/sentry/pull/135317)
+
+#### Classifiers
+
+- Add availability to prebuilt classifiers by @vgrozdanic in [#135775](https://github.com/getsentry/sentry/pull/135775)
+- Add conversation search to the classifier page by @vgrozdanic in [#135761](https://github.com/getsentry/sentry/pull/135761)
+- Add frustrated user and tool failures classifiers by @vgrozdanic in [#135298](https://github.com/getsentry/sentry/pull/135298)
+
+#### Explore
+
+- Move the agents chart breakdown to a full-screen view by @ArthurKnaus in [#135784](https://github.com/getsentry/sentry/pull/135784)
+- Hide sampling warnings when confidence badges are on by @gggritso with @sentry-junior in [#135374](https://github.com/getsentry/sentry/pull/135374)
+
+#### Identity
+
+- Let identity providers serve their own icon URL by @nora-shap with @sentry-junior in [#134577](https://github.com/getsentry/sentry/pull/134577)
+- Show the provider's icon URL on the identities page by @nora-shap with @sentry-junior in [#134578](https://github.com/getsentry/sentry/pull/134578)
+
+#### Inbox
+
+- Send inbox notifications from a task by @hobzcalvin with @claude in [#135467](https://github.com/getsentry/sentry/pull/135467)
+- Include issue status in subject metadata by @malwilley in [#135829](https://github.com/getsentry/sentry/pull/135829)
+
+#### Investigations
+
+- Show summary facts as a labeled list by @Dhrumil-Sentry with @sentry-junior in [#135631](https://github.com/getsentry/sentry/pull/135631)
+- Return the original prompt of a manual investigation by @Chelseahua and @billyvg with @sentry-junior and @claude in [#131397](https://github.com/getsentry/sentry/pull/131397)
+- Add trigger attribution to the investigation list by @trevor-e, @billyvg and @Chelseahua with @sentry-junior in [#133880](https://github.com/getsentry/sentry/pull/133880)
+
+#### Invite Modal
+
+- Send the invite source as the referrer by @Abdkhan14 in [#135367](https://github.com/getsentry/sentry/pull/135367)
+- Tell the caller when invites are sent by @Abdkhan14 in [#135316](https://github.com/getsentry/sentry/pull/135316)
+
+#### OAuth
+
+- Issue service account OAuth tokens from the token endpoint by @skaasten with @sentry-junior in [#134307](https://github.com/getsentry/sentry/pull/134307)
+- Store service account OAuth tokens as service account tokens by @skaasten with @sentry-junior in [#134306](https://github.com/getsentry/sentry/pull/134306)
+
+#### Onboarding
+
+- Add Laravel Go onboarding by @cleptric and @giortzisg with @sentry-junior in [#133414](https://github.com/getsentry/sentry/pull/133414)
+- Add onboarding-with-checklist-workflow experiment split by @ryan953 in [#134589](https://github.com/getsentry/sentry/pull/134589)
+
+#### Outage Detector
+
+- Rank unlisted domains by how many orgs call them by @wedamija in [#135481](https://github.com/getsentry/sentry/pull/135481)
+- Base the active-orgs minimum on usual active orgs by @wedamija in [#135482](https://github.com/getsentry/sentry/pull/135482)
+- Watch GitHub's web and git hosts by @wedamija in [#135477](https://github.com/getsentry/sentry/pull/135477)
+
+#### Seer
+
+- Accept part of a model's name in /sentry model by @alexsohn1126 with @claude in [#135740](https://github.com/getsentry/sentry/pull/135740)
+- Allow all projects for triggered automations by @trevor-e with @claude in [#135706](https://github.com/getsentry/sentry/pull/135706)
+- Let triggered automations cover all issues in a project or org by @trevor-e with @claude in [#135705](https://github.com/getsentry/sentry/pull/135705)
+- Say why an automation save was rejected by @trevor-e with @claude in [#135732](https://github.com/getsentry/sentry/pull/135732)
+- Let Slack users pick their Seer chat model with /sentry model by @alexsohn1126 with @claude in [#134392](https://github.com/getsentry/sentry/pull/134392)
+- Show who created an automation alongside who last updated it by @trevor-e with @sentry-junior in [#135692](https://github.com/getsentry/sentry/pull/135692)
+- Let custom automations start on issue events by @trevor-e with @claude in [#135466](https://github.com/getsentry/sentry/pull/135466)
+- Always support Bitbucket repositories by @wedamija in [#135496](https://github.com/getsentry/sentry/pull/135496)
+- Expose triggered automations in the workflow config API by @trevor-e with @claude in [#135493](https://github.com/getsentry/sentry/pull/135493)
+- Always support Bitbucket repositories in the frontend by @wedamija in [#135495](https://github.com/getsentry/sentry/pull/135495)
+- Add a triggered automation that runs a prompt on issue triggers by @trevor-e with @claude in [#135492](https://github.com/getsentry/sentry/pull/135492)
+- Let members request source control from a link by @joseph-sentry with @claude in [#135386](https://github.com/getsentry/sentry/pull/135386)
+
+#### Trace
+
+- Count traces that needed clock drift correction by @Lms24 with @claude in [#135690](https://github.com/getsentry/sentry/pull/135690)
+- Link gen_ai.conversation.id attribute to its conversation by @cleptric with @sentry-junior in [#135669](https://github.com/getsentry/sentry/pull/135669)
+- Only mark clock drift correction as new when spans shifted by @Lms24 with @claude in [#135675](https://github.com/getsentry/sentry/pull/135675)
+- Link to the clock drift correction docs from the shift pill by @Lms24 with @claude in [#135514](https://github.com/getsentry/sentry/pull/135514)
+
+#### Workflow Engine
+
+- Provision organization activity detectors by @shashjar in [#132443](https://github.com/getsentry/sentry/pull/132443)
+- Carry the selected detector into action execution by @shashjar in [#132444](https://github.com/getsentry/sentry/pull/132444)
+
+#### Other
+
+- (🥞) Add Layer primitive and stacking-order tests by @natemoo-re with @sentry-junior in [#134908](https://github.com/getsentry/sentry/pull/134908)
+- (ad2) Expose internal anomaly detection state via private APIs by @kcons with @getsantry in [#134609](https://github.com/getsentry/sentry/pull/134609)
+- (admin) Add full privilege sync button to Sentry Employees by @sentry-junior in [#134752](https://github.com/getsentry/sentry/pull/134752)
+- (agents) Show how many files an extraction read by @ArthurKnaus in [#135679](https://github.com/getsentry/sentry/pull/135679)
+- (ai-conversations) Allow OR between classifier filters by @vgrozdanic in [#135695](https://github.com/getsentry/sentry/pull/135695)
+- (attributes) Publish the trace item attribute details endpoint by @BYK with @sentry-junior in [#135641](https://github.com/getsentry/sentry/pull/135641)
+- (billing) Register the post-payment setup experiment flag by @Abdkhan14 in [#135314](https://github.com/getsentry/sentry/pull/135314)
+- (conversations) Simplify scope select for single conversations by @ArthurKnaus in [#135762](https://github.com/getsentry/sentry/pull/135762)
+- (dashboards) Raise low confidence stripe contrast to 4:1 by @gggritso with @sentry-junior in [#135419](https://github.com/getsentry/sentry/pull/135419)
+- (detectors) Rename monitors from a modal and share form pieces by @priscilawebdev in [#135091](https://github.com/getsentry/sentry/pull/135091)
+- (growth) Track views of invite entry points by @Abdkhan14 in [#135364](https://github.com/getsentry/sentry/pull/135364)
+- (integrations) Track views of integration setup prompts by @Abdkhan14 in [#135365](https://github.com/getsentry/sentry/pull/135365)
+- (issue-detection) Fingerprint consecutive HTTP spans by GraphQL operation by @BYK with @sentry-junior in [#135162](https://github.com/getsentry/sentry/pull/135162)
+- (notifications) Keep Slack thread data and Work Objects on threaded sends by @hobzcalvin with @claude and @sentry-junior in [#135171](https://github.com/getsentry/sentry/pull/135171)
+- (releases) Add userAgent and an excludeUserAgentPrefix filter to the org deploys list by @jaydgoss in [#135140](https://github.com/getsentry/sentry/pull/135140)
+- (scim) Add full sync task for snty-* team privileges by @Jeffreyhung and @michelletran-sentry with @sentry-junior in [#134751](https://github.com/getsentry/sentry/pull/134751)
+- (secret-scanning) Route GitHub reports through the pipeline by @markatsentry in [#135569](https://github.com/getsentry/sentry/pull/135569)
+- (security) Revoke leaked service account OAuth refresh tokens by @skaasten with @sentry-junior in [#134309](https://github.com/getsentry/sentry/pull/134309)
+- (service-accounts) Show and revoke a service account's OAuth tokens by @skaasten with @sentry-junior in [#134310](https://github.com/getsentry/sentry/pull/134310)
+- (slack) Add organization and project default Slack channel options by @leeandher in [#135353](https://github.com/getsentry/sentry/pull/135353)
+
+### Bug Fixes 🐛
+
+#### Agents
+
+- Highlight extracted values in the returned text by @ArthurKnaus in [#135678](https://github.com/getsentry/sentry/pull/135678)
+- Accept all extract schema shapes on extraction spans by @ArthurKnaus in [#135677](https://github.com/getsentry/sentry/pull/135677)
+- Accept all decide schema shapes on decision spans by @ArthurKnaus in [#135673](https://github.com/getsentry/sentry/pull/135673)
+- Accept choice options without descriptions on decision spans by @mia03ther in [#134641](https://github.com/getsentry/sentry/pull/134641)
+
+#### Anomaly Detection
+
+- Don't reuse errors environments across periods by @kcons in [#135416](https://github.com/getsentry/sentry/pull/135416)
+- Track raw denominators for window rates across day transitions by @kcons in [#134586](https://github.com/getsentry/sentry/pull/134586)
+
+#### API
+
+- Classify sentry-cli as cli even with an OAuth or integration token by @DominikB2014 with @sentry-junior in [#135709](https://github.com/getsentry/sentry/pull/135709)
+- Return GitLab externalSlug as a string and omit null metadata titles by @trevor-e with @claude in [#135635](https://github.com/getsentry/sentry/pull/135635)
+
+#### Charts
+
+- Use plural annotation type names in the legend tests by @sentry-junior in [#135724](https://github.com/getsentry/sentry/pull/135724)
+- Match list padding in the annotations and dropped data drawers by @adrianviquez in [#135387](https://github.com/getsentry/sentry/pull/135387)
+
+#### Conversations
+
+- Keep repeated assistant replies across user turns by @pizzaeaterman10 with @claude in [#135667](https://github.com/getsentry/sentry/pull/135667)
+- Make transcript message selection consistent by @ArthurKnaus in [#135683](https://github.com/getsentry/sentry/pull/135683)
+
+#### Feedback
+
+- Mention agent feedback in the setup prompt by @scttcper with @codex in [#135047](https://github.com/getsentry/sentry/pull/135047)
+- Center the copy message button on the first line of feedback by @ryan953 with @sentry-junior in [#135543](https://github.com/getsentry/sentry/pull/135543)
+
+#### Inbox
+
+- Match the unread count to saved filters by @malwilley in [#135802](https://github.com/getsentry/sentry/pull/135802)
+- Send issue Inbox emails to project-specific addresses by @hobzcalvin with @claude in [#135607](https://github.com/getsentry/sentry/pull/135607)
+
+#### Integrations
+
+- Return 429 from stacktrace-link when a provider rate limits us by @giovanni-guidini in [#135783](https://github.com/getsentry/sentry/pull/135783)
+- Halt issue creation on broken-integration errors by @giovanni-guidini with @sentry-junior in [#135774](https://github.com/getsentry/sentry/pull/135774)
+- Handle invalid projectId values when creating code mappings by @sentry in [#135652](https://github.com/getsentry/sentry/pull/135652)
+- Stack directory row tags below the name on narrow widths by @priscilawebdev in [#135509](https://github.com/getsentry/sentry/pull/135509)
+- Let admins reconnect a disabled Seer connector by @armenzg in [#135309](https://github.com/getsentry/sentry/pull/135309)
+- Validate issue number is numeric in GitHub issue linking by @sentry in [#135470](https://github.com/getsentry/sentry/pull/135470)
+
+#### Issues
+
+- Prevent deadlocks when merging release history by @yuvmen in [#135707](https://github.com/getsentry/sentry/pull/135707)
+- Widen the search for reprocessed events by @cvxluo with @codex in [#135604](https://github.com/getsentry/sentry/pull/135604)
+- Fix URL matching for the Large HTTP Payload detector path filters by @malwilley in [#135445](https://github.com/getsentry/sentry/pull/135445)
+- Respect stack trace order on issue details by @mdabydeen in [#135544](https://github.com/getsentry/sentry/pull/135544)
+- Show the reason for merge conflicts by @yuvmen in [#135626](https://github.com/getsentry/sentry/pull/135626)
+- Preserve release and environment history on merge by @yuvmen in [#135442](https://github.com/getsentry/sentry/pull/135442)
+
+#### Notifications
+
+- Validate request body is a dict in user notification email endpoint by @yuvmen with @sentry in [#135580](https://github.com/getsentry/sentry/pull/135580)
+- Respect the user default for weekly reports by @shashjar in [#135459](https://github.com/getsentry/sentry/pull/135459)
+
+#### Onboarding
+
+- Show the channel error in the SCM alert rule by @jaydgoss with @sentry-junior in [#135610](https://github.com/getsentry/sentry/pull/135610)
+- Block project creation on an unverified channel by @jaydgoss in [#135429](https://github.com/getsentry/sentry/pull/135429)
+
+#### Replays
+
+- Handle `"sentry.dotnet"` in Configure Replay menu by @gggritso with @sentry-junior in [#135704](https://github.com/getsentry/sentry/pull/135704)
+- Keep each click's fields together in the clicks field by @joshuarli with @sentry-junior in [#135618](https://github.com/getsentry/sentry/pull/135618)
+- Bound memory when reading recording segments by @oioki and @DominikB2014 with @claude and @sentry-junior in [#132317](https://github.com/getsentry/sentry/pull/132317)
+
+#### Seer
+
+- Draw chart embeds in the viewer's timezone by @Zylphrex with @sentry-junior in [#135596](https://github.com/getsentry/sentry/pull/135596)
+- Name the right slash command in Slack model picker replies by @alexsohn1126 with @claude in [#135738](https://github.com/getsentry/sentry/pull/135738)
+- Make unattributed legacy Explorer runs read-only by @sehr-m in [#135142](https://github.com/getsentry/sentry/pull/135142)
+- Post every answer of queued Slack turns by @alexsohn1126 with @claude in [#134595](https://github.com/getsentry/sentry/pull/134595)
+- Run scheduled automations at their scheduled time by @mtopo27 with @sentry-junior in [#135546](https://github.com/getsentry/sentry/pull/135546)
+
+#### Other
+
+- (ad2) Cache project-incremental shape generation by @kcons in [#133999](https://github.com/getsentry/sentry/pull/133999)
+- (admin) Use title for full privilege sync confirm modal by @natemoo-re with @sentry-junior in [#135827](https://github.com/getsentry/sentry/pull/135827)
+- (apidocs) Remove the API findings comment when the PR never had findings by @akhilp117 in [#135642](https://github.com/getsentry/sentry/pull/135642)
+- (autofix) Keep queued feedback visible during the Seer hand-off by @joseph-sentry with @claude in [#130273](https://github.com/getsentry/sentry/pull/130273)
+- (data-scrubbing) Stop nesting selectors when editing attributes by @scttcper with @codex in [#135144](https://github.com/getsentry/sentry/pull/135144)
+- (deletions) Unblock activity cleanup for legacy open periods by @yuvmen in [#135590](https://github.com/getsentry/sentry/pull/135590)
+- (discord) Verify the authorized guild during installation by @malwilley in [#135205](https://github.com/getsentry/sentry/pull/135205)
+- (discover) Preserve colons in user identifiers and IPv6 addresses by @shashjar in [#135457](https://github.com/getsentry/sentry/pull/135457)
+- (explore) Wait for final date limits on Errors and Logs by @nsdeschenes and @nikkikapadia with @sentry-junior in [#135594](https://github.com/getsentry/sentry/pull/135594)
+- (files) Download blobs outside the assembly transaction by @mtopo27 and @jamieQ with @sentry-junior in [#135562](https://github.com/getsentry/sentry/pull/135562)
+- (grouping) Skip Seer matches with missing parent hashes by @yuvmen in [#135699](https://github.com/getsentry/sentry/pull/135699)
+- (issue-details) Match the NonFatalAnr mechanism by @markushi with @sentry-junior in [#135759](https://github.com/getsentry/sentry/pull/135759)
+- (page-filters) Ignore unchanged project selections by @scttcper with @codex in [#135719](https://github.com/getsentry/sentry/pull/135719)
+- (receivers) Safely handle null user in record_event_processed by @yuvmen with @sentry in [#135348](https://github.com/getsentry/sentry/pull/135348)
+- (releases) Use the selected period for adoption by default by @jaydgoss in [#133234](https://github.com/getsentry/sentry/pull/133234)
+- (saml) Reject unsupported signature algorithms by @oioki with @claude in [#135845](https://github.com/getsentry/sentry/pull/135845)
+- (search) Keep parens balanced when deleting to the cursor by @JoshuaKGoldberg in [#134204](https://github.com/getsentry/sentry/pull/134204)
+- (settings) Stack permission rows on new personal token page by @souredoutlook with @sentry-junior in [#135644](https://github.com/getsentry/sentry/pull/135644)
+- (sourcemaps) Handle invalid SDK versions in source map debug by @shashjar in [#135455](https://github.com/getsentry/sentry/pull/135455)
+- (utils) Reject empty and consecutive-dot values in is_valid_dot_atom by @mia03ther in [#135498](https://github.com/getsentry/sentry/pull/135498)
+- (vercel) Route Vercel token rotation to the control silo by @scttcper with @codex and @sentry-junior in [#135238](https://github.com/getsentry/sentry/pull/135238)
+- Revert "test(detectors): Use the real debounce in detectorNewSettings spec (#134952)" by @sentry-fast-revert-bot and @sentry-junior in [9000f691](https://github.com/getsentry/sentry/commit/9000f6915ba8b3aa0e958e4de309e669cf42a95a)
+
+### Internal Changes 🔧
+
+#### Ad2
+
+- Stop admission from writing to episodes by @kcons in [#134600](https://github.com/getsentry/sentry/pull/134600)
+- Type shape multipliers, levels and sizes, with stricter checks at type-check time by @kcons in [#134584](https://github.com/getsentry/sentry/pull/134584)
+
+#### Admin
+
+- Let each action open its own confirm modal by @priscilawebdev in [#134654](https://github.com/getsentry/sentry/pull/134654)
+- Drop the dead edit modal from the options page by @priscilawebdev in [#132666](https://github.com/getsentry/sentry/pull/132666)
+
+#### Anomaly Detection
+
+- Seed v2 environment cache in bypass test by @kcons in [#135632](https://github.com/getsentry/sentry/pull/135632)
+- Prepare detector packets before dispatch by @saponifi3d in [#135041](https://github.com/getsentry/sentry/pull/135041)
+- Cover replay after partial dispatch by @saponifi3d in [#135038](https://github.com/getsentry/sentry/pull/135038)
+
+#### Apidocs
+
+- Record the API baselines through repo_findings and one shared merge by @akhilp117 in [#135560](https://github.com/getsentry/sentry/pull/135560)
+- Move the OpenAPI response baseline into exceptions.json by @akhilp117 in [#135414](https://github.com/getsentry/sentry/pull/135414)
+- Baseline the OpenAPI response rules S036 and S037 by @akhilp117 in [#135394](https://github.com/getsentry/sentry/pull/135394)
+- Keep other sources' entries when rescanning the baseline by @akhilp117 in [#135356](https://github.com/getsentry/sentry/pull/135356)
+- Update the API exceptions baseline by @getsantry in [#135640](https://github.com/getsentry/sentry/pull/135640)
+
+#### Billing
+
+- Remove seer-user-billing-launch flag checks by @cvxluo and @natemoo-re with @claude in [#135813](https://github.com/getsentry/sentry/pull/135813)
+- Remove dead code in subscription usage chart and admin sampling panel by @JoshuaKGoldberg in [#133386](https://github.com/getsentry/sentry/pull/133386)
+
+#### Charts
+
+- Pass chart annotations as one prop by @adrianviquez in [#135800](https://github.com/getsentry/sentry/pull/135800)
+- Remove annotation kinds and dedupe annotation helpers by @adrianviquez in [#135787](https://github.com/getsentry/sentry/pull/135787)
+
+#### Data Scrubbing
+
+- Convert SourceField to a function component by @ryan953 with @sentry-junior in [#134430](https://github.com/getsentry/sentry/pull/134430)
+- Simplify selector parsing and rule creation by @scttcper with @codex in [#135145](https://github.com/getsentry/sentry/pull/135145)
+
+#### Deps
+
+- Bump tsrs to 7.1.0 and add it to the pnpm catalog by @scttcper with @sentry-junior in [#135811](https://github.com/getsentry/sentry/pull/135811)
+- Bump postcss-selector-parser to 7.1.8 in eslintPluginScraps by @natemoo-re with @sentry-junior in [#135809](https://github.com/getsentry/sentry/pull/135809)
+- Bump Sentry JavaScript SDK to 11.29.0 by @sentry-junior in [#135686](https://github.com/getsentry/sentry/pull/135686)
+- Override semver to 7.8.6 for Dependabot alert by @sentry-junior in [#135656](https://github.com/getsentry/sentry/pull/135656)
+
+#### Design Eng
+
+- Word design engineering Slack posts like GitHub's review requests by @priscilawebdev with @sentry-junior in [#135671](https://github.com/getsentry/sentry/pull/135671)
+- Turn off design engineering Slack status updates by @priscilawebdev with @sentry-junior in [#135672](https://github.com/getsentry/sentry/pull/135672)
+- Show (ready) when a design engineering draft is ready for review by @priscilawebdev with @sentry-junior in [#135664](https://github.com/getsentry/sentry/pull/135664)
+- Show PR status on design engineering Slack posts by @priscilawebdev with @sentry-junior in [#135655](https://github.com/getsentry/sentry/pull/135655)
+
+#### Features
+
+- Remove organizations:granular-permission-scopes-ui flag by @DominikB2014 with @sentry-junior in [#135561](https://github.com/getsentry/sentry/pull/135561)
+- Remove organizations:code-mappings-refactor by @cvxluo and @ryan953 with @claude in [#135392](https://github.com/getsentry/sentry/pull/135392)
+
+#### Ingest
+
+- Remove leftovers of the processing store transport by @jan-auer with @sentry-junior in [#135525](https://github.com/getsentry/sentry/pull/135525)
+- Remove the event processing store by @jan-auer with @sentry-junior in [#135518](https://github.com/getsentry/sentry/pull/135518)
+
+#### Insights
+
+- Remove dead crons and uptime product trial paths by @adrianviquez in [#135349](https://github.com/getsentry/sentry/pull/135349)
+- Remove stale insights lint config by @adrianviquez in [#135346](https://github.com/getsentry/sentry/pull/135346)
+
+#### Onboarding
+
+- Prepare SCM project creation for a Scraps form by @priscilawebdev in [#135088](https://github.com/getsentry/sentry/pull/135088)
+- Share the repository access info by @Abdkhan14 in [#135579](https://github.com/getsentry/sentry/pull/135579)
+
+#### Router
+
+- Use React Router's useNavigate for native destinations by @nsdeschenes in [#135571](https://github.com/getsentry/sentry/pull/135571)
+- Use React Router's useLocation for native location fields by @nsdeschenes in [#135570](https://github.com/getsentry/sentry/pull/135570)
+
+#### Scraps
+
+- Add a strength meter to the password field by @evanpurkhiser and @natemoo-re with @sentry-junior in [#134512](https://github.com/getsentry/sentry/pull/134512)
+- Reduce type checking for layout primitives by @scttcper with @codex in [#135067](https://github.com/getsentry/sentry/pull/135067)
+- Move Markdown into Scraps by @natemoo-re with @sentry-junior in [#135001](https://github.com/getsentry/sentry/pull/135001)
+- Rename Confirm header prop to title by @priscilawebdev in [#135522](https://github.com/getsentry/sentry/pull/135522)
+
+#### Seer
+
+- Move per-type create and scope logic onto the automation serializers by @trevor-e with @claude in [#135733](https://github.com/getsentry/sentry/pull/135733)
+- Give each automation type its own request shape by @trevor-e with @claude in [#135712](https://github.com/getsentry/sentry/pull/135712)
+- Remove unused issue summary killswitch option by @vbonnet with @sentry-junior in [#135383](https://github.com/getsentry/sentry/pull/135383)
+- Remove the chat model selection flag by @vaind with @claude in [#135539](https://github.com/getsentry/sentry/pull/135539)
+- Stop reading the chat model selection flag in the frontend by @vaind with @claude in [#135538](https://github.com/getsentry/sentry/pull/135538)
+- Read automation triggers from the workflow and add an escalated trigger by @trevor-e with @claude in [#135628](https://github.com/getsentry/sentry/pull/135628)
+- Start the agentic triage workflow by its new name by @aliu39 with @claude in [#135472](https://github.com/getsentry/sentry/pull/135472)
+- Preload the lazy dashboard embed block before asserting by @sentry-junior in [#135589](https://github.com/getsentry/sentry/pull/135589)
+- Build automation trigger conditions from a shared trigger list by @trevor-e with @claude in [#135491](https://github.com/getsentry/sentry/pull/135491)
+- Remove the ask-seer-create-pr flag by @joseph-sentry with @claude in [#135002](https://github.com/getsentry/sentry/pull/135002)
+
+#### Trace
+
+- Count all trace loads instead of clock drift corrections by @Lms24 with @claude in [#135770](https://github.com/getsentry/sentry/pull/135770)
+- Show the clock drift pill tooltip with InfoText by @Lms24 with @claude in [#135537](https://github.com/getsentry/sentry/pull/135537)
+- Use InfoText for the average duration in the trace drawer by @TkDodo in [#135540](https://github.com/getsentry/sentry/pull/135540)
+
+#### Other
+
+- (ai-monitoring) Measure how often conversation title inputs repeat by @vaind with @claude in [#135676](https://github.com/getsentry/sentry/pull/135676)
+- (alerts) Remove workflow-engine-disable-legacy-alert-rule-redirects checks by @cvxluo with @claude in [#135727](https://github.com/getsentry/sentry/pull/135727)
+- (api) Stop stale release branches from blocking @sentry/api releases by @BYK with @sentry-junior in [#135553](https://github.com/getsentry/sentry/pull/135553)
+- (attributes) Rename 'Added by Sentry' label to 'Sentry Attribute' by @lzhao-sentry with @sentry-junior in [#135550](https://github.com/getsentry/sentry/pull/135550)
+- (breadcrumbList) Remove inline code comments by @Jesse-Box with @sentry-junior in [#135660](https://github.com/getsentry/sentry/pull/135660)
+- (checkout) Split the checkout success screen into parts by @Abdkhan14 in [#135576](https://github.com/getsentry/sentry/pull/135576)
+- (ci) Render PR review feed as live cards in Slack by @natemoo-re in [#135715](https://github.com/getsentry/sentry/pull/135715)
+- (classifiers) Read prebuilt name from the classifier by @vgrozdanic in [#135778](https://github.com/getsentry/sentry/pull/135778)
+- (commits) Avoid reloading repositories and authors by @scttcper with @claude in [#135754](https://github.com/getsentry/sentry/pull/135754)
+- (conf) Remove the unused TIMEDELTA_ALLOW_LIST setting by @jonbesga in [#135531](https://github.com/getsentry/sentry/pull/135531)
+- (dashboards) Remove early mock clearing from dashboard detail spec by @billyvg with @sentry-junior and @claude in [#135588](https://github.com/getsentry/sentry/pull/135588)
+- (deletions) Drop the open period resolution activity column by @yuvmen in [#135593](https://github.com/getsentry/sentry/pull/135593)
+- (deps-dev) Bump oxfmt from 0.81.0 to 0.83.0 in the oxc-dependencies group across 1 directory by @dependabot in [#135453](https://github.com/getsentry/sentry/pull/135453)
+- (devenv) Move static dev environment variables out of .envrc by @joshuarli with @sentry-junior in [#135823](https://github.com/getsentry/sentry/pull/135823)
+- (discover) Convert BufferedInput to a function component by @ryan953 with @sentry-junior in [#135713](https://github.com/getsentry/sentry/pull/135713)
+- (entity-header) Trim the spec and drop appearance-only checks by @Jesse-Box with @sentry-junior in [#135668](https://github.com/getsentry/sentry/pull/135668)
+- (entityHeader) Remove inline code comments by @Jesse-Box with @sentry-junior in [#135661](https://github.com/getsentry/sentry/pull/135661)
+- (explore) Reduce type instantiations in SpanResponse by @scttcper with @codex in [#135059](https://github.com/getsentry/sentry/pull/135059)
+- (filters) Remove organizations:inbound-filters-generic-ip-filter by @cvxluo with @claude in [#135646](https://github.com/getsentry/sentry/pull/135646)
+- (hybrid-cloud) Regenerate control silo URL patterns by @giovanni-guidini in [#135567](https://github.com/getsentry/sentry/pull/135567)
+- (integrations) Remove skip_oldest from start_grace_period_for_provider by @giovanni-guidini and @bruno-garcia with @sentry-junior in [#135575](https://github.com/getsentry/sentry/pull/135575)
+- (investigations) Move the investigation card's helpers out of the Slack module by @hobzcalvin with @claude in [#135831](https://github.com/getsentry/sentry/pull/135831)
+- (issues) Load each integration once per request in stacktrace link by @scttcper with @claude in [#135743](https://github.com/getsentry/sentry/pull/135743)
+- (jest) Compile app code with the React Compiler in Jest by @billyvg with @sentry-junior in [#134969](https://github.com/getsentry/sentry/pull/134969)
+- (lint) Enforce import boundaries for components and utils by @TkDodo in [#135552](https://github.com/getsentry/sentry/pull/135552)
+- (post-process) Stop sending the unused cache_key to post_process_group by @jan-auer with @sentry-junior in [#135527](https://github.com/getsentry/sentry/pull/135527)
+- (projects) Avoid repeated access queries in projects list by @scttcper with @claude in [#135748](https://github.com/getsentry/sentry/pull/135748)
+- (releases) Convert ReleasesRequest to a function component by @ryan953 with @sentry-junior in [#135714](https://github.com/getsentry/sentry/pull/135714)
+- (scm) Share the connect source control modal by @Abdkhan14 in [#135319](https://github.com/getsentry/sentry/pull/135319)
+- (search) Remove unused metrics project threshold config resolver by @JoshuaKGoldberg in [#133387](https://github.com/getsentry/sentry/pull/133387)
+- (selective-testing) Always run tests that coverage can't link to source by @vbonnet with @sentry-junior in [#135438](https://github.com/getsentry/sentry/pull/135438)
+- (settings) Remove granular permission picker from personal token UI by @DominikB2014 with @sentry-junior in [#135559](https://github.com/getsentry/sentry/pull/135559)
+- (ui) Upgrade moment-timezone and trim data to 2008-2040 by @scttcper with @claude in [#135755](https://github.com/getsentry/sentry/pull/135755)
+- Bump sentry-protos to 0.143.0 by @getsentry-bot with @sentry-release-bot and @sentry-junior in [#135839](https://github.com/getsentry/sentry/pull/135839)
+- Bump sentry-protos to 0.142.0 by @getsentry-bot with @sentry-release-bot and @sentry-junior in [#135838](https://github.com/getsentry/sentry/pull/135838)
+- Bump sentry-protos to 0.141.0 by @getsentry-bot with @sentry-release-bot and @sentry-junior in [#135617](https://github.com/getsentry/sentry/pull/135617)
+- Remove unused replay caches, transfer job retry, EAP test writer, and query helpers by @jamieQ with @sentry-junior in [#135529](https://github.com/getsentry/sentry/pull/135529)
+- Bump sentry-scm to 4.8.0 by @getsentry-bot and @giovanni-guidini with @sentry-release-bot in [#135554](https://github.com/getsentry/sentry/pull/135554)
+
+### Other
+
+- fix(ctrl) Make devserver --apigw work well by @markstory in [#135425](https://github.com/getsentry/sentry/pull/135425)
+- chore(db) Extend the statement timeout to 5s by @markstory in [#135434](https://github.com/getsentry/sentry/pull/135434)
+
 26.12.1
 -------
 

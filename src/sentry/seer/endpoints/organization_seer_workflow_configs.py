@@ -2,12 +2,13 @@ import logging
 from collections import defaultdict
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import partial
 from typing import Annotated, Any, Literal, NotRequired, TypedDict
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import OuterRef, Subquery, prefetch_related_objects
+from django.db.models import OuterRef, Q, Subquery, prefetch_related_objects
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, PolymorphicProxySerializer, extend_schema
 from pydantic import ValidationError as PydanticValidationError
 from rest_framework import serializers
@@ -28,7 +29,7 @@ from sentry.api.serializers.rest_framework.base import convert_dict_key_case, sn
 from sentry.api.utils import to_valid_int_id, to_valid_int_id_list
 from sentry.apidocs.constants import RESPONSE_BAD_REQUEST
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.apidocs.parameters import CursorQueryParam, GlobalParams
+from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, OrganizationParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
 from sentry.cadence.api import ScheduledTriggerInfo, ScheduledTriggerType, get_schedules
@@ -90,7 +91,7 @@ from sentry.shared_integrations.exceptions import (
 )
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils import metrics
-from sentry.utils.dates import AVAILABLE_TIMEZONES
+from sentry.utils.dates import AVAILABLE_TIMEZONES, parse_stats_period
 from sentry.workflow_engine.generated_schema_types import SeerInvestigationActionData
 
 logger = logging.getLogger(__name__)
@@ -718,6 +719,39 @@ def _with_no_access_monitor_ids(
     )
 
 
+MAX_LAST_RUN_PERIOD = timedelta(days=365)
+
+
+class WorkflowConfigListQuerySerializer(serializers.Serializer):
+    strategy = serializers.ListField(
+        child=serializers.ChoiceField(choices=sorted(SEER_CONFIGURABLE_WORKFLOW_STRATEGIES)),
+        required=False,
+        help_text="Only automations of these types.",
+    )
+    createdBy = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        help_text="Only automations created by these user IDs.",
+    )
+    query = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="Only automations whose name contains this text, ignoring case.",
+    )
+    lastRun = serializers.CharField(
+        required=False,
+        help_text="Only automations that last ran within this period, in the same format as `statsPeriod` (for example `24h` or `7d`), or that have `never` run.",
+    )
+
+    def validate_lastRun(self, value: str) -> timedelta | Literal["never"]:
+        if value == "never":
+            return "never"
+        period = parse_stats_period(value)
+        if period is None or period > MAX_LAST_RUN_PERIOD:
+            raise serializers.ValidationError("Use a period such as `24h` or `7d`, or `never`.")
+        return period
+
+
 @cell_silo_endpoint
 @extend_schema(tags=["Seer"])
 class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
@@ -747,6 +781,8 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
                 explode=True,
                 description="Filter by config IDs. Repeat the parameter for multiple IDs.",
             ),
+            OrganizationParams.PROJECT,
+            WorkflowConfigListQuerySerializer,
         ],
         responses={
             200: inline_sentry_response_serializer(
@@ -762,6 +798,9 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
 
         The ``configs`` list contains the current page; pagination links are in headers.
         Filter by config IDs with ``?id=123&id=456``; omit ``id`` to list all configs.
+        ``project``, ``strategy``, ``createdBy``, ``query`` and ``lastRun`` narrow the
+        list further; an automation must match every filter given. ``project`` keeps
+        automations set up for any of those projects or for all projects.
         Invalid IDs return 400; no visible matches return ``{"configs": []}``.
         ``projects`` is ``[-1]`` for all projects, ``[]`` for no projects, or a list
         of selected active project IDs accessible to the caller. An empty
@@ -787,13 +826,41 @@ class OrganizationSeerWorkflowConfigsEndpoint(OrganizationEndpoint):
             config_ids = to_valid_int_id_list("id", request.query_params.getlist("id"))
         except ValidationError as error:
             return Response({"detail": error.detail}, status=400)
+        query = WorkflowConfigListQuerySerializer(data=request.GET)
+        query.is_valid(raise_exception=True)
 
-        projects = self.get_projects(request, organization, include_all_accessible=True)
+        projects = self.get_projects(request, organization, project_ids={ALL_ACCESS_PROJECT_ID})
         configs = SeerWorkflowConfig.objects.filter(
             organization=organization, strategy__in=SEER_CONFIGURABLE_WORKFLOW_STRATEGIES
         )
         if config_ids:
             configs = configs.filter(id__in=config_ids)
+        requested_projects = self.get_requested_project_params_unchecked(request)
+        if requested_projects.has_values and not requested_projects.has_all_projects_sentinel:
+            project_ids = [project.id for project in self.get_projects(request, organization)]
+            in_projects = Q(filters__all_projects=True)
+            for strategy, definition in DEFINITIONS.items():
+                in_projects |= Q(strategy=strategy) & definition.scoped_to(project_ids)
+            configs = configs.filter(in_projects)
+        if strategies := query.validated_data.get("strategy"):
+            configs = configs.filter(strategy__in=strategies)
+        if creator_ids := query.validated_data.get("createdBy"):
+            configs = configs.filter(backing_workflow__created_by_id__in=creator_ids)
+        if name := query.validated_data.get("query"):
+            configs = configs.filter(backing_workflow__name__icontains=name)
+        if last_run := query.validated_data.get("lastRun"):
+            runs = SeerWorkflowRun.objects.filter(
+                organization=organization, workflow_config__isnull=False
+            )
+            if not request.access.has_global_access:
+                runs = runs.filter(
+                    extras__snapshot__project_ids__contained_by=[p.id for p in projects]
+                )
+            if last_run == "never":
+                configs = configs.exclude(id__in=runs.values("workflow_config_id"))
+            else:
+                recent_runs = runs.filter(date_added__gte=timezone.now() - last_run)
+                configs = configs.filter(id__in=recent_runs.values("workflow_config_id"))
         return self.paginate(
             request=request,
             queryset=configs,
@@ -1303,7 +1370,7 @@ class OrganizationSeerWorkflowManualRunEndpoint(OrganizationEndpoint):
         },
     )
     def post(self, request: Request, organization: Organization) -> Response:
-        """Run a scheduled investigation now, on behalf of the caller.
+        """Run a scheduled investigation now, on behalf of the caller, even while it is paused.
 
         Like enabling, it requires access to every project the automation covers.
         """
@@ -1356,12 +1423,7 @@ class OrganizationSeerWorkflowManualRunEndpoint(OrganizationEndpoint):
             },
         )
         if result.outcome != "accepted" or result.run is None:
-            detail = (
-                "Enable the automation to run it."
-                if result.reason == "config_disabled"
-                else "Couldn't run the automation."
-            )
-            return Response({"detail": detail}, status=400)
+            return Response({"detail": "Couldn't run the automation."}, status=400)
         return Response(ManualRunResponse(runId=str(result.run.id)), status=201)
 
 

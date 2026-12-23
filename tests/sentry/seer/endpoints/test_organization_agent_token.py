@@ -1877,6 +1877,14 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             return {"service_span": "permission-matrix-span", "project_id": self.project.id}
         if endpoint.endpoint_name == "OrganizationTraceItemAttributesEndpoint":
             return {"dataset": "spans", "project": [self.project.id]}
+        if endpoint.endpoint_name == "OrganizationTraceItemAttributeDetailsEndpoint":
+            # `message` is always listed for logs, so it is found without stored logs.
+            return {
+                "attributeName": "message",
+                "attributeType": "string",
+                "dataset": "logs",
+                "project": [self.project.id],
+            }
         if (
             endpoint.endpoint_name == "OrganizationTraceItemAttributeContextEndpoint"
             and isinstance(endpoint, PublicMutationEndpoint)
@@ -1974,6 +1982,9 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             flags["organizations:universal-inbox"] = True
         if endpoint.endpoint_name.startswith("OrganizationNotebook"):
             flags[NOTEBOOKS_FEATURE] = True
+        if endpoint.endpoint_name == "OrganizationTraceItemAttributeDetailsEndpoint":
+            flags["organizations:attribute-management"] = True
+            flags["organizations:ourlogs-enabled"] = True
         return flags
 
     def _mint_agent_token(

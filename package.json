@@ -69,7 +69,7 @@
     "@rspack/core": "2.3.4",
     "@rspack/plugin-react-refresh": "2.0.3",
     "@sentry/bundler-plugins": "11.29.0",
-    "@sentry/conventions": "^0.38.0",
+    "@sentry/conventions": "^0.39.0",
     "@sentry/sqlish": "1.0.1",
     "@swc/plugin-emotion": "20.0.3",
     "@types/gtag.js": "^0.0.12",
@@ -129,7 +129,7 @@
     "stylelint-config-recommended": "^14.0.1",
     "terser": "5.51.3",
     "tinyglobby": "0.2.16",
-    "tsrs": "7.1.0-rc.5",
+    "tsrs": "catalog:",
     "typescript": "npm:@typescript/typescript6@6.0.2"
   },
   "optionalDependencies": {

@@ -109,13 +109,13 @@ interface AnnotationTextProps {
 }
 
 function AnnotationText({
-  item: {kind, title, description},
+  item: {category, title, description},
   onReleaseClick,
 }: AnnotationTextProps) {
   return (
     <Stack gap="2xs">
       <Text wordBreak="break-word">
-        {kind === 'release' ? (
+        {category === 'release' ? (
           <ReleaseLink version={title} onClick={onReleaseClick} />
         ) : (
           title
@@ -185,8 +185,4 @@ const AnnotationRow = styled(Table.Row, {shouldForwardProp: prop => prop !== 'pi
     css`
       background: ${p.theme.tokens.background.transparent.accent.muted};
     `}
-
-  &:hover {
-    background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
-  }
 `;
