@@ -202,6 +202,7 @@ export const controlsiloUrlPatterns: RegExp[] = [
   new RegExp('^api/0/doc-integrations/$'),
   new RegExp('^api/0/doc-integrations/[^/]+/$'),
   new RegExp('^api/0/doc-integrations/[^/]+/avatar/$'),
+  new RegExp('^api/0/github-install-sessions/[^/]+/$'),
   new RegExp('^api/0/integration-features/$'),
   new RegExp('^api/0/wizard/$'),
   new RegExp('^api/0/wizard/[^/]+/$'),

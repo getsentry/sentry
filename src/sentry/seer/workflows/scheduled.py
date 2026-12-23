@@ -18,7 +18,7 @@ from uuid import UUID, uuid4
 
 import sentry_sdk
 from django.db import OperationalError, router, transaction
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 from pydantic import BaseModel, root_validator, validator
 from rest_framework.exceptions import PermissionDenied
@@ -206,6 +206,12 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
             )
         return projects
 
+    def scoped_to(self, project_ids: Collection[int]) -> Q:
+        config_ids = SeerWorkflowConfigProject.objects.filter(
+            project_id__in=project_ids, project__status=ObjectStatus.ACTIVE
+        ).values("config_id")
+        return Q(id__in=config_ids)
+
     def set_scope(self, update: ConfigUpdate, selection: ScopeSelection) -> None:
         match selection:
             case AllProjects():
@@ -275,8 +281,10 @@ class ScheduleDefinition(AutomationDefinition[ScheduledRunInputs | ManualRunInpu
         return ScheduledRunOutcome("accepted", run=admitted.lifecycle.get_run())
 
     def admit_manual_run(self, config: LockedConfig, user_id: int | None) -> ScheduledRunOutcome:
-        if not self.is_enabled(config):
-            return ScheduledRunOutcome("ignored", reason="config_disabled")
+        """Record and dispatch a run now. Pausing only stops the schedule, so a paused config runs."""
+        workflow = config.backing_workflow
+        if workflow is None or workflow.status != ObjectStatus.ACTIVE:
+            return ScheduledRunOutcome("ignored", reason="workflow_unavailable")
         admitted = self.admit_run(
             config,
             trigger_key=f"manual:{uuid4().hex}",

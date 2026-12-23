@@ -3,6 +3,7 @@ import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {
   droppedEventsToOutcomeGroups,
   droppedEventsToOutcomeSections,
+  filterDroppedEventsByKind,
   filterDroppedEventsByScope,
   unexpectedDroppedShare,
 } from './outcomeSections';
@@ -164,5 +165,27 @@ describe('unexpectedDroppedShare', () => {
 
   it('is zero when there are no events', () => {
     expect(unexpectedDroppedShare([], [])).toBe(0);
+  });
+});
+
+describe('filterDroppedEventsByKind', () => {
+  it("keeps an outcome's unexpected and expected drops apart", () => {
+    const unexpected = OutcomeRowFixture({
+      outcome: 'client_discard',
+      reason: 'network_error',
+    });
+    const expected = OutcomeRowFixture({
+      outcome: 'client_discard',
+      reason: 'sample_rate',
+      tags: ['intentional'],
+    });
+
+    expect(
+      filterDroppedEventsByKind([unexpected, expected], 'unexpected').droppedEvents
+    ).toEqual([unexpected]);
+    expect(
+      filterDroppedEventsByKind([unexpected, expected], ['expected:client_discard'])
+        .droppedEvents
+    ).toEqual([expected]);
   });
 });

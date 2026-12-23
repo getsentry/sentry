@@ -58,6 +58,7 @@
     "./exceptionValue": "./fixtures/exceptionValue.ts",
     "./feedbackIssue": "./fixtures/feedbackIssue.ts",
     "./frame": "./fixtures/frame.ts",
+    "./githubInstallSession": "./fixtures/githubInstallSession.ts",
     "./githubIntegration": "./fixtures/githubIntegration.ts",
     "./githubIntegrationProvider": "./fixtures/githubIntegrationProvider.ts",
     "./gitlabIntegration": "./fixtures/gitlabIntegration.ts",

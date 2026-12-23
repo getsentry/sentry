@@ -589,6 +589,8 @@ class RecordScheduledAutomationRunTest(TestCase):
         integration = self.create_integration(
             self.organization, provider="slack", external_id="T123"
         )
+        assert self.config.backing_workflow is not None
+        self.config.backing_workflow.update(name="Errors & latency <prod>")
         self.configure_slack(integration.id)
         with (
             patch.object(announce_workflow_run, "delay") as enqueue,
@@ -611,7 +613,13 @@ class RecordScheduledAutomationRunTest(TestCase):
         target, message = send.call_args.args
         assert target.resource_id == "C123"
         (section,) = message["blocks"]
-        assert section.text.text.endswith("* started a run")
+        automation_url = self.organization.absolute_url(
+            f"/organizations/{self.organization.slug}/seer/automations/{self.config.id}/"
+        )
+        assert (
+            section.text.text
+            == f"*<{automation_url}|Errors &amp; latency &lt;prod&gt;>* started a run"
+        )
         assert section.accessory.text.text == "View runs"
         assert section.accessory.url.endswith(f"/seer/automations/{self.config.id}/runs/")
 
@@ -635,6 +643,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         (run,) = self.runs()
         announce_workflow_run(organization_id=self.organization.id, run_id=run.id)
         send.assert_called_once()
+        (original_section,) = send.call_args.args[1]["blocks"]
 
         execution = Factories.create_seer_workflow_run_execution(run)
         notebook = self.create_notebook(organization=self.organization)
@@ -654,6 +663,7 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert update.call_args.kwargs["channel_id"] == "C123"
         assert update.call_args.kwargs["message_ts"] == "10.1"
         (section,) = update.call_args.kwargs["renderable"]["blocks"]
+        assert section.text.text == original_section.text.text
         assert section.accessory.text.text == "View investigation"
         assert section.accessory.url == notebook.get_absolute_url()
 

@@ -477,6 +477,7 @@ class IssueTypeComparison(TypedDict):
         "send-test-notification",
         "uptime_domain_failure",
         "monitor_check_in_failure",
+        "deprecated_ai_model",
         "preprod_size_analysis",
     ]
     include: NotRequired[bool]
