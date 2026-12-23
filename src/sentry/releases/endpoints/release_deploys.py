@@ -99,7 +99,8 @@ def create_deploy(
 ) -> Deploy:
     result = serializer.validated_data
     release_projects = list(release.projects.all())
-    projects = result.get("projects", release_projects)
+    # A request can name the same project twice.
+    projects = list(dict.fromkeys(result.get("projects", release_projects)))
     invalid_projects = {project.slug for project in projects} - {
         project.slug for project in release_projects
     }
@@ -135,13 +136,22 @@ def create_deploy(
             last_deploy_id=deploy.id,
         )
 
-        for project in projects:
-            ReleaseProjectEnvironment.objects.update_or_create(
-                release=release,
-                environment=env,
-                project=project,
-                defaults={"last_deploy_id": deploy.id},
-            )
+        # One statement for all projects: a savepoint per project would add up in
+        # this transaction, and a release can have any number of them.
+        ReleaseProjectEnvironment.objects.bulk_create(
+            [
+                ReleaseProjectEnvironment(
+                    release=release,
+                    environment=env,
+                    project=project,
+                    last_deploy_id=deploy.id,
+                )
+                for project in projects
+            ],
+            update_conflicts=True,
+            unique_fields=["project", "release", "environment"],
+            update_fields=["last_deploy_id"],
+        )
 
     deploy_created.send_robust(deploy=deploy, sender=create_deploy)
     Deploy.notify_if_ready(deploy.id)

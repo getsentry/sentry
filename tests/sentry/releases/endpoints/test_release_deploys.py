@@ -260,7 +260,7 @@ class ReleaseDeploysCreateTest(APITestCase):
             patch.object(Deploy, "notify_if_ready") as mock_notify,
         ):
             with patch(
-                "sentry.releases.endpoints.release_deploys.ReleaseProjectEnvironment.objects.update_or_create",
+                "sentry.releases.endpoints.release_deploys.ReleaseProjectEnvironment.objects.bulk_create",
                 side_effect=OperationalError("connection lost"),
             ):
                 response = self.client.post(url, data={"environment": "production"})
