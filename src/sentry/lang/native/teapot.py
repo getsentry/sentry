@@ -183,7 +183,10 @@ class TeapotClient:
             # Carries the system token and the custom sources' credentials; never log the body.
             body["sources"] = list(sources)
             secrets = [
-                s["token"] for s in sources if isinstance(s.get("token"), str) and s["token"]
+                s[key]
+                for s in sources
+                for key in ("token", "access_key", "secret_key")
+                if isinstance(s.get(key), str) and s[key]
             ]
             # Every header but the ids normalize_user_source adds, which are not secret.
             secrets += [

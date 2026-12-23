@@ -51,14 +51,15 @@ def _teapot_circuit_breaker() -> CircuitBreaker:
 
 def _teapot_sources(project: Project, event_id: str) -> list[dict[str, Any]] | None:
     """The sources teapot looks up shader binaries in: the project's debug files,
-    then the project's own HTTP symbol servers (Custom Repositories). Builtin
-    sources never hold shader binaries, and teapot only reads HTTP ones."""
+    then the project's own HTTP symbol servers and S3 buckets (Custom
+    Repositories). Builtin sources never hold shader binaries, and teapot only
+    reads HTTP and S3 ones."""
     if not options.get("teapot.shader-sources.enabled"):
         return None
     sources = [get_internal_source(project)]
     if options.get("teapot.custom-sources.enabled"):
         sources += filter_ignored_sources(
-            [s for s in get_custom_sources(project, event_id) if s["type"] == "http"]
+            [s for s in get_custom_sources(project, event_id) if s["type"] in ("http", "s3")]
         )
     return sources
 
