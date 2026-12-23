@@ -8,11 +8,13 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {ANNOTATION_CATEGORY_ORDER} from './kinds';
 import {
   annotationTypeParam,
   DATASET_SCOPES,
   enabledAnnotationCategories,
+} from './annotationAvailability';
+import {ANNOTATION_CATEGORY_ORDER} from './categories';
+import {
   timeseriesAnnotationToItem,
   type TimeseriesAnnotation,
 } from './timeseriesAnnotation';

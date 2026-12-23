@@ -6,17 +6,6 @@ import {Stack} from '@sentry/scraps/layout';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {
-  ANNOTATION_CATEGORIES,
-  annotationCategoriesIn,
-  totalAnnotationCount,
-} from 'sentry/components/charts/annotations/kinds';
-import type {
-  AnnotationClickHandler,
-  AnnotationCount,
-} from 'sentry/components/charts/annotations/types';
-
-import {groupBars} from './annotationBucketSize';
-import {
   BAND_HEIGHT,
   bandHoverTarget,
   bandLayout,
@@ -27,10 +16,18 @@ import {
   clampRange,
   type BandBucket,
   type BandElement,
-} from './bandShapes';
+} from 'sentry/components/charts/bands/bandShapes';
+import {ChartBandTooltipHeading} from 'sentry/components/charts/bands/chartBandTooltip';
+import type {ChartBand} from 'sentry/components/charts/bands/mergeChartBands';
+
+import {groupBars} from './annotationBucketSize';
 import {bucketAnnotations, findBucket} from './bucketAnnotations';
-import {ChartBandTooltipHeading} from './chartBandTooltip';
-import type {ChartBand} from './mergeChartBands';
+import {
+  ANNOTATION_CATEGORIES,
+  annotationCategoriesIn,
+  totalAnnotationCount,
+} from './categories';
+import type {AnnotationClickHandler, AnnotationCount} from './types';
 
 export const ANNOTATION_BAND_SERIES_ID = '__annotation_band__';
 

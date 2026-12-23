@@ -2,7 +2,7 @@ import {defined} from 'sentry/utils/defined';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
-import {DATASET_SCOPES} from './timeseriesAnnotation';
+import {DATASET_SCOPES} from './annotationAvailability';
 import {useAnnotationStats} from './useAnnotationStats';
 
 interface UseAnnotationLayerParams {

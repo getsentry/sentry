@@ -7,7 +7,11 @@ import {useTimezone} from '@sentry/scraps/dateTime';
 import {useRenderToString} from '@sentry/scraps/renderToString';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
-import {annotationCategoriesIn} from 'sentry/components/charts/annotations/kinds';
+import {
+  bucketAnnotations,
+  type AnnotationBucket,
+} from 'sentry/components/charts/annotations/bucketAnnotations';
+import {annotationCategoriesIn} from 'sentry/components/charts/annotations/categories';
 import type {
   AnnotationClickHandler,
   AnnotationItem,
@@ -20,10 +24,6 @@ import {
   type CartesianCoordSys,
 } from 'sentry/components/charts/bands/bandShapes';
 import {itemTooltipBelowAnchor} from 'sentry/components/charts/bands/bandTooltip';
-import {
-  bucketAnnotations,
-  type AnnotationBucket,
-} from 'sentry/components/charts/bands/bucketAnnotations';
 import type {ReactEchartsRef} from 'sentry/types/echarts';
 import {defined} from 'sentry/utils/defined';
 

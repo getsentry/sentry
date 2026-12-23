@@ -40,12 +40,12 @@ import {decodeList} from 'sentry/utils/queryString';
 import {ellipsize} from 'sentry/utils/string/ellipsize';
 import {useReleasePageDateZoom} from 'sentry/views/explore/releases/detail/utils';
 
+import {barsPerBucketForCount} from './annotations/annotationBucketSize';
 import type {ChartAnnotations} from './annotations/types';
-import {barsPerBucketForCount} from './bands/annotationBucketSize';
+import {useAnnotationBand} from './annotations/useAnnotationBand';
 import {BAND_Y_AXIS, type BandBucket} from './bands/bandShapes';
 import {useBandTooltips} from './bands/bandTooltip';
 import {mergeChartBands} from './bands/mergeChartBands';
-import {useAnnotationBand} from './bands/useAnnotationBand';
 import {useAnnotationMarkers} from './markers/useAnnotationMarkers';
 import type {AreaChartProps} from './areaChart';
 import {AreaChart} from './areaChart';

@@ -1,7 +1,7 @@
 import {useCallback, useLayoutEffect, useState} from 'react';
 import {useResizeObserver} from '@react-aria/utils';
 
-import type {BandBucket} from './bandShapes';
+import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 
 const BARS_PER_BUCKET_STEPS = [1, 2, 4, 8, 16];
 const MAX_BARS_PER_BUCKET = 16;
