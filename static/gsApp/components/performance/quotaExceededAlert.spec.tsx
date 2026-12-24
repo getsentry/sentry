@@ -5,6 +5,7 @@ import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 import {resetMockDate, setMockDate} from 'sentry-test/utils';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
+import {DataCategory} from 'sentry/types/core';
 
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 import {OnDemandBudgetMode} from 'getsentry/types';
@@ -29,6 +30,7 @@ describe('QuotaExceededAlert', () => {
   }) => {
     return SubscriptionFixture({
       organization,
+      plan: 'am3_team',
       onDemandPeriodEnd: '2024-12-30',
       onDemandBudgets: {
         enabled: true,
@@ -94,7 +96,7 @@ describe('QuotaExceededAlert', () => {
 
     expect(await screen.findByText(/You['\u2019]ve exceeded your/i)).toBeInTheDocument();
 
-    const onDemandTexts = screen.getAllByText(/on-demand budget/i);
+    const onDemandTexts = screen.getAllByText(/pay-as-you-go budget/i);
     expect(onDemandTexts).toHaveLength(2);
 
     expect(
@@ -107,7 +109,7 @@ describe('QuotaExceededAlert', () => {
     expect(screen.getByText(/Dec 7, 2024/)).toBeInTheDocument();
 
     expect(
-      screen.getByRole('link', {name: /increase your on-demand budget/})
+      screen.getByRole('link', {name: /increase your pay-as-you-go budget/})
     ).toHaveAttribute('href', '/checkout/?referrer=trace-view&skipBundles=true');
   });
 
@@ -126,7 +128,7 @@ describe('QuotaExceededAlert', () => {
 
     expect(await screen.findByText(/You['\u2019]ve exceeded your/i)).toBeInTheDocument();
 
-    const onDemandTexts = screen.getAllByText(/on-demand budget/i);
+    const onDemandTexts = screen.getAllByText(/pay-as-you-go budget/i);
     expect(onDemandTexts).toHaveLength(2);
 
     expect(
@@ -139,7 +141,7 @@ describe('QuotaExceededAlert', () => {
     expect(screen.getByText(/Dec 7, 2024/)).toBeInTheDocument();
 
     expect(
-      screen.getByRole('link', {name: /increase your on-demand budget/})
+      screen.getByRole('link', {name: /increase your pay-as-you-go budget/})
     ).toHaveAttribute('href', '/checkout/?referrer=trace-view&skipBundles=true');
   });
 
@@ -204,6 +206,59 @@ describe('QuotaExceededAlert', () => {
       expect(screen.getByText(new RegExp(`exceeded your ${volume}`))).toBeInTheDocument();
     }
   );
+
+  it('calls the volume of a managed contract reserved', async () => {
+    mockLogDrops();
+    const subscription = SubscriptionFixture({
+      organization,
+      plan: 'am3_business_ent_auf',
+      canSelfServe: false,
+      supportsOnDemand: false,
+    });
+    // The billing platform reports the contract's own reserve as the only bucket.
+    subscription.categories.logBytes!.reserved = 500;
+    subscription.categories.logBytes!.usageExceeded = true;
+    subscription.planDetails.planCategories.logBytes = [{events: 500, price: 0}];
+    SubscriptionStore.set(organization.slug, subscription);
+
+    render(<QuotaExceededAlert traceItemDataset="logs" referrer="logs-explore" />, {
+      organization,
+      initialRouterConfig,
+    });
+
+    expect(
+      await screen.findByRole('link', {name: 'increase your reserved volumes'})
+    ).toBeInTheDocument();
+    expect(screen.getByText(/exceeded your reserved volumes/)).toBeInTheDocument();
+  });
+
+  it('suggests an upgrade when the plan sells no pay-as-you-go for the category', async () => {
+    mockLogDrops();
+    const subscription = SubscriptionFixture({
+      organization,
+      plan: 'am3_team',
+      supportsOnDemand: true,
+      onDemandBudgets: {
+        enabled: true,
+        budgetMode: OnDemandBudgetMode.SHARED,
+        sharedMaxBudget: 100_00,
+        onDemandSpendUsed: 0,
+      },
+    });
+    subscription.categories.logBytes!.usageExceeded = true;
+    subscription.planDetails.onDemandCategories = [DataCategory.ERRORS];
+    SubscriptionStore.set(organization.slug, subscription);
+
+    render(<QuotaExceededAlert traceItemDataset="logs" referrer="logs-explore" />, {
+      organization,
+      initialRouterConfig,
+    });
+
+    expect(
+      await screen.findByRole('link', {name: 'upgrade your plan'})
+    ).toBeInTheDocument();
+    expect(screen.getByText(/exceeded your included volume/)).toBeInTheDocument();
+  });
 
   it('does not render for logs when only spans were dropped', async () => {
     const statsUrl = `/organizations/${organization.slug}/stats_v2/`;

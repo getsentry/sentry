@@ -50,8 +50,8 @@ export function usePerformanceUsageStats({
   );
 
   return {
-    // The reason starts with the category, and its spelling differs between billing
-    // systems, for example `log_bytes_usage_exceeded` and `log_byte_usage_exceeded`.
+    // The reason starts with the billed category, for example `log_byte_usage_exceeded`,
+    // which is not always the category that the query asks for.
     data: data?.groups?.find(group => group.by.reason?.endsWith('_usage_exceeded')),
   };
 }

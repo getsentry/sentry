@@ -59,10 +59,9 @@ function getDatasetCategory(
  * Self-serve plans include a volume of some categories, such as logs, but sell no reserve.
  */
 function hasReservedVolume(subscription: Subscription, category: DataCategory) {
-  const reserved = subscription.categories[category]?.reserved ?? 0;
   const buckets = subscription.planDetails.planCategories[category] ?? [];
-  // A managed contract can reserve more than its plan sells.
-  return buckets.length > 1 || reserved > (buckets[0]?.events ?? 0);
+  // A managed contract sets its own reserve, and its plan data does not show whether it did.
+  return !subscription.canSelfServe || buckets.length > 1;
 }
 
 /**
@@ -119,7 +118,9 @@ function useQuotaExceededAlertMessage(
     .format('ll');
 
   const budgetType = subscription.planDetails.budgetTerm;
-  const hasBudget = hasPaygBudgetForCategory(subscription, category);
+  // A plan can sell pay-as-you-go for some categories only.
+  const hasPaygRate = subscription.planDetails.onDemandCategories.includes(category);
+  const hasBudget = hasPaygRate && hasPaygBudgetForCategory(subscription, category);
 
   let action: React.ReactNode;
   if (hasBudget) {
@@ -129,7 +130,7 @@ function useQuotaExceededAlertMessage(
     });
   } else if (canIncreaseReservedVolume(subscription, category)) {
     action = tct('[billingPageLink:increase your reserved volumes]', {billingPageLink});
-  } else if (supportsPayg(subscription)) {
+  } else if (hasPaygRate && supportsPayg(subscription)) {
     action = tct('[billingPageLink:set a [budgetType] budget]', {
       billingPageLink,
       budgetType,
