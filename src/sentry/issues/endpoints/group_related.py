@@ -102,7 +102,7 @@ class GroupRelatedQuerySerializer(serializers.Serializer[dict[str, Any]]):
 @cell_silo_endpoint
 class GroupRelatedEndpoint(GroupEndpoint):
     owner = ApiOwner.ISSUES
-    publish_status = {"GET": ApiPublishStatus.PRIVATE}
+    publish_status = {"GET": ApiPublishStatus.PUBLIC}
     max_acceptable_duration = DEFAULT_DURATION_BUDGET
     enforce_rate_limit = True
     rate_limits = RateLimitConfig(
@@ -117,7 +117,7 @@ class GroupRelatedEndpoint(GroupEndpoint):
 
     @extend_schema(
         operation_id="listOrganizationIssueRelatedIssues",
-        summary="Find issues related to an issue",
+        summary="List an Issue's Related Issues",
         description=(
             "Returns other issues related to this one, each with the types of relation that "
             "matched it. Use it when triaging an issue, before resolving or ignoring it, to find "
@@ -126,7 +126,12 @@ class GroupRelatedEndpoint(GroupEndpoint):
             "meta.types says whether each requested type ran, doesn't apply to this issue, or "
             "failed. Returns 503 only when every requested type failed."
         ),
-        parameters=[GlobalParams.ORG_ID_OR_SLUG, IssueParams.ISSUE_ID, GroupRelatedQuerySerializer],
+        parameters=[
+            GlobalParams.ORG_ID_OR_SLUG,
+            IssueParams.ISSUES_OR_GROUPS,
+            IssueParams.ISSUE_ID,
+            GroupRelatedQuerySerializer,
+        ],
         responses={
             200: inline_sentry_response_serializer("RelatedIssuesResponse", RelatedIssuesResponse),
             400: RESPONSE_BAD_REQUEST,
