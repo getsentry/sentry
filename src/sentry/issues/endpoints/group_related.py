@@ -102,7 +102,7 @@ class GroupRelatedQuerySerializer(serializers.Serializer[dict[str, Any]]):
 @cell_silo_endpoint
 class GroupRelatedEndpoint(GroupEndpoint):
     owner = ApiOwner.ISSUES
-    publish_status = {"GET": ApiPublishStatus.PUBLIC}
+    publish_status = {"GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL}
     max_acceptable_duration = DEFAULT_DURATION_BUDGET
     enforce_rate_limit = True
     rate_limits = RateLimitConfig(
