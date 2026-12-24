@@ -1,3 +1,10 @@
+"""Compare how events are distributed during the incident and the previous hour.
+
+For each field, rank values by incident count and compare their shares of all
+matching events in each window. For example, a release might account for 70% of
+errors during the incident and 10% in the previous hour.
+"""
+
 from __future__ import annotations
 
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
@@ -19,12 +26,12 @@ BASELINE_ROWS = 100
 _ROWS_IN_SUMMARY = 3
 
 
-def read_breakdown(
+def read_event_breakdown(
     measurements: Measurements, field: str, query: SeriesQuery
 ) -> Breakdown | FailedBreakdown:
     windows = measurements.scope.windows
     try:
-        return break_down(
+        return compare_event_shares(
             field,
             query["aggregate"],
             readings=measurements.minutes(query),
@@ -36,7 +43,7 @@ def read_breakdown(
         return FailedBreakdown(field=field, ok=False, error=read_error("breakdown", error))
 
 
-def break_down(
+def compare_event_shares(
     field: str,
     aggregate: str,
     *,
@@ -45,7 +52,7 @@ def break_down(
     readings: MinuteReadings,
     windows: AnomalyWindows,
 ) -> Breakdown:
-    """`readings` count every event the rows are a share of."""
+    """Use the full time series for each total, including values outside the top rows."""
     incident_total = _total(readings, windows.incident)
     baseline_total = _total(readings, windows.hour_before)
     counts_before = dict(baseline)

@@ -12,9 +12,9 @@ from sentry.auth.access import ServiceAccountAccess
 from sentry.constants import MAX_ROLLUP_POINTS
 from sentry.models.organization import Organization
 from sentry.models.project import Project
-from sentry.seer.anomaly_context.breakdown import read_breakdown
 from sentry.seer.anomaly_context.changes import NearbyChanges
 from sentry.seer.anomaly_context.comparison import compare_series
+from sentry.seer.anomaly_context.event_breakdown import read_event_breakdown
 from sentry.seer.anomaly_context.measurements import Measurements
 from sentry.seer.anomaly_context.queries import AnomalyQueries
 from sentry.seer.anomaly_context.scope import InvestigationScope
@@ -106,7 +106,7 @@ def _context(scope: InvestigationScope, queries: AnomalyQueries) -> AnomalyConte
         baseline_start=iso(windows.hour_before.start),
         series=[compare_series(measurements, series) for series in queries.series],
         breakdowns=[
-            read_breakdown(measurements, field, query)
+            read_event_breakdown(measurements, field, query)
             for field, query in queries.breakdowns.items()
         ],
         lookups=NearbyChanges(scope).lookups(),
