@@ -4,7 +4,7 @@ from sentry.seer.agent.embed_widgets import get_embed_widgets
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
 
-_FLAG = "organizations:seer-explorer-embeds"
+_FLAG = "organizations:seat-based-seer-enabled"
 _OTHER_FLAG = "organizations:seer-added"
 
 _UNFLAGGED_WIDGET = {"name": "timestamp", "description": "A timestamp", "level": ["inline"]}
