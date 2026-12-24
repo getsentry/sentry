@@ -61,6 +61,7 @@ describe('QuotaExceededAlert', () => {
   };
 
   beforeEach(() => {
+    SubscriptionStore.init();
     setMockDate(new Date('2024-12-14').getTime());
     PageFiltersStore.onInitializeUrlState({
       projects: [2],
