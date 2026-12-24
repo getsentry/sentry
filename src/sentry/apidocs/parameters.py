@@ -335,7 +335,7 @@ class ReleaseParams:
         type=OpenApiTypes.STR,
         description="""Only return releases that match this search, such as `release:1.2.*` or `environment:production`. Text without a key is a case-insensitive substring match against the release version.
 
-An `environment:` term also selects environments the way the `environment` parameter does, so the issue counts, first and last seen times and adoption of the returned releases, and the `sort` values based on sessions or adoption, cover the environments it names. A negated term, such as `!environment:staging`, only filters releases. If you send both, `environment:` terms narrow the environments selected by the parameter. If they have none in common, the parameter decides. `release.stage` terms need exactly one selected environment.""",
+An `environment:` term also selects environments the way the `environment` parameter does, so the issue counts, first and last seen times, adoption and `healthData` of the returned releases, and the `sort` values based on sessions or adoption, cover the environments it names. A negated term, such as `!environment:staging`, only filters releases. If you send both, `environment:` terms narrow the environments selected by the parameter. If they have none in common, the parameter decides. `release.stage` terms need exactly one selected environment.""",
     )
     PROJECT_ID = OpenApiParameter(
         name="project_id",

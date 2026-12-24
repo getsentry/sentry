@@ -2987,17 +2987,25 @@ class OrganizationReleaseListSearchedEnvironmentTest(APITestCase, BaseMetricsTes
         self.bulk_store_sessions(
             [
                 self.build_session(release=self.everywhere, environment=self.production),
-                self.build_session(release=self.everywhere, environment=self.staging),
+                self.build_session(
+                    release=self.everywhere, environment=self.staging, status="crashed"
+                ),
+                self.build_session(release=self.production_only, environment=self.staging),
             ]
         )
 
-        response = self.get_success_response(
-            self.organization.slug, query="environment:production", health=1
-        )
-        health_data = {
-            release["version"]: release["projects"][0]["healthData"] for release in response.data
-        }
-        assert health_data["everywhere"]["totalSessions24h"] == 1
+        for params in ({"query": "environment:production"}, {"environment": "production"}):
+            response = self.get_success_response(self.organization.slug, health=1, **params)
+            health_data = {
+                release["version"]: release["projects"][0]["healthData"]
+                for release in response.data
+            }
+            assert health_data["everywhere"]["totalSessions"] == 1
+            assert health_data["everywhere"]["totalSessions24h"] == 1
+            assert health_data["everywhere"]["crashFreeSessions"] == 100.0
+            assert health_data["production_only"]["hasHealthData"]
+            assert health_data["production_only"]["totalSessions"] is None
+            assert health_data["production_only"]["crashFreeSessions"] is None
 
     def test_session_sort(self) -> None:
         self.bulk_store_sessions(
