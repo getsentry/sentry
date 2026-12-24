@@ -159,7 +159,12 @@ export default function AutomationDetail() {
       {config.updatedBy && (
         <Fragment>
           <Stack.Separator />
-          <AutomationUser label={t('Last updated by')} userId={config.updatedBy} />
+          <AutomationUser
+            label={t('Last updated by')}
+            userId={config.updatedBy}
+            date={config.dateUpdated}
+            dateTooltipPrefix={t('Last updated')}
+          />
         </Fragment>
       )}
     </Stack>
@@ -388,7 +393,17 @@ export default function AutomationDetail() {
   );
 }
 
-function AutomationUser({label, userId}: {label: string; userId: string}) {
+function AutomationUser({
+  label,
+  userId,
+  date,
+  dateTooltipPrefix,
+}: {
+  label: string;
+  userId: string;
+  date?: string;
+  dateTooltipPrefix?: string;
+}) {
   const {data: user} = useUserFromId({id: Number(userId)});
 
   return (
@@ -411,6 +426,11 @@ function AutomationUser({label, userId}: {label: string; userId: string}) {
       ) : (
         <Text size="sm" variant="muted">
           {userId}
+        </Text>
+      )}
+      {date && (
+        <Text size="sm" variant="muted">
+          <TimeSince date={date} tooltipPrefix={dateTooltipPrefix} />
         </Text>
       )}
     </Flex>
