@@ -480,7 +480,9 @@ def _start_agentic_triage(
             else None
         )
         if service_account is None:
-            logger.warning("scheduled_automation.autofix.no_service_account", extra=log_extra)
+            logger.warning(
+                "scheduled_automation.agentic_triage.no_service_account", extra=log_extra
+            )
             run.complete_execution(
                 execution.id,
                 error=WorkflowRunError(
@@ -505,7 +507,7 @@ def _start_agentic_triage(
             lookback=last_run_delta(config, run.run_id),
         )
         if not issues:
-            logger.info("scheduled_automation.autofix.no_issue", extra=log_extra)
+            logger.info("scheduled_automation.agentic_triage.no_issue", extra=log_extra)
             run.complete_execution(
                 execution.id,
                 error=WorkflowRunError(
@@ -538,7 +540,7 @@ def _start_agentic_triage(
         log_extra["workflow_run_id"] = response.data.get("id")
         notebook_id = response.data.get("notebookId")
         if notebook_id is None:
-            logger.warning("scheduled_automation.autofix.no_notebook", extra=log_extra)
+            logger.warning("scheduled_automation.agentic_triage.no_notebook", extra=log_extra)
             run.complete_execution(
                 execution.id,
                 error=WorkflowRunError(
@@ -548,11 +550,11 @@ def _start_agentic_triage(
             return
         run.link_output(execution_id=execution.id, notebook_id=int(notebook_id))
         logger.info(
-            "scheduled_automation.autofix.started",
+            "scheduled_automation.agentic_triage.started",
             extra={**log_extra, "notebook_id": notebook_id},
         )
     except Exception:
-        logger.exception("scheduled_automation.autofix.failed", extra=log_extra)
+        logger.exception("scheduled_automation.agentic_triage.failed", extra=log_extra)
         run.complete_execution(
             execution.id,
             error=WorkflowRunError(
