@@ -1,3 +1,9 @@
+## 4.12.0
+
+### New Features ✨
+
+- (apidocs) Publish the related issues endpoint as experimental by @BYK with @sentry-junior in [#135930](https://github.com/getsentry/sentry/pull/135930)
+
 ## 4.11.0
 
 ### New Features ✨
