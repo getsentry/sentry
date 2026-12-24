@@ -222,9 +222,8 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             series=series_query(key),
         )
         assert start_detector_investigation_workflow(
-            organization=self.organization,
+            project=self.project,
             service_account_id=self.account.id,
-            project_ids=[self.project.id],
             workflow="anomaly_verification_then_full",
             request_id=request_id,
             input=AnomalyInput(

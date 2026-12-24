@@ -25,7 +25,6 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
         self.staging = self.create_environment(project=self.project, name="staging")
         self.changes = NearbyChanges(
             InvestigationScope(
-                organization=self.organization,
                 project=self.project,
                 environment="production",
                 access=ServiceAccountAccess(
