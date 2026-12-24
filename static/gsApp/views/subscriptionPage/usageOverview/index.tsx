@@ -92,7 +92,7 @@ export function UsageOverview({
       gap="lg"
       align="start"
     >
-      <Container radius="md" border="primary" background="primary" width="100%">
+      <Container radius="md" borderColor="primary" background="primary" width="100%">
         <Flex
           justify="between"
           align="center"
@@ -107,7 +107,7 @@ export function UsageOverview({
               })}
             </Heading>
           </Stack>
-          <UsageOverviewActions organization={organization} subscription={subscription} />
+          <UsageOverviewActions organization={organization} />
         </Flex>
         <UsageOverviewTable
           subscription={subscription}

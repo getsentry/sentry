@@ -4,7 +4,7 @@ import {Alert} from '@sentry/scraps/alert';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {PanelAlert} from 'sentry/components/panels/panelAlert';
-import {tct} from 'sentry/locale';
+import {t, tct} from 'sentry/locale';
 import type {OrgRole, TeamRole} from 'sentry/types/organization';
 
 type Props = {
@@ -21,7 +21,7 @@ export function RoleOverwriteIcon(props: Props) {
   }
 
   return (
-    <Tooltip title={getOverwriteString(props)}>
+    <Tooltip aria-label={t('Role permissions')} title={getOverwriteString(props)}>
       <IconInfo size="sm" variant="muted" />
     </Tooltip>
   );

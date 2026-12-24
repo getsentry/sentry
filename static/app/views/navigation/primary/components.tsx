@@ -1,13 +1,13 @@
 import {Fragment, useEffect, useRef} from 'react';
 import {createPortal} from 'react-dom';
+import type {To} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {FocusScope, useFocusRing} from '@react-aria/focus';
 import {useHover} from '@react-aria/interactions';
-import {mergeProps} from '@react-aria/utils';
+import {mergeProps, mergeRefs} from '@react-aria/utils';
 import {IconDefaultsProvider} from '@sentry/icons/useIconDefaults';
-import {motion} from 'framer-motion';
-import type {LocationDescriptor} from 'history';
+import {motion} from 'motion/react';
 
 import type {ButtonBarProps, ButtonProps} from '@sentry/scraps/button';
 import {Button, ButtonBar} from '@sentry/scraps/button';
@@ -49,9 +49,14 @@ import {useSecondaryNavigationToggle} from 'sentry/views/navigation/secondary/us
 interface PrimaryNavigationSidebarProps {
   children: React.ReactNode;
   'data-test-id'?: string;
+  style?: React.CSSProperties;
 }
 
-function PrimaryNavigationSidebar({children, ...props}: PrimaryNavigationSidebarProps) {
+function PrimaryNavigationSidebar({
+  children,
+  style,
+  ...props
+}: PrimaryNavigationSidebarProps) {
   const theme = useTheme();
   const {hoverBehavior} = usePrimaryNavigation();
 
@@ -61,12 +66,12 @@ function PrimaryNavigationSidebar({children, ...props}: PrimaryNavigationSidebar
       aria-label={t('Primary Navigation')}
       width={`${PRIMARY_SIDEBAR_WIDTH}px`}
       padding="0"
-      borderRight="primary"
+      borderRightColor="primary"
       // Positions `PrimaryNavigation.ExpandTab`, which only previews use.
       position={hoverBehavior === 'preview' ? 'relative' : undefined}
       background="primary"
       align="center"
-      style={{zIndex: theme.zIndex.sidebarPanel}}
+      style={{zIndex: theme.zIndex.sidebarPanel, ...style}}
       {...props}
     >
       {children}
@@ -83,7 +88,7 @@ function PrimaryNavigationSidebarHeader(props: PrimaryNavigationSidebarHeaderPro
         as="header"
         align="center"
         justify="center"
-        borderBottom="primary"
+        borderBottomColor="primary"
         width="100%"
         height={`${PRIMARY_HEADER_HEIGHT}px`}
         flexShrink={0}
@@ -201,6 +206,7 @@ interface PrimaryNavigationButtonProps extends PrimaryNavigationItemBaseProps {
     Pick<OverlayTriggerIconButtonProps, 'icon'>;
   label: string;
   indicator?: 'accent' | 'danger' | 'warning';
+  ref?: React.Ref<HTMLButtonElement>;
 }
 
 function PrimaryNavigationButton(props: PrimaryNavigationButtonProps) {
@@ -216,6 +222,7 @@ function PrimaryNavigationButton(props: PrimaryNavigationButtonProps) {
     >
       <NavigationButton
         {...props.buttonProps}
+        ref={mergeRefs(props.buttonProps.ref, props.ref)}
         analyticsParams={props.analyticsParams}
         aria-label={props.label}
         onClick={(e: React.MouseEvent<HTMLButtonElement>) => {
@@ -608,7 +615,7 @@ function ScrollableOverlay(props: OverlayProps) {
 }
 
 export function isPrimaryNavigationLinkActive(
-  to: LocationDescriptor | string,
+  to: To,
   pathname: string,
   options: {end?: boolean} = {end: false}
 ): boolean {

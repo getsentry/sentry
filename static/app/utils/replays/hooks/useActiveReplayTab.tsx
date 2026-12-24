@@ -1,9 +1,10 @@
 import {useCallback} from 'react';
+import type {Query} from 'history';
 import {createParser, parseAsStringLiteral, useQueryState, useQueryStates} from 'nuqs';
 
 import {useOrganizationSeerSetup} from 'sentry/components/events/autofix/useOrganizationSeerSetup';
 import {defined} from 'sentry/utils/defined';
-import {useOrganization} from 'sentry/utils/useOrganization';
+import {omit} from 'sentry/utils/object/omit';
 
 import {replayDetailFilterParsers} from './useFiltersInLocationQuery';
 
@@ -18,6 +19,12 @@ export enum TabKey {
   PLAYLIST = 'playlist',
   TAGS = 'tags',
   TRACE = 'trace',
+}
+
+export function getReplayTabQuery(query: Query, tab: TabKey) {
+  const filters =
+    query.t_main === tab ? query : omit(query, Object.keys(replayDetailFilterParsers));
+  return {...filters, t_main: tab};
 }
 
 function isReplayTab({tab, isVideoReplay}: {isVideoReplay: boolean; tab: string}) {
@@ -45,16 +52,11 @@ const tabKeyParser = createParser<TabKey>({
 });
 
 export function useActiveReplayTab({isVideoReplay = false}: {isVideoReplay?: boolean}) {
-  const organization = useOrganization();
   const {areAiFeaturesAllowed} = useOrganizationSeerSetup();
-  const hasMobileSummary = organization.features.includes('replay-ai-summaries-mobile');
-  const hasAiSummary =
-    organization.features.includes('replay-ai-summaries') && areAiFeaturesAllowed;
-
-  const isAiTabAvailable = hasAiSummary && (!isVideoReplay || hasMobileSummary);
+  const hasAiSummary = areAiFeaturesAllowed;
 
   const defaultTab =
-    defined(areAiFeaturesAllowed) && areAiFeaturesAllowed && isAiTabAvailable
+    defined(areAiFeaturesAllowed) && areAiFeaturesAllowed && hasAiSummary
       ? TabKey.AI
       : TabKey.BREADCRUMBS;
 

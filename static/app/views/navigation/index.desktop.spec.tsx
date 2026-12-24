@@ -20,6 +20,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 
 import * as modal from 'sentry/actionCreators/modal';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {OrganizationsStore} from 'sentry/stores/organizationsStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -118,12 +119,14 @@ function assertValidListHTML(list: HTMLElement) {
 function mockUnreadCount(count: number) {
   return MockApiClient.addMockResponse({
     url: '/organizations/org-slug/inbox/count/',
+    match: [MockApiClient.matchQuery({is_read: 'false', is_archived: undefined})],
     body: {count},
   });
 }
 
 function setupMocks() {
   ProjectsStore.reset();
+  PageFiltersStore.reset();
   localStorage.clear();
   sessionStorage.clear();
   MockApiClient.clearMockResponses();
@@ -151,7 +154,7 @@ function setupMocks() {
     body: [],
   });
   MockApiClient.addMockResponse({
-    url: '/organizations/org-slug/dashboards/',
+    url: '/organizations/org-slug/dashboards/starred/',
     body: [
       // This ensures that we test the "All Projects", "My projects", "multiple projects" icons
       DashboardListItemFixture({id: '1', title: 'All projects', projects: []}),
@@ -213,7 +216,7 @@ describe('desktop navigation', () => {
       );
     });
     assertActiveSecondaryNavLink(
-      within(secondaryNav).getByRole('link', {name: 'Account Details'})
+      within(secondaryNav).getByRole('link', {name: 'General'})
     );
 
     await userEvent.click(within(secondaryNav).getByRole('link', {name: 'Security'}));
@@ -231,13 +234,12 @@ describe('desktop navigation', () => {
     );
   });
 
-  it('collapses a settings v3 section', async () => {
+  it('collapses a settings section', async () => {
     render(
       <PrimaryNavigationContextProvider>
         <Navigation />
       </PrimaryNavigationContextProvider>,
       navigationContext({
-        organization: {features: [...ALL_AVAILABLE_FEATURES, 'settings-v3']},
         initialRouterConfig: {
           location: {pathname: '/settings/org-slug/projects/project-slug/'},
           route: '/settings/:orgId/projects/:projectId/',
@@ -258,9 +260,7 @@ describe('desktop navigation', () => {
     );
   });
 
-  describe('settings v3', () => {
-    const settingsV3 = {features: [...ALL_AVAILABLE_FEATURES, 'settings-v3']};
-
+  describe('settings', () => {
     beforeEach(() => {
       ProjectsStore.loadInitialData([
         ProjectFixture(),
@@ -282,7 +282,7 @@ describe('desktop navigation', () => {
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
-        navigationContext({organization: settingsV3})
+        navigationContext()
       );
       expect(await screen.findByText('Access Settings here')).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', {name: 'Next'}));
@@ -314,7 +314,7 @@ describe('desktop navigation', () => {
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
-        navigationContext({organization: settingsV3})
+        navigationContext()
       );
       await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
       expect(
@@ -336,7 +336,7 @@ describe('desktop navigation', () => {
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
-        navigationContext({organization: settingsV3})
+        navigationContext()
       );
       expect(await screen.findByText('Access Settings here')).toBeInTheDocument();
       await userEvent.tab({shift: true});
@@ -366,7 +366,7 @@ describe('desktop navigation', () => {
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
-        navigationContext({organization: settingsV3})
+        navigationContext()
       );
       await userEvent.click(await screen.findByRole('button', {name: 'Next'}));
       expect(
@@ -390,7 +390,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -416,7 +415,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -458,7 +456,6 @@ describe('desktop navigation', () => {
             <Navigation />
           </PrimaryNavigationContextProvider>,
           navigationContext({
-            organization: settingsV3,
             initialRouterConfig: {
               location: {pathname: '/settings/org-slug/members/123/'},
               route: '/settings/:orgId/*',
@@ -481,7 +478,7 @@ describe('desktop navigation', () => {
         // Customer domain URLs have no org slug, so `members` here is the section
         // even though it is also the current organization's slug.
         const membersOrganization = OrganizationFixture({
-          ...settingsV3,
+          features: ALL_AVAILABLE_FEATURES,
           slug: 'members',
           name: 'Members Org',
         });
@@ -494,7 +491,7 @@ describe('desktop navigation', () => {
           'group-search-views/starred',
           'issues-count',
           'explore/all-queries',
-          'dashboards',
+          'dashboards/starred',
           'inbox/count',
         ]) {
           MockApiClient.addMockResponse({
@@ -531,7 +528,6 @@ describe('desktop navigation', () => {
             <Navigation />
           </PrimaryNavigationContextProvider>,
           navigationContext({
-            organization: settingsV3,
             initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
           })
         );
@@ -554,7 +550,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -574,7 +569,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -607,7 +601,6 @@ describe('desktop navigation', () => {
             <Navigation />
           </PrimaryNavigationContextProvider>,
           navigationContext({
-            organization: settingsV3,
             initialRouterConfig: {
               location: {pathname},
               route: `${pathname}:projectId?/*`,
@@ -647,7 +640,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {
             location: {pathname: '/settings/org-slug/projects/project-slug/'},
             route: '/settings/org-slug/projects/:projectId?/*',
@@ -671,7 +663,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {
             location: {pathname: '/settings/org-slug/projects/project-slug/'},
             routes: ['/settings/:orgId/', '/settings/:orgId/projects/:projectId/'],
@@ -699,7 +690,10 @@ describe('desktop navigation', () => {
     });
 
     it('links to the remembered project by ID after it was renamed', async () => {
-      localStorage.setItem(getSettingsLastProjectKey('org-slug'), JSON.stringify('999'));
+      sessionStorage.setItem(
+        getSettingsLastProjectKey('org-slug'),
+        JSON.stringify('999')
+      );
       ProjectsStore.loadInitialData([
         ProjectFixture(),
         ProjectFixture({id: '999', slug: 'renamed-project'}),
@@ -709,7 +703,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -722,26 +715,106 @@ describe('desktop navigation', () => {
       );
     });
 
-    it('falls back to the first project when the remembered one is unavailable', async () => {
-      localStorage.setItem(
-        getSettingsLastProjectKey('org-slug'),
-        JSON.stringify('12345')
+    it('forgets the remembered project after returning to the app', async () => {
+      const {router} = render(
+        <PrimaryNavigationContextProvider>
+          <Navigation />
+        </PrimaryNavigationContextProvider>,
+        navigationContext({
+          initialRouterConfig: {
+            location: {pathname: '/settings/org-slug/projects/second-project/'},
+            routes: [
+              '/organizations/:orgId/issues/',
+              '/settings/:orgId/',
+              '/settings/:orgId/projects/:projectId/',
+            ],
+          },
+        })
       );
+
+      await userEvent.click(screen.getByRole('link', {name: 'Org'}));
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/second-project/'
+      );
+
+      await userEvent.click(screen.getByRole('button', {name: 'Back to app'}));
+      expect(router.location.pathname).toBe('/organizations/org-slug/issues/');
+      act(() => router.navigate('/settings/org-slug/'));
+
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/project-slug/'
+      );
+    });
+
+    it('links to the project selected in the page filter', () => {
+      PageFiltersStore.onInitializeUrlState({
+        projects: [999],
+        environments: [],
+        datetime: {period: '14d', start: null, end: null, utc: null},
+      });
       render(
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
 
-      await waitFor(() =>
-        expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
-          'href',
-          '/settings/org-slug/projects/project-slug/'
-        )
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/second-project/'
+      );
+    });
+
+    it('falls back to a bookmarked project, then a project the user is a member of', () => {
+      ProjectsStore.loadInitialData([
+        ProjectFixture({id: '1', slug: 'a-other', isMember: false}),
+        ProjectFixture({id: '2', slug: 'b-member', isMember: true}),
+        ProjectFixture({
+          id: '3',
+          slug: 'c-bookmarked',
+          isMember: false,
+          isBookmarked: true,
+        }),
+      ]);
+      sessionStorage.setItem(
+        getSettingsLastProjectKey('org-slug'),
+        JSON.stringify('12345')
+      );
+      const {unmount} = render(
+        <PrimaryNavigationContextProvider>
+          <Navigation />
+        </PrimaryNavigationContextProvider>,
+        navigationContext({
+          initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
+        })
+      );
+
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/c-bookmarked/'
+      );
+      unmount();
+
+      ProjectsStore.loadInitialData([
+        ProjectFixture({id: '1', slug: 'a-other', isMember: false}),
+        ProjectFixture({id: '2', slug: 'b-member', isMember: true}),
+      ]);
+      render(
+        <PrimaryNavigationContextProvider>
+          <Navigation />
+        </PrimaryNavigationContextProvider>,
+        navigationContext({
+          initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
+        })
+      );
+
+      expect(screen.getByRole('link', {name: 'Project'})).toHaveAttribute(
+        'href',
+        '/settings/org-slug/projects/b-member/'
       );
     });
 
@@ -751,7 +824,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {
             location: {pathname: '/settings/org-slug/projects/project-slug/keys/123/'},
             route: '/settings/:orgId/projects/:projectId/',
@@ -785,7 +857,7 @@ describe('desktop navigation', () => {
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
-        navigationContext({organization: settingsV3})
+        navigationContext()
       );
 
       await userEvent.click(screen.getByRole('link', {name: 'Explore'}));
@@ -811,7 +883,6 @@ describe('desktop navigation', () => {
           <Navigation />
         </PrimaryNavigationContextProvider>,
         navigationContext({
-          organization: settingsV3,
           initialRouterConfig: {location: {pathname: '/settings/org-slug/'}},
         })
       );
@@ -825,10 +896,7 @@ describe('desktop navigation', () => {
         <PrimaryNavigationContextProvider>
           <Navigation />
         </PrimaryNavigationContextProvider>,
-        navigationContext({
-          organization: settingsV3,
-          initialRouterConfig: {location: {pathname: '/manage/'}},
-        })
+        navigationContext({initialRouterConfig: {location: {pathname: '/manage/'}}})
       );
 
       expect(
@@ -884,19 +952,17 @@ describe('desktop navigation', () => {
       const primaryNav = screen.getByRole('navigation', {name: 'Primary Navigation'});
       const links = within(primaryNav).getAllByRole('link');
 
-      expect(links).toHaveLength(6);
+      expect(links).toHaveLength(5);
       expect(links[0]).toHaveAccessibleName('Issues');
       expect(links[1]).toHaveAccessibleName('Explore');
       expect(links[2]).toHaveAccessibleName('Dashboards');
       expect(links[3]).toHaveAccessibleName('Insights');
       expect(links[4]).toHaveAccessibleName('Monitors');
-      expect(links[5]).toHaveAccessibleName('Settings');
 
       expect(links[0]).toHaveAttribute('href', '/organizations/org-slug/issues/');
       expect(links[2]).toHaveAttribute('href', '/organizations/org-slug/dashboards/');
       expect(links[3]).toHaveAttribute('href', '/organizations/org-slug/insights/');
       expect(links[4]).toHaveAttribute('href', '/organizations/org-slug/monitors/');
-      expect(links[5]).toHaveAttribute('href', '/settings/org-slug/');
     });
 
     it('hides Insights nav item when insights-to-dashboards-ui-rollout is enabled', () => {
@@ -1042,7 +1108,7 @@ describe('desktop navigation', () => {
           [`${ORG}/issues/errors-outages/`, 'Issues', 'Errors & Outages'],
           [`${ORG}/issues/breached-metrics/`, 'Issues', 'Breached Metrics'],
           [`${ORG}/issues/warnings/`, 'Issues', 'Warnings'],
-          [`${ORG}/issues/feedback/`, 'Issues', 'User Feedback'],
+          [`${ORG}/issues/feedback/`, 'Issues', 'Feedback'],
           [`${ORG}/issues/views/`, 'Issues', 'All Views'],
           [`${ORG}/monitors/`, 'Monitors', 'All Monitors'],
           // Explore
@@ -1070,10 +1136,10 @@ describe('desktop navigation', () => {
           [`${ORG}/monitors/crons/`, 'Monitors', 'Cron'],
           [`${ORG}/monitors/alerts/`, 'Monitors', 'Alerts'],
           // Settings
-          ['/settings/org-slug/', 'Settings', 'General Settings'],
+          ['/settings/org-slug/', 'Org', 'General'],
           [
             '/settings/org-slug/projects/project-slug/teams/',
-            'Settings',
+            'Project',
             'Project Teams',
             '/settings/:orgId/projects/:projectId/teams/',
           ],
@@ -1146,7 +1212,7 @@ describe('desktop navigation', () => {
         const cases: RouteCase[] = [
           // Issues
           ['/issues/', 'Issues', 'Feed'],
-          ['/issues/feedback/', 'Issues', 'User Feedback'],
+          ['/issues/feedback/', 'Issues', 'Feedback'],
           ['/issues/views/', 'Issues', 'All Views'],
           // Explore
           ['/explore/traces/', 'Explore', 'Traces'],
@@ -1161,11 +1227,11 @@ describe('desktop navigation', () => {
           ['/monitors/', 'Monitors', 'All Monitors'],
           ['/monitors/my-monitors/', 'Monitors', 'My Monitors'],
           // Settings
-          ['/settings/organization/', 'Settings', 'General Settings'],
+          ['/settings/organization/', 'Org', 'General'],
           [
             '/settings/projects/project-slug/',
-            'Settings',
-            'General Settings',
+            'Project',
+            'General',
             '/settings/projects/:projectId/',
           ],
         ];
@@ -1420,37 +1486,6 @@ describe('desktop navigation', () => {
           await within(secondaryNav).findByRole('link', {name: /Starred View 1/})
         ).toBeInTheDocument();
       });
-
-      it('shows organization and account settings links on settings routes', () => {
-        render(
-          <PrimaryNavigationContextProvider>
-            <Navigation />
-          </PrimaryNavigationContextProvider>,
-          navigationContext({
-            initialRouterConfig: {location: {pathname: '/settings/organization/'}},
-          })
-        );
-
-        const secondaryNav = screen.getByRole('navigation', {
-          name: 'Secondary Navigation',
-        });
-
-        expect(
-          within(secondaryNav).getByRole('link', {name: 'General Settings'})
-        ).toBeInTheDocument();
-        expect(
-          within(secondaryNav).getByRole('link', {name: 'Teams'})
-        ).toBeInTheDocument();
-        expect(
-          within(secondaryNav).getByRole('link', {name: 'Members'})
-        ).toBeInTheDocument();
-        expect(
-          within(secondaryNav).getByRole('link', {name: 'Account Details'})
-        ).toBeInTheDocument();
-        expect(
-          within(secondaryNav).getByRole('link', {name: 'Security'})
-        ).toBeInTheDocument();
-      });
     });
 
     describe('secondary sidebar', () => {
@@ -1675,9 +1710,7 @@ describe('desktop navigation', () => {
             <PrimaryNavigationContextProvider>
               <Navigation />
             </PrimaryNavigationContextProvider>,
-            navigationContext({
-              organization: {features: [...ALL_AVAILABLE_FEATURES, 'settings-v3']},
-            })
+            navigationContext()
           );
 
           await screen.findByTestId('collapsed-secondary-sidebar');
@@ -1829,6 +1862,7 @@ describe('desktop navigation', () => {
     });
 
     describe('universal inbox', () => {
+      const inboxPath = '/organizations/org-slug/inbox/';
       const universalInbox = {features: [...ALL_AVAILABLE_FEATURES, 'universal-inbox']};
 
       afterEach(() => {
@@ -1860,39 +1894,92 @@ describe('desktop navigation', () => {
         expect(countRequest).not.toHaveBeenCalled();
       });
 
-      it('updates the unread count after reading, removing, and restoring inbox items', async () => {
-        const firstItem = InboxItemFixture({
-          subject: {
-            id: '1',
-            type: 'issue',
-            title: 'First issue',
-            metadata: {shortId: 'PROJECT-1', project: {id: '1', slug: 'project'}},
+      it('counts unread items using saved filters even when a link overrides them', async () => {
+        const context = navigationContext({
+          organization: universalInbox,
+          initialRouterConfig: {
+            location: {pathname: inboxPath, query: {recipient: 'user'}},
           },
         });
+        localStorage.setItem(
+          `universal-inbox-filters:${context.organization.id}:${UserFixture().id}`,
+          JSON.stringify(
+            '?recipient=team&subjectType=issue&eventType=issue.team_mentioned'
+          )
+        );
+        MockApiClient.addMockResponse({url: inboxPath, body: []});
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/inbox/count/',
+          match: [
+            MockApiClient.matchQuery({
+              is_read: 'false',
+              recipient: ['team'],
+              subject_type: ['issue'],
+              event_type: ['issue.team_mentioned'],
+            }),
+          ],
+          body: {count: 2},
+        });
+        render(
+          <PrimaryNavigationContextProvider>
+            <Navigation />
+            <Inbox />
+          </PrimaryNavigationContextProvider>,
+          context
+        );
+
+        expect(
+          await screen.findByRole('link', {name: 'Inbox (2 unread items)'})
+        ).toBeInTheDocument();
+
+        MockApiClient.addMockResponse({
+          url: '/organizations/org-slug/inbox/count/',
+          match: [MockApiClient.matchQuery({is_read: 'false', recipient: undefined})],
+          body: {count: 5},
+        });
+        await userEvent.click(screen.getByRole('button', {name: 'Filters, Me'}));
+        await userEvent.click(screen.getByRole('option', {name: 'Me & my teams'}));
+        await userEvent.keyboard('{Escape}');
+        expect(
+          await screen.findByRole('link', {name: 'Inbox (5 unread items)'})
+        ).toBeInTheDocument();
+      });
+
+      it.each(['subjectType', 'eventType'])(
+        'skips the unread count when no %s is selected',
+        async key => {
+          const context = navigationContext({organization: universalInbox});
+          localStorage.setItem(
+            `universal-inbox-filters:${context.organization.id}:${UserFixture().id}`,
+            JSON.stringify(`?${key}=`)
+          );
+          const countRequest = mockUnreadCount(5);
+          render(
+            <PrimaryNavigationContextProvider>
+              <Navigation />
+            </PrimaryNavigationContextProvider>,
+            context
+          );
+
+          expect(await screen.findByRole('link', {name: 'Inbox'})).toBeInTheDocument();
+          expect(countRequest).not.toHaveBeenCalled();
+        }
+      );
+
+      it('updates the unread count after reading, archiving, and restoring inbox items', async () => {
+        const firstItem = InboxItemFixture();
         const secondItem = InboxItemFixture({
           id: '2',
-          subject: {
-            id: '2',
-            type: 'issue',
-            title: 'Second issue',
-            metadata: {shortId: 'PROJECT-2', project: {id: '1', slug: 'project'}},
-          },
+          subject: {...firstItem.subject, id: '2', title: 'Second issue'},
         });
+        MockApiClient.addMockResponse({url: inboxPath, body: [firstItem, secondItem]});
         MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/inbox/',
-          body: [firstItem, secondItem],
-        });
-        MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/inbox/',
+          url: inboxPath,
           method: 'PUT',
           body: {updatedCount: 1},
         });
-        MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/inbox/',
-          method: 'DELETE',
-          statusCode: 204,
-        });
-        mockUnreadCount(2);
+        // One unread item is on a later page.
+        mockUnreadCount(3);
         render(
           <PrimaryNavigationContextProvider>
             <Navigation />
@@ -1900,49 +1987,49 @@ describe('desktop navigation', () => {
           </PrimaryNavigationContextProvider>,
           navigationContext({
             organization: universalInbox,
-            initialRouterConfig: {location: {pathname: '/organizations/org-slug/inbox/'}},
+            initialRouterConfig: {location: {pathname: inboxPath}},
           })
         );
+        expect(
+          await screen.findByRole('link', {name: 'Inbox (3 unread items)'})
+        ).toBeInTheDocument();
+
+        const readItem = {...firstItem, isUnread: false, unreadEventCount: 0};
+        MockApiClient.addMockResponse({url: inboxPath, body: [readItem, secondItem]});
+        mockUnreadCount(2);
+        await userEvent.click(
+          await screen.findByRole('checkbox', {name: `Select ${firstItem.subject.title}`})
+        );
+        await userEvent.click(screen.getByRole('button', {name: 'Mark as read'}));
         expect(
           await screen.findByRole('link', {name: 'Inbox (2 unread items)'})
         ).toBeInTheDocument();
 
+        MockApiClient.addMockResponse({url: inboxPath, body: [readItem]});
         mockUnreadCount(1);
-        await userEvent.click(
-          await screen.findByRole('checkbox', {name: 'Select First issue'})
-        );
-        await userEvent.click(screen.getByRole('button', {name: 'Mark as read'}));
-        expect(
-          await screen.findByRole('link', {name: 'Inbox (1 unread item)'})
-        ).toBeInTheDocument();
-
-        const readItem = {...firstItem, isUnread: false, unreadEventCount: 0};
-        MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/inbox/',
-          body: [readItem],
-        });
-        mockUnreadCount(0);
         await userEvent.click(
           screen.getByRole('button', {name: 'Actions for Second issue'})
         );
-        await userEvent.click(await screen.findByRole('menuitemradio', {name: 'Remove'}));
-        expect(await screen.findByRole('link', {name: 'Inbox'})).toBeInTheDocument();
-
-        MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/inbox/',
-          body: [readItem, secondItem],
-        });
-        mockUnreadCount(1);
-        await userEvent.click(await screen.findByRole('button', {name: 'Undo'}));
+        await userEvent.click(
+          await screen.findByRole('menuitemradio', {name: 'Archive'})
+        );
         expect(
           await screen.findByRole('link', {name: 'Inbox (1 unread item)'})
+        ).toBeInTheDocument();
+        const undo = await screen.findByRole('button', {name: 'Undo'});
+
+        MockApiClient.addMockResponse({url: inboxPath, body: [readItem, secondItem]});
+        mockUnreadCount(2);
+        await userEvent.click(undo);
+        expect(
+          await screen.findByRole('link', {name: 'Inbox (2 unread items)'})
         ).toBeInTheDocument();
       });
 
       it('refetches unread count when the window regains focus', async () => {
         MockApiClient.addMockResponse({
           url: '/organizations/org-slug/inbox/count/',
-          match: [MockApiClient.matchQuery({is_read: 'false'})],
+          match: [MockApiClient.matchQuery({is_read: 'false', recipient: ['user']})],
           body: {count: 2},
         });
         render(
@@ -2376,7 +2463,7 @@ describe('desktop navigation', () => {
         );
         const feed = within(preview.getByRole('tabpanel', {name: 'Feed'}));
         expect(feed.getByRole('link', {name: 'Feed'})).toBeInTheDocument();
-        expect(feed.getByRole('link', {name: 'User Feedback'})).toBeInTheDocument();
+        expect(feed.getByRole('link', {name: 'Feedback'})).toBeInTheDocument();
         expect(feed.getByRole('separator')).toBeInTheDocument();
         expect(preview.queryByRole('tab', {name: 'Issue Types'})).not.toBeInTheDocument();
         expect(preview.getByRole('tab', {name: 'Autofix'})).toBeInTheDocument();
@@ -2480,7 +2567,7 @@ describe('desktop navigation', () => {
 
       it('shows a single-section preview without a tab list', async () => {
         MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/dashboards/',
+          url: '/organizations/org-slug/dashboards/starred/',
           body: [],
         });
 
@@ -2580,7 +2667,7 @@ describe('desktop navigation', () => {
       it('adds a late tab without moving focus from the keyboard-opened preview', async () => {
         let loadDashboards!: () => void;
         MockApiClient.addMockResponse({
-          url: '/organizations/org-slug/dashboards/',
+          url: '/organizations/org-slug/dashboards/starred/',
           body: [DashboardListItemFixture({id: '1', title: 'Starred dashboard'})],
           asyncDelay: new Promise<void>(resolve => (loadDashboards = resolve)),
         });
@@ -2812,8 +2899,8 @@ describe('desktop navigation', () => {
           );
         });
 
-        it('tracks a press on a primary item outside its icon as primary_clicked', async () => {
-          render(
+        it('routes a press on a primary item outside its icon client-side', async () => {
+          const {router} = render(
             <PrimaryNavigationContextProvider>
               <Navigation />
             </PrimaryNavigationContextProvider>,
@@ -2824,13 +2911,9 @@ describe('desktop navigation', () => {
           await userEvent.hover(explore);
           await screen.findByRole('dialog', {name: 'Navigation preview'});
 
-          // jsdom cannot load another document, which the link's default action
-          // can ask for here. Only the press matters to this test.
-          const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
           await userEvent.click(explore);
-          await new Promise(resolve => setImmediate(resolve));
-          consoleError.mockRestore();
 
+          expect(router.location.pathname).toBe(explore.getAttribute('href'));
           expect(trackAnalytics).toHaveBeenCalledWith(
             'navigation.peek_dismissed',
             expect.objectContaining({item: 'explore', reason: 'primary_clicked'})

@@ -18,7 +18,7 @@ import {ChartType} from './types';
 
 type HeatMapChartData = {heatmap: HeatMapSeries};
 
-export function buildHeatmapChartOption({
+function buildHeatmapChartOption({
   theme,
   heatMapSeries,
 }: {

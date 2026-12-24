@@ -9,6 +9,7 @@ import {TeamFixture} from 'sentry-fixture/team';
 
 import {
   act,
+  fireEvent,
   render,
   renderGlobalModal,
   renderHookWithProviders,
@@ -18,27 +19,35 @@ import {
   within,
 } from 'sentry-test/reactTestingLibrary';
 
+import {useAnalyticsArea} from 'sentry/components/analyticsArea';
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {
   OnboardingContextProvider,
   useOnboardingContext,
 } from 'sentry/components/onboarding/onboardingContext';
-import type {ScmMessagingSetup} from 'sentry/components/onboarding/scm/scmMessagingSetup';
 import * as useRecentCreatedProjectHook from 'sentry/components/onboarding/useRecentCreatedProject';
 import {OnboardingDrawerStore} from 'sentry/stores/onboardingDrawerStore';
+import {OrganizationStore} from 'sentry/stores/organizationStore';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {Organization} from 'sentry/types/organization';
 import type {PlatformKey} from 'sentry/types/platform';
 import {trackAnalytics} from 'sentry/utils/analytics';
 
-import {OnboardingWithoutContext} from './onboarding';
+import * as checklistWorkflowModule from './checklistWorkflow/onboardingChecklistWorkflow';
+import * as onboardingSkipButtonModule from './components/onboardingSkipButton';
+import OnboardingLayout from './layout';
+import Onboarding, {OnboardingWithoutContext} from './onboarding';
 
 jest.mock('sentry/utils/analytics');
 
+function AreaProbe() {
+  return <div data-test-id="analytics-area">{useAnalyticsArea()}</div>;
+}
+
 describe('Onboarding', () => {
   beforeAll(() => {
-    TeamStore.loadInitialData([TeamFixture()]);
+    TeamStore.loadInitialData([TeamFixture()], false);
   });
   beforeEach(() => {
     ProjectsStore.reset();
@@ -213,6 +222,86 @@ describe('Onboarding', () => {
     });
   });
 
+  describe('onboarding-with-checklist-workflow experiment', () => {
+    const checklistOrganization = OrganizationFixture({
+      features: ['onboarding-with-checklist-workflow'],
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('renders the current flow for control', () => {
+      render(<Onboarding />, {
+        organization: OrganizationFixture({features: []}),
+        initialRouterConfig: {
+          location: {pathname: '/onboarding/org-slug/welcome/'},
+          route: '/onboarding/:orgId/:step/',
+        },
+      });
+
+      expect(screen.getByRole('heading', {name: /Code breaks/})).toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', {name: 'Onboarding checklist'})
+      ).not.toBeInTheDocument();
+    });
+
+    it('renders the checklist workflow for treatment', () => {
+      render(<Onboarding />, {
+        organization: checklistOrganization,
+        initialRouterConfig: {
+          location: {pathname: '/onboarding/org-slug/welcome/'},
+          route: '/onboarding/:orgId/:step/',
+        },
+      });
+
+      expect(
+        screen.getByRole('heading', {name: 'Onboarding checklist'})
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('heading', {name: /Code breaks/})
+      ).not.toBeInTheDocument();
+    });
+
+    it('nests control in the classic analytics area', () => {
+      jest
+        .spyOn(onboardingSkipButtonModule, 'OnboardingSkipButton')
+        .mockImplementation(AreaProbe);
+
+      render(<OnboardingLayout />, {
+        organization: OrganizationFixture({features: []}),
+        initialRouterConfig: {
+          location: {pathname: '/onboarding/org-slug/welcome/'},
+          route: '/onboarding/:orgId/:step/',
+          children: [{index: true, element: <Onboarding />}],
+        },
+      });
+
+      expect(screen.getByTestId('analytics-area')).toHaveTextContent(
+        'onboarding.welcome.classic'
+      );
+    });
+
+    it('nests treatment in the checklist analytics area', () => {
+      jest
+        .spyOn(checklistWorkflowModule, 'OnboardingChecklistWorkflow')
+        .mockImplementation(AreaProbe);
+
+      render(<OnboardingLayout />, {
+        organization: checklistOrganization,
+        initialRouterConfig: {
+          location: {pathname: '/onboarding/org-slug/welcome/'},
+          route: '/onboarding/:orgId/:step/',
+          children: [{index: true, element: <Onboarding />}],
+        },
+      });
+
+      expect(screen.getByTestId('analytics-area')).toHaveTextContent(
+        'onboarding.welcome.checklist'
+      );
+    });
+  });
+
   it('redirects the retired select-platform route to welcome', async () => {
     const {router} = render(
       <OnboardingContextProvider>
@@ -227,6 +316,122 @@ describe('Onboarding', () => {
     );
 
     await waitFor(() => {
+      expect(router.location.pathname).toBe('/onboarding/org-slug/welcome/');
+    });
+  });
+
+  describe('project creation permission', () => {
+    const memberAccess: Organization['access'] = [
+      'org:read',
+      'project:read',
+      'team:read',
+    ];
+
+    afterAll(() => {
+      OrganizationStore.reset();
+      TeamStore.reset();
+      TeamStore.loadInitialData([TeamFixture()], false);
+    });
+
+    it('sends a member who cannot create projects to the projects list', async () => {
+      TeamStore.loadUserTeams([TeamFixture()]);
+
+      const {router} = render(
+        <OnboardingContextProvider>
+          <OnboardingWithoutContext />
+        </OnboardingContextProvider>,
+        {
+          organization: OrganizationFixture({
+            access: memberAccess,
+            allowMemberProjectCreation: false,
+          }),
+          initialRouterConfig: {
+            location: {pathname: '/onboarding/org-slug/scm-platform-features/'},
+            route: '/onboarding/:orgId/:step/',
+          },
+        }
+      );
+
+      await waitFor(() => {
+        expect(router.location.pathname).toBe('/organizations/org-slug/projects/');
+      });
+    });
+
+    it('lets a member continue when the org allows member project creation', async () => {
+      TeamStore.loadUserTeams([TeamFixture()]);
+
+      render(
+        <OnboardingContextProvider>
+          <OnboardingWithoutContext />
+        </OnboardingContextProvider>,
+        {
+          organization: OrganizationFixture({
+            access: memberAccess,
+            allowMemberProjectCreation: true,
+          }),
+          initialRouterConfig: {
+            location: {pathname: '/onboarding/org-slug/welcome/'},
+            route: '/onboarding/:orgId/:step/',
+          },
+        }
+      );
+
+      expect(await screen.findByTestId('onboarding-welcome-start')).toBeInTheDocument();
+    });
+
+    it('lets a Team Admin member continue when member project creation is off', async () => {
+      TeamStore.loadUserTeams([
+        TeamFixture({teamRole: 'admin', access: ['team:read', 'team:admin']}),
+      ]);
+
+      render(
+        <OnboardingContextProvider>
+          <OnboardingWithoutContext />
+        </OnboardingContextProvider>,
+        {
+          organization: OrganizationFixture({
+            access: memberAccess,
+            allowMemberProjectCreation: false,
+          }),
+          initialRouterConfig: {
+            location: {pathname: '/onboarding/org-slug/welcome/'},
+            route: '/onboarding/:orgId/:step/',
+          },
+        }
+      );
+
+      expect(await screen.findByTestId('onboarding-welcome-start')).toBeInTheDocument();
+    });
+
+    it('waits for fetched teams before redirecting a Team Admin member', async () => {
+      // More than one page of org teams leaves the user's teams to a separate fetch.
+      TeamStore.reset();
+      TeamStore.loadInitialData([], true, null);
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/user-teams/',
+        body: [TeamFixture({teamRole: 'admin', access: ['team:read', 'team:admin']})],
+      });
+      const organization = OrganizationFixture({
+        access: memberAccess,
+        allowMemberProjectCreation: false,
+      });
+      // useUserTeams reads the org from the store, which the org route fills in the app.
+      OrganizationStore.onUpdate(organization, {replace: true});
+
+      const {router} = render(
+        <OnboardingContextProvider>
+          <OnboardingWithoutContext />
+        </OnboardingContextProvider>,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {pathname: '/onboarding/org-slug/welcome/'},
+            route: '/onboarding/:orgId/:step/',
+          },
+        }
+      );
+
+      expect(await screen.findByTestId('onboarding-welcome-start')).toBeInTheDocument();
       expect(router.location.pathname).toBe('/onboarding/org-slug/welcome/');
     });
   });
@@ -268,7 +473,11 @@ describe('Onboarding', () => {
     jest
       .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
       .mockImplementation(() => {
-        return {project: nextJsProject, isProjectActive: false};
+        return {
+          project: nextJsProject,
+          isProjectActive: false,
+          isProjectUnavailable: false,
+        };
       });
 
     render(
@@ -282,7 +491,7 @@ describe('Onboarding', () => {
             name: 'Next.js',
             link: 'https://docs.sentry.io/platforms/javascript/guides/nextjs/',
           },
-          createdProject: {slug: nextJsProject.slug, messagingSelection: undefined},
+          createdProject: {slug: nextJsProject.slug},
         }}
       >
         <OnboardingWithoutContext />
@@ -301,6 +510,66 @@ describe('Onboarding', () => {
     expect(
       screen.getAllByTestId('onboarding-step-setup-docs')[0]!.parentElement
     ).toHaveStyle({paddingBottom: '72px', marginBottom: '72px'});
+  });
+
+  it('stops waiting for the first error when the project cannot be loaded', async () => {
+    // Earlier tests spy on the hook, and clearAllMocks keeps their stubs. This
+    // test needs the real hook to see the failed overview request.
+    jest.restoreAllMocks();
+    const organization = OrganizationFixture();
+    const nextJsProject = ProjectFixture({
+      platform: 'javascript-nextjs',
+      id: '2',
+      slug: 'javascript-nextjs-slug',
+      firstEvent: null,
+    });
+    ProjectsStore.loadInitialData([nextJsProject]);
+
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/sdks/`,
+      body: {},
+    });
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${nextJsProject.slug}/docs/javascript-nextjs-with-error-monitoring/`,
+      body: null,
+    });
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${nextJsProject.slug}/keys/`,
+      body: [ProjectKeysFixture()[0]],
+    });
+    MockApiClient.addMockResponse({
+      url: `/projects/${organization.slug}/${nextJsProject.slug}/overview/`,
+      statusCode: 404,
+    });
+
+    render(
+      <OnboardingContextProvider
+        initialValue={{
+          selectedPlatform: {
+            key: nextJsProject.slug as PlatformKey,
+            type: 'framework',
+            language: 'javascript',
+            category: 'browser',
+            name: 'Next.js',
+            link: 'https://docs.sentry.io/platforms/javascript/guides/nextjs/',
+          },
+          createdProject: {slug: nextJsProject.slug},
+        }}
+      >
+        <OnboardingWithoutContext />
+      </OnboardingContextProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/onboarding/${organization.slug}/setup-docs/`},
+          route: '/onboarding/:orgId/:step/',
+        },
+      }
+    );
+
+    expect(await screen.findByText("Can't check for errors")).toBeInTheDocument();
+    expect(screen.queryByText('Waiting for error')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Reload'})).toBeInTheDocument();
   });
 
   it('keeps a legacy session on the setup docs step after a refresh', async () => {
@@ -338,7 +607,11 @@ describe('Onboarding', () => {
 
     const recentCreatedProjectSpy = jest
       .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
-      .mockImplementation(() => ({project: nextJsProject, isProjectActive: false}));
+      .mockImplementation(() => ({
+        project: nextJsProject,
+        isProjectActive: false,
+        isProjectUnavailable: false,
+      }));
 
     sessionStorage.setItem(
       'onboarding',
@@ -406,7 +679,11 @@ describe('Onboarding', () => {
     jest
       .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
       .mockImplementation(() => {
-        return {project: reactProject, isProjectActive: true};
+        return {
+          project: reactProject,
+          isProjectActive: true,
+          isProjectUnavailable: false,
+        };
       });
 
     render(
@@ -420,7 +697,7 @@ describe('Onboarding', () => {
             name: 'React',
             link: 'https://docs.sentry.io/platforms/javascript/guides/react/',
           },
-          createdProject: {slug: reactProject.slug, messagingSelection: undefined},
+          createdProject: {slug: reactProject.slug},
         }}
       >
         <OnboardingWithoutContext />
@@ -450,12 +727,6 @@ describe('Onboarding', () => {
   describe('SCM onboarding flow', () => {
     const scmOrganization = OrganizationFixture({features: ['onboarding-agentic-setup']});
 
-    // Shares scmOrganization's slug, so the mocks registered in beforeEach below
-    // cover both flows. Only the messaging experiment flag differs.
-    const messagingOrganization = OrganizationFixture({
-      features: ['onboarding-scm-messaging-experiment'],
-    });
-
     const githubProvider = GitHubIntegrationProviderFixture({features: ['commits']});
 
     const nextJsPlatform = {
@@ -466,14 +737,6 @@ describe('Onboarding', () => {
       name: 'Next.js',
       link: 'https://docs.sentry.io/platforms/javascript/guides/nextjs/',
     };
-
-    const selectedMessagingSetup = {
-      mode: 'selected',
-      providerKey: 'slack',
-      integrationId: '15',
-      channelId: 'C123',
-      channelName: '#alerts',
-    } as const satisfies ScmMessagingSetup;
 
     let agenticRunRequestMock: ReturnType<typeof MockApiClient.addMockResponse>;
     let resolveAgenticRunRequest: () => void;
@@ -504,7 +767,7 @@ describe('Onboarding', () => {
         url: `/organizations/${scmOrganization.slug}/onboarding/agent/runs/${agenticRun.runId}/`,
         body: AgenticProgressRunFixture({
           stages: [
-            {stage: 'connect_mcp', status: 'completed', eventNote: null, extra: null},
+            {stage: 'connect_agent', status: 'completed', eventNote: null, extra: null},
           ],
         }),
       });
@@ -537,29 +800,12 @@ describe('Onboarding', () => {
       return renderFlow(scmOrganization, step, options);
     }
 
-    function renderTreatmentOnboarding(step: string, options?: RenderOptions) {
-      return renderFlow(messagingOrganization, step, options);
-    }
-
-    it('redirects an inactive messaging route to welcome without skipping SCM steps', async () => {
+    it('redirects the retired scm-messaging route to welcome', async () => {
       const {router} = renderOnboarding('scm-messaging');
 
       await waitFor(() => {
         expect(router.location.pathname).toBe(
           `/onboarding/${scmOrganization.slug}/welcome/`
-        );
-      });
-    });
-
-    it('redirects treatment off the messaging step when no platform is staged', async () => {
-      // The messaging step reads a platform it cannot render without. Bounce
-      // back one step rather than to the start of the flow, so a refresh with
-      // an empty session does not discard the repository connection.
-      const {router} = renderTreatmentOnboarding('scm-messaging');
-
-      await waitFor(() => {
-        expect(router.location.pathname).toBe(
-          `/onboarding/${messagingOrganization.slug}/scm-platform-features/`
         );
       });
     });
@@ -726,7 +972,7 @@ describe('Onboarding', () => {
           runStatus,
           stages: [
             {
-              stage: 'connect_mcp',
+              stage: 'connect_agent',
               status: connectionStatus,
               eventNote: null,
               extra: null,
@@ -756,6 +1002,77 @@ describe('Onboarding', () => {
       }
     );
 
+    it('ends the flow on a completed agent run', async () => {
+      const run = AgenticProgressRunFixture({
+        runStatus: 'completed',
+        stages: [{stage: 'connect_mcp', status: null, eventNote: null, extra: null}],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${scmOrganization.slug}/onboarding/agent/runs/${run.runId}/`,
+        body: run,
+      });
+
+      const {router} = renderOnboarding('welcome');
+      expect(screen.getByRole('button', {name: 'Skip setup'})).toBeInTheDocument();
+
+      act(resolveAgenticRunRequest);
+
+      expect(
+        await screen.findByRole('heading', {name: "You're All Set"})
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', {name: 'Skip setup'})).not.toBeInTheDocument();
+      expect(agenticRunRequestMock).toHaveBeenCalledTimes(1);
+      expect(sessionStorage.getItem('onboarding')).not.toBeNull();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Go to Sentry'}));
+
+      expect(router.location.pathname).toBe(
+        `/organizations/${scmOrganization.slug}/issues/`
+      );
+      expect(router.location.query.referrer).toBe('onboarding-agent-setup-complete');
+      expect(sessionStorage.getItem('onboarding')).toBeNull();
+    });
+
+    it('keeps the session when Go to Sentry opens in a new tab', async () => {
+      const run = AgenticProgressRunFixture({
+        runStatus: 'completed',
+        stages: [{stage: 'connect_mcp', status: null, eventNote: null, extra: null}],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${scmOrganization.slug}/onboarding/agent/runs/${run.runId}/`,
+        body: run,
+      });
+
+      renderOnboarding('welcome');
+      act(resolveAgenticRunRequest);
+      const goToSentry = await screen.findByRole('button', {name: 'Go to Sentry'});
+
+      // jsdom can't open a new tab, so stop the link's default navigation. The
+      // listener runs after the app's click handlers, so they still see the click.
+      const preventNavigation = (event: MouseEvent) => event.preventDefault();
+      document.addEventListener('click', preventNavigation);
+      fireEvent.click(goToSentry, {metaKey: true});
+      document.removeEventListener('click', preventNavigation);
+
+      expect(sessionStorage.getItem('onboarding')).not.toBeNull();
+    });
+
+    it('starts one agent run for a session saved with an onboarding code', async () => {
+      sessionStorage.setItem(
+        'onboarding',
+        JSON.stringify({
+          agenticProgressClientRunId: 'stored-client-run',
+          agenticProgressOnboardingCode: 'Lg1iSt2qeQ',
+        })
+      );
+
+      renderOnboarding('welcome');
+      act(resolveAgenticRunRequest);
+
+      expect(await screen.findByText('Agent Connected')).toBeInTheDocument();
+      expect(agenticRunRequestMock).toHaveBeenCalledTimes(1);
+    });
+
     it('fires SCM welcome and agentic setup view events on welcome mount', () => {
       renderOnboarding('welcome');
 
@@ -770,16 +1087,13 @@ describe('Onboarding', () => {
     });
 
     it('clears prior setup state when returning to the welcome step', async () => {
-      // Returning to welcome restarts the flow, so nothing is carried over —
-      // including messagingSetup, which only has to survive local repository
-      // and platform changes.
+      // Returning to welcome restarts the flow, so nothing is carried over.
       sessionStorage.setItem(
         'onboarding',
         JSON.stringify({
           selectedPlatform: nextJsPlatform,
           selectedFeatures: [ProductSolution.ERROR_MONITORING],
-          createdProject: {slug: 'javascript-nextjs', messagingSelection: undefined},
-          messagingSetup: selectedMessagingSetup,
+          createdProject: {slug: 'javascript-nextjs'},
           agentSetupProjectBaseline: {
             organizationId: scmOrganization.id,
             projectIds: ['1'],
@@ -909,7 +1223,7 @@ describe('Onboarding', () => {
       expect(buttons).toHaveLength(1);
     });
 
-    it('auto-creates the project on Continue and advances to setup-docs', async () => {
+    it('opens setup docs with the selected products and returns to project creation on browser Back', async () => {
       ProjectsStore.loadInitialData([]);
       const controlOrganization = OrganizationFixture({features: []});
       const createdProject = ProjectFixture({
@@ -918,7 +1232,11 @@ describe('Onboarding', () => {
       });
       jest
         .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
-        .mockImplementation(() => ({project: createdProject, isProjectActive: false}));
+        .mockImplementation(() => ({
+          project: createdProject,
+          isProjectActive: false,
+          isProjectUnavailable: false,
+        }));
       MockApiClient.addMockResponse({
         url: `/organizations/${controlOrganization.slug}/`,
         body: controlOrganization,
@@ -959,6 +1277,10 @@ describe('Onboarding', () => {
         url: `/projects/${controlOrganization.slug}/${createdProject.slug}/overview/`,
         body: createdProject,
       });
+      const deleteRequest = MockApiClient.addMockResponse({
+        url: `/projects/${controlOrganization.slug}/${createdProject.slug}/`,
+        method: 'DELETE',
+      });
       const createRequest = MockApiClient.addMockResponse({
         url: `/organizations/${controlOrganization.slug}/projects/`,
         method: 'POST',
@@ -969,7 +1291,10 @@ describe('Onboarding', () => {
         <OnboardingContextProvider
           initialValue={{
             selectedPlatform: nextJsPlatform,
-            selectedFeatures: [ProductSolution.ERROR_MONITORING],
+            selectedFeatures: [
+              ProductSolution.ERROR_MONITORING,
+              ProductSolution.SESSION_REPLAY,
+            ],
           }}
         >
           <OnboardingWithoutContext />
@@ -998,87 +1323,29 @@ describe('Onboarding', () => {
           `/onboarding/${controlOrganization.slug}/setup-docs/`
         );
       });
-    });
+      expect(new URLSearchParams(router.location.search).getAll('product')).toEqual([
+        ProductSolution.ERROR_MONITORING,
+        ProductSolution.SESSION_REPLAY,
+      ]);
 
-    it('adds the messaging route for treatment without creating a project', async () => {
-      ProjectsStore.loadInitialData([]);
-      MockApiClient.addMockResponse({
-        url: `/organizations/${messagingOrganization.slug}/projects/`,
-        body: [],
+      act(() => router.navigate(-1));
+      await waitFor(() => {
+        expect(router.location.pathname).toBe(
+          `/onboarding/${controlOrganization.slug}/scm-platform-features/`
+        );
       });
-      MockApiClient.addMockResponse({
-        url: `/organizations/${messagingOrganization.slug}/teams/`,
-        body: [],
-      });
-      const createRequest = MockApiClient.addMockResponse({
-        url: `/organizations/${messagingOrganization.slug}/projects/`,
-        method: 'POST',
-        body: ProjectFixture(),
-      });
-
-      const {router} = renderTreatmentOnboarding('scm-platform-features', {
-        initialContext: {
-          selectedPlatform: nextJsPlatform,
-          selectedFeatures: [ProductSolution.ERROR_MONITORING],
-        },
-      });
-
-      await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
-
-      expect(
-        await screen.findByText('Get alerts where your team works')
-      ).toBeInTheDocument();
-      expect(router.location.pathname).toBe(
-        `/onboarding/${messagingOrganization.slug}/scm-messaging/`
-      );
-      expect(createRequest).not.toHaveBeenCalled();
-    });
-
-    it('global Skip exits treatment without creating a project and clears state', async () => {
-      sessionStorage.setItem(
-        'onboarding',
-        JSON.stringify({
-          selectedPlatform: nextJsPlatform,
-          selectedFeatures: [ProductSolution.ERROR_MONITORING],
-          messagingSetup: {mode: 'skipped'},
-        })
-      );
-      const createRequest = MockApiClient.addMockResponse({
-        url: `/organizations/${messagingOrganization.slug}/projects/`,
-        method: 'POST',
-        body: ProjectFixture(),
-      });
-
-      // Render the provider bare, like production does, so it hydrates from
-      // sessionStorage. Seeding `initialContext` instead makes a session clear
-      // restore that value rather than empty the context.
-      const {router} = renderTreatmentOnboarding('scm-messaging');
-
-      renderGlobalModal();
-      await userEvent.click(screen.getByRole('button', {name: 'Skip setup'}));
-
-      expect(sessionStorage.getItem('onboarding')).not.toBeNull();
-      await userEvent.keyboard('{Escape}');
-      expect(router.location.pathname).toBe('/onboarding/org-slug/scm-messaging/');
-      expect(sessionStorage.getItem('onboarding')).not.toBeNull();
-      await userEvent.click(screen.getByRole('button', {name: 'Skip setup'}));
-      const dialog = within(screen.getByRole('dialog'));
-      await userEvent.click(
-        dialog.getByRole('button', {name: "I'll read the docs myself"})
-      );
-
-      expect(createRequest).not.toHaveBeenCalled();
-      expect(sessionStorage.getItem('onboarding')).toBeNull();
+      expect(router.location.search).toBe('');
+      expect(deleteRequest).toHaveBeenCalledTimes(1);
     });
 
     describe('global Skip exit destination', () => {
-      // The skip button renders in the treatment header on every step, so each
-      // one has to leave the flow the same way: land on the issues stream and
+      // The skip button renders in the header on every step, so each one has
+      // to leave the flow the same way: land on the issues stream and
       // leave no session behind for the next /onboarding visit to resume from.
       //
       // Note on the failure mode these lock in: under jsdom, reverting to
-      // resetOnboarding fails the `setup-docs` and `scm-messaging` cases on the
-      // destination assertion, because clearing state re-renders the step, flips
+      // resetOnboarding fails the `setup-docs` case on the destination
+      // assertion, because clearing state re-renders the step, flips
       // its validity guard and mounts a <Redirect> that beats the outbound
       // navigation. That sequence does not occur in a real browser, where the
       // click's state update and the router navigation land in one commit and
@@ -1115,29 +1382,6 @@ describe('Onboarding', () => {
         }
       );
 
-      it('skip from scm-messaging lands on the issues stream', async () => {
-        sessionStorage.setItem(
-          'onboarding',
-          JSON.stringify({selectedPlatform: nextJsPlatform})
-        );
-
-        const {router} = renderTreatmentOnboarding('scm-messaging');
-
-        renderGlobalModal();
-        await userEvent.click(screen.getByRole('button', {name: 'Skip setup'}));
-        const dialog = within(screen.getByRole('dialog'));
-        await userEvent.click(
-          dialog.getByRole('button', {name: "I'll read the docs myself"})
-        );
-
-        await waitFor(() => {
-          expect(router.location.pathname).toBe(
-            `/organizations/${messagingOrganization.slug}/issues/`
-          );
-        });
-        expect(sessionStorage.getItem('onboarding')).toBeNull();
-      });
-
       it('skip from setup-docs lands on the issues stream', async () => {
         const nextJsProject = ProjectFixture({
           platform: 'javascript-nextjs',
@@ -1147,7 +1391,11 @@ describe('Onboarding', () => {
 
         jest
           .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
-          .mockImplementation(() => ({project: nextJsProject, isProjectActive: true}));
+          .mockImplementation(() => ({
+            project: nextJsProject,
+            isProjectActive: true,
+            isProjectUnavailable: false,
+          }));
 
         MockApiClient.addMockResponse({
           url: `/organizations/${scmOrganization.slug}/sdks/`,
@@ -1167,7 +1415,7 @@ describe('Onboarding', () => {
           JSON.stringify({
             selectedPlatform: nextJsPlatform,
             selectedFeatures: [ProductSolution.ERROR_MONITORING],
-            createdProject: {slug: nextJsProject.slug, messagingSelection: undefined},
+            createdProject: {slug: nextJsProject.slug},
           })
         );
 
@@ -1199,7 +1447,11 @@ describe('Onboarding', () => {
 
       jest
         .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
-        .mockImplementation(() => ({project: nextJsProject, isProjectActive: false}));
+        .mockImplementation(() => ({
+          project: nextJsProject,
+          isProjectActive: false,
+          isProjectUnavailable: false,
+        }));
 
       MockApiClient.addMockResponse({
         url: `/organizations/${scmOrganization.slug}/sdks/`,
@@ -1222,8 +1474,7 @@ describe('Onboarding', () => {
       const initialContext = {
         selectedPlatform: nextJsPlatform,
         selectedFeatures: [ProductSolution.ERROR_MONITORING],
-        createdProject: {slug: nextJsProject.slug, messagingSelection: undefined},
-        messagingSetup: selectedMessagingSetup,
+        createdProject: {slug: nextJsProject.slug},
       };
 
       // Seed sessionStorage directly so we can verify it's preserved after back
@@ -1254,7 +1505,6 @@ describe('Onboarding', () => {
       expect(stored.selectedFeatures).toBeDefined();
       // createdProject should be cleared so the user can re-create
       expect(stored.createdProject).toBeUndefined();
-      expect(stored.messagingSetup).toEqual(initialContext.messagingSetup);
     });
 
     describe('setup-docs analytics', () => {
@@ -1265,7 +1515,11 @@ describe('Onboarding', () => {
       function renderSetupDocs(project: ReturnType<typeof ProjectFixture>) {
         jest
           .spyOn(useRecentCreatedProjectHook, 'useRecentCreatedProject')
-          .mockImplementation(() => ({project, isProjectActive: false}));
+          .mockImplementation(() => ({
+            project,
+            isProjectActive: false,
+            isProjectUnavailable: false,
+          }));
 
         MockApiClient.addMockResponse({
           url: `/organizations/${scmOrganization.slug}/sdks/`,
@@ -1284,7 +1538,7 @@ describe('Onboarding', () => {
           <OnboardingContextProvider
             initialValue={{
               selectedPlatform: nextJsPlatform,
-              createdProject: {slug: project.slug, messagingSelection: undefined},
+              createdProject: {slug: project.slug},
             }}
           >
             <OnboardingWithoutContext />
@@ -1347,8 +1601,7 @@ describe('Onboarding', () => {
         }),
         selectedPlatform: nextJsPlatform,
         selectedFeatures: [ProductSolution.ERROR_MONITORING],
-        createdProject: {slug: 'javascript-nextjs', messagingSelection: undefined},
-        messagingSetup: selectedMessagingSetup,
+        createdProject: {slug: 'javascript-nextjs'},
       };
 
       sessionStorage.setItem('onboarding', JSON.stringify(initialContext));
@@ -1374,8 +1627,6 @@ describe('Onboarding', () => {
       // Integration and repo should be preserved
       expect(stored.selectedIntegration).toBeDefined();
       expect(stored.selectedRepository).toBeDefined();
-      // Messaging destinations are organization-scoped, not repo-derived.
-      expect(stored.messagingSetup).toEqual(initialContext.messagingSetup);
     });
 
     it('navigates back from scm-connect to welcome', async () => {

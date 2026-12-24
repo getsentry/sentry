@@ -1,0 +1,42 @@
+/*
+ * Base styles for a page that uses Scraps. They read the `--scraps-*`
+ * variables, so load variables.css too. Unlayered styles beat them.
+ */
+@layer scraps.reset {
+  *,
+  ::before,
+  ::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--scraps-font-family-sans);
+    font-size: var(--scraps-font-size-md);
+    line-height: var(--scraps-font-line-height-comfortable);
+    color: var(--scraps-content-primary);
+    background: var(--scraps-background-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  kbd,
+  pre,
+  samp {
+    font-family: var(--scraps-font-family-mono);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+}

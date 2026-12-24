@@ -3,10 +3,8 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {IconRefresh} from '@sentry/icons/refresh';
 import * as Sentry from '@sentry/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
-import type {Location} from 'history';
 import Cookies from 'js-cookie';
 import isEqual from 'lodash/isEqual';
-import omit from 'lodash/omit';
 import pickBy from 'lodash/pickBy';
 import {useStore} from 'zustand';
 
@@ -38,10 +36,11 @@ import {defined} from 'sentry/utils/defined';
 import {getCurrentSentryReactRootSpan} from 'sentry/utils/getCurrentSentryReactRootSpan';
 import {useProjectMembersQueryOptions} from 'sentry/utils/members/projectMembers';
 import {indexMembersByProject} from 'sentry/utils/members/shared';
+import {omit} from 'sentry/utils/object/omit';
 import {parseApiError} from 'sentry/utils/parseApiError';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {makeIssuesINPObserver} from 'sentry/utils/performanceForSentry';
-import {decodeScalar} from 'sentry/utils/queryString';
+import {type QueryValue, decodeScalar} from 'sentry/utils/queryString';
 import type {RequestError} from 'sentry/utils/requestError/requestError';
 import {useDisableRouteAnalytics} from 'sentry/utils/routeAnalytics/useDisableRouteAnalytics';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
@@ -155,8 +154,8 @@ function useIssuesINPObserver() {
   }, []);
 }
 
-const parsePageQueryParam = (location: Location, defaultPage = 0) => {
-  const pageInt = parseInt(decodeScalar(location.query.page, ''), 10);
+const parsePageQueryParam = (page: QueryValue, defaultPage = 0) => {
+  const pageInt = parseInt(decodeScalar(page, ''), 10);
 
   if (isNaN(pageInt)) {
     return defaultPage;
@@ -165,14 +164,15 @@ const parsePageQueryParam = (location: Location, defaultPage = 0) => {
   return pageInt;
 };
 
-function IssueListOverviewInner({
-  initialQuery = DEFAULT_QUERY,
-  shouldFetchOnMount = true,
-  title = t('Issues'),
-  titleBadge,
-  titleDescription,
-  headerActions,
-}: Props) {
+function IssueListOverviewInner(props: Props) {
+  const {
+    initialQuery = DEFAULT_QUERY,
+    shouldFetchOnMount = true,
+    title = t('Issues'),
+    titleBadge,
+    titleDescription,
+    headerActions,
+  } = props;
   const location = useLocation();
   const organization = useOrganization();
   const navigate = useNavigate();
@@ -212,9 +212,10 @@ function IssueListOverviewInner({
   useEffect(() => {
     const storeGroupIds = groups.map(group => group.id).slice(0, MAX_ISSUES_COUNT);
     if (!isEqual(groupIds, storeGroupIds)) {
+      // oxlint-disable-next-line react/set-state-in-effect
       setGroupIds(storeGroupIds);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, [groups]);
 
   useIssuesINPObserver();
@@ -381,6 +382,7 @@ function IssueListOverviewInner({
         }
       } catch (e) {
         setError(parseApiError(e as RequestError));
+        // oxlint-disable-next-line react/todo
       } finally {
         setStatsLoading(false);
         // End navigation transaction to prevent additional page requests from impacting page metrics.
@@ -452,15 +454,15 @@ function IssueListOverviewInner({
         }
 
         navigate(
-          normalizeUrl({
-            pathname: redirect,
-            query: {
+          {
+            pathname: normalizeUrl(redirect),
+            search: `?${qs.stringify({
               referrer: 'issue-list',
               // The issue list's date range may come from pinned filters, let
               // issue details fall back to its own default instead
               ...omit(extractSelectionParameters(location.query), DATE_TIME_KEYS),
-            },
-          }),
+            })}`,
+          },
           {replace: true}
         );
         return;
@@ -538,6 +540,7 @@ function IssueListOverviewInner({
           error: parseApiError(err as RequestError),
         });
       }
+      // oxlint-disable-next-line react/todo
     } finally {
       resumePolling();
 
@@ -564,7 +567,7 @@ function IssueListOverviewInner({
   useDisableRouteAnalytics(issuesLoading);
   useRouteAnalyticsEventNames('issues.viewed', 'Issues: Viewed');
   useRouteAnalyticsParams({
-    page: parsePageQueryParam(location),
+    page: parsePageQueryParam(location.query.page),
     query,
     num_issues: groups.length,
     group_ids: groups.map(group => group.id),
@@ -586,6 +589,7 @@ function IssueListOverviewInner({
   // Fetch data on mount if necessary
   useEffect(() => {
     if (!shouldFetchOnMount) {
+      // oxlint-disable-next-line react/set-state-in-effect
       setIssuesLoading(false);
       return;
     }
@@ -596,7 +600,7 @@ function IssueListOverviewInner({
       // request will be repeated in componentDidUpdate
       fetchData();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps, react/exhaustive-effect-dependencies
   }, []);
 
   const previousSelection = usePrevious(selection);
@@ -609,10 +613,12 @@ function IssueListOverviewInner({
     // If any important url parameter changed or saved search changed
     // reload data.
     if (!isEqual(previousRequestParams, requestParams)) {
+      // oxlint-disable-next-line react/set-state-in-effect
       fetchData();
     }
   }, [
     fetchData,
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
     selection,
     previousSelection,
     organization.features,
@@ -642,7 +648,7 @@ function IssueListOverviewInner({
 
   const getPageCounts = useCallback(() => {
     const links = parseLinkHeader(pageLinks);
-    const queryPageInt = parsePageQueryParam(location);
+    const queryPageInt = parsePageQueryParam(location.query.page);
     // Cursor must be present for the page number to be used
     const page = location.query.cursor ? queryPageInt : 0;
 
@@ -698,7 +704,7 @@ function IssueListOverviewInner({
   };
 
   const onCursorChange: CursorHandler = (nextCursor, delta) => {
-    const queryPageInt = parsePageQueryParam(location, NaN);
+    const queryPageInt = parsePageQueryParam(location.query.page, NaN);
     let nextPage: number | undefined = isNaN(queryPageInt) ? delta : queryPageInt + delta;
 
     let cursor = nextCursor;
@@ -717,7 +723,7 @@ function IssueListOverviewInner({
   const onSelectStatsPeriod = (period: string) => {
     if (period !== getGroupStatsPeriod()) {
       const cursor = decodeScalar(location.query.cursor);
-      const queryPageInt = parsePageQueryParam(location);
+      const queryPageInt = parsePageQueryParam(location.query.page);
       const page = cursor ? queryPageInt : 0;
       transitionTo({cursor, page, groupStatsPeriod: period});
     }
@@ -764,6 +770,7 @@ function IssueListOverviewInner({
     } catch (err) {
       setError(parseApiError(err as RequestError));
       setIssuesLoading(false);
+      // oxlint-disable-next-line react/todo
     } finally {
       fetchData();
     }
@@ -946,88 +953,88 @@ function IssueListOverviewInner({
   });
 
   return (
-    <IssueSelectionProvider visibleGroupIds={groupIds}>
-      <IssueSeerSelectionContext
-        groups={groups}
-        // Bulk actions on all matching issues stop at the first BULK_LIMIT.
-        total={Math.min(modifiedQueryCount, BULK_LIMIT)}
-      />
-      <Stack flex={1}>
-        <IssueListCommandPaletteActions
-          groupIds={groupIds}
-          query={query}
-          queryCount={modifiedQueryCount}
-          selection={selection}
-          sort={sort}
-          onSortChange={onSortChange}
-          onQueryChange={onSearch}
-          onActionTaken={onActionTaken}
+    <Sentry.Profiler name="IssueListOverview" updateProps={{...props}}>
+      <IssueSelectionProvider visibleGroupIds={groupIds}>
+        <IssueSeerSelectionContext
+          groups={groups}
+          // Bulk actions on all matching issues stop at the first BULK_LIMIT.
+          total={Math.min(modifiedQueryCount, BULK_LIMIT)}
         />
-        <IssueViewsHeader
-          title={title}
-          description={titleDescription}
-          badge={titleBadge}
-          realtimeActive={realtimeActive}
-          onRealtimeChange={onRealtimeChange}
-          headerActions={headerActions}
-        />
-        <Layout.Body>
-          <Layout.Main width="full">
-            <Grid>
-              <IssuesDataConsentBanner source="issues" />
-              <IssueListFilters
-                query={query}
-                sort={sort}
-                onSortChange={onSortChange}
-                onSearch={onSearch}
-              />
-              <IssueListTable
-                selection={selection}
-                sort={sort}
-                query={query}
-                queryCount={modifiedQueryCount}
-                onSelectStatsPeriod={onSelectStatsPeriod}
-                onActionTaken={onActionTaken}
-                onDelete={onDelete}
-                statsPeriod={getGroupStatsPeriod()}
-                groupIds={groupIds}
-                allResultsVisible={allResultsVisible()}
-                displayReprocessingActions={displayReprocessingActions}
-                memberList={memberList}
-                issuesLoading={issuesLoading}
-                statsLoading={statsLoading}
-                error={error}
-                refetchGroups={fetchData}
-                paginationCaption={
-                  !issuesLoading && modifiedQueryCount > 0
-                    ? tct('[start]-[end] of [total]', {
-                        start: numPreviousIssues + 1,
-                        end: numPreviousIssues + numIssuesOnPage,
-                        total: (
-                          <QueryCount
-                            hideParens
-                            hideIfEmpty={false}
-                            count={modifiedQueryCount}
-                            max={queryMaxCount || 100}
-                          />
-                        ),
-                      })
-                    : null
-                }
-                pageLinks={pageLinks}
-                onCursor={onCursorChange}
-                paginationAnalyticsEvent={paginationAnalyticsEvent}
-                issuesSuccessfullyLoaded={issuesSuccessfullyLoaded}
-                pageSize={MAX_ITEMS}
-              />
-            </Grid>
-          </Layout.Main>
-        </Layout.Body>
-      </Stack>
-    </IssueSelectionProvider>
+        <Stack flex={1}>
+          <IssueListCommandPaletteActions
+            groupIds={groupIds}
+            query={query}
+            queryCount={modifiedQueryCount}
+            selection={selection}
+            sort={sort}
+            onSortChange={onSortChange}
+            onQueryChange={onSearch}
+            onActionTaken={onActionTaken}
+          />
+          <IssueViewsHeader
+            title={title}
+            description={titleDescription}
+            badge={titleBadge}
+            realtimeActive={realtimeActive}
+            onRealtimeChange={onRealtimeChange}
+            headerActions={headerActions}
+          />
+          <Layout.Body>
+            <Layout.Main width="full">
+              <Grid>
+                <IssuesDataConsentBanner source="issues" />
+                <IssueListFilters
+                  query={query}
+                  sort={sort}
+                  onSortChange={onSortChange}
+                  onSearch={onSearch}
+                />
+                <IssueListTable
+                  selection={selection}
+                  sort={sort}
+                  query={query}
+                  queryCount={modifiedQueryCount}
+                  onSelectStatsPeriod={onSelectStatsPeriod}
+                  onActionTaken={onActionTaken}
+                  onDelete={onDelete}
+                  statsPeriod={getGroupStatsPeriod()}
+                  groupIds={groupIds}
+                  allResultsVisible={allResultsVisible()}
+                  displayReprocessingActions={displayReprocessingActions}
+                  memberList={memberList}
+                  issuesLoading={issuesLoading}
+                  statsLoading={statsLoading}
+                  error={error}
+                  refetchGroups={fetchData}
+                  paginationCaption={
+                    !issuesLoading && modifiedQueryCount > 0
+                      ? tct('[start]-[end] of [total]', {
+                          start: numPreviousIssues + 1,
+                          end: numPreviousIssues + numIssuesOnPage,
+                          total: (
+                            <QueryCount
+                              hideParens
+                              hideIfEmpty={false}
+                              count={modifiedQueryCount}
+                              max={queryMaxCount || 100}
+                            />
+                          ),
+                        })
+                      : null
+                  }
+                  pageLinks={pageLinks}
+                  onCursor={onCursorChange}
+                  paginationAnalyticsEvent={paginationAnalyticsEvent}
+                  issuesSuccessfullyLoaded={issuesSuccessfullyLoaded}
+                  pageSize={MAX_ITEMS}
+                />
+              </Grid>
+            </Layout.Main>
+          </Layout.Body>
+        </Stack>
+      </IssueSelectionProvider>
+    </Sentry.Profiler>
   );
 }
 
-const IssueListOverview = registerLLMContext('issue-list', IssueListOverviewInner);
-
-export default Sentry.withProfiler(IssueListOverview);
+export const IssueListOverview = registerLLMContext('issue-list', IssueListOverviewInner);

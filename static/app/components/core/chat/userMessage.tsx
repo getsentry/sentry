@@ -38,11 +38,12 @@ export function UserMessage({
       minWidth={0}
       padding="xs md"
       background="secondary"
-      border="primary"
+      borderColor="primary"
       radius="md"
       whiteSpace="pre-wrap"
       // `overflow-wrap`/`word-wrap` are not layout props; they keep long
       // unbroken tokens (URLs, stack frames) from overflowing the bubble.
+      // oxlint-disable-next-line react/todo
       css={theme => css`
         color: ${theme.tokens.content.primary};
         word-wrap: break-word;

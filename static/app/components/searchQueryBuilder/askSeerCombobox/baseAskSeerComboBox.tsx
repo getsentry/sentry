@@ -1,10 +1,9 @@
-import {useEffect, useLayoutEffect, useMemo, useRef} from 'react';
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef} from 'react';
 import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
 import {Item} from '@react-stately/collections';
 import {useComboBoxState} from '@react-stately/combobox';
 import {IconClose} from '@sentry/icons/close';
-import {IconMegaphone} from '@sentry/icons/megaphone';
 import {IconSearch} from '@sentry/icons/search';
 import {IconSync} from '@sentry/icons/sync';
 import type {Primitive} from 'type-fest';
@@ -16,15 +15,18 @@ import {toast} from '@sentry/scraps/toast';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
+import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
 import {AskSeerFeedback} from 'sentry/components/searchQueryBuilder/askSeer/askSeerFeedback';
 import {useSearchQueryBuilderAI} from 'sentry/components/searchQueryBuilder/context';
 import {useSearchTokenCombobox} from 'sentry/components/searchQueryBuilder/tokens/useSearchTokenCombobox';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useFeedbackForm} from 'sentry/utils/useFeedbackForm';
+import {isEquation} from 'sentry/utils/discover/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
+import {ChartType} from 'sentry/views/insights/common/components/chart';
 
+import {useAiQueryContext} from './aiQueryContext';
 import {AskSeerQueryStatusIndicator} from './askSeerQueryStatusIndicator';
 import {AskSeerSearchHeader} from './askSeerSearchHeader';
 import {AskSeerSearchListBox} from './askSeerSearchListBox';
@@ -66,10 +68,10 @@ export function BaseAskSeerComboBox<T extends QueryTokensProps>({
   loadingContent,
   onReset,
   onSearchQueryChange,
-  queries,
+  queries: responses,
   searchQuery,
   submitQuery,
-  unsupportedReason: unsupportedReasonProp,
+  unsupportedReason: responseUnsupportedReason,
   additionalFeedbackTags,
   ...props
 }: BaseAskSeerComboBoxProps<T>) {
@@ -81,9 +83,53 @@ export function BaseAskSeerComboBox<T extends QueryTokensProps>({
   const isInitialRender = useRef(true);
   const inputRef = useRef<HTMLInputElement>(null);
   const organization = useOrganization();
+  const {strategy} = useAiQueryContext();
   const {projects} = useProjects();
 
-  const openForm = useFeedbackForm();
+  const getUnsupportedReason = useCallback(
+    (query: T) => {
+      if (query.unsupportedReason) {
+        return query.unsupportedReason;
+      }
+      if (!query.visualizations?.some(viz => viz.transformations?.length)) {
+        return null;
+      }
+      if (!strategy || !['Traces', 'Logs', 'Metrics'].includes(strategy)) {
+        return t('Chart transformations are not available for this search.');
+      }
+      if (
+        query.visualizations.some(
+          viz => viz.transformations?.length && viz.chartType === ChartType.HEATMAP
+        )
+      ) {
+        return t('Chart transformations are not supported on heatmaps.');
+      }
+      if (strategy === 'Metrics') {
+        const axes = query.visualizations.flatMap(viz => viz.yAxes);
+        if (axes.some(isEquation) && axes.some(axis => !isEquation(axis))) {
+          return t(
+            'This suggestion combines equations and other metric charts. Ask Seer for separate suggestions.'
+          );
+        }
+      }
+      return null;
+    },
+    [strategy]
+  );
+
+  const {queries, unsupportedReason: suggestionUnsupportedReason} = useMemo(() => {
+    const supportedResponses = responses.map(query => ({
+      query,
+      reason: getUnsupportedReason(query),
+    }));
+    return {
+      queries: responseUnsupportedReason
+        ? []
+        : supportedResponses.filter(item => !item.reason).map(item => item.query),
+      unsupportedReason:
+        responseUnsupportedReason || supportedResponses.find(item => item.reason)?.reason,
+    };
+  }, [responses, responseUnsupportedReason, getUnsupportedReason]);
 
   const {
     displayAskSeerFeedback,
@@ -105,6 +151,11 @@ export function BaseAskSeerComboBox<T extends QueryTokensProps>({
   );
 
   const applySelectedQuery = (item: T) => {
+    const reason = getUnsupportedReason(item);
+    if (reason) {
+      toast.error(reason);
+      return;
+    }
     askSeerNLQueryRef.current = searchQuery.trim();
     skipNextSearchQueryBuilderAutoFocusRef.current = true;
     inputRef.current?.blur();
@@ -304,7 +355,7 @@ export function BaseAskSeerComboBox<T extends QueryTokensProps>({
   const hasResults = queries.length > 0;
   const isNoResults = hasResponse && !isPending && !isError && !hasResults;
   const unsupportedReason =
-    unsupportedReasonProp ||
+    suggestionUnsupportedReason ||
     (isNoResults
       ? t("Seer couldn't turn that into a search. Try rephrasing your question.")
       : null);
@@ -406,7 +457,7 @@ export function BaseAskSeerComboBox<T extends QueryTokensProps>({
               containerType="inline-size"
               justify="between"
               align="start"
-              borderTop="primary"
+              borderTopColor="primary"
               paddingTop="sm"
               paddingBottom="sm"
               paddingLeft="md"
@@ -444,31 +495,23 @@ export function BaseAskSeerComboBox<T extends QueryTokensProps>({
                   <AskSeerFeedback />
                 ) : null}
               </Flex>
-              {openForm ? (
-                <Button
-                  size="zero"
-                  icon={<IconMegaphone />}
-                  onClick={() =>
-                    openForm({
-                      messagePlaceholder: t(
-                        'How can we make Seer search better for you?'
-                      ),
-                      tags: {
-                        'feedback.source': `ai_query.${analyticsArea}`,
-                        'feedback.owner': 'ml-ai',
-                        'feedback.natural_language_query': searchQuery.trim(),
-                        'feedback.raw_result': queries
-                          .map(query => stringifyQueryForFeedback(query))
-                          .join('\n\n'),
-                        'feedback.num_queries_returned': queries.length,
-                        ...additionalFeedbackTags,
-                      },
-                    })
-                  }
-                >
-                  {t('Give Feedback')}
-                </Button>
-              ) : null}
+              <FeedbackButton
+                variant="secondary"
+                size="zero"
+                feedbackOptions={{
+                  messagePlaceholder: t('How can we make Seer search better for you?'),
+                  tags: {
+                    'feedback.source': `ai_query.${analyticsArea}`,
+                    'feedback.owner': 'ml-ai',
+                    'feedback.natural_language_query': searchQuery.trim(),
+                    'feedback.raw_result': queries
+                      .map(query => stringifyQueryForFeedback(query))
+                      .join('\n\n'),
+                    'feedback.num_queries_returned': queries.length,
+                    ...additionalFeedbackTags,
+                  },
+                }}
+              />
             </Flex>
           ) : null}
         </AskSeerSearchPopover>

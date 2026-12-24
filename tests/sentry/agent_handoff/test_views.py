@@ -1,5 +1,5 @@
 import re
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 from django.http import HttpResponse
 from django.utils import timezone
@@ -62,7 +62,6 @@ class AgentHandoffViewTest(TestCase):
         context: ProjectSetupContext | None = None,
         *,
         ip_address: str | None = "127.0.0.1",
-        disable_ip_pinning: bool = False,
     ) -> str:
         issued = issue_handoff(
             flow=HandoffFlow.ONBOARDING,
@@ -71,7 +70,6 @@ class AgentHandoffViewTest(TestCase):
             application_id=self.application.id,
             scope_list=["org:read"],
             ip_address=ip_address,
-            disable_ip_pinning=disable_ip_pinning,
             context=context or self.onboarding_context,
         )
         self.handoff_id = issued.handoff_id
@@ -168,9 +166,29 @@ class AgentHandoffViewTest(TestCase):
         assert json.loads(response.content)["flowInstructions"] == "Follow the onboarding guide."
         instructions.assert_called_once_with(
             self.onboarding_context,
-            user_id=self.user.id,
-            organization_id=self.organization.id,
+            user=self.user,
+            organization_context=ANY,
         )
+        organization_context = instructions.call_args.kwargs["organization_context"]
+        assert organization_context.organization.id == self.organization.id
+        assert organization_context.member.user_id == self.user.id
+
+    def test_claim_offers_github_when_enabled(self) -> None:
+        command = f"sentry integration add github {self.organization.slug}/ --github-org <login>"
+        response = self.claim_api(self.issue())
+        assert command not in json.loads(response.content)["flowInstructions"]
+
+        with self.feature("organizations:github-headless-install"):
+            response = self.claim_api(self.issue())
+        assert f"`{command}`" in json.loads(response.content)["flowInstructions"]
+
+    def test_claim_hides_github_from_member_without_integrations_scope(self) -> None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.organization.member_set.filter(user_id=self.user.id).update(role="member")
+        with self.feature("organizations:github-headless-install"):
+            response = self.claim_api(self.issue())
+        assert response.status_code == 200
+        assert "GitHub" not in json.loads(response.content)["flowInstructions"]
 
     def test_organization_scoped_application_retains_selected_organization(self) -> None:
         self.application.update(requires_org_level_access=True, scopes=["org:read"])
@@ -195,7 +213,7 @@ class AgentHandoffViewTest(TestCase):
             "detail": {
                 "code": "agent-handoff-expired",
                 "message": (
-                    "The handoff code expired. Codes must be used within 5 minutes; ask the "
+                    "The handoff code expired. Codes must be used within 15 minutes; ask the "
                     "user to copy a new handoff prompt from Sentry."
                 ),
                 "extra": {},
@@ -378,6 +396,24 @@ class AgentHandoffViewTest(TestCase):
             }
         }
 
+    def test_claim_that_fails_revalidation_spends_the_code(self) -> None:
+        code = self.issue()
+        self.user.update(is_active=False)
+        self.assert_access_changed(code)
+
+        self.user.update(is_active=True)
+        self.assert_unavailable(code)
+
+    def test_claim_interrupted_by_an_error_preserves_the_code(self) -> None:
+        code = self.issue()
+        with patch.object(ApiSetupCode, "mint", side_effect=RuntimeError):
+            assert self.claim_api(code).status_code == 500
+
+        response = self.claim_api(code)
+
+        assert response.status_code == 200
+        assert json.loads(response.content)["setupCode"]
+
     def test_api_claim_requires_device_auth_when_ips_differ(self) -> None:
         code = self.issue(ip_address="192.0.2.1")
         response = self.claim_api(code, ip_address="192.0.2.2")
@@ -428,13 +464,6 @@ class AgentHandoffViewTest(TestCase):
 
     def test_oversized_code_is_rejected(self) -> None:
         assert self.claim_api("sntryh_" + "a" * 2000).status_code == 400
-
-    def test_legacy_opt_out_still_requires_device_auth(self) -> None:
-        code = self.issue(disable_ip_pinning=True)
-        response = self.claim_api(code, ip_address="192.0.2.2")
-
-        assert response.status_code == 200
-        assert "setupCode" not in json.loads(response.content)
 
     def issue_add_feature(self, project_id: int) -> str:
         issued = issue_handoff(

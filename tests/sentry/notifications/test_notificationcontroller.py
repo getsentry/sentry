@@ -683,6 +683,27 @@ class NotificationControllerTest(TestCase):
             }
         }
 
+    def test_get_participants_inbox_ignores_workflow_providers(self) -> None:
+        # Workflow delivery methods were backfilled into Inbox, so Inbox no longer reads them.
+        add_notification_setting_provider(
+            scope_type=NotificationScopeEnum.USER,
+            scope_identifier=self.user.id,
+            provider=ExternalProviderEnum.SLACK,
+            type=NotificationSettingEnum.WORKFLOW,
+            value=NotificationSettingsOptionEnum.NEVER,
+            user_id=self.user.id,
+        )
+        controller = NotificationController(
+            recipients=[self.user], type=NotificationSettingEnum.INBOX
+        )
+
+        assert controller.get_participants() == {
+            Actor.from_object(self.user): {
+                ExternalProviders.EMAIL: NotificationSettingsOptionEnum.ALWAYS,
+                ExternalProviders.SLACK: NotificationSettingsOptionEnum.ALWAYS,
+            }
+        }
+
     def test_get_notification_value_for_recipient_and_type(self) -> None:
         add_notification_setting_option(
             scope_type=NotificationScopeEnum.USER,

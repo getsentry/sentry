@@ -80,7 +80,6 @@ export function ChartLegend({
 }: ChartLegendProps) {
   const theme = useTheme();
 
-  const wrapperRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -89,7 +88,7 @@ export function ChartLegend({
 
   // ResizeObserver (via useDimensions) updates wrapperWidth on resize,
   // which triggers the useLayoutEffect below to recompute overflow.
-  const {width: wrapperWidth} = useDimensions({elementRef: wrapperRef});
+  const {ref: wrapperRef, width: wrapperWidth} = useDimensions();
   const [firstOverflowIndex, setFirstOverflowIndex] = useState<number | null>(null);
 
   useLayoutEffect(() => {
@@ -115,11 +114,11 @@ export function ChartLegend({
     let usedWidth = 0;
     let newOverflowIndex: number | null = null;
 
-    for (let i = 0; i < children.length; i++) {
+    for (const [i, child] of children.entries()) {
       if (i > 0) {
         usedWidth += innerGap;
       }
-      usedWidth += children[i]!.getBoundingClientRect().width;
+      usedWidth += child.getBoundingClientRect().width;
 
       const remainingItems = children.length - i - 1;
       const reservedSpace = outerGap + (remainingItems > 0 ? triggerWidth : 0);

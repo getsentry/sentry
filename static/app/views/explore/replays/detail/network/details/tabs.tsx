@@ -25,7 +25,11 @@ function NetworkDetailsTabs() {
 
   return (
     <TabsContainer>
-      <Tabs value={activeTab} onChange={tab => setActiveTab(tab)}>
+      <Tabs
+        aria-label={t('Network request details')}
+        value={activeTab}
+        onChange={tab => setActiveTab(tab)}
+      >
         {({TabList}) => (
           <TabList>
             {TABS.map(tab => (

@@ -1,4 +1,5 @@
 import {useCallback, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {skipToken, useMutation, useQuery} from '@tanstack/react-query';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -12,10 +13,11 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useGroupId} from 'sentry/views/issueDetails/groupIdContext';
 import {relatedIssuesApiOptions} from 'sentry/views/issueDetails/groupRelatedIssues/relatedIssuesApiOptions';
+import {makeIssueDrawerUrl} from 'sentry/views/issueDetails/issueDrawer';
+import {IssueDrawer} from 'sentry/views/issueDetails/types';
 
 import {List} from './list';
 import {processSimilarItem, toSimilarTuple} from './types';
@@ -112,7 +114,10 @@ export function SimilarStackTrace({project}: Props) {
     onSuccess: data => {
       if (data?.merge?.parent && data.merge.parent !== groupId) {
         navigate(
-          `/organizations/${organization.slug}/issues/${data.merge.parent}/similar/`
+          makeIssueDrawerUrl({
+            drawer: IssueDrawer.SIMILAR_ISSUES,
+            issueUrl: `/organizations/${organization.slug}/issues/${data.merge.parent}/`,
+          })
         );
       }
       setCheckedIds(new Set());

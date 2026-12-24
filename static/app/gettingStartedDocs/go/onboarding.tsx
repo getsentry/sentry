@@ -1,5 +1,6 @@
 import type {
   DocsParams,
+  NextStep,
   OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
@@ -19,12 +20,6 @@ import (
 func main() {
   err := sentry.Init(sentry.ClientOptions{
     Dsn: "${params.dsn.public}",${
-      params.isLogsSelected
-        ? `
-    // Enable logs to be sent to Sentry
-    EnableLogs: true,`
-        : ''
-    }${
       params.isPerformanceSelected
         ? `
     // Set TracesSampleRate to 1.0 to capture 100%
@@ -52,12 +47,6 @@ import (
 func main() {
   err := sentry.Init(sentry.ClientOptions{
     Dsn: "${params.dsn.public}",${
-      params.isLogsSelected
-        ? `
-    // Enable logs to be sent to Sentry
-    EnableLogs: true,`
-        : ''
-    }${
       params.isPerformanceSelected
         ? `
     // Set TracesSampleRate to 1.0 to capture 100%
@@ -119,7 +108,7 @@ export const onboarding: OnboardingConfig = {
     },
   ],
   nextSteps: (params: DocsParams) => {
-    const steps = [];
+    const steps: NextStep[] = [];
 
     if (params.isLogsSelected) {
       steps.push({

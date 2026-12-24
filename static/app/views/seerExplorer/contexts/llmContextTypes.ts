@@ -125,16 +125,27 @@ export interface LLMContextOverlayNode {
  */
 export interface LLMContextInternalValue {
   getOverlayNodes: () => LLMContextOverlayNode[];
+  getPageSnapshot: (
+    scope: string,
+    requiredNodeTypes?: readonly LLMContextNodeType[]
+  ) => LLMContextSnapshot | null;
   getSnapshot: (fromNodeId?: string) => LLMContextSnapshot;
   /** Whether the user turned this node off, see `setNodeExcluded`. */
   isNodeExcluded: (nodeId: string) => boolean;
-  /** Whether a node of this type is registered and not marked as loading. */
-  isNodeReady: (nodeType: string) => boolean;
+  isPageReady: (
+    scope: string,
+    requiredNodeTypes?: readonly LLMContextNodeType[]
+  ) => boolean;
   registerNode: (nodeId: string, nodeType: string, parentId?: string) => void;
   /** Leaves the node and its descendants out of `getSnapshot()` until turned back on. */
   setNodeExcluded: (nodeId: string, excluded: boolean) => void;
   /** Called after every registry change; returns an unsubscribe function. */
   subscribe: (listener: () => void) => () => void;
   unregisterNode: (nodeId: string) => void;
-  updateNodeData: (nodeId: string, data: unknown, isLoading?: boolean) => void;
+  updateNodeData: (
+    nodeId: string,
+    data: unknown,
+    scope: string,
+    isLoading?: boolean
+  ) => void;
 }

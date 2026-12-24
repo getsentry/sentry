@@ -1,7 +1,9 @@
 import {useMemo} from 'react';
-import {useTheme, type Theme} from '@emotion/react';
+import type {Theme} from '@emotion/react';
 import type {CustomSeriesRenderItem, CustomSeriesRenderItemAPI} from 'echarts';
 import type {LinearGradientObject} from 'echarts/types/dist/shared';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {
   BAND_HEIGHT,
@@ -187,7 +189,7 @@ interface UseDroppedDataBandParams {
 export function useDroppedDataBand({
   droppedData,
 }: UseDroppedDataBandParams): ChartBand | null {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const {acceptedEvents, dataset, droppedEvents, onClick} = droppedData ?? {};
 
   const buckets = useMemo(

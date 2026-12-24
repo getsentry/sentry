@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
 from sentry.constants import ObjectStatus
+from sentry.integrations.base import IntegrationInstallation
 from sentry.integrations.models.repository_project_path_config import RepositoryProjectPathConfig
 from sentry.integrations.services.integration import integration_service
 from sentry.integrations.source_code_management.repository import RepositoryIntegration
@@ -12,7 +13,7 @@ from sentry.issues.auto_source_code_config.code_mapping import (
     convert_stacktrace_frame_path_to_source_path,
 )
 from sentry.models.repository import Repository
-from sentry.shared_integrations.exceptions import ApiError
+from sentry.shared_integrations.exceptions import ApiError, ApiRateLimitedError
 from sentry.utils.event_frames import EventFrame
 
 if TYPE_CHECKING:
@@ -28,24 +29,31 @@ class RepositoryLinkOutcome(TypedDict):
     sourcePath: NotRequired[str]
 
 
+def get_installation(config: RepositoryProjectPathConfig) -> IntegrationInstallation | None:
+    integration = integration_service.get_integration(
+        organization_integration_id=config.organization_integration_id, status=ObjectStatus.ACTIVE
+    )
+    if not integration:
+        return None
+
+    return integration.get_installation(
+        organization_id=config.project_repository.project.organization_id
+    )
+
+
 def get_link(
     config: RepositoryProjectPathConfig,
+    install: IntegrationInstallation | None,
     src_path: str,
     version: str | None = None,
 ) -> RepositoryLinkOutcome:
     result: RepositoryLinkOutcome = {}
 
-    project = config.project_repository.project
     repository = config.project_repository.repository
 
-    integration = integration_service.get_integration(
-        organization_integration_id=config.organization_integration_id, status=ObjectStatus.ACTIVE
-    )
-    if not integration:
+    if not install:
         result["error"] = "integration_not_found"
         return result
-
-    install = integration.get_installation(organization_id=project.organization_id)
 
     link = None
     try:
@@ -90,6 +98,14 @@ def get_stacktrace_config(
     configs: Sequence[RepositoryProjectPathConfig],
     ctx: StacktraceLinkContext,
 ) -> StacktraceLinkOutcome:
+    """
+    Try each code mapping until one links to a file that exists.
+
+    Raises `ApiRateLimitedError` if there's no link and a provider was rate limiting us, since
+    the file may exist in a repository we couldn't check.
+    """
+    rate_limited_integrations: set[int] = set()
+    rate_limit_error: ApiRateLimitedError | None = None
     result: StacktraceLinkOutcome = {
         "source_url": None,
         "error": None,
@@ -97,6 +113,9 @@ def get_stacktrace_config(
         "current_config": None,
         "iteration_count": 0,
     }
+    # Projects can have hundreds of code mappings that share an integration, and loading an
+    # installation takes several RPCs.
+    installations: dict[int, IntegrationInstallation | None] = {}
     for config in configs:
         src_path = convert_stacktrace_frame_path_to_source_path(
             frame=EventFrame.from_dict(ctx),
@@ -109,12 +128,26 @@ def get_stacktrace_config(
             result["error"] = "stack_root_mismatch"
             continue
 
-        outcome = get_link(
-            config,
-            src_path,
-            ctx["commit_id"],
-        )
+        org_integration_id = config.organization_integration_id
+        # The limit is on the integration, so its other code mappings would hit it too.
+        if org_integration_id in rate_limited_integrations:
+            continue
+
+        if org_integration_id not in installations:
+            installations[org_integration_id] = get_installation(config)
+
         result["iteration_count"] += 1
+        try:
+            outcome = get_link(
+                config,
+                installations[org_integration_id],
+                src_path,
+                ctx["commit_id"],
+            )
+        except ApiRateLimitedError as e:
+            rate_limited_integrations.add(org_integration_id)
+            rate_limit_error = e
+            continue
 
         repository = config.project_repository.repository
         result["current_config"] = {
@@ -127,5 +160,8 @@ def get_stacktrace_config(
         if outcome.get("sourceUrl") and outcome["sourceUrl"]:
             result["source_url"] = outcome["sourceUrl"]
             return result
+
+    if rate_limit_error is not None:
+        raise rate_limit_error
 
     return result

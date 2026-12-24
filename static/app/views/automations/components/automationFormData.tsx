@@ -67,7 +67,7 @@ export const stripActionFields = (action: Action): NewAutomationAction => {
   return actionWithoutId;
 };
 
-const stripDataConditionGroupId = (
+export const stripDataConditionGroupId = (
   group: DataConditionGroup
 ): NewAutomationDataConditionGroup => {
   const {id: _id, ...groupWithoutId} = group;

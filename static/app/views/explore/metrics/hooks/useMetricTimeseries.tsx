@@ -6,8 +6,8 @@ import {t} from 'sentry/locale';
 import {parseFunction} from 'sentry/utils/discover/fields';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {RequestError} from 'sentry/utils/requestError/requestError';
+import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {formatSort} from 'sentry/views/explore/contexts/pageParamsContext/sortBys';
 import {useExploreQuerySpeed} from 'sentry/views/explore/hooks/useExploreQuerySpeed';
 import {shouldTriggerHighAccuracy} from 'sentry/views/explore/hooks/useExploreTimeseries';
@@ -162,37 +162,27 @@ function useMetricTimeseriesImpl({
   queryExtras,
   enabled,
 }: UseMetricTimeseriesImplOptions) {
-  const organization = useOrganization();
   const visualizes = useMetricVisualizes();
   const groupBys = useQueryParamsGroupBys();
   const [interval] = useChartInterval();
   const topEvents = useTopEvents();
   const search = useQueryParamsSearch();
   const sortBys = useQueryParamsAggregateSortBys();
-  const transformationsEnabled = organization.features.includes(
-    'explore-interpolation-and-smoothing'
-  );
-  const queries = useMemo(
-    () =>
-      transformationsEnabled
-        ? getVisualizeTimeseriesQueries(visualizes, true)
-        : visualizes.map(visualize => ({yAxis: visualize.yAxis, transformations: []})),
-    [transformationsEnabled, visualizes]
-  );
+  const queries = useMemo(() => getVisualizeTimeseriesQueries(visualizes), [visualizes]);
 
   const {yAxis, transformations} = useMemo(
     () => ({
       yAxis: queries.map(query => query.yAxis),
-      transformations: transformationsEnabled
-        ? queries.map(query => query.transformations)
-        : undefined,
+      transformations: queries.map(query => query.transformations),
     }),
-    [queries, transformationsEnabled]
+    [queries]
   );
 
+  const skipCache = useShouldSkipTimeseriesCache(DiscoverDatasets.TRACEMETRICS);
   const timeseriesResult = useSortedTimeSeries(
     {
       search,
+      skipCache,
       yAxis,
       transformations,
       interval,

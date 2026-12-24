@@ -18,6 +18,7 @@ import {
   PRIMARY_HEADER_TITLE_MIN_WIDTH,
   TOP_BAR_HEIGHT_CSS_VAR,
 } from './constants';
+import {usePrimaryNavigation} from './primaryNavigationContext';
 import {
   TopBarFeedbackButton,
   type TopBarFeedbackButtonProps,
@@ -68,6 +69,7 @@ function TopBarSlot(props: TopBarSlotProps) {
 function TopBarContent() {
   const theme = useTheme();
   const {topBarTop, pageContentTop} = useTopOffset();
+  const {layout} = usePrimaryNavigation();
 
   const organization = useOrganization({allowNull: true});
 
@@ -83,13 +85,15 @@ function TopBarContent() {
       as="header"
       height={`${PRIMARY_HEADER_HEIGHT}px`}
       justify="between"
-      background="secondary"
+      background="primary"
       align="center"
       gap="sm"
       padding={{'screen:sm': '0 lg', 'screen:md': '0 xl'}}
       position="sticky"
-      borderBottom="primary"
+      borderBottomColor="primary"
       top={topBarTop}
+      // On desktop the sidebar sits between this and the screen edge.
+      edgeGutter={layout === 'mobile' ? 'lg' : undefined}
       style={{zIndex: theme.zIndex.sidebarPanel - 1}}
     >
       <SizeProvider size="sm">

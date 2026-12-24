@@ -13,7 +13,7 @@ import {TextBlock} from 'sentry/views/settings/components/text/textBlock';
 
 import {AddEventsCTA} from 'getsentry/components/addEventsCTA';
 import {RESERVED_BUDGET_QUOTA} from 'getsentry/constants';
-import OrgStatsBanner from 'getsentry/overrides/orgStatsBanner';
+import {OrgStatsBanner} from 'getsentry/overrides/orgStatsBanner';
 import type {CustomerUsage, Subscription} from 'getsentry/types';
 import {
   convertUsageToReservedUnit,
@@ -77,7 +77,7 @@ function ExceededInfo({getActionSentence, primaryCTA, subscription}: ExceededInf
   return (
     <Container
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
       data-test-id="usage-exceeded-alert"
     >
@@ -238,7 +238,7 @@ export function UsageAlert({subscription, usage}: Props) {
   const projectedInfo = (
     <Container
       background="primary"
-      border="primary"
+      borderColor="primary"
       radius="md"
       data-test-id="projected-overage-alert"
     >

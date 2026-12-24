@@ -35,6 +35,7 @@ from sentry.issues.models.groupactionlogentry import GroupActionLogEntry
 from sentry.models.authproviderreplica import AuthProviderReplica
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.models.team import Team
 from sentry.receivers.outbox import maybe_process_tombstone
 from sentry.seer.agent.client import (
     _trigger_explorer_indexes_if_needed,
@@ -57,6 +58,7 @@ from sentry.service_accounts.outbox import (
     ServiceAccountCreatePayload,
     ServiceAccountGrantUpdatePayload,
     ServiceAccountOwner,
+    ServiceAccountTokenUsedPayload,
     create_owned_service_account,
     update_service_account_grant,
 )
@@ -230,6 +232,11 @@ def process_project_updates(
     )
 
 
+@receiver(process_cell_outbox, sender=OutboxCategory.TEAM_UPDATE)
+def process_team_deletions(object_identifier: int, **kwds: Any) -> None:
+    maybe_process_tombstone(Team, object_identifier)
+
+
 @receiver(process_cell_outbox, sender=OutboxCategory.ORGANIZATION_MAPPING_CUSTOMER_ID_UPDATE)
 def process_organization_mapping_customer_id_update(
     object_identifier: int, payload: Any, **kwds: Any
@@ -287,6 +294,20 @@ def handle_service_account_grant_update(
     **kwds: Any,
 ) -> None:
     update_service_account_grant(shard_identifier, object_identifier, payload)
+
+
+@receiver(process_cell_outbox, sender=OutboxCategory.SERVICE_ACCOUNT_TOKEN_UPDATE_USED)
+def handle_service_account_token_used(
+    shard_identifier: int,
+    object_identifier: int,
+    payload: ServiceAccountTokenUsedPayload,
+    **kwds: Any,
+) -> None:
+    service_account_service.record_token_used(
+        organization_id=shard_identifier,
+        token_id=object_identifier,
+        date_last_used=datetime.fromisoformat(payload["date_last_used"]),
+    )
 
 
 @receiver(process_cell_outbox, sender=OutboxCategory.SEER_RUN_CREATE)

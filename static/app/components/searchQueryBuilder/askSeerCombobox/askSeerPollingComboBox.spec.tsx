@@ -17,7 +17,10 @@ import {
   useAsyncSDKIntegrationStore,
 } from 'sentry/views/app/asyncSDKIntegrationProvider';
 
+import {AiQueryProvider} from './aiQueryContext';
 import {AskSeerPollingComboBox} from './askSeerPollingComboBox';
+import type {AskSeerSearchQuery, AskSeerStrategy} from './types';
+import {mapSeerResponseItem, transformSeerResponse} from './useSeerComboBoxSetup';
 
 const defaultProviderProps = {
   enableAISearch: true,
@@ -27,7 +30,14 @@ const defaultProviderProps = {
   searchSource: 'test',
 };
 
-const feedbackIntegration = {createForm: jest.fn()} as unknown as FeedbackIntegration;
+const feedbackIntegration = {
+  createForm: jest.fn(() => ({
+    appendToDom: jest.fn(),
+    open: jest.fn(),
+    close: jest.fn(),
+    removeFromDom: jest.fn(),
+  })),
+} as unknown as FeedbackIntegration;
 
 function FeedbackProvider({children}: {children: React.ReactNode}) {
   return (
@@ -54,18 +64,22 @@ function renderPollingComboBox(
     typeof AskSeerPollingComboBox
   >['fallbackMutationOptions']
 ) {
-  const {organization} = initializeOrg({organization: {hideAiFeatures: false}});
+  const {organization} = initializeOrg({
+    organization: {hideAiFeatures: false, features: ['seer-assisted-query-codemode']},
+  });
 
   render(
-    <SearchQueryBuilderProvider {...defaultProviderProps}>
-      <AskSeerPollingComboBox
-        initialQuery=""
-        projectIds={[]}
-        strategy="Traces"
-        applySeerSearchQuery={() => {}}
-        fallbackMutationOptions={fallbackMutationOptions}
-      />
-    </SearchQueryBuilderProvider>,
+    <AiQueryProvider strategy="Traces">
+      <SearchQueryBuilderProvider {...defaultProviderProps}>
+        <AskSeerPollingComboBox
+          initialQuery=""
+          projectIds={[]}
+          strategy="Traces"
+          applySeerSearchQuery={() => {}}
+          fallbackMutationOptions={fallbackMutationOptions}
+        />
+      </SearchQueryBuilderProvider>
+    </AiQueryProvider>,
     withFeedback ? {organization, additionalWrapper: FeedbackProvider} : {organization}
   );
 
@@ -105,6 +119,78 @@ describe('AskSeerPollingComboBox results', () => {
     destroyAnnouncer();
     MockApiClient.clearMockResponses();
   });
+
+  it.each<{
+    chartType: number;
+    reason: string;
+    strategy: AskSeerStrategy;
+    yAxes: string[];
+  }>([
+    {
+      strategy: 'Issues',
+      chartType: 1,
+      yAxes: ['count()'],
+      reason: 'Chart transformations are not available for this search.',
+    },
+    {
+      strategy: 'Traces',
+      chartType: 3,
+      yAxes: ['count()'],
+      reason: 'Chart transformations are not supported on heatmaps.',
+    },
+    {
+      strategy: 'Metrics',
+      chartType: 1,
+      yAxes: ['count()', 'equation|1 + 2'],
+      reason:
+        'This suggestion combines equations and other metric charts. Ask Seer for separate suggestions.',
+    },
+  ])(
+    'rejects unsupported $strategy transformations with chart=$chartType',
+    async ({strategy, chartType, yAxes, reason}) => {
+      const apply = jest.fn();
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/search-agent/start/',
+        method: 'POST',
+        body: {run_id: 1},
+      });
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/search-agent/state/1/',
+        body: {
+          session: {
+            status: 'completed',
+            final_response: {
+              query: '',
+              visualizations: [
+                {chartType, yAxes, transformations: ['fill(locf)', 'smooth(sma,5)']},
+              ],
+            },
+          },
+        },
+      });
+      const {organization} = initializeOrg({
+        organization: {features: ['seer-assisted-query-codemode']},
+      });
+      render(
+        <AiQueryProvider strategy={strategy}>
+          <SearchQueryBuilderProvider {...defaultProviderProps}>
+            <AskSeerPollingComboBox
+              initialQuery=""
+              projectIds={[]}
+              strategy={strategy}
+              applySeerSearchQuery={apply}
+            />
+          </SearchQueryBuilderProvider>
+        </AiQueryProvider>,
+        {organization}
+      );
+      await submitQuery();
+      expect(await screen.findByText(reason)).toBeInTheDocument();
+      expect(screen.queryByRole('option')).not.toBeInTheDocument();
+      await userEvent.keyboard('{ArrowDown}{Enter}');
+      expect(apply).not.toHaveBeenCalled();
+    }
+  );
 
   it('regenerates results when feedback is unavailable', async () => {
     const trackAnalyticsSpy = jest.spyOn(analytics, 'trackAnalytics');
@@ -178,7 +264,97 @@ describe('AskSeerPollingComboBox results', () => {
     );
   });
 
-  it('shows result feedback in the footer', async () => {
+  it('applies the completed Assisted Query suggestion from the Seer proxy', async () => {
+    const startUrl = '/organizations/org-slug/agents/assisted_query/conversations/';
+    const messagesUrl = `${startUrl}conv_abc123/messages/`;
+    const startRequest = MockApiClient.addMockResponse({
+      url: startUrl,
+      method: 'POST',
+      statusCode: 201,
+      body: {conversation: {id: 'conv_abc123'}},
+    });
+    const messages = [
+      {
+        content: [
+          {
+            type: 'tool_result',
+            structuredContent: {
+              assisted_query_result: {
+                responses: [{query: 'span.duration:>30s'}],
+                unsupported_reason: null,
+              },
+            },
+          },
+        ],
+      },
+    ];
+    const pendingRequest = MockApiClient.addMockResponse({
+      url: messagesUrl,
+      body: {messages},
+    });
+    const {organization} = initializeOrg({
+      organization: {
+        features: [
+          'enable-harness-v2',
+          'seer-assisted-query-cross-event-explorer',
+          'use-harness-v2-for-assisted-query',
+          'visibility-explore-view',
+        ],
+      },
+    });
+    const apply = jest.fn();
+    render(
+      <AiQueryProvider strategy="Traces">
+        <SearchQueryBuilderProvider {...defaultProviderProps}>
+          <AskSeerPollingComboBox<AskSeerSearchQuery>
+            initialQuery=""
+            projectIds={[7]}
+            strategy="Traces"
+            applySeerSearchQuery={apply}
+            transformResponse={response =>
+              transformSeerResponse(response, mapSeerResponseItem)
+            }
+          />
+        </SearchQueryBuilderProvider>
+      </AiQueryProvider>,
+      {organization}
+    );
+
+    await submitQuery();
+    await waitFor(() => expect(pendingRequest).toHaveBeenCalled());
+    expect(startRequest).toHaveBeenCalledWith(
+      startUrl,
+      expect.objectContaining({
+        headers: expect.objectContaining({'Idempotency-Key': expect.any(String)}),
+        data: {
+          message: {content: [{type: 'text', text: 'find slow spans'}]},
+          parameters: expect.objectContaining({
+            strategy: 'Traces',
+            projectIds: [7],
+            crossEvent: true,
+            timezone: expect.any(String),
+            transformationCapabilities: {datasets: ['spans']},
+          }),
+        },
+      })
+    );
+    expect(
+      screen.queryByRole('option', {name: /^Query parameters:/})
+    ).not.toBeInTheDocument();
+
+    MockApiClient.addMockResponse({
+      url: messagesUrl,
+      body: {messages, events: [{type: 'run_completed'}]},
+    });
+    await screen.findByRole('option', {name: /^Query parameters:/});
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(apply).toHaveBeenCalledWith(
+      expect.objectContaining({query: 'span.duration:>30s'}),
+      'conv_abc123'
+    );
+  });
+
+  it('shows result feedback in the footer and submits per-axis transformations', async () => {
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/search-agent/start/',
       method: 'POST',
@@ -191,7 +367,13 @@ describe('AskSeerPollingComboBox results', () => {
           status: 'completed',
           current_step: null,
           completed_steps: [],
-          final_response: {query: 'span.duration:>30s'},
+          final_response: {
+            query: 'span.duration:>30s',
+            visualizations: [
+              {yAxes: ['count()'], transformations: ['fill(locf)', 'smooth(sma,5)']},
+              {yAxes: ['count()'], transformations: ['smooth(ema)']},
+            ],
+          },
         },
       },
     });
@@ -205,6 +387,20 @@ describe('AskSeerPollingComboBox results', () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Generate again'})).toBeInTheDocument();
     expect(screen.getByRole('option', {name: /Query parameters:/})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Give Feedback'}));
+    expect(feedbackIntegration.createForm).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        tags: expect.objectContaining({
+          'feedback.raw_result': JSON.stringify({
+            query: 'span.duration:>30s',
+            visualizations: [
+              {yAxes: ['count()'], transformations: ['fill(locf)', 'smooth(sma,5)']},
+              {yAxes: ['count()'], transformations: ['smooth(ema)']},
+            ],
+          }),
+        }),
+      })
+    );
   });
 
   it('does not autofocus the query builder after applying a selected query', async () => {
@@ -340,6 +536,53 @@ describe('AskSeerPollingComboBox error state', () => {
       await screen.findByText('Seer failed to process your search. Please try again.')
     ).toBeInTheDocument();
     expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
+  });
+
+  it('shows the error when a messages poll fails after a pending response', async () => {
+    const startUrl = '/organizations/org-slug/agents/assisted_query/conversations/';
+    const messagesUrl = `${startUrl}conv_abc123/messages/`;
+    MockApiClient.addMockResponse({
+      url: startUrl,
+      method: 'POST',
+      statusCode: 201,
+      body: {conversation: {id: 'conv_abc123'}},
+    });
+    const pendingRequest = MockApiClient.addMockResponse({
+      url: messagesUrl,
+      body: {messages: []},
+    });
+    const {organization} = initializeOrg({
+      organization: {
+        features: ['enable-harness-v2', 'use-harness-v2-for-assisted-query'],
+      },
+    });
+    render(
+      <AiQueryProvider strategy="Traces">
+        <SearchQueryBuilderProvider {...defaultProviderProps}>
+          <AskSeerPollingComboBox
+            initialQuery=""
+            projectIds={[7]}
+            strategy="Traces"
+            applySeerSearchQuery={jest.fn()}
+          />
+        </SearchQueryBuilderProvider>
+      </AiQueryProvider>,
+      {organization}
+    );
+
+    await submitQuery();
+    await waitFor(() => expect(pendingRequest).toHaveBeenCalled());
+    MockApiClient.addMockResponse({
+      url: messagesUrl,
+      statusCode: 502,
+      body: {detail: 'Seer is unavailable.'},
+    });
+
+    expect(
+      await screen.findByText('Seer failed to process your search. Please try again.')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Try again'})).toBeInTheDocument();
   });
 
   it('explains when Seer returns no queries', async () => {

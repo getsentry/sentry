@@ -1,6 +1,7 @@
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {BrandPageLayout} from 'sentry/components/brandPageLayout';
+import {registerOverride} from 'sentry/overrideRegistry';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {AuthConfig} from 'sentry/types/auth';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
@@ -37,6 +38,31 @@ describe('AuthRegister', () => {
 
   beforeEach(() => {
     ConfigStore.loadInitialData(configState);
+  });
+
+  afterEach(() => {
+    registerOverride('auth:has-signup-form', () => false);
+  });
+
+  it('renders the signup form override instead of the registration form', async () => {
+    const hasSignupForm = jest.fn(() => true);
+    registerOverride('auth:has-signup-form', hasSignupForm);
+    registerOverride(
+      'component:signup-form',
+      () =>
+        function SignupForm() {
+          return <div>SaaS signup</div>;
+        }
+    );
+    mockAuthConfig({canRegister: false});
+
+    renderRegister();
+
+    expect(await screen.findByText('SaaS signup')).toBeInTheDocument();
+    expect(hasSignupForm).toHaveBeenCalledWith(
+      expect.objectContaining({serverHostname: 'sentry.example.com'})
+    );
+    expect(screen.queryByText('Registration is unavailable.')).not.toBeInTheDocument();
   });
 
   it('registers an account and follows the destination from the API', async () => {
@@ -166,9 +192,9 @@ describe('AuthRegister', () => {
 
     const password = await screen.findByLabelText('Password');
     const ring = () => screen.getByRole('progressbar', {name: 'Password strength'});
-    expect(ring()).toHaveValue(0);
-    expect(ring()).toHaveAttribute('aria-valuetext', 'No password entered');
-    expect(ring()).toHaveTextContent('');
+    expect(
+      screen.queryByRole('progressbar', {name: 'Password strength'})
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Show password'})).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Show password'}));
@@ -178,7 +204,6 @@ describe('AuthRegister', () => {
 
     await userEvent.type(password, '!');
 
-    expect(ring()).toHaveValue(0);
     await waitFor(() => expect(ring()).toHaveValue(1));
     expect(ring()).toHaveAttribute('aria-valuetext', 'Very Weak');
     expect(ring()).toHaveTextContent('F');

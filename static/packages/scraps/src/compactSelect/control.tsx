@@ -1,5 +1,14 @@
-import {Fragment, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import * as React from 'react';
+import {createPortal} from 'react-dom';
 import isPropValid from '@emotion/is-prop-valid';
 import {useTheme, css} from '@emotion/react';
 import styled from '@emotion/styled';
@@ -12,14 +21,25 @@ import {Badge} from '@sentry/scraps/badge';
 import {useBoundaryContext} from '@sentry/scraps/boundaryContext';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
-import {Footer, Header, Search, Title, ControlContext} from '@sentry/scraps/menu';
+import {
+  ControlContext,
+  Footer,
+  Header,
+  type MaxMenuHeight,
+  type MinMenuWidth,
+  Search,
+  Title,
+} from '@sentry/scraps/menu';
 import {Overlay, PositionWrapper} from '@sentry/scraps/overlay';
 import {OverlayTrigger, type TriggerProps} from '@sentry/scraps/overlayTrigger';
 import {Spinner} from '@sentry/scraps/spinner';
 import type {FormSize} from '@sentry/scraps/theme';
+import {TooltipContext} from '@sentry/scraps/tooltip';
 import {useTranslation} from '@sentry/scraps/translation';
 import type {UseOverlayProps} from '@sentry/scraps/useOverlay';
 import {useOverlay} from '@sentry/scraps/useOverlay';
+
+import {ThemeScopePortalContents} from '../theme/themeScope';
 
 import type {SingleListProps} from './list';
 import type {
@@ -87,7 +107,7 @@ export interface ControlProps
    * If true, there will be a loading indicator in the menu header.
    */
   loading?: boolean;
-  maxMenuHeight?: number | string;
+  maxMenuHeight?: MaxMenuHeight;
   /**
    * Optional content to display below the menu's header and above the options.
    */
@@ -108,16 +128,16 @@ export interface ControlProps
     | ((actions: {closeOverlay: () => void}) => React.ReactNode);
   menuHeight?: number | string;
   /**
-   * Minimum width for the menu overlay. When unset, the overlay's min-width matches
-   * the trigger's width (overlay default). When set, this value is used instead —
-   * useful when the trigger is intentionally narrow but the options need more room.
-   */
-  menuMinWidth?: number | string;
-  /**
    * Title to display in the menu's header. Keep the title as short as possible.
    */
   menuTitle?: React.ReactNode;
   menuWidth?: number | string;
+  /**
+   * Minimum width for the menu overlay. When unset, the overlay's min-width matches
+   * the trigger's width (overlay default). When set, this value is used instead —
+   * useful when the trigger is intentionally narrow but the options need more room.
+   */
+  minMenuWidth?: MinMenuWidth;
   /**
    * Controls the selection widget type.
    *
@@ -145,12 +165,22 @@ export interface ControlProps
   size?: FormSize;
 
   /**
-   * Optional replacement for the default trigger button. Note that the replacement must
-   * forward `props` and `ref` its outer wrap, otherwise many accessibility features
-   * won't work correctly.
+   * Optional replacement for the default trigger button. Return
+   * `OverlayTrigger.Button` or `OverlayTrigger.IconButton` from
+   * `@sentry/scraps/overlayTrigger` and spread `props` onto it; other
+   * components fail type-checking.
+   *
+   * @example
+   * trigger={props => <OverlayTrigger.Button {...props} prefix="Status" />}
    */
   trigger?: (props: TriggerProps, isOpen: boolean) => React.ReactNode;
   triggerId?: string;
+  /**
+   * Whether to render the menu inside a React portal on `document.body` (false by
+   * default). Enable it when an ancestor clips the menu or stacks above it, such as
+   * a scrolling container or an element with its own `z-index`.
+   */
+  usePortal?: boolean;
 }
 
 /**
@@ -177,12 +207,13 @@ export function Control<Value extends SelectKey>({
   menuTitle,
   maxMenuHeight = '32rem',
   menuWidth,
-  menuMinWidth,
+  minMenuWidth,
   menuHeight,
   menuHeaderTrailingItems,
   menuBody,
   menuFooter,
   onOpenChange,
+  usePortal = false,
   items = [],
   isOptionDisabled,
   value,
@@ -195,12 +226,12 @@ export function Control<Value extends SelectKey>({
   loading = false,
   mode = 'list',
   children,
-  menuRef,
+  onMeasureMenuWidth,
   ...wrapperProps
 }: ControlProps & {
   isOptionDisabled?: (option: SelectOptionWithKey<Value>) => boolean;
   items?: Array<SelectOptionOrSectionWithKey<Value>>;
-  menuRef?: React.Ref<HTMLDivElement>;
+  onMeasureMenuWidth?: (width: number) => void;
   value?: Value | Value[] | undefined;
 }) {
   const {t} = useTranslation();
@@ -227,30 +258,14 @@ export function Control<Value extends SelectKey>({
     }
   };
 
-  const selectableOptionCount = useMemo(() => {
-    const {hidden: hiddenOptions} = getHiddenOptions(
-      items,
-      search,
-      Infinity,
-      searchFilter
-    );
-    const disabledOptions = new Set(getDisabledOptions(items, isOptionDisabled));
+  const flatOptions = items.flatMap(item => ('options' in item ? item.options : item));
 
-    return items.reduce((count, item) => {
-      if ('options' in item) {
-        return (
-          count +
-          item.options.filter(
-            option => !hiddenOptions.has(option.key) && !disabledOptions.has(option.key)
-          ).length
-        );
-      }
-
-      return (
-        count + (!hiddenOptions.has(item.key) && !disabledOptions.has(item.key) ? 1 : 0)
-      );
-    }, 0);
-  }, [items, search, searchFilter, isOptionDisabled]);
+  // Only Enter needs the count. Avoid scoring every option twice while typing.
+  function getSelectableOptionCount() {
+    const {hidden} = getHiddenOptions(items, search, Infinity, searchFilter);
+    const disabled = new Set(getDisabledOptions(items, isOptionDisabled));
+    return flatOptions.filter(({key}) => !hidden.has(key) && !disabled.has(key)).length;
+  }
 
   const {keyboardProps: searchKeyboardProps} = useKeyboard({
     onKeyDown: e => {
@@ -284,7 +299,8 @@ export function Control<Value extends SelectKey>({
             ?.focus();
         };
 
-        if (selectableOptionCount > 0 && !loading) {
+        const selectableOptionCount = loading ? 0 : getSelectableOptionCount();
+        if (selectableOptionCount > 0) {
           if (selectableOptionCount === 1 && firstOption) {
             firstOption.click();
           } else {
@@ -407,9 +423,24 @@ export function Control<Value extends SelectKey>({
    * constant width while the user types into the search box.
    */
   const [menuFullWidth, setMenuFullWidth] = useState<number>();
+  const menuRef = useRef<HTMLDivElement>(null);
+  // Search may already be focused when options load. Measure the longest
+  // label without the previous width or the current search filter.
+  const measuring = !!onMeasureMenuWidth;
+  useLayoutEffect(() => {
+    if (overlayIsOpen && onMeasureMenuWidth && menuRef.current) {
+      onMeasureMenuWidth(menuRef.current.offsetWidth + 1);
+    }
+  }, [overlayIsOpen, onMeasureMenuWidth]);
+
+  const [tooltipContainer, setTooltipContainer] = useState<HTMLDivElement | null>(null);
   // When search box is focused, read the menu's width and lock it at that value to
   // prevent visual jumps during search
-  const onSearchFocus = () => setMenuFullWidth(overlayRef.current?.offsetWidth);
+  const onSearchFocus = () => {
+    if (menuWidth == null) {
+      setMenuFullWidth(overlayRef.current?.offsetWidth);
+    }
+  };
   // When search box is blurred, release the lock the menu's width
   const onSearchBlur = () => !search && setMenuFullWidth(undefined);
 
@@ -419,14 +450,7 @@ export function Control<Value extends SelectKey>({
    */
   const triggerLabel: React.ReactNode = useMemo(() => {
     const values = Array.isArray(value) ? value : [value];
-    const options = items
-      .flatMap(item => {
-        if ('options' in item) {
-          return item.options;
-        }
-        return item;
-      })
-      .filter(item => values.includes(item.value));
+    const options = flatOptions.filter(item => values.includes(item.value));
 
     if (options.length === 0) {
       return <TriggerLabel>{t('None')}</TriggerLabel>;
@@ -440,7 +464,7 @@ export function Control<Value extends SelectKey>({
         )}
       </Fragment>
     );
-  }, [items, t, value]);
+  }, [flatOptions, t, value]);
 
   const {keyboardProps: triggerKeyboardProps} = useKeyboard({
     onKeyDown: e => {
@@ -464,11 +488,14 @@ export function Control<Value extends SelectKey>({
     return true;
   }, [value]);
 
+  // React Stately returns a new state object on every render. Positioning
+  // the overlay shouldn't invalidate every option in the menu.
+  const {open, close, setOpen, toggle} = overlayState;
   const contextValue = useMemo(() => {
     return {
-      overlayState,
+      overlayState: {isOpen: overlayIsOpen, open, close, setOpen, toggle},
       overlayIsOpen,
-      search,
+      search: measuring ? '' : search,
       searchable: searchEnabled,
       size,
       disabled,
@@ -476,8 +503,12 @@ export function Control<Value extends SelectKey>({
       highlightSearch,
     };
   }, [
-    overlayState,
+    open,
+    close,
+    setOpen,
+    toggle,
     overlayIsOpen,
+    measuring,
     search,
     searchEnabled,
     size,
@@ -499,6 +530,102 @@ export function Control<Value extends SelectKey>({
     overlayTriggerProps
   );
 
+  const menu = (
+    <StyledPositionWrapper
+      visible={overlayIsOpen}
+      zIndex={theme.zIndex?.dropdown}
+      {...overlayProps}
+      onFocusCapture={() => {
+        pendingAutoFocus.current = false;
+      }}
+    >
+      {overlayIsOpen && (
+        <FocusScope contain>
+          <TooltipContext value={{container: tooltipContainer}}>
+            <StyledOverlay
+              ref={menuRef}
+              width={measuring ? undefined : (menuWidth ?? menuFullWidth)}
+              height={menuHeight}
+              minWidth={minMenuWidth ?? overlayProps.style?.minWidth}
+              maxWidth={
+                overlayProps.style?.maxWidth
+                  ? `calc(${withUnits(overlayProps.style.maxWidth)} * 0.9)`
+                  : undefined
+              }
+              maxHeight={overlayProps.style?.maxHeight}
+              maxHeightProp={maxMenuHeight}
+              data-menu-has-header={hasHeader}
+              data-menu-has-search={searchEnabled}
+              data-menu-has-footer={!!menuFooter}
+            >
+              {hasHeader && (
+                <Header
+                  borderBottomColor={searchEnabled ? 'none' : 'secondary'}
+                  padding={searchEnabled ? 'xs lg 0 lg' : 'xs lg'}
+                >
+                  {/* The clear button's height, so the header doesn't resize
+                    when it appears or disappears */}
+                  <Flex align="center" justify="between" gap="xl" minHeight="24px">
+                    {menuTitle && <Title>{menuTitle}</Title>}
+                    <Flex align="center" gap="xs" marginLeft="auto">
+                      {loading && <StyledSpinner size={12} />}
+                      {typeof menuHeaderTrailingItems === 'function'
+                        ? menuHeaderTrailingItems({closeOverlay: overlayState.close})
+                        : menuHeaderTrailingItems}
+                      {showClearButton && (
+                        <ClearButton
+                          onClick={() => onClear?.({overlayState})}
+                          size="zero"
+                          variant="transparent"
+                          aria-hidden={!hasSelection}
+                          disabled={!hasSelection}
+                        >
+                          {t('Clear')}
+                        </ClearButton>
+                      )}
+                    </Flex>
+                  </Flex>
+                </Header>
+              )}
+              {searchEnabled && (
+                <Container borderBottomColor="secondary">
+                  <Search
+                    ref={searchRef}
+                    placeholder={normalizedSearch?.placeholder ?? 'Search…'}
+                    value={searchInputValue}
+                    onFocus={onSearchFocus}
+                    onBlur={onSearchBlur}
+                    onChange={e => updateSearch(e.target.value)}
+                    {...searchKeyboardProps}
+                  />
+                </Container>
+              )}
+              {typeof menuBody === 'function'
+                ? menuBody({closeOverlay: overlayState.close})
+                : menuBody}
+              {!hideOptions && <Stack minHeight="0">{children}</Stack>}
+              {menuFooter && (
+                <Footer>
+                  {/* Block wrapper so footer content spans the full width, as
+                    Footer is a row flex container that shrinks its children */}
+                  <Container width="100%">
+                    {typeof menuFooter === 'function'
+                      ? menuFooter({
+                          closeOverlay: overlayState.close,
+                          resetSearch: () => updateSearch(''),
+                        })
+                      : menuFooter}
+                  </Container>
+                </Footer>
+              )}
+            </StyledOverlay>
+          </TooltipContext>
+          <Container display="contents" ref={setTooltipContainer} />
+        </FocusScope>
+      )}
+    </StyledPositionWrapper>
+  );
+
   return (
     <ControlContext value={contextValue}>
       {/* A flex wrapper hugs the trigger. As a block, it would put the inline
@@ -511,96 +638,12 @@ export function Control<Value extends SelectKey>({
         ) : (
           <OverlayTrigger.Button {...mergedTriggerProps} />
         )}
-        <StyledPositionWrapper
-          visible={overlayIsOpen}
-          zIndex={theme.zIndex?.dropdown}
-          {...overlayProps}
-        >
-          {overlayIsOpen && (
-            <StyledOverlay
-              ref={menuRef}
-              onFocusCapture={() => {
-                pendingAutoFocus.current = false;
-              }}
-              width={menuWidth ?? menuFullWidth}
-              height={menuHeight}
-              minWidth={menuMinWidth ?? overlayProps.style?.minWidth}
-              maxWidth={
-                overlayProps.style?.maxWidth
-                  ? `calc(${withUnits(overlayProps.style.maxWidth)} * 0.9)`
-                  : undefined
-              }
-              maxHeight={overlayProps.style?.maxHeight}
-              maxHeightProp={maxMenuHeight}
-              data-menu-has-header={hasHeader}
-              data-menu-has-search={searchEnabled}
-              data-menu-has-footer={!!menuFooter}
-            >
-              <FocusScope contain>
-                {hasHeader && (
-                  <Header
-                    borderBottom={searchEnabled ? 'none' : 'secondary'}
-                    padding={searchEnabled ? 'xs lg 0 lg' : 'xs lg'}
-                  >
-                    {/* The clear button's height, so the header doesn't resize
-                        when it appears or disappears */}
-                    <Flex align="center" justify="between" gap="xl" minHeight="24px">
-                      {menuTitle && <Title>{menuTitle}</Title>}
-                      <Flex align="center" gap="xs" marginLeft="auto">
-                        {loading && <StyledSpinner size={12} />}
-                        {typeof menuHeaderTrailingItems === 'function'
-                          ? menuHeaderTrailingItems({closeOverlay: overlayState.close})
-                          : menuHeaderTrailingItems}
-                        {showClearButton && (
-                          <ClearButton
-                            onClick={() => onClear?.({overlayState})}
-                            size="zero"
-                            variant="transparent"
-                            aria-hidden={!hasSelection}
-                            disabled={!hasSelection}
-                          >
-                            {t('Clear')}
-                          </ClearButton>
-                        )}
-                      </Flex>
-                    </Flex>
-                  </Header>
-                )}
-                {searchEnabled && (
-                  <Container borderBottom="secondary">
-                    <Search
-                      ref={searchRef}
-                      placeholder={normalizedSearch?.placeholder ?? 'Search…'}
-                      value={searchInputValue}
-                      onFocus={onSearchFocus}
-                      onBlur={onSearchBlur}
-                      onChange={e => updateSearch(e.target.value)}
-                      {...searchKeyboardProps}
-                    />
-                  </Container>
-                )}
-                {typeof menuBody === 'function'
-                  ? menuBody({closeOverlay: overlayState.close})
-                  : menuBody}
-                {!hideOptions && <Stack minHeight="0">{children}</Stack>}
-                {menuFooter && (
-                  <Footer>
-                    {/* Block wrapper so footer content spans the full width, as
-                        Footer is a row flex container that shrinks its children */}
-                    <Container width="100%">
-                      {typeof menuFooter === 'function'
-                        ? menuFooter({
-                            closeOverlay: overlayState.close,
-                            resetSearch: () => updateSearch(''),
-                          })
-                        : menuFooter}
-                    </Container>
-                  </Footer>
-                )}
-              </FocusScope>
-            </StyledOverlay>
-          )}
-        </StyledPositionWrapper>
+        {usePortal
+          ? createPortal(
+              <ThemeScopePortalContents>{menu}</ThemeScopePortalContents>,
+              document.body
+            )
+          : menu}
       </Container>
     </ControlContext>
   );

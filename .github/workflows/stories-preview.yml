@@ -9,14 +9,15 @@ name: '[NOT REQUIRED] stories preview links'
 on:
   deployment_status:
 
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
 
 jobs:
   stories-preview:
     name: post stories preview links
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: write
     timeout-minutes: 3
     # Only the successful Vercel preview deployment. Production deploys land on
     # master and have no associated *open* PR, so they're filtered out below.

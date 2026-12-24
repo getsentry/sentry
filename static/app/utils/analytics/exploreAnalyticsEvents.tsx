@@ -1,6 +1,6 @@
 import type {Organization} from 'sentry/types/organization';
+import type {TraceItemDataset} from 'sentry/types/traceItem';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
-import type {TraceItemDataset} from 'sentry/views/explore/types';
 
 export type TransformationAnalyticsSource = 'explore' | 'dashboards';
 
@@ -25,12 +25,33 @@ type DroppedDataAnalyticsContext = {
 };
 
 export type ExploreAnalyticsEventParameters = {
-  'explore.chart_context.changes_layer_toggled': DroppedDataAnalyticsContext & {
-    selected: boolean;
+  'explore.chart_context.annotation_chart_clicked': DroppedDataAnalyticsContext & {
+    annotation_count: number;
+    categories: string[];
+    element: 'chip' | 'marker';
+  };
+  'explore.chart_context.annotation_page_changed': DroppedDataAnalyticsContext & {
+    direction: 'next' | 'previous';
+    focused: boolean;
+    page: number;
+  };
+  'explore.chart_context.annotation_release_clicked': DroppedDataAnalyticsContext & {
+    focused: boolean;
+    page: number;
+  };
+  'explore.chart_context.annotation_sort_changed': DroppedDataAnalyticsContext & {
+    direction: 'asc' | 'desc';
+  };
+  'explore.chart_context.annotation_types_changed': DroppedDataAnalyticsContext & {
+    categories: string[];
   };
   'explore.chart_context.drawer_opened': DroppedDataAnalyticsContext & {
+    focused: boolean;
     tab: string;
-    section?: string;
+    // Set when an annotations band chip or pinned marker opened the drawer
+    annotation_count?: number;
+    categories?: string[];
+    entry_point?: 'band' | 'marker';
   };
   'explore.chart_context.tab_selected': DroppedDataAnalyticsContext & {tab: string};
   'explore.confidence.layer_toggled': DroppedDataAnalyticsContext & {selected: boolean};
@@ -39,13 +60,13 @@ export type ExploreAnalyticsEventParameters = {
     reason: string;
   };
   'explore.dropped_data.drawer_opened': DroppedDataAnalyticsContext;
-  'explore.dropped_data.layer_toggled': DroppedDataAnalyticsContext & {selected: boolean};
   'explore.dropped_data.legend_outcome_toggled': DroppedDataAnalyticsContext & {
     outcome: string;
     selected: boolean;
   };
-  'explore.dropped_data.scope_toggled': DroppedDataAnalyticsContext & {
-    scope: 'unexpected' | 'all';
+  'explore.dropped_data.outcome_filter_changed': DroppedDataAnalyticsContext & {
+    kinds: string[];
+    scope: 'unexpected' | 'all' | 'custom';
   };
   'explore.floating_trigger.clear_selection': {organization: Organization};
   'explore.floating_trigger.compare_attribute_breakdowns': {organization: Organization};
@@ -104,17 +125,25 @@ export type ExploreAnalyticsEventParameters = {
 type ExploreAnalyticsEventKey = keyof ExploreAnalyticsEventParameters;
 
 export const exploreAnalyticsEventMap = {
-  'explore.chart_context.changes_layer_toggled':
-    'Explore: Chart Context Changes Layer Toggled',
+  'explore.chart_context.annotation_chart_clicked':
+    'Explore: Chart Context Annotation Chart Clicked',
+  'explore.chart_context.annotation_page_changed':
+    'Explore: Chart Context Annotation Page Changed',
+  'explore.chart_context.annotation_release_clicked':
+    'Explore: Chart Context Annotation Release Clicked',
+  'explore.chart_context.annotation_sort_changed':
+    'Explore: Chart Context Annotation Sort Changed',
+  'explore.chart_context.annotation_types_changed':
+    'Explore: Chart Context Annotation Types Changed',
   'explore.chart_context.drawer_opened': 'Explore: Chart Context Drawer Opened',
   'explore.chart_context.tab_selected': 'Explore: Chart Context Tab Selected',
   'explore.confidence.layer_toggled': 'Explore: Confidence Layer Toggled',
   'explore.dropped_data.ask_seer_clicked': 'Explore: Dropped Data Ask Seer Clicked',
   'explore.dropped_data.drawer_opened': 'Explore: Dropped Data Drawer Opened',
-  'explore.dropped_data.layer_toggled': 'Explore: Dropped Data Layer Toggled',
   'explore.dropped_data.legend_outcome_toggled':
     'Explore: Dropped Data Legend Outcome Toggled',
-  'explore.dropped_data.scope_toggled': 'Explore: Dropped Data Scope Toggled',
+  'explore.dropped_data.outcome_filter_changed':
+    'Explore: Dropped Data Outcome Filter Changed',
   'explore.floating_trigger.clear_selection': 'Explore: Floating Trigger Clear Selection',
   'explore.floating_trigger.compare_attribute_breakdowns':
     'Explore: Floating Trigger Compare Attribute Breakdowns',

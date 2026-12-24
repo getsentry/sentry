@@ -14,10 +14,7 @@ import {useEffectAfterFirstRender} from 'sentry/utils/useEffectAfterFirstRender'
 import {VirtualizedTreeReducer} from './useVirtualizedTreeReducer';
 import {VirtualizedTree} from './VirtualizedTree';
 import type {VirtualizedTreeNode} from './VirtualizedTreeNode';
-import type {
-  VirtualizedTreeRenderedRow,
-  VirtualizedTreeRenderedRowHandlers,
-} from './virtualizedTreeUtils';
+import type {VirtualizedTreeRenderedRow} from './virtualizedTreeUtils';
 import {
   cancelAnimationTimeout,
   computeVirtualizedTreeNodeScrollTop,
@@ -130,10 +127,6 @@ export interface UseVirtualizedTreeProps<T extends TreeLike> {
     coordinates?: {depth: number; top: number}
   ) => void;
   overscroll?: number;
-  renderRow?: (
-    item: VirtualizedTreeRenderedRow<T>,
-    itemHandlers: VirtualizedTreeRenderedRowHandlers<T>
-  ) => React.ReactNode;
   skipFunction?: (node: VirtualizedTreeNode<T>) => boolean;
   sortFunction?: (a: VirtualizedTreeNode<T>, b: VirtualizedTreeNode<T>) => number;
   virtualizedTree?: VirtualizedTree<T>;
@@ -148,6 +141,7 @@ export function useVirtualizedTree<T extends TreeLike>(
   const hoveredGhostRowRef = useRef<HTMLDivElement | null>(null);
   const pendingScrollRef = useRef<{
     depth: number;
+    focus: boolean;
     index: number;
     scrollTop: number;
   } | null>(null);
@@ -181,22 +175,28 @@ export function useVirtualizedTree<T extends TreeLike>(
         overscroll: state.overscroll,
         rowHeight: props.rowHeight,
       }),
-    [state.scrollHeight, state.scrollTop, state.overscroll, tree, props.rowHeight]
+    [
+      state.scrollHeight,
+      state.scrollTop,
+      state.overscroll,
+      tree.flattened,
+      props.rowHeight,
+    ]
   );
 
   const flattenedHistory = useRef<ReadonlyArray<VirtualizedTreeNode<T>>>(tree.flattened);
   const expandedHistory = useRef(new Set<T>());
 
-  // Keep a ref to latest state to avoid re-rendering
+  // Keep refs to the latest values so that event handlers can read them without re-rendering
   const latestStateRef = useRef(state);
-  // oxlint-disable-next-line react/refs
-  latestStateRef.current = state;
   const latestTreeRef = useRef(tree);
-  // oxlint-disable-next-line react/refs
-  latestTreeRef.current = tree;
   const latestItemsRef = useRef(items);
-  // oxlint-disable-next-line react/refs
-  latestItemsRef.current = items;
+  useLayoutEffect(() => {
+    latestStateRef.current = state;
+    latestTreeRef.current = tree;
+    latestItemsRef.current = items;
+    flattenedHistory.current = tree.flattened;
+  }, [state, tree, items]);
 
   useEffect(() => {
     markRowAsClicked(state.selectedNodeIndex, items, {
@@ -255,7 +255,6 @@ export function useVirtualizedTree<T extends TreeLike>(
     });
 
     expandedHistory.current = newTree.getAllExpandedNodes(expandedHistory.current);
-    flattenedHistory.current = newTree.flattened;
   }, [
     props.tree,
     props.virtualizedTree,
@@ -417,6 +416,9 @@ export function useVirtualizedTree<T extends TreeLike>(
           scrollTop: latestStateRef.current.scrollTop,
           theme,
         });
+        latestItemsRef.current
+          .find(item => item.key === index)
+          ?.ref?.focus({preventScroll: true});
       }
     };
 
@@ -580,6 +582,47 @@ export function useVirtualizedTree<T extends TreeLike>(
     []
   );
 
+  // Selects a row and scrolls to it, even when it isn't rendered yet
+  const scrollToIndex = useCallback(
+    (
+      targetTree: VirtualizedTree<T>,
+      index: number,
+      {focus = false}: {focus?: boolean} = {}
+    ) => {
+      const node = targetTree.flattened[index];
+      if (!node) {
+        return;
+      }
+
+      const scrollTop = computeVirtualizedTreeNodeScrollTop(
+        {
+          index,
+          rowHeight: props.rowHeight,
+          scrollHeight: latestStateRef.current.scrollHeight,
+          currentScrollTop: latestStateRef.current.scrollTop,
+          maxScrollableHeight: targetTree.flattened.length * props.rowHeight,
+        },
+        'center'
+      );
+
+      dispatch({type: 'scroll to index', payload: {selectedNodeIndex: index, scrollTop}});
+
+      markRowAsClicked(index, latestItemsRef.current, {
+        ghostRowRef: clickedGhostRowRef.current,
+        rowHeight: props.rowHeight,
+        scrollTop,
+        theme,
+      });
+
+      // A view larger than the previous one has to render before it can be
+      // scrolled to its new position, or the scroll is clamped to the previous
+      // scroll height, so the scroll waits for the next commit. That commit also
+      // renders the row, so it can be focused then.
+      pendingScrollRef.current = {depth: node.depth, focus, index, scrollTop};
+    },
+    [props.rowHeight, theme]
+  );
+
   // Keyboard navigation for row
   const handleRowKeyDown = useCallback(
     (event: React.KeyboardEvent) => {
@@ -613,15 +656,11 @@ export function useVirtualizedTree<T extends TreeLike>(
         event.preventDefault();
 
         if (event.metaKey || event.ctrlKey) {
-          const index = latestTreeRef.current.flattened.length - 1;
-
-          dispatch({type: 'set selected node index', payload: index});
-          markRowAsClicked(index, latestItemsRef.current, {
-            ghostRowRef: clickedGhostRowRef.current,
-            rowHeight: props.rowHeight,
-            scrollTop: latestStateRef.current.scrollTop,
-            theme,
-          });
+          scrollToIndex(
+            latestTreeRef.current,
+            latestTreeRef.current.flattened.length - 1,
+            {focus: true}
+          );
           return;
         }
 
@@ -675,13 +714,7 @@ export function useVirtualizedTree<T extends TreeLike>(
         event.preventDefault();
 
         if (event.metaKey || event.ctrlKey) {
-          dispatch({type: 'set selected node index', payload: 0});
-          markRowAsClicked(0, latestItemsRef.current, {
-            ghostRowRef: clickedGhostRowRef.current,
-            rowHeight: props.rowHeight,
-            scrollTop: latestStateRef.current.scrollTop,
-            theme,
-          });
+          scrollToIndex(latestTreeRef.current, 0, {focus: true});
           return;
         }
 
@@ -726,7 +759,14 @@ export function useVirtualizedTree<T extends TreeLike>(
         }
       }
     },
-    [handleExpandTreeNode, props.rowHeight, props.scrollContainer, onScrollToNode, theme]
+    [
+      handleExpandTreeNode,
+      props.rowHeight,
+      props.scrollContainer,
+      onScrollToNode,
+      scrollToIndex,
+      theme,
+    ]
   );
 
   const handleScrollTo = useCallback(
@@ -740,28 +780,7 @@ export function useVirtualizedTree<T extends TreeLike>(
         return;
       }
 
-      // It is a bit unfortunate, but expandNode assumes a parent->child relationship
-      // meaning a child node cannot expand its parent. This means that after we find our leaf node,
-      // we need to call expand nodes in reverse path to our node, so we need to find the path
-      // to our leaf node first, then expand each node in reverse order. This is a bit inefficient, but
-      // it enables us to make constant space updates to the tree and avoid doing an O(n) lookup
-      // for all node children when they are expanded. Since stack size is capped, this should never
-      // exceed a couple hundred iterations and **should** be a reasonable tradeoff in performance.
-      const edges: Array<VirtualizedTreeNode<T>> = [];
-      let path = node.parent;
-
-      while (path && !path.expanded) {
-        edges.push(path);
-        path = path.parent;
-      }
-
-      while (edges.length) {
-        const next = edges.pop();
-        if (next) {
-          latestTreeRef.current.expandNode(next, true);
-        }
-      }
-
+      latestTreeRef.current.expandToNode(node);
       const newTree = new VirtualizedTree(
         latestTreeRef.current.roots,
         latestTreeRef.current.flattened
@@ -772,41 +791,11 @@ export function useVirtualizedTree<T extends TreeLike>(
       if (newlyVisibleIndex === -1) {
         return;
       }
-      const newScrollTop = computeVirtualizedTreeNodeScrollTop(
-        {
-          index: newlyVisibleIndex,
-          rowHeight: props.rowHeight,
-          scrollHeight: latestStateRef.current.scrollHeight,
-          currentScrollTop: latestStateRef.current.scrollTop,
-          maxScrollableHeight: newTree.flattened.length * props.rowHeight,
-        },
-        'center'
-      );
 
       setTree(newTree);
-      dispatch({
-        type: 'scroll to index',
-        payload: {selectedNodeIndex: newlyVisibleIndex, scrollTop: newScrollTop},
-      });
-
-      markRowAsClicked(newlyVisibleIndex, latestItemsRef.current, {
-        ghostRowRef: clickedGhostRowRef.current,
-        rowHeight: props.rowHeight,
-        scrollTop: newScrollTop,
-        theme,
-      });
-
-      // A view larger than the previous one has to render before it can be
-      // scrolled to its new position, or the scroll is clamped to the previous
-      // scroll height, so the scroll waits for the next commit.
-      pendingScrollRef.current = {
-        depth: node.depth,
-        index: newlyVisibleIndex,
-        scrollTop: newScrollTop,
-      };
+      scrollToIndex(newTree, newlyVisibleIndex);
     },
-
-    [props.rowHeight, props.scrollContainer, theme]
+    [props.scrollContainer, scrollToIndex]
   );
 
   useLayoutEffect(() => {
@@ -825,11 +814,14 @@ export function useVirtualizedTree<T extends TreeLike>(
       props.scrollContainer.scrollTo({top: pendingScroll.scrollTop});
     }
 
-    onScrollToNode?.(
-      latestItemsRef.current.find(item => item.key === pendingScroll.index),
-      props.scrollContainer,
-      {top: pendingScroll.scrollTop, depth: pendingScroll.depth}
-    );
+    const row = latestItemsRef.current.find(item => item.key === pendingScroll.index);
+    if (pendingScroll.focus) {
+      row?.ref?.focus({preventScroll: true});
+    }
+    onScrollToNode?.(row, props.scrollContainer, {
+      top: pendingScroll.scrollTop,
+      depth: pendingScroll.depth,
+    });
   });
 
   // Basic required styles for the scroll container
@@ -848,41 +840,6 @@ export function useVirtualizedTree<T extends TreeLike>(
     const height = tree.flattened.length * props.rowHeight;
     return {height, maxHeight: height};
   }, [tree.flattened.length, props.rowHeight]);
-
-  const renderRow = props.renderRow;
-
-  const renderedItems = useMemo(() => {
-    if (!renderRow) {
-      return [];
-    }
-    const renderered: React.ReactNode[] = [];
-
-    // It is important that we do not create a copy of item
-    // because refs will assign the dom node to the item.
-    // If we map, we get a new object that our internals will not be able to access.
-    // oxlint-disable-next-line react/refs
-    for (const item of latestItemsRef.current) {
-      renderered.push(
-        // oxlint-disable-next-line react/refs
-        renderRow(item, {
-          handleRowClick: handleRowClick(item.key),
-          handleExpandTreeNode,
-          handleRowKeyDown,
-          handleRowMouseEnter: handleRowMouseEnter(item.key),
-          selectedNodeIndex: state.selectedNodeIndex,
-        })
-      );
-    }
-
-    return renderered;
-  }, [
-    handleRowClick,
-    handleRowKeyDown,
-    state.selectedNodeIndex,
-    handleRowMouseEnter,
-    handleExpandTreeNode,
-    renderRow,
-  ]);
 
   // Register a resize observer for when the scroll container is resized.
   // When the container is resized, update the scroll height in our state.
@@ -919,8 +876,7 @@ export function useVirtualizedTree<T extends TreeLike>(
       }
       resizeObserver.disconnect();
     };
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [props.scrollContainer, props.rowHeight]);
+  }, [props.scrollContainer]);
 
   const getNodeAtIndex = useCallback((index: number) => {
     return latestItemsRef.current.find(row => row.key === index)?.item?.node;
@@ -929,7 +885,6 @@ export function useVirtualizedTree<T extends TreeLike>(
   return {
     tree,
     items,
-    renderedItems,
     selectedNodeIndex: state.selectedNodeIndex,
     dispatch,
     handleScrollTo,

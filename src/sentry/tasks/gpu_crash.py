@@ -13,19 +13,17 @@ from collections.abc import MutableMapping, Sequence
 from typing import Any, cast
 
 import sentry_sdk
-from taskbroker_client.constants import CompressionType
 
 from sentry import options
-from sentry.ingest.event_payload import load_event_payload
 from sentry.killswitches import killswitch_matches_context
 from sentry.lang.native.gpu import apply_gpu_crash_symbolication
+from sentry.lang.native.sources import get_internal_source
 from sentry.lang.native.teapot import TeapotAttachment, TeapotUnavailable, submit_to_teapot
 from sentry.lang.native.utils import (
     find_all_shader_debug_attachments,
     find_gpu_crash_dump_attachment,
 )
 from sentry.models.project import Project
-from sentry.services.eventstore import processing
 from sentry.silo.base import SiloMode
 from sentry.tasks import store
 from sentry.tasks.base import instrumented_task
@@ -52,23 +50,19 @@ def _teapot_circuit_breaker() -> CircuitBreaker:
     namespace=gpu_crash_dump_tasks,
     processing_deadline_duration=120,
     silo_mode=SiloMode.CELL,
-    compression_type=CompressionType.ZSTD,
 )
 def symbolicate_gpu_crash_event(
-    cache_key: str | None = None,
+    data: MutableMapping[str, Any] | None = None,
     start_time: float | None = None,
     event_id: str | None = None,
-    data: MutableMapping[str, Any] | None = None,
     has_attachments: bool = False,
     from_reprocessing: bool = False,
     **kwargs: Any,
 ) -> None:
     """Run teapot over the event's ``.nv-gpudmp`` and apply the decode, pre-save."""
-    data = load_event_payload(data, cache_key, processing.event_processing_store)
     if data is None:
-        metrics.incr("tasks.gpu_crash.skipped", tags={"reason": "cache"})
+        store.report_missing_payload("gpu_crash", event_id, kwargs)
         return
-
     event_id = str(data["event_id"])
     project_id = data["project"]
     set_current_event_project(project_id)
@@ -81,7 +75,6 @@ def symbolicate_gpu_crash_event(
     # Always continue to save — the event was ingested (and billed) by Relay.
     store.submit_process(
         from_reprocessing=from_reprocessing,
-        cache_key=cache_key,
         event_id=event_id,
         start_time=start_time,
         data_has_changed=has_changed,
@@ -142,6 +135,9 @@ def _try_symbolicate(data: MutableMapping[str, Any], project_id: int, event_id: 
             metrics.incr("tasks.gpu_crash.skipped", tags={"reason": "project_missing"})
             return False
 
+        sources = (
+            [get_internal_source(project)] if options.get("teapot.shader-sources.enabled") else None
+        )
         try:
             with metrics.timer("tasks.gpu_crash.teapot"):
                 response = submit_to_teapot(
@@ -149,6 +145,7 @@ def _try_symbolicate(data: MutableMapping[str, Any], project_id: int, event_id: 
                     event_id,
                     cast(TeapotAttachment, dump),
                     cast(Sequence[TeapotAttachment], shaders),
+                    sources=sources,
                 )
         except TeapotUnavailable:
             # A genuine outage — feed the breaker so repeated failures trip it.

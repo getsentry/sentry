@@ -5,7 +5,7 @@ from typing import Any
 from uuid import uuid4
 
 import boto3
-import orjson
+import meteorjson as orjson
 from botocore.client import Config
 from botocore.exceptions import ClientError, ParamValidationError
 

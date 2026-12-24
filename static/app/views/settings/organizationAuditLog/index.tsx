@@ -18,7 +18,7 @@ import {AuditLogList} from './auditLogList';
 
 type AuditLogResponse = {options: string[]; rows: AuditLog[]};
 
-function OrganizationAuditLog() {
+export default function OrganizationAuditLog() {
   const organization = useOrganization();
 
   const hasPermission = organization.access.includes('org:write') || isActiveSuperuser();
@@ -37,8 +37,12 @@ function OrganizationAuditLog() {
   );
   const cursor = queryParams.cursor ?? undefined;
   const eventType = queryParams.event ?? undefined;
-  const start = queryParams.start ?? undefined;
-  const end = queryParams.end ?? undefined;
+  // Drop malformed dates (e.g. from a hand-edited URL), which would throw when formatted.
+  const hasValidRange =
+    normalizeDateTimeString(queryParams.start) &&
+    normalizeDateTimeString(queryParams.end);
+  const start = hasValidRange ? (queryParams.start ?? undefined) : undefined;
+  const end = hasValidRange ? (queryParams.end ?? undefined) : undefined;
   const statsPeriod = queryParams.statsPeriod ?? undefined;
   const utc = queryParams.utc === true || getUserTimezone() === 'UTC';
 
@@ -118,5 +122,3 @@ function OrganizationAuditLog() {
     </Fragment>
   );
 }
-
-export default OrganizationAuditLog;

@@ -23,8 +23,8 @@ describe('ChangeAgenticTriageCohortModal', () => {
     renderGlobalModal();
     act(() => openChangeAgenticTriageCohortModal({organization, onSuccess}));
 
-    await userEvent.click(await screen.findByRole('textbox', {name: 'Cohort'}));
-    await userEvent.click(screen.getByRole('menuitemradio', {name: 'Free'}));
+    await userEvent.click(await screen.findByRole('combobox', {name: 'Cohort'}));
+    await userEvent.click(screen.getByRole('option', {name: 'Free'}));
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalled());
@@ -46,8 +46,8 @@ describe('ChangeAgenticTriageCohortModal', () => {
     renderGlobalModal();
     act(() => openChangeAgenticTriageCohortModal({organization, onSuccess}));
 
-    await userEvent.click(await screen.findByRole('textbox', {name: 'Cohort'}));
-    await userEvent.click(screen.getByRole('menuitemradio', {name: 'None'}));
+    await userEvent.click(await screen.findByRole('combobox', {name: 'Cohort'}));
+    await userEvent.click(screen.getByRole('option', {name: 'None'}));
     await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalled());

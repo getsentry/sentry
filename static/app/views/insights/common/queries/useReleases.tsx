@@ -79,7 +79,7 @@ function useReleases(
   if (metricsFetched) {
     releaseMetrics.forEach(c =>
       c.data?.data?.forEach(release => {
-        metricsStats[release.release!] = {count: release['count()'] as number};
+        metricsStats[String(release.release)] = {count: release['count()'] as number};
       })
     );
   }

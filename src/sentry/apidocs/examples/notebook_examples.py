@@ -31,7 +31,11 @@ BLOCK: dict[str, object] = {
     "createdBy": None,
     "lastEditedBy": None,
     "producerKey": "summary",
+    "workflowRunId": None,
     "producerRevision": 1,
+    "embed": None,
+    "embedSource": None,
+    "embedSummary": None,
 }
 
 NOTEBOOK: dict[str, object] = {
@@ -48,14 +52,41 @@ NOTEBOOK: dict[str, object] = {
     "version": 2,
     "blockCount": 1,
     "isFavorited": False,
-    "titleGeneration": {"status": None},
-    "orchestration": None,
+    "trigger": {
+        "type": "user",
+        "user": {
+            "id": "1",
+            "kind": "user",
+            "name": "Admin",
+            "username": "admin",
+            "email": "admin@example.com",
+            "avatarUrl": "https://example.com/avatar.png",
+            "isActive": True,
+            "isSuspended": False,
+            "hasPasswordAuth": True,
+            "isManaged": False,
+            "dateJoined": "2026-01-05T17:00:00.000000Z",
+            "lastLogin": "2026-11-10T17:50:00.000000Z",
+            "has2fa": True,
+            "lastActive": "2026-11-10T17:55:00.000000Z",
+            "isSuperuser": False,
+            "isStaff": False,
+            "experiments": {},
+            "emails": [{"id": "1", "email": "admin@example.com", "is_verified": True}],
+            "avatar": {
+                "avatarType": "letter_avatar",
+                "avatarUuid": None,
+                "avatarUrl": "https://example.com/avatar.png",
+            },
+        },
+    },
     "template": None,
     "source": {"type": "manual", "ref": {}, "revision": None},
     "filters": {},
     "projectIds": [1],
     "parameters": [],
     "blocks": [BLOCK],
+    "contentRevision": "49f69f64dff2960207bf1194ed34ccdd69f791e05155395c00ec121061c8ae22",
     "actionRequests": [],
 }
 
@@ -67,7 +98,13 @@ class NotebookExamples:
     CREATE_NOTEBOOK = [
         OpenApiExample(
             "Created notebook",
-            value={**NOTEBOOK, "version": 1, "blockCount": 0, "blocks": []},
+            value={
+                **NOTEBOOK,
+                "version": 1,
+                "blockCount": 0,
+                "blocks": [],
+                "contentRevision": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            },
             status_codes=["201"],
             response_only=True,
         ),

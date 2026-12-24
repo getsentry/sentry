@@ -6,6 +6,8 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {t} from 'sentry/locale';
 import {useReplayExists} from 'sentry/utils/replayCount/useReplayExists';
 
+import type {TableDataRow} from './discoverQuery';
+
 export function ViewReplayLink({
   children,
   replayId,
@@ -14,7 +16,7 @@ export function ViewReplayLink({
   end,
 }: {
   children: React.ReactNode;
-  replayId: number | string;
+  replayId: TableDataRow[string];
   to: LinkProps['to'];
   end?: string;
   start?: string;

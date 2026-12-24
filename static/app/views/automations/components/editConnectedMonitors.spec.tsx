@@ -19,12 +19,12 @@ import {selectEvent} from 'sentry-test/selectEvent';
 import {Form} from 'sentry/components/forms/form';
 import {FormModel} from 'sentry/components/forms/model';
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
-import {EnvironmentSelector} from 'sentry/components/workflowEngine/form/environmentSelector';
 import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {DataConditionGroupLogicType} from 'sentry/types/workflowEngine/dataConditions';
 import {useAutomationBuilderErrors} from 'sentry/views/automations/hooks/useAutomationBuilderErrors';
 
+import {EnvironmentSelector} from './forms/environmentSelector';
 import {AutomationBuilderErrorContext} from './automationBuilderErrorContext';
 import {
   validateAutomationBuilderState,
@@ -528,12 +528,12 @@ describe('EditConnectedMonitors', () => {
       </Form>
     );
 
-    await selectEvent.select(await screen.findByRole('textbox'), project.slug);
+    await selectEvent.select(await screen.findByRole('combobox'), project.slug);
     await userEvent.click(screen.getByRole('button', {name: 'All Environments'}));
     expect(screen.queryByRole('option', {name: 'staging'})).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('option', {name: 'production'}));
 
-    await selectEvent.select(screen.getByRole('textbox'), otherProject.slug);
+    await selectEvent.select(screen.getByRole('combobox'), otherProject.slug);
 
     await userEvent.click(screen.getAllByLabelText('Remove item')[0]!);
     expect(screen.getByRole('button', {name: 'production'})).toBeInTheDocument();

@@ -12,6 +12,9 @@ export function SeerExplorerPanel() {
   const {getPageReferrer} = usePageReferrer();
   const {
     closeSeerExplorer,
+    hideSidebar,
+    markSidebarUsed,
+    sidebarAutoFocus,
     sidebarPosition,
     setSidebarPosition,
     sidebarInitialQuery,
@@ -30,7 +33,10 @@ export function SeerExplorerPanel() {
         getPageReferrer={getPageReferrer}
         initialQuery={sidebarInitialQuery}
         appendInitialQuery={sidebarAppendInitialQuery}
+        autoFocusComposer={sidebarAutoFocus}
         onClose={closeSeerExplorer}
+        onPopOut={hideSidebar}
+        onUse={markSidebarUsed}
         sidebarPosition={sidebarPosition}
         onSidebarPositionChange={setSidebarPosition}
       />

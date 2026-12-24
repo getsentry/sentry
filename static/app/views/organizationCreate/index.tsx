@@ -12,6 +12,7 @@ import {toast} from '@sentry/scraps/toast';
 
 import {NarrowLayout} from 'sentry/components/narrowLayout';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
+import {SignupLocalityCards} from 'sentry/components/signupLocalityCards';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {OrganizationSummary} from 'sentry/types/organization';
@@ -56,7 +57,7 @@ const schema = z.object({
   aggregatedDataConsent: z.boolean(),
 });
 
-function OrganizationCreate() {
+export default function OrganizationCreate() {
   const {termsUrl, privacyUrl, isSelfHosted, features, links} = useStore(
     ConfigStore,
     useShallow(state => ({
@@ -188,20 +189,23 @@ function OrganizationCreate() {
                   }}
                 >
                   {field => (
-                    <field.Layout.Stack
-                      label={t('Data Storage Location')}
-                      hintText={tct(
-                        "Choose where to store your organization's data. Please note, you won't be able to change locations once your organization has been created. [learnMore:Learn More]",
-                        {learnMore: <ExternalLink href={DATA_STORAGE_DOCS_LINK} />}
-                      )}
-                      required
+                    <field.RadioGroup
+                      value={field.state.value ?? ''}
+                      onChange={field.handleChange}
                     >
-                      <field.Select
-                        value={field.state.value}
-                        onChange={field.handleChange}
-                        options={localityOptions}
-                      />
-                    </field.Layout.Stack>
+                      {({Card}) => (
+                        <field.Layout.Stack
+                          label={t('Data Storage Location')}
+                          hintText={tct(
+                            "Choose where to store your organization's data. Please note, you won't be able to change locations once your organization has been created. [learnMore:Learn More]",
+                            {learnMore: <ExternalLink href={DATA_STORAGE_DOCS_LINK} />}
+                          )}
+                          required
+                        >
+                          <SignupLocalityCards Card={Card} />
+                        </field.Layout.Stack>
+                      )}
+                    </field.RadioGroup>
                   )}
                 </form.AppField>
               )}
@@ -282,7 +286,7 @@ function OrganizationCreate() {
 
               <Flex
                 justify="end"
-                borderTop="secondary"
+                borderTopColor="secondary"
                 paddingTop="xl"
                 paddingBottom="xl"
               >
@@ -295,5 +299,3 @@ function OrganizationCreate() {
     </SentryDocumentTitle>
   );
 }
-
-export default OrganizationCreate;

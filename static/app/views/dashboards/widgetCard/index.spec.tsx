@@ -12,6 +12,7 @@ import {
   screen,
   userEvent,
   waitFor,
+  within,
 } from 'sentry-test/reactTestingLibrary';
 
 import * as modal from 'sentry/actionCreators/modal';
@@ -149,7 +150,6 @@ describe('Dashboards > WidgetCard', () => {
   });
 
   it('renders with Open in Explore button and opens the Query Selector Modal when clicked', async () => {
-    const spy = jest.spyOn(modal, 'openDashboardWidgetQuerySelectorModal');
     renderWithProviders(
       <WidgetCard
         widget={multipleQueryWidget}
@@ -165,7 +165,12 @@ describe('Dashboards > WidgetCard', () => {
 
     await userEvent.click(await screen.findByLabelText('Widget actions'));
     await userEvent.click(screen.getByRole('menuitemradio', {name: 'Open in Explore'}));
-    expect(spy).toHaveBeenCalledWith({organization, widget: multipleQueryWidget});
+    renderGlobalModal();
+
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getAllByRole('button', {name: 'Open in Explore'})).toHaveLength(
+      multipleQueryWidget.queries.length
+    );
   });
 
   it('renders with Open in Explore button', async () => {
@@ -681,11 +686,14 @@ describe('Dashboards > WidgetCard', () => {
     expect(ReleaseWidgetQueries).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the widget viewer modal when a widget has no id', async () => {
+  it.each([
+    [DisplayType.LINE, 'event.type'],
+    [DisplayType.TABLE, '-count()'],
+  ] as const)('opens an unsaved %s widget', async (displayType, expectedSort) => {
     const widget: Widget = {
       title: 'Widget',
       interval: '5m',
-      displayType: DisplayType.LINE,
+      displayType,
       widgetType: WidgetType.ERRORS,
       queries: [
         {
@@ -694,12 +702,13 @@ describe('Dashboards > WidgetCard', () => {
           columns: [],
           aggregates: ['count()'],
           name: '',
-          orderby: '',
+          orderby: '-count()',
         },
       ],
     };
+    const dashboard = DashboardFixture([widget]);
 
-    const {router} = renderWithProviders(
+    const {router} = render(
       <WidgetCard
         widget={widget}
         selection={selection}
@@ -711,13 +720,29 @@ describe('Dashboards > WidgetCard', () => {
         index="10"
         isPreview
         widgetLegendState={widgetLegendState}
-      />
+      />,
+      {
+        organization,
+        initialRouterConfig: {
+          route: '/organizations/:orgId/dashboard/:dashboardId/',
+          location: {
+            pathname: '/organizations/org-slug/dashboard/42/',
+            query: {project: ['1', '2'], sort: 'event.type'},
+            state: {dashboard},
+          },
+        },
+      }
     );
 
     await userEvent.click(await screen.findByLabelText('Open Full-Screen View'));
     expect(router.location.pathname).toBe(
       '/organizations/org-slug/dashboard/42/widget/10/'
     );
+    expect(router.location.query).toEqual({project: ['1', '2'], sort: expectedSort});
+    expect(router.location.state).toBeNull();
+
+    router.navigate(-1);
+    expect(router.location.state).toEqual({dashboard});
   });
 
   it('removes only widget viewer params when the viewer modal closes without a dashboard', async () => {
@@ -1082,7 +1107,7 @@ describe('Dashboards > WidgetCard', () => {
         ['data-browsing-time-series-confidence']
       );
 
-      expect(await screen.findByText('Low confidence data')).toBeInTheDocument();
+      expect(await screen.findByText('Data is of low confidence.')).toBeInTheDocument();
     });
   });
 
@@ -1121,8 +1146,8 @@ describe('Dashboards > WidgetCard', () => {
       ]);
     });
 
-    it('adds Dropped data to the Layers menu with the flag', async () => {
-      MockApiClient.addMockResponse({
+    it('offers only Releases in the Layers menu with the dropped data flag', async () => {
+      const droppedDataRequest = MockApiClient.addMockResponse({
         url: '/organizations/org-slug/events-dropped/',
         body: {
           droppedEvents: [OutcomeRowFixture({count: 10})],
@@ -1142,12 +1167,35 @@ describe('Dashboards > WidgetCard', () => {
         ['explore-data-fidelity-annotations', 'dashboards-data-fidelity-annotations']
       );
 
+      await waitFor(() => expect(droppedDataRequest).toHaveBeenCalled());
       await userEvent.click(await screen.findByRole('button', {name: 'Chart layers'}));
 
+      expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+        'Releases',
+      ]);
+    });
+
+    it('fetches annotations instead of offering the Releases layer', async () => {
+      const annotationStatsRequest = MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/timeseries-annotations/stats/',
+        body: [],
+      });
+
+      renderWithProviders(
+        <WidgetCard
+          widget={spansWidget}
+          selection={selection}
+          widgetLimitReached={false}
+          widgetLegendState={widgetLegendState}
+          widgetInterval="5m"
+        />,
+        ['timeseries-annotations']
+      );
+
+      await waitFor(() => expect(annotationStatsRequest).toHaveBeenCalled());
       expect(
-        await screen.findByRole('option', {name: 'Dropped Spans'})
-      ).toBeInTheDocument();
-      expect(screen.getByRole('option', {name: 'Releases'})).toBeInTheDocument();
+        screen.queryByRole('button', {name: 'Chart layers'})
+      ).not.toBeInTheDocument();
     });
   });
 });

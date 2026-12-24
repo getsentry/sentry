@@ -20,6 +20,8 @@ export function TelemetryClassifierFixture(
     filterQuery: '',
     status: 'enabled',
     prebuiltClassifierKey: 'user_frustration',
+    prebuiltClassifierName: 'User frustration',
+    prebuiltClassifierDescription: 'When users express frustration.',
     naturalLanguagePrompt: null,
     outputType: 'binary',
     binaryThreshold: 0.8,

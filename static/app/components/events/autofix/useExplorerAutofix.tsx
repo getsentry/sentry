@@ -8,6 +8,7 @@ import {
   getRefusedPRMessage,
   getRefusedStepMessage,
 } from 'sentry/components/seer/outOfCredits/messages';
+import {t} from 'sentry/locale';
 import {useServiceWorker} from 'sentry/serviceWorker/client/serviceWorkerContext';
 import type {Group} from 'sentry/types/group';
 import type {User} from 'sentry/types/user';
@@ -44,7 +45,7 @@ import {collectArtifacts} from 'sentry/views/seerExplorer/utils';
 import {AutofixCursorGithubAccessModal} from './autofixCursorGithubAccessModal';
 import {CodingAgentHandoffPermissionsModal} from './autofixGithubAppPermissionsModal';
 import {AutofixGithubCopilotPurchaseModal} from './autofixGithubCopilotPurchaseModal';
-import {continueRunData, getAutofixRunId} from './autofixRunId';
+import {continueRunData, getAutofixRunId, matchesAutofixRunId} from './autofixRunId';
 import {CodingAgentStatus} from './types';
 import {needsGitHubAuth, type CodingAgentIntegration} from './useAutofix';
 
@@ -70,6 +71,10 @@ export interface RootCauseArtifact {
   one_line_description: string;
   cause?: string;
   reproduction_steps?: string[];
+}
+
+export function isLegacyAutofixRun(runState: ExplorerAutofixState | null): boolean {
+  return runState !== null && !runState.billing_feature;
 }
 
 export function isRootCauseArtifact(
@@ -632,8 +637,7 @@ function getStepSections(
   let currentStep = '';
   let lastStepIndex = -1;
 
-  for (let i = 0; i < blocks.length; i++) {
-    const block = blocks[i]!;
+  for (const [i, block] of blocks.entries()) {
     const step = block.message.metadata?.step;
     if (defined(step)) {
       currentStep = sectionStepFor(step);
@@ -751,6 +755,21 @@ export function getOutOfCreditsStep(section: AutofixSection): AutofixExplorerSte
   }
   const marker = section.blocks.findLast(block => defined(block.message.metadata?.step));
   return marker && isPrIterationBlock(marker) ? 'pr_iteration' : 'code_changes';
+}
+
+/**
+ * Whether a single run that stopped for credits in this section is retried
+ * from its card, with a new run. Only a stop in the run's first request is.
+ * Seer adds a user block for every message it takes, so a second one means a
+ * reply or PR feedback is what stopped. The chat resends that message, where
+ * a new run would start over without it.
+ */
+export function hasSingleRunOutOfCreditsRetry(
+  section: AutofixSection,
+  runState: ExplorerAutofixState | null
+): boolean {
+  const messages = runState?.blocks.filter(block => block.message.role === 'user') ?? [];
+  return isOutOfCreditsSection(section) && messages.length < 2;
 }
 
 export function isPrIterationPaused(runState: ExplorerAutofixState | null): boolean {
@@ -972,6 +991,17 @@ export function useExplorerAutofix(
     () => hideErroredPrIteration(apiData?.autofix ?? null),
     [apiData?.autofix]
   );
+  const isReadOnly = isLegacyAutofixRun(runState);
+  const refuseLegacyContinuation = useCallback(
+    (runId: SeerExplorerRunId) => {
+      if (!isReadOnly || !matchesAutofixRunId(runState, runId)) {
+        return false;
+      }
+      toast.error(t('Start a new Autofix run to continue.'));
+      return true;
+    },
+    [isReadOnly, runState]
+  );
 
   const startStep = useCallback(
     async (
@@ -991,6 +1021,12 @@ export function useExplorerAutofix(
         userContext?: string;
       }
     ) => {
+      if (
+        defined(startStepOptions?.runId) &&
+        refuseLegacyContinuation(startStepOptions.runId)
+      ) {
+        return;
+      }
       setWaitingForResponse(true);
 
       try {
@@ -1127,7 +1163,16 @@ export function useExplorerAutofix(
         throw e;
       }
     },
-    [api, group.shortId, groupId, orgSlug, organization, queryClient, serviceWorker]
+    [
+      api,
+      group.shortId,
+      groupId,
+      orgSlug,
+      organization,
+      queryClient,
+      refuseLegacyContinuation,
+      serviceWorker,
+    ]
   );
 
   /**
@@ -1138,6 +1183,9 @@ export function useExplorerAutofix(
    */
   const createPR = useCallback(
     async (runId: SeerExplorerRunId, repoName?: string) => {
+      if (refuseLegacyContinuation(runId)) {
+        return;
+      }
       try {
         const data: Record<string, any> = {
           step: 'open_pr',
@@ -1181,7 +1229,7 @@ export function useExplorerAutofix(
         throw e;
       }
     },
-    [api, orgSlug, groupId, organization, queryClient]
+    [api, orgSlug, groupId, organization, queryClient, refuseLegacyContinuation]
   );
 
   /**
@@ -1201,6 +1249,9 @@ export function useExplorerAutofix(
    */
   const triggerCodingAgentHandoff = useCallback(
     async (runId: SeerExplorerRunId, integration: CodingAgentIntegration) => {
+      if (refuseLegacyContinuation(runId)) {
+        return;
+      }
       setWaitingForCodingAgent(true);
 
       trackAnalytics('coding_integration.send_to_agent_clicked', {
@@ -1312,6 +1363,7 @@ export function useExplorerAutofix(
       codingAgentAnalyticsSource,
       reportCodingAgentErrors,
       openModal,
+      refuseLegacyContinuation,
     ]
   );
 

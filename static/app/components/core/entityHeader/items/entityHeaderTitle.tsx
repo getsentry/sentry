@@ -1,3 +1,5 @@
+import {useState} from 'react';
+import styled from '@emotion/styled';
 import {VisuallyHidden} from '@react-aria/visually-hidden';
 
 import {UserAvatar} from '@sentry/scraps/avatar';
@@ -30,10 +32,10 @@ type EntityHeaderLeadingGraphicBase =
        */
       label: string;
       /**
-       * Richer hover content than `label`. Mouse-only — the graphic is not
-       * focusable — so keep anything a user needs in `label` itself.
+       * Extra text on hover. Keep essential information in `label` because
+       * the graphic cannot receive keyboard focus.
        */
-      tooltip?: React.ReactNode;
+      tooltip?: string;
     }
   | {
       /**
@@ -128,12 +130,6 @@ function LeadingGraphicSlot({graphic}: {graphic: EntityHeaderLeadingGraphic}) {
       width="24px"
       height="24px"
       flexShrink={0}
-      // Labelled, the slot becomes an image in its own right and the badge
-      // inside it stays decorative, which is what lets a trace say which
-      // projects it touched. Unlabelled, the whole thing is hidden.
-      // `role="img"` with a name is announced without focus, so there is
-      // nothing here to tab to — a stop a keyboard user cannot activate,
-      // dismiss, or read anything further from.
       {...(graphic.label
         ? {role: 'img', 'aria-label': graphic.label}
         : {'aria-hidden': true})}
@@ -151,24 +147,68 @@ function LeadingGraphicSlot({graphic}: {graphic: EntityHeaderLeadingGraphic}) {
   );
 }
 
+const HEADING_STYLES = {
+  as: 'h2',
+  size: 'lg',
+  density: 'comfortable',
+  ellipsis: true,
+} as const;
+
+interface TitleValueProps {
+  accessibleName: string;
+  value: string;
+}
+
+function TextTitle({accessibleName, value}: TitleValueProps) {
+  const [isOverflowing, setIsOverflowing] = useState(false);
+
+  return (
+    <Tooltip
+      title={value}
+      showOnlyOnOverflow
+      onOverflowChange={setIsOverflowing}
+      skipWrapper
+    >
+      <TitleHeading
+        {...HEADING_STYLES}
+        aria-label={accessibleName}
+        tabIndex={isOverflowing ? 0 : undefined}
+      >
+        {value}
+      </TitleHeading>
+    </Tooltip>
+  );
+}
+
+function LinkTitle({
+  accessibleName,
+  destination,
+  value,
+}: TitleValueProps & {destination: LinkDestination}) {
+  return (
+    <Container minWidth={0}>
+      {containerProps => (
+        <Tooltip title={value} showOnlyOnOverflow skipWrapper>
+          <EntityHeaderDestinationLink
+            destination={destination}
+            aria-label={accessibleName}
+            {...containerProps}
+          >
+            <Heading {...HEADING_STYLES} variant="accent" aria-label={accessibleName}>
+              {value}
+            </Heading>
+          </EntityHeaderDestinationLink>
+        </Tooltip>
+      )}
+    </Container>
+  );
+}
+
 export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: boolean}) {
-  // Named from both, so heading navigation lands on "Replay user,
-  // anonymous@example.com" rather than on an email address with no frame. The
-  // comma is what gives a screen reader its pause; visually hidden text inside
-  // the heading would read as one run.
   const accessibleName = `${props.label}, ${props.value}`;
   if (props.isLoading) {
-    // The heading stays in the tree, carrying the label the caller already has.
-    // Dropping it would make the page's structure change as the data lands, so
-    // anyone navigating by heading mid-load would find nothing and no signal to
-    // come back.
     return (
       <Flex align="center" minHeight={ROW_HEIGHT}>
-        {/*
-          Named by the label alone. The value is not known yet, and a caller
-          with a fallback — "Anonymous User" while the record loads — would
-          otherwise have the header assert a name it has not got.
-        */}
         <VisuallyHidden>
           <Heading as="h2" size="lg" aria-label={props.label}>
             {props.value}
@@ -183,42 +223,17 @@ export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: b
     .map((tag, index) => ({tag, index}))
     .filter(entry => entry.tag !== null);
 
-  const heading = (
-    <Heading
-      as="h2"
-      size="lg"
-      density="comfortable"
-      ellipsis
-      variant={props.type === 'link' ? 'accent' : undefined}
-      aria-label={accessibleName}
-    >
-      {props.value}
-    </Heading>
-  );
-
   return (
     <Flex align="center" gap="sm" minWidth={0} minHeight={ROW_HEIGHT}>
       {props.leadingGraphic && <LeadingGraphicSlot graphic={props.leadingGraphic} />}
       {props.type === 'link' ? (
-        // The anchor sits outside the element that clips, because the focus
-        // ring is a box-shadow painted beyond its own box and `ellipsis`
-        // clips everything inside the heading. `Container` floors the
-        // anchor's width so it still shrinks as a flex item.
-        <Container minWidth={0}>
-          {containerProps => (
-            // Named like the heading, so a links list reads "Replay user,
-            // anonymous@example.com" rather than a bare address.
-            <EntityHeaderDestinationLink
-              destination={toLinkDestination(props)}
-              aria-label={accessibleName}
-              {...containerProps}
-            >
-              {heading}
-            </EntityHeaderDestinationLink>
-          )}
-        </Container>
+        <LinkTitle
+          accessibleName={accessibleName}
+          destination={toLinkDestination(props)}
+          value={props.value}
+        />
       ) : (
-        heading
+        <TextTitle accessibleName={accessibleName} value={props.value} />
       )}
       {visibleTags.length > 0 && (
         <Flex align="center" gap="xs" flexShrink={0}>
@@ -230,3 +245,11 @@ export function EntityHeaderTitle(props: EntityHeaderTitleProps & {isLoading?: b
     </Flex>
   );
 }
+
+const TitleHeading = styled(Heading)`
+  outline: none;
+
+  &:focus-visible {
+    ${p => p.theme.focusRing()}
+  }
+`;

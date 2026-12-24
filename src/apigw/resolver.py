@@ -13,6 +13,7 @@ class Resolver(Extension):
 
     default_config = {
         "addrs": [],
+        "static": {},
         "interval": 10,
         "timeout": 5,
     }
@@ -20,6 +21,7 @@ class Resolver(Extension):
     def on_load(self) -> None:
         self.pools: dict[str, list[str]] = defaultdict(list)
         self.rr: dict[str, Any] = defaultdict(itertools.count)
+        self.pools.update(self.config.static)
 
     @listen_signal(Signals.after_loop)
     def _init_pool(self, loop: asyncio.AbstractEventLoop) -> None:

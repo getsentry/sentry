@@ -181,7 +181,7 @@ describe('ProductBreakdownPanel', () => {
     expect(screen.getByText('Included volume')).toBeInTheDocument();
     expect(screen.queryByText('Business plan')).not.toBeInTheDocument();
     expect(screen.queryByText('Additional reserved')).not.toBeInTheDocument();
-    expect(screen.getByText('Seer monthly credits')).toBeInTheDocument();
+    expect(screen.getByText('Seer monthly credit')).toBeInTheDocument();
     expect(screen.getByText('$25.00')).toBeInTheDocument();
     expect(screen.getByText('Gifted')).toBeInTheDocument();
     expect(screen.getByText('$1.00')).toBeInTheDocument();
@@ -229,7 +229,7 @@ describe('ProductBreakdownPanel', () => {
     expect(screen.queryByText('Included volume')).not.toBeInTheDocument();
     expect(screen.queryByText('Business plan')).not.toBeInTheDocument();
     expect(screen.queryByText('Additional reserved')).not.toBeInTheDocument();
-    expect(screen.queryByText('Seer monthly credits')).not.toBeInTheDocument();
+    expect(screen.queryByText('Seer monthly credit')).not.toBeInTheDocument();
     expect(screen.queryByText('Gifted')).not.toBeInTheDocument();
     expect(screen.getByText('Additional spend')).toBeInTheDocument();
     expect(screen.getByText('Pay-as-you-go')).toBeInTheDocument();

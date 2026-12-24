@@ -1,7 +1,11 @@
 import type {ComponentType} from 'react';
 import {useContext, useEffect, useId} from 'react';
 
-import {LLMNodeContext, useLLMContextRegistry} from './llmContext';
+import {
+  LLMNodeContext,
+  useLLMContextPageScope,
+  useLLMContextRegistry,
+} from './llmContext';
 import type {LLMContextNodeType} from './llmContextTypes';
 
 /**
@@ -91,6 +95,7 @@ export function useRegisterLLMContext(
   const ctx = useLLMContextRegistry();
   const parentNodeId = useContext(LLMNodeContext);
   const ownNodeId = useId();
+  const scope = useLLMContextPageScope();
   const isRegistered = data !== undefined;
   const serialized = isRegistered ? JSON.stringify(data) : undefined;
 
@@ -104,9 +109,9 @@ export function useRegisterLLMContext(
 
   useEffect(() => {
     if (serialized !== undefined) {
-      ctx.updateNodeData(ownNodeId, JSON.parse(serialized));
+      ctx.updateNodeData(ownNodeId, JSON.parse(serialized), scope);
     }
-  }, [ctx, ownNodeId, serialized]);
+  }, [ctx, ownNodeId, scope, serialized]);
 
   return isRegistered ? ownNodeId : undefined;
 }

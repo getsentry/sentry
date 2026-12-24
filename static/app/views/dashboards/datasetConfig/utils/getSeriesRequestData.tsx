@@ -1,5 +1,3 @@
-import trimStart from 'lodash/trimStart';
-
 import type {EventsStatsOptions} from 'sentry/actionCreators/events';
 import type {PageFilters} from 'sentry/types/core';
 import type {Organization} from 'sentry/types/organization';
@@ -70,7 +68,7 @@ function getSeriesQueryFields(
   fields.topEvents = limit ?? TOP_N;
   fields.field = [...widgetQuery.columns, ...widgetQuery.aggregates];
 
-  const orderby = trimStart(widgetQuery.orderby, '-');
+  const orderby = widgetQuery.orderby.replace(/^-+/, '');
   if (
     widgetQuery.orderby &&
     !isEquationAlias(orderby) &&
@@ -147,7 +145,6 @@ export function getSeriesRequestData(
 }
 
 type TimeseriesRequestOptions = {
-  organization?: Organization;
   referrer?: string;
   sampling?: SamplingMode;
   skipCache?: boolean;
@@ -158,14 +155,10 @@ type TransformationParams = Record<`transformations[${number}]`, string[]>;
 
 function getAggregateTransformations(
   widget: Widget,
-  queryIndex: number,
-  organization: Organization | undefined
+  queryIndex: number
 ): Record<number, string[]> {
   const widgetQuery = widget.queries[queryIndex]!;
-  if (
-    !organization?.features.includes('explore-interpolation-and-smoothing') ||
-    !supportsWidgetTransformations(widget.widgetType, widget.displayType)
-  ) {
+  if (!supportsWidgetTransformations(widget.widgetType, widget.displayType)) {
     return {};
   }
 
@@ -207,13 +200,7 @@ export function getTimeseriesRequestQuery(
   queryIndex: number,
   pageFilters: PageFilters,
   dataset: DiscoverDatasets,
-  {
-    organization,
-    referrer,
-    sampling,
-    skipCache,
-    widgetInterval,
-  }: TimeseriesRequestOptions = {}
+  {referrer, sampling, skipCache, widgetInterval}: TimeseriesRequestOptions = {}
 ) {
   const widgetQuery = widget.queries[queryIndex]!;
   const {environments, projects} = pageFilters;
@@ -227,7 +214,7 @@ export function getTimeseriesRequestQuery(
   );
   const requestedSeries = getRequestedSeries(
     toArray(yAxis),
-    getAggregateTransformations(widget, queryIndex, organization)
+    getAggregateTransformations(widget, queryIndex)
   );
 
   const params = {

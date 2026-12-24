@@ -1,7 +1,8 @@
 import type * as React from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {Placement} from '@floating-ui/react-dom';
+
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 export interface OverlayArrowProps extends React.ComponentPropsWithRef<'div'> {
   placement?: Placement;
@@ -14,7 +15,7 @@ const sizeRatio = 0.5;
 const heightRatio = 0.3;
 
 export function OverlayArrow({placement, ref, size = 16, ...props}: OverlayArrowProps) {
-  const theme = useTheme();
+  const theme = useResolvedTheme();
 
   const offset = placement?.startsWith('top') ? 3 : 1.5;
   const topOffset = placement?.startsWith('top') ? 3 : 1;

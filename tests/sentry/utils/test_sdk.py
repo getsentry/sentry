@@ -11,12 +11,15 @@ import sentry_sdk.scope
 from django.conf import settings
 from django.db import OperationalError
 from django.http import HttpRequest
+from django.test import override_settings
 from rest_framework.request import Request
 from sentry_sdk import Scope
-from sentry_sdk.types import Log
+from sentry_sdk.types import Event, Log, SpanJSON
 
+from sentry.db.postgres import savepoint_overflow
 from sentry.models.organization import Organization
 from sentry.testutils.cases import TestCase
+from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.utils import sdk
 from sentry.utils.sdk import (
     bind_ambiguous_org_context,
@@ -61,6 +64,33 @@ def test_ai_conversation_routes_are_fully_sampled(path: str) -> None:
         )
         == 1.0
     )
+
+
+@pytest.mark.parametrize(
+    ("user_agent", "parent_sampled", "expected"),
+    [
+        ("sentry-cli/0.50.0 (linux-x64) node/24.22.3", True, 0.25),
+        ("sentry-cli/2.58.6 webpack-plugin/5.3.0", True, 0.25),
+        ("sentry-cli/2.58.6 webpack-plugin/5.3.0", False, False),
+        ("Mozilla/5.0", True, True),
+    ],
+)
+def test_cli_traces_are_downsampled(
+    user_agent: str, parent_sampled: bool, expected: float | bool
+) -> None:
+    with override_settings(SENTRY_CLI_APM_SAMPLING=0.25):
+        assert (
+            sdk.traces_sampler(
+                {
+                    "wsgi_environ": {
+                        "PATH_INFO": "/api/0/organizations/org-slug/chunk-upload/",
+                        "HTTP_USER_AGENT": user_agent,
+                    },
+                    "parent_sampled": parent_sampled,
+                }
+            )
+            == expected
+        )
 
 
 @pytest.mark.parametrize(
@@ -123,6 +153,29 @@ def test_set_resource_attributes_unset_is_noop() -> None:
         sdk._set_resource_attributes()
 
     assert global_scope._attributes == {}
+
+
+@django_db_all
+@override_settings(SENTRY_SDK_CONFIG={"backend_dsn": "https://public@o1.ingest.example.com/1"})
+@patch.object(savepoint_overflow, "_overflow_scope", None)
+def test_overflow_client_is_built_before_the_main_client() -> None:
+    scopes_at_main_init: list[Scope | None] = []
+
+    def record_overflow_scope(**sdk_options: Any) -> None:
+        scopes_at_main_init.append(savepoint_overflow._overflow_scope)
+
+    with patch("sentry_sdk.init", side_effect=record_overflow_scope):
+        with override_settings(SENTRY_SAVEPOINT_OVERFLOW_DSN="not-a-dsn"):
+            sdk.configure_sdk()
+        with override_settings(
+            SENTRY_SAVEPOINT_OVERFLOW_DSN="https://public@o1.ingest.example.com/2"
+        ):
+            sdk.configure_sdk()
+
+    [scope_with_bad_dsn, scope_with_good_dsn] = scopes_at_main_init
+    assert scope_with_bad_dsn is None
+    assert scope_with_good_dsn is not None
+    assert scope_with_good_dsn.client.dsn == "https://public@o1.ingest.example.com/2"
 
 
 class SDKUtilsTest(TestCase):
@@ -879,4 +932,178 @@ def test_before_send_preserves_existing_tags() -> None:
         "foo": "bar",
         "silo_mode": str(settings.SILO_MODE),
         "sentry_region": settings.SENTRY_LOCAL_CELL,
+    }
+
+
+SETUP_QUERY = "code=oauth-code&state=csrf-state&setup_action=install"
+FILTERED_SETUP_QUERY = "code=%5BFiltered%5D&state=%5BFiltered%5D&setup_action=install"
+
+
+def test_before_send_filters_setup_callback() -> None:
+    event: Event = {
+        "request": {
+            "url": "https://sentry.io/extensions/github/setup/",
+            "query_string": "code=a%2Fb%2Bsecret&c%6fde=second-code&state=csrf-state&id=1",
+        },
+        "exception": {
+            "values": [
+                {
+                    "value": "failed with csrf-state",
+                    "stacktrace": {
+                        "frames": [
+                            {
+                                "vars": {
+                                    "codes": ["a/b+secret", "second-code"],
+                                    "environ": {"HTTP_COOKIE": "sentrysid=session"},
+                                }
+                            }
+                        ]
+                    },
+                }
+            ]
+        },
+        "breadcrumbs": {
+            "values": [{"data": {"url": "/extensions/github/setup/?code=a%2Fb%2Bsecret"}}]
+        },
+    }
+    filtered = sdk.before_send(event, {})
+    assert filtered
+    for secret in ("a/b+secret", "a%2Fb%2Bsecret", "second-code", "csrf-state", "sentrysid"):
+        assert secret not in repr(filtered)
+    assert str(filtered["request"]["query_string"]).endswith("&id=1")
+    assert "failed with [Filtered]" in repr(filtered)
+
+
+def test_before_send_keeps_code_and_state_elsewhere() -> None:
+    request = {"url": "https://sentry.io/settings/", "query_string": SETUP_QUERY}
+    event = sdk.before_send({"request": dict(request), "message": "csrf-state"}, {})
+    assert event
+    assert event["request"] == request
+    assert event["message"] == "csrf-state"
+
+
+@pytest.mark.parametrize("host", ["[x", "a]", "[::1x]"])
+def test_before_send_keeps_events_with_malformed_hosts(host: str) -> None:
+    event = sdk.before_send(
+        {
+            "request": {
+                "url": f"http://{host}/extensions/github/setup/",
+                "query_string": SETUP_QUERY,
+            },
+            "message": "csrf-state",
+        },
+        {},
+    )
+    assert event
+    assert event["request"]["query_string"] == FILTERED_SETUP_QUERY
+    assert event["message"] == "[Filtered]"
+
+
+def test_before_send_filters_setup_callback_referer() -> None:
+    event = sdk.before_send(
+        {
+            "request": {
+                "url": "https://sentry.io/settings/",
+                "headers": {"Referer": f"https://sentry.io/extensions/github/setup/?{SETUP_QUERY}"},
+            },
+        },
+        {},
+    )
+    assert event
+    assert event["request"]["headers"] == {
+        "Referer": f"https://sentry.io/extensions/github/setup/?{FILTERED_SETUP_QUERY}"
+    }
+
+
+@patch("sentry.utils.sdk._filter_setup_callback_event", side_effect=ValueError)
+def test_before_send_drops_request_when_filtering_fails(mock_filter: MagicMock) -> None:
+    event = sdk.before_send(
+        {"request": {"url": "https://sentry.io/", "query_string": SETUP_QUERY}, "message": "m"},
+        {},
+    )
+    assert event
+    assert "request" not in event
+    assert event["message"] == "m"
+
+
+def test_before_send_does_not_search_for_short_values() -> None:
+    event = sdk.before_send(
+        {
+            "request": {
+                "url": "https://sentry.io/extensions/github/setup/",
+                "query_string": "state=a",
+            },
+            "message": "a banana",
+        },
+        {},
+    )
+    assert event
+    assert event["request"]["query_string"] == "state=%5BFiltered%5D"
+    assert event["message"] == "a banana"
+
+
+def make_request_span(path: str, *, is_segment: bool = True) -> SpanJSON:
+    return {
+        "trace_id": "a" * 32,
+        "span_id": "b" * 16,
+        "name": "request",
+        "status": "ok",
+        "is_segment": is_segment,
+        "start_timestamp": 0.0,
+        "attributes": {
+            "url.path": path,
+            "http.query": SETUP_QUERY,
+            "url.full": f"https://sentry.io{path}?{SETUP_QUERY}",
+        },
+    }
+
+
+@pytest.mark.parametrize("provider", ["github", "gitlab"])
+def test_before_send_span_filters_setup_callback(provider: str) -> None:
+    path = f"/extensions/{provider}/setup/"
+    span = sdk.before_send_span(make_request_span(path), {})
+    assert span
+    assert span["attributes"] == {
+        "url.path": path,
+        "http.query": FILTERED_SETUP_QUERY,
+        "url.full": f"https://sentry.io{path}?{FILTERED_SETUP_QUERY}",
+    }
+
+
+def test_before_send_span_filters_setup_callback_referer() -> None:
+    span = make_request_span("/settings/")
+    span["attributes"]["http.request.header.referer"] = [
+        f"https://sentry.io/extensions/github/setup/?{SETUP_QUERY}"
+    ]
+    filtered = sdk.before_send_span(span, {})
+    assert filtered
+    assert filtered["attributes"]["http.request.header.referer"] == [
+        f"https://sentry.io/extensions/github/setup/?{FILTERED_SETUP_QUERY}"
+    ]
+
+
+def test_before_send_span_keeps_other_spans() -> None:
+    span = make_request_span("/settings/")
+    assert sdk.before_send_span(span, {}) == make_request_span("/settings/")
+    child = make_request_span("/extensions/github/setup/", is_segment=False)
+    assert sdk.before_send_span(child, {}) is child
+
+
+@patch("sentry.utils.sdk.in_random_rollout", return_value=True)
+def test_before_send_log_filters_setup_callback(mock_in_rollout: MagicMock) -> None:
+    url = "https://sentry.io/extensions/github/setup/?"
+    log = cast(
+        Log,
+        {
+            "body": f"request to {url}{SETUP_QUERY} done",
+            "attributes": {"url": url + SETUP_QUERY, "other": "state=kept", "count": 1},
+        },
+    )
+    filtered = sdk.before_send_log(log, {})
+    assert filtered
+    assert filtered["body"] == f"request to {url}{FILTERED_SETUP_QUERY} done"
+    assert filtered["attributes"] == {
+        "url": url + FILTERED_SETUP_QUERY,
+        "other": "state=kept",
+        "count": 1,
     }

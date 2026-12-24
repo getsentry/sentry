@@ -29,7 +29,7 @@ describe('HomePage project search', () => {
     const {router} = renderHomePage();
     const user = userEvent.setup();
 
-    await user.type(screen.getByRole('textbox', {name: 'Projects (by ID)'}), '123');
+    await user.type(screen.getByRole('combobox', {name: 'Projects (by ID)'}), '123');
 
     expect(await screen.findByText('my-org')).toBeInTheDocument();
     expect(projectsMock).toHaveBeenCalledWith(
@@ -53,7 +53,7 @@ describe('HomePage project search', () => {
     renderHomePage();
     const user = userEvent.setup();
 
-    await user.type(screen.getByRole('textbox', {name: 'Projects (by ID)'}), 'id:123');
+    await user.type(screen.getByRole('combobox', {name: 'Projects (by ID)'}), 'id:123');
 
     expect(await screen.findByText('my-org')).toBeInTheDocument();
     expect(projectsMock).toHaveBeenCalledWith(
@@ -71,7 +71,7 @@ describe('HomePage project search', () => {
     renderHomePage();
     const user = userEvent.setup();
 
-    await user.type(screen.getByRole('textbox', {name: 'Projects (by ID)'}), 'my-proj');
+    await user.type(screen.getByRole('combobox', {name: 'Projects (by ID)'}), 'my-proj');
 
     expect(await screen.findByText('No results found')).toBeInTheDocument();
     expect(projectsMock).not.toHaveBeenCalled();
@@ -97,4 +97,21 @@ describe('HomePage invoice lookup', () => {
       '/_admin/invoices/us/357f1bf2565a4b1bbdfb18fe6700e196/'
     );
   });
+});
+
+it('opens the organization list with the search text and region intact', async () => {
+  ConfigStore.set('cells', [{name: 'us', locality_url: US_URL}]);
+  MockApiClient.addMockResponse({url: '/_admin/cells/us/customers/', body: []});
+  const {router} = render(<HomePage />, {
+    initialRouterConfig: {location: {pathname: '/_admin/'}, route: '/_admin/'},
+  });
+
+  await userEvent.type(
+    screen.getByRole('combobox', {name: 'Organizations'}),
+    'one & two'
+  );
+  await userEvent.click(await screen.findByText('Search organizations for "one & two"'));
+
+  expect(router.location.pathname).toBe('/_admin/customers/');
+  expect(router.location.query).toEqual({query: 'one & two', regionUrl: US_URL});
 });

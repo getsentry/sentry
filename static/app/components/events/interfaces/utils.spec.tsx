@@ -18,7 +18,7 @@ describe('components/interfaces/utils', () => {
     it('returns true for android ANR mechanisms', () => {
       expect(isAndroidAnrMechanism('ANR')).toBe(true);
       expect(isAndroidAnrMechanism('AppExitInfo')).toBe(true);
-      expect(isAndroidAnrMechanism('NonFatalANR')).toBe(true);
+      expect(isAndroidAnrMechanism('NonFatalAnr')).toBe(true);
     });
 
     it('returns false for other mechanisms', () => {

@@ -1,17 +1,17 @@
 import {Fragment, useEffect, useEffectEvent} from 'react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconRefresh} from '@sentry/icons/refresh';
-import {AnimatePresence, motion} from 'framer-motion';
+import {AnimatePresence, motion} from 'motion/react';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
+import {ProgressRing} from '@sentry/scraps/progressRing';
 import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {ProgressRing} from 'sentry/components/progressRing';
 import {t} from 'sentry/locale';
 
 import type {
@@ -50,6 +50,24 @@ interface PipelineModalProps<
  * finishes. The host also calls the flow's `onClose` when the user leaves early, by going back or
  * by closing the host, as closing the flow's own modal would.
  */
+/**
+ * Returns to the host modal's own content, for a flow shown in its place.
+ */
+export function ModalBackButton({onClick}: {onClick: () => void}) {
+  return (
+    <Flex>
+      <Button
+        size="xs"
+        variant="transparent"
+        icon={<IconArrow direction="left" />}
+        onClick={onClick}
+      >
+        {t('Back')}
+      </Button>
+    </Flex>
+  );
+}
+
 export function PipelineModal<
   T extends RegisteredPipelineType,
   P extends ProvidersByType[T] = ProvidersByType[T],
@@ -77,6 +95,7 @@ export function PipelineModal<
     description,
   });
   const {stepDefinition} = pipeline;
+  const canRestart = pipeline.definition.restartable !== false;
   // Keeps `onError` out of the deps below. Every distinct error is reported, so a
   // retry that fails again reports again.
   const reportError = useEffectEvent((error: string) => {
@@ -101,28 +120,12 @@ export function PipelineModal<
   );
 
   const loading = pipeline.isInitializing || pipeline.isAdvancing;
-  const titleText = <Text size="lg">{title ?? pipeline.definition.actionTitle}</Text>;
-
   return (
     <Fragment>
-      <Header closeButton>
-        {onBack ? (
-          <Flex align="center" gap="sm">
-            <Button
-              size="zero"
-              variant="transparent"
-              icon={<IconArrow direction="left" />}
-              aria-label={t('Back')}
-              onClick={onBack}
-            />
-            {titleText}
-          </Flex>
-        ) : (
-          titleText
-        )}
-      </Header>
+      <Header title={title ?? pipeline.definition.actionTitle} />
       <Body>
         <Stack gap="2xl">
+          {onBack && <ModalBackButton onClick={onBack} />}
           {!pipeline.isComplete && pipeline.totalSteps > 1 && (
             <Grid columns="1fr max-content">
               <Flex gap="md" align="center">
@@ -155,7 +158,7 @@ export function PipelineModal<
                     style={{margin: 0, height: 20, width: 20}}
                   />
                 )}
-                {pipeline.stepIndex !== 0 && (
+                {canRestart && pipeline.stepIndex !== 0 && (
                   <Button
                     size="zero"
                     variant="transparent"
@@ -174,7 +177,11 @@ export function PipelineModal<
               variant="danger"
               role="alert"
               trailingItems={
-                <Alert.Button onClick={pipeline.restart}>{t('Start over')}</Alert.Button>
+                canRestart && (
+                  <Alert.Button onClick={pipeline.restart}>
+                    {t('Start over')}
+                  </Alert.Button>
+                )
               }
             >
               {pipeline.error}

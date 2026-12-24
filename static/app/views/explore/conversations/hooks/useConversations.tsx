@@ -4,9 +4,11 @@ import {parseAsStringLiteral, useQueryState} from 'nuqs';
 import {normalizeDateTimeParams} from 'sentry/components/pageFilters/parse';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
+import type {PageFilters} from 'sentry/types/core';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {FieldValueType} from 'sentry/utils/fields';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import type {ClassifierOutputType} from 'sentry/views/classifiers/types';
 import {useCombinedQuery} from 'sentry/views/insights/pages/agents/hooks/useCombinedQuery';
 import {useTableCursor} from 'sentry/views/insights/pages/agents/hooks/useTableCursor';
 
@@ -17,6 +19,15 @@ export interface ConversationUser {
   id: string | null;
   ip_address: string | null;
   username: string | null;
+}
+
+export interface ConversationClassifier {
+  classifierId: string;
+  // The classifier's result: "true" or "false" for a binary classifier.
+  label: string;
+  name: string;
+  outputType: ClassifierOutputType;
+  resultAttribute: string;
 }
 
 export interface Conversation {
@@ -48,6 +59,14 @@ export interface Conversation {
   traceCount: number;
   traceIds: string[];
   user: ConversationUser | null;
+  // Only returned with the classifiers-ui feature.
+  classifiers?: ConversationClassifier[];
+}
+
+export function getMatchedClassifiers(classifiers: ConversationClassifier[] = []) {
+  return classifiers.filter(
+    ({outputType, label}) => outputType === 'binary' && label === 'true'
+  );
 }
 
 const CONVERSATION_LIST_PER_PAGE = 50;
@@ -129,15 +148,29 @@ const CONVERSATION_SORTS = CONVERSATION_SORT_FIELDS.flatMap(field => [
   `-${field}`,
 ]);
 
+interface UseConversationsOptions {
+  /** Always applied, together with the search from the URL. */
+  baseQuery?: string;
+  enabled?: boolean;
+  /** Used instead of the page filters selected in the URL. */
+  pageFilters?: PageFilters;
+  perPage?: number;
+}
+
 export function useConversations({
+  baseQuery = '',
   enabled = true,
+  pageFilters,
   perPage = CONVERSATION_LIST_PER_PAGE,
-}: {enabled?: boolean; perPage?: number} = {}) {
+}: UseConversationsOptions = {}) {
   const organization = useOrganization();
   const {cursor, setCursor, unsetCursor} = useTableCursor();
-  const pageFilters = usePageFilters();
+  const urlPageFilters = usePageFilters();
+  const selection = pageFilters ?? urlPageFilters.selection;
   const {errorsOnlyQuery} = useErrorsOnlyFilter();
-  const combinedQuery = useCombinedQuery(errorsOnlyQuery);
+  const combinedQuery = useCombinedQuery(
+    [baseQuery, errorsOnlyQuery].filter(Boolean).join(' ')
+  );
   const [sort, setSort] = useQueryState(
     'sort',
     parseAsStringLiteral(CONVERSATION_SORTS).withDefault(
@@ -158,11 +191,11 @@ export function useConversations({
         query: {
           cursor,
           query: combinedQuery,
-          project: pageFilters.selection.projects,
-          environment: pageFilters.selection.environments,
+          project: selection.projects,
+          environment: selection.environments,
           per_page: perPage,
           sort: [sort],
-          ...normalizeDateTimeParams(pageFilters.selection.datetime),
+          ...normalizeDateTimeParams(selection.datetime),
         },
         staleTime: 60_000,
       }

@@ -1,4 +1,5 @@
 import {useEffect, useImperativeHandle} from 'react';
+import {useNavigate} from 'react-router';
 import {IconAdd} from '@sentry/icons/add';
 import {IconClose} from '@sentry/icons/close';
 import {IconFire} from '@sentry/icons/fire';
@@ -28,12 +29,12 @@ import type {ApiResponse} from 'sentry/utils/api/apiFetch';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   allDetectorListsQueryKey,
   detectorListApiOptions,
 } from 'sentry/views/detectors/hooks';
+import type {SeerWorkflowConfigResponse} from 'sentry/views/seerWorkflows/types';
 import {
   AUTO_REFRESH_INTERVAL,
   getAutomationDetailPath,
@@ -49,7 +50,7 @@ import {
 import {ConnectMonitorsDrawer} from './connectMonitorsDrawer';
 import {MonitorTable} from './monitorTable';
 import {
-  DEFAULT_SERVICE_ACCOUNT_SCOPES,
+  DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES,
   getMonitorScopeProjects,
   getServiceAccountProjectIds,
   getServiceAccountProjectSelection,
@@ -57,6 +58,12 @@ import {
   ServiceAccountProjects,
   ServiceAccountSummary,
 } from './serviceAccountAccess';
+import {
+  getSlackChannelChange,
+  getSlackChannelDraft,
+  slackChannelSchema,
+} from './slackChannel';
+import {SlackNotificationsField} from './slackNotificationsField';
 
 const schema = z.object({
   name: z.string().trim().min(1, t('Give your automation a name.')).max(64),
@@ -69,6 +76,7 @@ const schema = z.object({
   scopes: z
     .array(z.string())
     .min(1, t('Give the service account at least one permission.')),
+  slackChannel: slackChannelSchema,
 });
 
 type Props =
@@ -84,6 +92,8 @@ export function MetricAutomationForm(props: Props) {
   const organization = useOrganization();
   const navigate = useNavigate();
   const serviceAccount = props.mode === 'edit' ? props.config.serviceAccount : null;
+  const savedSlackDestination =
+    props.mode === 'edit' ? (props.config.slackChannel ?? null) : null;
   const grantableScopes = new Set<string>(organization.access);
   const readOnly = props.mode === 'edit' && props.readOnly;
   const createConfig = useCreateConfig();
@@ -92,8 +102,16 @@ export function MetricAutomationForm(props: Props) {
     configId: props.mode === 'edit' ? props.config.id : '',
   });
   const mutationError = props.mode === 'create' ? createConfig.error : updateConfig.error;
-  const saveConfig = async (value: z.infer<typeof schema>) => {
+  const saveConfig = async (
+    value: z.infer<typeof schema>
+  ): Promise<SeerWorkflowConfigResponse> => {
     const fields = {
+      slackChannel: form.getFieldMeta('slackChannel')?.isDirty
+        ? getSlackChannelChange(
+            value.slackChannel,
+            form.options.defaultValues?.slackChannel ?? null
+          )
+        : undefined,
       monitorIds: value.monitorIds.map(Number),
       serviceAccount: {
         scopes: value.scopes,
@@ -126,7 +144,7 @@ export function MetricAutomationForm(props: Props) {
     ...defaultFormOptions,
     ...(props.mode === 'edit' ? {formId: props.formId} : {}),
     defaultValues: {
-      enabled: props.mode === 'edit' ? props.config.enabled : false,
+      enabled: props.mode === 'edit' ? props.config.enabled : true,
       name:
         props.mode === 'create'
           ? t('Breached Metric Investigation')
@@ -135,7 +153,10 @@ export function MetricAutomationForm(props: Props) {
       serviceAccountProjects: getServiceAccountProjectSelection(serviceAccount),
       scopes:
         serviceAccount?.scopes ??
-        DEFAULT_SERVICE_ACCOUNT_SCOPES.filter(scope => grantableScopes.has(scope)),
+        DEFAULT_AUTOMATION_SERVICE_ACCOUNT_SCOPES.filter(scope =>
+          grantableScopes.has(scope)
+        ),
+      slackChannel: getSlackChannelDraft(savedSlackDestination),
     },
     validators: {onDynamic: schema},
     onSubmit: async ({value, formApi}) => {
@@ -150,6 +171,7 @@ export function MetricAutomationForm(props: Props) {
               config.serviceAccount
             ),
             scopes: config.serviceAccount?.scopes ?? value.scopes,
+            slackChannel: getSlackChannelDraft(config.slackChannel),
           });
         }
       } catch (error) {
@@ -232,6 +254,7 @@ export function MetricAutomationForm(props: Props) {
                         value={field.state.value}
                         onChange={field.handleChange}
                         placeholder={t('e.g. Investigate checkout errors')}
+                        data-1p-ignore
                         maxLength={64}
                       />
                     </field.Layout.Stack>
@@ -325,14 +348,15 @@ export function MetricAutomationForm(props: Props) {
               >
                 <Switch checked disabled aria-label={t('Start investigations')} />
               </DisplayField.Row>
-              <DisplayField.Row
-                label={t('Send notifications')}
+              <SlackNotificationsField
+                form={form}
+                fields={{slackChannel: 'slackChannel'}}
+                readOnly={readOnly}
+                savedDestination={savedSlackDestination}
                 hintText={t(
-                  '(mock) Post findings to alert targets of the connected monitors'
+                  'Start a Slack thread for each run. Seer can post updates from linked investigations in that thread.'
                 )}
-              >
-                <Switch checked disabled aria-label={t('Send notifications')} />
-              </DisplayField.Row>
+              />
             </form.FieldGroup>
           </FormSection>
 
@@ -377,7 +401,7 @@ export function MetricAutomationForm(props: Props) {
                           </field.Layout.Stack>
                         )}
                       </form.AppField>
-                      <Container borderTop="primary" paddingTop="2xl">
+                      <Container borderTopColor="primary" paddingTop="2xl">
                         <form.AppField name="scopes">
                           {field => (
                             <field.Layout.Stack label={t('Permissions')}>
@@ -484,6 +508,7 @@ function ConnectedMonitors({
       </Flex>
       <MonitorTable
         monitors={selected}
+        groupByProject
         isError={isError}
         pendingRows={isPending ? monitorIds.length : 0}
         emptyMessage={t(

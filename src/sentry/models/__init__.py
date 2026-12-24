@@ -47,7 +47,6 @@ from .groupenvironment import *  # NOQA
 from .grouphash import *  # NOQA
 from .grouphashmetadata import *  # NOQA
 from .grouphistory import *  # NOQA
-from .groupinbox import *  # NOQA
 from .grouplink import *  # NOQA
 from .groupmeta import *  # NOQA
 from .groupopenperiod import *  # NOQA
@@ -86,7 +85,6 @@ from .projectbookmark import *  # NOQA
 from .projectcodeowners import *  # NOQA
 from .custominboundfilter import *  # NOQA
 from .projectkey import *  # NOQA
-from .projectkeymapping import *  # NOQA
 from .projectownership import *  # NOQA
 from .projectplatform import *  # NOQA
 from .projectredirect import *  # NOQA

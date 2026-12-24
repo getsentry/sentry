@@ -1,6 +1,5 @@
 import {IconBuilding} from '@sentry/icons/building';
 import {IconGroup} from '@sentry/icons/group';
-import {IconSeer} from '@sentry/icons/seer';
 import {IconUser} from '@sentry/icons/user';
 
 import type {PromptData} from 'sentry/actionCreators/prompts';
@@ -547,6 +546,20 @@ export const isNewPayingCustomer = (
   hasPartnerMigrationFeature(organization);
 
 /**
+ * Whether a checkout moved a free or trialing subscription onto a paid Team or
+ * Business plan.
+ */
+export const isFirstPaidUpgrade = ({
+  previousSubscription,
+  plan,
+}: {
+  previousSubscription: Subscription;
+  plan?: Plan;
+}) =>
+  (previousSubscription.isFree || previousSubscription.onTrialPlan) &&
+  Boolean(isTeamPlanFamily(plan) || isBizPlanFamily(plan));
+
+/**
  * Get the number of days left on trial
  */
 export function getTrialDaysLeft(subscription: Subscription): number {
@@ -656,13 +669,6 @@ export function getPlanIcon(plan: Plan) {
   }
 
   return <IconUser />;
-}
-
-export function getProductIcon(product: AddOnCategory) {
-  if ([AddOnCategory.LEGACY_SEER, AddOnCategory.SEER].includes(product)) {
-    return <IconSeer />;
-  }
-  return null;
 }
 
 /**

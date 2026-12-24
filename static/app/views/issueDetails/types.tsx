@@ -1,12 +1,8 @@
 export enum Tab {
   DETAILS = 'details',
-  ACTIVITY = 'activity',
   USER_FEEDBACK = 'user-feedback',
   ATTACHMENTS = 'attachments',
-  DISTRIBUTIONS = 'distributions', // Renamed from TAGS so the route may include feature flags.
   EVENTS = 'events',
-  MERGED = 'merged',
-  SIMILAR_ISSUES = 'similar-issues',
   REPLAYS = 'Replays',
   OPEN_PERIODS = 'open-periods',
   CHECK_INS = 'check-ins',
@@ -16,16 +12,33 @@ export enum Tab {
 
 export const TabPaths: Record<Tab, string> = {
   [Tab.DETAILS]: '',
-  [Tab.ACTIVITY]: 'activity/',
   [Tab.USER_FEEDBACK]: 'feedback/',
   [Tab.ATTACHMENTS]: 'attachments/',
-  [Tab.DISTRIBUTIONS]: 'distributions/',
   [Tab.EVENTS]: 'events/',
-  [Tab.MERGED]: 'merged/',
-  [Tab.SIMILAR_ISSUES]: 'similar/',
   [Tab.REPLAYS]: 'replays/',
   [Tab.OPEN_PERIODS]: 'open-periods/',
   [Tab.CHECK_INS]: 'check-ins/',
   [Tab.UPTIME_CHECKS]: 'uptime-checks/',
   [Tab.AUTOFIX]: 'autofix/',
+};
+
+/**
+ * Drawers on issue details, opened with the `drawer` query param so they can
+ * sit on top of whichever tab is open.
+ */
+export enum IssueDrawer {
+  ACTIVITY = 'activity',
+  DISTRIBUTIONS = 'distributions', // Tags and feature flags
+  MERGED = 'merged',
+  SIMILAR_ISSUES = 'similar',
+}
+
+/**
+ * Drawers used to be routes. These paths redirect to the `drawer` query param.
+ */
+export const LegacyIssueDrawerPaths: Record<IssueDrawer, string> = {
+  [IssueDrawer.ACTIVITY]: 'activity/',
+  [IssueDrawer.DISTRIBUTIONS]: 'distributions/',
+  [IssueDrawer.MERGED]: 'merged/',
+  [IssueDrawer.SIMILAR_ISSUES]: 'similar/',
 };
