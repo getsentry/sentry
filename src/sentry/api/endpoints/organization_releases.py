@@ -732,6 +732,7 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
         queryset = queryset.annotate(date=F("date_added"))
 
         queryset = add_environment_to_queryset(queryset, filter_params)
+        has_environment_param = "environment" in filter_params
         if query:
             try:
                 search_filters = parse_search_query(query)
@@ -771,6 +772,9 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
             paginator_kwargs["order_by"] = order_by
         elif sort == "adoption":
             # sort by adoption date (most recently adopted first)
+            if not has_environment_param:
+                # The sort reads every environment of a release unless they are filtered like this.
+                queryset = add_environment_to_queryset(queryset, filter_params)
             adoption_order_by = F("releaseprojectenvironment__adopted").desc(nulls_last=True)
             queryset = queryset.order_by(adoption_order_by)
             paginator_kwargs["order_by"] = adoption_order_by

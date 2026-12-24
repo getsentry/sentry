@@ -333,9 +333,9 @@ class ReleaseParams:
         location="query",
         required=False,
         type=OpenApiTypes.STR,
-        description="""Only return releases that match this search, such as `release:1.2.*` or `environment:production`. Text without a key is a case-insensitive substring match against the release version, and cannot be combined with other terms.
+        description="""Only return releases that match this search, such as `release:1.2.*` or `environment:production`. Text without a key is a case-insensitive substring match against the release version.
 
-An `environment:` term also selects environments the way the `environment` parameter does, so the issue counts, first and last seen times, adoption and session-based `sort` values of the returned releases cover the environments it names. A negated term, such as `!environment:staging`, only filters releases. If you send both, `environment:` terms narrow the environments selected by the parameter. If they have none in common, the parameter decides. `release.stage` terms need exactly one selected environment.""",
+An `environment:` term also selects environments the way the `environment` parameter does, so the issue counts, first and last seen times and adoption of the returned releases, and the `sort` values based on sessions or adoption, cover the environments it names. A negated term, such as `!environment:staging`, only filters releases. If you send both, `environment:` terms narrow the environments selected by the parameter. If they have none in common, the parameter decides. `release.stage` terms need exactly one selected environment.""",
     )
     PROJECT_ID = OpenApiParameter(
         name="project_id",
@@ -380,7 +380,7 @@ An `environment:` term also selects environments the way the `environment` param
 - `date`: most recently created first.
 - `build`: highest build number first. Only releases with a numeric build number are returned, which needs a version of the form `package@version+build`.
 - `semver`: highest semantic version first. Releases whose version is not semver of the form `package@version` come last.
-- `adoption`: most recently adopted first, never adopted last. A release can be returned more than once unless you send exactly one `project` and one `environment`.
+- `adoption`: most recently adopted first, never adopted last. A release can be returned more than once unless you select exactly one `project` and one environment.
 - `sessions`, `users`: most sessions or users in the last 14 days first.
 - `crash_free_sessions`, `crash_free_users`: highest session or user crash rate in the last 14 days first.
 - `sessions_24h`, `users_24h`: most sessions or users in the last 24 hours first.

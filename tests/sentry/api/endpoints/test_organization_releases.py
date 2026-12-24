@@ -3019,6 +3019,21 @@ class OrganizationReleaseListSearchedEnvironmentTest(APITestCase, BaseMetricsTes
         ):
             assert [r["version"] for r in releases] == ["production_only", "everywhere"]
 
+    def test_adoption_sort(self) -> None:
+        for release, environment, adopted_days_ago in (
+            (self.everywhere, self.staging, 1),
+            (self.production_only, self.production, 2),
+            (self.everywhere, self.production, 3),
+        ):
+            ReleaseProjectEnvironment.objects.filter(
+                release=release, environment=environment
+            ).update(adopted=self.now - timedelta(days=adopted_days_ago))
+
+        response = self.get_success_response(
+            self.organization.slug, query="environment:production", sort="adoption"
+        )
+        assert [r["version"] for r in response.data] == ["production_only", "everywhere"]
+
     def test_release_stage(self) -> None:
         ReleaseProjectEnvironment.objects.filter(
             release=self.everywhere, environment=self.production
