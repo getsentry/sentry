@@ -670,6 +670,7 @@ from sentry.seer.endpoints.organization_seer_workflow_configs import (
 from sentry.seer.endpoints.organization_seer_workflow_runs import (
     OrganizationSeerWorkflowRunsEndpoint,
 )
+from sentry.seer.endpoints.project_anomaly_context import ProjectAnomalyContextEndpoint
 from sentry.seer.endpoints.project_seer_preferences import ProjectSeerPreferencesEndpoint
 from sentry.seer.endpoints.project_seer_repos import (
     ProjectSeerRepoEndpoint,
@@ -3697,6 +3698,11 @@ PROJECT_URLS: list[URLPattern | URLResolver] = [
         name="sentry-api-0-project-anomaly-detection-series-evaluation",
     ),
     # Seer
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/seer/anomaly-context/$",
+        ProjectAnomalyContextEndpoint.as_view(),
+        name="sentry-api-0-project-anomaly-context",
+    ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/seer/settings/$",
         ProjectSeerSettingsEndpoint.as_view(),

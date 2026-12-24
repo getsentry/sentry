@@ -1,6 +1,7 @@
-"""Build and cache the anomaly context Sentry sends to Seer when a detector fires.
+"""Build anomaly context for detector triggers and Seer follow-up queries.
 
-`get_anomaly_context` turns detector evidence into a `MeasurementPlan`.
+`get_anomaly_context` caches the initial result by detector occurrence.
+The endpoint passes its own measurement plan directly to `assemble_context`.
 `SnubaMeasurements` supplies the readings for series comparisons and event
 breakdowns. `NearbyChanges` adds the records around the incident start.
 """
@@ -14,11 +15,10 @@ from typing import TYPE_CHECKING
 from django.core.cache import cache
 
 from sentry.auth.access import ServiceAccountAccess
-from sentry.constants import MAX_ROLLUP_POINTS
 from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.seer.anomaly_context.event_breakdown import read_event_breakdown
-from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, IncidentWindows, iso
+from sentry.seer.anomaly_context.incident_windows import IncidentWindows, iso
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
 from sentry.seer.anomaly_context.measurement_plan import MeasurementPlan
 from sentry.seer.anomaly_context.nearby_changes import NearbyChanges
@@ -26,7 +26,6 @@ from sentry.seer.anomaly_context.seer_payload import AnomalyContext
 from sentry.seer.anomaly_context.series_comparison import compare_series
 from sentry.seer.anomaly_context.snuba_measurements import SnubaMeasurements
 from sentry.utils import metrics
-from sentry.utils.dates import outside_retention_with_modified_start
 from sentry.utils.hashlib import hash_values
 from sentry.viewer_context import ActorType, get_viewer_context
 
@@ -61,14 +60,7 @@ def get_anomaly_context(
         try:
             with metrics.timer("seer.anomaly_context.duration"):
                 windows = IncidentWindows.from_start(evidence["started_at"], now=datetime.now(UTC))
-                period = windows.timeseries
-                if period.end - period.start > MAX_ROLLUP_POINTS * ONE_MINUTE:
-                    return None
-                # Don't interpret a truncated baseline as measured zero traffic.
-                _, retained_start = outside_retention_with_modified_start(
-                    period.start, period.end, organization
-                )
-                if retained_start > period.start:
+                if not windows.can_measure(organization):
                     return None
                 scope = InvestigationScope(
                     organization=organization,
@@ -76,8 +68,9 @@ def get_anomaly_context(
                     environment=environment,
                     access=access,
                     windows=windows,
+                    in_worker=True,
                 )
-                return _assemble_context(scope, MeasurementPlan.from_evidence(evidence))
+                return assemble_context(scope, MeasurementPlan.from_evidence(evidence))
         except Exception:
             logger.exception("seer.anomaly_context.failed")
             return None
@@ -101,7 +94,7 @@ def get_anomaly_context(
         return None
 
 
-def _assemble_context(scope: InvestigationScope, plan: MeasurementPlan) -> AnomalyContext:
+def assemble_context(scope: InvestigationScope, plan: MeasurementPlan) -> AnomalyContext:
     windows = scope.windows
     measurements = SnubaMeasurements(scope, plan.aggregates_by_event_set())
     return AnomalyContext(

@@ -44,10 +44,12 @@ from sentry.anomaly_detection.inputs.query import (
 from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.endpoints.timeseries import INGESTION_DELAY, BucketBoundaries
 from sentry.api.helpers.ingestion_delay import get_ingestion_delay_status
-from sentry.search.events.types import SnubaParams, SnubaRow
+from sentry.search.events.builder.discover import UnresolvedQuery
+from sentry.search.events.types import QueryBuilderConfig, SnubaParams, SnubaRow, WhereType
 from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, Period
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
 from sentry.seer.anomaly_context.measurement_plan import EventSet
+from sentry.snuba.dataset import Dataset
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.spans_rpc import Spans
 from sentry.utils.snuba import get_snuba_column_name
@@ -147,7 +149,7 @@ class SnubaMeasurements:
         match events.dataset:
             case "errors":
                 rows = self._error_minutes(events, axes)
-                complete_through = period.end.timestamp() - INGESTION_DELAY
+                complete_through = self.scope.windows.now.timestamp() - INGESTION_DELAY
             case "spans":
                 result = Spans.run_timeseries_query(
                     params=replace(window.timeseries_params(), end=period.end),
@@ -163,7 +165,7 @@ class SnubaMeasurements:
                 assert_never(events.dataset)
 
         boundaries = BucketBoundaries(
-            now=period.end.timestamp(),
+            now=self.scope.windows.now.timestamp(),
             query_start=period.start.timestamp(),
             query_end=period.end.timestamp(),
             complete_through=complete_through,
@@ -222,7 +224,7 @@ class SnubaMeasurements:
             status = get_ingestion_delay_status(Spans, self._window.timeseries_params())
             if status and status.complete_through:
                 return status.complete_through.timestamp()
-        return self.scope.windows.incident.end.timestamp() - INGESTION_DELAY
+        return self.scope.windows.now.timestamp() - INGESTION_DELAY
 
     def _span_filters(self, events: EventSet) -> ScopedSpans:
         filters = [("environment", (self.scope.environment,))]
@@ -249,13 +251,30 @@ class SnubaMeasurements:
             _REFERRER,
         )
 
-    def _error_conditions(self, events: EventSet, period: Period) -> list[Condition]:
-        if events.query:
-            raise ValueError("Unsupported error filter")
-        conditions = [
+    def _error_conditions(self, events: EventSet, period: Period) -> list[WhereType]:
+        conditions: list[WhereType] = [
             *error_where(self.scope.project, period.start, period.end),
             Condition(error_env(), Op.EQ, self.scope.environment),
         ]
+        if events.query:
+            # Resolve only the extra filter. Project, environment and row are always
+            # separate conditions, even when the agent's filter contains OR.
+            builder = UnresolvedQuery(
+                dataset=Dataset.Events,
+                params={},
+                snuba_params=SnubaParams(
+                    organization=self.scope.organization,
+                    projects=[self.scope.project],
+                    start=period.start,
+                    end=period.end,
+                ),
+                config=QueryBuilderConfig(use_aggregate_conditions=True),
+            )
+            builder.resolve_time_conditions()
+            where, having = builder.resolve_conditions(events.query)
+            if having:
+                raise ValueError("Anomaly filters must select individual events")
+            conditions.extend(where)
         match events.dimension:
             case None:
                 pass

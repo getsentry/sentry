@@ -10,6 +10,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sentry.anomaly_detection.inputs.query import utc
+from sentry.constants import MAX_ROLLUP_POINTS
+from sentry.models.organization import Organization
+from sentry.utils.dates import outside_retention_with_modified_start
 
 ONE_MINUTE = timedelta(minutes=1)
 _HOUR = timedelta(hours=1)
@@ -34,6 +37,7 @@ class Period:
 
 @dataclass(frozen=True)
 class IncidentWindows:
+    now: datetime  # Ingestion completeness is relative to now, even for historical queries.
     incident: Period
     recent: Period  # The incident's last 15 minutes.
     hour_before: Period
@@ -46,11 +50,24 @@ class IncidentWindows:
     def timeseries(self) -> Period:
         return Period(self.preceding_day.start, self.incident.end)
 
+    def can_measure(self, organization: Organization) -> bool:
+        """Avoid treating a truncated baseline as measured zero traffic."""
+        period = self.timeseries
+        if period.end - period.start > MAX_ROLLUP_POINTS * ONE_MINUTE:
+            return False
+        _, retained_start = outside_retention_with_modified_start(
+            period.start, period.end, organization
+        )
+        return retained_start <= period.start
+
     @classmethod
-    def from_start(cls, started_at: datetime | str, now: datetime) -> IncidentWindows:
+    def from_start(
+        cls, started_at: datetime | str, now: datetime, *, ended_at: datetime | None = None
+    ) -> IncidentWindows:
         start = utc(started_at).replace(second=0, microsecond=0)
-        end = max(now, start + ONE_MINUTE)
+        end = ended_at or max(now, start + ONE_MINUTE)
         return cls(
+            now=now,
             incident=Period(start, end),
             recent=Period(max(start, end - _RECENT), end),
             hour_before=Period(start - _HOUR, start),
