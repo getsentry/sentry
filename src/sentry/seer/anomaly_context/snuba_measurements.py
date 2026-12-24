@@ -257,8 +257,7 @@ class SnubaMeasurements:
             Condition(error_env(), Op.EQ, self.scope.environment),
         ]
         if events.query:
-            # Resolve only the extra filter. Project, environment and row are always
-            # separate conditions, even when the agent's filter contains OR.
+            # Keep scope conditions outside the filter so OR cannot widen the query.
             builder = UnresolvedQuery(
                 dataset=Dataset.Events,
                 params={},

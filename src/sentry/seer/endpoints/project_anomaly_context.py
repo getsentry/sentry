@@ -33,8 +33,13 @@ from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
 from sentry.seer.anomaly_context.measurement_plan import MeasurementPlan
 
-_METRICS = {"errors": ERROR_METRICS, "spans": (*SPAN_LATENCY, Metric.FAILURE_RATE)}
+_AGGREGATES_BY_DATASET = {
+    "errors": {AGGREGATES[metric] for metric in ERROR_METRICS},
+    "spans": {AGGREGATES[metric] for metric in (*SPAN_LATENCY, Metric.FAILURE_RATE)},
+}
+_COUNTS = {aggregate for metric, aggregate in AGGREGATES.items() if metric.is_count}
 _FIELD = r"^[\w.:-]+$"
+_EARLIEST_START = datetime.min.replace(tzinfo=UTC) + timedelta(days=1)
 
 
 class AnomalyQueryValidator(StrictCamelSnakeValidator):
@@ -43,14 +48,13 @@ class AnomalyQueryValidator(StrictCamelSnakeValidator):
     query = serializers.CharField(allow_blank=True, max_length=4096)
 
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
-        # The tool also accepts the events and transactions dataset aliases.
         if attrs["dataset"] == "events":
             attrs["dataset"] = "errors"
         elif attrs["dataset"] == "transactions":
             attrs["dataset"] = "spans"
             query = attrs["query"]
             attrs["query"] = f"{REQUEST_QUERY} AND ({query})" if query else REQUEST_QUERY
-        if attrs["aggregate"] not in {AGGREGATES[m] for m in _METRICS[attrs["dataset"]]}:
+        if attrs["aggregate"] not in _AGGREGATES_BY_DATASET[attrs["dataset"]]:
             raise serializers.ValidationError("Unsupported aggregate for this dataset.")
         return attrs
 
@@ -71,10 +75,9 @@ class AnomalySeriesValidator(AnomalyQueryValidator):
                 raise serializers.ValidationError("Group errors by issue.id or release.")
             if attrs["group_by"] == "issue.id" and not attrs["dimension_value"].isdecimal():
                 raise serializers.ValidationError("Expected a numeric issue ID.")
-        if per := attrs.get("per"):
-            counts = {agg for metric, agg in AGGREGATES.items() if metric.is_count}
-            if attrs["aggregate"] not in counts or per["aggregate"] not in counts:
-                raise serializers.ValidationError("A rate needs two counts.")
+        per = attrs.get("per")
+        if per and (attrs["aggregate"] not in _COUNTS or per["aggregate"] not in _COUNTS):
+            raise serializers.ValidationError("A rate needs two counts.")
         return attrs
 
 
@@ -113,10 +116,9 @@ class ProjectAnomalyContextEndpoint(ProjectEndpoint):
         },
     )
     def post(self, request: Request, project: Project) -> Response:
-        """Compare up to four series in one environment and break down the first one.
+        """Compare up to four series and break down the first.
 
-        An empty environment selects untagged events. Each comparison and lookup
-        reports its own availability in the same payload as the detector input.
+        An empty environment selects untagged events. Each result reports its own availability.
         """
         organization = project.organization
         if not features.has("organizations:investigations", organization, actor=request.user):
@@ -127,9 +129,7 @@ class ProjectAnomalyContextEndpoint(ProjectEndpoint):
         data = validator.validated_data
         now = datetime.now(UTC)
         start, end = data["started_at"], data.get("ended_at")
-        if not datetime.min.replace(tzinfo=UTC) + timedelta(days=1) <= start <= now or (
-            end is not None and not start < end <= now
-        ):
+        if not _EARLIEST_START <= start <= now or (end is not None and not start < end <= now):
             return Response(
                 {"detail": "Expected a past start and a later end up to now."}, status=400
             )
@@ -141,7 +141,6 @@ class ProjectAnomalyContextEndpoint(ProjectEndpoint):
             )
 
         scope = InvestigationScope(
-            organization=organization,
             project=project,
             environment=data["environment"],
             access=request.access,

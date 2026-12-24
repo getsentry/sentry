@@ -1,8 +1,4 @@
-"""Enforce the caller's permissions and a shared deadline for context reads.
-
-The scope binds the detector's project and environment to the incident windows.
-Each read checks the permissions for its data source before running.
-"""
+"""Enforce the caller's permissions and a shared deadline for context reads."""
 
 from __future__ import annotations
 
@@ -35,20 +31,20 @@ _API_READ_TIMEOUT = 20
 
 @dataclass(frozen=True)
 class InvestigationScope:
-    organization: Organization
     project: Project
     environment: str
     access: Access
     windows: IncidentWindows
     in_worker: bool = False
-    _started_at: float = field(default_factory=lambda: time.monotonic(), init=False)
+    _started_at: float = field(default_factory=time.monotonic, init=False)
 
     def __post_init__(self) -> None:
-        if (
-            self.project.organization_id != self.organization.id
-            or not self.access.has_project_access(self.project)
-        ):
+        if not self.access.has_project_access(self.project):
             raise PermissionDenied
+
+    @property
+    def organization(self) -> Organization:
+        return self.project.organization
 
     @cached_property
     def environment_object(self) -> Environment:

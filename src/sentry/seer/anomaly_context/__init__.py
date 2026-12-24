@@ -1,10 +1,4 @@
-"""Build anomaly context for detector triggers and Seer follow-up queries.
-
-`get_anomaly_context` caches the initial result by detector occurrence.
-The endpoint passes its own measurement plan directly to `assemble_context`.
-`SnubaMeasurements` supplies the readings for series comparisons and event
-breakdowns. `NearbyChanges` adds the records around the incident start.
-"""
+"""Cache detector context by occurrence and run Seer follow-up queries fresh."""
 
 from __future__ import annotations
 
@@ -15,7 +9,6 @@ from typing import TYPE_CHECKING
 from django.core.cache import cache
 
 from sentry.auth.access import ServiceAccountAccess
-from sentry.models.organization import Organization
 from sentry.models.project import Project
 from sentry.seer.anomaly_context.event_breakdown import read_event_breakdown
 from sentry.seer.anomaly_context.incident_windows import IncidentWindows, iso
@@ -37,9 +30,8 @@ logger = logging.getLogger(__name__)
 
 def get_anomaly_context(
     *,
-    organization: Organization,
+    project: Project,
     access: ServiceAccountAccess,
-    project_ids: list[int],
     environment: str,
     evidence: AnomalyEvidence,
     request_id: str,
@@ -49,10 +41,8 @@ def get_anomaly_context(
     if (
         viewer is None
         or viewer.actor.type != ActorType.SERVICE_ACCOUNT
-        or viewer.organization_id != organization.id
-        or access.organization_id != organization.id
-        or len(project_ids) != 1  # Each ADv2 decision belongs to one project.
-        or project_ids[0] not in access.accessible_project_ids
+        or viewer.organization_id != project.organization_id
+        or not access.has_project_access(project)
     ):
         return None
 
@@ -60,11 +50,10 @@ def get_anomaly_context(
         try:
             with metrics.timer("seer.anomaly_context.duration"):
                 windows = IncidentWindows.from_start(evidence["started_at"], now=datetime.now(UTC))
-                if not windows.can_measure(organization):
+                if not windows.can_measure(project.organization):
                     return None
                 scope = InvestigationScope(
-                    organization=organization,
-                    project=Project.objects.get_from_cache(id=project_ids[0]),
+                    project=project,
                     environment=environment,
                     access=access,
                     windows=windows,
@@ -75,13 +64,12 @@ def get_anomaly_context(
             logger.exception("seer.anomaly_context.failed")
             return None
 
-    # The workflow revalidates the project before every retry. A narrower grant must
-    # also prevent reuse of a result that included, for example, issue details.
+    # A retry with narrower scopes must not reuse previously readable data.
     key = hash_values(
         [
-            organization.id,
+            project.organization_id,
             viewer.actor.actor_id,
-            project_ids,
+            project.id,
             environment,
             sorted(access.scopes),
             request_id,

@@ -87,9 +87,8 @@ def create_detector_investigation(
 
     try:
         started = start_detector_investigation_workflow(
-            organization=project.organization,
+            project=project,
             service_account_id=service_account_id,
-            project_ids=[project.id],
             workflow=investigation_workflow,
             input=source,
             request_id=occurrence_id,

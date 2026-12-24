@@ -66,7 +66,6 @@ class MeasurementPlan:
 
     @classmethod
     def for_series(cls, series: list[ContextSeries], fields: Sequence[str]) -> MeasurementPlan:
-        """Break down the first series, including its grouping field across all rows."""
         firing = series[0]
         row = EventSet.from_series(firing)
         aggregate = FAILURE_COUNT if firing["aggregate"] == _FAILURE_RATE else _COUNT
