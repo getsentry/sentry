@@ -277,10 +277,7 @@ function getOrganizationNavigationConfiguration(): NavigationSection[] {
           description: t('Connect monitoring providers to Seer'),
           id: 'seer-connectors',
           badge: () => 'beta',
-          show: ({organization}) =>
-            !!organization &&
-            showNewSeer(organization) &&
-            organization.features.includes('seer-infra-telemetry'),
+          show: ({organization}) => !!organization && showNewSeer(organization),
         },
         {
           path: `${organizationSettingsPathPrefix}/seer/advanced/`,

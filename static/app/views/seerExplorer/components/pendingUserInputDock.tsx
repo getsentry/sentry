@@ -17,10 +17,7 @@ import {ReauthMonitoringProviderBlock} from './reauthMonitoringProviderBlock';
 
 /** Whether this organization can be asked to reconnect a monitoring provider. */
 export function isReauthEnabled(organization: Organization | null) {
-  return (
-    !!organization?.features.includes('seer-infra-telemetry') &&
-    !!organization?.features.includes('seer-infra-telemetry-user-level-auth')
-  );
+  return !!organization?.features.includes('seer-infra-telemetry-user-level-auth');
 }
 
 /**
