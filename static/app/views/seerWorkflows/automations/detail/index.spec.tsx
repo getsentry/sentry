@@ -204,7 +204,7 @@ describe('AutomationDetail', () => {
       body: UserFixture({id: '7', name: 'Jane Doe'}),
     });
     renderDetail();
-    expect(await screen.findByText('Jane Doe')).toBeInTheDocument();
+    expect(await screen.findByTitle('Jane Doe')).toBeInTheDocument();
     expect(screen.getByText('Created by')).toBeInTheDocument();
   });
 
@@ -219,8 +219,8 @@ describe('AutomationDetail', () => {
       body: UserFixture({id: '8', name: 'John Smith'}),
     });
     renderDetail();
-    expect(await screen.findByText('Jane Doe')).toBeInTheDocument();
-    expect(await screen.findByText('John Smith')).toBeInTheDocument();
+    expect(await screen.findByTitle('Jane Doe')).toBeInTheDocument();
+    expect(await screen.findByTitle('John Smith')).toBeInTheDocument();
     expect(screen.getByText('Created by')).toBeInTheDocument();
     expect(screen.getByText('Last updated by')).toBeInTheDocument();
   });
