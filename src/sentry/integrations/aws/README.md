@@ -142,10 +142,10 @@ means the role enforces the external ID and can issue a token. Setup does not
 contact Seer or verify telemetry permissions; investigations exercise those
 permissions when they read from AWS.
 
-The AWS namespace also requires Seer's `codemode-runtime-mcp-providers` feature
-and Sentry's `organizations:seer-infra-telemetry` feature. AWS exposes a generic
-script tool, so its read-only authority comes from the STS policy. Seer sends the
-token only to an `https://aws-mcp.{region}.api.aws/mcp` endpoint.
+The AWS namespace also requires Seer's `codemode-runtime-mcp-providers` feature.
+AWS exposes a generic script tool, so its read-only authority comes from the STS
+policy. Seer sends the token only to an `https://aws-mcp.{region}.api.aws/mcp`
+endpoint.
 
 Sentry's tests stub STS and AWS Sign-In.
 Before rollout, verify a sandbox AWS account end-to-end. AWS does not document two

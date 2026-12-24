@@ -653,7 +653,6 @@ class TestGetOrganizationFeatures(APITestCase):
 
 
 @override_settings(SEER_GHE_ENCRYPT_KEY=TEST_FERNET_KEY)
-@with_feature("organizations:seer-infra-telemetry")
 @cell_silo_test
 class TestGetMonitoringProviderConnections(APITestCase):
     @with_feature("organizations:seer-infra-telemetry-user-level-auth")

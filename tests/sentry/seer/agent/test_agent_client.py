@@ -2492,7 +2492,6 @@ class TestSeerAgentClientLatestRun(TestCase):
         mock_fetch.assert_not_called()
 
 
-@with_feature("organizations:seer-infra-telemetry")
 @with_feature("organizations:seer-infra-telemetry-user-level-auth")
 class TestGetAvailableMonitoringProviders(TestCase):
     def setUp(self) -> None:
@@ -2513,7 +2512,7 @@ class TestGetAvailableMonitoringProviders(TestCase):
         )
 
     def test_returns_empty_when_feature_disabled(self) -> None:
-        with self.feature({"organizations:seer-infra-telemetry": False}):
+        with self.feature({"organizations:seer-infra-telemetry-user-level-auth": False}):
             assert get_available_monitoring_providers(self.organization, self.user.id) == []
 
     def test_returns_available_providers(self) -> None:
