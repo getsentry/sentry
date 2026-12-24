@@ -1,5 +1,5 @@
 import logging
-from typing import Required, TypedDict
+from typing import NotRequired, Required, TypedDict
 
 from django.conf import settings
 
@@ -23,6 +23,7 @@ class AIModelCost(TypedDict):
     outputReasoningPerToken: float
     inputCachedPerToken: float
     inputCacheWritePerToken: float
+    inputCacheWrite1hPerToken: NotRequired[float]
 
 
 class AIModelMetadata(TypedDict, total=False):
