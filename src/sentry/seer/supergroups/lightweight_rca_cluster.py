@@ -6,9 +6,11 @@ import sentry_sdk
 from urllib3.exceptions import MaxRetryError
 from urllib3.exceptions import TimeoutError as Urllib3TimeoutError
 
+from sentry import options
 from sentry.api.serializers import EventSerializer, serialize
 from sentry.eventstore import backend as eventstore
 from sentry.models.group import Group
+from sentry.ratelimits import backend as ratelimiter
 from sentry.seer.models import SeerApiError
 from sentry.seer.signed_seer_api import (
     LightweightRCAClusterRequest,
@@ -103,6 +105,14 @@ def trigger_lightweight_rca_cluster(group: Group, event_id: str | None = None) -
         metrics.incr(
             "seer.lightweight_rca_cluster.skipped", tags={"reason": "unsupported_platform"}
         )
+        return
+
+    # Checking the limit increments the counter, so keep it after all eligibility checks.
+    if ratelimiter.is_limited(
+        f"seer:supergroups:org:{group.organization.id}",
+        **options.get("seer.supergroups.per-org-rate-limit"),
+    ):
+        metrics.incr("seer.lightweight_rca_cluster.skipped", tags={"reason": "org_rate_limited"})
         return
 
     serialized_event = serialize(ready_event, None, EventSerializer())
