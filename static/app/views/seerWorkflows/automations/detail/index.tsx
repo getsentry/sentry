@@ -163,7 +163,6 @@ export default function AutomationDetail() {
             label={t('Last updated by')}
             userId={config.updatedBy}
             date={config.dateUpdated}
-            dateTooltipPrefix={t('Last updated')}
           />
         </Fragment>
       )}
@@ -397,12 +396,10 @@ function AutomationUser({
   label,
   userId,
   date,
-  dateTooltipPrefix,
 }: {
   label: string;
   userId: string;
   date?: string;
-  dateTooltipPrefix?: string;
 }) {
   const {data: user} = useUserFromId({id: Number(userId)});
 
@@ -430,7 +427,7 @@ function AutomationUser({
       )}
       {date && (
         <Text size="sm" variant="muted">
-          <TimeSince date={date} tooltipPrefix={dateTooltipPrefix} />
+          <TimeSince date={date} tooltipPrefix={t('Last updated')} />
         </Text>
       )}
     </Flex>
