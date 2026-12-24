@@ -1,21 +1,21 @@
-"""Investigation input, following Seer's get_anomaly_context tool."""
+"""Define the `anomalyContext` payload shared with Seer's `get_anomaly_context` tool.
+
+`AnomalyContext` groups series comparisons, event breakdowns and nearby changes.
+Each entry has an `ok` flag so Seer can tell a failed read from an empty result.
+"""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Literal, NamedTuple, TypedDict
+from typing import Literal, TypedDict
 
-from sentry.anomaly_detection.contracts import Minute
-from sentry.seer.anomaly_context.queries import FiringSeries
-
-
-class Reading(NamedTuple):
-    value: float | None
-    samples: float | None
-    incomplete: bool = False
+from sentry.anomaly_detection.inputs.measurements import SeriesQuery
 
 
-type MinuteReadings = dict[Minute, Reading]
+class ContextSeries(SeriesQuery, total=False):
+    """An ADv2 query with the selected value for a grouped series."""
+
+    dimension_value: str
 
 
 class ReadFailure(TypedDict):
@@ -47,7 +47,7 @@ class EarlierBursts(TypedDict):
 
 
 class SeriesComparison(TypedDict):
-    series: FiringSeries
+    series: ContextSeries
     ok: Literal[True]
     summary: str
     error: None
@@ -67,12 +67,7 @@ class SeriesComparison(TypedDict):
 
 
 class FailedComparison(ReadFailure):
-    series: FiringSeries
-
-
-class ValueCount(NamedTuple):
-    value: str | int | float | None
-    events: int
+    series: ContextSeries
 
 
 class BreakdownRow(TypedDict):

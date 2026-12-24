@@ -1,4 +1,8 @@
-"""The detector's project and the service account's read permissions for one investigation."""
+"""Enforce the service account's permissions and a shared deadline for context reads.
+
+The scope binds the detector's project and environment to the incident windows.
+Each read checks the permissions for its data source before running.
+"""
 
 from __future__ import annotations
 
@@ -18,7 +22,7 @@ from sentry.auth.access import ServiceAccountAccess
 from sentry.models.environment import Environment
 from sentry.models.organization import Organization
 from sentry.models.project import Project
-from sentry.seer.anomaly_context.windows import AnomalyWindows
+from sentry.seer.anomaly_context.incident_windows import IncidentWindows
 from sentry.taskworker.timeout import timeout_alarm
 from sentry.utils import metrics
 
@@ -34,7 +38,7 @@ class InvestigationScope:
     project: Project
     environment: str
     access: ServiceAccountAccess
-    windows: AnomalyWindows
+    windows: IncidentWindows
     _deadline: float = field(default_factory=lambda: time.monotonic() + _READ_TIMEOUT, init=False)
 
     def __post_init__(self) -> None:
@@ -72,6 +76,7 @@ def _read_timeout(signum: int, frame: FrameType | None) -> None:
 
 
 def read_error(part: str, error: Exception) -> str:
+    """Log unexpected failures locally and send only the error type to Seer."""
     # An account can start investigations without permission to read every kind of context.
     if not isinstance(error, PermissionDenied):
         logger.warning("seer.anomaly_context.part_failed", extra={"part": part}, exc_info=True)

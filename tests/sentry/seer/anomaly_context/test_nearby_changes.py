@@ -8,9 +8,9 @@ from sentry.flags.models import ActionEnum, FlagAuditLogModel
 from sentry.models.deploy import Deploy
 from sentry.models.environment import Environment
 from sentry.models.release import Release
-from sentry.seer.anomaly_context.changes import NearbyChanges
-from sentry.seer.anomaly_context.scope import InvestigationScope
-from sentry.seer.anomaly_context.windows import AnomalyWindows
+from sentry.seer.anomaly_context.incident_windows import IncidentWindows
+from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
+from sentry.seer.anomaly_context.nearby_changes import NearbyChanges
 from sentry.testutils.cases import SnubaTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now
 
@@ -33,7 +33,7 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
                     scopes=["org:read", "project:read"],
                     all_projects=True,
                 ),
-                windows=AnomalyWindows.of(self.start, now),
+                windows=IncidentWindows.from_start(self.start, now),
             )
         )
 

@@ -3,14 +3,14 @@ from __future__ import annotations
 import pytest
 
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
-from sentry.seer.anomaly_context.comparison import MeasuredSeries
-from sentry.seer.anomaly_context.queries import FiringSeries
-from sentry.seer.anomaly_context.types import MinuteReadings, Reading, SeriesComparison
+from sentry.seer.anomaly_context.seer_payload import ContextSeries, SeriesComparison
+from sentry.seer.anomaly_context.series_comparison import MeasuredSeries
+from sentry.seer.anomaly_context.snuba_measurements import MinuteReading, MinuteReadings
 from tests.sentry.seer.anomaly_context.test_helpers import WINDOWS, minute, readings
 
-ERRORS = FiringSeries(dataset="errors", aggregate="count()", query="")
-SPANS = FiringSeries(dataset="spans", aggregate="count()", query="")
-P95 = FiringSeries(dataset="spans", aggregate="p95(span.duration)", query="")
+ERRORS = ContextSeries(dataset="errors", aggregate="count()", query="")
+SPANS = ContextSeries(dataset="spans", aggregate="count()", query="")
+P95 = ContextSeries(dataset="spans", aggregate="p95(span.duration)", query="")
 A_DAY = 24 * 60
 
 
@@ -42,7 +42,7 @@ def test_a_minute_without_a_reading_stays_a_gap() -> None:
     measured = readings([None, 5, None, 7, 1], hour_before=1)
     del measured[minute(0)]
     del measured[minute(2)]
-    measured[minute(4)] = Reading(1, 1, incomplete=True)
+    measured[minute(4)] = MinuteReading(1, 1, incomplete=True)
 
     compared = _compare(measured)
 
@@ -53,9 +53,9 @@ def test_a_minute_without_a_reading_stays_a_gap() -> None:
 def test_a_rate_is_unknown_without_requests() -> None:
     requests = SeriesQuery(dataset="spans", aggregate="count()", query="")
     traffic = readings([10, 0, 5], hour_before=10)
-    traffic[minute(2)] = Reading(5, 5, incomplete=True)
+    traffic[minute(2)] = MinuteReading(5, 5, incomplete=True)
     compared = MeasuredSeries(
-        FiringSeries(dataset="errors", aggregate="count()", query="", per=requests),
+        ContextSeries(dataset="errors", aggregate="count()", query="", per=requests),
         readings([5, 5, 5], hour_before=1),
         traffic,
     ).compare(WINDOWS)
@@ -133,7 +133,7 @@ def test_a_drop_or_an_ordinary_peak_has_no_bursts_to_compare(incident: float) ->
     ],
 )
 def test_significance(
-    series: FiringSeries, measured: MinuteReadings, passed: bool | None, reason: str
+    series: ContextSeries, measured: MinuteReadings, passed: bool | None, reason: str
 ) -> None:
     significance = MeasuredSeries(series, measured).compare(WINDOWS)["significance"]
 
@@ -145,7 +145,7 @@ def test_a_change_in_sampling_is_not_evidence() -> None:
     # 200 against 100 expected would pass on its own, but 1 in 100 was stored before.
     incident = readings([20] * 10, hour_before=10)
     for at in range(-60, 0):
-        incident[minute(at)] = Reading(10, 0.1)
+        incident[minute(at)] = MinuteReading(10, 0.1)
 
     significance = MeasuredSeries(SPANS, incident).compare(WINDOWS)["significance"]
 
@@ -153,7 +153,7 @@ def test_a_change_in_sampling_is_not_evidence() -> None:
 
 
 def test_a_rate_expects_events_in_proportion_to_its_denominator() -> None:
-    series = FiringSeries(dataset="errors", aggregate="count()", query="", per=SPANS)
+    series = ContextSeries(dataset="errors", aggregate="count()", query="", per=SPANS)
     failures = readings([20] * 10, hour_before=10)
 
     twice_the_requests = MeasuredSeries(

@@ -1,14 +1,16 @@
+"""Build minute readings around a fixed incident for series and breakdown tests."""
+
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
 
 from sentry.anomaly_detection.contracts import Minute, utc_minute
-from sentry.seer.anomaly_context.types import MinuteReadings, Reading
-from sentry.seer.anomaly_context.windows import AnomalyWindows
+from sentry.seer.anomaly_context.incident_windows import IncidentWindows
+from sentry.seer.anomaly_context.snuba_measurements import MinuteReading, MinuteReadings
 
 START = utc_minute(2025, 1, 2, 12)
-WINDOWS = AnomalyWindows.of(START, now=START + timedelta(minutes=10))
+WINDOWS = IncidentWindows.from_start(START, now=START + timedelta(minutes=10))
 
 
 def minute(offset: int) -> Minute:
@@ -29,6 +31,6 @@ def readings(
         **{minute(offset): value for offset, value in enumerate(incident)},
     }
     return {
-        at: Reading(value, None if sampled is None or value is None else value * sampled)
+        at: MinuteReading(value, None if sampled is None or value is None else value * sampled)
         for at, value in values.items()
     }

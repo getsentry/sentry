@@ -1,4 +1,9 @@
-"""Compare the incident with recent history, independently of the detector's seasonal baseline."""
+"""Compare each metric during the incident with its recent history.
+
+Use the previous hour as the baseline and assess whether the readings support
+the change. Search the full 24 hours before the incident for earlier bursts
+comparable to the incident peak.
+"""
 
 from __future__ import annotations
 
@@ -10,19 +15,21 @@ from operator import itemgetter
 
 from sentry.anomaly_detection.contracts import Metric, as_minute
 from sentry.anomaly_detection.inputs.measurements import AGGREGATES
-from sentry.seer.anomaly_context.measurements import Measurements
-from sentry.seer.anomaly_context.queries import FiringSeries
-from sentry.seer.anomaly_context.scope import read_error
-from sentry.seer.anomaly_context.types import (
+from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, IncidentWindows, Period, iso
+from sentry.seer.anomaly_context.investigation_scope import read_error
+from sentry.seer.anomaly_context.seer_payload import (
     Burst,
+    ContextSeries,
     EarlierBursts,
     FailedComparison,
-    MinuteReadings,
-    Reading,
     SeriesComparison,
     Significance,
 )
-from sentry.seer.anomaly_context.windows import ONE_MINUTE, AnomalyWindows, Period, iso
+from sentry.seer.anomaly_context.snuba_measurements import (
+    MinuteReading,
+    MinuteReadings,
+    SnubaMeasurements,
+)
 
 _BURST_SHARE = 0.8
 _BURST_GAP = timedelta(minutes=5)
@@ -34,12 +41,12 @@ _METRICS = {aggregate: metric for metric, aggregate in AGGREGATES.items()}
 
 
 def compare_series(
-    measurements: Measurements, series: FiringSeries
+    measurements: SnubaMeasurements, series: ContextSeries
 ) -> SeriesComparison | FailedComparison:
     try:
-        numerator = measurements.minutes(series)
+        numerator = measurements.minute_readings(series)
         per = series.get("per")
-        denominator = measurements.minutes(per) if per else None
+        denominator = measurements.minute_readings(per) if per else None
         return MeasuredSeries(series, numerator, denominator).compare(measurements.scope.windows)
     except Exception as error:
         return FailedComparison(series=series, ok=False, error=read_error("series", error))
@@ -47,16 +54,16 @@ def compare_series(
 
 @dataclass(frozen=True)
 class MeasuredSeries:
-    series: FiringSeries
+    series: ContextSeries
     readings: MinuteReadings
     per: MinuteReadings | None = None
 
-    def compare(self, windows: AnomalyWindows) -> SeriesComparison:
+    def compare(self, windows: IncidentWindows) -> SeriesComparison:
         points = self._complete_minutes()
-        incident = _Window(points, windows.incident)
-        recent = _Window(points, windows.recent)
-        baseline = _Window(points, windows.hour_before)
-        history = _Window(points, windows.preceding_day)
+        incident = _WindowStats(points, windows.incident)
+        recent = _WindowStats(points, windows.recent)
+        baseline = _WindowStats(points, windows.hour_before)
+        history = _WindowStats(points, windows.preceding_day)
         significance = self._significance(incident, baseline)
         bursts = history.bursts(incident.peak)
         ratio = (
@@ -98,12 +105,12 @@ class MeasuredSeries:
                 continue
             per = self.per.get(at)
             if per is None or per.incomplete or not per.value or reading.value is None:
-                points[at] = Reading(None, None)
+                points[at] = MinuteReading(None, None)
             else:
-                points[at] = Reading(reading.value / per.value, per.samples)
+                points[at] = MinuteReading(reading.value / per.value, per.samples)
         return points
 
-    def _significance(self, incident: _Window, baseline: _Window) -> Significance:
+    def _significance(self, incident: _WindowStats, baseline: _WindowStats) -> Significance:
         """Seer's evidence threshold for this comparison, independent of why ADv2 fired."""
         if not incident.known:
             return _unknown("no complete incident buckets with usable data")
@@ -159,7 +166,7 @@ class MeasuredSeries:
         return _count_significance(events, expected, total, samples, stored_share)
 
 
-class _Window:
+class _WindowStats:
     """A slice of the series. Missing minutes are gaps, measured zeroes are observations."""
 
     def __init__(self, points: MinuteReadings, period: Period) -> None:

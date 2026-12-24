@@ -6,7 +6,8 @@ from sentry.seer.anomaly_context.event_breakdown import (
     BASELINE_ROWS,
     compare_event_shares,
 )
-from sentry.seer.anomaly_context.types import Breakdown, ValueCount
+from sentry.seer.anomaly_context.seer_payload import Breakdown
+from sentry.seer.anomaly_context.snuba_measurements import ValueCount
 from tests.sentry.seer.anomaly_context.test_helpers import WINDOWS, readings
 
 

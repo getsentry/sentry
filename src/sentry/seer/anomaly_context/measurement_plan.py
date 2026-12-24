@@ -1,4 +1,9 @@
-"""Which series and breakdowns explain the detector's firing row?"""
+"""Choose which series and event breakdowns to measure from the detector's evidence.
+
+For example, a spike in one endpoint's failure rate also calls for its traffic
+and latency. The release breakdown covers that endpoint, while the transaction
+breakdown compares failures across all endpoints.
+"""
 
 from __future__ import annotations
 
@@ -13,6 +18,7 @@ from sentry.anomaly_detection.inputs.measurements import (
     InventoryDataset,
     SeriesQuery,
 )
+from sentry.seer.anomaly_context.seer_payload import ContextSeries
 
 if TYPE_CHECKING:
     from sentry.anomaly_detection.evaluation.organization import AnomalyEvidence
@@ -23,17 +29,13 @@ _FAILURE_RATE = AGGREGATES[Metric.FAILURE_RATE]
 _LATENCY = AGGREGATES[Metric.P95_DURATION]
 
 
-class FiringSeries(SeriesQuery, total=False):
-    dimension_value: str
-
-
 @dataclass(frozen=True)
-class AnomalyQueries:
-    series: list[FiringSeries]
-    breakdowns: dict[str, FiringSeries]
+class MeasurementPlan:
+    series: list[ContextSeries]
+    breakdowns: dict[str, ContextSeries]
 
     @classmethod
-    def from_evidence(cls, evidence: AnomalyEvidence) -> AnomalyQueries:
+    def from_evidence(cls, evidence: AnomalyEvidence) -> MeasurementPlan:
         query = evidence["series"]
         group_by = query.get("group_by")
         dimension = (group_by, evidence.get("dimension_value", "")) if group_by else None
@@ -45,7 +47,7 @@ class AnomalyQueries:
 
         if row.dataset == "spans":
             # For failed requests per request, compare with traffic for the whole operation.
-            operation = EventSet.of(per) if per else row
+            operation = EventSet.from_series(per) if per else row
             related = [
                 operation.series(aggregate)
                 for aggregate in (_COUNT, _FAILURE_RATE, _LATENCY)
@@ -68,25 +70,27 @@ class AnomalyQueries:
             breakdowns[group_by] = row._replace(dimension=None).series(aggregate)
         return cls([firing, *related], breakdowns)
 
-    def timeseries(self) -> dict[EventSet, set[str]]:
-        """One request per set of events, including denominators and breakdown totals."""
+    def aggregates_by_event_set(self) -> dict[EventSet, set[str]]:
+        """Group metrics, rate denominators and breakdown totals that can share a Snuba query."""
         axes: dict[EventSet, set[str]] = defaultdict(set)
         for series in self.series:
-            axes[EventSet.of(series)].add(series["aggregate"])
+            axes[EventSet.from_series(series)].add(series["aggregate"])
             if per := series.get("per"):
-                axes[EventSet.of(per)].add(per["aggregate"])
+                axes[EventSet.from_series(per)].add(per["aggregate"])
         for query in self.breakdowns.values():
-            axes[EventSet.of(query)].add(query["aggregate"])
+            axes[EventSet.from_series(query)].add(query["aggregate"])
         return axes
 
 
 class EventSet(NamedTuple):
+    """The events a query selects, independent of which metric we compute over them."""
+
     dataset: InventoryDataset
     query: str
     dimension: tuple[str, str] | None = None
 
     @classmethod
-    def of(cls, query: SeriesQuery) -> EventSet:
+    def from_series(cls, query: SeriesQuery) -> EventSet:
         dimension = None
         if field := query.get("group_by"):
             value = query.get("dimension_value")
@@ -95,8 +99,8 @@ class EventSet(NamedTuple):
             dimension = field, value
         return cls(query["dataset"], query["query"], dimension)
 
-    def series(self, aggregate: str) -> FiringSeries:
-        result = FiringSeries(dataset=self.dataset, query=self.query, aggregate=aggregate)
+    def series(self, aggregate: str) -> ContextSeries:
+        result = ContextSeries(dataset=self.dataset, query=self.query, aggregate=aggregate)
         if self.dimension:
             result["group_by"], result["dimension_value"] = self.dimension
         return result

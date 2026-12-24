@@ -7,7 +7,8 @@ from sentry.anomaly_detection.contracts import Signal
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
 from sentry.exceptions import InvalidSearchQuery
 from sentry.search.eap.occurrences.query_utils import build_escaped_term_filter
-from sentry.seer.anomaly_context.queries import EventSet, FiringSeries
+from sentry.seer.anomaly_context.measurement_plan import EventSet
+from sentry.seer.anomaly_context.seer_payload import ContextSeries
 from sentry.snuba.dataset import Dataset
 
 logger = logging.getLogger(__name__)
@@ -21,7 +22,7 @@ def anomaly_highlight(source: dict[str, Any], project_ids: list[int]) -> dict[st
         (project,) = source["project_ids"]
         if project not in project_ids:
             return None
-        series = msgspec.convert(source["firing_series"], type=FiringSeries)
+        series = msgspec.convert(source["firing_series"], type=ContextSeries)
         query = _snuba_query(series, source["environment"])
         window = source["query_windows"]
         evidence = source["evidence"]
@@ -62,7 +63,7 @@ def anomaly_highlight(source: dict[str, Any], project_ids: list[int]) -> dict[st
 
 
 def _snuba_query(series: SeriesQuery, environment: str) -> dict[str, Any]:
-    events = EventSet.of(series)
+    events = EventSet.from_series(series)
     filters = [events.query]
     if events.dimension:
         field, value = events.dimension

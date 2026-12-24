@@ -1,3 +1,9 @@
+"""Set the time ranges for the incident, its baselines and nearby changes.
+
+The previous hour and the full 24 hours of history both end at the start
+of the first incident minute. That minute belongs to the incident.
+"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -17,6 +23,8 @@ _NEW_ISSUE_LOOKBACK = timedelta(minutes=30)
 
 @dataclass(frozen=True)
 class Period:
+    """A UTC time range that includes its start and excludes its end."""
+
     start: datetime
     end: datetime
 
@@ -25,7 +33,7 @@ class Period:
 
 
 @dataclass(frozen=True)
-class AnomalyWindows:
+class IncidentWindows:
     incident: Period
     recent: Period  # The incident's last 15 minutes.
     hour_before: Period
@@ -39,8 +47,7 @@ class AnomalyWindows:
         return Period(self.preceding_day.start, self.incident.end)
 
     @classmethod
-    def of(cls, started_at: datetime | str, now: datetime) -> AnomalyWindows:
-        # Readings are per minute, so the minute the anomaly started belongs to the incident.
+    def from_start(cls, started_at: datetime | str, now: datetime) -> IncidentWindows:
         start = utc(started_at).replace(second=0, microsecond=0)
         end = max(now, start + ONE_MINUTE)
         return cls(

@@ -1,3 +1,5 @@
+"""Exercise the anomaly context sent to Seer through the detector workflow."""
+
 from __future__ import annotations
 
 from datetime import timedelta
@@ -244,7 +246,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             HTTPResponse(status=200, body=b"{}"),
         ]
         with patch(
-            "sentry.seer.anomaly_context.measurements.run_errors", side_effect=TimeoutError
+            "sentry.seer.anomaly_context.snuba_measurements.run_errors", side_effect=TimeoutError
         ) as errors:
             with pytest.raises(RuntimeError, match="502"):
                 self._start()
@@ -263,7 +265,7 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         assert another["series"][0]["ok"]
 
     def test_reads_share_a_deadline_and_keep_finished_comparisons(self) -> None:
-        with patch("sentry.seer.anomaly_context.scope.time") as clock:
+        with patch("sentry.seer.anomaly_context.investigation_scope.time") as clock:
             clock.monotonic.side_effect = chain([0, 0, 20], repeat(31))
             context = self._start()["anomalyContext"]
 

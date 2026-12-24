@@ -8,17 +8,15 @@ errors during the incident and 10% in the previous hour.
 from __future__ import annotations
 
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery
-from sentry.seer.anomaly_context.measurements import Measurements
-from sentry.seer.anomaly_context.queries import FAILURE_COUNT
-from sentry.seer.anomaly_context.scope import read_error
-from sentry.seer.anomaly_context.types import (
-    Breakdown,
-    BreakdownRow,
-    FailedBreakdown,
+from sentry.seer.anomaly_context.incident_windows import IncidentWindows, Period
+from sentry.seer.anomaly_context.investigation_scope import read_error
+from sentry.seer.anomaly_context.measurement_plan import FAILURE_COUNT
+from sentry.seer.anomaly_context.seer_payload import Breakdown, BreakdownRow, FailedBreakdown
+from sentry.seer.anomaly_context.snuba_measurements import (
     MinuteReadings,
+    SnubaMeasurements,
     ValueCount,
 )
-from sentry.seer.anomaly_context.windows import AnomalyWindows, Period
 
 INCIDENT_ROWS = 5
 # Deeper, so a value ranked lower before the incident still gets its count.
@@ -27,14 +25,14 @@ _ROWS_IN_SUMMARY = 3
 
 
 def read_event_breakdown(
-    measurements: Measurements, field: str, query: SeriesQuery
+    measurements: SnubaMeasurements, field: str, query: SeriesQuery
 ) -> Breakdown | FailedBreakdown:
     windows = measurements.scope.windows
     try:
         return compare_event_shares(
             field,
             query["aggregate"],
-            readings=measurements.minutes(query),
+            readings=measurements.minute_readings(query),
             incident=measurements.top_values(field, query, windows.incident, INCIDENT_ROWS),
             baseline=measurements.top_values(field, query, windows.hour_before, BASELINE_ROWS),
             windows=windows,
@@ -50,7 +48,7 @@ def compare_event_shares(
     incident: list[ValueCount],
     baseline: list[ValueCount],
     readings: MinuteReadings,
-    windows: AnomalyWindows,
+    windows: IncidentWindows,
 ) -> Breakdown:
     """Use the full time series for each total, including values outside the top rows."""
     incident_total = _total(readings, windows.incident)

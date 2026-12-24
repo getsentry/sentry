@@ -1,10 +1,15 @@
-"""Measure just the firing row and its comparisons, without ADv2's discovery pass."""
+"""Read per-minute metrics and top field values from Snuba's errors and spans datasets.
+
+Use ADv2's filters to select the events in the measurement plan. Keep sample
+counts and incomplete minutes so comparisons and breakdowns can use the same
+readings even when data is still arriving.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from functools import cached_property
-from typing import assert_never
+from typing import NamedTuple, assert_never
 
 from snuba_sdk import (
     Column,
@@ -40,10 +45,9 @@ from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.endpoints.timeseries import INGESTION_DELAY, BucketBoundaries
 from sentry.api.helpers.ingestion_delay import get_ingestion_delay_status
 from sentry.search.events.types import SnubaParams, SnubaRow
-from sentry.seer.anomaly_context.queries import EventSet
-from sentry.seer.anomaly_context.scope import InvestigationScope
-from sentry.seer.anomaly_context.types import MinuteReadings, Reading, ValueCount
-from sentry.seer.anomaly_context.windows import ONE_MINUTE, Period
+from sentry.seer.anomaly_context.incident_windows import ONE_MINUTE, Period
+from sentry.seer.anomaly_context.investigation_scope import InvestigationScope
+from sentry.seer.anomaly_context.measurement_plan import EventSet
 from sentry.snuba.referrer import Referrer
 from sentry.snuba.spans_rpc import Spans
 from sentry.utils.snuba import get_snuba_column_name
@@ -55,17 +59,31 @@ _USERS = AGGREGATES[Metric.COUNT_UNIQUE_USER]
 _SAMPLED = {AGGREGATES[Metric.P95_DURATION], AGGREGATES[Metric.FAILURE_RATE]}
 
 
+class MinuteReading(NamedTuple):
+    value: float | None
+    samples: float | None
+    incomplete: bool = False
+
+
+type MinuteReadings = dict[Minute, MinuteReading]
+
+
+class ValueCount(NamedTuple):
+    value: str | int | float | None
+    events: int
+
+
 @dataclass
-class Measurements:
+class SnubaMeasurements:
     scope: InvestigationScope
     aggregates: dict[EventSet, set[str]]
     _series: dict[EventSet, dict[str, MinuteReadings] | Exception] = field(
         default_factory=dict, init=False
     )
 
-    def minutes(self, query: SeriesQuery) -> MinuteReadings:
+    def minute_readings(self, query: SeriesQuery) -> MinuteReadings:
         """A series, its denominator and several breakdowns can share one query."""
-        events = EventSet.of(query)
+        events = EventSet.from_series(query)
         if events not in self._series:
             try:
                 with self.scope.read(OrganizationTelemetryPermission):
@@ -80,7 +98,8 @@ class Measurements:
     def top_values(
         self, field: str, query: SeriesQuery, period: Period, rows: int
     ) -> list[ValueCount]:
-        events = EventSet.of(query)
+        """Rank the field's values by the number of matching events in this period."""
+        events = EventSet.from_series(query)
         aggregate = query["aggregate"]
         with self.scope.read(OrganizationTelemetryPermission):
             match events.dataset:
@@ -180,7 +199,7 @@ class Measurements:
                 value = 0.0 if empty else number(row.get(axis))
                 if axis in _SAMPLED and not samples:
                     value = None
-                series[axis][at] = Reading(value, samples, incomplete)
+                series[axis][at] = MinuteReading(value, samples, incomplete)
         return series
 
     @cached_property

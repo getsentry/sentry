@@ -1,4 +1,8 @@
-"""Changes near the start of the incident, as seen by the investigation's service account."""
+"""Find deploys, releases, feature flag changes and new issues near the incident start.
+
+Each lookup returns a short summary and the records behind it. If the service
+account cannot read one source, Seer still gets results from the others.
+"""
 
 from __future__ import annotations
 
@@ -27,8 +31,9 @@ from sentry.models.release import (
     filter_releases_by_projects,
 )
 from sentry.models.releases.release_project import ReleaseProject
-from sentry.seer.anomaly_context.scope import InvestigationScope, read_error
-from sentry.seer.anomaly_context.types import (
+from sentry.seer.anomaly_context.incident_windows import iso
+from sentry.seer.anomaly_context.investigation_scope import InvestigationScope, read_error
+from sentry.seer.anomaly_context.seer_payload import (
     FailedLookup,
     FlagChange,
     Lookup,
@@ -39,7 +44,6 @@ from sentry.seer.anomaly_context.types import (
     NearbyReleases,
     NewIssue,
 )
-from sentry.seer.anomaly_context.windows import iso
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.referrer import Referrer
 
