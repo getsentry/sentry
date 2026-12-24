@@ -16,6 +16,7 @@ export type Subscription = {
     allowOnDemand: boolean;
     billingInterval: 'monthly' | 'annual';
     budgetTerm: 'pay-as-you-go' | 'on-demand';
+    onDemandCategories: string[];
     planCategories: {
       spans?: Array<{events: number}>;
       transactions?: Array<{events: number}>;
@@ -23,7 +24,11 @@ export type Subscription = {
   };
   planTier: string;
   supportsOnDemand: boolean;
-  onDemandBudgets?: {enabled: boolean};
+  onDemandBudgets?: {
+    budgetMode: 'shared' | 'per_category';
+    enabled: boolean;
+    budgets?: {spans?: number; transactions?: number};
+  };
 };
 
 export function usePerformanceSubscriptionDetails({

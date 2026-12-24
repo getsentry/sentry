@@ -6,9 +6,14 @@ import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import {OrgStatsBanner} from 'getsentry/overrides/orgStatsBanner';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
+import {OnDemandBudgetMode} from 'getsentry/types';
 
 describe('OrgStatsBanner', () => {
   let wrapper: any;
+
+  beforeEach(() => {
+    SubscriptionStore.init();
+  });
 
   afterEach(() => {
     jest.clearAllMocks();
@@ -52,6 +57,49 @@ describe('OrgStatsBanner', () => {
     wrapper = render(<OrgStatsBanner organization={organization} />);
     expect(screen.getByText('Setup On-Demand')).toBeInTheDocument();
     expect(screen.getByText('Set up your on-demand budget')).toBeInTheDocument();
+  });
+
+  it('suggests a larger budget when only logs are over and there is a budget', () => {
+    const organization = OrganizationFixture({access: ['org:billing']});
+    const subscription = SubscriptionFixture({
+      organization,
+      plan: 'am3_team',
+      onDemandBudgets: {
+        enabled: true,
+        budgetMode: OnDemandBudgetMode.SHARED,
+        sharedMaxBudget: 100_00,
+        onDemandSpendUsed: 100_00,
+      },
+    });
+    subscription.categories.logBytes!.usageExceeded = true;
+    SubscriptionStore.set(organization.slug, subscription);
+
+    wrapper = render(<OrgStatsBanner organization={organization} />);
+    expect(screen.getByText('Increase your pay-as-you-go budget')).toBeInTheDocument();
+  });
+
+  it.each([{access: ['org:billing' as const]}, {access: []}])(
+    'renders empty when only Size Analysis is over with access $access',
+    ({access}) => {
+      const organization = OrganizationFixture({access});
+      const subscription = SubscriptionFixture({organization, plan: 'am3_team'});
+      subscription.categories.sizeAnalyses!.usageExceeded = true;
+      SubscriptionStore.set(organization.slug, subscription);
+
+      wrapper = render(<OrgStatsBanner organization={organization} />);
+      expect(wrapper.container).toBeEmptyDOMElement();
+    }
+  );
+
+  it('still suggests a budget when errors are over with Size Analysis', () => {
+    const organization = OrganizationFixture({access: ['org:billing']});
+    const subscription = SubscriptionFixture({organization, plan: 'am3_team'});
+    subscription.categories.sizeAnalyses!.usageExceeded = true;
+    subscription.categories.errors!.usageExceeded = true;
+    SubscriptionStore.set(organization.slug, subscription);
+
+    wrapper = render(<OrgStatsBanner organization={organization} />);
+    expect(screen.getByText('Set up your pay-as-you-go budget')).toBeInTheDocument();
   });
 
   it('renders request increase event limit CTA for non-billing user', () => {

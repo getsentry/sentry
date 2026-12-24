@@ -123,7 +123,7 @@ function PerformanceSetupBanner({
  * volume and no pay-as-you-go budget.
  */
 function getQuotaAdvice(subscription: Subscription | undefined) {
-  if (subscription?.onDemandBudgets?.enabled) {
+  if (subscription && hasBudget(subscription)) {
     return {
       ctaText: t('Increase Budget'),
       description: t(
@@ -139,7 +139,11 @@ function getQuotaAdvice(subscription: Subscription | undefined) {
       ),
     };
   }
-  if (subscription.planDetails.allowOnDemand && subscription.supportsOnDemand) {
+  if (
+    subscription.planDetails.allowOnDemand &&
+    subscription.supportsOnDemand &&
+    hasPaygRate(subscription)
+  ) {
     return {
       ctaText: t('Set Budget'),
       description: tct(
@@ -154,6 +158,30 @@ function getQuotaAdvice(subscription: Subscription | undefined) {
       'Spans are being dropped. To start seeing traces with spans, upgrade your plan.'
     ),
   };
+}
+
+function getTracingCategory({categories}: Subscription) {
+  return 'transactions' in categories ? 'transactions' : 'spans';
+}
+
+/**
+ * A plan can sell pay-as-you-go for some categories only.
+ */
+function hasPaygRate(subscription: Subscription) {
+  return subscription.planDetails.onDemandCategories.includes(
+    getTracingCategory(subscription)
+  );
+}
+
+function hasBudget(subscription: Subscription) {
+  const {onDemandBudgets} = subscription;
+  if (!onDemandBudgets?.enabled || !hasPaygRate(subscription)) {
+    return false;
+  }
+  if (onDemandBudgets.budgetMode === 'per_category') {
+    return (onDemandBudgets.budgets?.[getTracingCategory(subscription)] ?? 0) > 0;
+  }
+  return true;
 }
 
 function canIncreaseVolume({canSelfServe, categories, planDetails}: Subscription) {
@@ -201,9 +229,10 @@ function PerformanceQuotaExceededWarning(props: ErrorOnlyWarningsProps) {
   }
 
   const title = tct("You've exceeded your [billingType]", {
-    billingType: subscription?.onDemandBudgets?.enabled
-      ? subscription.planDetails.budgetTerm
-      : t('quota'),
+    billingType:
+      subscription && hasBudget(subscription)
+        ? subscription.planDetails.budgetTerm
+        : t('quota'),
   });
 
   const {ctaText, description} = getQuotaAdvice(subscription);
