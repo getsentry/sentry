@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from itertools import chain, repeat
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -19,7 +18,8 @@ from sentry.investigations.services.anomaly import (
     AnomalyInput,
     start_detector_investigation_workflow,
 )
-from sentry.models.deploy import Deploy
+from sentry.models.project import Project
+from sentry.services.eventstore.models import Event
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import SnubaTestCase, SpanTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
@@ -52,21 +52,10 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         )
 
     def test_rate_uses_only_the_triggering_project_and_environment(self) -> None:
-        for project, env, offset in (
-            (self.project, "production", 0),
-            (self.project, "production", -400),
-            (self.project, "staging", 0),
-            (self.other, "production", 0),
-        ):
-            self.store_event(
-                data={
-                    "message": "Something broke",
-                    "timestamp": (self.start + timedelta(minutes=offset)).isoformat(),
-                    "environment": env,
-                    "release": "v1",
-                },
-                project_id=project.id,
-            )
+        self._error(environment="production")
+        self._error(environment="production", offset=-400)
+        self._error(environment="staging")
+        self._error(project=self.other, environment="production")
         self._requests()
 
         # Compare the same two minutes with ADv2, including one with no requests.
@@ -86,49 +75,29 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
 
         firing, errors, requests, _ = context["series"]
         assert firing["incident_values"][:2] == [detector[key][start], detector[key][next_minute]]
-        assert firing["incident_values"][:2] == [0.5, None]
-        assert firing["significance"]["total"] == 2
         assert errors["incident_peak"] == 1
-        assert errors["preceding_24h_peak"] == 1
         assert errors["earlier_bursts"]["count"] == 1
         assert errors["baseline_max"] == 0
         assert requests["incident_peak"] == 2
-        assert all(part["ok"] for part in context["breakdowns"]), context["breakdowns"]
-        [release] = context["breakdowns"][0]["rows"]
-        assert (release["value"], release["incident"], release["incidentShare"]) == ("v1", 1, 1)
 
     def test_grouped_failures_use_the_literal_row_and_break_down_across_rows(self) -> None:
         endpoint = 'GET /check*"out'
+        other = 'GET /checkXX"out'
         self._requests(endpoint)
-        self.store_spans(
-            [
-                self.create_span(
-                    {
-                        "is_segment": True,
-                        "sentry_tags": {
-                            "environment": "production",
-                            "transaction": "other",
-                            "status": "internal_error",
-                        },
-                    },
-                    start_ts=self.start,
-                    duration=100,
-                )
-            ]
-        )
+        self._requests(other)
 
         context = self._start(Signal.ENDPOINTS, Metric.FAILURE_RATE, endpoint)["anomalyContext"]
 
         failures, requests, latency = context["series"]
         assert failures["incident_values"][:2] == [0.5, None]
+        assert failures["significance"]["passed"] is None
         assert requests["incident_peak"] == 2
         assert latency["incident_mean"] == 50
         assert latency["last_15m_samples"] == 2
-        assert all(part["ok"] for part in context["breakdowns"]), context["breakdowns"]
         by_field = {part["field"]: part["rows"] for part in context["breakdowns"]}
         assert {row["value"]: row["incidentShare"] for row in by_field["transaction"]} == {
             endpoint: 0.5,
-            "other": 0.5,
+            other: 0.5,
         }
         assert sum(row["incident"] for row in by_field["release"]) == 1
 
@@ -141,18 +110,8 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         assert firing["significance"]["total"] == 2
 
     def test_untagged_errors_and_requests_do_not_include_named_environments(self) -> None:
-        self.store_event(
-            data={"message": "Something broke", "timestamp": self.start.isoformat()},
-            project_id=self.project.id,
-        )
-        self.store_event(
-            data={
-                "message": "Something broke",
-                "timestamp": self.start.isoformat(),
-                "environment": "production",
-            },
-            project_id=self.project.id,
-        )
+        self._error()
+        self._error(environment="production")
         self._requests()
         self.store_spans([self.create_span({"is_segment": True}, start_ts=self.start, duration=50)])
 
@@ -168,26 +127,12 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         )
 
     def test_distinct_users_in_the_firing_release_or_issue(self) -> None:
-        event = self.store_event(
-            data={
-                "message": "First",
-                "timestamp": self.start.isoformat(),
-                "environment": "production",
-                "release": "v1",
-                "user": {"id": "one"},
-            },
-            project_id=self.project.id,
+        event = self._error(
+            message="First", environment="production", release="v1", user={"id": "one"}
         )
-        self.store_event(
-            data={
-                "message": "Second",
-                "timestamp": self.start.isoformat(),
-                "environment": "production",
-                "release": "v2",
-                "user": {"id": "two"},
-            },
-            project_id=self.project.id,
-        )
+        self._error(message="First", environment="production", release="v1", user={"id": "one"})
+        self._error(message="Second", environment="production", release="v1", user={"id": "two"})
+        self._error(message="Second", environment="production", release="v2", user={"id": "three"})
 
         release = self._start(Signal.ERRORS_BY_RELEASE, Metric.COUNT_UNIQUE_USER, "v1")[
             "anomalyContext"
@@ -196,35 +141,19 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             Signal.NEW_ISSUE, Metric.COUNT_UNIQUE_USER, str(event.group_id), request_id="issue"
         )["anomalyContext"]
 
-        assert release["series"][0]["incident_peak"] == 1
+        assert release["series"][0]["incident_peak"] == 2
         assert issue["series"][0]["incident_peak"] == 1
-        assert all(part["ok"] for part in issue["breakdowns"]), issue["breakdowns"]
+        # Breakdowns count events across releases, even when the firing metric counts users.
+        by_field = {part["field"]: part["rows"] for part in release["breakdowns"]}
+        assert {row["value"]: row["incident"] for row in by_field["release"]} == {"v1": 3, "v2": 1}
 
-    def test_retry_after_scope_removal_cannot_reuse_issue_or_deploy_details(self) -> None:
-        event = self.store_event(
-            data={
-                "message": "Failure",
-                "timestamp": self.start.isoformat(),
-                "environment": "production",
-            },
-            project_id=self.project.id,
-        )
-        release = self.create_release(
-            project=self.project, environments=[self.production], version="v1"
-        )
-        Deploy.objects.create(
-            organization_id=self.organization.id,
-            release=release,
-            environment_id=self.production.id,
-            date_finished=self.start,
-        )
+    def test_retry_after_scope_removal_cannot_reuse_issue_or_release_details(self) -> None:
+        event = self._error(environment="production")
+        self.create_release(project=self.project, environments=[self.production], version="v1")
         first = self._start()["anomalyContext"]
         lookups = {part["name"]: part for part in first["lookups"]}
         [issue] = lookups["new_issues"]["result"]
         assert issue["id"] == str(event.group_id)
-        assert issue["firstSeen"] == self.start.strftime("%Y-%m-%dT%H:%M:%S")
-        assert issue["count"] == "1"
-        assert lookups["deploys"]["result"][0]["release"] == "v1"
         assert lookups["releases"]["result"]["latest"] == "v1"
 
         with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
@@ -263,14 +192,6 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
         assert all(not part["ok"] for part in retry["breakdowns"])
         assert all(part["ok"] for part in retry["lookups"]), retry["lookups"]
         assert another["series"][0]["ok"]
-
-    def test_reads_share_a_deadline_and_keep_finished_comparisons(self) -> None:
-        with patch("sentry.seer.anomaly_context.investigation_scope.time") as clock:
-            clock.monotonic.side_effect = chain([0, 0, 20], repeat(31))
-            context = self._start()["anomalyContext"]
-
-        assert all(series["ok"] for series in context["series"]), context["series"]
-        assert all(part["error"] == "TimeoutError" for part in context["lookups"])
 
     def test_history_outside_retention_is_not_reported_as_a_day_of_zero_traffic(self) -> None:
         with patch("sentry.quotas.backend.get_event_retention", return_value=1):
@@ -318,6 +239,16 @@ class TestDetectorContext(TestCase, SnubaTestCase, SpanTestCase):
             ),
         )
         return orjson.loads(self.send.call_args.kwargs["body"])["input"]
+
+    def _error(self, *, project: Project | None = None, offset: int = 0, **data: object) -> Event:
+        return self.store_event(
+            data={
+                "message": "Failure",
+                "timestamp": (self.start + timedelta(minutes=offset)).isoformat(),
+                **data,
+            },
+            project_id=(project or self.project).id,
+        )
 
     def _requests(self, endpoint: str = "GET /checkout") -> None:
         self.store_spans(

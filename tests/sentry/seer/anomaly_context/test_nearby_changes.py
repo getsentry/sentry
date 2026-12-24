@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import time
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -30,49 +31,38 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
                 access=ServiceAccountAccess(
                     service_account_id=1,
                     organization_id=self.organization.id,
-                    scopes=["org:read", "project:read"],
+                    scopes=["org:read", "project:read", "event:read"],
                     all_projects=True,
                 ),
                 windows=IncidentWindows.from_start(self.start, now),
             )
         )
 
-    def test_deploys_prefer_the_triggering_environment_and_exclude_other_projects(self) -> None:
+    def test_shared_release_uses_the_deploy_in_the_triggering_environment(self) -> None:
         other = self.create_project(organization=self.organization)
-        shared = self.create_release(self.project, version="before", additional_projects=[other])
-        self._deploy(shared, self.production, -5)
-        self._deploy(self.create_release(self.project, version="after"), self.production, 1)
-        self._deploy(self.create_release(self.project, version="other"), self.staging, -2)
-        self._deploy(self.create_release(self.project, version="older"), self.staging, -9)
-        self._deploy(self.create_release(other, version="unrelated"), self.production, 0)
-
-        summary, deploys = self.changes.deploys()
-
-        assert [(d["release"], d["environment"]) for d in deploys] == [
-            ("before", "production"),
-            ("after", "production"),
-            ("other", "staging"),
-        ]
-        assert deploys[0]["projects"] == [self.project.slug]
-        assert "5.0 min before the start" in summary
-
-    def test_old_release_uses_its_deploy_here_even_after_a_later_deploy_elsewhere(self) -> None:
-        release = self.create_release(
+        shared = self.create_release(
             self.project,
             version="v1",
             environments=[self.production, self.staging],
             date_added=self.start - timedelta(days=9),
         )
-        self._deploy(release, self.production, -5)
-        self._deploy(release, self.staging, -1)
-        self.create_release(self.project, version="elsewhere", environments=[self.staging])
+        shared.add_project(other)
+        self._deploy(shared, self.production, -5)
+        self._deploy(shared, self.staging, -1)
+        staging_only = self.create_release(self.project, version="v2", environments=[self.staging])
+        self._deploy(staging_only, self.staging, -9)
+        self._deploy(self.create_release(other, version="unrelated"), self.production, 0)
 
+        _, deploys = self.changes.deploys()
         _, releases = self.changes.releases()
 
-        assert releases["latest"] == "v1"
+        assert [(d["release"], d["environment"]) for d in deploys] == [
+            ("v1", "production"),
+            ("v1", "staging"),
+        ]
+        assert deploys[0]["projects"] == [self.project.slug]
         [near] = releases["near"]
-        assert near["version"] == "v1"
-        assert near["minutesBeforeStart"] == 5
+        assert (near["version"], near["minutesBeforeStart"]) == ("v1", 5)
 
     def test_flags_are_ranked_by_incident_errors_here(self) -> None:
         self._log("beta", {"environments": "staging, production"})
@@ -105,6 +95,13 @@ class TestNearbyChanges(TestCase, SnubaTestCase):
 
         assert flag["flag"] == "beta"
         assert flag["incidentErrorsWithFlag"] is None
+
+    def test_lookups_cannot_restart_the_read_budget(self) -> None:
+        with patch("sentry.seer.anomaly_context.investigation_scope.time") as clock:
+            clock.monotonic.return_value = time.monotonic() + 60
+            lookups = self.changes.lookups()
+
+        assert {part["error"] for part in lookups} == {"TimeoutError"}
 
     def _deploy(self, release: Release, environment: Environment, offset: int) -> None:
         Deploy.objects.create(

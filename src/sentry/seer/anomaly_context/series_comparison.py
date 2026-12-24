@@ -111,7 +111,12 @@ class MeasuredSeries:
         return points
 
     def _significance(self, incident: _WindowStats, baseline: _WindowStats) -> Significance:
-        """Seer's evidence threshold for this comparison, independent of why ADv2 fired."""
+        """Match the evidence check in Seer's get_anomaly_context fallback.
+
+        ADv2 scores the episode that triggered the investigation. Seer checks
+        each series over the incident so far. Counts must move beyond the
+        previous hour's expected range. For latency we only check sample size.
+        """
         if not incident.known:
             return _unknown("no complete incident buckets with usable data")
         metric = _METRICS[self.series["aggregate"]]
