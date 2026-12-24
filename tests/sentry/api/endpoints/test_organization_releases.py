@@ -522,6 +522,47 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
         assert len(response.data) == 1
         assert response.data[0]["version"] == release.version
 
+    def test_query_filter_free_text(self) -> None:
+        self.login_as(user=self.user)
+        build = self.create_release(version="com.foo.BarApp@1.0+1234")
+        spaces = self.create_release(version="Bar App 1.0")
+        self.create_release(version="other")
+
+        for query, expected in (
+            ("1.0", [spaces, build]),
+            ("barapp", [build]),
+            ("bar app 1", [spaces]),
+            ("1.0 (1234)", [build]),
+            ("BarApp@1.0 (1234)", [build]),
+            ("1.0 (99)", []),
+        ):
+            response = self.get_success_response(self.organization.slug, query=query)
+            self.assert_expected_versions(response, expected)
+
+    def test_query_filter_free_text_with_other_filters(self) -> None:
+        self.login_as(user=self.user)
+        production = self.create_environment(name="production", project=self.project)
+        released = self.create_release(
+            version="com.foo.BarApp@1.0+1234",
+            environments=[production],
+            date_released=timezone.now(),
+        )
+        unreleased = self.create_release(version="Bar App 1.0", environments=[production])
+        self.create_release(version="com.foo.BarApp@1.0+5678")
+        self.create_release(version="other", environments=[production])
+
+        for query, expected in (
+            ("1.0 environment:production", [unreleased, released]),
+            ("environment:production 1.0", [unreleased, released]),
+            ("bar app 1 environment:production", [unreleased]),
+            ("1.0 (1234) environment:production", [released]),
+            ("1.0 finalized:true", [released]),
+            ("1.0 environment:production finalized:false", [unreleased]),
+            ("bar environment:production 1234", [released]),
+        ):
+            response = self.get_success_response(self.organization.slug, query=query)
+            self.assert_expected_versions(response, expected)
+
     def test_semver_filter(self) -> None:
         self.login_as(user=self.user)
 
