@@ -818,7 +818,7 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
             ]:
                 value = totals.get(status)
                 if value is not None and value != 0.0:
-                    ret_val[(proj_id, release, status)] = value
+                    ret_val[(proj_id, release, status)] = int(value)
 
         return ret_val
 
@@ -931,8 +931,7 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
             release = get_path(group, "by", "release")
             series = get_path(group, "series", "value")
             assert len(timestamps)
-            data = zip(timestamps, series)
-            as_array = [[ts, dt] for ts, dt in data]
+            as_array = [[ts, int(count)] for ts, count in zip(timestamps, series)]
             ret_val[(proj_id, release)] = as_array
 
         return ret_val
