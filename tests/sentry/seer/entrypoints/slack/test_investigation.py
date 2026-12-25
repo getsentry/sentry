@@ -1,10 +1,13 @@
 from collections.abc import Mapping
 from typing import Any
 
+from sentry.integrations.slack.default_channel import SLACK_DEFAULT_CHANNEL_OPTION
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
     build_investigation_thread_context,
+    get_investigation_channel,
+    get_investigation_integration_id,
     update_investigation_work_object,
 )
 from sentry.shared_integrations.exceptions import IntegrationError
@@ -100,12 +103,13 @@ class AnnounceInvestigationTest(AnnouncementTestBase):
 
         assert NotificationThread.objects.filter(object_id=self.investigation.id).count() == 1
 
-    def test_nothing_is_posted_through_the_production_slack_app(self) -> None:
+    def test_alert_is_posted_through_the_production_slack_app(self) -> None:
         production = self.create_slack_install("slack")
 
         self.announce(integration_id=production.id)
 
-        self.mock_post_message.assert_not_called()
+        (message,) = self.posts()
+        assert message["channel"] == CHANNEL_ID
 
     def test_alert_carries_the_investigation_work_object(self) -> None:
         self.announce()
@@ -216,3 +220,38 @@ class BuildInvestigationThreadContextTest(AnnouncementTestBase):
         self.announce()
 
         assert self.context(organization_id=self.create_organization().id) is None
+
+
+class GetInvestigationChannelTest(AnnouncementTestBase):
+    def test_seer_channel_falls_back_to_the_default_slack_channel(self) -> None:
+        assert get_investigation_channel(organization=self.organization) is None
+
+        self.organization.update_option(
+            SLACK_DEFAULT_CHANNEL_OPTION,
+            {"integration_id": self.integration.id, "channel_id": "CDEFAULT", "channel_name": "a"},
+        )
+        assert get_investigation_channel(organization=self.organization) == "CDEFAULT"
+
+        self.organization.update_option("sentry:first_class_slack_seer_channel", CHANNEL_ID)
+        assert get_investigation_channel(organization=self.organization) == CHANNEL_ID
+
+    def test_seer_channel_posts_through_the_staging_install(self) -> None:
+        self.create_slack_install("slack")
+        self.organization.update_option("sentry:first_class_slack_seer_channel", CHANNEL_ID)
+        assert get_investigation_integration_id(organization=self.organization) == (
+            self.integration.id
+        )
+
+        organization = self.create_organization()
+        organization.update_option("sentry:first_class_slack_seer_channel", CHANNEL_ID)
+        assert get_investigation_integration_id(organization=organization) is None
+
+    def test_default_slack_channel_posts_through_its_own_install(self) -> None:
+        assert get_investigation_integration_id(organization=self.organization) is None
+
+        production = self.create_slack_install("slack")
+        self.organization.update_option(
+            SLACK_DEFAULT_CHANNEL_OPTION,
+            {"integration_id": production.id, "channel_id": "CDEFAULT", "channel_name": "a"},
+        )
+        assert get_investigation_integration_id(organization=self.organization) == production.id

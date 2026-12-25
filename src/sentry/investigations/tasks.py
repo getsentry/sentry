@@ -8,12 +8,9 @@ from pydantic import ValidationError
 from taskbroker_client.retry import Retry
 
 from sentry import features
-from sentry.constants import ObjectStatus
 from sentry.hybridcloud.rpc.service import RpcRemoteException
 from sentry.inbox.notebook import NOTEBOOK_PARTICIPANT_ADDED, NotebookParticipantAddedData
 from sentry.inbox.types import SYSTEM_ACTOR
-from sentry.integrations.services.integration.service import integration_service
-from sentry.integrations.types import IntegrationProviderSlug
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun, WorkflowRunEvent
 from sentry.investigations.services.workflow_report import get_participants
 from sentry.investigations.types import (
@@ -31,6 +28,8 @@ from sentry.notifications.platform.inbox import create_inbox_items
 from sentry.notifications.platform.templates.seer import SeerInvestigationNextStep
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
+    get_investigation_channel,
+    get_investigation_integration_id,
     has_written_metadata,
     reply_with_next_steps,
     update_investigation_work_object,
@@ -179,7 +178,7 @@ def _get_alert_channel(run: WorkflowRun) -> str | None:
     workflow_input = run.checkpoint.get("input")
     if not isinstance(workflow_input, dict) or workflow_input.get("type") != ANOMALY_INPUT_TYPE:
         return None
-    return run.organization.get_option("sentry:first_class_slack_seer_channel")
+    return get_investigation_channel(organization=run.organization)
 
 
 def enqueue_work_object_update(
@@ -291,13 +290,8 @@ def announce_investigation_alert(run_id: int) -> None:
         return
     run, investigation = found
     organization = run.organization
-    integrations = integration_service.get_integrations(
-        organization_id=organization.id,
-        providers=[IntegrationProviderSlug.SLACK_STAGING.value],
-        status=ObjectStatus.ACTIVE,
-        org_integration_status=ObjectStatus.ACTIVE,
-    )
-    if not integrations:
+    integration_id = get_investigation_integration_id(organization=organization)
+    if integration_id is None:
         logger.info(
             "investigations.investigation_alert.no_slack_integration",
             extra={"run_id": run_id, "organization_id": organization.id},
@@ -306,7 +300,7 @@ def announce_investigation_alert(run_id: int) -> None:
     post_investigation_alert(
         investigation=investigation,
         run=run,
-        integration_id=min(integration.id for integration in integrations),
+        integration_id=integration_id,
         channel_id=channel_id,
         lines=lines,
     )
@@ -386,13 +380,8 @@ def announce_workflow_report(run_id: int) -> None:
     channel_id = _get_alert_channel(run)
     if not channel_id:
         return
-    integrations = integration_service.get_integrations(
-        organization_id=organization.id,
-        providers=[IntegrationProviderSlug.SLACK_STAGING.value],
-        status=ObjectStatus.ACTIVE,
-        org_integration_status=ObjectStatus.ACTIVE,
-    )
-    if not integrations:
+    integration_id = get_investigation_integration_id(organization=organization)
+    if integration_id is None:
         logger.info(
             "investigations.workflow_report.no_slack_integration",
             extra={"run_id": run_id, "organization_id": organization.id},
@@ -407,7 +396,7 @@ def announce_workflow_report(run_id: int) -> None:
         headline=headline,
         summary=summary,
         workflow_run_id=str(run.uuid),
-        integration_id=min(integration.id for integration in integrations),
+        integration_id=integration_id,
         channel_id=channel_id,
     )
     # The next steps can finish first, with no thread to reply in yet.
