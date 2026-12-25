@@ -1773,6 +1773,44 @@ def test_process_profile_task_should_flip_project_flag(
     assert project.flags.has_profiles
 
 
+@patch("sentry.profiles.task._track_outcome")
+@patch("sentry.profiles.task._symbolicate_profile")
+@patch("sentry.profiles.task.metrics")
+@django_db_all
+@pytest.mark.parametrize(
+    ("missing_id", "reason"),
+    [
+        ("organization_id", "missing_organization"),
+        ("project_id", "missing_project"),
+    ],
+)
+def test_process_profile_task_drops_profile_for_deleted_model(
+    mock_metrics: mock.MagicMock,
+    _symbolicate_profile: mock.MagicMock,
+    _track_outcome: mock.MagicMock,
+    missing_id: str,
+    reason: str,
+    organization: Organization,
+    project: Project,
+    sample_v2_profile: dict[str, Any],
+) -> None:
+    message = {
+        "organization_id": organization.id,
+        "project_id": project.id,
+        "received": 1704164645,
+        "payload": json.dumps(sample_v2_profile),
+        missing_id: 0,
+    }
+
+    process_profile_task(payload=msgpack.packb(message))
+
+    mock_metrics.incr.assert_called_once_with(
+        "process_profile.dropped", tags={"reason": reason}, sample_rate=1.0
+    )
+    _symbolicate_profile.assert_not_called()
+    _track_outcome.assert_not_called()
+
+
 @override_options({"profiling.killswitch.ingest-profiles": [{"project_id": "2"}]})
 @pytest.mark.parametrize("headers", [{}, {"project_id": "1"}])
 @patch("sentry.profiles.task.process_profile_task")
