@@ -13,7 +13,12 @@ import OAuthDevice from '.';
 jest.setTimeout(15000);
 
 const location = {pathname: '/oauth/device/', query: {user_code: 'ABCD-EFGH'}};
-const consent = {stage: 'consent', userCode: 'ABCD-EFGH', organizationOptions: []};
+const consent = {
+  stage: 'consent',
+  userCode: 'ABCD-EFGH',
+  organizationOptions: [],
+  serviceAccountOrganizationOptions: [],
+};
 
 describe('OAuthDevice', () => {
   mockElementFromPoint();
@@ -139,6 +144,90 @@ describe('OAuthDevice', () => {
         })
       )
     );
+  });
+
+  it('authorizes a service account for an application without org scoping', async () => {
+    const context = OAuthContextFixture();
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/context/',
+      body: {...context, userCode: 'ABCD-EFGH'},
+    });
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/',
+      body: {
+        ...consent,
+        serviceAccountOrganizationOptions: [
+          {id: '1', name: 'Example Org', slug: 'org-slug'},
+          {id: '2', name: 'Other Org', slug: 'other-org'},
+        ],
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/service-accounts/authorizable/',
+      body: [],
+    });
+    MockApiClient.addMockResponse({
+      url: '/organizations/other-org/service-accounts/authorizable/',
+      body: [
+        {id: '7', name: 'ci-triage', scopes: context.scopes},
+        {id: '8', name: 'read-only-bot', scopes: []},
+      ],
+    });
+    const approve = MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/',
+      method: 'POST',
+      body: {stage: 'approved'},
+    });
+    render(<OAuthDevice />, {initialRouterConfig: {location}});
+
+    await userEvent.click(await screen.findByRole('radio', {name: 'A service account'}));
+    expect(screen.getByRole('button', {name: 'Authorize'})).toBeDisabled();
+    expect(
+      await screen.findByText(
+        'No service accounts in this organization can be used for this app.',
+        {exact: false}
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('combobox', {name: 'Service account'})).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('combobox', {name: 'Organization'}));
+    await userEvent.click(await screen.findByRole('option', {name: /Other Org/}));
+    await userEvent.click(await screen.findByRole('combobox', {name: 'Service account'}));
+    // An account that lacks a requested permission isn't offered.
+    expect(screen.queryByRole('option', {name: 'read-only-bot'})).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('option', {name: 'ci-triage'}));
+    expect(
+      screen.getByRole('link', {name: "the service account's settings"})
+    ).toHaveAttribute('href', '/settings/other-org/service-accounts/7/');
+    await userEvent.click(await waitForAuthorization());
+
+    await waitFor(() =>
+      expect(approve).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: {
+            op: 'approve',
+            userCode: 'ABCD-EFGH',
+            selectedOrganizationId: '2',
+            selectedServiceAccountId: '7',
+          },
+        })
+      )
+    );
+  });
+
+  it('hides the service account option when no organization offers one', async () => {
+    MockApiClient.addMockResponse({
+      url: '/auth/oauth/device/context/',
+      body: {...OAuthContextFixture(), userCode: 'ABCD-EFGH'},
+    });
+    MockApiClient.addMockResponse({url: '/auth/oauth/device/', body: consent});
+    render(<OAuthDevice />, {initialRouterConfig: {location}});
+
+    await waitForAuthorization();
+    expect(
+      screen.queryByRole('radio', {name: 'A service account'})
+    ).not.toBeInTheDocument();
   });
 
   it('allows editing an expired code in place', async () => {
