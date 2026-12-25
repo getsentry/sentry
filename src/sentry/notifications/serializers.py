@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, TypedDict
 
 from sentry.api.serializers import Serializer
 from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
 from sentry.notifications.models.notificationsettingprovider import NotificationSettingProvider
+from sentry.notifications.models.pushdevice import PushDevice
 
 
 class NotificationSettingsBaseSerializer(Serializer[Mapping[str, str | None]]):
@@ -47,4 +48,23 @@ class NotificationSettingsProviderSerializer(NotificationSettingsBaseSerializer)
         return {
             **output,
             "provider": obj.provider,
+        }
+
+
+class PushDeviceResponse(TypedDict):
+    id: str
+    platform: str
+    bundleId: str
+    environment: str
+
+
+class PushDeviceSerializer(Serializer[PushDeviceResponse]):
+    """Leaves out the token, which the app already has."""
+
+    def serialize(self, obj: PushDevice, *args: Any, **kwargs: Any) -> PushDeviceResponse:
+        return {
+            "id": str(obj.id),
+            "platform": obj.platform,
+            "bundleId": obj.bundle_id,
+            "environment": obj.environment,
         }

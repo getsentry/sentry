@@ -684,6 +684,8 @@ export type KnownSentryApiUrls =
   | '/users/$userId/permissions/'
   | '/users/$userId/permissions/$permissionName/'
   | '/users/$userId/permissions/config/'
+  | '/users/$userId/push-devices/'
+  | '/users/$userId/push-devices/$deviceId/'
   | '/users/$userId/regions/'
   | '/users/$userId/subscriptions/'
   | '/users/$userId/user-identities/'
