@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from sentry.models.project import Project
 from sentry.models.release import Release
-from sentry.release_health.base import OverviewStat
+from sentry.release_health.base import OverviewStat, ReleaseHealthOverview
 from sentry.release_health.metrics import MetricsReleaseHealthBackend
 from sentry.testutils.cases import BaseMetricsTestCase, TestCase
 
@@ -1631,6 +1631,66 @@ class InitWithoutUserTestCase(TestCase, ReleaseHealthBaseTestCase):
         inner = data[(self.project.id, release_v1_0_0)]
         assert inner["total_users"] == 3
         assert inner["crash_free_users"] == 66.66666666666667
+
+    def test_get_release_health_data_overview_environments(self) -> None:
+        self.bulk_store_sessions(
+            [
+                self.build_session(
+                    release=release_v1_0_0, environment="prod", status="exited", duration=10.0
+                ),
+                self.build_session(
+                    release=release_v1_0_0, environment="staging", status="exited", duration=50.0
+                ),
+                self.build_session(
+                    release=release_v1_0_0, environment="staging", status="crashed", errors=1
+                ),
+                self.build_session(
+                    release=release_v1_0_0, environment="staging", status="ok", errors=1
+                ),
+            ]
+        )
+        key = (self.project.id, release_v1_0_0)
+
+        def get_overview(environments: list[str] | None) -> ReleaseHealthOverview:
+            return self.backend.get_release_health_data_overview(
+                [key],
+                environments=environments,
+                summary_stats_period="24h",
+                health_stats_period="24h",
+            )[key]
+
+        prod = get_overview(["prod"])
+        assert prod["total_sessions"] == 1
+        assert prod["total_users"] == 1
+        assert prod["crash_free_sessions"] == 100.0
+        assert prod["crash_free_users"] == 100.0
+        assert prod["sessions_crashed"] == 0
+        assert prod["sessions_errored"] == 0
+        assert prod["duration_p50"] == 10.0
+        assert sum(count for _, count in prod["stats"]["24h"]) == 1
+
+        staging = get_overview(["staging"])
+        assert staging["total_sessions"] == 3
+        assert staging["sessions_crashed"] == 1
+        assert staging["sessions_errored"] == 1
+        assert staging["duration_p50"] == 50.0
+
+        for environments in (None, ["prod", "staging"]):
+            overview = get_overview(environments)
+            assert overview["total_sessions"] == 4
+            assert overview["sessions_crashed"] == 1
+            assert overview["sessions_errored"] == 1
+
+        other = get_overview(["other"])
+        assert other["has_health_data"]
+        assert other["total_sessions"] is None
+        assert other["crash_free_sessions"] is None
+        assert sum(count for _, count in other["stats"]["24h"]) == 0
+
+        other_90d = self.backend.get_release_health_data_overview(
+            [key], environments=["other"], summary_stats_period="90d"
+        )[key]
+        assert other_90d["has_health_data"]
 
     def test_get_crash_free_breakdown(self) -> None:
         self.bulk_store_sessions(self.create_sessions__v1())

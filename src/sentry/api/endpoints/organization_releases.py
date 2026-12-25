@@ -21,7 +21,8 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import ReleaseAnalyticsMixin, cell_silo_endpoint
 from sentry.api.bases import NoProjects
-from sentry.api.bases.organization import OrganizationReleasesBaseEndpoint
+from sentry.api.bases.organization import FilterParams, OrganizationReleasesBaseEndpoint
+from sentry.api.event_search import AggregateFilter, SearchFilter
 from sentry.api.exceptions import BadRequest, ConflictError, InvalidRepository
 from sentry.api.paginator import (
     MAX_LIMIT,
@@ -64,6 +65,7 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
 from sentry.exceptions import InvalidSearchQuery
 from sentry.models.activity import Activity
+from sentry.models.environment import Environment
 from sentry.models.organization import Organization
 from sentry.models.orgauthtoken import is_org_auth_token_auth, update_org_auth_token_last_used
 from sentry.models.project import Project
@@ -88,7 +90,7 @@ from sentry.search.events.constants import (
     SEMVER_BUILD_ALIAS,
     SEMVER_PACKAGE_ALIAS,
 )
-from sentry.search.events.filter import handle_operator_negation, parse_semver
+from sentry.search.events.filter import handle_operator_negation, parse_semver, to_list
 from sentry.search.utils import get_latest_release
 from sentry.signals import release_created
 from sentry.snuba.sessions import STATS_PERIODS
@@ -126,13 +128,59 @@ def add_date_filter_to_queryset(queryset: Any, filter_params: Mapping[str, Any])
     return queryset
 
 
+def _is_negated(search_filter: SearchFilter | AggregateFilter) -> bool:
+    return search_filter.operator in ("!=", "NOT IN")
+
+
+def _get_environment_lookup(search_filter: SearchFilter | AggregateFilter) -> tuple[str, object]:
+    """Return the Django lookup, and its value, that matches an `environment:` term to names."""
+    kind, value = search_filter.value.classify_and_format_wildcard()
+    if kind == "other":
+        return "in", to_list(value)
+    return {"infix": "icontains", "prefix": "istartswith", "suffix": "iendswith"}[kind], value
+
+
+def _select_searched_environments(
+    filter_params: FilterParams, search_filters: Sequence[SearchFilter | AggregateFilter]
+) -> FilterParams:
+    """
+    Select the environments that `environment:` terms name, as the `environment` param does, so
+    that everything computed for the releases covers the environments they were searched in.
+
+    A release has to match every term, so with several terms each named environment counts. If the
+    param is set too, the terms narrow it, or leave it as is when they have no environment in
+    common. Negated terms need no handling, because the releases they match were never seen in
+    those environments.
+    """
+    named = Q()
+    for search_filter in search_filters:
+        if search_filter.key.name == ENVIRONMENT_KEY and not _is_negated(search_filter):
+            lookup, value = _get_environment_lookup(search_filter)
+            named |= Q(**{f"name__{lookup}": value})
+    if not named:
+        return filter_params
+
+    queryset = Environment.objects.filter(named, organization_id=filter_params["organization_id"])
+    if "environment_objects" in filter_params:
+        queryset = queryset.filter(id__in=[e.id for e in filter_params["environment_objects"]])
+    environments = list(queryset)
+    if not environments:
+        return filter_params
+
+    return {
+        **filter_params,
+        "environment": [e.name for e in environments],
+        "environment_objects": environments,
+    }
+
+
 def _filter_releases_by_query(
     queryset: Any,
     organization: Organization,
     query: str,
+    search_filters: Sequence[SearchFilter | AggregateFilter],
     filter_params: Mapping[str, Any],
 ) -> Any:
-    search_filters = parse_search_query(query)
     for search_filter in search_filters:
         if search_filter.key.name == FINALIZED_KEY:
             if search_filter.value.value == "true":
@@ -221,14 +269,12 @@ def _filter_releases_by_query(
             )
 
         if search_filter.key.name == ENVIRONMENT_KEY:
-            negated = search_filter.operator in ("!=", "NOT IN")
-            kind, value_o = search_filter.value.classify_and_format_wildcard()
-            lookup_map = {"infix": "icontains", "prefix": "istartswith", "suffix": "iendswith"}
+            lookup, value = _get_environment_lookup(search_filter)
             queryset = queryset.filter_by_environment(
-                value_o,
+                value,
                 filter_params["project_id"],
-                lookup=lookup_map.get(kind, "in"),
-                negated=negated,
+                lookup=lookup,
+                negated=_is_negated(search_filter),
             )
 
     return queryset
@@ -417,7 +463,7 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
             ReleaseParams.START,
             ReleaseParams.END,
             GlobalParams.STATS_PERIOD,
-            ReleaseParams.QUERY,
+            ReleaseParams.LIST_QUERY,
             ReleaseParams.LIST_SORT,
             ReleaseParams.FLATTEN,
             ReleaseParams.STATUS_FILTER,
@@ -507,7 +553,11 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
 
         if query:
             try:
-                queryset = _filter_releases_by_query(queryset, organization, query, filter_params)
+                search_filters = parse_search_query(query)
+                filter_params = _select_searched_environments(filter_params, search_filters)
+                queryset = _filter_releases_by_query(
+                    queryset, organization, query, search_filters, filter_params
+                )
             except InvalidSearchQuery as e:
                 return Response(
                     {"detail": str(e)},
@@ -683,9 +733,14 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
         queryset = queryset.annotate(date=F("date_added"))
 
         queryset = add_environment_to_queryset(queryset, filter_params)
+        has_environment_param = "environment" in filter_params
         if query:
             try:
-                queryset = _filter_releases_by_query(queryset, organization, query, filter_params)
+                search_filters = parse_search_query(query)
+                filter_params = _select_searched_environments(filter_params, search_filters)
+                queryset = _filter_releases_by_query(
+                    queryset, organization, query, search_filters, filter_params
+                )
             except InvalidSearchQuery as e:
                 return Response(
                     {"detail": str(e)},
@@ -718,6 +773,9 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
             paginator_kwargs["order_by"] = order_by
         elif sort == "adoption":
             # sort by adoption date (most recently adopted first)
+            if not has_environment_param:
+                # The sort reads every environment of a release unless they are filtered like this.
+                queryset = add_environment_to_queryset(queryset, filter_params)
             adoption_order_by = F("releaseprojectenvironment__adopted").desc(nulls_last=True)
             queryset = queryset.order_by(adoption_order_by)
             paginator_kwargs["order_by"] = adoption_order_by
@@ -1076,7 +1134,11 @@ class OrganizationReleasesStatsEndpoint(OrganizationReleasesBaseEndpoint):
         queryset = add_environment_to_queryset(queryset, filter_params)
         if query:
             try:
-                queryset = _filter_releases_by_query(queryset, organization, query, filter_params)
+                search_filters = parse_search_query(query)
+                filter_params = _select_searched_environments(filter_params, search_filters)
+                queryset = _filter_releases_by_query(
+                    queryset, organization, query, search_filters, filter_params
+                )
             except InvalidSearchQuery as e:
                 raise BadRequest(detail=str(e))
 

@@ -106,7 +106,12 @@ class HealthDataOptional(TypedDict, total=False):
 class HealthData(HealthDataOptional):
     sessionsCrashed: Annotated[int, ApiDescription("Number of crashed sessions")]
     sessionsErrored: Annotated[int, ApiDescription("Number of sessions with errors")]
-    hasHealthData: Annotated[bool, ApiDescription("Whether the release has session data")]
+    hasHealthData: Annotated[
+        bool,
+        ApiDescription(
+            "Whether the release has session data in the last 90 days, in any environment"
+        ),
+    ]
     stats: Annotated[
         dict[str, ReleaseHealthStats],
         ApiDescription("Session or user counts over time, keyed by stats period"),
