@@ -20,15 +20,11 @@ import {
   SearchQueryBuilder,
   type SearchQueryBuilderProps,
 } from 'sentry/components/searchQueryBuilder';
-import {WildcardOperators} from 'sentry/components/searchSyntax/parser';
+import {WildcardOperators} from 'sentry/components/searchSyntax/wildcardOperators';
 import {type TagCollection} from 'sentry/types/group';
 import * as analytics from 'sentry/utils/analytics';
-import {
-  FieldKey,
-  FieldKind,
-  FieldValueType,
-  getFieldDefinition,
-} from 'sentry/utils/fields';
+import {FieldKind, FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/fieldKey';
 
 import {defaultProps, getLastInput, prepareSearchQueryBuilderTest} from './testUtils';
 import {type FieldDefinitionGetter} from './types';

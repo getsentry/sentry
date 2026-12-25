@@ -55,12 +55,6 @@ const listJoiner = <K,>([s1, comma, s2, value]: ListItem<K>) => {
  *
  * Unicode Character: `\uf00d`
  */
-export enum WildcardOperators {
-  CONTAINS = '\uF00DContains\uF00D',
-  STARTS_WITH = '\uF00DStartsWith\uF00D',
-  ENDS_WITH = '\uF00DEndsWith\uF00D',
-}
-
 const basicOperators = [TermOperator.DEFAULT, TermOperator.NOT_EQUAL] as const;
 
 export const comparisonOperators = [

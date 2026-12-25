@@ -17,7 +17,8 @@ import {
 } from 'sentry/types/group';
 import type {Organization} from 'sentry/types/organization';
 import {getUtcDateString} from 'sentry/utils/dates';
-import {FieldKey, FieldKind} from 'sentry/utils/fields';
+import {FieldKind} from 'sentry/utils/fields';
+import {FieldKey} from 'sentry/utils/fields/fieldKey';
 import {compareTagsByKey, compareTagsByTotalValuesDescThenKey} from 'sentry/utils/tag';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';

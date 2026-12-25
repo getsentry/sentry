@@ -3,7 +3,7 @@ import type {LocationDescriptor} from 'history';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {isAggregateField, type Sort} from 'sentry/utils/discover/fields';
-import {SavedQueryDatasets} from 'sentry/utils/discover/types';
+import {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
 import {isRecord} from 'sentry/utils/object/isRecord';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {

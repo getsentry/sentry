@@ -11,11 +11,8 @@ import {
   type Widget,
 } from 'sentry/views/dashboards/types';
 
-import {
-  getPrebuiltDashboardConfig,
-  PrebuiltDashboardId,
-  type PrebuiltDashboard,
-} from './prebuiltConfigs';
+import {getPrebuiltDashboardConfig, type PrebuiltDashboard} from './prebuiltConfigs';
+import {PrebuiltDashboardId} from './prebuiltDashboardId';
 
 export const useGetPrebuiltDashboard = (prebuiltId?: PrebuiltDashboardId) => {
   const organization = useOrganization();

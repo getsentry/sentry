@@ -1,7 +1,8 @@
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import {DurationUnit, RateUnit} from 'sentry/utils/discover/fields';
+import {DurationUnit} from 'sentry/utils/discover/fields';
+import {RateUnit} from 'sentry/utils/discover/rateUnit';
 import {Widget} from 'sentry/views/dashboards/widgets/widget/widget';
 
 import {BigNumberWidgetVisualization} from './bigNumberWidgetVisualization';

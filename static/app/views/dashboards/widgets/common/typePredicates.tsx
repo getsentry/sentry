@@ -1,10 +1,6 @@
 import {defined} from 'sentry/utils/defined';
-import {
-  DurationUnit,
-  FractionUnit,
-  RateUnit,
-  SizeUnit,
-} from 'sentry/utils/discover/fields';
+import {DurationUnit, FractionUnit, SizeUnit} from 'sentry/utils/discover/fields';
+import {RateUnit} from 'sentry/utils/discover/rateUnit';
 import type {PlottableTimeSeriesValueType} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/plottable';
 
 import {PLOTTABLE_TIME_SERIES_VALUE_TYPES} from './settings';

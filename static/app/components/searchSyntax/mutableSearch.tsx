@@ -5,10 +5,10 @@ import {
   Token as ParserToken,
   parseSearch,
   TermOperator,
-  WildcardOperators,
   type TokenResult,
 } from './parser';
 import {getKeyName, quoteFilterKey, stringifyToken} from './utils';
+import {WildcardOperators} from './wildcardOperators';
 
 const EMPTY_OPTION_VALUE = '(empty)';
 

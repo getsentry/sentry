@@ -5,7 +5,7 @@ import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {DashboardFilters, GlobalFilter} from 'sentry/views/dashboards/types';
 
-import {PrebuiltDashboardId} from './prebuiltConfigs';
+import {PrebuiltDashboardId} from './prebuiltDashboardId';
 import {useGetPrebuiltDashboard} from './usePopulateLinkedDashboards';
 
 interface PrebuiltDashboardUrlOptions {

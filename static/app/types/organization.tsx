@@ -1,10 +1,7 @@
-import type {AutofixStoppingPoint} from 'sentry/components/events/autofix/types';
+import type {AutofixStoppingPoint} from 'sentry/components/events/autofix/autofixStoppingPoint';
 import type {AggregationOutputType} from 'sentry/utils/discover/fields';
-import type {
-  DatasetSource,
-  DiscoverDatasets,
-  SavedQueryDatasets,
-} from 'sentry/utils/discover/types';
+import type {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
+import type {DatasetSource, DiscoverDatasets} from 'sentry/utils/discover/types';
 import type {WidgetType} from 'sentry/views/dashboards/types';
 import type {ReadableSavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
 

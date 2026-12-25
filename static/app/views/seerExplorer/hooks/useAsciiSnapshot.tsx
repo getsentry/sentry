@@ -5,8 +5,8 @@ import {
   aggregateFunctionOutputType,
   parseFunction,
   prettifyParsedFunction,
-  RateUnit,
 } from 'sentry/utils/discover/fields';
+import {RateUnit} from 'sentry/utils/discover/rateUnit';
 import {
   formatAbbreviatedNumberWithDynamicPrecision,
   formatRate,

@@ -17,6 +17,7 @@ import {
   BACKEND_LANDING_SUB_PATH,
   BACKEND_SIDEBAR_LABEL,
 } from 'sentry/views/insights/pages/backend/settings';
+import {DOMAIN_VIEW_BASE_URL} from 'sentry/views/insights/pages/domainViewBaseUrl';
 import {
   FRONTEND_LANDING_SUB_PATH,
   FRONTEND_SIDEBAR_LABEL,
@@ -29,7 +30,6 @@ import {
   MOBILE_LANDING_SUB_PATH,
   MOBILE_SIDEBAR_LABEL,
 } from 'sentry/views/insights/pages/mobile/settings';
-import {DOMAIN_VIEW_BASE_URL} from 'sentry/views/insights/pages/settings';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
 import {ProjectsNavigationItems} from 'sentry/views/navigation/secondary/sections/projects/starredProjectsList';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';

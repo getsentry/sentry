@@ -2,9 +2,9 @@ import type {Series} from 'sentry/types/echarts';
 import type {EventsStats} from 'sentry/types/organization';
 import {
   aggregateOutputType,
-  RateUnit,
   type AggregationOutputType,
 } from 'sentry/utils/discover/fields';
+import {RateUnit} from 'sentry/utils/discover/rateUnit';
 import type {TimeSeries} from 'sentry/views/dashboards/widgets/common/types';
 import {convertEventsStatsToTimeSeriesData} from 'sentry/views/insights/common/queries/useSortedTimeSeries';
 

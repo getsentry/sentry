@@ -26,7 +26,8 @@ import {
   measurementType,
   PROFILING_FIELDS,
 } from 'sentry/utils/discover/fields';
-import {DisplayModes, SavedQueryDatasets, TOP_N} from 'sentry/utils/discover/types';
+import {SavedQueryDatasets} from 'sentry/utils/discover/savedQueryDatasets';
+import {DisplayModes, TOP_N} from 'sentry/utils/discover/types';
 import {downloadFromHref} from 'sentry/utils/downloadFromHref';
 import {DISCOVER_FIELDS, FieldValueType, getFieldDefinition} from 'sentry/utils/fields';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
