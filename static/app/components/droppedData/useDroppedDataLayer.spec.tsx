@@ -2,7 +2,7 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 
-import {act, renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
+import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
@@ -35,13 +35,11 @@ describe('useDroppedDataLayer', () => {
 
   it('returns the band and filter note when data was dropped', async () => {
     mockDroppedData();
+    const onClick = jest.fn();
 
     const {result} = renderHookWithProviders(
       () =>
-        useDroppedDataLayer(
-          {dataset: DiscoverDatasets.SPANS, interval: '1h'},
-          {source: 'explore'}
-        ),
+        useDroppedDataLayer({dataset: DiscoverDatasets.SPANS, interval: '1h'}, {onClick}),
       {organization}
     );
 
@@ -50,7 +48,7 @@ describe('useDroppedDataLayer', () => {
       dataset: DiscoverDatasets.SPANS,
       droppedEvents,
       acceptedEvents,
-      onClick: expect.any(Function),
+      onClick,
     });
     expect(result.current.filterNote).toEqual({dataset: DiscoverDatasets.SPANS});
   });
@@ -59,11 +57,7 @@ describe('useDroppedDataLayer', () => {
     mockDroppedData();
 
     const {result} = renderHookWithProviders(
-      () =>
-        useDroppedDataLayer(
-          {dataset: DiscoverDatasets.SPANS, interval: '1h'},
-          {source: 'explore'}
-        ),
+      () => useDroppedDataLayer({dataset: DiscoverDatasets.SPANS, interval: '1h'}),
       {organization}
     );
 
@@ -81,30 +75,12 @@ describe('useDroppedDataLayer', () => {
       () =>
         useDroppedDataLayer(
           {dataset: DiscoverDatasets.SPANS, interval: '1h'},
-          {source: 'explore', hidden: true}
+          {hidden: true}
         ),
       {organization}
     );
 
     expect(result.current.isLoading).toBe(false);
-  });
-
-  it('opens the drawer from the band', async () => {
-    mockDroppedData();
-
-    const {result, router} = renderHookWithProviders(
-      () =>
-        useDroppedDataLayer(
-          {dataset: DiscoverDatasets.SPANS, interval: '1h'},
-          {source: 'explore'}
-        ),
-      {organization}
-    );
-
-    await waitFor(() => expect(result.current.band).toBeDefined());
-    act(() => result.current.band!.onClick!());
-
-    await waitFor(() => expect(router.location.query.droppedData).toBe('spans'));
   });
 
   it('hides the band and filter note when hidden', async () => {
@@ -114,7 +90,7 @@ describe('useDroppedDataLayer', () => {
       () =>
         useDroppedDataLayer(
           {dataset: DiscoverDatasets.SPANS, interval: '1h'},
-          {source: 'explore', hidden: true}
+          {hidden: true}
         ),
       {organization}
     );
@@ -129,11 +105,7 @@ describe('useDroppedDataLayer', () => {
     mockDroppedData([]);
 
     const {result} = renderHookWithProviders(
-      () =>
-        useDroppedDataLayer(
-          {dataset: DiscoverDatasets.SPANS, interval: '1h'},
-          {source: 'explore'}
-        ),
+      () => useDroppedDataLayer({dataset: DiscoverDatasets.SPANS, interval: '1h'}),
       {organization}
     );
 
@@ -149,7 +121,7 @@ describe('useDroppedDataLayer', () => {
       () =>
         useDroppedDataLayer(
           {dataset: DiscoverDatasets.SPANS, interval: '1h'},
-          {source: 'explore', enabled: false}
+          {enabled: false}
         ),
       {organization}
     );
@@ -160,7 +132,6 @@ describe('useDroppedDataLayer', () => {
       filterNote: undefined,
       isLoaded: false,
       isLoading: false,
-      openContextDrawer: expect.any(Function),
     });
   });
 
@@ -168,11 +139,7 @@ describe('useDroppedDataLayer', () => {
     const request = mockDroppedData();
 
     const {result} = renderHookWithProviders(
-      () =>
-        useDroppedDataLayer(
-          {dataset: DiscoverDatasets.TRANSACTIONS, interval: '1h'},
-          {source: 'explore'}
-        ),
+      () => useDroppedDataLayer({dataset: DiscoverDatasets.TRANSACTIONS, interval: '1h'}),
       {organization}
     );
 
@@ -182,7 +149,6 @@ describe('useDroppedDataLayer', () => {
       filterNote: undefined,
       isLoaded: false,
       isLoading: false,
-      openContextDrawer: expect.any(Function),
     });
   });
 });

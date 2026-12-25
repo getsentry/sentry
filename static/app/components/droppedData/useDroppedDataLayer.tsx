@@ -1,8 +1,3 @@
-import {useCallback} from 'react';
-
-import type {ChartContextDrawerTarget} from 'sentry/components/charts/contextDrawer/chartContextDrawer';
-import {useChartContextDrawer} from 'sentry/components/charts/contextDrawer/useChartContextDrawer';
-import type {DroppedDataAnalyticsSource} from 'sentry/utils/analytics/exploreAnalyticsEvents';
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
@@ -18,15 +13,18 @@ const SUPPORTED_DATASETS = new Set<DiscoverDatasets>([
   DiscoverDatasets.TRACEMETRICS,
 ]);
 
+export function supportsDroppedData(dataset: DiscoverDatasets) {
+  return SUPPORTED_DATASETS.has(dataset);
+}
+
 interface UseDroppedDataLayerParams extends UseDroppedDataParams {
   environments?: string[];
 }
 
 interface UseDroppedDataLayerOptions {
-  source: DroppedDataAnalyticsSource;
   enabled?: boolean;
   hidden?: boolean;
-  showAnnotationTabs?: boolean;
+  onClick?: () => void;
 }
 
 interface DroppedDataLayer {
@@ -34,7 +32,6 @@ interface DroppedDataLayer {
   filterNote: Pick<DroppedDataFilterNoteProps, 'dataset' | 'environments'> | undefined;
   isLoaded: boolean;
   isLoading: boolean;
-  openContextDrawer: (target?: ChartContextDrawerTarget) => void;
 }
 
 /**
@@ -42,34 +39,19 @@ interface DroppedDataLayer {
  */
 export function useDroppedDataLayer(
   {environments, ...params}: UseDroppedDataLayerParams,
-  {
-    source,
-    enabled = true,
-    hidden = false,
-    showAnnotationTabs = false,
-  }: UseDroppedDataLayerOptions
+  {enabled = true, hidden = false, onClick}: UseDroppedDataLayerOptions = {}
 ): DroppedDataLayer {
   const {dataset} = params;
-  const isEnabled = enabled && SUPPORTED_DATASETS.has(dataset);
+  const isEnabled = enabled && supportsDroppedData(dataset);
   const {droppedEvents, acceptedEvents, isLoading} = useDroppedData(params, {
     enabled: isEnabled,
   });
-  const openContextDrawer = useChartContextDrawer(params, {
-    source,
-    enabled: isEnabled || showAnnotationTabs,
-    showAnnotationTabs,
-    showDroppedDataTab: isEnabled,
-  });
-  const openDroppedDataTab = useCallback(() => openContextDrawer(), [openContextDrawer]);
 
   const isBandShown =
     isEnabled && !hidden && hasDroppedData(droppedEvents, acceptedEvents);
 
   return {
-    band: isBandShown
-      ? {dataset, droppedEvents, acceptedEvents, onClick: openDroppedDataTab}
-      : undefined,
-    openContextDrawer,
+    band: isBandShown ? {dataset, droppedEvents, acceptedEvents, onClick} : undefined,
     filterNote: isBandShown ? {dataset, environments} : undefined,
     isLoaded: isEnabled && defined(droppedEvents),
     isLoading: isEnabled && !hidden && isLoading,
