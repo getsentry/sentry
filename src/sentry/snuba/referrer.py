@@ -574,6 +574,8 @@ class Referrer(StrEnum):
     SEARCH_GROUP_INDEX_SAMPLE = "search.group_index_sample"
     SEARCH_GROUP_INDEX_API = "search.group_index.api"
     SEARCH_GROUP_INDEX_API_SAMPLE = "search.group_index.api_sample"
+    SEARCH_COMPOSER_REFERENCES = "search.composer_references"
+    SEARCH_COMPOSER_REFERENCES_SAMPLE = "search.composer_references_sample"
     SEARCH_SNUBA_GROUP_ATTRIBUTES_SEARCH_QUERY = "search.snuba.group_attributes_search.query"
     SEARCH_SNUBA_GROUP_ATTRIBUTES_SEARCH_HITS = "search.snuba.group_attributes_search.hits"
     SEER_RPC = "seer.rpc"

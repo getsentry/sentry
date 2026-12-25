@@ -119,6 +119,7 @@ export type KnownSentryApiUrls =
   | '/organizations/$organizationIdOrSlug/code-mappings/$configId/codeowners/'
   | '/organizations/$organizationIdOrSlug/code-mappings/bulk/'
   | '/organizations/$organizationIdOrSlug/codeowners-associations/'
+  | '/organizations/$organizationIdOrSlug/composer-references/'
   | '/organizations/$organizationIdOrSlug/conduit-demo/'
   | '/organizations/$organizationIdOrSlug/config/integrations/'
   | '/organizations/$organizationIdOrSlug/dashboards/'
