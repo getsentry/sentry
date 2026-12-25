@@ -48,6 +48,7 @@ def build_incident_attachment(
 
     return {
         "metric_alert": convert_dict_key_case(incident_serialized_response, camel_to_snake_case),
+        "detector_id": str(alert_context.action_identifier_id),
         "description_text": data["text"],
         "description_title": data["title"],
         "web_url": data["title_link"],
