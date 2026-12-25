@@ -457,6 +457,17 @@ class TestDetectorStateManager(StatefulDetectorTestCase):
             self.state_manager.commit_state_updates()
             mock_bulk_update.assert_not_called()
 
+    def test_get_state_data_stores_latest_results(self) -> None:
+        assert self.state_manager.latest_state_data == {}
+
+        first_results = self.state_manager.get_state_data(["group1"])
+        assert self.state_manager.latest_state_data == first_results
+
+        # Each call replaces the stored results, rather than adding to them
+        second_results = self.state_manager.get_state_data(["group2"])
+        assert self.state_manager.latest_state_data == second_results
+        assert list(self.state_manager.latest_state_data) == ["group2"]
+
     def test_get_state_data_uses_single_redis_pipeline(self) -> None:
         group_keys: list[DetectorGroupKey] = [None, "group1", "group2"]
 

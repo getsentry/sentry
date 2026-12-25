@@ -81,6 +81,10 @@ class DetectorStateManager:
     dedupe_updates: dict[DetectorGroupKey, int]
     counter_updates: dict[DetectorGroupKey, DetectorCounters]
     state_updates: dict[DetectorGroupKey, DetectorStateUpdate]
+    # The results of the most recent `get_state_data` call, so that code running later in the same
+    # evaluation (e.g. a handler's `evaluate_conditions`) can read the state without fetching it
+    # again
+    latest_state_data: dict[DetectorGroupKey, DetectorStateData]
     counter_names: list[DetectorCounter]
     detector: Detector
 
@@ -94,6 +98,7 @@ class DetectorStateManager:
         self.dedupe_updates = {}
         self.counter_updates = {}
         self.state_updates = {}
+        self.latest_state_data = {}
 
     def enqueue_dedupe_update(self, group_key: DetectorGroupKey, dedupe_value: int) -> None:
         self.dedupe_updates[group_key] = dedupe_value
@@ -328,6 +333,8 @@ class DetectorStateManager:
                 activation_id=detector_state.activation_id if detector_state else None,
                 date_updated=detector_state.date_updated if detector_state else None,
             )
+
+        self.latest_state_data = results
         return results
 
 
