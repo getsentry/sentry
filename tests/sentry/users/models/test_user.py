@@ -54,7 +54,7 @@ from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of, control_silo_test
 from sentry.types.cell import Cell, find_cells_for_user
 from sentry.users.models.authenticator import Authenticator
-from sentry.users.models.user import User
+from sentry.users.models.user import EmailTakenError, User
 from sentry.users.models.useremail import UserEmail
 from tests.sentry.backup import expect_models
 
@@ -272,6 +272,155 @@ class UserDetailsTest(TestCase):
         self.create_user(email="a@example.com", username="123456", is_test_user=False)
         with pytest.raises(IntegrityError):
             self.create_user(email="a@example.com", username="789", is_test_user=False)
+
+    def test_save_sets_email_unique_when_email_changes_to_unused_address(self) -> None:
+        user = self.create_user(email="a@example.com", username="123456", is_test_user=False)
+
+        user.email = "b@example.com"
+        user.save()
+
+        user.refresh_from_db()
+        assert user.email_unique == "b@example.com"
+
+    def test_save_rejects_email_change_to_primary_email_of_another_user(self) -> None:
+        self.create_user(email="B@example.com", username="789")
+        user = self.create_user(email="a@example.com", username="123456", is_test_user=False)
+
+        user.email = "b@example.com"
+        with pytest.raises(IntegrityError):
+            user.save()
+
+        user.refresh_from_db()
+        assert user.email == "a@example.com"
+        assert user.email_unique == "a@example.com"
+
+    def test_save_rejects_email_change_to_email_unique_of_another_user(self) -> None:
+        other = self.create_user(email="other@example.com", username="789")
+        other.update(email_unique="b@example.com")
+        user = self.create_user(email="a@example.com", username="123456", is_test_user=False)
+
+        user.email = "b@example.com"
+        with pytest.raises(IntegrityError):
+            user.save()
+
+    def test_save_rejects_email_change_to_username_of_another_user(self) -> None:
+        self.create_user(email="other@example.com", username="b@example.com")
+        user = self.create_user(email="a@example.com", username="123456", is_test_user=False)
+
+        user.email = "b@example.com"
+        with pytest.raises(IntegrityError):
+            user.save()
+
+    def test_save_rejects_new_user_with_email_of_another_user_in_different_case(self) -> None:
+        self.create_user(email="A@example.com", username="123456")
+
+        with pytest.raises(IntegrityError):
+            self.create_user(email="a@example.com", username="789", is_test_user=False)
+
+    def test_save_rejects_new_user_with_email_matching_username_of_another_user(self) -> None:
+        self.create_user(email="other@example.com", username="a@example.com")
+
+        with pytest.raises(IntegrityError):
+            self.create_user(email="a@example.com", username="789", is_test_user=False)
+
+    def test_save_rejects_new_user_without_email(self) -> None:
+        with pytest.raises(ValueError):
+            self.create_user(email="", username="789", is_test_user=False)
+
+    def test_save_raises_email_taken_error_when_email_unique_constraint_is_violated(self) -> None:
+        self.create_user(email="a@example.com", username="123456", is_test_user=False)
+
+        with (
+            patch.object(User, "is_email_taken", return_value=False),
+            pytest.raises(EmailTakenError),
+        ):
+            self.create_user(email="a@example.com", username="789", is_test_user=False)
+
+    def test_save_raises_email_taken_error_when_username_constraint_is_violated_by_email(
+        self,
+    ) -> None:
+        self.create_user(email="other@example.com", username="a@example.com")
+
+        with (
+            patch.object(User, "is_email_taken", return_value=False),
+            pytest.raises(EmailTakenError),
+        ):
+            self.create_user(email="a@example.com", username="a@example.com", is_test_user=False)
+
+    def test_save_raises_plain_integrity_error_when_username_is_not_the_email(self) -> None:
+        self.create_user(email="other@example.com", username="123456")
+
+        with pytest.raises(IntegrityError) as excinfo:
+            self.create_user(email="a@example.com", username="123456", is_test_user=False)
+
+        assert not isinstance(excinfo.value, EmailTakenError)
+
+    def test_save_with_update_fields_without_email_skips_email_checks(self) -> None:
+        user = self.create_user(email="a@example.com", username="123456", is_test_user=False)
+
+        with patch.object(User, "is_email_taken") as is_email_taken:
+            user.save(update_fields=["last_login"])
+
+        assert not is_email_taken.called
+
+    def test_save_with_update_fields_email_also_writes_email_unique(self) -> None:
+        user = self.create_user(email="a@example.com", username="123456", is_test_user=False)
+
+        user.email = "b@example.com"
+        user.save(update_fields=["email"])
+
+        user.refresh_from_db()
+        assert user.email_unique == "b@example.com"
+
+    def test_save_with_update_fields_email_rejects_taken_email(self) -> None:
+        self.create_user(email="b@example.com", username="789")
+        user = self.create_user(email="a@example.com", username="123456", is_test_user=False)
+
+        user.email = "b@example.com"
+        with pytest.raises(EmailTakenError):
+            user.save(update_fields=["email"])
+
+    def test_save_keeps_email_unique_when_email_is_unchanged(self) -> None:
+        user = self.create_user(email="a@example.com", username="123456", is_test_user=False)
+
+        user.name = "new name"
+        user.save()
+
+        user.refresh_from_db()
+        assert user.email_unique == "a@example.com"
+
+    def test_save_keeps_email_unique_empty_when_email_is_shared(self) -> None:
+        self.create_user(email="a@example.com", username="789")
+        user = self.create_user(email="a@example.com", username="123456")
+
+        user.name = "new name"
+        user.save()
+
+        user.refresh_from_db()
+        assert user.email_unique is None
+
+    def test_save_keeps_email_unique_empty_when_email_is_shared_in_different_case(self) -> None:
+        self.create_user(email="A@example.com", username="789")
+        user = self.create_user(email="a@example.com", username="123456")
+
+        user.name = "new name"
+        user.save()
+
+        user.refresh_from_db()
+        assert user.email_unique is None
+
+    def test_save_keeps_email_unique_empty_when_email_is_email_unique_of_another_user(
+        self,
+    ) -> None:
+        other = self.create_user(email="other@example.com", username="789")
+        other.update(email_unique="a@example.com")
+        user = self.create_user(email="a@example.com", username="123456")
+
+        user.name = "new name"
+        user.save()
+
+        user.refresh_from_db()
+        assert user.email_unique is None
 
 
 ORG_MEMBER_MERGE_TESTED: set[NormalizedModelName] = set()

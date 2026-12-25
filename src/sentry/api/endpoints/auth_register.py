@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from django.conf import settings
-from django.db import IntegrityError, router, transaction
-from django.db.models import Q
+from django.db import router, transaction
 from django.utils.translation import gettext_lazy as _
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
@@ -27,7 +26,7 @@ from sentry.ratelimits.config import RateLimitConfig
 from sentry.signals import user_signup
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.users.api.parsers.email import EMAIL_ALREADY_REGISTERED
-from sentry.users.models.user import User
+from sentry.users.models.user import EmailTakenError, User
 from sentry.users.models.user_option import UserOption
 from sentry.users.models.useremail import UserEmail
 from sentry.utils import auth
@@ -60,12 +59,8 @@ def _create_user(data: RegistrationRequest, email_verified: bool = False) -> Use
 
             if timezone := data.get("timezone"):
                 UserOption.objects.create(user=user, key="timezone", value=timezone)
-    except IntegrityError:
-        if User.objects.filter(
-            Q(username__iexact=email) | Q(email__iexact=email) | Q(email_unique__iexact=email)
-        ).exists():
-            raise serializers.ValidationError({"email": [EMAIL_ALREADY_REGISTERED]})
-        raise
+    except EmailTakenError:
+        raise serializers.ValidationError({"email": [EMAIL_ALREADY_REGISTERED]})
 
     return user
 

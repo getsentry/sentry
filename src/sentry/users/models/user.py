@@ -67,6 +67,17 @@ def _writes_staff_access(written_fields: Iterable[str] | None) -> bool:
     return "is_staff" in written_fields
 
 
+class EmailTakenError(IntegrityError):
+    """
+    Raised by User.save() when the user's primary email is held by another user.
+    It is an IntegrityError so callers that already catch that keep working.
+    """
+
+
+_EMAIL_UNIQUE_CONSTRAINT = "auth_user_email_unique_key"
+_USERNAME_CONSTRAINT = "auth_user_username_key"
+
+
 class UserManager(BaseManager["User"], DjangoUserManager["User"]):
     pass
 
@@ -241,25 +252,42 @@ class User(Model, AbstractBaseUser):
             with outbox_context(transaction.atomic(using=router.db_for_write(User)), flush=False):
                 if not self.username:
                     self.username = self.email
+                update_fields = kwargs.get("update_fields")
+                # hot paths like login do a partial save, let these through without checking email fields
+                writes_email = update_fields is None or "email" in update_fields
                 # for testing purposes, we want to be able to create new users with existing emails
-                # if we're relocating a user, then we would have handled email_unique in the relocation logic
-                if not is_test_user:
-                    if self.pk is None and not is_relocated_user:
-                        # new users should set email_unique
-                        self.email_unique = self.email
-                    elif not self.pk and is_relocated_user:
-                        # If the user is new, relocated blank email_unique to dodge
-                        # integrity errors.
+                if not is_test_user and writes_email:
+                    if self.pk is None and is_relocated_user:
+                        # Left empty so the import can't fail on an address another user holds.
+                        # The user's next save() fills it if no one else has the address.
                         self.email_unique = None
+                    elif self.pk is None:
+                        if not self.email:
+                            raise ValueError("Cannot create a user without an email")
+                        if User.is_email_taken(self.email):
+                            raise EmailTakenError(
+                                "Cannot create a user with an email another user holds"
+                            )
+                        self.email_unique = self.email
                     else:
-                        # existing users with shared email addresses
-                        self.email_unique = (
-                            self.email
-                            if User.objects.filter(email=self.email).count() == 1
-                            else None
+                        current_email = User.objects.values_list("email", flat=True).get_or_none(
+                            id=self.pk
                         )
-                written_fields = kwargs.get("update_fields")
-                if self.pk is not None and _writes_staff_access(written_fields):
+                        is_changing_email = (
+                            current_email is not None and current_email != self.email
+                        )
+                        email_taken = User.is_email_taken(self.email, exclude_user_id=self.pk)
+                        if is_changing_email and email_taken:
+                            raise EmailTakenError(
+                                "Cannot change primary email to an address another user holds"
+                            )
+                        # Unchanged email that's shared with another user: leave email_unique empty.
+                        self.email_unique = None if email_taken else self.email
+                    # a partial save that writes email must also write email_unique
+                    if update_fields is not None:
+                        kwargs["update_fields"] = {*update_fields, "email_unique"}
+
+                if self.pk is not None and _writes_staff_access(update_fields):
                     was_staff = User.read_staff_access(self.pk)
                 else:
                     was_staff = self.is_staff
@@ -267,11 +295,25 @@ class User(Model, AbstractBaseUser):
                 for outbox in self.outboxes_for_update(was_staff=was_staff):
                     outbox.save()
                 return result
-        except IntegrityError:
+        except IntegrityError as e:
+            from sentry.auth.email_verification import hash_email  # circular import
+
+            constraint = getattr(getattr(e.__cause__, "diag", None), "constraint_name", None)
             logger.info(
-                "Attempted to save user with non-unique primary email address",
-                extra={"email": self.email, "is_relocated_user": is_relocated_user},
+                "IntegrityError when attempting to save a user",
+                extra={
+                    "user_id": self.pk,
+                    "email_hash": hash_email(self.email) if self.email else None,
+                    "is_relocated_user": is_relocated_user,
+                    "constraint": constraint,
+                },
             )
+
+            # raise EmailTakenError when the clash is on email_unique, or on username when username is email
+            if constraint == _EMAIL_UNIQUE_CONSTRAINT or (
+                constraint == _USERNAME_CONSTRAINT and self.username == self.email
+            ):
+                raise EmailTakenError(str(e)) from e
             raise
 
     def has_2fa(self) -> bool:
@@ -575,26 +617,7 @@ class User(Model, AbstractBaseUser):
         `exclude_user_id` is the user being updated (excluded from the check); leave it
         as the default when checking a not-yet-saved user (e.g. a relocation import).
         """
-        # XXX: While it is tempting to combine all three of these queries to User
-        # into one, doing so results in poor execution performance as the query planner
-        # cannot effectively use its indexes and falls into SeqScan, while individual queries
-        # hit IndexScan
-        username_taken = (
-            cls.objects.exclude(id=exclude_user_id).filter(username__iexact=username).exists()
-        )
-        if username_taken:
-            return False
-
-        email_username_taken = (
-            cls.objects.exclude(id=exclude_user_id).filter(email__iexact=username).exists()
-        )
-        if email_username_taken:
-            return False
-
-        email_unique_taken = (
-            cls.objects.exclude(id=exclude_user_id).filter(email_unique__iexact=username).exists()
-        )
-        if email_unique_taken:
+        if cls.is_email_taken(username, exclude_user_id=exclude_user_id):
             return False
 
         verified_email_taken = (
@@ -603,6 +626,39 @@ class User(Model, AbstractBaseUser):
             .exists()
         )
         return not verified_email_taken
+
+    @classmethod
+    def is_email_taken(cls, email: str, exclude_user_id: int | None = None) -> bool:
+        """
+        Call this before giving a user a primary email, at signup or when they change
+        it. Returns True if another user already has a claim on the address.
+
+        Another user has a claim if the address is their primary email, their
+        email_unique, or their username. Username counts because login resolves a username
+        before falling back to email (see find_users in sentry/utils/auth.py), so a username
+        equal to an email another account owns would collide with its login identity.
+
+        Pass exclude_user_id when changing an existing user's email, so their own row
+        is not counted against them. Leave it out for a new user.
+
+        The comparison ignores case and leans towards answering "taken": the database
+        upper-cases both sides, and a few non-English characters upper-case to a plain
+        English letter, so an address that differs from an existing one only by such a
+        character is refused.
+        Do not use this to decide that two addresses belong to the same person;
+        use emails_match in sentry.auth.email.
+        """
+        existing_users = cls.objects.all()
+        if exclude_user_id is not None:
+            existing_users = existing_users.exclude(id=exclude_user_id)
+
+        # One query per column: OR-ing them pushes the planner into a SeqScan.
+        # Stops at the first match.
+        return (
+            existing_users.filter(email__iexact=email).exists()
+            or existing_users.filter(email_unique__iexact=email).exists()
+            or existing_users.filter(username__iexact=email).exists()
+        )
 
     def write_relocation_import(
         self, scope: ImportScope, flags: ImportFlags

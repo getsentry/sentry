@@ -241,7 +241,7 @@ class PasswordlessRegistrationForm(_UserModelForm):
         value = (self.cleaned_data.get("username") or "").strip()
         if not value:
             return None
-        if User.objects.filter(username__iexact=value).exists():
+        if User.is_email_taken(value):
             raise forms.ValidationError(
                 _("An account is already registered with that email address.")
             )
