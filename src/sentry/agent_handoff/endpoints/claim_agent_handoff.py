@@ -12,7 +12,7 @@ from sentry.agent_handoff.claims import (
     HandoffClaimFailed,
     claim_handoff_context,
 )
-from sentry.agent_handoff.codes import HANDOFF_LIFETIME
+from sentry.agent_handoff.codes import HANDOFF_CODE_PATTERN, HANDOFF_LIFETIME
 from sentry.agent_handoff.serializers import (
     AgentHandoffClaimResponse,
     AgentHandoffClaimSerializer,
@@ -109,7 +109,7 @@ class AgentHandoffRateLimitedError(SentryAPIException):
 
 class AgentHandoffClaimRequestSerializer(serializers.Serializer):
     handoff_code = serializers.RegexField(
-        r"^sntryh_[A-Za-z0-9_-]{43}$",
+        HANDOFF_CODE_PATTERN,
         help_text="The private agent handoff code to claim.",
         trim_whitespace=False,
     )
