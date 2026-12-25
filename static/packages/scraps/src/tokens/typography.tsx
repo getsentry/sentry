@@ -5,84 +5,84 @@ export const typography = {
   font: {
     family: {
       /**
-       * Monospace font family for code samples
+       * Code and fixed-width values, like IDs.
        */
       mono: "'Roboto Mono', 'scraps-fallback-mono', Monaco, Consolas, 'Courier New', monospace" as const,
       /**
-       * Sans-serif font family for headings and body copy
+       * Default family for UI and body text.
        */
       sans: "Rubik, 'scraps-fallback-sans', 'Avenir Next', sans-serif" as const,
     },
     lineHeight: {
       /**
-       * A named lineHeight value evaluating to “1.4”
+       * Body text and multi-line prose.
        */
       comfortable: 1.4 as const,
       /**
-       * A named lineHeight value evaluating to “1”
+       * Single-line text whose box matches the font size, like badges.
        */
       compressed: 1 as const,
       /**
-       * A named lineHeight value evaluating to “1.2”
+       * Headings.
        */
       default: 1.2 as const,
       /**
-       * A named lineHeight value evaluating to “1rem”
+       * Form controls.
        */
       fixed: '1rem' as const,
     },
     size: {
       /**
-       * A named fontSize value evaluating to “24px”
+       * Page headings.
        */
       '2xl': '24px' as const,
       /**
-       * A named fontSize value evaluating to “32px”
+       * Display text, like hero headings.
        */
       '3xl': '32px' as const,
       /**
-       * A named fontSize value evaluating to “40px”
+       * Largest display text.
        */
       '4xl': '40px' as const,
       /**
-       * A named fontSize value evaluating to “16px”
+       * Emphasized body text and small headings.
        */
       lg: '16px' as const,
       /**
-       * A named fontSize value evaluating to “14px”
+       * Default body text and sm or md controls.
        */
       md: '14px' as const,
       /**
-       * A named fontSize value evaluating to “12px”
+       * Small text, code, and xs controls.
        */
       sm: '12px' as const,
       /**
-       * A named fontSize value evaluating to “20px”
+       * Section headings.
        */
       xl: '20px' as const,
       /**
-       * A named fontSize value evaluating to “11px”
+       * Fine print, like captions and badges.
        */
       xs: '11px' as const,
     },
     weight: {
       mono: {
         /**
-         * The medium font weight for text using the mono font family.
+         * Emphasis and headings in mono text.
          */
         medium: 500 as const,
         /**
-         * The regular font weight for text using the mono font family.
+         * Default weight for mono text.
          */
         regular: 425 as const,
       },
       sans: {
         /**
-         * The medium font weight for text using the sans font family.
+         * Emphasis and headings in sans text.
          */
         medium: 500 as const,
         /**
-         * The regular font weight for text using the sans font family.
+         * Default weight for sans text.
          */
         regular: 400 as const,
       },
