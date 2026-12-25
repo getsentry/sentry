@@ -18,6 +18,7 @@ from sentry.incidents.utils.constants import INCIDENTS_SNUBA_SUBSCRIPTION_TYPE
 from sentry.incidents.utils.types import (
     DATA_SOURCE_SNUBA_QUERY_SUBSCRIPTION,
     QuerySubscriptionUpdate,
+    QuerySubscriptionUpdateValues,
 )
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.models import QuerySubscription, SnubaQuery, SnubaQueryEventType
@@ -34,7 +35,7 @@ EMPTY = object()
 
 class _SubscriptionUpdateMessage(TypedDict):
     subscription_id: str | None
-    values: dict[str, list[dict[str, object]]]
+    values: QuerySubscriptionUpdateValues
     timestamp: datetime
     interval: int
     partition: int
@@ -191,6 +192,7 @@ class ProcessUpdateBaseClass(TestCase, SpanTestCase, SnubaTestCase):
         subscription: QuerySubscription | None,
         time_delta: timedelta | None = None,
         value: object = EMPTY,
+        routing_hint: str | None = None,
     ) -> _SubscriptionUpdateMessage:
         if time_delta is not None:
             timestamp = timezone.now() + time_delta
@@ -202,7 +204,9 @@ class ProcessUpdateBaseClass(TestCase, SpanTestCase, SnubaTestCase):
 
         if subscription:
             data = {"some_col_name": randint(0, 100) if value is EMPTY else value}
-        values = {"data": [data]}
+        values: QuerySubscriptionUpdateValues = {"data": [data]}
+        if routing_hint is not None:
+            values["routing_hint"] = routing_hint
         return {
             "subscription_id": subscription.subscription_id if subscription else uuid4().hex,
             "values": values,
@@ -217,12 +221,15 @@ class ProcessUpdateBaseClass(TestCase, SpanTestCase, SnubaTestCase):
         value: object,
         time_delta: timedelta | None = None,
         subscription: QuerySubscription | None = None,
+        routing_hint: str | None = None,
     ) -> bool:
         if time_delta is None:
             time_delta = timedelta()
         if subscription is None:
             subscription = self.sub
-        message = self.build_subscription_update(subscription, value=value, time_delta=time_delta)
+        message = self.build_subscription_update(
+            subscription, value=value, time_delta=time_delta, routing_hint=routing_hint
+        )
         with (
             self.feature(["organizations:visibility-explore-view"]),
             self.capture_on_commit_callbacks(execute=True),
