@@ -391,8 +391,11 @@ class MergingOffsetPaginator(OffsetPaginator):
         data_count_func: Callable[[], int] | None = None,
         queryset_load_func: Callable[[QuerySet[Model], int, int, int], Sequence[Model]]
         | None = None,
+        max_offset: int | None = None,
     ) -> None:
-        super().__init__(queryset, max_limit=max_limit, on_results=on_results)
+        super().__init__(
+            queryset, max_limit=max_limit, max_offset=max_offset, on_results=on_results
+        )
         self.data_load_func = data_load_func
         self.apply_to_queryset = apply_to_queryset
         self.key_from_model = key_from_model or (lambda x: getattr(x, "id"))
