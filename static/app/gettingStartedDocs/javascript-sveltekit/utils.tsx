@@ -5,14 +5,9 @@ import type {
   DocsParams,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {tct} from 'sentry/locale';
+import {getWizardSnippet} from 'sentry/utils/gettingStartedDocs/wizardSnippet';
 
-export function getConfigStep({
-  isSelfHosted,
-  organization,
-  project,
-}: DocsParams): ContentBlock[] {
-  const urlParam = isSelfHosted ? '' : '--saas';
-
+export function getConfigStep(params: DocsParams): ContentBlock[] {
   return [
     {
       type: 'text',
@@ -25,10 +20,6 @@ export function getConfigStep({
         }
       ),
     },
-    {
-      type: 'code',
-      language: 'bash',
-      code: `npx @sentry/wizard@latest -i sveltekit ${urlParam}  --org ${organization.slug} --project ${project.slug}`,
-    },
+    {type: 'code', language: 'bash', code: getWizardSnippet('sveltekit', params)},
   ];
 }

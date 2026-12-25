@@ -3,10 +3,15 @@ import {screen} from 'sentry-test/reactTestingLibrary';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
+import {ConfigStore} from 'sentry/stores/configStore';
 
 import {docs} from '.';
 
 describe('javascript-nextjs onboarding docs', () => {
+  beforeEach(() => {
+    ConfigStore.set('isSelfHosted', false);
+  });
+
   it('renders onboarding docs correctly', () => {
     renderWithOnboardingLayout(docs);
 
@@ -17,12 +22,26 @@ describe('javascript-nextjs onboarding docs', () => {
 
     // Includes configure statement
     expect(
-      screen.getByText(textWithMarkupMatcher(/npx @sentry\/wizard@latest -i nextjs/))
+      screen.getByText(textWithMarkupMatcher(/npx sentry@latest wizard \S+\/\S+ nextjs/))
     ).toBeInTheDocument();
 
     // States the minimum supported Next.js version
     expect(
       screen.getByText(textWithMarkupMatcher(/requires Next\.js 14 or later/))
+    ).toBeInTheDocument();
+  });
+
+  it('logs in to a self-hosted instance before the wizard', () => {
+    ConfigStore.set('isSelfHosted', true);
+
+    renderWithOnboardingLayout(docs);
+
+    expect(
+      screen.getByText(
+        textWithMarkupMatcher(
+          /npx sentry@latest auth login --url https:\/\/sentry-jest-tests\.example\.com\/\s+npx sentry@latest wizard \S+\/\S+ nextjs/
+        )
+      )
     ).toBeInTheDocument();
   });
 

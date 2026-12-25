@@ -3,6 +3,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {copyDsnFieldBlock} from 'sentry/components/onboarding/gettingStartedDoc/copyDsnField';
 import type {OnboardingConfig} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {t, tct} from 'sentry/locale';
+import {getWizardSnippet} from 'sentry/utils/gettingStartedDocs/wizardSnippet';
 
 export const onboarding: OnboardingConfig = {
   install: params => [
@@ -20,11 +21,7 @@ export const onboarding: OnboardingConfig = {
             }
           ),
         },
-        {
-          type: 'code',
-          code: `npx @sentry/wizard@latest -i reactNative ${params.isSelfHosted ? '' : '--saas'} --org ${params.organization.slug} --project ${params.project.slug}`,
-          language: 'bash',
-        },
+        {type: 'code', code: getWizardSnippet('react-native', params), language: 'bash'},
         {
           type: 'text',
           text: t(
