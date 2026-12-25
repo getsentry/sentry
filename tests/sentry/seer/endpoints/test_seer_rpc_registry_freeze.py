@@ -1,8 +1,9 @@
 """Freezes the deprecated Sentry<>Seer RPC registries.
 
 The RPC surface is being removed (see `src/sentry/seer/endpoints/registry.py`).
-Each registry may only shrink: removing a method needs no change here, and
-adding one fails the test below.
+Each registry may only shrink. Adding a method fails, and so does removing one
+without dropping its name from the lists below, so a removed name can't stay
+listed and let the method come back unnoticed.
 """
 
 import pytest
@@ -19,7 +20,6 @@ SEER_METHODS = frozenset(
         "call_on_completion_hook",
         "create_issue_occurrence",
         "deliver_feature_result",
-        "deliver_investigation_event",
         "execute_issues_query",
         "execute_table_query",
         "execute_timeseries_query",
@@ -128,7 +128,7 @@ PUBLIC_PROJECT_SEER_METHODS = frozenset(
 )
 
 
-@pytest.mark.parametrize(
+REGISTRIES = pytest.mark.parametrize(
     ("name", "registry", "allowed"),
     [
         pytest.param(
@@ -148,6 +148,9 @@ PUBLIC_PROJECT_SEER_METHODS = frozenset(
         ),
     ],
 )
+
+
+@REGISTRIES
 def test_no_new_seer_rpc_methods(
     name: str, registry: dict[str, SeerRpcMethod], allowed: frozenset[str]
 ) -> None:
@@ -156,4 +159,15 @@ def test_no_new_seer_rpc_methods(
         f"{name} gained {added}. The Sentry<>Seer RPC surface is deprecated and being "
         "removed (see src/sentry/seer/endpoints/registry.py). Do not add RPC methods; "
         "add or extend a public API endpoint instead."
+    )
+
+
+@REGISTRIES
+def test_no_removed_seer_rpc_methods_listed(
+    name: str, registry: dict[str, SeerRpcMethod], allowed: frozenset[str]
+) -> None:
+    removed = sorted(allowed - registry.keys())
+    assert not removed, (
+        f"{name} no longer has {removed}. Drop them from the frozen list in this file, "
+        "so they can't be added back without failing test_no_new_seer_rpc_methods."
     )
