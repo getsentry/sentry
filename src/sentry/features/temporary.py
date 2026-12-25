@@ -443,6 +443,8 @@ def register_temporary_features(manager: FeatureManager) -> None:
     # Send inbox events as personal notifications, in place of the issue workflow notifications
     # for the same activity.
     manager.add("organizations:universal-inbox-notifications", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE)
+    # Send inbox events as push notifications to the recipient's phones
+    manager.add("organizations:inbox-push-notifications", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Pilot a new primary navigation hover behavior, rolled out separately from the universal inbox.
     manager.add("organizations:nav-peek", OrganizationFeature, FeatureHandlerStrategy.FLAGPOLE, api_expose=True)
     # Serve Autofix on its own /issues/<id>/autofix/ page instead of the issue details drawer.

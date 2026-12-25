@@ -42,7 +42,8 @@ NOTIFICATION_SETTINGS_TYPE_DEFAULTS = {
 }
 
 
-# email and slack are defaulted to being on
+# email and slack are defaulted to being on. Push only sends inbox notifications, so instead of being
+# listed here it's only on for the `inbox` setting; see get_default_for_provider.
 DEFAULT_ENABLED_PROVIDERS = [
     ExternalProviderEnum.EMAIL,
     ExternalProviderEnum.SLACK,

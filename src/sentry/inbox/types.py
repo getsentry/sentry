@@ -123,7 +123,7 @@ class InboxItemType[SubjectT](ABC):
 
 
 class InboxNotifier[SubjectT, DataT: InboxEventData](ABC):
-    """Builds the email and Slack notification a recipient gets for a new inbox event."""
+    """Builds the notification a recipient gets for a new inbox event, for each provider."""
 
     @abstractmethod
     def get_notification_data(
@@ -147,9 +147,9 @@ class InboxEventType[SubjectT, DataT: InboxEventData](ABC):
     event_type: str
     item_type: InboxItemType[SubjectT]
     data_class: type[DataT]
-    # Personal notification setting category that controls email and Slack for this event.
+    # Personal notification setting category that controls the notifications for this event.
     notification_setting: NotificationSettingEnum
-    # Without a notifier, recipients see the event in their inbox but get no email or Slack message.
+    # Without a notifier, recipients see the event in their inbox but get no notification.
     notifier: InboxNotifier[SubjectT, DataT] | None = None
     recipient: Literal["team", "user"] = "user"
 

@@ -6,6 +6,7 @@ from sentry.models.rule import Rule
 from sentry.notifications.helpers import (
     collect_groups_by_project,
     get_default_for_provider,
+    get_providers_for_type,
     get_subscription_from_attributes,
     validate,
 )
@@ -95,6 +96,16 @@ class NotificationHelpersTest(TestCase):
                     get_default_for_provider(setting, provider)
                     == NotificationSettingsOptionEnum.ALWAYS
                 )
+
+    def test_push_is_only_on_for_inbox(self) -> None:
+        for setting in NotificationSettingEnum:
+            is_inbox = setting == NotificationSettingEnum.INBOX
+            assert get_default_for_provider(setting, ExternalProviderEnum.PUSH) == (
+                NotificationSettingsOptionEnum.ALWAYS
+                if is_inbox
+                else NotificationSettingsOptionEnum.NEVER
+            )
+            assert (ExternalProviderEnum.PUSH in get_providers_for_type(setting)) == is_inbox
 
     def test_get_subscription_from_attributes(self) -> None:
         attrs = {"subscription": (True, True, None)}

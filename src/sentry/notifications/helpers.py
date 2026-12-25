@@ -35,10 +35,27 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def get_providers_for_type(type: NotificationSettingEnum) -> list[str]:
+    """The providers a user can choose to receive this type of notification from."""
+    return [
+        provider
+        for provider in PERSONAL_NOTIFICATION_PROVIDERS
+        # Push only sends inbox notifications, and is set for all of their categories at once.
+        if provider != ExternalProviderEnum.PUSH.value or type == NotificationSettingEnum.INBOX
+    ]
+
+
 def get_default_for_provider(
     type: NotificationSettingEnum,
     provider: ExternalProviderEnum,
 ) -> NotificationSettingsOptionEnum:
+    if provider == ExternalProviderEnum.PUSH:
+        return (
+            NotificationSettingsOptionEnum.ALWAYS
+            if type == NotificationSettingEnum.INBOX
+            else NotificationSettingsOptionEnum.NEVER
+        )
+
     # check if the provider is enable in our defaults and that the type exists as an enum
     if (
         provider.value not in DEFAULT_ENABLED_PROVIDERS_VALUES
@@ -181,7 +198,7 @@ def copy_workflow_settings_to_inbox(user: User, *, type: str, scope_type: str) -
             **user_scope, type=NotificationSettingEnum.WORKFLOW.value
         ).values_list("provider", "value")
     )
-    for provider in PERSONAL_NOTIFICATION_PROVIDERS:
+    for provider in get_providers_for_type(NotificationSettingEnum.WORKFLOW):
         if provider in workflow_providers:
             NotificationSettingProvider.objects.update_or_create(
                 **user_scope,

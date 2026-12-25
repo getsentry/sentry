@@ -86,11 +86,23 @@ def _build_payload(renderable: PushRenderable) -> dict[str, Any]:
     return payload
 
 
+def _get_inbox_data(target: NotificationTarget) -> dict[str, str]:
+    """Lets the app mark the recipient's inbox item as read."""
+    specific_data = target.specific_data or {}
+    if "inbox_item_id" not in specific_data:
+        return {}
+    return {
+        "inboxItemId": str(specific_data["inbox_item_id"]),
+        "organizationSlug": specific_data["organization_slug"],
+    }
+
+
 @provider_registry.register(NotificationProviderKey.PUSH)
 class PushNotificationProvider(NotificationProvider[PushRenderable]):
     """
     Sends push notifications to the mobile app. A target is one device: `resource_id` is the ID of
     its PushDevice, never its token, and `specific_data["user_id"]` is the user to notify.
+    Inbox notifications also set `inbox_item_id` and `organization_slug` there.
     """
 
     key = NotificationProviderKey.PUSH
@@ -122,7 +134,7 @@ class PushNotificationProvider(NotificationProvider[PushRenderable]):
         if client is None:
             return _halt("APNs credentials aren't configured")
 
-        payload = _build_payload(renderable)
+        payload = {**_build_payload(renderable), **_get_inbox_data(target)}
 
         # The token may have moved to another user since the target was created, so only load it if
         # the device still belongs to the user this notification is for.
