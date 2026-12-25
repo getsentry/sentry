@@ -43,6 +43,72 @@ describe('useScmPlatformDetection', () => {
     });
   });
 
+  it('hides the bare-language entry when a framework matched the same language', async () => {
+    const react = DetectedPlatformFixture({
+      platform: 'javascript-react',
+      language: 'TypeScript',
+      priority: 90,
+    });
+    const bun = DetectedPlatformFixture({
+      platform: 'bun',
+      language: 'TypeScript',
+      priority: 40,
+    });
+    const python = DetectedPlatformFixture({
+      platform: 'python',
+      language: 'Python',
+      confidence: 'medium',
+      priority: 1,
+    });
+
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/repos/42/platforms/`,
+      body: {
+        platforms: [
+          react,
+          bun,
+          DetectedPlatformFixture({
+            platform: 'javascript',
+            language: 'TypeScript',
+            confidence: 'medium',
+            priority: 1,
+          }),
+          python,
+        ],
+      },
+    });
+
+    const {result} = renderHookWithProviders(() => useScmPlatformDetection(githubRepo), {
+      organization,
+    });
+
+    await waitFor(() => {
+      expect(result.current.detectedPlatforms).toEqual([react, bun, python]);
+    });
+  });
+
+  it('keeps the bare-language entry when no framework matched', async () => {
+    const javascript = DetectedPlatformFixture({
+      platform: 'javascript',
+      language: 'TypeScript',
+      confidence: 'medium',
+      priority: 1,
+    });
+
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/repos/42/platforms/`,
+      body: {platforms: [javascript]},
+    });
+
+    const {result} = renderHookWithProviders(() => useScmPlatformDetection(githubRepo), {
+      organization,
+    });
+
+    await waitFor(() => {
+      expect(result.current.detectedPlatforms).toEqual([javascript]);
+    });
+  });
+
   it('returns empty array when repository is undefined', () => {
     const apiMock = MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/repos/undefined/platforms/`,

@@ -1,4 +1,4 @@
-import {useState, type PointerEventHandler} from 'react';
+import {useState, type PointerEventHandler, type ReactNode} from 'react';
 import {css, ThemeProvider, type Theme} from '@emotion/react';
 import styled from '@emotion/styled';
 
@@ -55,17 +55,27 @@ interface HandoffPromptBoxProps<Flow extends AgentHandoffFlow> {
   context: AgentHandoffContext<Flow> | null;
   flow: Flow;
   onCopyPrompt: () => void;
+  /**
+   * Squares the bottom corners, for a button attached right under the box.
+   */
+  attached?: boolean;
   onSelect?: () => void;
   /** `md` sets the prompt in larger, looser monospace text with roomier vertical padding. */
   size?: 'sm' | 'md';
+  /**
+   * The text around the masked code. Defaults to the agent prompt.
+   */
+  text?: (code: ReactNode) => ReactNode;
 }
 
 export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
+  attached = false,
   context,
   flow,
   onCopyPrompt,
   onSelect,
   size = 'sm',
+  text,
 }: HandoffPromptBoxProps<Flow>) {
   const [isPromptSelected, setIsPromptSelected] = useState(false);
   const guideUrl = getHandoffGuideUrl();
@@ -82,12 +92,23 @@ export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
     }
   };
 
+  const maskedCode = (
+    <MaskedCode
+      data-selected={isPromptSelected || undefined}
+      monospace
+      variant="warning"
+      title={t('The secret code authorizes your agent on your behalf')}
+    >
+      sntryh_****
+    </MaskedCode>
+  );
+
   return (
     <ThemeProvider theme={darkTheme}>
       <Container
         background="primary"
         borderColor="primary"
-        radius="md"
+        radius={attached ? 'md md 0 0' : 'md'}
         padding={size === 'md' ? 'lg xl' : 'md xl'}
       >
         {promptBoxProps => (
@@ -103,27 +124,20 @@ export function HandoffPromptBox<Flow extends AgentHandoffFlow>({
               onBlur={() => setIsPromptSelected(false)}
               onPointerDown={handlePointerDown}
             >
-              {getHandoffPrompt(flow, context, {
-                url: (
-                  // Stop the prompt from selecting itself so the click opens the link.
-                  <ExternalLink
-                    href={guideUrl}
-                    onPointerDown={event => event.stopPropagation()}
-                  >
-                    {guideUrl}
-                  </ExternalLink>
-                ),
-                code: (
-                  <MaskedCode
-                    data-selected={isPromptSelected || undefined}
-                    monospace
-                    variant="warning"
-                    title={t('The secret code authorizes your agent on your behalf')}
-                  >
-                    sntryh_****
-                  </MaskedCode>
-                ),
-              })}
+              {text
+                ? text(maskedCode)
+                : getHandoffPrompt(flow, context, {
+                    url: (
+                      // Stop the prompt from selecting itself so the click opens the link.
+                      <ExternalLink
+                        href={guideUrl}
+                        onPointerDown={event => event.stopPropagation()}
+                      >
+                        {guideUrl}
+                      </ExternalLink>
+                    ),
+                    code: maskedCode,
+                  })}
             </PromptText>
           </PromptBox>
         )}

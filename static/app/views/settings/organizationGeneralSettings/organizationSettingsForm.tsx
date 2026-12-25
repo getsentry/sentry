@@ -17,8 +17,7 @@ import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
-import {updateOrganization} from 'sentry/actionCreators/organizations';
-import {AvatarChooser} from 'sentry/components/avatarChooser';
+import {OrganizationAvatarChooser} from 'sentry/components/avatarChooser/organizationAvatarChooser';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -667,14 +666,7 @@ export function OrganizationSettingsForm({initialData, onSave}: Props) {
         onSave={onSave}
       />
 
-      <AvatarChooser
-        type="organization"
-        supportedTypes={['upload', 'letter_avatar']}
-        endpoint={`${endpoint}avatar/`}
-        model={initialData}
-        onSave={updateOrganization}
-        disabled={!hasWriteAccess}
-      />
+      <OrganizationAvatarChooser organization={initialData} />
     </Fragment>
   );
 }

@@ -1,4 +1,4 @@
-import type {ReactNode} from 'react';
+import {Fragment, type ReactNode} from 'react';
 
 import {reactNodeToText} from 'sentry/components/onboarding/utils/stepsToMarkdown';
 import {tct} from 'sentry/locale';
@@ -56,4 +56,29 @@ export function formatHandoffPrompt(
   return reactNodeToText(
     getHandoffPrompt(flow, context, {url: getHandoffGuideUrl(), code: `\`${code}\``})
   );
+}
+
+/**
+ * The install command from the handoff guide, for people who run it in a
+ * terminal themselves instead of giving the prompt to an agent. The CLI claims
+ * codes against sentry.io unless told otherwise, so other hosts name themselves.
+ * The code is a part, so the preview can mask it the way the prompt does.
+ */
+export function getHandoffInstallCommand(code: ReactNode): ReactNode {
+  const urlPrefix = ConfigStore.get('urlPrefix').replace(/\/$/, '');
+  const host = urlPrefix === 'https://sentry.io' ? '' : `SENTRY_HOST=${urlPrefix} `;
+  return (
+    <Fragment>
+      {`curl -fsSL https://cli.sentry.dev/install | ${host}SENTRY_HANDOFF=`}
+      {code}
+      {' bash'}
+    </Fragment>
+  );
+}
+
+/**
+ * The install command that is copied for the terminal.
+ */
+export function formatHandoffInstallCommand(code: string): string {
+  return reactNodeToText(getHandoffInstallCommand(code));
 }
