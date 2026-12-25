@@ -1,3 +1,69 @@
+## 4.14.0
+
+### New Features ✨
+
+- (repos) Add an endpoint to unlink a repository from a project by @BYK with @sentry-junior in [#135945](https://github.com/getsentry/sentry/pull/135945)
+
+## 4.13.0
+
+### Bug Fixes 🐛
+
+- (releases) Make environment filters cover every number on the releases list by @BYK with @sentry-junior in [#135934](https://github.com/getsentry/sentry/pull/135934)
+
+## 4.12.0
+
+### New Features ✨
+
+- (apidocs) Publish the related issues endpoint as experimental by @BYK with @sentry-junior in [#135930](https://github.com/getsentry/sentry/pull/135930)
+
+## 4.11.0
+
+### New Features ✨
+
+- (seer) Send a batch of issues to scheduled agentic triage by @aliu39 with @claude in [#135044](https://github.com/getsentry/sentry/pull/135044)
+
+## 4.10.1
+
+### Internal Changes 🔧
+
+- (@sentry/api) Generate code and type declarations with tsrs by @scttcper with @claude in [#135828](https://github.com/getsentry/sentry/pull/135828)
+
+## 4.10.0
+
+### New Features ✨
+
+- (ai-monitoring) Detect deprecated AI models in agent traces by @jonbesga in [#135476](https://github.com/getsentry/sentry/pull/135476)
+
+## 4.9.0
+
+### New Features ✨
+
+- (api) Describe Sentry's web pages in @sentry/api by @BYK with @sentry-junior in [#135832](https://github.com/getsentry/sentry/pull/135832)
+
+## 4.8.0
+
+### New Features ✨
+
+- (inbox) Include issue status in subject metadata by @malwilley in [#135829](https://github.com/getsentry/sentry/pull/135829)
+
+## 4.7.1
+
+### Internal Changes 🔧
+
+- (deps) Bump tsrs to 7.1.0 and add it to the pnpm catalog by @scttcper with @sentry-junior in [#135811](https://github.com/getsentry/sentry/pull/135811)
+
+## 4.7.0
+
+### Bug Fixes 🐛
+
+- (integrations) Return 429 from stacktrace-link when a provider rate limits us by @giovanni-guidini in [#135783](https://github.com/getsentry/sentry/pull/135783)
+
+## 4.6.0
+
+### New Features ✨
+
+- (attributes) Publish the trace item attribute details endpoint by @BYK with @sentry-junior in [#135641](https://github.com/getsentry/sentry/pull/135641)
+
 ## 4.5.0
 
 ### New Features ✨

@@ -34,7 +34,7 @@ from sentry.inbox.response_types import InboxItemEventResponse
 from sentry.inbox.serializers import InboxItemEventSerializer, InboxItemSerializer
 from sentry.inbox.types import SYSTEM_ACTOR, InboxActor
 from sentry.models.activity import ActivityIntegration
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.organization import Organization
 from sentry.notebooks.models import NotebookStatus
 from sentry.notifications.models.inboxitem import InboxItem
@@ -173,7 +173,9 @@ class InboxItemSerializerTest(TestCase):
     def test_bulk_summaries_and_unread_counts(self) -> None:
         first = self.create_group(project=self.project, data={"title": "First issue"})
         other_project = self.create_project()
-        second = self.create_group(project=other_project, data={"title": "Second issue"})
+        second = self.create_group(
+            project=other_project, data={"title": "Second issue"}, status=GroupStatus.RESOLVED
+        )
         older = before_now(minutes=5)
         item = self.create_inbox_item(subject_id=str(first.id), last_read_at=older)
         other = self.create_inbox_item(subject_id=str(second.id))
@@ -201,6 +203,7 @@ class InboxItemSerializerTest(TestCase):
             "title": "First issue",
             "metadata": {
                 "shortId": first.qualified_short_id,
+                "status": "unresolved",
                 "project": {"id": str(self.project.id), "slug": self.project.slug},
             },
         }
@@ -220,6 +223,7 @@ class InboxItemSerializerTest(TestCase):
             "title": "Second issue",
             "metadata": {
                 "shortId": second.qualified_short_id,
+                "status": "resolved",
                 "project": {"id": str(other_project.id), "slug": other_project.slug},
             },
         }

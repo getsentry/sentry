@@ -303,13 +303,13 @@ class SeerInvestigationStartActionTest(BaseEventTest):
         started_call, status_call = self.mock_post_message.call_args_list
         assert started_call.kwargs["channel"] == CHANNEL_ID
         assert started_call.kwargs["thread_ts"] == MESSAGE_TS
-        assert link not in str(started_call.kwargs["blocks"])
+        assert f"[Seer investigation]({link}?referrer=" in str(started_call.kwargs["blocks"])
         assert started_call.kwargs["text"] == (
             f"<@{self.external_id}> started a Seer investigation for this alert."
         )
         alert_update_call, thread_post_call = mock_record_sent.call_args_list
         assert alert_update_call.kwargs["links"] == {NotificationLink.INVESTIGATION}
-        assert not thread_post_call.kwargs.get("links")
+        assert thread_post_call.kwargs["links"] == {NotificationLink.INVESTIGATION}
         assert status_call.kwargs["channel"] == CHANNEL_ID
         assert status_call.kwargs["thread_ts"] == MESSAGE_TS
         assert status_call.kwargs["text"] == "Investigating Checkout errors"
@@ -394,7 +394,7 @@ class SeerInvestigationStartActionTest(BaseEventTest):
         assert response.status_code == 200
         self.mock_update.assert_not_called()
         self.mock_post_message.assert_called_once()
-        mock_record_sent.assert_called_once_with(ANY, links=set())
+        mock_record_sent.assert_called_once_with(ANY, links={NotificationLink.INVESTIGATION})
 
     @with_feature(FEATURES)
     @patch("sentry.notebooks.telemetry.sentry_sdk.metrics.count")

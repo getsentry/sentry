@@ -19,12 +19,6 @@ import {CheckoutSuccessExperiment} from './checkoutSuccessExperiment';
 
 jest.mock('getsentry/utils/trackGetsentryAnalytics');
 
-// Exposure is held until launch; these tests cover who is exposed once it is on.
-jest.mock('./postPaymentSetupExperiment', () => ({
-  ...jest.requireActual('./postPaymentSetupExperiment'),
-  POST_PAYMENT_SETUP_EXPOSURE_ENABLED: true,
-}));
-
 const EXPERIMENT = 'post-payment-setup-experiment';
 
 describe('CheckoutSuccessExperiment', () => {

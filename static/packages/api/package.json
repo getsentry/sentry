@@ -1,6 +1,6 @@
 {
   "name": "@sentry/api",
-  "version": "4.5.0",
+  "version": "4.14.0",
   "description": "Official auto-generated TypeScript client for the Sentry public REST API",
   "keywords": [
     "sentry",
@@ -18,7 +18,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "node build.mjs",
+    "build": "node build.mjs && tsrs -p tsconfig.json",
     "build:spec": "node build.mjs --spec-only",
     "lint:js": "oxlint",
     "test:vitest": "vitest run",
@@ -99,7 +99,7 @@
     "esbuild": "0.28.1",
     "fast-check": "4.10.2",
     "oxlint": "catalog:",
-    "tsrs": "7.1.0-rc.5",
+    "tsrs": "catalog:",
     "typescript": "npm:@typescript/typescript6@6.0.2",
     "valibot": "1.4.2",
     "vitest": "5.1.0",

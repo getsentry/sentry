@@ -229,4 +229,4 @@ class RelatedIssuesResponse(TypedDict):
             "the investigations type ran"
         ),
     ]
-    meta: RelatedIssuesMeta
+    meta: Annotated[RelatedIssuesMeta, ApiDescription("Whether each requested type ran")]

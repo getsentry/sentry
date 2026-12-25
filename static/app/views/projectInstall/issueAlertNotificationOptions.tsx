@@ -8,13 +8,12 @@ import {
   getChannelTarget,
   type IntegrationChannel,
   type IssueAlertNotificationProps,
+  isMessagingProvider,
   MultipleCheckboxOptions,
   type NotificationSelection,
 } from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {useOrganization} from 'sentry/utils/useOrganization';
-
-import type {RequestDataFragment} from './issueAlertOptions';
 
 /**
  * Result of resolving the initial notification-picker selection, computed
@@ -63,7 +62,7 @@ function useNotificationPicker(resolveRestore: RestoreResolver) {
     const map: Record<string, OrganizationIntegration[]> = {};
     if (messagingIntegrationsQuery.data) {
       for (const i of messagingIntegrationsQuery.data) {
-        if (i.status === 'active') {
+        if (i.status === 'active' && isMessagingProvider(i.provider.slug)) {
           const providerSlug = i.provider.slug;
           map[providerSlug] = map[providerSlug] ?? [];
           map[providerSlug].push(i);
@@ -153,32 +152,19 @@ function useNotificationPicker(resolveRestore: RestoreResolver) {
     seed,
   ]);
 
-  const getIntegrationAction = useCallback(
-    ({shouldCreateRule}: Partial<RequestDataFragment>) => {
-      const isCreatingIntegrationNotification = actions.find(
-        action => action === MultipleCheckboxOptions.INTEGRATION
-      );
-      if (!shouldCreateRule || !isCreatingIntegrationNotification) {
-        return;
-      }
-
-      const integrationAction = buildIntegrationAction({
+  // The messaging action for the current selection, or undefined when the
+  // integration checkbox is off or the selection is incomplete.
+  const integrationAction = actions.includes(MultipleCheckboxOptions.INTEGRATION)
+    ? buildIntegrationAction({
         provider,
         integrationId: integration?.id,
         channel: getChannelTarget(provider, channel),
         channelId: channel?.channelId,
-      });
-      if (!integrationAction) {
-        return;
-      }
-
-      return integrationAction;
-    },
-    [actions, provider, integration, channel]
-  );
+      })
+    : undefined;
 
   return {
-    getIntegrationAction,
+    integrationAction,
     // True once any saved selection has been applied, or confirmed missing from
     // fresh data, or the query failed. Lets a page wait before comparing it.
     isSelectionSettled:

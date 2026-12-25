@@ -1,3 +1,4 @@
+import {Fragment} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
@@ -5,7 +6,15 @@ import {ProjectKeysFixture} from 'sentry-fixture/projectKeys';
 import {TelemetryClassifierFixture} from 'sentry-fixture/telemetryClassifier';
 import {TimeSeriesFixture} from 'sentry-fixture/timeSeries';
 
-import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
+import {
+  render,
+  screen,
+  userEvent,
+  waitFor,
+  within,
+} from 'sentry-test/reactTestingLibrary';
+
+import {GlobalModal} from '@sentry/scraps/modal';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
@@ -412,6 +421,93 @@ describe('ConversationsOverviewPage', () => {
       JSON.stringify(options.query)
     );
     expect(chartQueries.join(' ')).not.toContain('span.op:http');
+  });
+
+  it('only shows the group breakdown in the full-screen view', async () => {
+    PageFiltersStore.onInitializeUrlState(PageFiltersFixture());
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      match: [MockApiClient.matchQuery({referrer: Referrer.CHART})],
+      body: {data: [{id: '1', 'sum(gen_ai.cost.total_tokens)': 12}]},
+    });
+    const tableRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events/`,
+      match: [MockApiClient.matchQuery({referrer: 'api.dashboards.tablewidget'})],
+      body: {
+        data: [
+          {'gen_ai.response.model': 'test-model', 'sum(gen_ai.cost.total_tokens)': 12},
+        ],
+        meta: {
+          fields: {
+            'gen_ai.response.model': 'string',
+            'sum(gen_ai.cost.total_tokens)': 'currency',
+          },
+          units: {},
+        },
+      },
+    });
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/events-timeseries/`,
+      body: {
+        timeSeries: [
+          TimeSeriesFixture({
+            yAxis: 'sum(gen_ai.cost.total_tokens)',
+            groupBy: [{key: 'gen_ai.response.model', value: 'test-model'}],
+            meta: {valueType: 'currency', valueUnit: null, interval: 1_800_000},
+          }),
+          TimeSeriesFixture({
+            yAxis: 'sum(gen_ai.cost.total_tokens)',
+            groupBy: [{key: 'gen_ai.response.model', value: 'other-model'}],
+            meta: {valueType: 'currency', valueUnit: null, interval: 1_800_000},
+          }),
+        ],
+      },
+    });
+    const tableState = {query: 'span.op:http', sort: '-age', cursor: '0:10:0'};
+    const {router} = render(
+      <Fragment>
+        <ConversationsOverviewPage />
+        <GlobalModal />
+      </Fragment>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {
+            pathname: `/organizations/${organization.slug}/explore/agents/`,
+            query: tableState,
+          },
+        },
+      }
+    );
+
+    expect(await screen.findByText(/^\$12/)).toBeInTheDocument();
+    expect(screen.queryByText('test-model')).not.toBeInTheDocument();
+    expect(tableRequest).not.toHaveBeenCalled();
+
+    const [fullScreenButton] = screen.getAllByRole('button', {
+      name: 'Open Full-Screen View',
+    });
+    await userEvent.click(fullScreenButton!);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(
+      await within(dialog).findByRole('cell', {name: /test-model/})
+    ).toBeInTheDocument();
+
+    await userEvent.click(within(dialog).getByRole('link', {name: /Estimated Cost/}));
+    await waitFor(() =>
+      expect(tableRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({sort: ['sum(gen_ai.cost.total_tokens)']}),
+        })
+      )
+    );
+    expect(router.location.query).toEqual(tableState);
+
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Close Modal'}));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(router.location.query).toEqual(tableState);
   });
 
   it('changes the interval for all agent charts', async () => {

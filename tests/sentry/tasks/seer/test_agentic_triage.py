@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 import pytest
 from django.conf import settings
 from django.test import override_settings
+from django.utils import timezone
 from taskbroker_client.scheduler.config import crontab
 from taskbroker_client.scheduler.runner import ScheduleEntry
 from taskbroker_client.task import Task
@@ -36,6 +37,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowRunExecution,
     SeerWorkflowStrategy,
 )
+from sentry.snuba.referrer import Referrer
 from sentry.tasks.seer.agentic_triage.cron import (
     TOKEN_BILLING_CUTOFF,
     TOKEN_BILLING_PRIOR_RUN_WINDOW,
@@ -58,6 +60,7 @@ from sentry.tasks.seer.agentic_triage.models import TriageAction
 from sentry.tasks.seer.agentic_triage.simple_triage import (
     AGENTIC_TRIAGE_MAX_SEARCH_PAGES,
     ScoredCandidate,
+    agentic_triage_snuba_factors,
     fixability_score_strategy,
     fixability_score_strategy_per_project,
 )
@@ -1928,7 +1931,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
         lvs_group = self.create_group(project=project, type=LowValueSpanConfigurationType.type_id)
 
         with patch(
-            "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+            "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
             return_value={},
         ):
             result = fixability_score_strategy([project], max_candidates=10)
@@ -1941,7 +1944,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
             self.create_group(project=project)
 
         with patch(
-            "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+            "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
             return_value={},
         ) as mock_factors:
             fixability_score_strategy_per_project([project], max_candidates=5)
@@ -1959,7 +1962,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
                 "sentry.tasks.seer.agentic_triage.simple_triage.AGENTIC_TRIAGE_ISSUE_FETCH_LIMIT", 4
             ),
             patch(
-                "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+                "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
                 return_value={},
             ) as mock_factors,
         ):
@@ -1980,7 +1983,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
 
         with (
             patch(
-                "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+                "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
                 return_value={},
             ),
             patch(
@@ -2002,7 +2005,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
 
         with (
             patch(
-                "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+                "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
                 return_value={},
             ),
             patch(
@@ -2025,7 +2028,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
 
         with (
             patch(
-                "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+                "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
                 return_value={},
             ),
             patch(
@@ -2049,7 +2052,7 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
 
         with (
             patch(
-                "sentry.tasks.seer.agentic_triage.simple_triage._agentic_triage_snuba_factors",
+                "sentry.tasks.seer.agentic_triage.simple_triage.agentic_triage_snuba_factors",
                 return_value={},
             ) as mock_factors,
             patch(
@@ -2063,6 +2066,73 @@ class TestFixabilityScoreStrategy(AgenticTriageFixtures, TestCase, SnubaTestCase
         assert mock_skipped.call_count == AGENTIC_TRIAGE_MAX_SEARCH_PAGES
         assert result == []
         mock_factors.assert_not_called()
+
+
+class TestAgenticTriageSnubaFactors(TestCase, SnubaTestCase):
+    reset_snuba_data = False
+
+    def _store_event(
+        self, project: Project, fingerprint: str, environment: str, age: timedelta
+    ) -> int:
+        event = self.store_event(
+            data={
+                "fingerprint": [fingerprint],
+                "timestamp": (timezone.now() - age).isoformat(),
+                "environment": environment,
+            },
+            project_id=project.id,
+        )
+        assert event.group_id is not None
+        return event.group_id
+
+    def _event_counts(
+        self, project: Project, group_ids: list[int], **kwargs: Any
+    ) -> dict[int, float]:
+        factors = agentic_triage_snuba_factors(
+            group_ids,
+            [project.id],
+            project.organization_id,
+            referrer=Referrer.SEER_AGENTIC_TRIAGE_FIXABILITY_SCORE_STRATEGY,
+            **kwargs,
+        )
+        return {
+            group_id: group_factors["event_count"] for group_id, group_factors in factors.items()
+        }
+
+    def test_environments_limit_the_events_counted(self) -> None:
+        project = self.create_project()
+        age = timedelta(hours=1)
+        mixed = self._store_event(project, "mixed", "production", age)
+        self._store_event(project, "mixed", "production", age)
+        self._store_event(project, "mixed", "staging", age)
+        staging_only = self._store_event(project, "staging-only", "staging", age)
+        group_ids = [mixed, staging_only]
+
+        assert self._event_counts(project, group_ids) == {mixed: 3, staging_only: 1}
+        assert self._event_counts(project, group_ids, environments=[]) == {
+            mixed: 3,
+            staging_only: 1,
+        }
+        assert self._event_counts(project, group_ids, environments=["production"]) == {mixed: 2}
+        assert self._event_counts(project, group_ids, environments=["production", "staging"]) == {
+            mixed: 3,
+            staging_only: 1,
+        }
+
+    def test_max_lookback_only_shortens_the_window(self) -> None:
+        project = self.create_project()
+        group_id = self._store_event(project, "issue", "production", timedelta(hours=1))
+        self._store_event(project, "issue", "production", timedelta(hours=30))
+        # Outside the default 2-day window.
+        self._store_event(project, "issue", "production", timedelta(days=3))
+
+        assert self._event_counts(project, [group_id]) == {group_id: 2}
+        assert self._event_counts(project, [group_id], max_lookback=timedelta(hours=6)) == {
+            group_id: 1
+        }
+        assert self._event_counts(project, [group_id], max_lookback=timedelta(days=30)) == {
+            group_id: 2
+        }
 
 
 class TestTriageActionFromFixabilityScore:

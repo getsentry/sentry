@@ -1,5 +1,5 @@
 import re
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 from django.http import HttpResponse
 from django.utils import timezone
@@ -166,9 +166,29 @@ class AgentHandoffViewTest(TestCase):
         assert json.loads(response.content)["flowInstructions"] == "Follow the onboarding guide."
         instructions.assert_called_once_with(
             self.onboarding_context,
-            user_id=self.user.id,
-            organization_id=self.organization.id,
+            user=self.user,
+            organization_context=ANY,
         )
+        organization_context = instructions.call_args.kwargs["organization_context"]
+        assert organization_context.organization.id == self.organization.id
+        assert organization_context.member.user_id == self.user.id
+
+    def test_claim_offers_github_when_enabled(self) -> None:
+        command = f"sentry integration add github {self.organization.slug}/ --github-org <login>"
+        response = self.claim_api(self.issue())
+        assert command not in json.loads(response.content)["flowInstructions"]
+
+        with self.feature("organizations:github-headless-install"):
+            response = self.claim_api(self.issue())
+        assert f"`{command}`" in json.loads(response.content)["flowInstructions"]
+
+    def test_claim_hides_github_from_member_without_integrations_scope(self) -> None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.organization.member_set.filter(user_id=self.user.id).update(role="member")
+        with self.feature("organizations:github-headless-install"):
+            response = self.claim_api(self.issue())
+        assert response.status_code == 200
+        assert "GitHub" not in json.loads(response.content)["flowInstructions"]
 
     def test_organization_scoped_application_retains_selected_organization(self) -> None:
         self.application.update(requires_org_level_access=True, scopes=["org:read"])

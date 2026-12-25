@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 
 @unique
 class Referrer(StrEnum):
+    AI_MONITORING_MODEL_DEPRECATION_DETECTION = "ai_monitoring.model_deprecation_detection"
     ALERTRULESERIALIZER_TEST_QUERY_PRIMARY = "alertruleserializer.test_query.primary"
     ALERTRULESERIALIZER_TEST_QUERY = "alertruleserializer.test_query"
     ANOMALY_DETECTION_COLLECT = "anomaly-detection.collect"
@@ -580,7 +581,7 @@ class Referrer(StrEnum):
     SEER_EXPLORER_SERVICE_MAP = "seer.explorer_service_map"
     SEER_EXPLORER_TOOLS = "seer.explorer_tools"
     SEER_AUTOFIX_GET_TRACE_EVENTS = "seer.autofix.trace.get-events"
-    SEER_SCHEDULED_AUTOMATION_TOP_ISSUE = "seer.scheduled_automation.top_issue"
+    SEER_AUTOMATION_AGENTIC_TRIAGE = "seer.automation.agentic_triage"
     SEER_AGENT_IN_CHAT_LINK = "seer.agent.in-chat-link"
     SEER_DASHBOARDS_GENERATE_DRY_RUN = "seer.dashboards.generate.dry-run"
     SUPERGROUPS_BACKFILL_LIGHTWEIGHT_GET_LATEST_EVENTS = (
