@@ -454,6 +454,23 @@ The six session-based values only work with `flatten=1`, and return a 400 withou
     )
 
 
+class ArtifactBundleParams:
+    BUNDLE_ID = OpenApiParameter(
+        name="bundle_id",
+        location="path",
+        required=True,
+        type=OpenApiTypes.UUID,
+        description="The ID of the artifact bundle, as returned in `bundleId`.",
+    )
+    FILE_ID = OpenApiParameter(
+        name="file_id",
+        location="path",
+        required=True,
+        type=str,
+        description="The ID of the file, as returned in `files[].id` when listing the bundle's files.",
+    )
+
+
 class DeployParams:
     START = OpenApiParameter(
         name="start",
