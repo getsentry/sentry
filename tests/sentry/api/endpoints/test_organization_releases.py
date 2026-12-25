@@ -119,6 +119,17 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
         response = self.get_success_response(org.slug)
         self.assert_expected_versions(response, [release4, release1, release3])
 
+    def test_health_data_for_90d(self) -> None:
+        self.login_as(self.user)
+        release = self.create_release(version="1")
+        self.store_session(self.build_session(release=release))
+
+        response = self.get_success_response(
+            self.organization.slug, health="1", summaryStatsPeriod="90d"
+        )
+
+        assert response.data[0]["projects"][0]["healthData"]["totalSessions"] == 1
+
     def test_release_list_order_by_date_added(self) -> None:
         """
         Test that ensures that by relying on the default date sorting, releases
