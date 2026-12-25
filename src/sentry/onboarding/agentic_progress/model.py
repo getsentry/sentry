@@ -572,11 +572,22 @@ def validate_update(update: ProgressUpdate[Any]) -> None:
         )
     if update.run_status is RunStatus.COMPLETED and (
         update.stage is not STAGE_DEFINITIONS[-1].stage
-        or update.status not in {StageStatus.COMPLETED, StageStatus.SKIPPED}
+        or update.status not in {StageStatus.COMPLETED, StageStatus.SKIPPED, StageStatus.WAITING}
     ):
         raise InvalidProgressUpdate(
             ProgressUpdateField.RUN_STATUS,
-            "Completing a run requires a completed or skipped final stage",
+            "Completing a run requires a completed, skipped, or waiting final stage",
+        )
+    # The agent is done but the user still has a step to take, such as adding a CI
+    # secret, so the note has to say what it is.
+    if (
+        update.run_status is RunStatus.COMPLETED
+        and update.status is StageStatus.WAITING
+        and update.event_note is None
+    ):
+        raise InvalidProgressUpdate(
+            ProgressUpdateField.EVENT_NOTE,
+            "Completing a run with a waiting final stage requires an event note",
         )
     if update.run_status is RunStatus.FAILED and update.status is not StageStatus.FAILED:
         raise InvalidProgressUpdate(
