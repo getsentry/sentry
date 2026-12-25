@@ -189,13 +189,7 @@ class PGStringIndexerV2(StringIndexer):
         result = self.bulk_record(strings={use_case_id: {org_id: {string}}})
         return result[use_case_id][org_id][string]
 
-    @metric_path_key_compatible_resolve
-    def resolve(self, use_case_id: UseCaseID, org_id: int, string: str) -> int | None:
-        """Lookup the integer ID for a string.
-
-        Returns None if the entry cannot be found.
-
-        """
+    def _get_resolve_table(self, use_case_id: UseCaseID, org_id: int) -> type[BaseIndexer] | None:
         metric_path_key = METRIC_PATH_MAPPING.get(use_case_id)
         if metric_path_key is None:
             logger.warning(
@@ -203,11 +197,34 @@ class PGStringIndexerV2(StringIndexer):
                 extra={"use_case_id": use_case_id.value, "org_id": org_id},
             )
             return None
-        table = TABLE_MAPPING[metric_path_key]
+        return TABLE_MAPPING[metric_path_key]
+
+    @metric_path_key_compatible_resolve
+    def resolve(self, use_case_id: UseCaseID, org_id: int, string: str) -> int | None:
+        """Lookup the integer ID for a string.
+
+        Returns None if the entry cannot be found.
+
+        """
+        table = self._get_resolve_table(use_case_id, org_id)
+        if table is None:
+            return None
         try:
             return int(table.objects.using_replica().get(organization_id=org_id, string=string).id)
         except table.DoesNotExist:
             return None
+
+    def bulk_resolve(
+        self, use_case_id: UseCaseID, org_id: int, strings: Collection[str]
+    ) -> Mapping[str, int]:
+        table = self._get_resolve_table(use_case_id, org_id)
+        if table is None:
+            return {}
+        return dict(
+            table.objects.using_replica()
+            .filter(organization_id=org_id, string__in=strings)
+            .values_list("string", "id")
+        )
 
     @metric_path_key_compatible_rev_resolve
     def reverse_resolve(self, use_case_id: UseCaseID, org_id: int, id: int) -> str | None:
@@ -271,3 +288,14 @@ class PGStringIndexerV2(StringIndexer):
 class PostgresIndexer(StaticStringIndexer):
     def __init__(self) -> None:
         super().__init__(CachingIndexer(indexer_cache, PGStringIndexerV2()))
+
+    def bulk_resolve(
+        self, use_case_id: UseCaseID, org_id: int, strings: Collection[str]
+    ) -> Mapping[str, int]:
+        shared = {
+            string: id for string in strings if (id := self.resolve_shared_org(string)) is not None
+        }
+        org_strings = {string for string in strings if string not in shared}
+        if not org_strings:
+            return shared
+        return {**self.indexer.bulk_resolve(use_case_id, org_id, org_strings), **shared}
