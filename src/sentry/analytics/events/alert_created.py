@@ -6,7 +6,8 @@ class AlertCreatedEvent(analytics.Event):
     user_id: int | None = None
     default_user_id: int | str | None = None
     organization_id: int
-    project_id: int
+    # Unset when the alert isn't scoped to exactly one project
+    project_id: int | None = None
     rule_id: int
     rule_type: str
     referrer: str | None = None

@@ -53,11 +53,14 @@ from sentry.apidocs.parameters import (
 )
 from sentry.apidocs.response_types import DetailResponse
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.principal import acting_user
 from sentry.constants import ObjectStatus
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
 from sentry.exceptions import InvalidSearchQuery
 from sentry.models.organization import Organization
+from sentry.models.project import Project
 from sentry.search.utils import parse_user_value
+from sentry.signals import alert_rule_created
 from sentry.utils.audit import create_audit_entry
 from sentry.utils.dates import ensure_aware
 from sentry.workflow_engine.endpoints.serializers.workflow_serializer import (
@@ -452,6 +455,22 @@ class OrganizationWorkflowIndexEndpoint(OrganizationEndpoint):
             validator.validated_data.get("detector_ids"),
         )
         workflow = validator.create(validator.validated_data)
+
+        if workflow.type == WorkflowType.ALERT:
+            # An alert can be connected to any number of projects, but the signal takes at most one
+            projects = Project.objects.filter(
+                detector__detectorworkflow__workflow=workflow
+            ).distinct()[:2]
+            alert_rule_created.send_robust(
+                sender=type(self),
+                user=acting_user(request.user),
+                organization=organization,
+                project=projects[0] if len(projects) == 1 else None,
+                rule_id=workflow.id,
+                rule_type="issue",
+                is_api_token=request.auth is not None,
+            )
+
         return Response(
             serialize(workflow, request.user, WorkflowSerializer()),
             status=status.HTTP_201_CREATED,
