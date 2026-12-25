@@ -32,6 +32,7 @@ from sentry.models.project import Project
 from sentry.models.team import Team
 from sentry.search.events.constants import EQUALITY_OPERATORS, INEQUALITY_OPERATORS
 from sentry.search.events.filter import ParsedTerm, to_list
+from sentry.search.events.types import ParamsType
 from sentry.search.utils import (
     DEVICE_CLASS,
     get_teams_for_users,
@@ -322,6 +323,47 @@ value_converters: Mapping[str, ValueConverter] = {
     "detector": convert_detector_value,  # TODO - delete this once the UI has been updated
     "monitor": convert_detector_value,
 }
+
+# Keys whose converters check values against a fixed set of choices and need no
+# database or request state, so a stored query can be checked when it is saved.
+# Keys whose converters accept a fixed set of values and need no database or
+# request state, mapped to those values. A rejected value gets the valid ones in
+# its error, so the caller can correct the query on the next try.
+_FIXED_CHOICES: Mapping[str, Callable[[], Iterable[str]]] = {
+    "status": lambda: STATUS_QUERY_CHOICES.keys(),
+    "substatus": lambda: SUBSTATUS_UPDATE_CHOICES.keys(),
+    "issue.category": lambda: (category.name.lower() for category in GroupCategory),
+    "issue.priority": lambda: (level.name.lower() for level in PriorityLevel),
+    "issue.type": lambda: (group_type.slug for group_type in GROUP_TYPE_REGISTRY.all()),
+    "device.class": lambda: DEVICE_CLASS.keys(),
+    "issue.seer_actionability": lambda: (
+        threshold.name.lower() for threshold in FixabilityScoreThresholds
+    ),
+    "issue.progress": lambda: (state.value for state in IssueProgressState),
+    "issue.autofix_state": lambda: AUTOFIX_STATE_VALUES,
+}
+
+
+def validate_issue_search_query(query: str, params: ParamsType | None = None) -> None:
+    """
+    Raise `InvalidSearchQuery` for a query that would fail when it runs, such as
+    `issue.priority:critical`. `parse_search_query` alone checks syntax but not
+    these values. Values that resolve against the database, such as users and
+    releases, are not checked.
+    """
+    for search_filter in parse_search_query(query, params=params):
+        if not isinstance(search_filter, SearchFilter):
+            continue
+        key = search_filter.key.name
+        choices = _FIXED_CHOICES.get(key)
+        if choices is None:
+            continue
+        raw_value = cast(str | list[str], search_filter.value.raw_value)
+        try:
+            value_converters[key](to_list(raw_value), [], None, None)
+        except InvalidSearchQuery as e:
+            valid = ", ".join(sorted(choices()))
+            raise InvalidSearchQuery(f"{e}. Valid `{key}` values: {valid}") from e
 
 
 # makes testing easier for the common case
