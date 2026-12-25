@@ -1279,6 +1279,13 @@ class TelemetryTest(InstallSessionBrowserTestCase):
         return self.send("get", "/extensions/github/setup/", {"code": self.CODE, **params})
 
     def get_sent(self, *expected_types: str) -> str:
+        # A flusher thread empties the buffer before it sends what was in it, and flush() doesn't
+        # wait for that. Let the threads finish first, so that nothing is still on its way.
+        sdk = sentry_sdk.get_client()
+        for batcher in (sdk.log_batcher, sdk.metrics_batcher, sdk.span_batcher):
+            if batcher is not None and (flusher := batcher._flusher) is not None:
+                batcher.kill()
+                flusher.join()
         sentry_sdk.flush()
         assert set(expected_types) <= {item_type for item_type, _ in RecordingTransport.items}
         return "\n".join(body for _, body in RecordingTransport.items)
