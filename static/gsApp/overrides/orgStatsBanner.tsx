@@ -12,9 +12,12 @@ import {openUpsellModal} from 'getsentry/actionCreators/modal';
 import {AddEventsCTA} from 'getsentry/components/addEventsCTA';
 import {useSubscription} from 'getsentry/hooks/useSubscription';
 import {
+  displayBudgetName,
   getBestActionToIncreaseEventLimits,
   hasPerformance,
+  isTokenBilledSeer,
 } from 'getsentry/utils/billing';
+import {isEmergeCategory} from 'getsentry/utils/dataCategory';
 import {ButtonWrapper, SubscriptionBody} from 'getsentry/views/subscriptionPage/styles';
 import {TrialBadge} from 'getsentry/views/subscriptionPage/trial/badge';
 
@@ -40,11 +43,22 @@ export function OrgStatsBanner({organization, referrer}: Props) {
     source: referrer,
     buttonProps: {size: 'sm' as const},
   };
+  const exceededCategories = Object.values(subscription.categories).filter(
+    category => category.usageExceeded && !isTokenBilledSeer(category)
+  );
+  // Neither a budget nor a larger plan covers these.
+  const isQuotaFixed =
+    exceededCategories.length > 0 &&
+    exceededCategories.every(({category}) => isEmergeCategory(category));
   const isPaidPlan = subscription.planDetails.totalPrice > 0;
   // only show start trial if on a free plan and trial available
   const showStartTrial = !isPaidPlan && subscription.canTrial;
-  const getTextContent = (): [string, string | React.JSX.Element] => {
+  const budget = displayBudgetName(subscription.planDetails, {withBudget: true});
+  const getTextContent = (): [React.ReactNode, React.ReactNode] => {
     const action = getBestActionToIncreaseEventLimits(organization, subscription);
+    if (isQuotaFixed && (action === 'add_events' || action === 'request_add_events')) {
+      return ['', ''];
+    }
     switch (action) {
       case 'start_trial':
         return [
@@ -53,13 +67,15 @@ export function OrgStatsBanner({organization, referrer}: Props) {
         ];
       case 'add_events':
         return [
-          t('Increase your Reserved Quotas'),
-          t('Increase your reserved limits, because no one likes dropped data.'),
+          subscription.onDemandBudgets?.enabled
+            ? tct('Increase your [budget]', {budget})
+            : tct('Set up your [budget]', {budget}),
+          t('Cover usage past your quota, because no one likes dropped data.'),
         ];
       case 'request_add_events':
         return [
-          t('Request an Increase to Reserved Limits'),
-          t('Bump your Organization’s owner to bump your limits.'),
+          t('Request Additional Quota'),
+          t('Bump your Organization’s owner to bump your quota.'),
         ];
       case 'request_upgrade':
         return [

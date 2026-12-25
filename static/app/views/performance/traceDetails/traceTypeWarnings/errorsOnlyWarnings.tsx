@@ -20,7 +20,10 @@ import {TraceShape} from 'sentry/views/performance/traceDetails/traceModels/trac
 import {getPricingDocsLinkForEventType} from 'sentry/views/settings/account/notifications/utils';
 
 import {TraceWarningComponents} from './styles';
-import {usePerformanceSubscriptionDetails} from './usePerformanceSubscriptionDetails';
+import {
+  usePerformanceSubscriptionDetails,
+  type Subscription,
+} from './usePerformanceSubscriptionDetails';
 import {usePerformanceUsageStats} from './usePerformanceUsageStats';
 
 type ErrorOnlyWarningsProps = {
@@ -115,6 +118,88 @@ function PerformanceSetupBanner({
   );
 }
 
+/**
+ * Advises only what the plan sells. Developer plans, for example, have no larger span
+ * volume and no pay-as-you-go budget.
+ */
+function getQuotaAdvice(subscription: Subscription | undefined) {
+  if (subscription && hasBudget(subscription)) {
+    return {
+      ctaText: t('Increase Budget'),
+      description: t(
+        'Spans are being dropped. To start seeing traces with spans, increase your budget.'
+      ),
+    };
+  }
+  if (!subscription || canIncreaseVolume(subscription)) {
+    return {
+      ctaText: t('Increase Volumes'),
+      description: t(
+        'Spans are being dropped. To start seeing traces with spans, increase your quota.'
+      ),
+    };
+  }
+  if (
+    subscription.planDetails.allowOnDemand &&
+    subscription.supportsOnDemand &&
+    hasPaygRate(subscription)
+  ) {
+    return {
+      ctaText: t('Set Budget'),
+      description: tct(
+        'Spans are being dropped. To start seeing traces with spans, set up your [budgetTerm] budget.',
+        {budgetTerm: subscription.planDetails.budgetTerm}
+      ),
+    };
+  }
+  return {
+    ctaText: t('Upgrade Plan'),
+    description: t(
+      'Spans are being dropped. To start seeing traces with spans, upgrade your plan.'
+    ),
+  };
+}
+
+function getTracingCategory({categories}: Subscription) {
+  return 'transactions' in categories ? 'transactions' : 'spans';
+}
+
+/**
+ * A plan can sell pay-as-you-go for some categories only.
+ */
+function hasPaygRate(subscription: Subscription) {
+  return subscription.planDetails.onDemandCategories.includes(
+    getTracingCategory(subscription)
+  );
+}
+
+function hasBudget(subscription: Subscription) {
+  const {onDemandBudgets} = subscription;
+  if (!onDemandBudgets?.enabled || !hasPaygRate(subscription)) {
+    return false;
+  }
+  if (onDemandBudgets.budgetMode === 'per_category') {
+    return (onDemandBudgets.budgets?.[getTracingCategory(subscription)] ?? 0) > 0;
+  }
+  return true;
+}
+
+function canIncreaseVolume({canSelfServe, categories, planDetails}: Subscription) {
+  // An account manager can sell a volume that checkout does not offer.
+  if (!canSelfServe) {
+    return true;
+  }
+  const {spans, transactions} = planDetails.planCategories;
+  if ('transactions' in categories) {
+    return hasLargerTier(transactions, categories.transactions.reserved);
+  }
+  return 'spans' in categories && hasLargerTier(spans, categories.spans.reserved);
+}
+
+function hasLargerTier(tiers: Array<{events: number}> = [], reserved: number | null) {
+  return tiers.some(tier => tier.events > (reserved ?? 0));
+}
+
 function PerformanceQuotaExceededWarning(props: ErrorOnlyWarningsProps) {
   const navigate = useNavigate();
   const {data: performanceUsageStats} = usePerformanceUsageStats({
@@ -144,24 +229,20 @@ function PerformanceQuotaExceededWarning(props: ErrorOnlyWarningsProps) {
   }
 
   const title = tct("You've exceeded your [billingType]", {
-    billingType: subscription?.onDemandBudgets?.enabled
-      ? subscription.planDetails.budgetTerm
-      : t('quota'),
+    billingType:
+      subscription && hasBudget(subscription)
+        ? subscription.planDetails.budgetTerm
+        : t('quota'),
   });
 
-  const ctaText = subscription?.onDemandBudgets?.enabled
-    ? t('Increase Budget')
-    : t('Increase Volumes');
+  const {ctaText, description} = getQuotaAdvice(subscription);
 
   return (
     <TraceWarningComponents.Banner
       localStorageKey={`${props.traceSlug}:transaction-usage-warning-banner-hide`}
       image={emptyTraceImg}
       title={title}
-      description={tct(
-        'Spans are being dropped. To start seeing traces with spans, increase your [billingType].',
-        {billingType: subscription?.onDemandBudgets?.enabled ? t('budget') : t('quota')}
-      )}
+      description={description}
       onSecondaryButtonClick={() => {
         traceAnalytics.trackQuotaExceededLearnMoreClicked(
           props.organization,
