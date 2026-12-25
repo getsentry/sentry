@@ -35,6 +35,7 @@ import {
   type ColorByOpType,
   getToolInputPreview,
   getGenAiOpType,
+  getModelTitle,
   getNumberAttr,
   getSpanColor,
   getStringAttr,
@@ -478,10 +479,7 @@ function getSpanPresentation(
     return {
       color,
       isTool: false,
-      title:
-        getStringAttr(node, SpanFields.GEN_AI_REQUEST_MODEL) ||
-        getStringAttr(node, SpanFields.GEN_AI_RESPONSE_MODEL) ||
-        op,
+      title: getModelTitle(node) || op,
       secondary: getEvaluationPreview(evaluation),
     };
   }
@@ -491,10 +489,7 @@ function getSpanPresentation(
     return {
       color,
       isTool: false,
-      title:
-        getStringAttr(node, SpanFields.GEN_AI_REQUEST_MODEL) ||
-        getStringAttr(node, SpanFields.GEN_AI_RESPONSE_MODEL) ||
-        op,
+      title: getModelTitle(node) || op,
       secondary: getExtractionPreview(extraction),
     };
   }
