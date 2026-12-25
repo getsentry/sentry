@@ -1,8 +1,11 @@
+import re
+
 from sentry.notifications.platform.registry import template_registry
 from sentry.notifications.platform.templates.activity.base import (
     ActivityNotificationData,
     build_footer,
     build_issue_link,
+    build_push,
     create_activity_notification_example,
     get_issue_description,
 )
@@ -10,6 +13,7 @@ from sentry.notifications.platform.types import (
     CodeTextBlock,
     MarkdownSection,
     NotificationCategory,
+    NotificationRenderedPush,
     NotificationRenderedTemplate,
     NotificationSection,
     NotificationSource,
@@ -45,6 +49,21 @@ def get_note_body(data: ActivityNotificationData) -> list[NotificationSection]:
     return [MarkdownSection(blocks=[PlainTextBlock(text=quoted)])]
 
 
+def get_note_push(data: ActivityNotificationData) -> NotificationRenderedPush:
+    issue = data.issue_short_id or "an issue"
+    text = str((data.activity_data or {}).get("text") or "")
+    return build_push(
+        data,
+        title=(
+            f"{data.activity_user_name} commented on {issue}"
+            if data.activity_user_name
+            else f"New comment on {issue}"
+        ),
+        # The comment composer saves each mention as `**@Name**`.
+        body=re.sub(r"\*\*(@[^*\n]+)\*\*", r"\1", text),
+    )
+
+
 @template_registry.register(NotificationSource.ACTIVITY_NOTE)
 class NoteActivityTemplate(NotificationTemplate[ActivityNotificationData]):
     category = NotificationCategory.ACTIVITY
@@ -71,5 +90,6 @@ class NoteActivityTemplate(NotificationTemplate[ActivityNotificationData]):
                 *get_note_body(data),
                 *get_issue_description(data=data),
             ],
+            push=get_note_push(data),
             footer=build_footer(data=data),
         )

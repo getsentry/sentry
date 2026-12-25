@@ -7,6 +7,7 @@ from sentry.notifications.platform.templates.activity.base import (
 )
 from sentry.notifications.platform.types import (
     CodeTextBlock,
+    NotificationRenderedPush,
     NotificationRenderedTemplate,
     NotificationSection,
     NotificationTextBlock,
@@ -25,6 +26,7 @@ def build_template(
     data: ActivityNotificationData,
     subject: list[NotificationTextBlock],
     body: list[NotificationSection],
+    push: NotificationRenderedPush | None = None,
 ) -> NotificationRenderedTemplate:
     footer = build_footer(data=data)
     if settings.DEBUG and data.activity_data:
@@ -34,6 +36,7 @@ def build_template(
     return NotificationRenderedTemplate(
         subject=subject,
         body=body,
+        push=push,
         footer=footer,
         email_headers=data.email_headers,
         email_subject_prefix=data.email_subject_prefix,

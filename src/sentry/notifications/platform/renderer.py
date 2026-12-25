@@ -1,4 +1,4 @@
-from typing import Protocol
+from typing import ClassVar, Protocol
 
 from sentry.notifications.platform.tracking import NotificationLinkDecorator
 from sentry.notifications.platform.types import (
@@ -15,6 +15,12 @@ class NotificationRenderer[RenderableT](Protocol):
     """
     A protocol metaclass for all notification renderers.
     RenderableT is a type that matches the connected provider.
+    """
+
+    decorates_links: ClassVar[bool] = False
+    """
+    Whether a default renderer decorates links itself, like custom renderers do, because it leaves
+    out some of the template's links. Otherwise it gets a template with every link decorated.
     """
 
     @classmethod
