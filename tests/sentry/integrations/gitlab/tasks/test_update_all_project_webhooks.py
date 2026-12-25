@@ -13,9 +13,11 @@ from fixtures.gitlab import GitLabTestCase
 from sentry.constants import ObjectStatus
 from sentry.integrations.gitlab.metrics import GitLabWebhookUpdateHaltReason
 from sentry.integrations.gitlab.tasks import (
+    WEBHOOK_RECONCILIATION_DEFERRAL_CLAIM_SLACK_SECONDS,
     WEBHOOK_RECONCILIATION_REPOSITORY_COST,
     WebhookReconciliationRedisError,
     _consume_webhook_reconciliation_capacity,
+    _project_webhook_deferral_key,
     delete_redundant_project_webhook,
     update_all_project_webhooks,
     update_project_webhook,
@@ -624,6 +626,18 @@ class UpdateProjectWebhookTest(GitLabTestCase):
                 "path": "test-group/repo",
             }
             self.repo.save()
+        self.redis = redis_clusters.get("default")
+        self.deferral_key = _project_webhook_deferral_key(self.repo.id)
+        self.redis.delete(self.deferral_key)
+        self.addCleanup(self.redis.delete, self.deferral_key)
+
+    def _exhaust_capacity(self) -> None:
+        self.consume_capacity.return_value = LeakyBucketLimitInfo(
+            burst_limit=10,
+            drip_rate=2,
+            current_level=10,
+            wait_time=0.5,
+        )
 
     def _add_hook_list(self, hooks: list[dict[str, object]] | None = None) -> None:
         responses.add(
@@ -749,12 +763,7 @@ class UpdateProjectWebhookTest(GitLabTestCase):
     def test_task_halts_after_rate_limit_deferral_budget_is_exhausted(
         self, record_event: MagicMock, incr: MagicMock
     ) -> None:
-        self.consume_capacity.return_value = LeakyBucketLimitInfo(
-            burst_limit=10,
-            drip_rate=2,
-            current_level=10,
-            wait_time=0.5,
-        )
+        self._exhaust_capacity()
 
         with patch.object(update_project_webhook, "apply_async") as apply_async:
             update_project_webhook(
@@ -765,17 +774,13 @@ class UpdateProjectWebhookTest(GitLabTestCase):
             )
 
         apply_async.assert_not_called()
+        assert self.redis.get(self.deferral_key) is None
         incr.assert_any_call("gitlab.project_webhook.deferral_budget_exhausted")
         assert_slo_metric(record_event, event_outcome=EventLifecycleOutcome.HALTED)
 
     @override_options({"gitlab.webhook-reconcile.rate-limit.max-deferrals": 3})
     def test_task_defers_below_the_rate_limit_deferral_budget(self) -> None:
-        self.consume_capacity.return_value = LeakyBucketLimitInfo(
-            burst_limit=10,
-            drip_rate=2,
-            current_level=10,
-            wait_time=0.5,
-        )
+        self._exhaust_capacity()
 
         with patch.object(update_project_webhook, "apply_async") as apply_async:
             update_project_webhook(
@@ -853,23 +858,155 @@ class UpdateProjectWebhookTest(GitLabTestCase):
         # No metrics should be recorded when integration is not found (early return)
         assert mock_record_event.call_count == 0
 
+    @responses.activate
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     @patch("sentry.integrations.gitlab.tasks._project_webhook_lock")
-    def test_task_retries_lock_contention_as_halt(
+    def test_task_halts_and_schedules_one_follow_up_on_lock_contention(
         self, project_webhook_lock: MagicMock, record_event: MagicMock
     ) -> None:
         lock = MagicMock()
         lock.blocking_acquire.side_effect = UnableToAcquireLock
         project_webhook_lock.return_value = lock
 
-        with pytest.raises(UnableToAcquireLock):
+        with patch.object(update_project_webhook, "apply_async") as apply_async:
             update_project_webhook(
                 integration_id=self.integration.id,
                 organization_id=self.organization.id,
                 repository_id=self.repo.id,
             )
 
+        assert len(responses.calls) == 0
+        assert apply_async.call_count == 1
+        assert apply_async.call_args.kwargs["kwargs"]["rate_limit_deferrals"] == 1
+        assert self.redis.get(self.deferral_key) == "1"
         assert_slo_metric(record_event, event_outcome=EventLifecycleOutcome.HALTED)
+
+    @patch("sentry.integrations.gitlab.tasks._project_webhook_lock")
+    def test_lock_contention_does_not_schedule_when_a_run_is_pending(
+        self, project_webhook_lock: MagicMock
+    ) -> None:
+        lock = MagicMock()
+        lock.blocking_acquire.side_effect = UnableToAcquireLock
+        project_webhook_lock.return_value = lock
+        self.redis.set(self.deferral_key, "4", ex=600)
+
+        with patch.object(update_project_webhook, "apply_async") as apply_async:
+            update_project_webhook(
+                integration_id=self.integration.id,
+                organization_id=self.organization.id,
+                repository_id=self.repo.id,
+            )
+
+        apply_async.assert_not_called()
+        assert self.redis.get(self.deferral_key) == "4"
+
+    @patch("sentry.integrations.gitlab.tasks.randint", return_value=11)
+    def test_deferral_claims_the_repository_slot(self, randint: MagicMock) -> None:
+        self._exhaust_capacity()
+
+        with patch.object(update_project_webhook, "apply_async") as apply_async:
+            update_project_webhook(
+                integration_id=self.integration.id,
+                organization_id=self.organization.id,
+                repository_id=self.repo.id,
+            )
+
+        assert apply_async.call_count == 1
+        countdown = apply_async.call_args.kwargs["countdown"]
+        assert self.redis.get(self.deferral_key) == "1"
+        assert (
+            0
+            < self.redis.ttl(self.deferral_key)
+            <= countdown + WEBHOOK_RECONCILIATION_DEFERRAL_CLAIM_SLACK_SECONDS
+        )
+
+    @patch("sentry.integrations.gitlab.tasks.metrics.incr")
+    def test_deferral_is_dropped_when_another_run_is_scheduled(self, incr: MagicMock) -> None:
+        self._exhaust_capacity()
+        self.redis.set(self.deferral_key, "3", ex=600)
+
+        with patch.object(update_project_webhook, "apply_async") as apply_async:
+            update_project_webhook(
+                integration_id=self.integration.id,
+                organization_id=self.organization.id,
+                repository_id=self.repo.id,
+            )
+
+        apply_async.assert_not_called()
+        assert self.redis.get(self.deferral_key) == "3"
+        incr.assert_any_call("gitlab.project_webhook.deferral_deduped")
+
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    @patch("sentry.integrations.gitlab.tasks._project_webhook_lock")
+    def test_superseded_deferred_run_stops_before_the_lock(
+        self, project_webhook_lock: MagicMock, record_event: MagicMock
+    ) -> None:
+        self.redis.set(self.deferral_key, "7", ex=600)
+
+        update_project_webhook(
+            integration_id=self.integration.id,
+            organization_id=self.organization.id,
+            repository_id=self.repo.id,
+            rate_limit_deferrals=5,
+        )
+
+        project_webhook_lock.assert_not_called()
+        assert self.redis.get(self.deferral_key) == "7"
+        assert_slo_metric(record_event, event_outcome=EventLifecycleOutcome.HALTED)
+
+    @patch("sentry.integrations.gitlab.tasks.randint", return_value=11)
+    def test_scheduled_run_consumes_its_claim_and_can_defer_again(self, randint: MagicMock) -> None:
+        self._exhaust_capacity()
+        self.redis.set(self.deferral_key, "5", ex=600)
+
+        with patch.object(update_project_webhook, "apply_async") as apply_async:
+            update_project_webhook(
+                integration_id=self.integration.id,
+                organization_id=self.organization.id,
+                repository_id=self.repo.id,
+                rate_limit_deferrals=5,
+            )
+
+        assert apply_async.call_args.kwargs["kwargs"]["rate_limit_deferrals"] == 6
+        assert self.redis.get(self.deferral_key) == "6"
+
+    def test_failed_deferral_releases_its_claim(self) -> None:
+        self._exhaust_capacity()
+
+        with (
+            patch.object(
+                update_project_webhook,
+                "apply_async",
+                side_effect=RuntimeError("Task broker unavailable"),
+            ),
+            pytest.raises(RuntimeError),
+        ):
+            update_project_webhook(
+                integration_id=self.integration.id,
+                organization_id=self.organization.id,
+                repository_id=self.repo.id,
+            )
+
+        assert self.redis.get(self.deferral_key) is None
+
+    def test_deferral_proceeds_when_claim_redis_is_unavailable(self) -> None:
+        self._exhaust_capacity()
+
+        with (
+            patch(
+                "sentry.integrations.gitlab.tasks.redis_clusters.get",
+                side_effect=RedisConnectionError("Redis unavailable"),
+            ),
+            patch.object(update_project_webhook, "apply_async") as apply_async,
+        ):
+            update_project_webhook(
+                integration_id=self.integration.id,
+                organization_id=self.organization.id,
+                repository_id=self.repo.id,
+                rate_limit_deferrals=2,
+            )
+
+        assert apply_async.call_args.kwargs["kwargs"]["rate_limit_deferrals"] == 3
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     @responses.activate
