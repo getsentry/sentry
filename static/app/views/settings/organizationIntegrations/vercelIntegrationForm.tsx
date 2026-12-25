@@ -152,7 +152,6 @@ export function VercelIntegrationForm({
   });
   const isBusy = mutation.isPending || rotation.isPending;
   const canRotate =
-    organization.features.includes('integrations-vercel-token-rotation') &&
     organization.access.includes('org:integrations') &&
     (organization.access.includes('org:write') ||
       organization.access.includes('org:admin'));
