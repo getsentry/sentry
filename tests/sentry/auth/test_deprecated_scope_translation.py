@@ -103,6 +103,7 @@ def test_translate_project_read_adds_granular_scopes() -> None:
         "project:read",
         "attachment:read",
         "release:read",
+        "project:create",
     }
 
 
