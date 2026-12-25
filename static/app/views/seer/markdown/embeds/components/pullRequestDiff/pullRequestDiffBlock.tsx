@@ -6,51 +6,23 @@ import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
-import {DiffFileType, type FilePatch} from 'sentry/components/events/autofix/types';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tn} from 'sentry/locale';
-import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SeerEmbedBlock} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
 import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
+import {
+  pullRequestFilesApiOptions,
+  toPullRequestFiles,
+  type PullRequestFile,
+} from 'sentry/views/seer/utils/pullRequestFiles';
 import {FileDiffViewer} from 'sentry/views/seerExplorer/components/fileDiffViewer';
-import {parseRepositoryFilePatch} from 'sentry/views/seerWorkflows/overview/filePatch';
-import type {
-  RepositoryPullRequestFile,
-  RepositoryPullRequestFilesResponse,
-} from 'sentry/views/seerWorkflows/overview/types';
 
 import {getPullRequestTitle} from './pullRequestTitle';
 
 /** Files shown before the "Show more" button. */
 const INITIAL_FILE_COUNT = 10;
-
-/** Files open by default until together they show this many lines. */
-const MAX_EXPANDED_LINES = 400;
-
-interface PullRequestFile {
-  defaultExpanded: boolean;
-  patch: FilePatch;
-  previousPath: string | null;
-}
-
-function toPullRequestFiles(files: RepositoryPullRequestFile[]): PullRequestFile[] {
-  let remainingLines = MAX_EXPANDED_LINES;
-  return files.map(file => {
-    const patch = {
-      ...parseRepositoryFilePatch(file),
-      // `FileDiffViewer` replaces the lines of a deleted file with a notice.
-      type: DiffFileType.MODIFIED,
-    };
-    const lineCount = patch.hunks.reduce((count, hunk) => count + hunk.lines.length, 0);
-    const defaultExpanded = lineCount <= remainingLines;
-    if (defaultExpanded) {
-      remainingLines -= lineCount;
-    }
-    return {patch, defaultExpanded, previousPath: file.previousPath};
-  });
-}
 
 /** A file the provider sends no lines for: renamed only, binary, or too large. */
 function FileWithoutLines({patch, previousPath}: PullRequestFile) {
@@ -68,7 +40,7 @@ function FileWithoutLines({patch, previousPath}: PullRequestFile) {
   );
 }
 
-function PullRequestFiles({files}: {files: PullRequestFile[]}) {
+export function PullRequestFiles({files}: {files: PullRequestFile[]}) {
   const [showAll, setShowAll] = useState(false);
   const hiddenCount = showAll ? 0 : Math.max(0, files.length - INITIAL_FILE_COUNT);
 
@@ -81,6 +53,7 @@ function PullRequestFiles({files}: {files: PullRequestFile[]}) {
             <FileDiffViewer
               key={file.patch.path}
               patch={file.patch}
+              fileUrl={file.fileUrl}
               showBorder
               collapsible
               defaultExpanded={file.defaultExpanded}
@@ -117,14 +90,7 @@ export function PullRequestDiffBlock({
 }: EmbedOutput<'pullRequestDiff'>) {
   const organization = useOrganization();
   const {data, error, isPending} = useQuery(
-    apiOptions.as<RepositoryPullRequestFilesResponse>()(
-      '/organizations/$organizationIdOrSlug/repos/pull-request-files/',
-      {
-        path: {organizationIdOrSlug: organization.slug},
-        query: {repo, number},
-        staleTime: 60_000,
-      }
-    )
+    pullRequestFilesApiOptions(organization.slug, repo, number, url)
   );
   const files = useMemo(() => toPullRequestFiles(data?.files ?? []), [data]);
   const link = url
