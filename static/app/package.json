@@ -94,7 +94,7 @@
     "moment-timezone": "0.6.6",
     "motion": "12.38.0",
     "nuqs": "2.10.2",
-    "papaparse": "^5.3.2",
+    "papaparse": "^5.7.1",
     "peggy": "5.1.1",
     "platformicons": "^9.11.0",
     "prismjs": "^1.30.0",
