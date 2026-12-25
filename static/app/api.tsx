@@ -380,25 +380,31 @@ export class Client {
 
     if (accessMode) {
       const extra = response?.responseJSON?.detail?.extra;
+      const method = requestOptions.method || (requestOptions.data ? 'POST' : 'GET');
+      const retryRequest = async () => {
+        try {
+          // Forward the retry's own response rather than just its body, so
+          // callers still see the real status code and headers after a sudo
+          // prompt interrupts the original request.
+          const [retryData, retryTextStatus, retryResponse] = await this.requestPromise(
+            path,
+            {...requestOptions, includeAllArgs: true}
+          );
+          requestOptions.success?.(retryData, retryTextStatus, retryResponse);
+          didSuccessfullyRetry = true;
+        } catch (err) {
+          // `requestPromise` rejects with a `RequestError`
+          requestOptions.error?.(err as RequestError);
+        }
+      };
       openSudo({
         accessMode,
         orgSlug: extra?.orgSlug,
-        retryRequest: async () => {
-          try {
-            // Forward the retry's own response rather than just its body, so
-            // callers still see the real status code and headers after a sudo
-            // prompt interrupts the original request.
-            const [retryData, retryTextStatus, retryResponse] = await this.requestPromise(
-              path,
-              {...requestOptions, includeAllArgs: true}
-            );
-            requestOptions.success?.(retryData, retryTextStatus, retryResponse);
-            didSuccessfullyRetry = true;
-          } catch (err) {
-            // `requestPromise` rejects with a `RequestError`
-            requestOptions.error?.(err as RequestError);
-          }
-        },
+        // The staff and superuser modals reload the page so that every failed
+        // read runs again. A reload would silently drop a write, so writes are
+        // retried instead.
+        retryRequest:
+          accessMode === 'sudo' || method !== 'GET' ? retryRequest : undefined,
         onClose: () =>
           // If modal was closed, then forward the original response
           !didSuccessfullyRetry && requestOptions.error?.(response),
