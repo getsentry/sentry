@@ -64,7 +64,7 @@ dependencies = [
   "jinja2>=3.1.6",
   "jsonschema>=4.20.0",
   "lxml>=6.1.0",
-  "maxminddb>=2.3.0",
+  "maxminddb>=3.3.0",
   "meteorjson>=3.13.0",
   "mistune>=3.3.4",
   "mmh3>=4.0.0",
@@ -170,7 +170,6 @@ avalara = { index = "sentry-pypi" }
 fido2 = { index = "sentry-pypi" }
 google-crc32c = { index = "sentry-pypi" }
 hiredis = { index = "sentry-pypi" }
-maxminddb = { index = "sentry-pypi" }
 mmh3 = { index = "sentry-pypi" }
 petname = { index = "sentry-pypi" }
 psutil = { index = "sentry-pypi" }
