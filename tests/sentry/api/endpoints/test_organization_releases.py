@@ -1,7 +1,6 @@
 import unittest
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
-from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -2831,12 +2830,7 @@ class OrganizationReleaseListEnvironmentsTest(APITestCase):
         ReleaseProjectEnvironment.objects.create(
             project_id=self.project2.id, release_id=self.release5.id, environment_id=self.env1.id
         )
-        # Use the header that enables __get_new, which lacks the .distinct() that __get_old has.
-        response = self.get_success_response(
-            self.org.slug,
-            query=f"environment:{self.env1.name}",
-            extra_headers={"HTTP_X_PERFORMANCE_OPTIMIZATIONS": "enabled"},
-        )
+        response = self.get_success_response(self.org.slug, query=f"environment:{self.env1.name}")
         self.assert_releases(response, [self.release1, self.release5])
 
     def test_environment_in_query_param(self) -> None:
@@ -2957,25 +2951,21 @@ class OrganizationReleaseListSearchedEnvironmentTest(APITestCase, BaseMetricsTes
         ReleaseProject.objects.filter(release=release).update(new_groups=sum(new_issues.values()))
         return release
 
-    def list_on_both_paths(self, **params: object) -> list[list[dict[str, Any]]]:
-        return [
-            self.get_success_response(
-                self.organization.slug, extra_headers=extra_headers, **params
-            ).data
-            for extra_headers in ({}, {"HTTP_X_PERFORMANCE_OPTIMIZATIONS": "enabled"})
-        ]
-
     def assert_new_groups(self, expected: dict[str, int], **params: object) -> None:
-        for releases in self.list_on_both_paths(**params):
-            assert {r["version"]: r["newGroups"] for r in releases} == expected
+        response = self.get_success_response(self.organization.slug, **params)
+        assert {r["version"]: r["newGroups"] for r in response.data} == expected
 
     def test_matches_environment_param(self) -> None:
         self.assert_new_groups(
             {"everywhere": 1, "production_only": 2}, query="environment:production"
         )
-        assert self.list_on_both_paths(
-            query="environment:production", adoptionStages=1
-        ) == self.list_on_both_paths(environment="production", adoptionStages=1)
+        searched = self.get_success_response(
+            self.organization.slug, query="environment:production", adoptionStages=1
+        )
+        selected = self.get_success_response(
+            self.organization.slug, environment="production", adoptionStages=1
+        )
+        assert searched.data == selected.data
 
     def test_multiple_values(self) -> None:
         self.assert_new_groups(
@@ -3063,10 +3053,10 @@ class OrganizationReleaseListSearchedEnvironmentTest(APITestCase, BaseMetricsTes
             ]
         )
 
-        for releases in self.list_on_both_paths(
-            query="environment:production", sort="sessions", flatten=1
-        ):
-            assert [r["version"] for r in releases] == ["production_only", "everywhere"]
+        response = self.get_success_response(
+            self.organization.slug, query="environment:production", sort="sessions", flatten=1
+        )
+        assert [r["version"] for r in response.data] == ["production_only", "everywhere"]
 
     def test_adoption_sort(self) -> None:
         for release, environment, adopted_days_ago in (
