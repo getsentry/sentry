@@ -920,6 +920,8 @@ _SLICE_NOUNS = {
     Signal.ENDPOINTS: "endpoint",
     Signal.OUTBOUND_DB: "database",
     Signal.OUTBOUND_HTTP: "dependency",
+    Signal.AI_MODELS: "AI model",
+    Signal.AI_TOOLS: "tool",
 }
 _TOTAL_NOUNS = {
     (Signal.ERROR_RATE, Metric.ERRORS_PER_REQUEST): "error rate",
@@ -927,6 +929,7 @@ _TOTAL_NOUNS = {
     (Signal.ERRORS, Metric.COUNT_UNIQUE_USER): "affected users",
     (Signal.ERRORS, Metric.COUNT): "errors",
     (Signal.REQUESTS, Metric.COUNT): "traffic",
+    (Signal.AI_CALLS, Metric.COST): "AI cost",
 }
 
 

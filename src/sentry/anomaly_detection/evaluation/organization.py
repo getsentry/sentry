@@ -703,7 +703,7 @@ def _first_decision(action: AnomalyAction) -> AnomalyDecision:
     assert root is not None  # Correlator.step attaches the final root to every action.
     title = _PUBLIC_TITLES.get(root.series_key.signal, "Unexpected change detected")
     if root.series_key.metric == Metric.FAILURE_RATE:
-        title = "More requests failed"
+        title = _FAILURE_TITLES.get(root.series_key.signal, "More requests failed")
     evidence = AnomalyEvidence(
         signal=root.series_key.signal,
         change_type=root.change_type,
@@ -740,6 +740,11 @@ _PUBLIC_TITLES = {
     Signal.OUTBOUND_DB: "Database latency increased",
     Signal.OUTBOUND_HTTP: "Outbound request latency increased",
     Signal.NEW_ISSUE: "New failure detected",
+    Signal.AI_CALLS: "AI cost increased",
+}
+_FAILURE_TITLES = {
+    Signal.AI_MODELS: "More AI calls failed",
+    Signal.AI_TOOLS: "More tool calls failed",
 }
 
 
