@@ -453,44 +453,6 @@ class PreprodArtifact(DefaultFieldsModel):
 
         return queryset
 
-    @classmethod
-    def get_size_metrics_for_artifacts(
-        cls,
-        artifacts: models.QuerySet[PreprodArtifact] | list[PreprodArtifact],
-        metrics_artifact_type: PreprodArtifactSizeMetrics.MetricsArtifactType | None = None,
-        identifier: str | None = None,
-    ) -> dict[int, models.QuerySet[PreprodArtifactSizeMetrics]]:
-        """
-        Get size metrics for multiple artifacts using a single query.
-
-        Returns:
-            Dict mapping artifact_id -> QuerySet of size metrics
-        """
-        from sentry.preprod.models import PreprodArtifactSizeMetrics
-
-        if isinstance(artifacts, list):
-            artifact_ids = [a.id for a in artifacts]
-        else:
-            artifact_ids = list(artifacts.values_list("id", flat=True))
-
-        if not artifact_ids:
-            return {}
-
-        queryset = PreprodArtifactSizeMetrics.objects.filter(preprod_artifact_id__in=artifact_ids)
-
-        if metrics_artifact_type is not None:
-            queryset = queryset.filter(metrics_artifact_type=metrics_artifact_type)
-
-        if identifier is not None:
-            queryset = queryset.filter(identifier=identifier)
-
-        # Group results by artifact_id
-        results: dict[int, models.QuerySet[PreprodArtifactSizeMetrics]] = {}
-        for artifact_id in artifact_ids:
-            results[artifact_id] = queryset.filter(preprod_artifact_id=artifact_id)
-
-        return results
-
     def is_android(self) -> bool:
         return (
             self.artifact_type == self.ArtifactType.AAB

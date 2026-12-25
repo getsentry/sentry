@@ -1,20 +1,8 @@
 from __future__ import annotations
 
-from enum import StrEnum
 from typing import Literal
 
 from pydantic import BaseModel
-
-
-class SnapshotDiffSection(StrEnum):
-    ADDED = "added"
-    REMOVED = "removed"
-    RENAMED = "renamed"
-    CHANGED = "changed"
-    UNCHANGED = "unchanged"
-    ERRORED = "errored"
-    SKIPPED = "skipped"
-
 
 # GET response
 
