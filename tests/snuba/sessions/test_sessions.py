@@ -14,6 +14,7 @@ from sentry.models.project import Project
 from sentry.models.release import Release
 from sentry.release_health.base import OverviewStat, ReleaseHealthOverview, StatsPeriod
 from sentry.release_health.metrics import MetricsReleaseHealthBackend
+from sentry.sentry_metrics import indexer
 from sentry.snuba.sessions import STATS_PERIODS
 from sentry.testutils.cases import BaseMetricsTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now, freeze_time
@@ -1679,6 +1680,21 @@ class InitWithoutUserTestCase(TestCase, ReleaseHealthBaseTestCase):
         inner = data[(self.project.id, release_v1_0_0)]
         assert inner["total_users"] == 3
         assert inner["crash_free_users"] == 66.66666666666667
+
+    def test_get_release_health_data_overview_resolves_releases_in_bulk(self) -> None:
+        self.bulk_store_sessions(self.create_sessions__v1())
+
+        with mock.patch.object(indexer, "resolve", wraps=indexer.resolve) as resolve:
+            data = self.backend.get_release_health_data_overview(
+                [(self.project.id, release_v1_0_0), (self.project.id, "no-sessions")],
+                summary_stats_period="24h",
+                health_stats_period="24h",
+            )
+
+        assert data[(self.project.id, release_v1_0_0)]["has_health_data"]
+        assert not data[(self.project.id, "no-sessions")]["has_health_data"]
+        resolved_one_by_one = {call.args[2] for call in resolve.call_args_list}
+        assert resolved_one_by_one.isdisjoint({release_v1_0_0, "no-sessions"})
 
     def test_get_release_health_data_overview_environments(self) -> None:
         self.bulk_store_sessions(

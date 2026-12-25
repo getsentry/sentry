@@ -367,10 +367,12 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
         )
 
         rv = {}
+        indexed_releases = indexer.bulk_resolve(
+            USE_CASE_ID, org_id, {release for _, release in project_releases}
+        )
 
         for project_id, release in project_releases:
-            release_tag_value = indexer.resolve(USE_CASE_ID, org_id, release)
-            if release_tag_value is None:
+            if release not in indexed_releases:
                 # Don't emit empty releases -- for exact compatibility with
                 # sessions table backend.
                 continue
