@@ -10,6 +10,10 @@ export type SuggestionItem = {
   description?: ReactNode;
   label?: ReactNode;
   tag?: Tag;
+  /**
+   * Text the typed value is matched against. Defaults to the label or value.
+   */
+  textValue?: string;
 };
 
 export type SuggestionSection = {sectionText: string; suggestions: SuggestionItem[]};

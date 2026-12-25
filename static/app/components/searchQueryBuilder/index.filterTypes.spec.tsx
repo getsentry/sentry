@@ -2670,6 +2670,31 @@ describe('SearchQueryBuilder', () => {
           screen.getByRole('row', {name: 'device:"iPhone14,5"'})
         ).toBeInTheDocument();
       });
+
+      it('suggests the identifier when typing the readable name', async () => {
+        render(
+          <SearchQueryBuilder
+            {...defaultProps}
+            // The backend only matches against the raw identifier
+            getTagValues={({searchQuery}) =>
+              Promise.resolve(
+                ['iPhone14,5', 'iPhone19,4'].filter(value => value.includes(searchQuery))
+              )
+            }
+            initialQuery="device:"
+          />
+        );
+
+        await userEvent.click(
+          screen.getByRole('button', {name: 'Edit value for filter: device'})
+        );
+        await userEvent.keyboard('iPhone Duo');
+        await userEvent.click(await screen.findByRole('option', {name: 'iPhone19,4'}));
+
+        expect(
+          await screen.findByRole('row', {name: 'device:"iPhone19,4"'})
+        ).toBeInTheDocument();
+      });
     });
 
     describe('aggregate filters', () => {
