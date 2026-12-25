@@ -29,7 +29,7 @@ from sentry.integrations.models.integration_external_project import IntegrationE
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.pipeline import IntegrationPipeline
 from sentry.integrations.referrer_ids import GITLAB_PR_BOT_REFERRER
-from sentry.integrations.services.integration import integration_service
+from sentry.integrations.services.integration import RpcIntegration, integration_service
 from sentry.integrations.services.repository import repository_service
 from sentry.integrations.services.repository.model import RpcRepository
 from sentry.integrations.source_code_management.commit_context import (
@@ -254,7 +254,7 @@ class GitlabIntegration(
         # integrations on one instance apart. Installs from before October 2018 can
         # store base_url with a trailing slash.
         base_url = self.model.metadata["base_url"].rstrip("/")
-        group_path = self.model.metadata["domain_name"].partition("/")[2]
+        group_path = self.model.get_provider().get_account_path(self.model)
         return url_is_under(url, f"{base_url}/{group_path}")
 
     def format_source_url(self, repo: Repository, filepath: str, branch: str | None) -> str:
@@ -652,6 +652,9 @@ class GitlabIntegrationProvider(IntegrationProvider):
             IntegrationFeatures.CODEOWNERS,
         ]
     )
+
+    def get_account_path(self, integration: RpcIntegration | Integration) -> str:
+        return integration.metadata.get("domain_name", "").partition("/")[2]
 
     def post_install(
         self,
