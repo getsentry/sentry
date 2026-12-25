@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import inspect
 import logging
+import re
 from abc import ABC
 from collections.abc import Mapping, Sequence
 from datetime import timezone
 from typing import Any, Protocol
+from urllib.parse import urlparse
 
 import meteorjson as orjson
 import sentry_sdk
@@ -36,7 +38,11 @@ from sentry.integrations.utils.webhook_viewer_context import webhook_viewer_cont
 from sentry.issues.action_log import ActionSource, action_context_scope
 from sentry.issues.action_log.request import resolve_action_actor
 from sentry.models.commit import Commit
-from sentry.models.commitauthor import COMMIT_AUTHOR_EMAIL_LENGTH, CommitAuthor
+from sentry.models.commitauthor import (
+    COMMIT_AUTHOR_EMAIL_LENGTH,
+    COMMIT_AUTHOR_EXTERNAL_ID_LENGTH,
+    CommitAuthor,
+)
 from sentry.models.commitfilechange import CommitFileChange, post_bulk_create
 from sentry.models.repository import Repository
 from sentry.organizations.services.organization import organization_service
@@ -60,6 +66,11 @@ logger = logging.getLogger("sentry.webhooks")
 
 PROVIDER_NAME = "integrations:gitlab"
 GITLAB_WEBHOOK_SECRET_INVALID_ERROR = """Gitlab's webhook secret does not match. Refresh token (or re-install the integration) by following this https://docs.sentry.io/organization/integrations/integration-platform/public-integration/#refreshing-tokens."""
+
+
+# GitLab's private commit email is "<user id>-<username>@<commit email hostname>".
+# See https://docs.gitlab.com/user/profile/#use-an-automatically-generated-private-commit-email
+GITLAB_NOREPLY_LOCAL_PART = re.compile(r"[0-9]+-(?P<username>[^@]+)")
 
 
 class WebhookProcessor(Protocol):
@@ -132,6 +143,52 @@ def get_gitlab_external_id(
         extra["webhook.reason"] = "Generic catch-all error."
         logger.warning("gitlab.webhook.invalid-token", extra=extra)
         return HttpResponse(status=400, reason=extra["webhook.reason"])
+
+
+def get_commit_author_external_id(integration: RpcIntegration, email: str) -> str | None:
+    """
+    The `CommitAuthor.external_id` for a GitLab private commit email, or None for any other email.
+
+    The username is part of the address, which nobody can verify on a Sentry account, so the
+    username is the only way to match these commits to a user.
+    """
+    local_part, _, domain = email.rpartition("@")
+    # The default commit email hostname of an instance. Only an instance admin can change it.
+    instance_host = urlparse(integration.metadata.get("base_url") or "").hostname
+    if not instance_host or domain.lower() != f"users.noreply.{instance_host}":
+        return None
+
+    match = GITLAB_NOREPLY_LOCAL_PART.fullmatch(local_part)
+    if match is None:
+        return None
+
+    external_id = f"{IntegrationProviderSlug.GITLAB.value}:{match['username']}"
+    if len(external_id) > COMMIT_AUTHOR_EXTERNAL_ID_LENGTH:
+        return None
+    return external_id
+
+
+def get_or_create_commit_author(
+    integration: RpcIntegration, organization: RpcOrganization, email: str, name: str | None
+) -> CommitAuthor:
+    author = CommitAuthor.objects.get_or_create(
+        organization_id=organization.id,
+        email=email,
+        defaults={"name": name},
+    )[0]
+
+    external_id = get_commit_author_external_id(integration, email)
+    if external_id is not None and author.external_id != external_id:
+        try:
+            with transaction.atomic(router.db_for_write(CommitAuthor)):
+                CommitAuthor.objects.filter(id=author.id).update(external_id=external_id)
+        except IntegrityError:
+            # Another author in this organization already has this username, for example
+            # from a second GitLab instance. Keep the commit's author without the username.
+            pass
+        else:
+            author.external_id = external_id
+    return author
 
 
 class GitlabWebhook(SCMWebhook, ABC):
@@ -538,11 +595,9 @@ class MergeEventWebhook(GitlabWebhook):
 
         author = None
         if author_email:
-            author = CommitAuthor.objects.get_or_create(
-                organization_id=organization.id,
-                email=author_email,
-                defaults={"name": author_name},
-            )[0]
+            author = get_or_create_commit_author(
+                integration, organization, email=author_email, name=author_name
+            )
         else:
             logger.info(
                 "gitlab.merge_request.missing_author_email",
@@ -707,11 +762,9 @@ class PushEventWebhook(GitlabWebhook):
             if author_email is None or len(author_email) > COMMIT_AUTHOR_EMAIL_LENGTH:
                 author = None
             elif author_email not in authors:
-                authors[author_email] = author = CommitAuthor.objects.get_or_create(
-                    organization_id=organization.id,
-                    email=author_email,
-                    defaults={"name": commit["author"]["name"]},
-                )[0]
+                authors[author_email] = author = get_or_create_commit_author(
+                    integration, organization, email=author_email, name=commit["author"]["name"]
+                )
                 # Only look up users once per unique author, not once per commit.
                 author.preload_users()
             else:
