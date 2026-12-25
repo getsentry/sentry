@@ -1207,6 +1207,26 @@ describe('MessagesPanel', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('names the model that answered when an evaluation fell back to another one', () => {
+    const node = createMockEvaluationNode({id: 'eval-1'});
+    const attributes = {
+      ...node.attributes,
+      [SpanFields.GEN_AI_REQUEST_MODEL]: 'gemini-3.5-flash',
+      [SpanFields.GEN_AI_RESPONSE_MODEL]: 'gemini-3.5-flash-lite',
+    };
+    render(
+      <MessagesPanel
+        nodes={[{...node, attributes}] as any}
+        selectedNodeId={null}
+        onSelectNode={jest.fn()}
+      />
+    );
+
+    expect(
+      screen.getByRole('button', {name: 'Select evaluation gemini-3.5-flash-lite'})
+    ).toBeInTheDocument();
+  });
+
   it('selects the evaluation span when its row is clicked', async () => {
     const onSelectNode = jest.fn();
     const evaluationNode = createMockEvaluationNode({id: 'eval-1'});

@@ -1,6 +1,6 @@
 import {SpanFields} from 'sentry/views/insights/types';
 
-import {getToolInputPreview, hasError} from './aiTraceNodes';
+import {getModelTitle, getToolInputPreview, hasError} from './aiTraceNodes';
 import type {AITraceSpanNode} from './types';
 
 function makeToolNode(toolInput?: unknown): AITraceSpanNode {
@@ -69,6 +69,34 @@ describe('getToolInputPreview', () => {
 
   it('returns undefined for an empty object', () => {
     expect(getToolInputPreview(makeToolNode({}))).toBeUndefined();
+  });
+});
+
+describe('getModelTitle', () => {
+  const title = (requested?: string, answered?: string) =>
+    getModelTitle({
+      attributes: {
+        [SpanFields.GEN_AI_REQUEST_MODEL]: requested,
+        [SpanFields.GEN_AI_RESPONSE_MODEL]: answered,
+      },
+    } as unknown as AITraceSpanNode);
+
+  it.each([
+    ['typesafe/jev-1.13', 'typesafe/jev-1.13-20260917'],
+    ['gpt-5', 'gpt-5-2025-08-07'],
+    ['@cf/cloudflare/clairic', 'clairic'],
+    ['typesafe/jev-1.13', undefined],
+  ])('keeps the requested name %s when %s answered', (requested, answered) => {
+    expect(title(requested, answered)).toBe(requested);
+  });
+
+  it.each([
+    ['gemini-3.5-flash', 'gemini-3.5-flash-lite'],
+    ['gemini-3.5-flash', 'gemini-3.6-flash'],
+    ['openrouter/auto', 'openai/gpt-5-mini'],
+    [undefined, 'gemini-3.5-flash-lite'],
+  ])('shows who answered when %s was asked and %s answered', (requested, answered) => {
+    expect(title(requested, answered)).toBe(answered);
   });
 });
 
