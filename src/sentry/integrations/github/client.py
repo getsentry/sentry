@@ -1325,11 +1325,18 @@ class GitHubBaseClient(
         return self.get(f"/repos/{repo}/contents/{path}", params={"ref": ref} if ref else {})
 
     def check_file(self, repo: Repository, path: str, version: str | None) -> BaseApiResponse:
-        return self.head_cached(
-            path=f"/repos/{repo.name}/contents/{path}",
-            params={"ref": version},
-            api_request_type=GitHubApiRequestType.CHECK_FILE,
-        )
+        try:
+            return self.head_cached(
+                path=f"/repos/{repo.name}/contents/{path}",
+                params={"ref": version},
+                api_request_type=GitHubApiRequestType.CHECK_FILE,
+            )
+        except ApiForbiddenError as e:
+            # A HEAD response has no body, so only its headers can reveal a rate limit.
+            response = getattr(e.__cause__, "response", None)
+            if response is not None and is_rate_limit_response(response):
+                raise ApiRateLimitedError.from_response(response, url=e.url) from e
+            raise
 
     def get_file(
         self, repo: Repository, path: str, ref: str | None, codeowners: bool = False
@@ -1629,12 +1636,16 @@ def resolve_rate_limit_resource(path: str) -> str:
 
 
 def is_rate_limit_response(response: Response) -> bool:
-    """Return True if GitHub rejected the request because a rate limit was exhausted."""
+    """Return True if GitHub rejected the request because of a primary or secondary rate limit."""
     if response.status_code not in GITHUB_RATE_LIMIT_STATUS_CODES:
         return False
     if response.status_code == 429:
         return True
-    return response.headers.get(GITHUB_RATE_LIMIT_REMAINING) == "0"
+    # Secondary limits can leave primary quota remaining, but send Retry-After.
+    return (
+        response.headers.get(GITHUB_RATE_LIMIT_REMAINING) == "0"
+        or "Retry-After" in response.headers
+    )
 
 
 def resolve_upstream_path(request: PreparedRequest) -> str:
