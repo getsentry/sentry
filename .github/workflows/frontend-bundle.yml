@@ -1,0 +1,76 @@
+name: frontend-bundle
+
+# Builds the SaaS frontend bundle once per master commit and uploads it as the
+# `frontend-bundle` artifact. getsentry/getsentry picks it up for the
+# sentry-version it pins: its backend image extracts it, and its GoCD frontend
+# pipeline uploads it to the CDN and deploys it. This workflow holds no
+# credentials.
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+    paths:
+      - .github/workflows/frontend-bundle.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # hack for https://github.com/actions/cache/issues/810#issuecomment-1222550359
+  SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
+  NODE_OPTIONS: '--max-old-space-size=4096'
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-bundle:
+    name: Frontend-Bundle
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@692973e3d937129bcbf40652eb9f2f61becf3332 # v4.1.7
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup-node-pnpm
+
+      # The SDK reports this release, and getsentry uploads the sourcemaps to it.
+      - name: Build
+        env:
+          SENTRY_RELEASE_VERSION: frontend@${{ github.sha }}
+        run: pnpm run build-production
+
+      - name: Build chartcuterie config
+        run: pnpm run build-chartcuterie-config
+
+      - uses: getsentry/action-setup-cli@70d7e587b84c2e78cf4d37cd33d7b74fb3729c1b # v1
+        with:
+          version: '3.5.0'
+
+      # Debug IDs are written into the JS files, so inject them before packaging:
+      # the backend image and the CDN then serve the same bytes the sourcemaps
+      # point at.
+      - name: Inject debug IDs
+        run: sentry-cli sourcemaps inject src/sentry/static/sentry/dist
+
+      # The build wrote .gz copies before inject changed the JS, and servers
+      # with precompressed assets serve those copies.
+      - name: Refresh .gz copies
+        run: python3 .github/workflows/scripts/refresh_gzip.py src/sentry/static/sentry/dist
+
+      - name: Package
+        run: tar -czf "$RUNNER_TEMP/frontend-bundle.tar.gz" src/sentry/static/sentry/dist config/chartcuterie/config.js
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: frontend-bundle
+          path: ${{ runner.temp }}/frontend-bundle.tar.gz
+          if-no-files-found: error
+          # Already gzipped.
+          compression-level: 0
+          retention-days: 30
