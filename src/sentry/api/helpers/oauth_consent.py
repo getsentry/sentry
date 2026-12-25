@@ -207,6 +207,16 @@ _PERMISSION_RESOURCES = (
         },
     ),
     OAuthPermissionResource(
+        "artifacts",
+        "Build artifacts",
+        ("artifact:read", "artifact:write", "artifact:admin"),
+        access_descriptions={
+            "read": "View and download release files, source maps, debug files, and app builds.",
+            "write": "Upload release files, source maps, debug files, and app builds.",
+            "admin": "Delete release files, source maps, artifact bundles, and snapshots.",
+        },
+    ),
+    OAuthPermissionResource(
         "distribution",
         "App distribution",
         ("project:distribution",),
@@ -352,6 +362,8 @@ _PERMISSION_ACTIONS = {
     "delete": ("read", "create", "write", "delete"),
     "invite": ("invite",),
     # Granular write scopes do not imply read.
+    "artifact:write": ("write",),
+    "artifact:admin": ("admin",),
     "attachment:write": ("write",),
     "dashboard:write": ("write",),
     "inbox:write": ("write",),

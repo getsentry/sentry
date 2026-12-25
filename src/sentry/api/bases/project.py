@@ -151,15 +151,23 @@ class ProjectReleasePermission(ProjectPermission):
 
 class ProjectArtifactPermission(ProjectPermission):
     """For build artifact endpoints: release files, source maps, debug files, artifact
-    bundles and preprod builds. They hold source code and builds, so release scopes don't
+    bundles and preprod builds. artifact:read reads them, artifact:write uploads them, and
+    artifact:admin deletes them. They hold source code and builds, so release scopes don't
     reach them. Downloads and debug file deletes keep their own checks. Includes org:ci so
     CI org auth tokens (e.g. sentry-cli) can upload artifacts."""
 
     scope_map = {
-        "GET": ["project:read", "project:write", "project:admin", "project:releases", "org:ci"],
-        "POST": ["project:write", "project:admin", "project:releases", "org:ci"],
-        "PUT": ["project:write", "project:admin", "project:releases", "org:ci"],
-        "DELETE": ["project:admin", "project:releases"],
+        "GET": [
+            "project:read",
+            "project:write",
+            "project:admin",
+            "project:releases",
+            "org:ci",
+            "artifact:read",
+        ],
+        "POST": ["project:write", "project:admin", "project:releases", "org:ci", "artifact:write"],
+        "PUT": ["project:write", "project:admin", "project:releases", "org:ci", "artifact:write"],
+        "DELETE": ["project:admin", "project:releases", "artifact:admin"],
     }
 
 

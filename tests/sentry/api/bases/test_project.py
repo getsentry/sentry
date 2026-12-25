@@ -21,6 +21,7 @@ from sentry.models.apikey import ApiKey
 from sentry.models.apitoken import ApiToken
 from sentry.models.organizationmember import OrganizationMember
 from sentry.models.project import Project
+from sentry.preprod.api.endpoints.project_preprod_upload_options import SnapshotUploadPermission
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.helpers import with_feature
@@ -162,6 +163,37 @@ class ProjectReleasePermissionTest(ProjectPermissionBase):
         for scope in ("release:read", "release:write"):
             for method in ("GET", "POST", "PUT", "DELETE"):
                 assert not self.has_token_perm([scope], method), (scope, method)
+
+
+class ProjectArtifactPermissionTest(ProjectPermissionBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.permission_cls = ProjectArtifactPermission
+
+    def has_token_perm(self, scope_list: list[str], method: str = "GET") -> bool:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            token = self.create_user_auth_token(user=self.user, scope_list=scope_list)
+        return self.has_object_perm(method, self.project, auth=token, user=self.user)
+
+    def test_artifact_scopes_by_method(self) -> None:
+        for scope, allowed in (
+            ("artifact:read", {"GET"}),
+            ("artifact:write", {"POST", "PUT"}),
+            ("artifact:admin", {"DELETE"}),
+        ):
+            for method in ("GET", "POST", "PUT", "DELETE"):
+                assert self.has_token_perm([scope], method) == (method in allowed), (scope, method)
+
+    def test_artifact_scopes_do_not_reach_releases(self) -> None:
+        self.permission_cls = ProjectReleasePermission
+        for scope in ("artifact:read", "artifact:write", "artifact:admin"):
+            for method in ("GET", "POST", "PUT", "DELETE"):
+                assert not self.has_token_perm([scope], method), (scope, method)
+
+    def test_snapshot_upload_options_need_artifact_write(self) -> None:
+        self.permission_cls = SnapshotUploadPermission
+        assert self.has_token_perm(["artifact:write"])
+        assert not self.has_token_perm(["artifact:read"])
 
 
 class ProjectEndpointViewerContextTest(TestCase):
