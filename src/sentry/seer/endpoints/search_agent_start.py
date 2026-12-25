@@ -213,16 +213,6 @@ class SearchAgentStartEndpoint(OrganizationEndpoint):
         )
         project_ids = [project.id for project in projects]
 
-        if strategy == "Issues" and not features.has(
-            "organizations:gen-ai-issues-search",
-            organization,
-            actor=request.user,
-        ):
-            return Response(
-                {"detail": "Feature flag not enabled"},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
         has_seer_access, detail = has_seer_access_with_detail(organization)
         if not has_seer_access:
             return Response(
