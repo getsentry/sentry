@@ -3360,6 +3360,14 @@ register(
     default=False,
     flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
+# Killswitch for the streaming extraction consumers (sentry.anomaly_detection.streaming).
+# Projects are also gated by projects:anomaly-detection-extraction.
+register(
+    "anomaly_detection.extraction.enabled",
+    type=Bool,
+    default=True,
+    flags=FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
+)
 register(
     "statistical_detectors.query.batch_size",
     type=Int,
