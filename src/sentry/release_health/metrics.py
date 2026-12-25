@@ -883,6 +883,7 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
     @staticmethod
     def _get_health_stats_for_overview(
         projects: Sequence[Project],
+        project_releases: Sequence[ProjectRelease],
         where: list[Condition],
         org_id: int,
         stat: OverviewStat,
@@ -891,6 +892,10 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
         end: datetime,
         buckets: int,
     ) -> Mapping[ProjectRelease, list[list[int]]]:
+        """
+        Session or user counts per bucket. `where` is applied on top of the filter on the given
+        releases.
+        """
         project_ids = [p.id for p in projects]
 
         metric_field = {
@@ -911,7 +916,11 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
             end=end,
             granularity=Granularity(granularity),
             groupby=groupby,
-            where=where,
+            where=[
+                filter_projects_by_project_release(project_releases),
+                filter_releases_by_project_release(project_releases),
+                *where,
+            ],
             include_series=True,
             include_totals=False,
         )
@@ -925,6 +934,29 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
         ret_val: dict[ProjectRelease, list[list[int]]] = defaultdict(
             lambda: _make_stats(start, granularity, buckets)
         )
+
+        assert query.limit is not None
+        if len(groups) >= query.limit.limit and len(project_releases) > 1:
+            # The result is full, so some releases can be missing. Query each half on its own.
+            # Sorting keeps the projects of a release together. Otherwise both halves would match
+            # most of the same releases, because projects and releases are filtered separately.
+            by_release = sorted(project_releases, key=lambda project_release: project_release[1])
+            middle = len(by_release) // 2
+            for half in (by_release[:middle], by_release[middle:]):
+                ret_val.update(
+                    MetricsReleaseHealthBackend._get_health_stats_for_overview(
+                        projects=projects,
+                        project_releases=half,
+                        where=where,
+                        org_id=org_id,
+                        stat=stat,
+                        granularity=granularity,
+                        start=start,
+                        end=end,
+                        buckets=buckets,
+                    )
+                )
+            return ret_val
 
         timestamps = [int(dt.timestamp()) for dt in raw_result["intervals"]]
 
@@ -969,20 +1001,23 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
         # stats_period and others use the legacy_session_rollup
         rollup = LEGACY_SESSIONS_DEFAULT_ROLLUP
 
+        environment_filter = []
+        if environments is not None:
+            environment_filter.append(
+                Condition(lhs=Column("tags[environment]"), op=Op.IN, rhs=list(environments))
+            )
         # Without the release filter, other releases in the projects use up the group limit.
         where = [
             filter_projects_by_project_release(project_releases),
             filter_releases_by_project_release(project_releases),
+            *environment_filter,
         ]
-        if environments is not None:
-            where.append(
-                Condition(lhs=Column("tags[environment]"), op=Op.IN, rhs=list(environments))
-            )
 
         if health_stats_period:
             health_stats_data = self._get_health_stats_for_overview(
                 projects=projects,
-                where=where,
+                project_releases=project_releases,
+                where=environment_filter,
                 org_id=org_id,
                 stat=stat,
                 granularity=granularity,

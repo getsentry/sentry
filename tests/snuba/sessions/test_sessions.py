@@ -1692,6 +1692,36 @@ class InitWithoutUserTestCase(TestCase, ReleaseHealthBaseTestCase):
                 assert overview["total_sessions_24h"] == 1
                 assert overview["total_project_sessions_24h"] == 6
 
+    @freeze_time()
+    def test_get_release_health_data_overview_stats_with_many_projects(self) -> None:
+        projects = [self.project, self.create_project(), self.create_project()]
+        project_releases = [
+            (project.id, f"foo@{major}.0.0") for project in projects for major in range(1, 5)
+        ]
+        self.bulk_store_sessions(
+            [
+                self.build_session(
+                    project_id=project_id, release=release, environment="prod", status="exited"
+                )
+                for project_id, release in project_releases
+            ]
+        )
+        no_sessions = (self.project.id, "no-sessions")
+
+        # 24 hours can span 25 hourly buckets, so this has room for 3 of the 12 series.
+        with mock.patch("sentry.snuba.metrics.query.MAX_POINTS", 75):
+            data = self.backend.get_release_health_data_overview(
+                [*project_releases, no_sessions],
+                summary_stats_period="24h",
+                health_stats_period="24h",
+            )
+
+        session_counts = {
+            key: sum(count for _, count in overview["stats"]["24h"])
+            for key, overview in data.items()
+        }
+        assert session_counts == {**dict.fromkeys(project_releases, 1), no_sessions: 0}
+
     def test_get_release_health_data_overview_users(self) -> None:
         self.bulk_store_sessions(self.create_sessions__v1())
 
