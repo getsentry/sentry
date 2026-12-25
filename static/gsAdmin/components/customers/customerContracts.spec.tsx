@@ -27,6 +27,10 @@ describe('CustomerContracts', () => {
                   specificItems: {uids: ['ui_profile_hours']},
                   reservation: {numReservedUnits: '900000000'},
                 },
+                {
+                  specificItems: {uids: ['attachments']},
+                  spendAllocation: {quantity: '2000000000', projectId: '7'},
+                },
                 {allItems: {}, paygBudget: {budgetCents: '5000'}},
               ],
             },
@@ -53,6 +57,14 @@ describe('CustomerContracts', () => {
                 },
                 numReservedUnits: '0',
               },
+              {
+                lineItem: {
+                  uid: 'attachments',
+                  customerFacingName: 'Attachments',
+                  units: {fullName: 'GB', multiplier: 1000000000},
+                },
+                numReservedUnits: '1000000000',
+              },
             ],
           },
         },
@@ -65,6 +77,9 @@ describe('CustomerContracts', () => {
     expect(screen.getByText('Credit Card, Monthly')).toBeInTheDocument();
     expect(screen.getByText('Errors: Reserved 100,000')).toBeInTheDocument();
     expect(screen.getByText('UI Profile Hours: Reserved 250 hours')).toBeInTheDocument();
+    expect(
+      screen.getByText('Attachments: Spend allocation 2 GB to project 7')
+    ).toBeInTheDocument();
     expect(screen.getByText('All line items: PAYG budget $50.00')).toBeInTheDocument();
     expect(screen.getByText('Organization retention: 90 days')).toBeInTheDocument();
 
