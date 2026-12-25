@@ -1,4 +1,5 @@
 import {MemberFixture} from 'sentry-fixture/member';
+import {OrganizationFixture} from 'sentry-fixture/organization';
 import {UserFixture} from 'sentry-fixture/user';
 
 import {render, screen, userEvent, within} from 'sentry-test/reactTestingLibrary';
@@ -7,7 +8,10 @@ import {
   InvestigationDetailFixture,
   InvestigationMetricSourceFixture,
 } from 'sentry/views/investigations/fixtures';
-import type {WorkflowReport} from 'sentry/views/investigations/types';
+import type {
+  InvestigationDetail,
+  WorkflowReport,
+} from 'sentry/views/investigations/types';
 
 import {InvestigationEntityHeader} from './investigationEntityHeader';
 
@@ -209,6 +213,120 @@ describe('InvestigationEntityHeader', () => {
 
     it('names the source type without an issue', () => {
       render(<InvestigationEntityHeader {...commonProps} />);
+      expect(screen.getByText('Manual investigation')).toBeInTheDocument();
+    });
+
+    const automationTrigger: InvestigationDetail['trigger'] = {
+      type: 'automation',
+      automation: {id: '7', name: null, strategy: 'breached_metric_investigation'},
+      runId: '42',
+    };
+
+    it('links the automation that started it, beside its source issue', () => {
+      render(
+        <InvestigationEntityHeader
+          {...commonProps}
+          investigation={InvestigationDetailFixture({
+            sourceType: 'metric_open_period',
+            source: InvestigationMetricSourceFixture(),
+            trigger: automationTrigger,
+          })}
+        />,
+        {organization: OrganizationFixture({features: ['seer-automations']})}
+      );
+      expect(
+        screen.getByRole('link', {name: 'Automation Breached Metrics'})
+      ).toHaveAttribute('href', '/organizations/org-slug/seer/automations/7/');
+      expect(
+        screen.getByRole('link', {name: 'Source Checkout error rate'})
+      ).toBeInTheDocument();
+    });
+
+    it('names an automation the organization cannot open without a link', () => {
+      render(
+        <InvestigationEntityHeader
+          {...commonProps}
+          investigation={InvestigationDetailFixture({trigger: automationTrigger})}
+        />
+      );
+      expect(screen.getByText('Breached Metrics')).toBeInTheDocument();
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    it('links the monitor that started it instead of naming the source type', () => {
+      render(
+        <InvestigationEntityHeader
+          {...commonProps}
+          investigation={InvestigationDetailFixture({
+            sourceType: 'detector',
+            trigger: {
+              type: 'detector',
+              detector: {id: '9', name: 'Checkout latency', type: 'anomaly_detection'},
+            },
+          })}
+        />
+      );
+      expect(
+        screen.getByRole('link', {name: 'Monitor Checkout latency'})
+      ).toHaveAttribute('href', '/organizations/org-slug/monitors/9/');
+      expect(screen.queryByText('Detector')).not.toBeInTheDocument();
+    });
+
+    it('does not link a deleted monitor', () => {
+      render(
+        <InvestigationEntityHeader
+          {...commonProps}
+          investigation={InvestigationDetailFixture({
+            trigger: {type: 'detector', detector: {id: '9', name: null, type: null}},
+          })}
+        />
+      );
+      expect(screen.getByText('Deleted')).toBeInTheDocument();
+      expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    it('names the user who started it', () => {
+      render(
+        <InvestigationEntityHeader
+          {...commonProps}
+          investigation={InvestigationDetailFixture({
+            trigger: {type: 'user', user: UserFixture({name: 'Ivy Sanders Schneider'})},
+          })}
+        />
+      );
+      expect(screen.getByText('User')).toBeInTheDocument();
+      expect(screen.getByText('Ivy Sanders Schneider')).toBeInTheDocument();
+    });
+
+    it("shows a manual investigation's prompt in a tooltip beside who started it", async () => {
+      render(
+        <InvestigationEntityHeader
+          {...commonProps}
+          investigation={InvestigationDetailFixture({
+            source: {
+              type: 'manual',
+              ref: {},
+              revision: null,
+              prompt: 'Why is checkout slow?',
+            },
+            trigger: {type: 'user', user: UserFixture({name: 'Ivy Sanders Schneider'})},
+          })}
+        />
+      );
+      expect(screen.getByText('Ivy Sanders Schneider')).toBeInTheDocument();
+      await userEvent.hover(screen.getByText('Manual investigation'));
+      expect(await screen.findByText('Why is checkout slow?')).toBeInTheDocument();
+    });
+
+    it('falls back to the source type for a trigger type it does not know', () => {
+      render(
+        <InvestigationEntityHeader
+          {...commonProps}
+          investigation={InvestigationDetailFixture({
+            trigger: {type: 'webhook'} as unknown as InvestigationDetail['trigger'],
+          })}
+        />
+      );
       expect(screen.getByText('Manual investigation')).toBeInTheDocument();
     });
 
