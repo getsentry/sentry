@@ -16,6 +16,19 @@
     The link expires in {{ expiry_text }}.
     {% endblocktrans %}
   </p>
+  {% if accepts_code %}
+    <form class="form-stacked" method="post">
+      {% csrf_token %}
+      <div class="form-group{% if code_error %} has-error{% endif %}">
+        <label for="id_code">{% trans "Or enter the code from the email" %}</label>
+        <input id="id_code" name="code" type="text" class="form-control" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="16" required>
+        {% if code_error %}
+          <p class="help-block">{{ code_error }}</p>
+        {% endif %}
+      </div>
+      <button type="submit" class="btn btn-default">{% trans "Verify" %}</button>
+    </form>
+  {% endif %}
   <p class="secondary m-t-1">
     {% trans "Don't see it? Check your spam." %}
     {# TODO: Add resend link once resend endpoint exists #}

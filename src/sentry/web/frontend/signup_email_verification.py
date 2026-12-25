@@ -21,6 +21,8 @@ from sentry.web.frontend.base import BaseView
 PENDING_VERIFICATION_SESSION_KEY = "pending_signup_verification_email"
 # Feeds the pending page's expiry_text display
 PENDING_EXPIRY_TEXT_SESSION_KEY = "pending_signup_verification_expiry_minutes"
+# {"verification_id": ..., "url_name": ...} for a signup whose email also carries a code
+PENDING_VERIFICATION_CODE_SESSION_KEY = "pending_signup_verification_code"
 
 logger = logging.getLogger("sentry.auth.signup_email_verification")
 
