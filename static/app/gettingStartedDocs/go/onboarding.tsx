@@ -1,6 +1,5 @@
 import type {
   DocsParams,
-  NextStep,
   OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
@@ -22,6 +21,7 @@ func main() {
     Dsn: "${params.dsn.public}",${
       params.isPerformanceSelected
         ? `
+    EnableTracing: true,
     // Set TracesSampleRate to 1.0 to capture 100%
     // of transactions for tracing.
     // We recommend adjusting this value in production,
@@ -49,6 +49,7 @@ func main() {
     Dsn: "${params.dsn.public}",${
       params.isPerformanceSelected
         ? `
+    EnableTracing: true,
     // Set TracesSampleRate to 1.0 to capture 100%
     // of transactions for tracing.
     // We recommend adjusting this value in production,
@@ -103,24 +104,18 @@ export const onboarding: OnboardingConfig = {
           ),
         },
         {type: 'code', language: 'go', code: getVerifySnippet(params)},
-        metricsVerify(params),
+        ...metricsVerify,
       ],
     },
   ],
-  nextSteps: (params: DocsParams) => {
-    const steps: NextStep[] = [];
-
-    if (params.isLogsSelected) {
-      steps.push({
-        id: 'logs',
-        name: t('Logging Integrations'),
-        description: t(
-          'Add logging integrations to automatically capture logs from your application.'
-        ),
-        link: 'https://docs.sentry.io/platforms/go/logs/#integrations',
-      });
-    }
-
-    return steps;
-  },
+  nextSteps: () => [
+    {
+      id: 'logs',
+      name: t('Logging Integrations'),
+      description: t(
+        'Add logging integrations to automatically capture logs from your application.'
+      ),
+      link: 'https://docs.sentry.io/platforms/go/logs/#integrations',
+    },
+  ],
 };

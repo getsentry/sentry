@@ -22,31 +22,21 @@ describe('go onboarding docs', () => {
     });
 
     const elements = await screen.findAllByText(
-      textWithMarkupMatcher(/TracesSampleRate/)
+      textWithMarkupMatcher(/EnableTracing: true,[\s\S]*TracesSampleRate/)
     );
     for (const element of elements) {
       expect(element).toBeInTheDocument();
     }
   });
 
-  it('renders logs onboarding docs correctly', async () => {
-    renderWithOnboardingLayout(docs, {selectedProducts: [ProductSolution.LOGS]});
+  it('renders logs and metrics steps without selecting them', async () => {
+    renderWithOnboardingLayout(docs);
 
     expect(await screen.findByText('Logging Integrations')).toBeInTheDocument();
-  });
-
-  it('renders performance and logs onboarding docs correctly', async () => {
-    renderWithOnboardingLayout(docs, {
-      selectedProducts: [ProductSolution.PERFORMANCE_MONITORING, ProductSolution.LOGS],
-    });
-
-    const traceElements = await screen.findAllByText(
-      textWithMarkupMatcher(/TracesSampleRate/)
-    );
-    for (const element of traceElements) {
-      expect(element).toBeInTheDocument();
-    }
-
-    expect(await screen.findByText('Logging Integrations')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Send test metrics from your app to verify metrics are arriving in Sentry.'
+      )
+    ).toBeInTheDocument();
   });
 });
