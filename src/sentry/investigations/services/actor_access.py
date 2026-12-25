@@ -69,6 +69,14 @@ def resolve_investigation_service_account(
     )
 
 
+def service_account_can_read_notebook(notebook: Notebook) -> bool:
+    """Whether the service account that created the notebook can still read all of it."""
+    access = _investigation_service_account_access(
+        notebook.organization, notebook.created_by_service_account_id
+    )
+    return access is not None and service_account_reaches_notebook(access, notebook)
+
+
 def workflow_owner_has_project_access(organization: Organization, run: WorkflowRun) -> bool:
     if run.service_account_id is None:
         return True

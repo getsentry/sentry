@@ -2068,6 +2068,22 @@ class TestProcessInvestigationUpdates(TestCase):
             cache_payload=None, investigation=self.investigation
         )
 
+    def test_calls_entrypoint_for_an_automation_investigation(self) -> None:
+        entrypoint_cls = self._make_entrypoint()
+        self.investigation = self.create_notebook(
+            organization=self.organization,
+            source_type=NotebookSourceType.AUTOMATION,
+            source={"type": "automation", "ref": {"automationId": "1"}},
+            source_key="0123456789abcdef0123456789abcdef",
+            source_revision=1,
+        )
+
+        self._process({"slack": entrypoint_cls})
+
+        entrypoint_cls.on_investigation_update.assert_called_once_with(
+            cache_payload=None, investigation=self.investigation
+        )
+
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
     def test_halts_without_operator_access(self, mock_record: Mock) -> None:
         entrypoint_cls = self._make_entrypoint()

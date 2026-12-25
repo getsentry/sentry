@@ -257,6 +257,19 @@ class WorkflowStorageTest(APITestCase):
         # Only called for non-manual breached metric runs
         update_entrypoints.assert_not_called()
 
+    @patch("sentry.seer.entrypoints.operator.process_investigation_updates.delay")
+    def test_investigation_updates_on_finished_automation_prompt(
+        self, update_entrypoints: MagicMock
+    ) -> None:
+        self.payload["definition"]["name"] = "automation_prompt"
+        response = self.client.post(self.url, self.payload, format="json", **self.system)
+        assert response.status_code == 200, response.data
+        notebook_id = WorkflowRun.objects.get(uuid=self.run_id).checkpoint["notebook_id"]
+
+        self.finish_run()
+
+        update_entrypoints.assert_called_once_with(investigation_id=notebook_id)
+
     @patch("sentry.seer_workflow_outputs.tasks.finish_investigation_executions.delay")
     @patch("sentry.seer.entrypoints.operator.process_investigation_updates.delay")
     def test_investigation_updates_on_manual_breached_metric_run(
