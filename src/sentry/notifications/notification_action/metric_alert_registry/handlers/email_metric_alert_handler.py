@@ -9,6 +9,8 @@ from sentry.incidents.typings.metric_detector import (
     OpenPeriodContext,
 )
 from sentry.integrations.types import ExternalProviders
+from sentry.models.group import Group
+from sentry.models.groupassignee import GroupAssignee
 from sentry.models.groupopenperiod import GroupOpenPeriod
 from sentry.models.organization import Organization
 from sentry.models.organizationmember import OrganizationMember
@@ -20,8 +22,11 @@ from sentry.notifications.notification_action.metric_alert_registry.handlers.uti
 )
 from sentry.notifications.notification_action.registry import metric_alert_handler_registry
 from sentry.notifications.notification_action.types import BaseMetricAlertHandler
-from sentry.notifications.types import NotificationSettingEnum
-from sentry.notifications.utils.participants import get_notification_recipients
+from sentry.notifications.types import FallthroughChoiceType, NotificationSettingEnum
+from sentry.notifications.utils.participants import (
+    get_fallthrough_recipients,
+    get_notification_recipients,
+)
 from sentry.types.actor import Actor, ActorType
 from sentry.utils.email import get_email_addresses
 from sentry.workflow_engine.models import Action, Detector
@@ -55,7 +60,10 @@ class EmailMetricAlertHandler(BaseMetricAlertHandler):
 
         recipients = list(
             get_email_addresses(
-                get_targets(organization, project, notification_context), project=project
+                get_targets(
+                    organization, project, notification_context, metric_issue_context.group
+                ),
+                project=project,
             ).items()
         )
 
@@ -84,7 +92,11 @@ def get_targets(
     organization: Organization,
     project: Project,
     notification_context: NotificationContext,
+    group: Group | None = None,
 ) -> set[int]:
+    if notification_context.target_type == ActionTarget.ISSUE_OWNERS:
+        return get_issue_owners_targets(organization, project, notification_context, group)
+
     target = get_target(organization, notification_context)
     if not target:
         return set()
@@ -112,6 +124,65 @@ def get_targets(
         return {user.id for user in users}
 
     return set()
+
+
+def get_issue_owners_targets(
+    organization: Organization,
+    project: Project,
+    notification_context: NotificationContext,
+    group: Group | None,
+) -> set[int]:
+    """
+    Email the issue's assignee (the detector's owner is assigned when the issue is created).
+    If nobody is assigned, use the action's fallthrough choice, as the issue alert email does.
+    Ownership rules and suspect commits are not checked, since the event isn't available here.
+    """
+    user_ids = get_assignee_user_ids(group)
+    if user_ids is None:
+        user_ids = get_fallthrough_user_ids(project, notification_context)
+
+    out = get_notification_recipients(
+        recipients=[Actor(id=user_id, actor_type=ActorType.USER) for user_id in user_ids],
+        type=NotificationSettingEnum.ISSUE_ALERTS,
+        organization_id=organization.id,
+        project_ids=[project.id],
+        actor_type=ActorType.USER,
+    )
+    return {user.id for user in out[ExternalProviders.EMAIL]}
+
+
+def get_assignee_user_ids(group: Group | None) -> set[int] | None:
+    """Returns None when nobody is assigned."""
+    if group is None:
+        return None
+
+    assignee = GroupAssignee.objects.get_or_none(group_id=group.id)
+    if assignee is None:
+        return None
+    if assignee.team is not None:
+        return {member.user_id for member in assignee.team.member_set if member.user_id is not None}
+    return {assignee.user_id} if assignee.user_id is not None else None
+
+
+def get_fallthrough_user_ids(
+    project: Project, notification_context: NotificationContext
+) -> set[int]:
+    try:
+        fallthrough_choice = (
+            FallthroughChoiceType(notification_context.fallthrough_type)
+            if notification_context.fallthrough_type
+            else None
+        )
+    except ValueError:
+        fallthrough_choice = None
+    if fallthrough_choice is None:
+        logger.warning(
+            "notification_action.email_metric_alert.issue_owners_missing_fallthrough",
+            extra={"action_id": notification_context.id},
+        )
+        return set()
+
+    return {user.id for user in get_fallthrough_recipients(project, fallthrough_choice)}
 
 
 def get_target(
