@@ -389,6 +389,10 @@ NATIVE_UNKNOWN_STRING = "<unknown>"
 MAX_RELEASE_FILES_OFFSET = 20000
 MAX_ARTIFACT_BUNDLE_FILES_OFFSET = MAX_RELEASE_FILES_OFFSET
 
+# Maximum paginator offset when the releases list is sorted by session data, because the work for
+# a page grows with its offset.
+MAX_RELEASES_SESSION_SORT_OFFSET = 20000
+
 # to go from an integration id (in _platforms.json) to the platform
 # data, such as documentation url or humanized name.
 # example: java-logback -> {"type": "framework",

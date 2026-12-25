@@ -20,7 +20,12 @@ from sentry.api.endpoints.organization_releases import (
 from sentry.api.release_search import FINALIZED_KEY, RELEASE_CREATED_KEY
 from sentry.api.serializers.rest_framework.release import ReleaseHeadCommitSerializer
 from sentry.auth import access
-from sentry.constants import BAD_RELEASE_CHARS, MAX_COMMIT_LENGTH, MAX_VERSION_LENGTH
+from sentry.constants import (
+    BAD_RELEASE_CHARS,
+    MAX_COMMIT_LENGTH,
+    MAX_RELEASES_SESSION_SORT_OFFSET,
+    MAX_VERSION_LENGTH,
+)
 from sentry.integrations.example import ExampleRepositoryProvider
 from sentry.locks import locks
 from sentry.models.activity import Activity
@@ -265,6 +270,38 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
             response = self.get_error_response(self.organization.slug, sort=sort, status_code=400)
             assert "flatten=1" in response.data["detail"]
             self.get_success_response(self.organization.slug, sort=sort, flatten="1")
+
+    def test_release_list_session_sorts_limit_offset(self) -> None:
+        self.login_as(user=self.user)
+        self.create_release(version="1")
+        first_page_over_limit = MAX_RELEASES_SESSION_SORT_OFFSET // 100
+
+        for sort in OrganizationReleasesEndpoint.SESSION_SORTS:
+            response = self.get_success_response(
+                self.organization.slug,
+                sort=sort,
+                flatten="1",
+                cursor=f"100:{first_page_over_limit - 1}:0",
+            )
+            assert response.data == []
+
+            response = self.get_error_response(
+                self.organization.slug,
+                sort=sort,
+                flatten="1",
+                cursor=f"100:{first_page_over_limit}:0",
+                status_code=400,
+            )
+            assert response.data["detail"] == "Pagination offset too large"
+
+            response = self.get_error_response(
+                self.organization.slug,
+                sort=sort,
+                flatten="1",
+                cursor="101:0:0",
+                status_code=400,
+            )
+            assert response.data["detail"] == "Pagination limit too large"
 
     def test_release_list_invalid_sort(self) -> None:
         self.login_as(user=self.user)

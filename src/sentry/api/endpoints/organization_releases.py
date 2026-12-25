@@ -63,6 +63,7 @@ from sentry.apidocs.parameters import (
 from sentry.apidocs.response_types import ValidationErrorResponse, as_validation_errors
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import acting_user_id
+from sentry.constants import MAX_RELEASES_SESSION_SORT_OFFSET
 from sentry.exceptions import InvalidSearchQuery
 from sentry.models.activity import Activity
 from sentry.models.environment import Environment
@@ -846,6 +847,7 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
                 ),
                 queryset_load_func=qs_load_func,
                 key_from_model=lambda x: (x._for_project_id, x.version),
+                max_offset=MAX_RELEASES_SESSION_SORT_OFFSET,
             )
         else:
             return Response({"detail": "invalid sort"}, status=400)
