@@ -1046,6 +1046,67 @@ describe('SeerExplorerContent', () => {
       expect(screen.queryByRole('button', {name: 'Dismiss'})).not.toBeInTheDocument();
     });
 
+    it('locks a rejected legacy chat and carries the failed message into a new chat', async () => {
+      jest.mocked(useSeerExplorerModule.useSeerExplorer).mockRestore();
+      sessionStorage.setItem('seer-explorer-run-id', JSON.stringify(123));
+      const url = `/organizations/${organization.slug}/seer/explorer-chat/123/`;
+      MockApiClient.addMockResponse({
+        url,
+        method: 'GET',
+        body: {
+          billing_feature: 1,
+          session: {
+            run_id: 123,
+            blocks: [],
+            status: 'completed',
+            updated_at: '2024-01-01T00:00:00Z',
+          },
+        },
+      });
+      MockApiClient.addMockResponse({
+        url,
+        method: 'POST',
+        statusCode: 409,
+        body: {code: 'legacy_run_read_only'},
+      });
+      const newChatPost = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/seer/explorer-chat/`,
+        method: 'POST',
+        body: {run_id: 456},
+      });
+
+      render(
+        <PictureInPictureProvider>
+          <SeerExplorerSessionsProvider>
+            <SeerExplorerContent
+              getPageReferrer={mockGetPageReferrer}
+              onClose={() => {}}
+            />
+          </SeerExplorerSessionsProvider>
+        </PictureInPictureProvider>,
+        {organization, additionalWrapper: SeerExplorerChatStateProvider}
+      );
+
+      await userEvent.type(await getSeerExplorerInput(), 'Failed message{Enter}');
+      await waitFor(() =>
+        expect(screen.getByTestId('seer-explorer-input')).toBeDisabled()
+      );
+      expect(screen.getByTestId('seer-explorer-input')).toHaveAttribute(
+        'placeholder',
+        'Start a new chat to keep talking to Seer'
+      );
+      expect(
+        screen.queryByText('There was an error sending your message, wait and try again.')
+      ).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'New chat'}));
+      expect(await getSeerExplorerInput()).toHaveTextContent('Failed message');
+      expect(
+        screen.queryByText(/This prompt came from the internet/)
+      ).not.toBeInTheDocument();
+      expect(newChatPost).not.toHaveBeenCalled();
+    });
+
     it('shows an error alert without touching the draft when a response fails', async () => {
       jest
         .spyOn(useSeerExplorerModule, 'useSeerExplorer')

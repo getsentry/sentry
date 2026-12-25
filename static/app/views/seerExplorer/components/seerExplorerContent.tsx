@@ -347,8 +347,14 @@ export function SeerExplorerContent({
     sessionData?.owner_user_id !== undefined &&
     sessionData.owner_user_id !== null &&
     sessionData.owner_user_id.toString() !== user.id;
+  const wasRefusedAsLegacy =
+    !!requestError &&
+    'isLegacyRunReadOnly' in requestError &&
+    requestError.isLegacyRunReadOnly === true;
   const isLegacyBillingRun =
-    !isHarnessV2Chat && runId !== null && hasLoadedSession && !billingFeature;
+    !isHarnessV2Chat &&
+    runId !== null &&
+    (wasRefusedAsLegacy || (hasLoadedSession && !billingFeature));
   // An existing run stays locked until its billing attribution loads. While that
   // state is unloaded, non-null session data is the optimistic session from a run
   // this client just created, so a failed first GET must not lock its composer.
@@ -685,7 +691,11 @@ export function SeerExplorerContent({
   const startNewChat = useCallback(() => {
     onUse?.();
     startNewSession();
-  }, [onUse, startNewSession]);
+    if (wasRefusedAsLegacy && requestError?.query) {
+      chatDispatch({type: 'set draft query', payload: requestError.query});
+      chatDispatch({type: 'clear link prompt'});
+    }
+  }, [onUse, startNewSession, wasRefusedAsLegacy, requestError, chatDispatch]);
 
   // Menu component
   const {menu, toolbarMenu, closeMenu} = useExplorerMenu({
@@ -974,7 +984,8 @@ export function SeerExplorerContent({
     isRestartPending: !!pendingRestart,
     // A send refused for credits shows no error of its own. The recheck brings up the
     // credits notice instead.
-    hasRequestError: !!requestError && !requestError.isOutOfCredits,
+    hasRequestError:
+      !!requestError && !requestError.isOutOfCredits && !wasRefusedAsLegacy,
     isTimedOut,
     showSlackUpgrade: showSlackUpgradeAlert,
     showSlackReminder:
