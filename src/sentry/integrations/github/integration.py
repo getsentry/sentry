@@ -203,6 +203,14 @@ def token_mint_status(exc: Exception) -> int | None:
     return None
 
 
+def is_ip_allow_list_error(exc: Exception) -> bool:
+    """
+    Whether GitHub refused the request because the organization's IP allow list doesn't include
+    Sentry's addresses. Only the message tells this apart from other 403s.
+    """
+    return isinstance(exc, ApiForbiddenError) and "IP allow list" in str(exc)
+
+
 def build_repository_query(metadata: Mapping[str, Any], name: str, query: str) -> bytes:
     """
     Builds a query for the GitHub Search API. Always includes both forks and original repositories.
@@ -267,6 +275,8 @@ class GitHubIntegration(
                 return "rate_limited"
             if "suspended" in str(exc):
                 return "installation_suspended"
+            if is_ip_allow_list_error(exc):
+                return "ip_allow_list"
             return "unauthorized"
         return super().is_broken_integration_error(exc)
 
