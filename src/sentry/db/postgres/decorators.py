@@ -22,7 +22,8 @@ def auto_reconnect_cursor(
         try:
             return func(self, *args, **kwargs)
         except Exception as e:
-            if not can_reconnect(e):
+            # Mid-transaction, a new connection would commit the rest of a rolled-back transaction.
+            if not can_reconnect(e) or self.db.in_atomic_block:
                 raise
 
             self.db.close(reconnect=True)
@@ -46,7 +47,8 @@ def auto_reconnect_connection(
         try:
             return func(self, *args, **kwargs)
         except Exception as e:
-            if not can_reconnect(e):
+            # Mid-transaction, a new connection would commit the rest of a rolled-back transaction.
+            if not can_reconnect(e) or self.in_atomic_block:
                 raise
 
             self.close(reconnect=True)

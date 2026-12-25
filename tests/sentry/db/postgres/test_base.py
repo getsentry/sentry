@@ -5,8 +5,8 @@ from unittest import mock
 
 import pytest
 import sentry_sdk
-from django.db import connection, transaction
-from django.db.utils import DataError
+from django.db import connection, connections, transaction
+from django.db.utils import DataError, InterfaceError, OperationalError
 from django.http import HttpRequest
 from django.test import override_settings
 from django.urls import resolve
@@ -15,6 +15,7 @@ from taskbroker_client.worker.workerchild import ProcessingDeadlineExceeded
 from sentry.app import env
 from sentry.constants import MAX_CULPRIT_LENGTH
 from sentry.db.postgres import savepoint_overflow
+from sentry.db.postgres.transactions import in_test_hide_transaction_boundary
 from sentry.taskworker.timeout import timeout_alarm
 from sentry.testutils.cases import TestCase, TransactionTestCase
 from sentry.testutils.pytest.fixtures import django_db_all
@@ -243,6 +244,74 @@ class SavepointMetricsTest(TransactionTestCase):
             transaction.atomic(using="default"),
         ):
             _open_savepoints(65)
+
+
+def _drop_the_connection_from_the_server(alias: str = "default") -> None:
+    connection = connections[alias]
+    connection.ensure_connection()
+    assert connection.connection is not None
+    backend_pid = connection.connection.info.backend_pid
+
+    killer = connection.get_new_connection(connection.get_connection_params())
+    try:
+        killer.autocommit = True
+        with killer.cursor() as cursor:
+            cursor.execute("SELECT pg_terminate_backend(%s)", [backend_pid])
+            assert cursor.fetchone() == (True,)
+    finally:
+        killer.close()
+
+
+def _select_one(alias: str = "default") -> int:
+    with connections[alias].cursor() as cursor:
+        cursor.execute("SELECT 1")
+        return cursor.fetchone()[0]
+
+
+class DroppedConnectionTest(TransactionTestCase):
+    def _drop_and_fail_one_query(self, alias: str = "default") -> object:
+        _drop_the_connection_from_the_server(alias)
+        with pytest.raises((OperationalError, InterfaceError)):
+            _select_one(alias)
+        dead_connection = connections[alias].connection
+        assert dead_connection is not None
+        assert dead_connection.closed
+        return dead_connection
+
+    def test_query_after_drop_reconnects(self) -> None:
+        dead_connection = self._drop_and_fail_one_query()
+
+        assert _select_one() == 1
+        assert connection.connection is not dead_connection
+
+    def test_atomic_after_drop_reconnects(self) -> None:
+        dead_connection = self._drop_and_fail_one_query()
+
+        with transaction.atomic(using="default"):
+            assert _select_one() == 1
+        assert connection.connection is not dead_connection
+
+    def test_drop_inside_atomic_is_not_replaced(self) -> None:
+        with pytest.raises((OperationalError, InterfaceError)):
+            with transaction.atomic(using="default"):
+                dead_connection = self._drop_and_fail_one_query()
+                try:
+                    _select_one()
+                finally:
+                    assert connection.connection is dead_connection
+
+        assert _select_one() == 1
+
+    def test_atomic_on_another_alias_reconnects_inside_an_open_atomic(self) -> None:
+        with transaction.atomic(using="default"):
+            # Using a second db inside another db's transaction is what this test is about.
+            with in_test_hide_transaction_boundary():
+                dead_connection = self._drop_and_fail_one_query("secondary")
+
+                with transaction.atomic(using="secondary"):
+                    assert _select_one("secondary") == 1
+            assert connections["secondary"].connection is not dead_connection
+            assert _select_one() == 1
 
 
 @django_db_all
