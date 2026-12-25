@@ -6,11 +6,13 @@ import meteorjson as orjson
 import pytest
 from django.test import override_settings
 from django.utils import timezone
+from urllib3.exceptions import ReadTimeoutError
 from urllib3.response import HTTPResponse
 
 from sentry.models.organization import Organization
 from sentry.seer.autofix.constants import SeerAutomationSource
 from sentry.seer.autofix.exceptions import IssueSummaryUnavailable
+from sentry.seer.autofix.issue_summary import fixability_connection_pool
 from sentry.seer.autofix.utils import get_seer_seat_based_tier_cache_key
 from sentry.seer.models import (
     IssueSummary,
@@ -123,6 +125,49 @@ class TestGenerateIssueSummaryOnly(SentryTestCase):
             source=SeerAutomationSource.POST_PROCESS,
         )
         mock_get_score.assert_not_called()
+
+    def _summary(self, group_id: int) -> IssueSummary:
+        return IssueSummary(
+            group_id=str(group_id),
+            headline="Test Headline",
+            whats_wrong="Test whats wrong",
+            trace="Test trace",
+            possible_cause="Test cause",
+            event_id="event-id",
+        )
+
+    @patch("sentry.seer.autofix.issue_summary.make_fixability_score_request")
+    @patch("sentry.tasks.seer.autofix.get_or_generate_issue_summary")
+    def test_fixability_read_timeout_is_not_retried(
+        self, mock_get_issue_summary: MagicMock, mock_fixability_request: MagicMock
+    ) -> None:
+        group = self.create_group(project=self.project)
+        mock_get_issue_summary.return_value = self._summary(group.id)
+        mock_fixability_request.side_effect = ReadTimeoutError(
+            fixability_connection_pool, "/v1/automation/summarize/fixability", "Read timed out."
+        )
+
+        generate_issue_summary_only(group.id)
+
+        mock_fixability_request.assert_called_once()
+        group.refresh_from_db()
+        assert group.seer_fixability_score is None
+
+    @patch("sentry.seer.autofix.issue_summary.make_fixability_score_request")
+    @patch("sentry.tasks.seer.autofix.get_or_generate_issue_summary")
+    def test_fixability_server_error_is_retried(
+        self, mock_get_issue_summary: MagicMock, mock_fixability_request: MagicMock
+    ) -> None:
+        group = self.create_group(project=self.project)
+        mock_get_issue_summary.return_value = self._summary(group.id)
+        mock_fixability_request.return_value = HTTPResponse(body=b"", status=503)
+
+        with pytest.raises(Exception, match="Seer API error: 503") as exc_info:
+            generate_issue_summary_only(group.id)
+
+        retry = generate_issue_summary_only.retry
+        assert retry is not None
+        assert retry.should_retry(retry.initial_state(), exc_info.value)
 
 
 class TestGenerateSummaryAndRunAutomation(SentryTestCase):
