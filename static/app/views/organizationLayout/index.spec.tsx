@@ -94,6 +94,26 @@ describe('OrganizationLayout', () => {
       expect(mistakeText).toBeInTheDocument();
       expect(screen.queryByLabelText('Restore Organization')).not.toBeInTheDocument();
     });
+
+    it.each(['pending_deletion', 'deletion_in_progress'] as const)(
+      'should render account settings when the status is %s',
+      async status => {
+        const organization = OrganizationFixture({status: {id: status, name: status}});
+        OrganizationStore.onUpdate(organization);
+
+        render(<OrganizationLayout />, {
+          organization,
+          initialRouterConfig: {
+            location: {pathname: '/settings/account/security/'},
+            route: '/settings/account/',
+            children: [{path: 'security/', element: <div>Account security</div>}],
+          },
+        });
+
+        expect(await screen.findByText('Account security')).toBeInTheDocument();
+        expect(screen.queryByText(/Deletion/)).not.toBeInTheDocument();
+      }
+    );
   });
 
   it('should render a deletion in progress prompt', async () => {
