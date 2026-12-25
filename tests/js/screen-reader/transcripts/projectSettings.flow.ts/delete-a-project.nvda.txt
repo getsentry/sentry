@@ -1,0 +1,14 @@
+[Tab] to the delete button
+  Delete project, button
+
+[Enter] to open the dialog
+  Delete project?, dialog. document. content info landmark. content info landmark, Delete, button. Delete project?, dialog. button, Delete
+
+[Escape] to back out
+  main landmark. Delete project, button
+
+[Enter] to open the dialog again
+  Delete project?, dialog. document. content info landmark. content info landmark, Delete, button. Delete project?, dialog. button, Delete
+
+[Enter] to confirm
+  main landmark. Delete project, button

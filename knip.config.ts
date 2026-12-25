@@ -95,7 +95,14 @@ const config: KnipConfig = {
       jest: {
         config: ['jest.config.mjs', 'jest.config.ci.mjs', 'jest.config.snapshots.ts'],
       },
-      entry: ['**/*.spec.{js,ts,tsx}', 'test-balancer/*.ts'],
+      playwright: {config: 'screen-reader/playwright.config.ts'},
+      rsbuild: {config: 'screen-reader/rsbuild.config.ts'},
+      entry: [
+        '**/*.spec.{js,ts,tsx}',
+        'test-balancer/*.ts',
+        'screen-reader/*.flow.ts',
+        'screen-reader/page.tsx',
+      ],
       project: ['**/*.{js,cjs,mjs,ts,tsx,mdx}'],
       includeEntryExports: true,
     },

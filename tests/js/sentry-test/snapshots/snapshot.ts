@@ -17,6 +17,7 @@ import type {
 } from 'sentry-test/snapshots/snapshot-image-metadata';
 
 import {APP_STYLESHEET, APP_STYLESHEET_DIR} from './appStylesheet';
+import {findAxeViolations} from './axe';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../..');
 
@@ -169,6 +170,7 @@ export interface SnapshotInteraction {
   open?: string[];
 }
 
+/** Writes the screenshot and its metadata, and returns any axe violations. */
 export async function takeSnapshot({
   fileSlug,
   displayName,
@@ -180,7 +182,7 @@ export async function takeSnapshot({
   viewport,
   viewportLabel,
   interaction,
-}: TakeSnapshotOptions): Promise<void> {
+}: TakeSnapshotOptions): Promise<string[]> {
   const fullHTML = renderToHTML(renderFn(), theme, viewport ? 'block' : 'inline-block');
   const {context, page} = await openSnapshotPage(fullHTML, {theme, viewport});
 
@@ -210,6 +212,9 @@ export async function takeSnapshot({
 
     const rootElement = page.locator('#root');
     const screenshot = await rootElement.screenshot({type: 'png', omitBackground: true});
+
+    // Scan before releasing the mouse: a released link navigates away.
+    const violations = await findAxeViolations(page, theme);
 
     await releaseActive?.();
 
@@ -244,6 +249,8 @@ export async function takeSnapshot({
         JSON.stringify(meta, null, 2)
       ),
     ]);
+
+    return violations;
   } finally {
     await context.close();
   }
