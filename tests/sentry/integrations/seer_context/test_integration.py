@@ -30,6 +30,7 @@ from sentry.utils.locking import UnableToAcquireLock
 from tests.sentry.integrations.seer_context.test_base import (
     CLIENT_ID,
     CLIENT_SECRET,
+    LINEAR_SPEC,
     PLANETSCALE_SPEC,
     SUPABASE_SPEC,
     ProviderSpec,
@@ -61,7 +62,9 @@ class SpecCases:
             json=self.spec.token_response(access_token=access_token or f"{self.spec.key}-token"),
         )
         responses.add(
-            responses.GET, self.spec.app.organizations_url, json=self.spec.organizations_body()
+            self.spec.organizations_method,
+            self.spec.app.organizations_url,
+            json=self.spec.organizations_body(),
         )
         self.spec.mock_grant_check()
 
@@ -341,8 +344,12 @@ class PipelineCases(SpecCases, APITestCase):
         assert len(params["code_challenge"][0]) == 43
         assert params["state"][0]
         assert CLIENT_SECRET not in oauth_url
-        # Scopes are configured on the provider's OAuth app, not requested.
-        assert "scope" not in params
+        extra_params = self.spec.app.authorize_params()
+        for name, value in extra_params.items():
+            assert params[name] == [value]
+        if "scope" not in extra_params:
+            # Scopes are configured on the provider's OAuth app, not requested.
+            assert "scope" not in params
         assert "resource" not in params
 
     def test_reading_pipeline_preserves_pkce_and_state(self) -> None:
@@ -555,6 +562,21 @@ class SupabasePipelineTest(PipelineCases):
         assert response.status_code == 400
         assert response.data["data"]["detail"] == self.spec.app.multiple_organizations_error
         assert not Integration.objects.filter(provider=self.spec.key).exists()
+
+
+@control_silo_test
+@override_settings(**LINEAR_SPEC.settings)
+class LinearProviderTest(ProviderCases):
+    __test__ = True
+    spec = LINEAR_SPEC
+
+
+@control_silo_test
+@override_settings(**LINEAR_SPEC.settings)
+@freeze_time("2025-01-01T00:00:00Z")
+class LinearPipelineTest(PipelineCases):
+    __test__ = True
+    spec = LINEAR_SPEC
 
 
 @control_silo_test
