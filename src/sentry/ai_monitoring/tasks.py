@@ -14,6 +14,7 @@ from sentry.ai_monitoring.conversation_titles import (
     clamp_user_message,
     conversation_id_from_span,
     conversation_id_hash,
+    custom_title_from_span,
     first_user_message_from_span,
     generate_conversation_title,
 )
@@ -123,16 +124,25 @@ def generate_ai_conversation_title(
 def spawn_conversation_title_generation(
     spans: Sequence[Mapping[str, Any]], project: Project
 ) -> None:
-    """Spawn one title-generation task per conversation (earliest user message wins)."""
+    """Spawn one title-generation task per conversation (earliest user message wins).
+
+    Conversations with a title set by the application are skipped, as it overrides ours.
+    """
     organization = project.organization
     if organization.get_option("sentry:hide_ai_features"):
         return
 
     earliest_by_conversation: dict[str, tuple[float, str]] = {}
+    custom_titled: set[str] = set()
 
     for span in spans:
         conversation_id = conversation_id_from_span(span)
-        if conversation_id is None:
+        if conversation_id is None or conversation_id in custom_titled:
+            continue
+
+        if custom_title_from_span(span) is not None:
+            custom_titled.add(conversation_id)
+            earliest_by_conversation.pop(conversation_id, None)
             continue
 
         source_timestamp = span["start_timestamp"]

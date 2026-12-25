@@ -30,6 +30,13 @@ UNTITLED = "Untitled conversation"
 TITLE_CACHE_TTL_SECONDS = 24 * 60 * 60
 # Matches AIConversationMetadata.conversation_id max_length.
 CONVERSATION_ID_MAX_LENGTH = 2048
+# TODO: Use `ATTRIBUTE.GEN_AI_CONVERSATION_TITLE` once sentry-conventions releases it.
+CONVERSATION_TITLE_ATTRIBUTE = "gen_ai.conversation.title"
+# The title set by the application. The latest one wins, so that conversations can be renamed.
+CUSTOM_TITLE_COLUMN = (
+    f"last_if(`has:{CONVERSATION_TITLE_ATTRIBUTE}`, {CONVERSATION_TITLE_ATTRIBUTE}, timestamp)"
+    " as custom_title"
+)
 
 
 def conversation_id_hash(conversation_id: str) -> str:
@@ -115,6 +122,20 @@ def conversation_id_from_span(span: Mapping[str, Any]) -> str | None:
 
 def first_user_message_from_span(span: Mapping[str, Any]) -> str | None:
     return _extract_first_user_message(attribute_value(span, ATTRIBUTE.GEN_AI_INPUT_MESSAGES))
+
+
+def normalize_custom_title(raw: Any) -> str | None:
+    """Clean up a title set by the application. None when it's unusable, e.g. scrubbed."""
+    if not isinstance(raw, str):
+        return None
+    title = " ".join(raw.split())
+    if not title or title == FILTERED:
+        return None
+    return truncatechars(title, TITLE_MAX_LENGTH)
+
+
+def custom_title_from_span(span: Mapping[str, Any]) -> str | None:
+    return normalize_custom_title(attribute_value(span, CONVERSATION_TITLE_ATTRIBUTE))
 
 
 def clamp_user_message(message: str) -> str:

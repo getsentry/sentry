@@ -1282,7 +1282,7 @@ class OrganizationAIConversationDetailsEndpointTest(
 
         assert next_response.status_code == 200
         assert next_response.data["stats"] is None
-        assert len(mock_run_bulk.call_args.args[0]) == 1
+        assert [query.name for query in mock_run_bulk.call_args.args[0]] == ["spans", "title"]
 
     def test_missing_cost_breakdowns_without_costs(self) -> None:
         self._assert_missing_cost_breakdowns(None, None, None)
@@ -1632,6 +1632,42 @@ class OrganizationAIConversationDetailsEndpointTest(
         assert response.status_code == 200
         assert response.data["title"] == "Refund a duplicate charge"
         assert len(response.data["spans"]) == 1
+
+    def test_custom_title_overrides_generated_title_on_every_page(self) -> None:
+        now = before_now(days=5).replace(microsecond=0)
+        conversation_id = uuid4().hex
+
+        for offset, (title, model) in enumerate(
+            [("First title", "model-a"), ("Renamed", "model-b"), (None, "model-a")]
+        ):
+            self.store_ai_span(
+                conversation_id=conversation_id,
+                timestamp=now + timedelta(seconds=offset * 2),
+                operation_type="ai_client",
+                request_model=model,
+                conversation_title=title,
+            )
+        self.create_ai_conversation_metadata(
+            project=self.project,
+            conversation_id=conversation_id,
+            title="Generated title",
+            title_source_timestamp=now,
+        )
+
+        query = {
+            "project": [self.project.id],
+            "start": (now - timedelta(hours=1)).isoformat(),
+            "end": (now + timedelta(hours=1)).isoformat(),
+            "per_page": 1,
+        }
+        for _ in range(3):
+            response = self.do_request(conversation_id, query)
+            assert response.status_code == 200, response.data
+            assert response.data["title"] == "Renamed"
+            links = parse_link_header(response.headers["Link"])
+            query["cursor"] = next(link for link in links.values() if link["rel"] == "next")[
+                "cursor"
+            ]
 
     def test_title_not_taken_from_unrelated_project(self) -> None:
         """A same-named conversation in a project without spans must not supply the title."""

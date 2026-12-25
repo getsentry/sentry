@@ -1949,6 +1949,44 @@ class OrganizationAIConversationsEndpointTest(
         assert len(response.data) == 1
         assert response.data[0]["title"] == "Refund a duplicate charge"
 
+    def test_custom_title_overrides_generated_title(self) -> None:
+        now = before_now(days=25).replace(microsecond=0)
+        custom_id, scrubbed_id = uuid4().hex, uuid4().hex
+
+        titles_by_conversation: dict[str, list[str | None]] = {
+            # The latest title wins, and spans without one don't reset it.
+            custom_id: ["First title", "Renamed", None],
+            # An unusable title falls back to the generated one.
+            scrubbed_id: ["[Filtered]"],
+        }
+        for conversation_id, titles in titles_by_conversation.items():
+            for offset, title in enumerate(titles):
+                self.store_ai_span(
+                    conversation_id=conversation_id,
+                    timestamp=now + timedelta(seconds=offset * 2),
+                    operation_type="ai_client",
+                    conversation_title=title,
+                )
+            self.create_ai_conversation_metadata(
+                project=self.project,
+                conversation_id=conversation_id,
+                title="Generated title",
+                title_source_timestamp=now,
+            )
+
+        response = self.do_request(
+            {
+                "project": [self.project.id],
+                "start": (now - timedelta(hours=1)).isoformat(),
+                "end": (now + timedelta(hours=1)).isoformat(),
+            }
+        )
+        assert response.status_code == 200, response.data
+        assert {row["conversationId"]: row["title"] for row in response.data} == {
+            custom_id: "Renamed",
+            scrubbed_id: "Generated title",
+        }
+
     def test_title_not_taken_from_unrelated_project(self) -> None:
         """A same-named conversation in another project must not supply the title."""
         now = before_now(days=25).replace(microsecond=0)
