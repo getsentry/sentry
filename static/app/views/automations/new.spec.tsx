@@ -578,7 +578,8 @@ describe('AutomationNewSettings', () => {
     });
 
     await selectEvent.select(screen.getByRole('combobox', {name: 'Add action'}), 'Slack');
-    await userEvent.type(screen.getByRole('textbox', {name: 'Target'}), '#alerts');
+    await userEvent.click(screen.getByRole('textbox', {name: 'Target'}));
+    await userEvent.paste('#alerts');
     await userEvent.click(screen.getByRole('button', {name: 'Send Test Notification'}));
 
     await waitFor(() => {
@@ -623,7 +624,8 @@ describe('AutomationNewSettings', () => {
 
     // Add an action so the builder validation passes
     await selectEvent.select(screen.getByRole('combobox', {name: 'Add action'}), 'Slack');
-    await userEvent.type(screen.getByRole('textbox', {name: 'Target'}), '#alerts');
+    await userEvent.click(screen.getByRole('textbox', {name: 'Target'}));
+    await userEvent.paste('#alerts');
 
     // Submit with no projects or monitors selected
     await userEvent.click(screen.getByRole('button', {name: 'Create Alert'}));
@@ -954,7 +956,8 @@ describe('AutomationNewSettings', () => {
 
     const remove = await screen.findAllByRole('button', {name: 'Delete Subfilter'});
     const values = screen.getAllByPlaceholderText('value');
-    await userEvent.type(values[1]!, 'private-region');
+    await userEvent.click(values[1]!);
+    await userEvent.paste('private-region');
     await userEvent.click(remove[0]!);
     expect(screen.getByRole('textbox', {name: 'Tag'})).toHaveValue('region');
     expect(screen.getByPlaceholderText('value')).toHaveValue('private-region');
@@ -1160,7 +1163,8 @@ describe('AutomationNewSettings', () => {
 
     // Add an action so builder validation passes
     await selectEvent.select(screen.getByRole('combobox', {name: 'Add action'}), 'Slack');
-    await userEvent.type(screen.getByRole('textbox', {name: 'Target'}), '#alerts');
+    await userEvent.click(screen.getByRole('textbox', {name: 'Target'}));
+    await userEvent.paste('#alerts');
 
     await userEvent.click(screen.getByRole('button', {name: 'Create Alert'}));
 
@@ -1190,7 +1194,8 @@ describe('AutomationNewSettings', () => {
     });
 
     await selectEvent.select(screen.getByRole('combobox', {name: 'Add action'}), 'Slack');
-    await userEvent.type(screen.getByRole('textbox', {name: 'Target'}), '#alerts');
+    await userEvent.click(screen.getByRole('textbox', {name: 'Target'}));
+    await userEvent.paste('#alerts');
 
     await userEvent.click(screen.getByRole('button', {name: 'Create Alert'}));
 
@@ -1217,7 +1222,8 @@ describe('AutomationNewSettings', () => {
     render(<AutomationNewSettings />, {organization});
 
     await selectEvent.select(screen.getByRole('combobox', {name: 'Add action'}), 'Slack');
-    await userEvent.type(screen.getByRole('textbox', {name: 'Target'}), '#alerts');
+    await userEvent.click(screen.getByRole('textbox', {name: 'Target'}));
+    await userEvent.paste('#alerts');
     await userEvent.click(screen.getByRole('button', {name: 'Send Test Notification'}));
 
     await waitFor(() => {
