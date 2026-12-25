@@ -1393,6 +1393,12 @@ def _sentry_app_scopes(
         # project:read never let a Sentry App read attachments, so only an explicit grant
         # gives it attachment:read.
         granted = translate_deprecated_scopes(granted) - ({"attachment:read"} - granted)
+    # Sentry Apps have no role for the member project creation setting to filter, so apply it
+    # here: while member project creation is disabled, an app needs org:write or team:admin.
+    if organization.flags.disable_member_project_creation and not (
+        granted & {"org:write", "team:admin"}
+    ):
+        granted -= {"project:create"}
     # Sentry Apps could never delete attachments.
     return _roleless_scopes(granted - {"attachment:write"}, organization.id)
 

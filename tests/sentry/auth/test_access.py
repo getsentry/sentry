@@ -1050,6 +1050,11 @@ class FromSentryAppTest(AccessFactoryTestCase):
         self.create_sentry_app_installation(organization=self.org, slug=app.slug, user=self.user)
         return self.from_request(self.make_request(user=app.proxy_user), self.org)
 
+    def _disable_member_project_creation(self) -> None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.org.flags.disable_member_project_creation = True
+            self.org.save()
+
     def _org_read_app_access(self) -> Access:
         return self._app_access(["org:read"])
 
@@ -1088,6 +1093,33 @@ class FromSentryAppTest(AccessFactoryTestCase):
         assert not self._app_access(["project:admin", "attachment:write"]).has_scope(
             "attachment:write"
         )
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_project_read_grants_project_create(self) -> None:
+        assert self._app_access(["project:read"]).has_scope("project:create")
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_project_create_dropped_while_member_project_creation_disabled(self) -> None:
+        self._disable_member_project_creation()
+        assert not self._app_access(["project:read"]).has_scope("project:create")
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_project_create_kept_with_org_write_while_member_project_creation_disabled(
+        self,
+    ) -> None:
+        self._disable_member_project_creation()
+        assert self._app_access(["project:read", "org:write"]).has_scope("project:create")
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_project_create_kept_with_team_admin_while_member_project_creation_disabled(
+        self,
+    ) -> None:
+        self._disable_member_project_creation()
+        assert self._app_access(["project:read", "team:admin"]).has_scope("project:create")
 
     @with_feature("organizations:granular-permission-scopes")
     @override_options({"auth.deprecated-scope-translation.enabled": True})
