@@ -1,142 +1,198 @@
 import {useState} from 'react';
+import {css} from '@emotion/react';
 import styled from '@emotion/styled';
-import {IconImage} from '@sentry/icons/image';
+import {IconEllipsis} from '@sentry/icons/ellipsis';
 
-import {Tooltip} from '@sentry/scraps/tooltip';
+import {Button, LinkButton} from '@sentry/scraps/button';
+import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
+import {InfoText} from '@sentry/scraps/info';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
+import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
+import {RevealOnHover} from '@sentry/scraps/revealOnHover';
+import {Spinner} from '@sentry/scraps/spinner';
+import {Text} from '@sentry/scraps/text';
 
-import {ImageVisualization} from 'sentry/components/events/eventTagsAndScreenshot/screenshot/imageVisualization';
-import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {Panel} from 'sentry/components/panels/panel';
-import {TextOverflow} from 'sentry/components/textOverflow';
+import {ImageViewer} from 'sentry/components/events/attachmentViewers/imageViewer';
+import {
+  getAttachmentUrl,
+  type ViewerProps,
+} from 'sentry/components/events/attachmentViewers/utils';
 import {t} from 'sentry/locale';
-import type {EventAttachment} from 'sentry/types/group';
-import type {Organization} from 'sentry/types/organization';
-import type {Project} from 'sentry/types/project';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 
-type Props = {
-  organization: Organization;
-  projectSlug: Project['slug'];
-  screenshot: EventAttachment;
-  className?: string;
-  onClick?: () => void;
-};
+// Taller than any phone screen, so likely a full page capture. Fitting one of
+// these to the available height shrinks it to an unreadable sliver.
+const LONG_ASPECT_RATIO = 3;
 
-export function FeedbackScreenshot({
-  className,
-  organization,
-  projectSlug,
-  screenshot,
-  onClick,
-}: Props) {
-  const [isLoading, setIsLoading] = useState(true);
-  // since we can't trust mimetype, we'll try to load all attachments as images
-  // if it fails, then set that here, and render a default preview instead.
-  const [imgLoadError, setImgLoadError] = useState(false);
+export function getDownloadUrl(props: ViewerProps) {
+  return resolveHostname(`/api/0${getAttachmentUrl(props)}?download=1`);
+}
 
-  const img = (
-    <StyledImageVisualization
-      attachment={screenshot}
-      orgSlug={organization.slug}
-      projectSlug={projectSlug}
-      eventId={screenshot.event_id}
-      onLoad={() => {
-        setIsLoading(false);
-      }}
-      onError={() => {
-        setIsLoading(false);
-        setImgLoadError(true);
-      }}
-    />
-  );
+type Props = ViewerProps & {onOpen: () => void; onDelete?: () => void};
 
-  return imgLoadError ? (
-    <File onClick={onClick}>
-      <NoPreviewFound>
-        <IconImage />
-        {t('No preview found')}
-      </NoPreviewFound>
-      <Tooltip position="right" title={t('Click to download')}>
-        <FileDownload
-          aria-label="feedback-attachment-download-button"
-          href={resolveHostname(
-            `/api/0/projects/${organization.slug}/${projectSlug}/events/${screenshot.event_id}/attachments/${screenshot.id}/?download=1`
-          )}
-        >
-          <TextOverflow>{screenshot.name}</TextOverflow>
-        </FileDownload>
-      </Tooltip>
-    </File>
-  ) : (
-    <StyledPanel className={className}>
-      {isLoading && (
-        <StyledLoadingIndicator>
-          <LoadingIndicator mini />
-        </StyledLoadingIndicator>
-      )}
-      {onClick ? <StyledImageButton onClick={onClick}>{img}</StyledImageButton> : img}
-    </StyledPanel>
+export function FeedbackScreenshot({onOpen, onDelete, ...props}: Props) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  return (
+    <RevealOnHover position="relative" role="listitem" minWidth={0}>
+      <ScreenshotPreview {...props} onOpen={onOpen} />
+      <Container position="absolute" top="0" right="0" padding="sm">
+        <RevealOnHover.Action visible={menuOpen}>
+          <DropdownMenu
+            position="bottom-end"
+            onOpenChange={setMenuOpen}
+            trigger={triggerProps => (
+              <OverlayTrigger.IconButton
+                {...triggerProps}
+                aria-label={t('Actions for %s', props.attachment.name)}
+                icon={<IconEllipsis />}
+                size="xs"
+              />
+            )}
+            items={[
+              {
+                key: 'download',
+                label: t('Download'),
+                externalHref: getDownloadUrl(props),
+              },
+              {
+                key: 'delete',
+                label: t('Delete screenshot'),
+                hidden: !onDelete,
+                priority: 'danger',
+                onAction: onDelete,
+              },
+            ]}
+          />
+        </RevealOnHover.Action>
+      </Container>
+    </RevealOnHover>
   );
 }
 
-const StyledPanel = styled(Panel)`
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  margin-bottom: 0;
-  border: 0;
-  border-radius: ${p => p.theme.radius.md};
+export function ScreenshotPreview({
+  onOpen,
+  ...props
+}: ViewerProps & {onOpen?: () => void}) {
+  // Attachment MIME types are unreliable. Let the browser try decoding each file.
+  const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
+  const [isLong, setIsLong] = useState(false);
+  const name = props.attachment.name;
+
+  const preview = (
+    <Preview
+      {...props}
+      fit={isLong ? (onOpen ? 'crop' : 'scroll') : 'contain'}
+      onLoad={({currentTarget: {naturalHeight, naturalWidth}}) => {
+        setIsLong(naturalHeight / naturalWidth > LONG_ASPECT_RATIO);
+        setStatus('ready');
+      }}
+      onError={() => setStatus('error')}
+    />
+  );
+
+  return (
+    <Frame
+      background="secondary"
+      borderColor="secondary"
+      radius="md"
+      overflow={onOpen ? 'hidden' : 'auto'}
+      position="relative"
+      width="100%"
+      minHeight="144px"
+      height={onOpen ? undefined : 'calc(100dvh - 176px)'}
+    >
+      {status === 'error' ? (
+        <Stack
+          align="center"
+          justify="center"
+          gap="md"
+          padding="md"
+          position="absolute"
+          inset="0"
+        >
+          <Text size="sm" bold>
+            {t('Preview unavailable')}
+          </Text>
+          <Container maxWidth="100%">
+            <InfoText mode="overflowOnly" title={name} size="sm" variant="muted">
+              {name}
+            </InfoText>
+          </Container>
+          <Flex gap="sm" wrap="wrap" justify="center">
+            <Button size="xs" onClick={() => setStatus('loading')}>
+              {t('Retry')}
+            </Button>
+            <LinkButton size="xs" href={getDownloadUrl(props)} external>
+              {t('Download')}
+            </LinkButton>
+          </Flex>
+        </Stack>
+      ) : onOpen ? (
+        <ImageButton
+          variant="link"
+          disabled={status === 'loading'}
+          aria-label={t('Open screenshot %s', name)}
+          onClick={onOpen}
+        >
+          {preview}
+        </ImageButton>
+      ) : (
+        preview
+      )}
+      {status === 'loading' && (
+        <Flex
+          role="status"
+          gap="sm"
+          align="center"
+          justify="center"
+          position="absolute"
+          inset="0"
+          background="secondary"
+        >
+          <Flex align="center" height="24px">
+            <Spinner size={18} />
+          </Flex>
+          <Text size="sm" variant="muted">
+            {t('Loading preview…')}
+          </Text>
+        </Flex>
+      )}
+    </Frame>
+  );
+}
+
+const Frame = styled(Container)`
+  aspect-ratio: 16 / 9;
 `;
 
-const StyledLoadingIndicator = styled('div')`
-  display: flex;
-  align-items: center;
-  justify-content: center;
+const Preview = styled(ImageViewer)<{fit: 'contain' | 'crop' | 'scroll'}>`
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  ${p =>
+    p.fit !== 'scroll' &&
+    css`
+      width: 100%;
+      height: 100%;
+      object-fit: ${p.fit === 'crop' ? 'cover' : 'scale-down'};
+      object-position: ${p.fit === 'crop' ? 'top' : 'center'};
+    `}
+`;
+
+const ImageButton = styled(Button)`
+  width: 100%;
   height: 100%;
-  background: ${p => p.theme.tokens.background.transparent.accent.muted};
-`;
-
-const StyledImageButton = styled('button')`
   cursor: zoom-in;
-  background: none;
-  padding: 0;
-  border: 0;
-  overflow: auto;
-`;
 
-const StyledImageVisualization = styled(ImageVisualization)`
-  z-index: 1;
-  border: 0;
-  border-radius: ${p => p.theme.radius.md};
-  overflow: hidden;
-  width: auto;
-  height: auto;
-  object-fit: unset;
-`;
-const FileDownload = styled('a')`
-  cursor: pointer;
-  padding: ${p => p.theme.space.md};
-  text-decoration: underline;
-  color: inherit;
-  :hover {
-    color: inherit;
-    text-decoration: underline;
+  && > [data-button-label] {
+    width: 100%;
   }
-`;
 
-const File = styled(StyledPanel)`
-  background: ${p => p.theme.tokens.background.transparent.accent.muted};
-  padding: ${p => p.theme.space.xl};
-  max-width: 300px;
-`;
-
-const NoPreviewFound = styled('p')`
-  color: ${p => p.theme.tokens.content.secondary};
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: ${p => p.theme.space.xs};
-  justify-content: center;
-  margin: 0;
+  /* Frame clips the default focus ring */
+  &:focus-visible {
+    box-shadow: none;
+    outline: 2px solid ${p => p.theme.tokens.focus.default};
+    outline-offset: -2px;
+  }
 `;
