@@ -1,5 +1,7 @@
 import datetime
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from sentry.models.apitoken import ApiToken
@@ -482,6 +484,52 @@ class ReleaseDeploysCreateTest(APITestCase):
             project=project_bar, release=release, environment=environment
         )
         assert rpe.last_deploy_id == deploy.id
+
+    def test_project_resolution_query_count_is_bounded(self) -> None:
+        projects = [self.create_project(organization=self.org, name=f"p{i}") for i in range(5)]
+        release = Release.objects.create(organization_id=self.org.id, version="1", total_deploys=0)
+        for project in projects:
+            release.add_project(project)
+        url = reverse(
+            "sentry-api-0-organization-release-deploys",
+            kwargs={
+                "organization_id_or_slug": self.org.slug,
+                "version": release.version,
+            },
+        )
+
+        with CaptureQueriesContext(connection) as context:
+            response = self.client.post(
+                url,
+                data={"environment": "production", "projects": [p.slug for p in projects]},
+            )
+
+        assert response.status_code == 201, response.content
+        project_queries = [
+            query["sql"]
+            for query in context.captured_queries
+            if 'FROM "sentry_project"' in query["sql"] and " IN (" in query["sql"]
+        ]
+        assert len(project_queries) == 1
+
+    def test_null_projects_is_rejected(self) -> None:
+        release = Release.objects.create(organization_id=self.org.id, version="1", total_deploys=0)
+        release.add_project(self.project)
+        url = reverse(
+            "sentry-api-0-organization-release-deploys",
+            kwargs={
+                "organization_id_or_slug": self.org.slug,
+                "version": release.version,
+            },
+        )
+
+        response = self.client.post(
+            url, data={"environment": "production", "projects": None}, format="json"
+        )
+
+        assert response.status_code == 400
+        assert response.data == {"projects": ["This field may not be null."]}
+        assert not Deploy.objects.filter(release=release).exists()
 
     def test_with_invalid_project_slug(self) -> None:
         bar_project = self.create_project(organization=self.org, name="bar")
