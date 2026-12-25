@@ -1,7 +1,14 @@
 import type {Theme} from '@emotion/react';
+import {IconClock} from '@sentry/icons/clock';
 import type {CustomSeriesRenderItem, LineSeriesOption, SeriesOption} from 'echarts';
+import type {CallbackDataParams} from 'echarts/types/dist/shared';
+
+import {formatDateTime} from '@sentry/scraps/dateTime';
+import {Flex, Stack} from '@sentry/scraps/layout';
+import {Text} from '@sentry/scraps/text';
 
 import type {CartesianCoordSys} from 'sentry/components/charts/bands/bandShapes';
+import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {
   ANOMALY_AREA_COLOR,
@@ -10,11 +17,15 @@ import {
   ANOMALY_THRESHOLD_AREA_OPACITY,
 } from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
 import {mergeTimeRanges, type TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import {TooltipSeriesRow} from 'sentry/views/dashboards/widgets/timeSeriesWidget/tooltipSeriesRow';
+import {smartRound} from 'sentry/views/detectors/utils/anomalyThresholdSeries';
 
 import type {
   Plottable,
   PlottableConfidence,
   PlottableTimeSeriesValueType,
+  PlottableTooltipContext,
+  TooltipBaggage,
 } from './plottable';
 
 /**
@@ -61,6 +72,10 @@ type AnomaliesConfig = {
    */
   interval: number;
   name: string;
+  /**
+   * Name of the plottable the anomalies were detected on
+   */
+  seriesName: string;
 };
 
 type AnomaliesPlottingOptions = {
@@ -121,8 +136,43 @@ export class Anomalies implements Plottable {
     return {range, isOngoing: range.end > (this.end ?? -Infinity)};
   }
 
+  getBaggage(timestamp: number): TooltipBaggage {
+    const threshold = this.getThresholdAt(timestamp);
+    return threshold === null ? {} : {thresholds: {[this.config.seriesName]: threshold}};
+  }
+
+  /**
+   * Only the threshold gets a row; the other anomaly series are shading
+   */
+  renderTooltipRow(
+    param: CallbackDataParams,
+    {formatValue}: PlottableTooltipContext
+  ): React.ReactNode {
+    const value = Array.isArray(param.value) ? param.value[1] : undefined;
+    if (param.seriesName !== this.upperSeriesName || typeof value !== 'number') {
+      return null;
+    }
+
+    return (
+      <TooltipSeriesRow
+        color={param.color}
+        label={t('threshold')}
+        value={formatValue(smartRound(value), this.dataType)}
+      />
+    );
+  }
+
+  renderTooltipExtra({timestamp, utc}: PlottableTooltipContext): React.ReactNode {
+    const anomaly = this.getAnomalyAt(timestamp);
+    return anomaly ? <AnomalyTooltipDetails anomaly={anomaly} utc={utc} /> : null;
+  }
+
   get name(): string {
     return this.config.name;
+  }
+
+  private get upperSeriesName(): string {
+    return `${this.name}-upper`;
   }
 
   get dataType(): PlottableTimeSeriesValueType {
@@ -152,8 +202,6 @@ export class Anomalies implements Plottable {
       bucket.yhatUpper ?? null,
     ]);
 
-    // The lines are decoration only, so they're silent: the tooltip reads
-    // them via `getThresholdAt` and `getAnomalyAt`
     const lineSeriesBase: LineSeriesOption = {
       type: 'line',
       symbol: 'none',
@@ -205,7 +253,7 @@ export class Anomalies implements Plottable {
       {
         ...lineSeriesBase,
         id: `${this.name}-upper`,
-        name: `${this.name}-upper`,
+        name: this.upperSeriesName,
         data: upperData,
         color,
         lineStyle: {color, type: 'dashed', width: 1},
@@ -225,4 +273,48 @@ export class Anomalies implements Plottable {
       },
     ];
   }
+}
+
+interface AnomalyTooltipDetailsProps {
+  anomaly: Anomaly;
+  utc: boolean;
+}
+
+/**
+ * Matches the tooltip header's format, minus the timezone
+ */
+function formatTime(timestamp: number, utc: boolean): string {
+  return formatDateTime(timestamp, {
+    timezone: utc ? 'UTC' : undefined,
+    showTimezone: false,
+  });
+}
+
+function PeriodRow({label, time}: {label: string; time: string}) {
+  return (
+    <Flex justify="between" align="center" gap="xl">
+      <Flex as="span" align="center" gap="sm">
+        <IconClock size="xs" variant="muted" />
+        <Text>{label}</Text>
+      </Flex>
+      <Text>{time}</Text>
+    </Flex>
+  );
+}
+
+/**
+ * The anomaly's start and end, for its tooltip
+ */
+function AnomalyTooltipDetails({anomaly, utc}: AnomalyTooltipDetailsProps) {
+  const {range, isOngoing} = anomaly;
+
+  return (
+    <Stack width="100%">
+      <PeriodRow label={t('Started')} time={formatTime(range.start, utc)} />
+      <PeriodRow
+        label={t('Ended')}
+        time={isOngoing ? t('Ongoing') : formatTime(range.end, utc)}
+      />
+    </Stack>
+  );
 }

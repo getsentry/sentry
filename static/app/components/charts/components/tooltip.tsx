@@ -162,6 +162,12 @@ export type FormatterOptions = Pick<
      */
     renderSeriesDetails?: (seriesNames: string[], timestamp: number) => string;
     /**
+     * HTML for all the visible series' rows, in place of the default rows. Called
+     * once, after sorting and limiting, so it can render every row in one pass.
+     * Not supported together with `subLabels`.
+     */
+    renderSeriesRows?: (series: CallbackDataParams[]) => string;
+    /**
      * If true does not display sublabels with a value of 0.
      */
     skipZeroValuedSubLabels?: boolean;
@@ -187,6 +193,7 @@ export function getFormatter({
   limit,
   renderHeader,
   renderSeriesDetails,
+  renderSeriesRows,
   skipZeroValuedSubLabels,
 }: FormatterOptions): TooltipComponentFormatterCallback<any> {
   const getFilter = (seriesParam: any) => {
@@ -276,7 +283,10 @@ export function getFormatter({
 
     const visibleSeriesParams = seriesParams.filter(getFilter);
 
-    const {series, total} = visibleSeriesParams.reduce<{series: string[]; total: number}>(
+    const customRows = renderSeriesRows?.(visibleSeriesParams);
+    const defaultRowParams = customRows === undefined ? visibleSeriesParams : [];
+
+    const {series, total} = defaultRowParams.reduce<{series: string[]; total: number}>(
       (acc, serie) => {
         const formattedLabel = nameFormatter(
           truncationFormatter(serie.seriesName ?? '', truncate),
@@ -334,7 +344,7 @@ export function getFormatter({
 
         return acc;
       },
-      {series: [], total: 0}
+      {series: customRows ? [customRows] : [], total: 0}
     );
 
     if (hiddenSeriesCount > 0) {
