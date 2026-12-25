@@ -193,6 +193,7 @@ class SentryAppDetailsEndpoint(SentryAppBaseEndpoint):
                 webhook_headers=result.get("webhookHeaders"),
                 popularity=result.get("popularity"),
                 is_disabled=result.get("isDisabled"),
+                sales_only=result.get("salesOnly"),
             ).run(user=user)
 
             return Response(

@@ -579,6 +579,61 @@ class UpdateSentryAppDetailsTest(SentryAppDetailsTest):
         )
         assert SentryApp.objects.get(id=app.id).popularity == self.popularity
 
+    @override_options({"staff.ga-rollout": True})
+    def test_staff_can_mark_app_sales_only(self) -> None:
+        self.published_app.update(metadata={"other": "kept"})
+        self.login_as(user=self.staff_user, staff=True)
+
+        self.get_success_response(self.published_app.slug, salesOnly=True, status_code=200)
+
+        self.published_app.refresh_from_db()
+        assert self.published_app.is_sales_only
+        assert self.published_app.metadata == {"other": "kept", "sales_only": True}
+
+    @override_options({"staff.ga-rollout": True})
+    def test_staff_can_clear_sales_only_mark(self) -> None:
+        self.published_app.update(metadata={"other": "kept", "sales_only": True})
+        self.login_as(user=self.staff_user, staff=True)
+
+        self.get_success_response(self.published_app.slug, salesOnly=False, status_code=200)
+
+        self.published_app.refresh_from_db()
+        assert not self.published_app.is_sales_only
+        assert self.published_app.metadata == {"other": "kept"}
+
+    @override_options({"staff.ga-rollout": False})
+    def test_superuser_can_mark_app_sales_only(self) -> None:
+        self.login_as(user=self.superuser, superuser=True)
+
+        self.get_success_response(self.published_app.slug, salesOnly=True, status_code=200)
+
+        self.published_app.refresh_from_db()
+        assert self.published_app.is_sales_only
+
+    @override_options({"staff.ga-rollout": True})
+    def test_owner_cannot_mark_app_sales_only(self) -> None:
+        self.get_success_response(self.unpublished_app.slug, salesOnly=True, status_code=200)
+
+        self.unpublished_app.refresh_from_db()
+        assert not self.unpublished_app.is_sales_only
+
+    @override_options({"staff.ga-rollout": True})
+    def test_owner_cannot_clear_sales_only_mark(self) -> None:
+        self.unpublished_app.update(metadata={"sales_only": True})
+
+        self.get_success_response(self.unpublished_app.slug, salesOnly=False, status_code=200)
+
+        self.unpublished_app.refresh_from_db()
+        assert self.unpublished_app.is_sales_only
+
+    def test_update_without_sales_only_keeps_mark(self) -> None:
+        self.unpublished_app.update(metadata={"sales_only": True})
+
+        self.get_success_response(self.unpublished_app.slug, name="Renamed", status_code=200)
+
+        self.unpublished_app.refresh_from_db()
+        assert self.unpublished_app.is_sales_only
+
     @override_options({"staff.ga-rollout": False})
     def test_superuser_can_publish_apps(self) -> None:
         self.login_as(user=self.superuser, superuser=True)

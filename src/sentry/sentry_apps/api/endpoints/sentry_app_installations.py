@@ -24,7 +24,7 @@ from sentry.sentry_apps.api.serializers.sentry_app_installation import (
     SentryAppInstallationSerializer,
 )
 from sentry.sentry_apps.installations import SentryAppInstallationCreator
-from sentry.sentry_apps.models.sentry_app import SentryApp
+from sentry.sentry_apps.models.sentry_app import SALES_ONLY_FEATURE, SentryApp
 from sentry.sentry_apps.models.sentry_app_installation import SentryAppInstallation
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -88,6 +88,13 @@ class SentryAppInstallationsEndpoint(SentryAppInstallationsBaseEndpoint):
             app.status != SentryAppStatus.PUBLISHED
             and app.owner_id != organization.id
             and not superuser_has_permission(request)
+        ):
+            return Response(status=404)
+
+        if (
+            app.is_sales_only
+            and app.owner_id != organization.id
+            and not features.has(SALES_ONLY_FEATURE, organization, actor=request.user)
         ):
             return Response(status=404)
 

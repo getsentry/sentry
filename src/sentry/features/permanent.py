@@ -75,6 +75,9 @@ def register_permanent_features(manager: FeatureManager) -> None:
         "organizations:integrations-enterprise-incident-management": FlagpoleFeature(
             default=True, api_expose=True
         ),
+        # Lets an organization see and install integrations marked as sales-only
+        # (enterprise plans). Existing installations keep working without it.
+        "organizations:integrations-sales-only": FlagpoleFeature(default=False, api_expose=True),
         # Enable interface functionality to receive event hooks.
         "organizations:integrations-event-hooks": FlagpoleFeature(default=True, api_expose=True),
         # Allow orgs to automatically create Tickets in Issue Alerts

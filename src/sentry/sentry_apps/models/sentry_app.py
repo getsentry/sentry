@@ -80,6 +80,12 @@ MASKED_VALUE = "*" * 64
 UUID_CHARS_IN_SLUG = 6
 
 
+# Sales-led integrations are sold to enterprise customers, so only organizations
+# with SALES_ONLY_FEATURE may list or install them. Staff set the mark.
+SALES_ONLY_METADATA_KEY = "sales_only"
+SALES_ONLY_FEATURE = "organizations:integrations-sales-only"
+
+
 def default_uuid() -> str:
     return str(uuid.uuid4())
 
@@ -191,6 +197,10 @@ class SentryApp(ParanoidModel, HasApiScopes, Model):
     @property
     def is_publish_request_inprogress(self) -> bool:
         return self.status == SentryAppStatus.PUBLISH_REQUEST_INPROGRESS
+
+    @property
+    def is_sales_only(self) -> bool:
+        return bool(self.metadata.get(SALES_ONLY_METADATA_KEY, False))
 
     @property
     def slug_for_metrics(self) -> str:

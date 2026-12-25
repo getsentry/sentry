@@ -116,6 +116,7 @@ class URLField(serializers.URLField):
         "popularity": "Internal ranking value used to order integrations in the directory.",
         "isDisabled": "Set by Sentry when an integration is disabled; not client-settable.",
         "status": "Only applied for elevated Sentry staff; ignored for everyone else.",
+        "salesOnly": "Only applied for elevated Sentry staff; ignored for everyone else.",
     }
 )
 class SentryAppParser(Serializer):
@@ -206,6 +207,7 @@ class SentryAppParser(Serializer):
         required=False,
         allow_null=True,
     )
+    salesOnly = serializers.BooleanField(required=False)
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         self.active_staff: bool = kwargs.pop("active_staff", False)

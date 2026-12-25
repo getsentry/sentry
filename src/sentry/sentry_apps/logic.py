@@ -41,6 +41,7 @@ from sentry.sentry_apps.metrics import (
 )
 from sentry.sentry_apps.models.sentry_app import (
     MASKED_VALUE,
+    SALES_ONLY_METADATA_KEY,
     UUID_CHARS_IN_SLUG,
     SentryApp,
     default_uuid,
@@ -120,6 +121,7 @@ class SentryAppUpdater:
     popularity: int | None = None
     features: list[int] | None = None
     is_disabled: bool | None = None
+    sales_only: bool | None = None
 
     def run(self, user: RequestPrincipal) -> SentryApp:
         with SentryAppInteractionEvent(
@@ -143,6 +145,7 @@ class SentryAppUpdater:
                 self._update_webhook_headers()
                 new_schema_elements = self._update_schema()
                 self._update_popularity(user=user)
+                self._update_sales_only(user=user)
                 self.sentry_app.save()
             self._update_service_hooks()
             self.record_analytics(user, new_schema_elements)
@@ -335,6 +338,16 @@ class SentryAppUpdater:
         if self.popularity is not None:
             if _is_elevated_user(user):
                 self.sentry_app.popularity = self.popularity
+
+    def _update_sales_only(self, user: RequestPrincipal) -> None:
+        if self.sales_only is None or not _is_elevated_user(user):
+            return
+        metadata = dict(self.sentry_app.metadata)
+        if self.sales_only:
+            metadata[SALES_ONLY_METADATA_KEY] = True
+        else:
+            metadata.pop(SALES_ONLY_METADATA_KEY, None)
+        self.sentry_app.metadata = metadata
 
     def _update_schema(self) -> set[str] | None:
         if self.schema is not None:
