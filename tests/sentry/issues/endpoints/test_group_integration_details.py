@@ -28,6 +28,7 @@ from sentry.testutils.factories import EventType
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.skips import requires_snuba
 from sentry.types.activity import ActivityType
+from sentry.users.models.user import User
 from sentry.users.services.user_option import get_option_from_list, user_option_service
 from sentry.utils.http import absolute_uri
 from sentry.utils.locking.lock import Lock
@@ -970,6 +971,68 @@ class GroupIntegrationDetailsTest(APITestCase):
 
         mock_record_halt.assert_not_called()
         self.assert_metric_recorded(mock_record_failure, IntegrationError)
+
+    def _create_issue_description(self, user: User, description: str) -> str:
+        """Create an external issue as the user and return the description the provider got."""
+        self.login_as(user)
+        integration = self.create_integration(
+            organization=self.organization, provider="example", external_id="example:1"
+        )
+        path = f"/api/0/organizations/{self.organization.slug}/issues/{self.group.id}/integrations/{integration.id}/"
+        issue = {"key": "APP-123", "title": "title", "description": "description"}
+        with (
+            self.feature("organizations:integrations-issue-basic"),
+            mock.patch.object(ExampleIntegration, "create_issue", return_value=issue) as create,
+        ):
+            response = self.client.post(path, data={"description": description})
+
+        assert response.status_code == 201, response.content
+        return create.call_args.args[0]["description"]
+
+    def test_post_attributes_issue_to_user(self) -> None:
+        user = self.create_user(name="Jane  Doe\n")
+        self.create_member(user=user, organization=self.organization, teams=[self.team])
+
+        assert self._create_issue_description(user, "Something broke") == (
+            "Something broke\n\n_Created by Sentry on behalf of Jane Doe_"
+        )
+
+    def test_post_does_not_expose_email_of_user_without_name(self) -> None:
+        user = self.create_user(email="jane@example.com", name="")
+        self.create_member(user=user, organization=self.organization, teams=[self.team])
+
+        assert self._create_issue_description(user, "Something broke") == "Something broke"
+
+    def test_post_does_not_expose_email_stored_as_name(self) -> None:
+        user = self.create_user(email="jane@example.com", name="jane@example.com")
+        self.create_member(user=user, organization=self.organization, teams=[self.team])
+
+        assert self._create_issue_description(user, "Something broke") == "Something broke"
+
+    def test_post_leaves_empty_description_for_provider_to_validate(self) -> None:
+        user = self.create_user(name="Jane Doe")
+        self.create_member(user=user, organization=self.organization, teams=[self.team])
+
+        assert self._create_issue_description(user, "") == ""
+
+    @mock.patch.object(ExampleIntegration, "after_link_issue")
+    def test_put_attributes_comment_to_user(self, mock_after_link: mock.MagicMock) -> None:
+        user = self.create_user(name="Jane Doe")
+        self.create_member(user=user, organization=self.organization, teams=[self.team])
+        self.login_as(user)
+        integration = self.create_integration(
+            organization=self.organization, provider="example", external_id="example:1"
+        )
+        path = f"/api/0/organizations/{self.organization.slug}/issues/{self.group.id}/integrations/{integration.id}/"
+        with self.feature("organizations:integrations-issue-basic"):
+            response = self.client.put(
+                path, data={"externalIssue": "APP-123", "comment": "Same bug"}
+            )
+
+        assert response.status_code == 201, response.content
+        assert mock_after_link.call_args.kwargs["data"]["comment"] == (
+            "Same bug\n\n_Created by Sentry on behalf of Jane Doe_"
+        )
 
     def test_post_feature_disabled(self) -> None:
         self.login_as(user=self.user)
