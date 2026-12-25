@@ -12,7 +12,6 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {dashboardsApiOptions} from 'sentry/utils/dashboards/dashboardsApiOptions';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import * as qs from 'sentry/utils/url/qs';
@@ -21,12 +20,11 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {mergeGlobalFilters} from './globalFilter/utils';
 import {useGetPrebuiltDashboard} from './utils/usePopulateLinkedDashboards';
 import {assignTempId} from './layoutUtils';
-import type {DashboardDetails, DashboardListItem} from './types';
+import type {DashboardDetails} from './types';
 import {getCurrentPageFilters, hasSavedPageFilters} from './utils';
 
 type OrgDashboardsChildrenProps = {
   dashboard: DashboardDetails | null;
-  dashboards: DashboardListItem[];
   error: boolean;
   onDashboardUpdate: (updatedDashboard: DashboardDetails) => void;
 };
@@ -54,13 +52,6 @@ export function OrgDashboards({children, initialDashboard}: OrgDashboardsProps) 
   const [selectedDashboardState, setSelectedDashboardState] = useState(
     initialDashboard ?? null
   );
-
-  const {
-    data: dashboards,
-    isPending: isDashboardsPending,
-    isError: isDashboardsError,
-    error: dashboardsError,
-  } = useQuery({...dashboardsApiOptions(organization), retry: false});
 
   const {
     data: fetchedSelectedDashboard,
@@ -162,17 +153,16 @@ export function OrgDashboards({children, initialDashboard}: OrgDashboardsProps) 
 
   const childrenProps = useMemo(
     () => ({
-      error: Boolean(dashboardsError || selectedDashboardError),
+      error: Boolean(selectedDashboardError),
       dashboard: selectedDashboard
         ? {...selectedDashboard, widgets: selectedDashboard.widgets.map(assignTempId)}
         : null,
-      dashboards: Array.isArray(dashboards) ? dashboards : [],
       onDashboardUpdate: setSelectedDashboardState,
     }),
-    [dashboardsError, selectedDashboardError, selectedDashboard, dashboards]
+    [selectedDashboardError, selectedDashboard]
   );
 
-  if (isDashboardsPending || isSelectedDashboardLoading || isPrebuiltDashboardLoading) {
+  if (isSelectedDashboardLoading || isPrebuiltDashboardLoading) {
     return (
       <Stack flex={1} padding="2xl 3xl">
         <LoadingIndicator />
@@ -180,13 +170,11 @@ export function OrgDashboards({children, initialDashboard}: OrgDashboardsProps) 
     );
   }
 
-  if (isDashboardsError || isSelectedDashboardError) {
-    const notFound =
-      (dashboardsError instanceof RequestError && dashboardsError.status === 404) ||
-      (selectedDashboardError instanceof RequestError &&
-        selectedDashboardError.status === 404);
-
-    if (notFound) {
+  if (isSelectedDashboardError) {
+    if (
+      selectedDashboardError instanceof RequestError &&
+      selectedDashboardError.status === 404
+    ) {
       return <NotFound />;
     }
 
