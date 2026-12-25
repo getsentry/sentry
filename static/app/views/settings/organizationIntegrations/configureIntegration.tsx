@@ -29,6 +29,7 @@ import {List} from 'sentry/components/list';
 import {ListItem} from 'sentry/components/list/listItem';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {openPipelineModal} from 'sentry/components/pipeline/modal';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import type {
@@ -342,6 +343,28 @@ function IntegrationMainTab({
               endpoint={integrationEndpoint}
               onUpdated={() => queryClient.invalidateQueries(integrationQueryOptions)}
             />
+          ) : provider.key === 'custom-mcp' ? (
+            <Flex align="center" justify="between" gap="md">
+              <Text>
+                {typeof integration.configData?.url === 'string'
+                  ? integration.configData.url
+                  : ''}
+              </Text>
+              <Button
+                onClick={() =>
+                  openPipelineModal({
+                    type: 'integration',
+                    provider: 'custom-mcp',
+                    initialData: {integrationId: integration.id},
+                    title: t('Edit MCP server'),
+                    onComplete: () =>
+                      queryClient.invalidateQueries(integrationQueryOptions),
+                  })
+                }
+              >
+                {t('Edit and retest')}
+              </Button>
+            </Flex>
           ) : provider.key === 'grafana' ? (
             <GrafanaIntegrationForm
               key={integration.id}

@@ -6,6 +6,7 @@ import bitbucketserver from 'sentry-logos/logo-bitbucket-server.svg';
 import bitbucket from 'sentry-logos/logo-bitbucket.svg';
 import claude_code from 'sentry-logos/logo-claude.svg';
 import cursor from 'sentry-logos/logo-cursor.svg';
+import customMcp from 'sentry-logos/logo-custom-mcp.svg';
 import datadog from 'sentry-logos/logo-datadog.svg';
 import placeholder from 'sentry-logos/logo-default.svg';
 import discord from 'sentry-logos/logo-discord.svg';
@@ -58,6 +59,7 @@ const PLUGIN_ICONS = {
   codex,
   cursor,
   cursor_origin: cursor,
+  'custom-mcp': customMcp,
   datadog,
   datadog_pat: datadog,
   asana,
