@@ -1,7 +1,7 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
-import {render, screen} from 'sentry-test/reactTestingLibrary';
+import {render, screen, waitFor} from 'sentry-test/reactTestingLibrary';
 import {resetMockDate, setMockDate} from 'sentry-test/utils';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
@@ -128,5 +128,107 @@ describe('Renders QuotaExceededAlert correctly for spans', () => {
     expect(
       screen.getByRole('link', {name: /increase your on-demand budget/})
     ).toHaveAttribute('href', '/checkout/?referrer=trace-view&skipBundles=true');
+  });
+
+  describe('profiles', () => {
+    const billingOrganization = OrganizationFixture({access: ['org:billing']});
+    const getProfilesSubscription = () => {
+      const subscription = SubscriptionFixture({
+        organization,
+        plan: 'am3_team',
+        canTrial: false,
+        onDemandMaxSpend: 0,
+        onDemandBudgets: undefined,
+        productTrials: [],
+      });
+      subscription.categories.profileDuration = {
+        ...subscription.categories.profileDuration!,
+        usageExceeded: true,
+      };
+      return subscription;
+    };
+
+    it('renders alert when profiles are dropped with no budget', async () => {
+      const usageStatsRequest = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/stats_v2/`,
+        method: 'GET',
+        body: {
+          groups: [
+            {
+              by: {reason: 'profile_duration_usage_exceeded'},
+              totals: {'sum(quantity)': 1000},
+            },
+          ],
+        },
+      });
+      SubscriptionStore.set(organization.slug, getProfilesSubscription());
+
+      render(
+        <QuotaExceededAlert traceItemDataset="profiles" referrer="profiling-landing" />,
+        {organization: billingOrganization, initialRouterConfig}
+      );
+
+      expect(
+        await screen.findByText(
+          'Profiles are being dropped because your plan has no pay-as-you-go budget for Continuous Profiling.'
+        )
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', {name: 'Setup Pay-as-you-go'})
+      ).toBeInTheDocument();
+      expect(usageStatsRequest).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          query: expect.objectContaining({
+            category: ['profile', 'profile_chunk', 'profile_chunk_ui'],
+          }),
+        })
+      );
+    });
+
+    it('offers a Business trial when available', async () => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/stats_v2/`,
+        method: 'GET',
+        body: {
+          groups: [
+            {
+              by: {reason: 'profile_duration_usage_exceeded'},
+              totals: {'sum(quantity)': 1000},
+            },
+          ],
+        },
+      });
+      SubscriptionStore.set(organization.slug, {
+        ...getProfilesSubscription(),
+        canTrial: true,
+      });
+
+      render(
+        <QuotaExceededAlert traceItemDataset="profiles" referrer="profiling-landing" />,
+        {organization: billingOrganization, initialRouterConfig}
+      );
+
+      expect(
+        await screen.findByRole('button', {name: 'Start 14-Day Trial'})
+      ).toBeInTheDocument();
+    });
+
+    it('does not render when no profiles were dropped', async () => {
+      const usageStatsRequest = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/stats_v2/`,
+        method: 'GET',
+        body: {groups: []},
+      });
+      SubscriptionStore.set(organization.slug, getProfilesSubscription());
+
+      render(
+        <QuotaExceededAlert traceItemDataset="profiles" referrer="profiling-landing" />,
+        {organization: billingOrganization, initialRouterConfig}
+      );
+
+      await waitFor(() => expect(usageStatsRequest).toHaveBeenCalled());
+      expect(screen.queryByText(/Profiles are being dropped/)).not.toBeInTheDocument();
+    });
   });
 });
