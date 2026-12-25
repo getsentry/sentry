@@ -1,5 +1,6 @@
 import logging
 
+from django.db import router, transaction
 from django.db.models import F
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -98,7 +99,8 @@ def create_deploy(
 ) -> Deploy:
     result = serializer.validated_data
     release_projects = list(release.projects.all())
-    projects = result.get("projects", release_projects)
+    # A request can name the same project twice.
+    projects = list(dict.fromkeys(result.get("projects", release_projects)))
     invalid_projects = {project.slug for project in projects} - {
         project.slug for project in release_projects
     }
@@ -113,33 +115,45 @@ def create_deploy(
     for project in projects:
         env.add_project(project)
 
-    deploy = Deploy.objects.create(
-        organization_id=organization.id,
-        release=release,
-        environment_id=env.id,
-        date_finished=result.get("dateFinished") or timezone.now(),
-        date_started=result.get("dateStarted"),
-        name=result.get("name"),
-        url=result.get("url"),
-        user_agent=user_agent,
-    )
-    deploy_created.send_robust(deploy=deploy, sender=create_deploy)
-
-    # XXX(dcramer): this has a race for most recent deploy, but
-    # should be unlikely to hit in the real world
-    Release.objects.filter(id=release.id).update(
-        total_deploys=F("total_deploys") + 1,
-        last_deploy_id=deploy.id,
-    )
-
-    for project in projects:
-        ReleaseProjectEnvironment.objects.update_or_create(
+    # A deploy that the release doesn't know about can't be repaired by a retry:
+    # the client either finds it and stops, or creates a second one.
+    with transaction.atomic(router.db_for_write(Deploy)):
+        deploy = Deploy.objects.create(
+            organization_id=organization.id,
             release=release,
-            environment=env,
-            project=project,
-            defaults={"last_deploy_id": deploy.id},
+            environment_id=env.id,
+            date_finished=result.get("dateFinished") or timezone.now(),
+            date_started=result.get("dateStarted"),
+            name=result.get("name"),
+            url=result.get("url"),
+            user_agent=user_agent,
         )
 
+        # XXX(dcramer): this has a race for most recent deploy, but
+        # should be unlikely to hit in the real world
+        Release.objects.filter(id=release.id).update(
+            total_deploys=F("total_deploys") + 1,
+            last_deploy_id=deploy.id,
+        )
+
+        # One statement for all projects: a savepoint per project would add up in
+        # this transaction, and a release can have any number of them.
+        ReleaseProjectEnvironment.objects.bulk_create(
+            [
+                ReleaseProjectEnvironment(
+                    release=release,
+                    environment=env,
+                    project=project,
+                    last_deploy_id=deploy.id,
+                )
+                for project in projects
+            ],
+            update_conflicts=True,
+            unique_fields=["project", "release", "environment"],
+            update_fields=["last_deploy_id"],
+        )
+
+    deploy_created.send_robust(deploy=deploy, sender=create_deploy)
     Deploy.notify_if_ready(deploy.id)
 
     return deploy
