@@ -534,6 +534,7 @@ function SudoModalContent({
                   <field.Password
                     value={field.state.value}
                     onChange={field.handleChange}
+                    autoComplete="current-password"
                     autoFocus
                   />
                 </field.Layout.Stack>

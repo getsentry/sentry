@@ -98,7 +98,7 @@ export function TotpEnrollForm({
               <field.Input
                 value={field.state.value}
                 onChange={field.handleChange}
-                autoComplete="off"
+                autoComplete="one-time-code"
                 maxLength={OTP_MAX_LENGTH}
               />
             </field.Layout.Row>

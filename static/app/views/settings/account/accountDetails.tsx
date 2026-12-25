@@ -185,6 +185,7 @@ export default function AccountDetails() {
                 <field.Input
                   value={field.state.value}
                   onChange={field.handleChange}
+                  autoComplete="name"
                   placeholder="e.g. John Doe"
                 />
               </field.Layout.Row>
@@ -203,6 +204,7 @@ export default function AccountDetails() {
                   <field.Input
                     value={field.state.value}
                     onChange={field.handleChange}
+                    autoComplete="username"
                     placeholder="e.g. name@example.com"
                     disabled={user.isManaged}
                   />
