@@ -296,6 +296,50 @@ class FetchAIModelMetadataTest(TestCase):
         assert gpt5.get("contextSize") == 128000
 
     @responses.activate
+    def test_fetch_ai_model_metadata_openrouter_1h_cache_write_price(self) -> None:
+        """Test that OpenRouter's separate 1-hour cache write rate is preserved."""
+        mock_openrouter_response = {
+            "data": [
+                {
+                    "id": "anthropic/claude-haiku-4.5",
+                    "context_length": 200000,
+                    "pricing": {
+                        "prompt": "0.000001",
+                        "completion": "0.000005",
+                        "input_cache_read": "0.0000001",
+                        "input_cache_write": "0.00000125",
+                        "input_cache_write_1h": "0.000002",
+                    },
+                },
+                {
+                    "id": "openai/gpt-4",
+                    "pricing": {
+                        "prompt": "0.0000003",
+                        "completion": "0.00000165",
+                        "input_cache_read": "0.0000003",
+                        "input_cache_write": "0.00000125",
+                    },
+                },
+            ]
+        }
+        self._mock_openrouter_api_response(mock_openrouter_response)
+        self._mock_models_dev_api_response({})
+
+        fetch_ai_model_metadata()
+
+        cached_data = _get_metadata_from_cache()
+        assert cached_data is not None
+        models = cached_data.get("models")
+        assert models is not None
+
+        haiku_costs = models["claude-haiku-4.5"]["costs"]
+        assert haiku_costs["inputCacheWritePerToken"] == 0.00000125
+        assert haiku_costs["inputCacheWrite1hPerToken"] == 0.000002
+
+        # Models without a 1-hour rate should not get a bogus zero price.
+        assert "inputCacheWrite1hPerToken" not in models["gpt-4"]["costs"]
+
+    @responses.activate
     def test_fetch_ai_model_metadata_missing_pricing(self) -> None:
         """Test handling of models with missing pricing data"""
         mock_openrouter_response = {

@@ -162,6 +162,15 @@ def _fetch_openrouter_models() -> dict[ModelId, AIModelMetadata]:
                 inputCacheWritePerToken=safe_float_conversion(pricing.get("input_cache_write")),
             )
 
+            # OpenRouter publishes a separate 1-hour cache write rate (Anthropic
+            # ephemeral_1h) alongside the default 5-minute rate. Keep it so cache
+            # writes with a 1-hour TTL can be priced at their own rate.
+            input_cache_write_1h = pricing.get("input_cache_write_1h")
+            if input_cache_write_1h is not None:
+                model_cost["inputCacheWrite1hPerToken"] = safe_float_conversion(
+                    input_cache_write_1h
+                )
+
             metadata = AIModelMetadata(costs=model_cost)
 
             context_length = model_data.get("context_length")
