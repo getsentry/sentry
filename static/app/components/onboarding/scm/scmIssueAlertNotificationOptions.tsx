@@ -64,10 +64,12 @@ export function ScmIssueAlertNotificationOptions({analyticsFlow, ...props}: Prop
       </Text>
       <Stack gap="md" width="100%" role="group" aria-labelledby={labelId}>
         <Stack gap="md">
-          <Flex as="label" align="start" gap="md">
-            <Checkbox checked disabled readOnly />
-            <Text bold={false}>{t('Email')}</Text>
-          </Flex>
+          {actions.includes(MultipleCheckboxOptions.EMAIL) && (
+            <Flex as="label" align="start" gap="md">
+              <Checkbox checked disabled readOnly />
+              <Text bold={false}>{t('Email')}</Text>
+            </Flex>
+          )}
           {shouldRenderSetupButton ? null : (
             <IntegrationFeatures
               organization={organization}
