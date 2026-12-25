@@ -1,8 +1,7 @@
-import {Fragment, useEffect, useMemo, useState} from 'react';
-import LazyLoad, {forceCheck} from 'react-lazyload';
+import {Fragment, useMemo, useState} from 'react';
 import {IconAdd} from '@sentry/icons/add';
 import {IconUser} from '@sentry/icons/user';
-import {withProfiler} from '@sentry/react';
+import * as Sentry from '@sentry/react';
 import {useDebouncedValue} from '@tanstack/react-pacer';
 import uniqBy from 'lodash/uniqBy';
 import {createMultiParser, useQueryState} from 'nuqs';
@@ -12,6 +11,7 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 
 import {DocumentationHint} from 'sentry/components/documentationHint';
 import * as Layout from 'sentry/components/layouts/thirds';
+import {LazyRender} from 'sentry/components/lazyRender';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
@@ -29,7 +29,7 @@ import {
   setGroupedEntityTag,
 } from 'sentry/utils/performanceForSentry';
 import {sortProjects} from 'sentry/utils/project/sortProjects';
-import {useIsSeerExplorerSidebarEnabled} from 'sentry/utils/seer/isSeerExplorerEnabled';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -37,24 +37,18 @@ import {useTeamsById} from 'sentry/utils/useTeamsById';
 import {useUser} from 'sentry/utils/useUser';
 import {useUserTeams} from 'sentry/utils/useUserTeams';
 import {TopBar} from 'sentry/views/navigation/topBar';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
+import {useIsContentPaneScroller} from 'sentry/views/seerExplorer/useIsContentPaneScroller';
 
 import {ProjectCard} from './projectCard';
 import {Resources} from './resources';
 import {getTeamParams} from './utils';
 
+const PROJECT_CARD_OBSERVER_OPTIONS = {rootMargin: '400px 0px'};
+
 function ProjectCardList({projects}: {projects: Project[]}) {
   const organization = useOrganization();
   const hasProjectAccess = organization.access.includes('project:read');
-  // Sidebar mode scrolls the content pane instead of the window, even when Seer is closed.
-  const isSidebarMode = useIsSeerExplorerSidebarEnabled();
-
-  // By default react-lazyload will only check for intesecting components on scroll
-  // This forceCheck call is necessary to recalculate when filtering projects
-  useEffect(() => {
-    forceCheck();
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [projects]);
+  const isPaneScroller = useIsContentPaneScroller();
 
   return (
     <Grid
@@ -65,12 +59,11 @@ function ProjectCardList({projects}: {projects: Project[]}) {
       }}
     >
       {sortProjects(projects).map(project => (
-        <LazyLoad
-          debounce={50}
-          height={330}
-          offset={400}
-          overflow={isSidebarMode}
-          unmountIfInvisible
+        <LazyRender
+          containerHeight={330}
+          observerOptions={PROJECT_CARD_OBSERVER_OPTIONS}
+          observeScrollParent={isPaneScroller}
+          unmountWhenHidden
           key={project.slug}
         >
           <ProjectCard
@@ -78,7 +71,7 @@ function ProjectCardList({projects}: {projects: Project[]}) {
             project={project}
             hasProjectAccess={hasProjectAccess}
           />
-        </LazyLoad>
+        </LazyRender>
       ))}
     </Grid>
   );
@@ -280,15 +273,15 @@ function Dashboard() {
   );
 }
 
-function OrganizationDashboard() {
+export default function OrganizationDashboard() {
   const organization = useOrganization();
   return (
-    <Stack flex={1}>
-      <NoProjectMessage organization={organization}>
-        <Dashboard />
-      </NoProjectMessage>
-    </Stack>
+    <Sentry.Profiler name="OrganizationDashboard" updateProps={{}}>
+      <Stack flex={1}>
+        <NoProjectMessage organization={organization}>
+          <Dashboard />
+        </NoProjectMessage>
+      </Stack>
+    </Sentry.Profiler>
   );
 }
-
-export default withProfiler(OrganizationDashboard);

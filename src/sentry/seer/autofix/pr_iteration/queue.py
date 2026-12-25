@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, PrivateAttr, ValidationError
 
 from sentry.seer.agent.client_models import SeerRunState
 from sentry.seer.autofix.constants import AutofixReferrer
@@ -14,9 +14,13 @@ from sentry.utils.redis import load_redis_script, redis_clusters
 
 logger = logging.getLogger(__name__)
 
-drain_list = load_redis_script("utils/drain_list.lua")
+drain_list_into = load_redis_script("utils/drain_list_into.lua")
+move_list_items_to_front = load_redis_script("utils/move_list_items_to_front.lua")
+read_lists = load_redis_script("utils/read_lists.lua")
 
 _QUEUE_TTL_SECONDS = 60 * 60 * 24
+# Matches the consume task's processing deadline.
+_IN_FLIGHT_TTL_SECONDS = 60
 _REDIS_CLUSTER = "default"
 
 
@@ -26,10 +30,17 @@ class QueuedAutofixFeedback(BaseModel):
     feedback: Feedback
     referrer: AutofixReferrer
     actor_user_id: int | None = None
+    # The exact Redis string: LREM matches by value, and re-serializing may differ.
+    _raw: str | None = PrivateAttr(default=None)
 
 
 def _feedback_queue_key(run_id: int) -> str:
     return f"autofix:feedback:{run_id}"
+
+
+def _in_flight_key(run_id: int) -> str:
+    # The hash tag puts this key in the queue key's cluster slot, for the Lua scripts.
+    return f"{{{_feedback_queue_key(run_id)}}}:inflight"
 
 
 def enqueue_autofix_feedback(
@@ -90,16 +101,15 @@ def enqueue_autofix_feedback(
 
 
 def requeue_autofix_feedback(run_id: int, items: Sequence[QueuedAutofixFeedback]) -> None:
-    """Put popped items back at the front of the run's queue, in their original order."""
+    """Move popped items back to the front of the queue, in their original order."""
     if not items:
         return
 
-    redis = redis_clusters.get(_REDIS_CLUSTER)
-    key = _feedback_queue_key(run_id)
-    with redis.pipeline() as pipe:
-        pipe.lpush(key, *(item.json() for item in reversed(items)))
-        pipe.expire(key, _QUEUE_TTL_SECONDS)
-        pipe.execute()
+    move_list_items_to_front(
+        [_in_flight_key(run_id), _feedback_queue_key(run_id)],
+        [_QUEUE_TTL_SECONDS, *(_redis_value(item) for item in items)],
+        redis_clusters.get(_REDIS_CLUSTER),
+    )
 
 
 def record_skipped_autofix_feedback(
@@ -137,15 +147,23 @@ def record_skipped_autofix_feedback(
 
 
 def clear_queued_autofix_feedback(run_id: int) -> None:
-    redis_clusters.get(_REDIS_CLUSTER).delete(_feedback_queue_key(run_id))
+    client = redis_clusters.get(_REDIS_CLUSTER)
+    client.delete(_feedback_queue_key(run_id))
+    client.delete(_in_flight_key(run_id))
+
+
+def _redis_value(item: QueuedAutofixFeedback) -> str:
+    return item._raw if item._raw is not None else item.json()
 
 
 def _parse_queued_item(raw_item: str) -> QueuedAutofixFeedback | None:
     try:
-        return QueuedAutofixFeedback.parse_raw(raw_item)
+        item = QueuedAutofixFeedback.parse_raw(raw_item)
     except (ValidationError, ValueError):
         logger.warning("autofix.feedback_queue.skipped_unparseable_item")
         return None
+    item._raw = raw_item
+    return item
 
 
 def count_queued_autofix_feedback(run_id: int) -> int:
@@ -153,20 +171,52 @@ def count_queued_autofix_feedback(run_id: int) -> int:
     return redis_clusters.get(_REDIS_CLUSTER).llen(_feedback_queue_key(run_id))
 
 
+def _parse_queued_items(raw_items: Sequence[str]) -> list[QueuedAutofixFeedback]:
+    return [item for item in (_parse_queued_item(raw) for raw in raw_items) if item is not None]
+
+
 def peek_queued_autofix_feedback(run_id: int) -> list[QueuedAutofixFeedback]:
-    redis = redis_clusters.get(_REDIS_CLUSTER)
-    key = _feedback_queue_key(run_id)
-    items: list[QueuedAutofixFeedback] = []
+    client = redis_clusters.get(_REDIS_CLUSTER)
+    return _parse_queued_items(client.lrange(_feedback_queue_key(run_id), 0, -1))
 
-    for raw_item in redis.lrange(key, 0, -1):
-        if (item := _parse_queued_item(raw_item)) is not None:
-            items.append(item)
 
-    return items
+def peek_queued_and_in_flight_autofix_feedback(
+    run_id: int,
+) -> tuple[list[QueuedAutofixFeedback], list[QueuedAutofixFeedback]]:
+    """Read both lists in one step, so an item moving between them isn't missed."""
+    queued, in_flight = read_lists(
+        [_feedback_queue_key(run_id), _in_flight_key(run_id)],
+        [],
+        redis_clusters.get(_REDIS_CLUSTER),
+    )
+    return _parse_queued_items(queued), _parse_queued_items(in_flight)
 
 
 def pop_queued_autofix_feedback(run_id: int) -> list[QueuedAutofixFeedback]:
-    client = redis_clusters.get(_REDIS_CLUSTER)
-    raw_items = drain_list([_feedback_queue_key(run_id)], [], client)
+    """Drain the queue into the in-flight list, which the UI shows until Seer has the items.
 
-    return [item for item in (_parse_queued_item(raw) for raw in raw_items) if item is not None]
+    Release or requeue any item that won't reach Seer. The rest expire.
+    """
+    client = redis_clusters.get(_REDIS_CLUSTER)
+    raw_items = drain_list_into(
+        [_feedback_queue_key(run_id), _in_flight_key(run_id)],
+        [_IN_FLIGHT_TTL_SECONDS],
+        client,
+    )
+
+    return _parse_queued_items(raw_items)
+
+
+def release_in_flight_autofix_feedback(run_id: int, items: Sequence[QueuedAutofixFeedback]) -> None:
+    """Stop showing popped feedback that won't reach Seer. Display only, so never raises."""
+    if not items:
+        return
+
+    key = _in_flight_key(run_id)
+    try:
+        with redis_clusters.get(_REDIS_CLUSTER).pipeline() as pipe:
+            for item in items:
+                pipe.lrem(key, 1, _redis_value(item))
+            pipe.execute()
+    except Exception:
+        logger.warning("autofix.feedback_queue.release_in_flight_failed", exc_info=True)

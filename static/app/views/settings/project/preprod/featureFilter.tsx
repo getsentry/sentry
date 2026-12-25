@@ -10,11 +10,11 @@ import {DocumentationHint} from 'sentry/components/documentationHint';
 import {Panel} from 'sentry/components/panels/panel';
 import {PanelBody} from 'sentry/components/panels/panelBody';
 import {PanelHeader} from 'sentry/components/panels/panelHeader';
-import {PreprodBuildsDisplay} from 'sentry/components/preprod/preprodBuildsDisplay';
-import {PreprodBuildsTable} from 'sentry/components/preprod/preprodBuildsTable';
-import {PreprodSearchBar} from 'sentry/components/preprod/preprodSearchBar';
 import {t} from 'sentry/locale';
+import {PreprodBuildsDisplay} from 'sentry/utils/preprod/preprodBuildsDisplay';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {PreprodBuildsTable} from 'sentry/views/preprod/components/builds/preprodBuildsTable';
+import {PreprodSearchBar} from 'sentry/views/preprod/components/preprodSearchBar';
 import {buildDetailsApiOptions} from 'sentry/views/preprod/utils/buildDetailsApiOptions';
 import {useProjectSettingsOutlet} from 'sentry/views/settings/project/projectSettingsLayout';
 
@@ -108,6 +108,7 @@ export function FeatureFilter({
         <Flex align="center" gap="xs">
           {t('%s - Configuration', title)}
           <InfoTip
+            aria-label={t('Build filters')}
             title={
               <DocumentationHint docsUrl={docsUrl}>
                 {t('Learn more about configuring build filters.')}
@@ -119,7 +120,7 @@ export function FeatureFilter({
         </Flex>
       </PanelHeader>
       <PanelBody>
-        <Flex align="center" justify="between" padding="xl" borderBottom="primary">
+        <Flex align="center" justify="between" padding="xl" borderBottomColor="primary">
           <Stack gap="xs">
             <Text size="lg" bold>
               {t('%s Enabled', title)}
@@ -137,7 +138,7 @@ export function FeatureFilter({
         </Flex>
 
         {enabled ? (
-          <Stack gap="lg" style={{padding: '16px'}}>
+          <Stack gap="lg" padding="xl">
             <Text>
               {t(
                 'Builds matching this filter will process for %s. By default, all builds will process.',

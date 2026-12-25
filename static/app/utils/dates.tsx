@@ -37,7 +37,7 @@ export function getUtcDateString(dateObj: moment.MomentInput): string {
  * returns: 1712002518
  */
 export function getTimeStampFromTableDateField(
-  date: keyof TableDataRow | undefined
+  date: TableDataRow[string] | undefined
 ): number | undefined {
   if (!date) {
     return undefined;
@@ -47,7 +47,7 @@ export function getTimeStampFromTableDateField(
     return date;
   }
 
-  const timestamp = new Date(date).getTime();
+  const timestamp = new Date(Array.isArray(date) ? String(date) : date).getTime();
 
   if (isNaN(timestamp)) {
     throw new Error('Invalid timestamp: NaN');
@@ -96,11 +96,7 @@ export function getUtcToLocalDateObject(date: moment.MomentInput): Date {
  *
  * @param timeStr Time in 24hr format (HH:mm)
  */
-export function setDateToTime(
-  dateObj: string | Date,
-  timeStr: string,
-  {local}: {local?: boolean} = {}
-): Date {
+export function setDateToTime(dateObj: string | Date, timeStr: string): Date {
   const [hours, minutes, seconds] = timeStr.split(':').map(t => parseInt(t, 10)) as [
     number,
     number,
@@ -109,11 +105,7 @@ export function setDateToTime(
 
   const date = new Date(+dateObj);
 
-  if (local) {
-    date.setHours(hours, minutes);
-  } else {
-    date.setUTCHours(hours, minutes);
-  }
+  date.setHours(hours, minutes);
 
   if (seconds !== undefined) {
     date.setSeconds(seconds);

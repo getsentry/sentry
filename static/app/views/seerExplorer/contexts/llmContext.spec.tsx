@@ -1,10 +1,10 @@
 import type {ReactNode} from 'react';
 
-import {render, waitFor} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
-import {LLMContextProvider, useLLMContext} from './llmContext';
+import {LLMContextProvider, useLLMContext, useLLMContextRegistry} from './llmContext';
 import type {LLMContextSnapshot} from './llmContextTypes';
-import {registerLLMContext} from './registerLLMContext';
+import {registerLLMContext, useRegisterLLMContext} from './registerLLMContext';
 
 /**
  * Test helper: ContextCapture
@@ -536,5 +536,46 @@ describe('getLLMContext — full tree vs componentOnly', () => {
       expect(snapshot.nodes[0]?.children).toHaveLength(1);
       expect(snapshot.nodes[0]?.children[0]?.nodeType).toBe('widget');
     });
+  });
+});
+
+describe('useRegisterLLMContext and setNodeExcluded', () => {
+  function Selection({count}: {count: number}) {
+    const {setNodeExcluded} = useLLMContextRegistry();
+    const nodeId = useRegisterLLMContext('selection', count ? {count} : undefined);
+    return nodeId ? (
+      <button onClick={() => setNodeExcluded(nodeId, true)}>exclude</button>
+    ) : null;
+  }
+
+  it('registers under the nearest node only while it has data, and leaves an excluded node out', async () => {
+    const {ContextCapture, getSnapshot} = makeContextCapture();
+    const {rerender} = render(
+      <LLMContextProvider>
+        <ContextDashboard>
+          <Selection count={0} />
+        </ContextDashboard>
+        <ContextCapture />
+      </LLMContextProvider>
+    );
+    await waitFor(() => expect(getSnapshot().nodes).toHaveLength(1));
+    expect(getSnapshot().nodes[0]?.children).toEqual([]);
+
+    rerender(
+      <LLMContextProvider>
+        <ContextDashboard>
+          <Selection count={2} />
+        </ContextDashboard>
+        <ContextCapture />
+      </LLMContextProvider>
+    );
+    await waitFor(() =>
+      expect(getSnapshot().nodes[0]?.children).toEqual([
+        expect.objectContaining({nodeType: 'selection', data: {count: 2}}),
+      ])
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'exclude'}));
+    expect(getSnapshot().nodes[0]?.children).toEqual([]);
   });
 });

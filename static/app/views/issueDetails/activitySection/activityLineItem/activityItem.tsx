@@ -5,6 +5,8 @@ import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
 
 import {Duration} from 'sentry/components/duration';
+import {ImpactBadge} from 'sentry/components/issues/impact/impactBadge';
+import {MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {t, tct, tn} from 'sentry/locale';
 import type {
   GroupActivity,
@@ -17,7 +19,6 @@ import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
 import {formatDuration} from 'sentry/utils/duration/formatDuration';
 import {getIntegrationDisplayName} from 'sentry/utils/integrationUtil';
-import {ImpactChip} from 'sentry/views/issueDetails/groupImpact';
 
 import {getAssignedActivityItem} from './activityItem/assignment';
 import {getResolvedInCommitDetails} from './activityItem/commitDetails';
@@ -482,7 +483,15 @@ function getActivityItemContent({
         details: tct('into [events]', {
           events: (
             <Link
-              to={`/organizations/${organization.slug}/issues/?query=reprocessing.original_issue_id:${activity.data.oldGroupId}&referrer=group-activity-reprocesses`}
+              to={{
+                pathname: issuesLink,
+                query: {
+                  project: project.id,
+                  query: `reprocessing.original_issue_id:${activity.data.oldGroupId}`,
+                  statsPeriod: `${MAX_PICKABLE_DAYS}d`,
+                  referrer: 'group-activity-reprocesses',
+                },
+              }}
             >
               {tn('%s new event', '%s new events', activity.data.eventCount)}
             </Link>
@@ -591,13 +600,8 @@ function getActivityItemContent({
     case GroupActivityType.SEER_STOPPED:
       return {
         title: t('Seer stopped early'),
-        details: (
-          <Fragment>
-            {activity.data.reason}
-            {activity.data.suggestion &&
-              ` ${t('Suggestion: %s', activity.data.suggestion)}`}
-          </Fragment>
-        ),
+        // The Autofix stop notice already shows the suggestion as the next step.
+        details: activity.data.reason,
       };
     case GroupActivityType.TRIGGER_AUTOFIX:
       switch (activity.data.referrer) {
@@ -617,7 +621,7 @@ function getActivityItemContent({
       }
       return {
         title: t('Impact assessed'),
-        details: tct('as [impact]', {impact: <ImpactChip level={level} score={score} />}),
+        details: tct('as [impact]', {impact: <ImpactBadge impact={{level, score}} />}),
       };
     }
     case GroupActivityType.INVESTIGATION_LINKED: {

@@ -230,10 +230,13 @@ class FromUserTest(AccessFactoryTestCase):
         request = self.make_request(user=user)
         results = [self.from_user(user, organization), self.from_request(request, organization)]
 
+        with assume_test_silo_mode_of(Organization):
+            expected_scopes = member.get_scopes()
+
         for result in results:
             assert result.sso_is_valid
             assert not result.requires_sso
-            assert result.scopes == member.get_scopes()
+            assert result.scopes == expected_scopes
             assert result.has_team_access(team)
             assert result.has_team_scope(team, "project:read")
             assert result.has_project_access(project)
@@ -257,10 +260,13 @@ class FromUserTest(AccessFactoryTestCase):
         request = self.make_request(user=user)
         results = [self.from_user(user, organization), self.from_request(request, organization)]
 
+        with assume_test_silo_mode_of(Organization):
+            expected_scopes = member.get_scopes()
+
         for result in results:
             assert result.sso_is_valid
             assert not result.requires_sso
-            assert result.scopes == member.get_scopes()
+            assert result.scopes == expected_scopes
             assert not result.has_team_access(team)
             assert not result.has_team_scope(team, "project:read")
             assert not result.has_project_access(project)
@@ -281,10 +287,13 @@ class FromUserTest(AccessFactoryTestCase):
         request = self.make_request(user=user)
         results = [self.from_user(user, organization), self.from_request(request, organization)]
 
+        with assume_test_silo_mode_of(Organization):
+            expected_scopes = member.get_scopes()
+
         for result in results:
             assert result.sso_is_valid
             assert not result.requires_sso
-            assert result.scopes == member.get_scopes()
+            assert result.scopes == expected_scopes
             assert result.has_team_access(team)
             assert result.has_team_scope(team, "project:read")
             assert result.has_project_access(project)
@@ -304,10 +313,13 @@ class FromUserTest(AccessFactoryTestCase):
         request = self.make_request(user=user)
         results = [self.from_user(user, organization), self.from_request(request, organization)]
 
+        with assume_test_silo_mode_of(Organization):
+            expected_scopes = member.get_scopes()
+
         for result in results:
             assert result.sso_is_valid
             assert not result.requires_sso
-            assert result.scopes == member.get_scopes()
+            assert result.scopes == expected_scopes
             assert result.has_team_access(team)
             assert result.has_team_scope(team, "project:read")
             assert result.has_project_access(project)
@@ -690,14 +702,17 @@ class FromRequestTest(AccessFactoryTestCase):
         # If superuser is a member of the organization, it should have both
         # the member scopes and the superuser scopes
         result = self.from_request(request, self.org)
-        assert result.scopes == set(member.get_scopes()).union(SUPERUSER_READONLY_SCOPES)
+        with assume_test_silo_mode_of(Organization):
+            expected_scopes = member.get_scopes()
+        assert result.scopes == set(expected_scopes).union(SUPERUSER_READONLY_SCOPES)
 
         # readonly scopes does not override owner scopes if passed in
         with assume_test_silo_mode(SiloMode.CELL):
             member.update(role="owner")
+            expected_scopes = member.get_scopes()
 
-        result = self.from_request(request, self.org, scopes=member.get_scopes())
-        assert result.scopes == set(member.get_scopes()).union(SUPERUSER_READONLY_SCOPES)
+        result = self.from_request(request, self.org, scopes=expected_scopes)
+        assert result.scopes == set(expected_scopes).union(SUPERUSER_READONLY_SCOPES)
 
     @override_options({"superuser.read-write.ga-rollout": True})
     @override_settings(SENTRY_SELF_HOSTED=False)
@@ -1028,12 +1043,15 @@ class FromSentryAppTest(AccessFactoryTestCase):
         assert result.has_scope("team:write") is True
         assert result.has_scope("team:admin") is False
 
-    def _org_read_app_access(self) -> Access:
-        app = self.create_sentry_app(name="OrgReadApp", organization=self.org)
+    def _app_access(self, scope_list: list[str]) -> Access:
+        app = self.create_sentry_app(name="ScopedApp", organization=self.org)
         with assume_test_silo_mode(SiloMode.CONTROL):
-            app.update(scope_list=["org:read"])
+            app.update(scope_list=scope_list)
         self.create_sentry_app_installation(organization=self.org, slug=app.slug, user=self.user)
         return self.from_request(self.make_request(user=app.proxy_user), self.org)
+
+    def _org_read_app_access(self) -> Access:
+        return self._app_access(["org:read"])
 
     @override_options({"auth.deprecated-scope-translation.enabled": True})
     def test_deprecated_scope_not_translated_without_granular_scopes(self) -> None:
@@ -1051,6 +1069,34 @@ class FromSentryAppTest(AccessFactoryTestCase):
         assert result.has_scope("dashboard:write")
         assert result.has_scope("saved_query:write")
         assert not result.has_scope("user_preference:write")
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_project_read_does_not_grant_attachment_read(self) -> None:
+        assert not self._app_access(["project:read"]).has_scope("attachment:read")
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_explicit_attachment_read_grant(self) -> None:
+        result = self._app_access(["project:read", "attachment:read"])
+        assert result.has_scope("attachment:read")
+        assert not result.has_scope("attachment:write")
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_explicit_attachment_write_grant_is_dropped(self) -> None:
+        assert not self._app_access(["project:admin", "attachment:write"]).has_scope(
+            "attachment:write"
+        )
+
+    @with_feature("organizations:granular-permission-scopes")
+    @override_options({"auth.deprecated-scope-translation.enabled": True})
+    def test_attachment_read_dropped_above_default_attachments_role(self) -> None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            self.org.update_option("sentry:attachments_role", "admin")
+        result = self._app_access(["project:read", "attachment:read"])
+        assert not result.has_scope("attachment:read")
+        assert result.has_scope("project:read")
 
 
 @all_silo_test
@@ -1297,6 +1343,39 @@ class DefaultAccessTest(TestCase):
             assert not access.DEFAULT.has_scope("org:write")
 
         options_get.assert_not_called()
+
+    @patch("sentry.auth.scope_declaration.options.get")
+    def test_replacement_scope_checks_do_not_read_audit_option(self, options_get: Mock) -> None:
+        class Permission:
+            scope_map = {"GET": ("member:admin",)}
+
+        with bind_endpoint_scope_declaration(
+            endpoint="test.Endpoint", method="GET", permission_classes=(Permission,)
+        ):
+            assert not access.has_member_scope(access.DEFAULT, "member:admin")
+            assert not access.has_member_scope(access.DEFAULT, "member:invite")
+
+        options_get.assert_not_called()
+
+    @patch("sentry.auth.scope_declaration.capture_message")
+    @patch("sentry.auth.scope_declaration.logger.warning")
+    @override_options({"api.permission-scope-audit.enabled": True})
+    def test_replacement_scope_of_undeclared_scope_is_still_reported(
+        self, warning: Mock, capture_message: Mock
+    ) -> None:
+        class Permission:
+            scope_map = {"GET": ("member:read",)}
+
+        with bind_endpoint_scope_declaration(
+            endpoint="test.Endpoint", method="GET", permission_classes=(Permission,)
+        ):
+            assert not access.DEFAULT.has_scope("membership:read")
+            assert not access.DEFAULT.has_scope("membership:admin")
+
+        assert [call.kwargs["extra"]["scope"] for call in warning.call_args_list] == [
+            "membership:admin"
+        ]
+        assert capture_message.call_count == 1
 
     @patch("sentry.auth.scope_declaration.capture_message")
     @patch("sentry.auth.scope_declaration.logger.warning")

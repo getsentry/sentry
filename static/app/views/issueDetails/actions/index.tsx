@@ -1,11 +1,11 @@
 import type {MouseEvent} from 'react';
 import {Fragment, useMemo} from 'react';
-import {useTheme} from '@emotion/react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconClock} from '@sentry/icons/clock';
 import {IconCopy} from '@sentry/icons/copy';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconFilter} from '@sentry/icons/filter';
+import {IconMerge} from '@sentry/icons/merge';
 import {IconSubscribed} from '@sentry/icons/subscribed';
 import {IconUnsubscribed} from '@sentry/icons/unsubscribed';
 import {IconUpload} from '@sentry/icons/upload';
@@ -22,15 +22,18 @@ import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {toast} from '@sentry/scraps/toast';
 
-import {bulkDelete, bulkUpdate} from 'sentry/actionCreators/group';
+import {bulkDelete, bulkUpdate, mergeGroups} from 'sentry/actionCreators/group';
 import {openReprocessEventModal} from 'sentry/actionCreators/modal';
 import {Feature} from 'sentry/components/acl/feature';
 import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
 import {ArchiveActions} from 'sentry/components/actions/archive';
+import {MergeIssueModal} from 'sentry/components/actions/mergeIssueModal';
 import {ResolveActions} from 'sentry/components/actions/resolve';
 import {CMDKAction} from 'sentry/components/commandPalette/ui/cmdk';
 import {CommandPaletteSlot} from 'sentry/components/commandPalette/ui/commandPaletteSlot';
 import ProjectBadge from 'sentry/components/idBadge/projectBadge';
+import {useAssessImpact} from 'sentry/components/issues/impact/assessImpact';
+import {useHasImpactAssessment} from 'sentry/components/issues/impact/utils';
 import {t} from 'sentry/locale';
 import {IssueListCacheStore} from 'sentry/stores/IssueListCacheStore';
 import type {Event} from 'sentry/types/event';
@@ -53,10 +56,6 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {isVersionInfoSemver} from 'sentry/views/explore/releases/utils';
 import {discardIssueMutationOptions} from 'sentry/views/issueDetails/discardIssueMutationOptions';
 import {Divider} from 'sentry/views/issueDetails/divider';
-import {
-  useAssessImpact,
-  useHasImpactAssessment,
-} from 'sentry/views/issueDetails/groupImpact';
 import {GroupPriorityCommandPaletteAction} from 'sentry/views/issueDetails/groupPriority';
 import {GroupHeaderAssigneeCommandPaletteAction} from 'sentry/views/issueDetails/header/assigneeSelector';
 import {groupQueryFilter} from 'sentry/views/issueDetails/useGroup';
@@ -206,9 +205,11 @@ export function GroupActions({
   event,
   onUpdateSuccess,
   resolveVariant = 'primary',
+  showMerge = false,
 }: GroupActionsProps & {
   onUpdateSuccess?: () => void;
   resolveVariant?: 'primary' | 'secondary';
+  showMerge?: boolean;
 }) {
   const disabled = [
     ReprocessingStatus.REPROCESSING,
@@ -216,7 +217,6 @@ export function GroupActions({
   ].includes(getGroupReprocessingStatus(group));
   const {openModal} = useModal();
 
-  const theme = useTheme();
   const api = useApi({persistInFlight: true});
   const organization = useOrganization();
   const navigate = useNavigate();
@@ -256,16 +256,19 @@ export function GroupActions({
       archiveUntilOccurrence: archiveUntilOccurrenceCap,
       delete: deleteCap,
       deleteAndDiscard: deleteDiscardCap,
+      merge: mergeCap,
       resolve: resolveCap,
       share: shareCap,
     },
     customCopy: {resolution: resolvedCopyCap},
   } = config;
+  const canMerge = showMerge && mergeCap.enabled;
 
   const trackIssueAction = (
     action:
       | 'shared'
       | 'deleted'
+      | 'merged'
       | 'bookmarked'
       | 'subscribed'
       | 'discarded'
@@ -287,6 +290,44 @@ export function GroupActions({
       ...getAnalyicsDataForProject(project),
       org_streamline_only: organization.streamlineOnly ?? undefined,
     });
+  };
+
+  const {mutate: mergeIssue, isPending: isMerging} = useMutation({
+    mutationFn: async (itemIds: [string, string]): Promise<string | undefined> => {
+      const response = await mergeGroups(api, {
+        orgId: organization.slug,
+        projectId: project.slug,
+        itemIds,
+      });
+      return response?.merge?.parent;
+    },
+    onSuccess: (parentId, itemIds) => {
+      IssueListCacheStore.reset();
+      for (const groupId of itemIds) {
+        queryClient.invalidateQueries({
+          ...groupQueryFilter({organizationSlug: organization.slug, groupId}),
+          refetchType: parentId && groupId !== parentId ? 'none' : 'active',
+        });
+      }
+    },
+  });
+
+  const onMerge = (otherId: string) => {
+    trackIssueAction('merged');
+    mergeIssue([group.id, otherId], {
+      // Per-call callbacks only run while the originating page is still mounted.
+      onSuccess: parentId => {
+        if (parentId && parentId !== group.id) {
+          navigate(`/organizations/${organization.slug}/issues/${parentId}/`, {
+            replace: true,
+          });
+        }
+      },
+    });
+  };
+
+  const openMergeModal = () => {
+    openModal(props => <MergeIssueModal {...props} issue={group} onMerge={onMerge} />);
   };
 
   const onDelete = async () => {
@@ -402,7 +443,7 @@ export function GroupActions({
     discardIssue({groupId: group.id, orgSlug: organization.slug, projectId: project.id});
   };
 
-  const renderDiscardModal = ({Body, Footer, closeModal}: ModalRenderProps) => {
+  const renderDiscardModal = ({Header, Body, Footer, closeModal}: ModalRenderProps) => {
     function renderDiscardDisabled({children, ...innerProps}: any) {
       return children({
         ...innerProps,
@@ -426,6 +467,7 @@ export function GroupActions({
       >
         {({hasFeature, renderDisabled, ...innerProps}) => (
           <Fragment>
+            <Header aria-label={t('Discard future events')} />
             <Body>
               {!hasFeature &&
                 typeof renderDisabled === 'function' &&
@@ -436,12 +478,7 @@ export function GroupActions({
             </Body>
             <Footer>
               <Button onClick={closeModal}>{t('Cancel')}</Button>
-              <Button
-                style={{marginLeft: theme.space.md}}
-                variant="primary"
-                onClick={onDiscard}
-                disabled={!hasFeature}
-              >
+              <Button variant="primary" onClick={onDiscard} disabled={!hasFeature}>
                 {t('Discard Future Events')}
               </Button>
             </Footer>
@@ -549,6 +586,13 @@ export function GroupActions({
                 }
               />
             )}
+            {canMerge && !isMerging && (
+              <CMDKAction
+                display={{label: t('Merge with...'), icon: <IconMerge />}}
+                keywords={['merge issues', 'duplicate', 'combine']}
+                onAction={openMergeModal}
+              />
+            )}
             {canAddInboundFilter && isInboundFilterAllowed && (
               <CMDKAction
                 display={{label: t('Add Inbound Filter'), icon: <IconFilter />}}
@@ -651,6 +695,13 @@ export function GroupActions({
               onAction: () => assessImpact(),
             },
             {key: bookmarkKey, label: bookmarkTitle, onAction: onToggleBookmark},
+            {
+              key: 'merge',
+              label: t('Merge with...'),
+              hidden: !canMerge,
+              disabled: disabled || isMerging,
+              onAction: openMergeModal,
+            },
             {
               key: 'reprocess',
               label: t('Reprocess events'),

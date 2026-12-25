@@ -6,6 +6,7 @@ import responses
 from django.urls import reverse
 from requests import HTTPError
 from requests.exceptions import ChunkedEncodingError, ConnectionError, Timeout
+from taskbroker_client.retry import NoRetriesRemainingError, RetryTaskError
 
 from sentry.analytics.events.alert_rule_ui_component_webhook_sent import (
     AlertRuleUiComponentWebhookSentEvent,
@@ -22,6 +23,7 @@ from sentry.integrations.types import EventLifecycleOutcome
 from sentry.issues.grouptype import FeedbackGroup
 from sentry.issues.ingest import save_issue_occurrence
 from sentry.models.activity import Activity
+from sentry.models.group import Group
 from sentry.sentry_apps.metrics import SentryAppWebhookFailureReason, SentryAppWebhookHaltReason
 from sentry.sentry_apps.models.sentry_app import SentryApp
 from sentry.sentry_apps.models.sentry_app_installation import SentryAppInstallation
@@ -912,6 +914,44 @@ class TestProcessResourceChange(TestCase):
         )
         assert_count_of_metric(
             mock_record=mock_record, outcome=EventLifecycleOutcome.FAILURE, outcome_count=1
+        )
+
+    @patch("sentry.sentry_apps.tasks.sentry_apps.retry_task", side_effect=RetryTaskError())
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_missing_group_retries_as_halt(
+        self, mock_record: MagicMock, mock_retry_task: MagicMock, safe_urlopen: MagicMock
+    ) -> None:
+        with pytest.raises(RetryTaskError):
+            process_resource_change_bound("created", "Group", str(123456789))
+
+        assert mock_retry_task.call_count == 1
+        assert len(safe_urlopen.mock_calls) == 0
+        assert_halt_metric(mock_record, Group.DoesNotExist())
+        assert_count_of_metric(
+            mock_record=mock_record, outcome=EventLifecycleOutcome.STARTED, outcome_count=1
+        )
+        assert_count_of_metric(
+            mock_record=mock_record, outcome=EventLifecycleOutcome.HALTED, outcome_count=1
+        )
+        assert_count_of_metric(
+            mock_record=mock_record, outcome=EventLifecycleOutcome.FAILURE, outcome_count=0
+        )
+
+    @patch(
+        "sentry.sentry_apps.tasks.sentry_apps.retry_task",
+        side_effect=NoRetriesRemainingError(),
+    )
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_missing_group_no_retries_remaining_is_failure(
+        self, mock_record: MagicMock, mock_retry_task: MagicMock, safe_urlopen: MagicMock
+    ) -> None:
+        with pytest.raises(NoRetriesRemainingError):
+            process_resource_change_bound("created", "Group", str(123456789))
+
+        assert len(safe_urlopen.mock_calls) == 0
+        assert_failure_metric(mock_record, NoRetriesRemainingError())
+        assert_count_of_metric(
+            mock_record=mock_record, outcome=EventLifecycleOutcome.HALTED, outcome_count=0
         )
 
     @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")

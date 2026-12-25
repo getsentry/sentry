@@ -14,6 +14,14 @@ export const authV2Routes: SentryRouteObject = {
           path: 'oauth/device/',
           component: make(() => import('sentry/views/authV2/oauthDevice')),
         },
+        {
+          path: 'extensions/github/install-sessions/:sessionId/',
+          component: make(() => import('sentry/views/authV2/githubInstallSession')),
+        },
+        {
+          path: 'auth/logout/',
+          component: make(() => import('sentry/views/authV2/authLogout')),
+        },
       ],
     },
     {

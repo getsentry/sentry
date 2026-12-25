@@ -371,6 +371,42 @@ const { data: organization } = await sentry.getOrganization({
 console.log(organization.links.organizationUrl, organization.links.regionUrl);
 ```
 
+Some pages have no URL in a response, such as a trace or a search in the logs. `@sentry/api/client` has the paths of the pages that clients link to most, in `SENTRY_WEB_PAGES`. `buildSentryWebPath` fills one in, to append to `organizationUrl`:
+
+```ts
+import { buildSentryWebPath } from "@sentry/api/client";
+
+const path = buildSentryWebPath("trace", {
+  organization_slug: "my-org",
+  trace_id: "cfe78a5c892d4a64a962d837673398d2",
+});
+path; // "/organizations/my-org/explore/traces/trace/cfe78a5c892d4a64a962d837673398d2/"
+```
+
+A path with the organization works on every deployment. On an organization subdomain, Sentry redirects it to the path without `/organizations/my-org`; leave out `organization_slug` to link there directly.
+
+`matchSentryWebPage` goes the other way. It takes a URL or a path in either form and returns the page's name and its decoded parameters, or `undefined` for any other page:
+
+```ts
+import { matchSentryWebPage } from "@sentry/api/client";
+
+const match = matchSentryWebPage("https://my-org.sentry.io/issues/123/");
+if (match?.page === "issue") console.log(match.path.issue_id); // "123"
+```
+
+It doesn't check the host, so check that you trust it before you send a token there.
+
+### Token scopes
+
+`SENTRY_SCOPES` lists every scope a Sentry token can hold, sorted, and `SentryScope` is their union type. They come from Sentry's own scope list, so they include scopes that no operation's `security` names, such as granular scopes like `dashboard:read` and token-only scopes like `org:tokens`.
+
+```ts
+import { SENTRY_SCOPES, type SentryScope } from "@sentry/api";
+
+const isSentryScope = (value: string): value is SentryScope =>
+  (SENTRY_SCOPES as readonly string[]).includes(value);
+```
+
 ### Preparing a raw request
 
 Use `sentry.client.prepareRequest` when a consumer needs to inspect a request

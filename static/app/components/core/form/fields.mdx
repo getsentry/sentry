@@ -113,6 +113,23 @@ Password input with a built-in show/hide toggle.
 </form.AppField>
 ```
 
+Set `showStrength` where people choose a new password, such as sign up or password reset. It fades in a strength meter next to the toggle once something is typed. Set `allowShowHide={false}` to remove the toggle.
+
+```jsx
+<form.AppField name="password">
+  {field => (
+    <field.Layout.Stack label={t('Password')} required>
+      <field.Password
+        value={field.state.value}
+        onChange={field.handleChange}
+        autoComplete="new-password"
+        showStrength
+      />
+    </field.Layout.Stack>
+  )}
+</form.AppField>
+```
+
 ## TextArea
 
 Multi-line text input. Use `rows` to control the default height.
@@ -356,6 +373,21 @@ import {Flex} from '@sentry/scraps/layout';
     </field.Layout.Row>
   )}
 </field.RadioGroup>;
+```
+
+To render each option as a selectable card, use the `Card` component from the same callback. It renders a `ToggleCard` with the radio variant, so arrange the cards yourself, for example in a `Grid`:
+
+```jsx
+<field.RadioGroup value={field.state.value} onChange={field.handleChange}>
+  {({Card}) => (
+    <field.Layout.Stack label={t('Theme')}>
+      <Grid columns="repeat(auto-fill, minmax(180px, 1fr))" gap="lg">
+        <Card value="default">{t('Default')}</Card>
+        <Card value="midnight">{t('Midnight')}</Card>
+      </Grid>
+    </field.Layout.Stack>
+  )}
+</field.RadioGroup>
 ```
 
 ## Custom Fields with `field.Base`

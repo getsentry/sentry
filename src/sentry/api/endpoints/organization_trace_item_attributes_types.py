@@ -29,9 +29,8 @@ class TraceItemAttributeContext(TypedDict):
 
     When ``expand=context`` is requested, context is attached to every attribute.
     Metadata comes from the sentry conventions, Sentry's own column definitions,
-    or user-authored context (gated behind ``data-browsing-attribute-context``),
-    in that precedence order. Only the fields available are included, so an
-    attribute with no metadata gets an empty context.
+    or user-authored context, in that precedence order. Only the fields available
+    are included, so an attribute with no metadata gets an empty context.
     """
 
     # Whether this context comes from a known sentry convention. Present (and
@@ -43,6 +42,15 @@ class TraceItemAttributeContext(TypedDict):
     # user-authored context, so mutually exclusive with ``isConvention``.
     isCustom: NotRequired[
         Annotated[bool, ApiDescription("Whether this context was written by a user")]
+    ]
+    isProjectScoped: NotRequired[
+        Annotated[
+            bool,
+            ApiDescription(
+                "Whether this user-written context was saved for a single project, overriding "
+                "any organization-wide context there. Present (and true) only for such context"
+            ),
+        ]
     ]
     # A short, human-readable description of the attribute. Present for a known
     # convention, and for user-authored context (where it is required).

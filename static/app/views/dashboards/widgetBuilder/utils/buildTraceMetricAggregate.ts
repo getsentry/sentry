@@ -130,6 +130,17 @@ export function extractTraceMetricFromColumn(column: Column): TraceMetric | unde
 }
 
 /**
+ * The stored metric a selected metric reads: a virtual metric's source, or the
+ * metric itself. Attribute suggestions come from the stored metric.
+ */
+export function resolveStoredTraceMetric(metric: TraceMetric): TraceMetric {
+  const source = findVirtualTraceMetric(metric)?.source;
+  return source
+    ? {name: source.name, type: source.type, unit: source.unit ?? NONE_UNIT}
+    : metric;
+}
+
+/**
  * Returns the fields used to define a trace metric visualization's plotted data.
  *
  * Time-series visualizations plot their `yAxis` fields, while categorical bars

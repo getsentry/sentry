@@ -28,6 +28,7 @@ StacktraceOrderValue = Literal["-1", "1", "2"]
 Theme = Literal["light", "dark", "system"]
 ThemeVariantDark = Literal["default", "ash", "midnight"]
 DefaultIssueEvent = Literal["recommended", "latest", "oldest"]
+DefaultHomepage = Literal["default", "inbox", "issues"]
 
 # Annotating the choices ties them to the Literal types above: a choice value that is
 # not part of the Literal fails type checking. The reverse does not hold, so a Literal
@@ -50,6 +51,14 @@ THEME_VARIANT_DARK_CHOICES: "tuple[tuple[ThemeVariantDark, _StrPromise], ...]" =
 )
 
 
+def coerce_theme(raw: object) -> Theme:
+    """Return the stored color scheme, or "system" if it is unset or not a choice."""
+    for value, _label in THEME_CHOICES:
+        if raw == value:
+            return value
+    return "system"
+
+
 def coerce_theme_variant_dark(raw: object) -> ThemeVariantDark:
     """Return the stored dark palette, or "default" if it is unset or no longer a choice."""
     # A palette can be renamed or retired while rows still hold its old name.
@@ -64,6 +73,11 @@ DEFAULT_ISSUE_EVENT_CHOICES: "tuple[tuple[DefaultIssueEvent, _StrPromise], ...]"
     ("latest", _("Latest")),
     ("oldest", _("Oldest")),
 )
+DEFAULT_HOMEPAGE_CHOICES: "tuple[tuple[DefaultHomepage, _StrPromise], ...]" = (
+    ("default", _("Default")),
+    ("inbox", _("Inbox")),
+    ("issues", _("Issues")),
+)
 
 # Every field name on UserOptionsSerializer. Keeping this as a Literal lets both
 # DisplayPreferencesData and DISPLAY_PREFERENCE_OPTION_KEYS below be checked against one another.
@@ -75,6 +89,7 @@ DisplayPreferenceField = Literal[
     "theme",
     "themeVariantDark",
     "defaultIssueEvent",
+    "defaultHomepage",
     "prefersIssueDetailsStreamlinedUI",
 ]
 
@@ -93,6 +108,7 @@ class DisplayPreferencesData(TypedDict, total=False):
     theme: Theme
     themeVariantDark: ThemeVariantDark
     defaultIssueEvent: DefaultIssueEvent
+    defaultHomepage: DefaultHomepage
     prefersIssueDetailsStreamlinedUI: bool
 
 
@@ -107,6 +123,7 @@ DISPLAY_PREFERENCE_OPTION_KEYS: Mapping[DisplayPreferenceField, str] = {
     "timezone": "timezone",
     "stacktraceOrder": "stacktrace_order",
     "defaultIssueEvent": "default_issue_event",
+    "defaultHomepage": "default_homepage",
     "clock24Hours": "clock_24_hours",
     "prefersIssueDetailsStreamlinedUI": "prefers_issue_details_streamlined_ui",
 }

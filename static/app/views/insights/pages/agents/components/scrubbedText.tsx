@@ -10,6 +10,7 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {Redaction} from 'sentry/components/events/meta/annotatedText/redaction';
 import {getTooltipText} from 'sentry/components/events/meta/annotatedText/utils';
+import {t} from 'sentry/locale';
 import type {ChunkType} from 'sentry/types/group';
 import {getAttributeSearchDeprecationAliases} from 'sentry/utils/fields/getAttributeSearchSecondaryAliases';
 import {isRecord} from 'sentry/utils/object/isRecord';
@@ -166,7 +167,11 @@ export function ScrubbedAnnotation({children, data}: {children: string; data: st
     return <Fragment>{children}</Fragment>;
   }
   return (
-    <Tooltip skipWrapper title={<ScrubbedTooltip rule={rule} />}>
+    <Tooltip
+      skipWrapper
+      aria-label={t('Data scrubbing')}
+      title={<ScrubbedTooltip rule={rule} />}
+    >
       <Redaction>{children}</Redaction>
     </Tooltip>
   );

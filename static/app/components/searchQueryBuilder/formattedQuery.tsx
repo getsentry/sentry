@@ -33,7 +33,10 @@ export type FormattedQueryProps = {
   getFilterTokenWarning?: (key: string) => React.ReactNode;
 };
 
-type ProvidedFormattedQueryProps = FormattedQueryProps & {allowRegexOperators?: boolean};
+type ProvidedFormattedQueryProps = FormattedQueryProps & {
+  allowCrossAttribute?: boolean;
+  allowRegexOperators?: boolean;
+};
 
 type TokenProps = {token: ParseResultToken};
 
@@ -118,14 +121,22 @@ export function FormattedQuery({
   filterKeys = EMPTY_FILTER_KEYS,
   filterKeyAliases = EMPTY_FILTER_KEYS,
 }: FormattedQueryProps) {
-  const {allowRegexOperators} = useSearchQueryBuilderConfig();
+  const {allowCrossAttribute, allowRegexOperators} = useSearchQueryBuilderConfig();
   const parsedQuery = useMemo(() => {
     return parseQueryBuilderValue(query, fieldDefinitionGetter, {
+      allowCrossAttribute,
       allowRegexOperators,
       filterKeys,
       filterKeyAliases,
     });
-  }, [allowRegexOperators, fieldDefinitionGetter, filterKeys, query, filterKeyAliases]);
+  }, [
+    allowCrossAttribute,
+    allowRegexOperators,
+    fieldDefinitionGetter,
+    filterKeys,
+    query,
+    filterKeyAliases,
+  ]);
 
   if (!parsedQuery) {
     return <QueryWrapper className={className} />;
@@ -150,6 +161,7 @@ export function FormattedQuery({
  * Use this one if your component is not wrapped in a `SearchQueryBuilderProvider`.
  */
 export function ProvidedFormattedQuery({
+  allowCrossAttribute,
   allowRegexOperators,
   className,
   query,
@@ -160,6 +172,7 @@ export function ProvidedFormattedQuery({
 }: ProvidedFormattedQueryProps) {
   return (
     <SearchQueryBuilderProvider
+      allowCrossAttribute={allowCrossAttribute}
       allowRegexOperators={allowRegexOperators}
       filterKeys={filterKeys}
       fieldDefinitionGetter={fieldDefinitionGetter}
@@ -191,7 +204,7 @@ export function FilterWrapper(props: FlexProps) {
       gap="xs"
       background="primary"
       padding="2xs xs"
-      border="secondary"
+      borderColor="secondary"
       radius="md"
       minHeight="24px"
       height="24px"

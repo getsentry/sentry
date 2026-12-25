@@ -450,17 +450,18 @@ def consume_queued_feedback(
 
 
 def iteration_terminal_errored_repos(state: SeerRunState) -> list[str]:
-    diffs_by_repo = state.get_diffs_by_repo()
+    # The same repos has_code_changes checks, or an errored repo it waits on could be re-pushed.
+    repos = state.get_repos_to_push()
     errored_repos = [
         repo
-        for repo in diffs_by_repo
+        for repo in repos
         if (pr_state := state.repo_pr_states.get(repo)) is not None
         and pr_state.pr_creation_status == "error"
     ]
     if not errored_repos:
         return []
 
-    if all(state._is_repo_synced(repo) or repo in errored_repos for repo in diffs_by_repo):
+    if all(state._is_repo_synced(repo) or repo in errored_repos for repo in repos):
         return errored_repos
 
     return []

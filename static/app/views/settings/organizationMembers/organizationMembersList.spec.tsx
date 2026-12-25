@@ -127,6 +127,50 @@ describe('OrganizationMembersList', () => {
     OrganizationsStore.load([organization]);
   });
 
+  it('explains when the user is not allowed to view members', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/members/',
+      method: 'GET',
+      statusCode: 403,
+      body: {detail: 'You do not have permission to perform this action.'},
+    });
+
+    render(<OrganizationMembersList />, {
+      organization: OrganizationFixture({access: ['org:read']}),
+    });
+
+    expect(
+      await screen.findByText(
+        'You do not have permission to view the members of this organization.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No members found.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
+  });
+
+  it('can retry when members fail to load', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/members/',
+      method: 'GET',
+      statusCode: 500,
+      body: {},
+    });
+
+    render(<OrganizationMembersList />, {organization});
+
+    const retry = await screen.findByRole('button', {name: 'Retry'});
+    expect(screen.queryByText('No members found.')).not.toBeInTheDocument();
+
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/members/',
+      method: 'GET',
+      body: [member],
+    });
+    await userEvent.click(retry);
+
+    expect(await screen.findByTestId(member.email)).toBeInTheDocument();
+  });
+
   it('can remove a member', async () => {
     const deleteMock = MockApiClient.addMockResponse({
       url: `/organizations/org-slug/members/${members[0]!.id}/`,
@@ -520,7 +564,7 @@ describe('OrganizationMembersList', () => {
 
       expect(await screen.findByText('Pending Members')).toBeInTheDocument();
       await selectEvent.select(
-        screen.getByRole('textbox', {name: 'Role: Member'}),
+        screen.getByRole('combobox', {name: 'Role: Member'}),
         ['Admin'],
         {container: document.body}
       );
@@ -550,6 +594,31 @@ describe('OrganizationMembersList', () => {
 
       await userEvent.click(await screen.findByRole('button', {name: 'Invite Members'}));
       expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('sends one view event for the invite button', async () => {
+      const inviteOrg = OrganizationFixture({
+        features: ['invite-members'],
+        access: ['member:admin', 'org:admin', 'member:write'],
+        status: {id: 'active', name: 'active'},
+      });
+
+      render(<OrganizationMembersList />, {organization: inviteOrg});
+
+      expect(
+        await screen.findByRole('button', {name: 'Invite Members'})
+      ).toBeInTheDocument();
+      // Wait for the members to load, so the page has re-rendered before counting.
+      expect(await screen.findByTestId(members[0]!.email)).toBeInTheDocument();
+      const ctaViews = jest
+        .mocked(trackAnalytics)
+        .mock.calls.filter(([eventKey]) => eventKey === 'growth.invite_cta_viewed');
+      expect(ctaViews).toEqual([
+        [
+          'growth.invite_cta_viewed',
+          {organization: inviteOrg, area: '', source: 'members_settings'},
+        ],
+      ]);
     });
 
     it('can not invite members without the invite-members feature', async () => {

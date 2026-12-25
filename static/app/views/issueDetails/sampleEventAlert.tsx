@@ -7,7 +7,7 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {AvatarProject} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 
 export function SampleEventAlert({
   organization,

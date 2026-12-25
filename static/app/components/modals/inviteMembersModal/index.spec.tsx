@@ -7,9 +7,7 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 import {selectEvent} from 'sentry-test/selectEvent';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
-
-import InviteMembersModal from 'sentry/components/modals/inviteMembersModal';
+import {InviteMembersModal} from 'sentry/components/modals/inviteMembersModal';
 import {ORG_ROLES} from 'sentry/constants';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {Scope} from 'sentry/types/core';
@@ -43,7 +41,6 @@ describe('InviteMembersModal', () => {
     Header: (p: {children?: React.ReactNode}) => <span>{p.children}</span>,
     Footer: styledWrapper(),
     closeModal: () => {},
-    CloseButton: makeCloseButton(() => {}),
   };
 
   const setupView = ({
@@ -93,8 +90,8 @@ describe('InviteMembersModal', () => {
   const setupMemberInviteState = async () => {
     await userEvent.click(screen.getByRole('button', {name: 'Send invite'}));
 
-    const emailInputs = screen.getByRole('textbox', {name: 'Email Addresses'});
-    const roleInputs = screen.getByRole('textbox', {name: 'Role'});
+    const emailInputs = screen.getByRole('combobox', {name: 'Email Addresses'});
+    const roleInputs = screen.getByRole('combobox', {name: 'Role'});
 
     await userEvent.type(emailInputs, 'test1@test.com');
     await userEvent.tab();
@@ -110,9 +107,11 @@ describe('InviteMembersModal', () => {
 
     // We have two roles loaded from the members/me endpoint, defaulting to the
     // 'member' role.
-    await userEvent.click(screen.getByRole('textbox', {name: 'Role'}));
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(2);
-    expect(screen.getByRole('menuitemradio', {name: 'Member'})).toBeChecked();
+    await userEvent.click(screen.getByRole('combobox', {name: 'Role'}));
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    expect(
+      screen.getByRole('option', {name: 'Member', selected: true})
+    ).toBeInTheDocument();
   });
 
   it('renders for superuser', async () => {
@@ -130,9 +129,48 @@ describe('InviteMembersModal', () => {
 
     expect(await screen.findByRole('button', {name: 'Send invite'})).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('textbox', {name: 'Role'}));
-    expect(screen.getAllByRole('menuitemradio')).toHaveLength(ORG_ROLES.length);
-    expect(screen.getByRole('menuitemradio', {name: 'Member'})).toBeChecked();
+    await userEvent.click(screen.getByRole('combobox', {name: 'Role'}));
+    expect(screen.getAllByRole('option')).toHaveLength(ORG_ROLES.length);
+    expect(
+      screen.getByRole('option', {name: 'Member', selected: true})
+    ).toBeInTheDocument();
+  });
+
+  it('explains when the user is not allowed to invite members', async () => {
+    const forbiddenResponse: MockApiResponseFn = (client, orgSlug, _) => {
+      return client.addMockResponse({
+        url: `/organizations/${orgSlug}/members/me/`,
+        method: 'GET',
+        statusCode: 403,
+        body: {detail: 'You do not have permission to perform this action.'},
+      });
+    };
+
+    setupView({orgAccess: ['org:read'], mockApiResponses: [forbiddenResponse]});
+
+    expect(
+      await screen.findByText(
+        'You do not have permission to view or invite members in this organization.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Failed to load members')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
+  });
+
+  it('can retry when loading fails for another reason', async () => {
+    const errorResponse: MockApiResponseFn = (client, orgSlug, _) => {
+      return client.addMockResponse({
+        url: `/organizations/${orgSlug}/members/me/`,
+        method: 'GET',
+        statusCode: 500,
+        body: {},
+      });
+    };
+
+    setupView({mockApiResponses: [errorResponse]});
+
+    expect(await screen.findByText('Failed to load members')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Retry'})).toBeInTheDocument();
   });
 
   it('renders without organization.access', async () => {
@@ -145,10 +183,10 @@ describe('InviteMembersModal', () => {
     setupView();
 
     expect(
-      await screen.findByRole('textbox', {name: 'Email Addresses'})
+      await screen.findByRole('combobox', {name: 'Email Addresses'})
     ).toBeInTheDocument();
 
-    const emailInput = screen.getByRole('textbox', {name: 'Email Addresses'});
+    const emailInput = screen.getByRole('combobox', {name: 'Email Addresses'});
     await userEvent.type(emailInput, 'test@test.com test2@test.com');
     await userEvent.tab();
 
@@ -163,7 +201,7 @@ describe('InviteMembersModal', () => {
     expect(await screen.findByRole('button', {name: 'Send invite'})).toBeInTheDocument();
     await setupMemberInviteState();
 
-    const teamInputs = screen.getAllByRole('textbox', {name: 'Add to Team'});
+    const teamInputs = screen.getAllByRole('combobox', {name: 'Add to Team'});
     await selectEvent.select(teamInputs[0]!, '#team-slug');
 
     await userEvent.click(screen.getByRole('button', {name: 'Send invite'}));
@@ -198,6 +236,42 @@ describe('InviteMembersModal', () => {
     );
   });
 
+  it('tells the caller once invites are sent', async () => {
+    const onInvitesSent = jest.fn();
+    setupView({
+      modalProps: {...defaultMockModalProps, onInvitesSent},
+      mockApiResponses: [defaultMockOrganizationRoles, defaultMockPostOrganizationMember],
+    });
+
+    expect(await screen.findByRole('button', {name: 'Send invite'})).toBeInTheDocument();
+    await setupMemberInviteState();
+    expect(onInvitesSent).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Send invite'}));
+
+    await waitFor(() => expect(onInvitesSent).toHaveBeenCalledTimes(1));
+  });
+
+  it('sends where the modal was opened from as the referrer', async () => {
+    const {mocks} = setupView({
+      modalProps: {...defaultMockModalProps, source: 'teams'},
+      mockApiResponses: [defaultMockOrganizationRoles, defaultMockPostOrganizationMember],
+    });
+
+    expect(await screen.findByRole('button', {name: 'Send invite'})).toBeInTheDocument();
+    await setupMemberInviteState();
+    await userEvent.click(screen.getByRole('button', {name: 'Send invite'}));
+
+    const mockPostApi = mocks[1];
+    expect(mockPostApi).toHaveBeenCalledTimes(1);
+    expect(mockPostApi).toHaveBeenCalledWith(
+      '/organizations/org-slug/members/',
+      expect.objectContaining({
+        data: expect.objectContaining({email: 'test1@test.com', referrer: 'teams'}),
+      })
+    );
+  });
+
   it('does not use defaults when there are multiple teams', async () => {
     const another_team = TeamFixture({id: '2', slug: 'team2'});
     setupView({orgTeams: [TeamFixture(), another_team]});
@@ -205,7 +279,7 @@ describe('InviteMembersModal', () => {
     expect(await screen.findByRole('button', {name: 'Send invite'})).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', {name: 'Send invite'}));
-    const teamInputs = screen.getAllByRole('textbox', {name: 'Add to Team'});
+    const teamInputs = screen.getAllByRole('combobox', {name: 'Add to Team'});
     expect(teamInputs).toHaveLength(1);
     expect(teamInputs[0]).toHaveValue('');
   });
@@ -223,14 +297,16 @@ describe('InviteMembersModal', () => {
       });
     };
 
+    const onInvitesSent = jest.fn();
     const {mocks} = setupView({
+      modalProps: {...defaultMockModalProps, onInvitesSent},
       mockApiResponses: [defaultMockOrganizationRoles, failedCreateMemberMock],
     });
     expect(
-      await screen.findByRole('textbox', {name: 'Email Addresses'})
+      await screen.findByRole('combobox', {name: 'Email Addresses'})
     ).toBeInTheDocument();
     await userEvent.type(
-      screen.getByRole('textbox', {name: 'Email Addresses'}),
+      screen.getByRole('combobox', {name: 'Email Addresses'}),
       'bademail'
     );
     await userEvent.tab();
@@ -242,6 +318,7 @@ describe('InviteMembersModal', () => {
     expect(
       await screen.findByText(textWithMarkupMatcher('1 invite failed to send.'))
     ).toBeInTheDocument();
+    expect(onInvitesSent).not.toHaveBeenCalled();
   });
 
   it('can send initial email', async () => {

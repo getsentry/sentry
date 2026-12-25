@@ -32,4 +32,27 @@ describe('seerSettingsRoutes', () => {
       labels
     );
   });
+
+  it.each([
+    ['projects/', ['autofix']],
+    ['advanced/', ['advanced']],
+    ['repos/', []],
+  ])('marks the Seer section for %s', (path, sections) => {
+    const matches = matchRoutes(
+      [
+        translateSentryRoute({
+          path: '/settings/:orgId/',
+          children: [seerSettingsRoutes()],
+        }),
+      ],
+      `/settings/org-slug/seer/${path}`
+    );
+
+    expect(
+      matches?.flatMap(
+        match =>
+          (match.route.handle as {seerSection?: string} | undefined)?.seerSection ?? []
+      )
+    ).toEqual(sections);
+  });
 });

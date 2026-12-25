@@ -1,4 +1,5 @@
 import {useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import {IconChevron} from '@sentry/icons/chevron';
 import {IconDownload} from '@sentry/icons/download';
@@ -22,7 +23,6 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {parseApiError} from 'sentry/utils/parseApiError';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {BuildError} from 'sentry/views/preprod/components/buildError';
@@ -302,19 +302,19 @@ export function SizeCompareMainContent() {
       {comparisonDataQuery.data?.insight_diff_items &&
         comparisonDataQuery.data.insight_diff_items.length > 0 && (
           <Stack gap="xl">
-            <Separator orientation="horizontal" border="primary" />
+            <Separator orientation="horizontal" borderColor="primary" />
             <InsightComparisonSection
               totalInstallSizeBytes={
                 comparisonDataQuery.data.size_metric_diff_item.head_install_size
               }
               insightDiffItems={comparisonDataQuery.data.insight_diff_items}
             />
-            <Separator orientation="horizontal" border="primary" />
+            <Separator orientation="horizontal" borderColor="primary" />
           </Stack>
         )}
 
       {/* Items Changed Section */}
-      <Container background="primary" radius="lg" padding="0" border="primary">
+      <Container background="primary" radius="lg" padding="0" borderColor="primary">
         <Stack gap="0">
           <Flex align="center" justify="between" padding="xl">
             <Flex align="center">
@@ -392,7 +392,7 @@ export function SizeCompareMainContent() {
       {comparisonDataQuery.data?.diff_items &&
         comparisonDataQuery.data.diff_items.length > 0 && (
           <Stack gap="xl">
-            <Separator orientation="horizontal" border="primary" />
+            <Separator orientation="horizontal" borderColor="primary" />
             <Stack gap="md">
               <Heading as="h2">{t('X-Ray Diff')}</Heading>
               <TreemapDiffSection diffItems={comparisonDataQuery.data.diff_items} />

@@ -30,6 +30,8 @@ from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
 
+TRACKING_KILLSWITCH_OPTION_KEY = "notifications.tracking.killswitch.sources"
+
 
 class NotificationLink(StrEnum):
     """What a tracked link points to, inferred from the page it lands on."""
@@ -38,13 +40,18 @@ class NotificationLink(StrEnum):
     ISSUE_WITH_SEER = "issue_with_seer"
     """An issue opened with the Seer drawer."""
     ISSUE_LIST = "issue_list"
+    FEEDBACK = "feedback"
+    """A user feedback issue, which opens on the feedback page instead of issue details."""
     ALERT = "alert"
     RELEASE = "release"
     DATA_EXPORT = "data_export"
     SETTINGS = "settings"
     REPOSITORIES = "repositories"
     SEER_AGENT_RUN = "seer_agent_run"
+    SEER_AUTOMATION = "seer_automation"
+    SEER_AUTOMATION_RUNS = "seer_automation_runs"
     INVESTIGATION = "investigation"
+    INBOX_ITEM = "inbox_item"
     OTHER = "other"
 
 
@@ -110,12 +117,13 @@ def is_tracking_enabled(
     source: NotificationSource | str, provider: NotificationProviderKey | str
 ) -> bool:
     """
-    Source and provider can come from a URL's `referrer`, so they are checked against known values
-    before they become metric tags: the source against the rollout option, and the provider
-    against the known providers.
+    Every known source is tracked unless it's killswitched. Source and provider can come from a
+    URL's `referrer`, so they are checked against known values before they become metric tags.
     """
     return (
-        source in options.get("notifications.tracking.sources") and provider in ExternalProviderEnum
+        source in NotificationSource
+        and source not in options.get(TRACKING_KILLSWITCH_OPTION_KEY)
+        and provider in ExternalProviderEnum
     )
 
 
@@ -211,6 +219,8 @@ def classify_link(url: str) -> NotificationLink:
         )
     if path.startswith(("/monitors/", "/alerts/", "/issues/alerts/")):
         return NotificationLink.ALERT
+    if path.startswith(("/issues/feedback/", "/feedback/")):
+        return NotificationLink.FEEDBACK
     if path.startswith("/issues/"):
         return NotificationLink.ISSUE if "preview" in query else NotificationLink.ISSUE_LIST
     if path.startswith("/releases/"):
@@ -223,8 +233,14 @@ def classify_link(url: str) -> NotificationLink:
         return NotificationLink.REPOSITORIES
     if path.startswith("/explore/agents/conversations/"):
         return NotificationLink.SEER_AGENT_RUN
+    if re.fullmatch(r"/seer/automations/\d+/?", path):
+        return NotificationLink.SEER_AUTOMATION
+    if re.fullmatch(r"/seer/automations/\d+/runs/?", path):
+        return NotificationLink.SEER_AUTOMATION_RUNS
     if path.startswith("/seer/investigations/"):
         return NotificationLink.INVESTIGATION
+    if path.startswith("/inbox/"):
+        return NotificationLink.INBOX_ITEM
     logger.error("notifications.tracking.unclassified_link", extra={"path": path})
     return NotificationLink.OTHER
 

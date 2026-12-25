@@ -28,7 +28,7 @@ interface GetTimeWindowConfigOptions {
   clamp?: boolean;
 }
 
-function CronServiceIncidents({timeWindowConfig}: CronServiceIncidentsProps) {
+export function CronServiceIncidents({timeWindowConfig}: CronServiceIncidentsProps) {
   const {data: incidents} = useServiceIncidents({
     // TODO(epurkhiser): There is also the EU region. We should make sure we
     // filter down to that region as well
@@ -83,6 +83,7 @@ function CronServiceIncidents({timeWindowConfig}: CronServiceIncidentsProps) {
   return incidentsInWindow.map(inc => {
     const {start, end} = getIncidentTimes({inc, clamp: true});
 
+    // oxlint-disable-next-line react/todo
     const position = css`
       --incidentOverlayStart: ${getPositionFromTime(start)}px;
       --incidentOverlayEnd: ${getPositionFromTime(end)}px;
@@ -183,5 +184,3 @@ const IncidentIndicator = styled('div')`
     width: inherit;
   }
 `;
-
-export {CronServiceIncidents};

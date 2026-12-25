@@ -1,0 +1,97 @@
+import {Fragment} from 'react';
+
+import {Button} from '@sentry/scraps/button';
+import {Flex} from '@sentry/scraps/layout';
+import type {ModalRenderProps} from '@sentry/scraps/modal';
+
+import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import {t} from 'sentry/locale';
+import type {Organization} from 'sentry/types/organization';
+import type {User} from 'sentry/types/user';
+import {trackAnalytics} from 'sentry/utils/analytics';
+import {useUser} from 'sentry/utils/useUser';
+import {useUserTeams} from 'sentry/utils/useUserTeams';
+import type {
+  DashboardFilters,
+  DashboardPermissions,
+  Widget,
+} from 'sentry/views/dashboards/types';
+import {PREBUILT_DASHBOARD_LABEL} from 'sentry/views/dashboards/types';
+import {checkUserHasEditAccess} from 'sentry/views/dashboards/utils/checkUserHasEditAccess';
+import {WidgetCardChartContainer} from 'sentry/views/dashboards/widgetCard/widgetCardChartContainer';
+
+interface TextWidgetViewerModalOptions {
+  organization: Organization;
+  widget: Widget;
+  dashboardCreator?: User;
+  dashboardFilters?: DashboardFilters;
+  dashboardPermissions?: DashboardPermissions;
+  isPrebuiltDashboard?: boolean;
+  onEdit?: () => void;
+}
+
+type Props = ModalRenderProps & TextWidgetViewerModalOptions;
+
+export function TextWidgetViewerModal(props: Props) {
+  const {
+    organization,
+    widget,
+    Footer,
+    Body,
+    Header,
+    closeModal,
+    onEdit,
+    dashboardPermissions,
+    dashboardCreator,
+    isPrebuiltDashboard,
+  } = props;
+  const {selection} = usePageFilters();
+  const currentUser = useUser();
+  const {teams: userTeams} = useUserTeams();
+  const hasEditAccess =
+    checkUserHasEditAccess(
+      currentUser,
+      userTeams,
+      organization,
+      dashboardPermissions,
+      dashboardCreator
+    ) && !isPrebuiltDashboard;
+
+  return (
+    <Fragment>
+      <Header title={widget.title} />
+      <Body>
+        <Flex height="100%" overflowY="auto">
+          <WidgetCardChartContainer selection={selection} widget={widget} noPadding />
+        </Flex>
+      </Body>
+      <Footer>
+        <Flex flexGrow={1} align="center" justify={{sm: 'center', xl: 'right'}}>
+          {onEdit && widget.id && (
+            <Button
+              onClick={() => {
+                closeModal();
+                onEdit();
+                trackAnalytics('dashboards_views.widget_viewer.edit', {
+                  organization,
+                  widget_type: widget.widgetType ?? 'null',
+                  display_type: widget.displayType,
+                });
+              }}
+              disabled={!hasEditAccess}
+              tooltipProps={{
+                title: hasEditAccess
+                  ? undefined
+                  : isPrebuiltDashboard
+                    ? t('%s dashboards cannot be edited', PREBUILT_DASHBOARD_LABEL)
+                    : t('You do not have permission to edit this widget'),
+              }}
+            >
+              {t('Edit Widget')}
+            </Button>
+          )}
+        </Flex>
+      </Footer>
+    </Fragment>
+  );
+}

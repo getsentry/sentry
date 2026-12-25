@@ -38,6 +38,7 @@ import {parseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {ListItemSelectCheckbox} from 'sentry/utils/list/listItemSelectCheckbox';
 import {ListItemCheckboxProvider} from 'sentry/utils/list/useListItemCheckboxState';
 import {useProjectsById} from 'sentry/utils/project/useProjectsById';
+import {useShowAutomationSteps} from 'sentry/utils/seer/automationSteps';
 import {isTokenBilledSeerEnabled} from 'sentry/utils/seer/isTokenBilledSeerEnabled';
 import {useShowOpenPrs} from 'sentry/utils/seer/openPrs';
 import {
@@ -82,11 +83,23 @@ const TABLE_COLUMNS: TableColumnConfig[] = [
   {key: 'pr_iteration', width: 'max-content'},
 ];
 
-const OPEN_PRS_TABLE_COLUMNS: TableColumnConfig[] = TABLE_COLUMNS.flatMap(column =>
-  column.key === 'automation_steps'
-    ? [column, {key: 'open_prs', width: 'max-content'}]
-    : [column]
-);
+function getTableColumns({
+  showAutomationSteps,
+  showOpenPrs,
+}: {
+  showAutomationSteps: boolean;
+  showOpenPrs: boolean;
+}): TableColumnConfig[] {
+  return TABLE_COLUMNS.flatMap(column => {
+    if (column.key !== 'automation_steps') {
+      return [column];
+    }
+    return [
+      ...(showAutomationSteps ? [column] : []),
+      ...(showOpenPrs ? [{key: 'open_prs', width: 'max-content'}] : []),
+    ];
+  });
+}
 
 export function SeerProjectTable() {
   const queryClient = useQueryClient();
@@ -133,7 +146,8 @@ export function SeerProjectTable() {
   );
   const stoppingPointOptions = useStoppingPointSelectOptions();
   const showOpenPrs = useShowOpenPrs();
-  const columns = showOpenPrs ? OPEN_PRS_TABLE_COLUMNS : TABLE_COLUMNS;
+  const showAutomationSteps = useShowAutomationSteps();
+  const columns = getTableColumns({showAutomationSteps, showOpenPrs});
 
   const bulkEdit = useMutation({
     ...getMutateSeerProjectsSettingsOptions({
@@ -175,7 +189,7 @@ export function SeerProjectTable() {
     agentFilter === 'all'
   ) {
     return (
-      <Container display="flex" padding="2xl" border="primary" radius="md">
+      <Container display="flex" padding="2xl" borderColor="primary" radius="md">
         <Flex flexGrow={1} justify="center">
           <Flex align="center" justify="center" gap="2xl">
             <Flex>
@@ -257,7 +271,7 @@ export function SeerProjectTable() {
               <LoadingError message={error?.message} />
             </InfiniteTable.Status>
           ) : data.length === 0 ? (
-            <InfiniteTable.Empty>
+            <InfiniteTable.Status>
               {searchTerm
                 ? agentFilter === 'all'
                   ? tct('No projects found matching [searchTerm]', {
@@ -272,7 +286,7 @@ export function SeerProjectTable() {
                   : tct('No projects found with [agentFilter]', {
                       agentFilter: <code>{agentFilter}</code>,
                     })}
-            </InfiniteTable.Empty>
+            </InfiniteTable.Status>
           ) : (
             <Fragment>
               <InfiniteTable.Body
@@ -320,35 +334,37 @@ export function SeerProjectTable() {
                         disabled={isRowDisabled}
                       />
                     </InfiniteTable.RowCell>
-                    <InfiniteTable.RowCell>
-                      <Stack align="stretch" flex="1">
-                        <AutoSaveForm
-                          key={bulkEditVersion}
-                          name="stoppingPoint"
-                          schema={seerProjectSettingsSchema}
-                          initialValue={coaleseStoppingPoint(
-                            item.stoppingPoint,
-                            item.automationTuning
-                          )}
-                          mutationOptions={getMutateSeerProjectSettingsOptions({
-                            organization,
-                            project: {slug: item.projectSlug},
-                            queryClient,
-                          })}
-                        >
-                          {field => (
-                            <field.Select
-                              disabled={isRowDisabled}
-                              menuPortalTarget={document.body}
-                              onChange={field.handleChange}
-                              options={stoppingPointOptions}
-                              size="xs"
-                              value={field.state.value}
-                            />
-                          )}
-                        </AutoSaveForm>
-                      </Stack>
-                    </InfiniteTable.RowCell>
+                    {showAutomationSteps && (
+                      <InfiniteTable.RowCell>
+                        <Stack align="stretch" flex="1">
+                          <AutoSaveForm
+                            key={bulkEditVersion}
+                            name="stoppingPoint"
+                            schema={seerProjectSettingsSchema}
+                            initialValue={coaleseStoppingPoint(
+                              item.stoppingPoint,
+                              item.automationTuning
+                            )}
+                            mutationOptions={getMutateSeerProjectSettingsOptions({
+                              organization,
+                              project: {slug: item.projectSlug},
+                              queryClient,
+                            })}
+                          >
+                            {field => (
+                              <field.Select
+                                disabled={isRowDisabled}
+                                menuPortalTarget={document.body}
+                                onChange={field.handleChange}
+                                options={stoppingPointOptions}
+                                size="xs"
+                                value={field.state.value}
+                              />
+                            )}
+                          </AutoSaveForm>
+                        </Stack>
+                      </InfiniteTable.RowCell>
+                    )}
                     {showOpenPrs && (
                       <InfiniteTable.RowCell>
                         <AutoSaveForm

@@ -2,7 +2,7 @@ from datetime import datetime
 from time import sleep as real_sleep  # Import before monkeypatch
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from arroyo.backends.kafka import KafkaPayload
 from arroyo.types import BrokerValue, Message, Partition, Topic

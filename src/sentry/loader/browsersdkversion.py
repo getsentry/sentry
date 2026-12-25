@@ -5,7 +5,7 @@ import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, TypedDict
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from packaging.version import Version
 

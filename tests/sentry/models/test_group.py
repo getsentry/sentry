@@ -17,7 +17,7 @@ from sentry.models.groupredirect import GroupRedirect
 from sentry.models.grouprelease import GroupRelease
 from sentry.models.groupsnooze import GroupSnooze
 from sentry.models.project import Project
-from sentry.models.release import Release, _get_cache_key
+from sentry.models.release import Release, get_group_release_cache_key
 from sentry.replays.testutils import mock_replay
 from sentry.testutils.cases import ReplaysSnubaTestCase, SnubaTestCase, TestCase
 from sentry.testutils.helpers.datetime import before_now
@@ -283,7 +283,9 @@ class GroupTest(TestCase, SnubaTestCase):
 
         assert group.first_release == release
         assert group.get_first_release() == release.version
-        cache.delete(_get_cache_key(group.id, group.project_id, True))
+        cache.delete(
+            get_group_release_cache_key(project_id=group.project_id, group_id=group.id, first=True)
+        )
         assert group.get_last_release() == release.version
 
     def test_first_release_from_tag(self) -> None:
@@ -296,7 +298,9 @@ class GroupTest(TestCase, SnubaTestCase):
         assert group is not None
 
         assert group.get_first_release() == "a"
-        cache.delete(_get_cache_key(group.id, group.project_id, True))
+        cache.delete(
+            get_group_release_cache_key(project_id=group.project_id, group_id=group.id, first=True)
+        )
         assert group.get_last_release() == "a"
 
     def test_first_last_release_miss(self) -> None:
@@ -345,7 +349,7 @@ class GroupTest(TestCase, SnubaTestCase):
         project = self.create_project(organization=org)
         group_id = 23
         params = None
-        expected = f"http://testserver/organizations/org1/feedback/?feedbackSlug={project.slug}%3A23&project={project.id}"
+        expected = f"http://testserver/organizations/org1/issues/feedback/?feedbackSlug={project.slug}%3A23&project={project.id}"
 
         group = self.create_group(id=group_id, project=project, type=FeedbackGroup.type_id)
         actual = group.get_absolute_url(params)
@@ -371,7 +375,7 @@ class GroupTest(TestCase, SnubaTestCase):
         group = self.create_group(id=23, project=project, type=FeedbackGroup.type_id)
 
         assert group.get_absolute_replays_url({"referrer": "slack"}) == (
-            "http://testserver/organizations/org1/feedback/"
+            "http://testserver/organizations/org1/issues/feedback/"
             f"?referrer=slack&feedbackSlug={project.slug}%3A23&project={project.id}"
         )
 
@@ -449,10 +453,16 @@ class GroupTest(TestCase, SnubaTestCase):
         )
 
         assert group.get_first_release() == "200"
-        cache.delete(_get_cache_key(group2.id, group2.project_id, True))
+        cache.delete(
+            get_group_release_cache_key(
+                project_id=group2.project_id, group_id=group2.id, first=True
+            )
+        )
 
         assert group2.get_first_release() is None
-        cache.delete(_get_cache_key(group.id, group.project_id, True))
+        cache.delete(
+            get_group_release_cache_key(project_id=group.project_id, group_id=group.id, first=True)
+        )
 
         assert group.get_last_release() == "100"
 

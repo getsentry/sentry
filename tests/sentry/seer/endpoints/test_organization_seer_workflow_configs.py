@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 from django.db import connections, router
 from django.test import override_settings
@@ -13,7 +14,10 @@ from sentry.auth.access import from_request
 from sentry.constants import ObjectStatus
 from sentry.db.models.fields.bounded import I64_MAX
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
+from sentry.grouping.grouptype import ErrorGroupType
 from sentry.incidents.grouptype import MetricIssue
+from sentry.integrations.slack.actions.form import SlackNotifyServiceForm
+from sentry.integrations.slack.utils.channel import SlackChannelIdData
 from sentry.models.auditlogentry import AuditLogEntry
 from sentry.models.project import Project
 from sentry.seer.endpoints.organization_seer_workflow_configs import (
@@ -32,15 +36,23 @@ from sentry.seer.models.workflow import (
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import (
+    AllProjects,
     AutomationDefinition,
     ConfigUpdate,
+    ConnectedMonitor,
+    IssueTrigger,
     SeerServiceAccountGrant,
     SelectedMonitors,
     WorkflowUpdateError,
 )
-from sentry.seer.workflows.breached_metrics import ConnectedMonitor
+from sentry.seer.workflows.triggered import TriggeredDefinition
 from sentry.seer.workflows.workflow import SeerWorkflow
-from sentry.service_accounts.models import ServiceAccount, ServiceAccountProject
+from sentry.service_accounts.models import (
+    ServiceAccount,
+    ServiceAccountProject,
+    ServiceAccountToken,
+)
+from sentry.service_accounts.tokens import generate_token, stored_token_fields
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase, TestCase
 from sentry.testutils.factories import Factories
@@ -52,6 +64,7 @@ from sentry.testutils.requests import drf_request_from_request
 from sentry.testutils.silo import assume_test_silo_mode
 from sentry.users.models.user import User
 from sentry.utils import json
+from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 from sentry.workflow_engine.models import Detector, DetectorWorkflow, Workflow
 
 GRANT = SeerServiceAccountGrant(scopes=["event:read"])
@@ -91,6 +104,52 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
         assert item["enabled"] is False
         assert "name" not in item
 
+    def test_lists_cron_schedules(self) -> None:
+        scheduled = self.create_config(
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [
+                        {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+                        {"crontab": "0 12 * * *", "timezone": None},
+                        {"crontab": "0 18 * * 5"},
+                    ]
+                }
+            }
+        )
+        unscheduled = self.create_config()
+
+        response = self.get_success_response(self.organization.slug)
+
+        cron_schedules = {item["id"]: item["cronSchedules"] for item in response.data["configs"]}
+        assert cron_schedules[str(scheduled.id)] == [
+            {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+            {"crontab": "0 12 * * *", "timezone": "UTC"},
+            {"crontab": "0 18 * * 5", "timezone": "UTC"},
+        ]
+        assert cron_schedules[str(unscheduled.id)] is None
+
+    @freeze_time("2024-03-09 12:00:00")
+    def test_lists_next_fire_at_for_cron_schedules(self) -> None:
+        scheduled = self.create_config(
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [{"crontab": "0 9 * * *", "timezone": "America/New_York"}]
+                }
+            }
+        )
+        with SeerWorkflow(
+            config_id=scheduled.id, organization_id=scheduled.organization_id
+        ).update_config() as update:
+            update.set_enabled(True)
+        unscheduled = self.create_config()
+
+        response = self.get_success_response(self.organization.slug)
+
+        next_fires = {item["id"]: item["nextFireAt"] for item in response.data["configs"]}
+        assert next_fires[str(unscheduled.id)] is None
+        # 09:00 in New York is 14:00 UTC.
+        assert next_fires[str(scheduled.id)] == datetime(2024, 3, 9, 14, 0, tzinfo=UTC)
+
     def test_lists_saved_configs_for_organization(self) -> None:
         project = self.create_project()
         config = self.create_config(
@@ -117,39 +176,25 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
             "id": str(config.id),
             "strategy": "scheduled_investigation",
             "enabled": False,
-            "schedule": "daily",
             "version": 4,
             "projects": [project.id],
+            "projectIds": [project.id],
             "monitorIds": [],
             "serviceAccount": None,
             "environments": ["production"],
             "filters": {"minEventCount": 10},
+            "slackChannel": None,
             "outputPolicy": {"review_mode": "manual"},
             "seededDefault": "scheduled_investigation",
             "actionSettings": {},
-            "nextRunAt": None,
+            "cronSchedules": None,
+            "triggers": None,
+            "nextFireAt": None,
             "dateAdded": config.date_added,
             "dateUpdated": config.date_updated,
             "name": "Seer automation",
         }
         assert response.data["configs"][1]["projects"] == []
-
-    @freeze_time("2024-03-09 12:00:00")
-    def test_includes_next_run_of_scheduled_configs(self) -> None:
-        scheduled = self.create_config()
-        with SeerWorkflow(
-            config_id=scheduled.id, organization_id=scheduled.organization_id
-        ).update_config() as update:
-            update.set_enabled(True)
-        unscheduled = self.create_config()
-
-        response = self.get_success_response(self.organization.slug)
-
-        next_runs = {item["id"]: item["nextRunAt"] for item in response.data["configs"]}
-        assert next_runs[str(unscheduled.id)] is None
-        # Spread over the hour after the scheduled 10:00 run.
-        scheduled_for = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
-        assert scheduled_for <= next_runs[str(scheduled.id)] < scheduled_for + timedelta(hours=1)
 
     def test_id_filter_is_scoped_and_applies_before_pagination(self) -> None:
         self.create_config()
@@ -338,6 +383,82 @@ class OrganizationSeerWorkflowConfigsTest(APITestCase):
         )
         assert configs[str(triage.id)]["monitorIds"] == []
 
+    def test_project_filter_keeps_configs_covering_the_project(self) -> None:
+        project, other_project = self.create_project(), self.create_project()
+        selected = self.create_config()
+        Factories.create_seer_workflow_config_project(selected, project)
+        Factories.create_seer_workflow_config_project(selected, other_project)
+        all_projects = self.create_config(filters={"all_projects": True})
+        metric = SeerWorkflow.create(
+            organization_id=self.organization.id,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            scope=SelectedMonitors(
+                (self.create_detector(project=project, type=MetricIssue.slug).id,)
+            ),
+            service_account_grant=GRANT,
+        )
+        elsewhere = self.create_config()
+        Factories.create_seer_workflow_config_project(elsewhere, other_project)
+        self.create_config()
+
+        response = self.get_success_response(self.organization.slug, project=[project.id])
+
+        assert [item["id"] for item in response.data["configs"]] == [
+            str(selected.id),
+            str(all_projects.id),
+            str(metric.config_id),
+        ]
+        assert response.data["configs"][0]["projects"] == [project.id, other_project.id]
+
+    def test_filters_by_strategy_creator_and_name(self) -> None:
+        mine = self.create_config()
+        Workflow.objects.filter(id=mine.backing_workflow_id).update(
+            name="Checkout digest", created_by_id=self.user.id
+        )
+        theirs = self.create_config()
+        Workflow.objects.filter(id=theirs.backing_workflow_id).update(
+            name="Checkout triage", created_by_id=self.create_user().id
+        )
+        metric = SeerWorkflow.create(
+            organization_id=self.organization.id,
+            strategy=SeerWorkflowStrategy.BREACHED_METRIC_INVESTIGATION,
+            scope=SelectedMonitors(
+                (self.create_detector(project=self.project, type=MetricIssue.slug).id,)
+            ),
+            name="Checkout latency",
+            created_by_id=self.user.id,
+            service_account_grant=GRANT,
+        )
+
+        def listed(**params: Any) -> list[str]:
+            response = self.get_success_response(self.organization.slug, **params)
+            return [item["id"] for item in response.data["configs"]]
+
+        assert listed(strategy=["breached_metric_investigation"]) == [str(metric.config_id)]
+        assert listed(createdBy=[self.user.id]) == [str(mine.id), str(metric.config_id)]
+        assert listed(query="checkout t") == [str(theirs.id)]
+        assert listed(
+            query="checkout", createdBy=[self.user.id], strategy=["scheduled_investigation"]
+        ) == [str(mine.id)]
+        self.get_error_response(self.organization.slug, createdBy=["nope"], status_code=400)
+
+    def test_filters_by_last_run(self) -> None:
+        recent, old, never = self.create_config(), self.create_config(), self.create_config()
+        Factories.create_seer_workflow_run(self.organization, workflow_config=recent)
+        old_run = Factories.create_seer_workflow_run(self.organization, workflow_config=old)
+        SeerWorkflowRun.objects.filter(id=old_run.id).update(
+            date_added=timezone.now() - timedelta(days=20)
+        )
+
+        def listed(last_run: str) -> list[str]:
+            response = self.get_success_response(self.organization.slug, lastRun=last_run)
+            return [item["id"] for item in response.data["configs"]]
+
+        assert listed("24h") == [str(recent.id)]
+        assert listed("30d") == [str(recent.id), str(old.id)]
+        assert listed("never") == [str(never.id)]
+        self.get_error_response(self.organization.slug, lastRun="soon", status_code=400)
+
     def test_breached_metric_hides_monitors_in_inaccessible_projects(self) -> None:
         self.organization.flags.allow_joinleave = False
         self.organization.save()
@@ -392,11 +513,177 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
                 status_code=404,
             )
 
-    def test_get_matches_list_item(self) -> None:
+    @patch(
+        "sentry.integrations.slack.utils.channel._get_channel_info",
+        return_value={"channel": {"is_channel": True, "name": "ops"}},
+    )
+    def test_update_slack_destination(self, lookup: MagicMock) -> None:
         config = self.create_config()
+        integration = self.create_integration(
+            self.organization, provider="slack", external_id="T123"
+        )
+        args = (self.organization.slug, config.id)
+        dest = {"integrationId": str(integration.id), "channelId": "C123"}
+        saved = self.get_success_response(*args, method="put", slackChannel=dest)
+        expected = {**dest, "channelName": "ops"}
+        assert saved.data["slackChannel"] == expected
+        round_trip = self.get_success_response(
+            *args, method="put", slackChannel=saved.data["slackChannel"]
+        )
+        assert round_trip.data["slackChannel"] == expected
+        self.get_error_response(
+            *args, method="put", slackChannel={**dest, "channelName": "wrong"}, status_code=400
+        )
+        lookup.return_value = {"channel": {"is_im": True}}
+        self.get_error_response(
+            *args, method="put", slackChannel={**dest, "channelId": "D123"}, status_code=400
+        )
+        assert (
+            self.get_success_response(*args, method="put", name="Renamed").data["slackChannel"]
+            == expected
+        )
+        lookup.return_value = {"channel": {"is_channel": True, "name": "release-updates"}}
+        updated = self.get_success_response(*args, method="put", slackChannel=dest)
+        alerts_form = SlackNotifyServiceForm(
+            {"workspace": integration.id, "input_channel_id": "C123"},
+            integrations=[integration],
+        )
+        assert alerts_form.is_valid(), alerts_form.errors
+        assert updated.data["slackChannel"] == {**dest, "channelName": "release-updates"}
+        assert updated.data["slackChannel"]["channelName"] == alerts_form.cleaned_data["channel"]
+
+        self.get_success_response(*args, method="put", slackChannel=None)
+        assert self.get_success_response(*args).data["slackChannel"] is None
+
+    @patch("sentry.integrations.slack.utils.channel.check_for_channel", return_value=None)
+    @patch("sentry.integrations.slack.utils.channel.get_slack_user_list")
+    @patch("sentry.integrations.slack.utils.channel._get_user_info")
+    def test_slack_user_destination(
+        self, user_info: MagicMock, list_users: MagicMock, channel_lookup: MagicMock
+    ) -> None:
+        config = self.create_config()
+        integration = self.create_integration(
+            self.organization,
+            provider="slack",
+            external_id="T123",
+            metadata={"access_token": "test-token"},
+        )
+        args = (self.organization.slug, config.id)
+        user = {"id": "U123", "name": "alex", "profile": {"display_name": "Alex Example"}}
+        list_users.return_value = [[user]]
+        user_info.return_value = {"user": user}
+        for destination, alerts_input, label in (
+            ({"channelName": "@alex"}, {"channel": "@alex"}, "@alex"),
+            ({"channelName": "Alex Example"}, {"channel": "Alex Example"}, "@Alex Example"),
+            ({"channelId": "U123"}, {"input_channel_id": "U123"}, "alex"),
+            (
+                {"channelId": "U123", "channelName": "@Alex Example"},
+                {"input_channel_id": "U123", "channel": "@Alex Example"},
+                "Alex Example",
+            ),
+        ):
+            alerts_form = SlackNotifyServiceForm(
+                {"workspace": integration.id, **alerts_input}, integrations=[integration]
+            )
+            assert alerts_form.is_valid(), alerts_form.errors
+            response = self.get_success_response(
+                *args, method="put", slackChannel={"integrationId": integration.id, **destination}
+            )
+            assert response.data["slackChannel"] == {
+                "integrationId": str(integration.id),
+                "channelId": "U123",
+                "channelName": label,
+            }
+            assert label == alerts_form.cleaned_data["channel"]
+        assert [call.args[1] for call in channel_lookup.call_args_list] == [
+            "alex",
+            "alex",
+            "Alex Example",
+            "Alex Example",
+        ]
+        user_info.assert_called_with(integration_id=integration.id, input_user_id="U123")
+        self.get_error_response(
+            *args,
+            method="put",
+            slackChannel={
+                "integrationId": integration.id,
+                "channelId": "U123",
+                "channelName": "@someone-else",
+            },
+            status_code=400,
+        )
+
+    @patch(
+        "sentry.integrations.slack.utils.channel.get_channel_id_with_timeout",
+        return_value=SlackChannelIdData(prefix="@", channel_id=None, timed_out=True),
+    )
+    @patch("sentry.seer.endpoints.organization_seer_workflow_configs.get_slack_entity_info")
+    def test_slack_name_lookup_timeout(self, entity_info: MagicMock, lookup: MagicMock) -> None:
+        integration = self.create_integration(
+            self.organization, provider="slack", external_id="T123"
+        )
+        response = self.get_error_response(
+            self.organization.slug,
+            self.create_config().id,
+            method="put",
+            slackChannel={"integrationId": integration.id, "channelName": "@alex"},
+            status_code=400,
+        )
+        assert response.data["slackChannel"] == [
+            "Slack lookup timed out. Provide the channel or user ID.",
+        ]
+        lookup.assert_called_once()
+        entity_info.assert_not_called()
+
+    @patch(
+        "sentry.integrations.slack.utils.channel._get_channel_info",
+        return_value={"channel": {"is_channel": True, "name": "ops"}},
+    )
+    def test_rejects_invalid_slack_workspace(self, lookup: MagicMock) -> None:
+        foreign = self.create_integration(
+            self.create_organization(), provider="slack", external_id="T123"
+        )
+        disabled = self.create_integration(
+            self.organization,
+            provider="slack",
+            external_id="T456",
+            oi_params={"status": ObjectStatus.DISABLED},
+        )
+        github = self.create_integration(self.organization, provider="github", external_id="123")
+        args = (self.organization.slug, self.create_config().id)
+        for integration in (foreign, disabled, github):
+            self.get_error_response(
+                *args,
+                method="put",
+                slackChannel={"integrationId": integration.id, "channelId": "C123"},
+                status_code=400,
+            )
+        lookup.assert_not_called()
+
+    def test_get_matches_list_item(self) -> None:
+        integration = self.create_integration(
+            self.organization,
+            provider="slack",
+            external_id="T123",
+            oi_params={"status": ObjectStatus.DISABLED},
+        )
+        config = self.create_config(
+            extras={
+                "slack_destination": {
+                    "integration_id": integration.id,
+                    "channel_id": "G123",
+                    "channel_name": "#ops",
+                },
+            },
+        )
         Factories.create_seer_workflow_config_project(config, self.project)
 
         response = self.get_success_response(self.organization.slug, config.id)
+        assert response.data["slackChannel"] == {
+            "integrationId": str(integration.id),
+            "channelId": "G123",
+            "channelName": "#ops",
+        }
 
         listed = self.client.get(
             f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/",
@@ -405,17 +692,39 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         assert response.data == listed.data["configs"][0]
         assert response.data["projects"] == [self.project.id]
 
-    def test_get_includes_created_by(self) -> None:
-        config = self.create_config()
-        config.update(backing_workflow=self.create_workflow(created_by_id=self.user.id))
+    def test_get_includes_cron_schedules(self) -> None:
+        scheduled = self.create_config(
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [
+                        {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+                        {"crontab": "0 12 * * *", "timezone": None},
+                        {"crontab": "0 18 * * 5"},
+                    ]
+                }
+            }
+        )
+        unscheduled = self.create_config()
 
-        response = self.get_success_response(self.organization.slug, config.id)
+        response = self.get_success_response(self.organization.slug, scheduled.id)
+        assert response.data["cronSchedules"] == [
+            {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+            {"crontab": "0 12 * * *", "timezone": "UTC"},
+            {"crontab": "0 18 * * 5", "timezone": "UTC"},
+        ]
 
-        assert response.data["createdBy"] == str(self.user.id)
+        response = self.get_success_response(self.organization.slug, unscheduled.id)
+        assert response.data["cronSchedules"] is None
 
     @freeze_time("2024-03-09 12:00:00")
-    def test_returns_next_run_of_scheduled_config(self) -> None:
-        config = self.create_config()
+    def test_get_includes_next_fire_at_for_cron_schedules(self) -> None:
+        config = self.create_config(
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [{"crontab": "0 9 * * *", "timezone": "America/New_York"}]
+                }
+            }
+        )
         with SeerWorkflow(
             config_id=config.id, organization_id=config.organization_id
         ).update_config() as update:
@@ -423,9 +732,131 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
 
         response = self.get_success_response(self.organization.slug, config.id)
 
-        # Spread over the hour after the scheduled 10:00 run.
-        scheduled_for = datetime(2024, 3, 10, 10, 0, tzinfo=UTC)
-        assert scheduled_for <= response.data["nextRunAt"] < scheduled_for + timedelta(hours=1)
+        # 09:00 in New York is 14:00 UTC.
+        assert response.data["nextFireAt"] == datetime(2024, 3, 9, 14, 0, tzinfo=UTC)
+
+    def test_put_replaces_cron_schedules(self) -> None:
+        config = self.create_config(
+            extras={
+                "trigger_settings": {
+                    "cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]
+                }
+            }
+        )
+        Factories.create_seer_workflow_config_project(config, self.project)
+        cron_schedules = [
+            {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+            {"crontab": "30 18 * * 5", "timezone": "Asia/Tokyo"},
+        ]
+
+        response = self.get_success_response(
+            self.organization.slug, config.id, method="put", cronSchedules=cron_schedules
+        )
+
+        assert response.data["cronSchedules"] == cron_schedules
+        assert response.data["version"] == 2
+        config.refresh_from_db()
+        assert config.version == 2
+        assert config.extras["trigger_settings"] == {"cron_schedules": cron_schedules}
+
+    def test_member_can_put_unchanged_cron_schedules_with_partial_project_access(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        team = self.create_team(organization=self.organization)
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member", teams=[team])
+        accessible = self.create_project(teams=[team])
+        hidden = self.create_project(teams=[self.create_team(organization=self.organization)])
+        cron_schedules = [{"crontab": "0 10 * * *", "timezone": "UTC"}]
+        config = self.create_config(extras={"trigger_settings": {"cron_schedules": cron_schedules}})
+        for project in (accessible, hidden):
+            Factories.create_seer_workflow_config_project(config, project)
+        self.login_as(member)
+
+        # Resending the stored cron schedules is not a change, so it needs no extra access.
+        response = self.get_success_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=cron_schedules,
+            name="After",
+        )
+
+        assert response.data["name"] == "After"
+        assert response.data["cronSchedules"] == cron_schedules
+
+    def test_member_can_put_only_unchanged_action_settings_with_partial_project_access(
+        self,
+    ) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        team = self.create_team(organization=self.organization)
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member", teams=[team])
+        accessible = self.create_project(teams=[team])
+        hidden = self.create_project(teams=[self.create_team(organization=self.organization)])
+        config = self.create_config()
+        for project in (accessible, hidden):
+            Factories.create_seer_workflow_config_project(config, project)
+        action_settings = {"prompt": "Check checkout latency"}
+        workflow = SeerWorkflow(config_id=config.id, organization_id=config.organization_id)
+        with workflow.update_config() as update:
+            update.set_action_settings(action_settings)
+        self.login_as(member)
+
+        response = self.get_success_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            actionSettings=action_settings,
+            name="After",
+        )
+
+        assert response.data["name"] == "After"
+        assert response.data["actionSettings"] == action_settings
+
+        self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            actionSettings={"prompt": "Check signup latency"},
+            status_code=403,
+        )
+        assert workflow.action_settings == action_settings
+
+    def test_member_cannot_put_cron_schedules_with_partial_project_access(self) -> None:
+        self.organization.flags.allow_joinleave = False
+        self.organization.save()
+        team = self.create_team(organization=self.organization)
+        member = self.create_user()
+        self.create_member(organization=self.organization, user=member, role="member", teams=[team])
+        accessible = self.create_project(teams=[team])
+        hidden = self.create_project(teams=[self.create_team(organization=self.organization)])
+        cron_schedules = [{"crontab": "0 10 * * *", "timezone": "UTC"}]
+        config = self.create_config(extras={"trigger_settings": {"cron_schedules": cron_schedules}})
+        for project in (accessible, hidden):
+            Factories.create_seer_workflow_config_project(config, project)
+        self.login_as(member)
+
+        self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=[{"crontab": "0 9 * * 1-5", "timezone": "America/New_York"}],
+            status_code=403,
+        )
+
+        config.refresh_from_db()
+        assert config.version == 1
+        assert config.extras["trigger_settings"] == {"cron_schedules": cron_schedules}
+
+    def test_get_includes_created_by(self) -> None:
+        config = self.create_config()
+        config.update(backing_workflow=self.create_workflow(created_by_id=self.user.id))
+
+        response = self.get_success_response(self.organization.slug, config.id)
+
+        assert response.data["createdBy"] == str(self.user.id)
 
     def test_unavailable_config_returns_404(self) -> None:
         legacy = Factories.create_seer_workflow_config(
@@ -649,6 +1080,44 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
         assert AutomationDefinition.is_enabled(config) is False
         assert self.selected_project_ids(config) == []
 
+    def test_triggered_all_projects_is_the_all_projects_monitor(self) -> None:
+        member, accessible = self.create_member_with_project(open_membership=False)
+        monitor = self.create_all_projects_detector(organization=self.organization)
+        config = SeerWorkflow.create(
+            organization_id=self.organization.id,
+            strategy=SeerWorkflowStrategy.TRIGGERED_INVESTIGATION,
+            scope=TriggeredDefinition().scope(
+                self.organization.id, project_ids=[-1], monitor_ids=()
+            ),
+            action_settings=PROMPT,
+            triggers=[IssueTrigger.ISSUE_CREATED],
+            service_account_grant=GRANT,
+        ).get_config()
+        connection = DetectorWorkflow.objects.get(workflow_id=config.backing_workflow_id)
+        assert connection.detector_id == monitor.id
+        assert config.filters["all_projects"] is True
+        self.login_as(member)
+
+        response = self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            projectIds=[accessible.id],
+            status_code=403,
+        )
+
+        assert response.data["detail"] == (
+            "You do not have permission to narrow this config's project scope"
+        )
+        self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            monitorIds=[connection.detector_id],
+            status_code=400,
+        )
+        assert DetectorWorkflow.objects.get(workflow_id=config.backing_workflow_id) == connection
+
     def test_member_cannot_put_all_projects(self) -> None:
         member, accessible = self.create_member_with_project(open_membership=False)
         config = self.create_config()
@@ -758,6 +1227,13 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
 
         config.refresh_from_db()
         assert config.filters["environments"] == ["production"]
+        self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            slackChannel=None,
+            status_code=403,
+        )
 
     def test_member_can_put_unchanged_environments_with_partial_project_access(self) -> None:
         self.organization.flags.allow_joinleave = False
@@ -900,7 +1376,6 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             [accessible.id, hidden.id]
         )
 
-    @with_feature("organizations:service-accounts")
     def test_member_put_service_account_keeps_hidden_projects_without_adding_scopes(self) -> None:
         member, accessible = self.create_member_with_project(open_membership=False)
         hidden = self.create_project(teams=[self.create_team(organization=self.organization)])
@@ -920,7 +1395,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             workflow.config_id,
             method="put",
             serviceAccount={
-                "scopes": ["event:read", "event:write", "project:read"],
+                "scopes": ["event:read", "event:write", "project:read", "seer:write"],
                 "projectIds": [accessible.id],
             },
             status_code=403,
@@ -930,15 +1405,14 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             self.organization.slug,
             workflow.config_id,
             method="put",
-            serviceAccount={"scopes": ["event:read"], "projectIds": [accessible.id]},
+            serviceAccount={"scopes": ["event:read", "seer:write"], "projectIds": [accessible.id]},
         )
 
         assert response.data["serviceAccount"]["projectIds"] == [accessible.id]
         account = get_service_account(workflow.config_id)
-        assert account.scope_list == ["event:read"]
+        assert account.scope_list == ["event:read", "seer:write"]
         assert service_account_project_ids(account) == sorted([accessible.id, hidden.id])
 
-    @with_feature("organizations:service-accounts")
     def test_put_service_account_on_a_config_without_one_returns_400(self) -> None:
         config = self.create_config()
 
@@ -947,20 +1421,22 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
                 self.organization.slug,
                 config.id,
                 method="put",
-                serviceAccount={"scopes": ["event:read"], "projectIds": [self.project.id]},
+                serviceAccount={
+                    "scopes": ["event:read", "seer:write"],
+                    "projectIds": [self.project.id],
+                },
                 status_code=400,
             )
 
-        assert response.data == {"detail": "Couldn't update the automation."}
+        assert response.data == {"detail": "The automation doesn't have a service account"}
         with assume_test_silo_mode(SiloMode.CONTROL):
             assert not ServiceAccount.objects.filter(organization_id=self.organization.id).exists()
 
-    @with_feature("organizations:service-accounts")
     def test_put_updates_the_existing_service_account(self) -> None:
         with outbox_runner():
             workflow = self.create_metric_workflow()
         version = workflow.get_config().version
-        grant = {"scopes": ["project:read"], "allProjects": True}
+        grant = {"scopes": ["project:read", "seer:write"], "allProjects": True}
 
         with outbox_runner():
             response = self.get_success_response(
@@ -968,12 +1444,12 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             )
 
         account = get_service_account(workflow.config_id)
-        assert account.scope_list == ["project:read"]
+        assert account.scope_list == ["project:read", "seer:write"]
         assert account.all_projects
         assert response.data["updatedBy"] == str(self.user.id)
         assert response.data["serviceAccount"] == {
             "serviceAccountId": str(account.id),
-            "scopes": ["project:read"],
+            "scopes": ["project:read", "seer:write"],
             "projectIds": [],
             "allProjects": True,
         }
@@ -992,14 +1468,13 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
                 == 1
             )
 
-    @with_feature("organizations:service-accounts")
     def test_put_service_account_is_limited_to_the_callers_access(self) -> None:
         workflow = self.create_metric_workflow()
         token = self.create_user_auth_token(user=self.user, scope_list=["project:read"])
 
         response = self.client.put(
             f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/{workflow.config_id}/",
-            {"serviceAccount": {"scopes": ["org:write"]}},
+            {"serviceAccount": {"scopes": ["org:write", "seer:write"]}},
             format="json",
             HTTP_AUTHORIZATION=f"Bearer {token.token}",
         )
@@ -1011,7 +1486,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             self.organization.slug,
             workflow.config_id,
             method="put",
-            serviceAccount={"scopes": ["event:read"], "allProjects": True},
+            serviceAccount={"scopes": ["event:read", "seer:write"], "allProjects": True},
         )
         member, project = self.create_member_with_project(open_membership=False)
         self.login_as(member)
@@ -1020,19 +1495,10 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             self.organization.slug,
             workflow.config_id,
             method="put",
-            serviceAccount={"scopes": ["event:read"], "projectIds": [project.id]},
+            serviceAccount={"scopes": ["event:read", "seer:write"], "projectIds": [project.id]},
             status_code=403,
         )
         assert get_service_account(workflow.config_id).all_projects
-
-        with self.feature({"organizations:service-accounts": False}):
-            self.get_error_response(
-                self.organization.slug,
-                workflow.config_id,
-                method="put",
-                serviceAccount={"scopes": ["event:read"]},
-                status_code=404,
-            )
 
     def test_put_breached_metric_replaces_monitors(self) -> None:
         kept, removed, added = (self.create_metric_monitor(self.create_project()) for _ in range(3))
@@ -1063,12 +1529,102 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             status_code=400,
         )
 
-        assert response.data == {
-            "detail": "This automation type does not support monitor selection."
-        }
+        assert response.data == {"detail": "This automation type does not take monitorIds."}
         config.refresh_from_db()
         assert config.version == 1
         assert not DetectorWorkflow.objects.filter(workflow_id=config.backing_workflow_id).exists()
+
+    def test_put_rejects_empty_cron_schedules(self) -> None:
+        config = self.create_config()
+
+        response = self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=[],
+            status_code=400,
+        )
+
+        assert response.data == {
+            "cronSchedules": {"non_field_errors": ["This list may not be empty."]}
+        }
+        config.refresh_from_db()
+        assert config.version == 1
+
+    def test_put_cron_schedules_on_breached_metric_config_returns_400(self) -> None:
+        workflow = self.create_metric_workflow()
+
+        response = self.get_error_response(
+            self.organization.slug,
+            workflow.config_id,
+            method="put",
+            cronSchedules=[{"crontab": "0 9 * * *"}],
+            status_code=400,
+        )
+
+        assert response.data == {"detail": "This automation type does not take cronSchedules."}
+        config = workflow.get_config()
+        assert config.version == 1
+        assert "trigger_settings" not in config.extras
+
+    def test_put_invalid_crontab(self) -> None:
+        config = self.create_config()
+
+        response = self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=[{"timezone": "UTC"}],
+            status_code=400,
+        )
+        assert response.data == {"cronSchedules": [{"crontab": ["This field is required."]}]}
+
+        response = self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=[{"crontab": "not a cron"}],
+            status_code=400,
+        )
+        assert response.data == {
+            "detail": "Invalid cron expression 'not a cron': Wrong number of fields"
+        }
+
+        config.refresh_from_db()
+        assert config.version == 1
+        assert "trigger_settings" not in config.extras
+
+    def test_put_too_frequent_crontab(self) -> None:
+        config = self.create_config()
+
+        response = self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=[{"crontab": "*/15 * * * *"}],
+            status_code=400,
+        )
+
+        assert response.data == {"detail": "Cron times must be at least 0:30:00 apart"}
+        config.refresh_from_db()
+        assert config.version == 1
+        assert "trigger_settings" not in config.extras
+
+    def test_put_unknown_timezone(self) -> None:
+        config = self.create_config()
+
+        response = self.get_error_response(
+            self.organization.slug,
+            config.id,
+            method="put",
+            cronSchedules=[{"crontab": "0 9 * * *", "timezone": "PST"}],
+            status_code=400,
+        )
+
+        assert response.data == {"cronSchedules": [{"timezone": ["Unknown timezone."]}]}
+        config.refresh_from_db()
+        assert config.version == 1
+        assert "trigger_settings" not in config.extras
 
     def test_put_breached_metric_member_needs_access_to_monitor_projects(self) -> None:
         member, accessible_project = self.create_member_with_project(open_membership=False)
@@ -1117,7 +1673,9 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
                 monitorIds=[monitor.id],
                 status_code=400,
             )
-            assert response.data == {"detail": "Couldn't update the automation."}
+            assert response.data == {
+                "detail": "Selected monitors must be active metric monitors in this organization."
+            }
 
         assert self.connected_monitor_ids(workflow) == {connected.id}
 
@@ -1167,7 +1725,7 @@ class OrganizationSeerWorkflowConfigDetailsTest(APITestCase):
             status_code=400,
         )
 
-        assert response.data == {"detail": "Couldn't update the automation."}
+        assert response.data == {"detail": "This automation type does not take projectIds."}
         assert self.selected_project_ids(workflow.get_config()) == []
 
     def test_agent_projects_remain_independent_when_monitors_change(self) -> None:
@@ -1330,20 +1888,110 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
         with self.workflow.update_config() as update:
             update.set_enabled(True)
 
-    def test_starts_a_manual_run_as_the_caller(self) -> None:
-        response = self.get_success_response(
-            self.organization.slug, configId=self.config.id, status_code=201
-        )
+    @patch("sentry.seer.workflows.scheduled.client.post")
+    @patch("sentry.seer.workflows.scheduled.fetch_issue_candidates")
+    def test_starts_a_manual_run_as_the_caller(
+        self, fetch_issues: MagicMock, post: MagicMock
+    ) -> None:
+        issues = [
+            {
+                "group_id": 1,
+                "short_id": "P-1",
+                "project_id": 2,
+                "title": "Error",
+                "culprit": None,
+                "times_seen": 1,
+                "first_seen": "2020-01-01T00:00:00+00:00",
+                "priority": None,
+            }
+        ]
+        fetch_issues.return_value = issues
+        # Add sva for seer request
+        with outbox_runner():
+            account = self.create_service_account(
+                organization=self.organization, project_ids=[self.project.id]
+            )
+        self.config.update(service_account_id=account.id)
+        notebook = self.create_notebook(organization=self.organization)
+        # Mock seer response
+        post.return_value.data = {
+            "id": str(uuid4()),
+            "notebook": True,
+            "notebookId": str(notebook.id),
+        }
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.get_success_response(
+                self.organization.slug, configId=self.config.id, status_code=201
+            )
 
         run = self.workflow.get_runs().get()
         assert response.data == {"runId": str(run.id)}
         assert run.source == SeerWorkflowRunSource.MANUAL
-        assert run.status == SeerWorkflowRunStatus.COMPLETE
+        # The run stays running until the workflow's terminal checkpoint completes it.
+        assert run.status == SeerWorkflowRunStatus.RUNNING
         assert run.extras["snapshot"]["inputs"] == {"source": "manual", "user_id": self.user.id}
+        # The workflow starts as the automation's service account, not the caller.
+        post.assert_called_once()
+        assert post.call_args.kwargs["data"]["input"] == {"issues": issues}
+        assert post.call_args.kwargs["user"].service_account_id == account.id
+        assert post.call_args.kwargs["auth"].entity_id == account.id
 
-    def test_disabled_config_returns_400(self) -> None:
+    @with_feature("organizations:investigations")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
+    def test_manual_run_uses_the_saved_prompt(self, post: MagicMock) -> None:
+        prompt = "Summarize the latest release."
+        with self.workflow.update_config() as update:
+            update.set_action_settings({"prompt": prompt})
+            update.set_scope(AllProjects())
+        with outbox_runner():
+            account = self.create_service_account(
+                organization=self.organization,
+                all_projects=True,
+                scope_list=["org:read", "seer:write"],
+            )
+        self.config.update(service_account_id=account.id)
+        post.return_value = Response({"notebook": True})
+
+        with self.tasks(), self.captureOnCommitCallbacks(execute=True):
+            self.get_success_response(
+                self.organization.slug, configId=self.config.id, status_code=201
+            )
+
+        run = self.workflow.get_runs().get()
+        assert run.status == SeerWorkflowRunStatus.RUNNING
+        post.assert_called_once()
+        data = post.call_args.args[0]
+        assert data["workflow"] == "automation_prompt"
+        notebook = run.executions.get().output_links.get().notebook
+        assert notebook is not None
+        assert data["input"] == {
+            "prompt": prompt,
+            "notebookId": str(notebook.id),
+            "projectIds": [],
+        }
+        assert notebook.created_by_service_account_id == account.id
+        assert not notebook.projects.exists()
+
+    @patch("sentry.seer.workflows.scheduled._start_agentic_triage")
+    def test_paused_config_runs_and_stays_paused(self, start: MagicMock) -> None:
         with self.workflow.update_config() as update:
             update.set_enabled(False)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.get_success_response(
+                self.organization.slug, configId=self.config.id, status_code=201
+            )
+
+        run = self.workflow.get_runs().get()
+        assert response.data == {"runId": str(run.id)}
+        assert run.source == SeerWorkflowRunSource.MANUAL
+        assert run.status == SeerWorkflowRunStatus.RUNNING
+        start.assert_called_once()
+        assert AutomationDefinition.is_enabled(self.workflow.get_config()) is False
+
+    def test_deleted_backing_workflow_returns_400(self) -> None:
+        Workflow.objects.filter(id=self.workflow.get_config().backing_workflow_id).delete()
 
         self.get_error_response(self.organization.slug, configId=self.config.id, status_code=400)
 
@@ -1381,7 +2029,6 @@ class OrganizationSeerWorkflowManualRunTest(APITestCase):
 
 @override_settings(SENTRY_SELF_HOSTED=False)
 @with_feature("organizations:seer-automations")
-@with_feature("organizations:service-accounts")
 class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
     endpoint = "sentry-api-0-organization-seer-workflow-configs"
     method = "post"
@@ -1391,7 +2038,9 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         self.login_as(user=self.user)
 
     def get_response(self, *args: Any, **params: Any) -> Response:
-        params.setdefault("serviceAccount", {"scopes": ["event:read"]})
+        params.setdefault("serviceAccount", {"scopes": ["event:read", "seer:write"]})
+        if params.get("strategy") == "scheduled_investigation":
+            params.setdefault("cronSchedules", [{"crontab": "0 10 * * *"}])
         return super().get_response(*args, **params)
 
     def test_feature_disabled_returns_404(self) -> None:
@@ -1404,6 +2053,77 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             )
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 
+    @patch("sentry.integrations.slack.utils.channel.SlackSdkClient")
+    @patch("sentry.integrations.slack.utils.channel.check_for_channel")
+    def test_create_metric_config_with_slack_channel_name(
+        self, check_for_channel: MagicMock, client_cls: MagicMock
+    ) -> None:
+        integration = self.create_integration(
+            self.organization, provider="slack", external_id="T123"
+        )
+        client = client_cls.return_value
+        check_for_channel.return_value = "C123"
+        client.conversations_info.return_value.data = {
+            "channel": {"name": "ops", "is_channel": True}
+        }
+        # Alerts resolve a matching channel first even when the name starts with @.
+        destination = {"integrationId": integration.id, "channelName": "@Ops"}
+        created = self.get_success_response(
+            self.organization.slug,
+            strategy="breached_metric_investigation",
+            slackChannel=destination,
+            status_code=201,
+        )
+        alerts_form = SlackNotifyServiceForm(
+            {"workspace": integration.id, "channel": "@Ops"},
+            integrations=[integration],
+        )
+        assert alerts_form.is_valid(), alerts_form.errors
+        assert created.data["slackChannel"] == {
+            "integrationId": str(integration.id),
+            "channelId": "C123",
+            "channelName": "#Ops",
+        }
+        assert created.data["slackChannel"]["channelName"] == alerts_form.cleaned_data["channel"]
+        listed = self.client.get(
+            f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/"
+        )
+        assert listed.data["configs"][0]["slackChannel"] == created.data["slackChannel"]
+
+    def test_triggered_automation_scope_is_its_monitors(self) -> None:
+        other_project = self.create_project(organization=self.organization)
+        error_monitor = Detector.objects.get(project=other_project, type=ErrorGroupType.slug)
+
+        created = self.get_success_response(
+            self.organization.slug,
+            strategy="triggered_investigation",
+            actionSettings=PROMPT,
+            triggers=["issue.created"],
+            projectIds=[self.project.id],
+            monitorIds=[error_monitor.id],
+            status_code=201,
+        )
+        assert created.data["monitorIds"] == [error_monitor.id]
+        assert created.data["projectIds"] == [self.project.id]
+        assert created.data["projects"] == sorted([self.project.id, other_project.id])
+
+        url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/{created.data['id']}/"
+        unchanged = self.client.put(
+            url,
+            {
+                "monitorIds": created.data["monitorIds"],
+                "projectIds": created.data["projectIds"],
+            },
+            format="json",
+        )
+        assert unchanged.data["version"] == created.data["version"]
+        error_monitor.update(status=ObjectStatus.DISABLED)
+        swapped = self.client.put(url, {"projectIds": [other_project.id]}, format="json")
+        assert swapped.data["projectIds"] == [other_project.id]
+        assert swapped.data["monitorIds"] == [error_monitor.id]
+        assert swapped.data["projects"] == [other_project.id]
+
+    @freeze_time("2024-03-08 12:00:00")
     def test_creates_config_with_defaults(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
@@ -1416,29 +2136,72 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert response.data == {
             "id": str(config.id),
             "strategy": "scheduled_investigation",
-            "enabled": False,
-            "schedule": "daily",
+            "enabled": True,
             "version": 1,
             "projects": [],
+            "projectIds": [],
             "monitorIds": [],
             "serviceAccount": {
                 "serviceAccountId": str(config.service_account_id),
-                "scopes": ["event:read"],
+                "scopes": ["event:read", "seer:write"],
                 "projectIds": [],
                 "allProjects": False,
             },
             "environments": [],
             "filters": {},
+            "slackChannel": None,
             "outputPolicy": {},
             "seededDefault": None,
             "actionSettings": PROMPT,
-            "nextRunAt": None,
+            "cronSchedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}],
+            "triggers": None,
+            "nextFireAt": datetime(2024, 3, 9, 10, 0, tzinfo=UTC),
             "dateAdded": config.date_added,
             "dateUpdated": config.date_updated,
             "name": "Seer automation",
             "createdBy": str(self.user.id),
         }
-        assert config.extras == {}
+        assert config.extras == {
+            "trigger_settings": {"cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]}
+        }
+
+    @patch(
+        "sentry.integrations.slack.utils.channel._get_channel_info",
+        return_value={"channel": {"is_channel": True, "name": "ops"}},
+    )
+    def test_creates_config_with_cron_schedules_and_slack_destination(
+        self, lookup: MagicMock
+    ) -> None:
+        integration = self.create_integration(
+            self.organization, provider="slack", external_id="T123"
+        )
+        response = self.get_success_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            slackChannel={"integrationId": integration.id, "channelId": "C123"},
+            cronSchedules=[
+                {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+                {"crontab": "30 18 * * 5", "timezone": "Asia/Tokyo"},
+                {"crontab": "0 12 * * *"},
+            ],
+            status_code=201,
+        )
+
+        cron_schedules = [
+            {"crontab": "0 9 * * 1-5", "timezone": "America/New_York"},
+            {"crontab": "30 18 * * 5", "timezone": "Asia/Tokyo"},
+            {"crontab": "0 12 * * *", "timezone": "UTC"},
+        ]
+        assert response.data["cronSchedules"] == cron_schedules
+        assert response.data["slackChannel"] == {
+            "integrationId": str(integration.id),
+            "channelId": "C123",
+            "channelName": "ops",
+        }
+        config = SeerWorkflowConfig.objects.get(id=response.data["id"])
+        assert config.extras["trigger_settings"] == {"cron_schedules": cron_schedules}
+        assert config.extras["slack_destination"]["channel_name"] == "ops"
 
     @patch(
         "sentry.seer.endpoints.organization_seer_workflow_configs.acting_user_id",
@@ -1453,14 +2216,15 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         )
 
         assert "createdBy" not in response.data
-        assert SeerWorkflowConfig.objects.get(id=response.data["id"]).extras == {}
+        assert SeerWorkflowConfig.objects.get(id=response.data["id"]).extras == {
+            "trigger_settings": {"cron_schedules": [{"crontab": "0 10 * * *", "timezone": "UTC"}]}
+        }
 
-    @with_feature("organizations:service-accounts")
     def test_creates_metric_automation_with_broader_agent_access(self) -> None:
         monitor = self.create_metric_monitor(self.project)
         additional_project = self.create_project()
         agent = {
-            "scopes": ["event:read", "org:read", "project:read"],
+            "scopes": ["event:read", "org:read", "project:read", "seer:write"],
             "projectIds": [self.project.id, additional_project.id],
             "allProjects": False,
         }
@@ -1482,14 +2246,13 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert response.data["projects"] == [self.project.id]
         assert response.data["monitorIds"] == [monitor.id]
 
-    @with_feature("organizations:service-accounts")
     def test_creates_scheduled_automation_with_agent(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
             strategy="scheduled_investigation",
             actionSettings=PROMPT,
             projectIds=[self.project.id],
-            serviceAccount={"scopes": ["event:read"], "allProjects": True},
+            serviceAccount={"scopes": ["event:read", "seer:write"], "allProjects": True},
             status_code=201,
         )
 
@@ -1498,12 +2261,11 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert account.all_projects
         assert response.data["serviceAccount"] == {
             "serviceAccountId": str(account.id),
-            "scopes": ["event:read"],
+            "scopes": ["event:read", "seer:write"],
             "projectIds": [],
             "allProjects": True,
         }
 
-    @with_feature("organizations:service-accounts")
     def test_failed_create_removes_the_service_account(self) -> None:
         for _ in range(MAX_WORKFLOW_CONFIGS_PER_ORG):
             Factories.create_seer_workflow_config(
@@ -1515,7 +2277,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
                 self.organization.slug,
                 strategy="scheduled_investigation",
                 actionSettings=PROMPT,
-                serviceAccount={"scopes": ["event:read"]},
+                serviceAccount={"scopes": ["event:read", "seer:write"]},
                 status_code=400,
             )
 
@@ -1523,29 +2285,47 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             assert not ServiceAccount.objects.filter(is_active=True).exists()
             assert not AuditLogEntry.objects.filter(organization_id=self.organization.id).exists()
 
+    def test_rejects_service_account_without_seer_write(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            serviceAccount={"scopes": ["event:read"]},
+            status_code=400,
+        )
+
+        assert response.data["serviceAccount"]["scopes"] == [
+            "Automations need seer:write to run investigations."
+        ]
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
     def test_agent_ignores_duplicate_scopes_and_projects(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
             strategy="scheduled_investigation",
             actionSettings=PROMPT,
             serviceAccount={
-                "scopes": ["project:read", "event:read", "event:read"],
+                "scopes": ["project:read", "event:read", "event:read", "seer:write"],
                 "projectIds": [self.project.id, self.project.id],
             },
             status_code=201,
         )
 
         account = get_service_account(int(response.data["id"]))
-        assert account.scope_list == ["event:read", "project:read"]
+        assert account.scope_list == ["event:read", "project:read", "seer:write"]
         assert service_account_project_ids(account) == [self.project.id]
-        assert response.data["serviceAccount"]["scopes"] == ["event:read", "project:read"]
+        assert response.data["serviceAccount"]["scopes"] == [
+            "event:read",
+            "project:read",
+            "seer:write",
+        ]
         assert response.data["serviceAccount"]["projectIds"] == [self.project.id]
 
     def test_agent_grants_are_limited_to_the_callers_access(self) -> None:
         url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/"
         token = self.create_user_auth_token(user=self.user, scope_list=["org:write"])
         api_key = self.create_api_key(
-            organization=self.organization, scope_list=["org:write", "event:read"]
+            organization=self.organization, scope_list=["org:write", "event:read", "seer:write"]
         )
 
         lacks_scope = self.client.post(
@@ -1553,7 +2333,8 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             {
                 "strategy": "scheduled_investigation",
                 "actionSettings": PROMPT,
-                "serviceAccount": {"scopes": ["org:admin"]},
+                "cronSchedules": [{"crontab": "0 10 * * *"}],
+                "serviceAccount": {"scopes": ["org:admin", "seer:write"]},
             },
             format="json",
             HTTP_AUTHORIZATION=f"Bearer {token.token}",
@@ -1563,7 +2344,8 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             {
                 "strategy": "scheduled_investigation",
                 "actionSettings": PROMPT,
-                "serviceAccount": {"scopes": ["event:read"], "allProjects": True},
+                "cronSchedules": [{"crontab": "0 10 * * *"}],
+                "serviceAccount": {"scopes": ["event:read", "seer:write"], "allProjects": True},
             },
             format="json",
             HTTP_AUTHORIZATION=self.create_basic_auth_header(api_key.key),
@@ -1581,16 +2363,6 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         with assume_test_silo_mode(SiloMode.CONTROL):
             assert not ServiceAccount.objects.exists()
 
-    def test_requires_service_accounts_feature(self) -> None:
-        with self.feature({"organizations:service-accounts": False}):
-            self.get_error_response(
-                self.organization.slug,
-                strategy="scheduled_investigation",
-                actionSettings=PROMPT,
-                status_code=404,
-            )
-        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
-
     def test_creates_config_with_fields(self) -> None:
         other = self.create_project()
 
@@ -1598,14 +2370,14 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             self.organization.slug,
             strategy="scheduled_investigation",
             actionSettings=PROMPT,
-            enabled=True,
+            enabled=False,
             environments=["production"],
             projectIds=[self.project.id, other.id, other.id],
             status_code=201,
         )
 
         config = SeerWorkflowConfig.objects.get(id=response.data["id"])
-        assert AutomationDefinition.is_enabled(config) is True
+        assert AutomationDefinition.is_enabled(config) is False
         assert response.data["environments"] == ["production"]
         assert sorted(response.data["projects"]) == sorted([self.project.id, other.id])
         assert self.selected_project_ids(config) == sorted([self.project.id, other.id])
@@ -1621,9 +2393,18 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
 
         assert response.data["actionSettings"] == {"prompt": "Check checkout latency"}
 
-    def test_scheduled_investigation_requires_a_prompt_or_a_skill(self) -> None:
+    def test_scheduled_investigation_without_action_settings(self) -> None:
+        response = self.get_success_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            projectIds=[self.project.id],
+            status_code=201,
+        )
+
+        assert not response.data["actionSettings"]
+
+    def test_scheduled_investigation_rejects_invalid_action_settings(self) -> None:
         invalid: list[dict[str, Any]] = [
-            {},
             {"actionSettings": {}},
             {"actionSettings": {**PROMPT, "skill": "agentic_triage"}},
         ]
@@ -1635,6 +2416,91 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
                 status_code=400,
                 **settings,
             )
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
+    def test_scheduled_investigation_requires_cron_schedules(self) -> None:
+        # Skips this class's get_response, which fills in a default cronSchedules.
+        response = super().get_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            serviceAccount={"scopes": ["event:read", "seer:write"]},
+        )
+
+        assert response.status_code == 400
+        assert response.data == {"cronSchedules": ["This field is required."]}
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
+    def test_scheduled_investigation_rejects_empty_cron_schedules(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            cronSchedules=[],
+            status_code=400,
+        )
+
+        assert response.data == {
+            "cronSchedules": {"non_field_errors": ["This list may not be empty."]}
+        }
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
+    def test_breached_metric_rejects_cron_schedules(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="breached_metric_investigation",
+            cronSchedules=[{"crontab": "0 9 * * *"}],
+            status_code=400,
+        )
+
+        assert response.data == {"detail": "This automation type does not take cronSchedules."}
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
+    def test_invalid_crontab(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            cronSchedules=[{"timezone": "UTC"}],
+            status_code=400,
+        )
+        assert response.data == {"cronSchedules": [{"crontab": ["This field is required."]}]}
+
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            cronSchedules=[{"crontab": "not a cron"}],
+            status_code=400,
+        )
+        assert response.data == {
+            "detail": "Invalid cron expression 'not a cron': Wrong number of fields"
+        }
+
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
+    def test_too_frequent_crontab(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            cronSchedules=[{"crontab": "*/15 * * * *"}],
+            status_code=400,
+        )
+
+        assert response.data == {"detail": "Cron times must be at least 0:30:00 apart"}
+        assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
+
+    def test_unknown_timezone(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug,
+            strategy="scheduled_investigation",
+            actionSettings=PROMPT,
+            cronSchedules=[{"crontab": "0 9 * * *", "timezone": "PST"}],
+            status_code=400,
+        )
+
+        assert response.data == {"cronSchedules": [{"timezone": ["Unknown timezone."]}]}
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 
     def test_all_projects(self) -> None:
@@ -1745,7 +2611,10 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             status_code=400,
         )
 
-        assert response.data["detail"] == "Couldn't create the automation."
+        assert (
+            response.data["detail"]
+            == f"Organizations can have at most {MAX_WORKFLOW_CONFIGS_PER_ORG} automations"
+        )
         assert (
             SeerWorkflowConfig.objects.filter(
                 organization=self.organization,
@@ -1765,9 +2634,7 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
             status_code=400,
         )
 
-        assert response.data == {
-            "monitorIds": ["This automation type does not support monitor selection."]
-        }
+        assert response.data == {"detail": "This automation type does not take monitorIds."}
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 
     def test_breached_metric_creates_with_monitors(self) -> None:
@@ -1810,26 +2677,14 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
         assert response.data["monitorIds"] == []
         assert response.data["projects"] == []
 
-    def test_breached_metric_rejects_project_ids_and_schedule(self) -> None:
+    def test_breached_metric_rejects_project_ids(self) -> None:
         response = self.get_error_response(
             self.organization.slug,
             strategy="breached_metric_investigation",
             projectIds=[self.project.id],
             status_code=400,
         )
-        assert response.data == {
-            "projectIds": ["Metric automation projects are selected by connecting monitors."]
-        }
-
-        response = self.get_error_response(
-            self.organization.slug,
-            strategy="breached_metric_investigation",
-            schedule="daily",
-            status_code=400,
-        )
-        assert response.data == {
-            "schedule": ["Metric automations run when a monitor breaches, not on a schedule."]
-        }
+        assert response.data == {"detail": "This automation type does not take projectIds."}
 
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 
@@ -1873,24 +2728,29 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
                 monitorIds=[monitor.id],
                 status_code=400,
             )
-            assert response.data == {"detail": "Couldn't create the automation."}
+            assert response.data == {
+                "detail": "Selected monitors must be active metric monitors in this organization."
+            }
 
         assert not SeerWorkflowConfig.objects.filter(organization=self.organization).exists()
 
     def test_rate_limits_creation(self) -> None:
-        for _ in range(5):
-            self.get_success_response(
+        # The limiter counts in fixed one-minute windows. Freeze at the start of a
+        # minute so every request lands in one window whose Redis key outlives the test.
+        with freeze_time("2000-01-01"):
+            for _ in range(5):
+                self.get_success_response(
+                    self.organization.slug,
+                    strategy="scheduled_investigation",
+                    actionSettings=PROMPT,
+                    status_code=201,
+                )
+            self.get_error_response(
                 self.organization.slug,
                 strategy="scheduled_investigation",
                 actionSettings=PROMPT,
-                status_code=201,
+                status_code=429,
             )
-        self.get_error_response(
-            self.organization.slug,
-            strategy="scheduled_investigation",
-            actionSettings=PROMPT,
-            status_code=429,
-        )
 
     def create_metric_monitor(self, project: Project) -> Detector:
         return self.create_detector(project=project, type=MetricIssue.slug)
@@ -1913,6 +2773,87 @@ class OrganizationSeerWorkflowConfigCreateTest(APITestCase):
                 "project_id", flat=True
             )
         )
+
+
+@override_settings(SENTRY_SELF_HOSTED=False, SEER_API_SHARED_SECRET="service-account-secret")
+@with_feature("organizations:seer-automations")
+class OrganizationSeerWorkflowConfigServiceAccountTest(APITestCase):
+    SCOPES = ["event:read", "org:admin", "project:read", "seer:write"]
+
+    def setUp(self) -> None:
+        super().setUp()
+        with outbox_runner():
+            self.account = self.create_service_account(
+                organization=self.organization, scope_list=self.SCOPES, all_projects=True
+            )
+        self.config = Factories.create_seer_workflow_config(
+            self.organization, strategy=SeerWorkflowStrategy.SCHEDULED_INVESTIGATION
+        )
+        self.index_url = f"/api/0/organizations/{self.organization.slug}/seer/workflows/configs/"
+        self.details_url = f"{self.index_url}{self.config.id}/"
+
+    def token_auth(self) -> dict[str, str]:
+        token_str = generate_token(self.organization.slug, "https://test-region.sentry.io")
+        stored = stored_token_fields(token_str)
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            ServiceAccountToken.objects.create(
+                service_account=self.account,
+                organization_id=self.organization.id,
+                name="ci",
+                token_hashed=stored.token_hashed,
+                token_last_characters=stored.token_last_characters,
+                scope_list=self.SCOPES,
+                created_by=self.user,
+            )
+        return {"HTTP_AUTHORIZATION": f"Bearer {token_str}"}
+
+    def viewer_context_auth(self) -> dict[str, str]:
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=self.account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+        return {"HTTP_X_VIEWER_CONTEXT": viewer_context}
+
+    def assert_user_required(self, response: Response) -> None:
+        assert response.status_code == 403, response.content
+        assert response.data["detail"]["code"] == "user-required"
+
+    def test_service_account_cannot_change_configs(self) -> None:
+        version = self.config.version
+        for auth in (self.token_auth(), self.viewer_context_auth()):
+            self.assert_user_required(
+                self.client.post(
+                    self.index_url,
+                    data={
+                        "strategy": "scheduled_investigation",
+                        "actionSettings": PROMPT,
+                        "cronSchedules": [{"crontab": "0 10 * * *"}],
+                        "serviceAccount": {"scopes": ["event:read", "seer:write"]},
+                    },
+                    format="json",
+                    **auth,
+                )
+            )
+            self.assert_user_required(
+                self.client.put(self.details_url, data={"name": "renamed"}, format="json", **auth)
+            )
+            self.assert_user_required(self.client.delete(self.details_url, **auth))
+
+        self.config.refresh_from_db()
+        assert self.config.version == version
+        assert list(SeerWorkflowConfig.objects.filter(organization=self.organization)) == [
+            self.config
+        ]
+
+    def test_service_account_can_read_configs(self) -> None:
+        for auth in (self.token_auth(), self.viewer_context_auth()):
+            response = self.client.get(self.index_url, **auth)
+            assert response.status_code == 200, response.content
+            response = self.client.get(self.details_url, **auth)
+            assert response.status_code == 200, response.content
 
 
 class WithNoAccessIdsTest(TestCase):
@@ -1993,7 +2934,7 @@ class WithNoAccessIdsTest(TestCase):
             # Everything else is a monitor in a project the caller can't read.
             assert set(result) - set(requested) <= no_access_ids
             # No current monitor without access is dropped.
-            assert {monitor_id for monitor_id, _ in curr} & no_access_ids <= set(result)
+            assert {m.monitor_id for m in curr} & no_access_ids <= set(result)
 
 
 def get_service_account(config_id: int) -> ServiceAccount:

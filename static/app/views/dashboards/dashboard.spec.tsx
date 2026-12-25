@@ -10,7 +10,6 @@ import {resetMockDate, setMockDate} from 'sentry-test/utils';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
 import type {LLMContextSnapshot} from 'sentry/views/seerExplorer/contexts/llmContextTypes';
 
@@ -216,7 +215,7 @@ describe('Dashboards > Dashboard', () => {
       expect.objectContaining(
         WidgetFixture({
           id: undefined,
-          layout: expect.objectContaining({h: 1, w: 1, x: 0, y: 1, minH: 1}),
+          layout: expect.objectContaining({h: 2, w: 1, x: 0, y: 1, minH: 2}),
         })
       ),
     ];
@@ -380,7 +379,6 @@ describe('Dashboards > Dashboard', () => {
     function DashboardWithIntervalSelector({
       dashboard = dashboardWithWidget,
     }: {dashboard?: DashboardDetails} = {}) {
-      const location = useLocation();
       const [widgetInterval] = useDashboardChartInterval();
       return (
         <Fragment>
@@ -390,7 +388,6 @@ describe('Dashboards > Dashboard', () => {
             hasUnsavedChanges={false}
             isEditingDashboard={false}
             isPreview={false}
-            location={location}
             onDashboardFilterChange={() => {}}
           />
           <Dashboard

@@ -1,10 +1,10 @@
 import {skipToken, useQuery} from '@tanstack/react-query';
-import type {LocationDescriptor} from 'history';
 
 import type {
   CMDKQueryOptions,
   CommandPaletteAction,
 } from 'sentry/components/commandPalette/types';
+import type {NativeTo} from 'sentry/router/nativeTo';
 
 import {makeCollection} from './collection';
 import {CommandPaletteSlot} from './commandPaletteSlot';
@@ -33,16 +33,18 @@ interface CMDKActionDataBase {
 }
 
 interface CMDKActionDataTo extends CMDKActionDataBase {
-  to: LocationDescriptor;
+  to: NativeTo;
 }
 
 interface CMDKActionDataOnAction extends CMDKActionDataBase {
   onAction: () => void;
+  to?: never;
 }
 
 interface CMDKActionDataResource<TData = unknown> extends CMDKActionDataBase {
   prompt?: string;
   resource?: (query: string, context: CMDKResourceContext) => CMDKQueryOptions<TData>;
+  to?: never;
 }
 
 /**
@@ -88,7 +90,7 @@ interface CMDKActionProps<TData = unknown> {
   onAction?: () => void;
   prompt?: string;
   resource?: (query: string, context: CMDKResourceContext) => CMDKQueryOptions<TData>;
-  to?: LocationDescriptor;
+  to?: NativeTo;
 }
 
 interface CMDKActionWithResourceProps<TData = unknown> {

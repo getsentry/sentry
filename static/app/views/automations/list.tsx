@@ -18,6 +18,7 @@ import {selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps, useGetPaginationCaption} from 'sentry/utils/pagination';
 import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {VisuallyCompleteWithData} from 'sentry/utils/performanceForSentry';
+import {makeAutomationCreatePathname} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   LLM_CONTEXT_MAX_ROWS,
@@ -38,7 +39,6 @@ import {
   useCanCreateAutomation,
 } from './hooks/useCanEditAutomation';
 import {AUTOMATION_LIST_PAGE_LIMIT} from './constants';
-import {makeAutomationCreatePathname} from './pathnames';
 
 const CONTEXT_HINT =
   'Sentry alerts list page. Alerts watch monitors and run actions when one fires — Slack and email ' +
@@ -210,6 +210,7 @@ function TableHeader() {
               to={makeAutomationCreatePathname(organization.slug)}
               disabled={!canCreateAlert}
               tooltipProps={{
+                'aria-label': t('Alert permissions'),
                 title: canCreateAlert ? undefined : getNoAlertWritePermissionTooltip(),
               }}
               variant="primary"

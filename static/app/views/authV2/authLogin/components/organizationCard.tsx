@@ -50,7 +50,7 @@ export function OrganizationCard({
       <OrganizationCardStack
         width="100%"
         gap="0"
-        border="secondary"
+        borderColor="secondary"
         radius="md"
         position="relative"
       >
@@ -74,6 +74,7 @@ export function OrganizationCard({
           <Container
             position="absolute"
             display={{zero: 'none', 'screen:sm': 'block'}}
+            // oxlint-disable-next-line react/todo
             css={theme => css`
               top: calc(${theme.space.lg} + 18px);
               left: calc(100% + ${theme.space.md});

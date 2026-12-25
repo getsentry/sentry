@@ -1,3 +1,5 @@
+import styled from '@emotion/styled';
+
 import {
   Container,
   Grid,
@@ -10,8 +12,26 @@ import {
  * Main container for a page.
  */
 export function Page(props: {children: React.ReactNode}) {
-  return <Stack as="main" flex="1" background="primary" {...props} />;
+  return <PageStack as="main" flex="1" {...props} />;
 }
+
+/**
+ * Header and Body already add an `lg` gutter, so only pad by what's left of the
+ * notch inset. Full-width bands, such as EntityHeader, read these variables to
+ * run their background back out to the screen edge.
+ */
+const PageStack = styled(Stack)`
+  --page-inset-left: max(
+    0px,
+    calc(var(--safe-area-left, 0px) - ${p => p.theme.space.lg})
+  );
+  --page-inset-right: max(
+    0px,
+    calc(var(--safe-area-right, 0px) - ${p => p.theme.space.lg})
+  );
+  padding-left: var(--page-inset-left);
+  padding-right: var(--page-inset-right);
+`;
 
 /**
  * Header container for header content and header actions.
@@ -42,7 +62,7 @@ export function Header({noActionWrap, unified, ...props}: HeaderProps) {
         '3xl': 'minmax(0, 1fr) auto',
       }}
       padding={{xl: 'md lg 0 lg', '3xl': 'lg xl 0 xl'}}
-      borderBottom={unified ? 'none' : 'primary'}
+      borderBottomColor={unified ? 'none' : 'primary'}
       {...props}
     />
   );
@@ -86,7 +106,6 @@ export function Body({noRowGap, ...props}: BodyProps) {
       columns={{zero: 'minmax(0, 1fr)', '4xl': 'minmax(100px, auto) 325px'}}
       alignContent="start"
       gap={noRowGap ? '0 2xl' : '2xl'}
-      background="primary"
       padding={{xl: 'lg', '3xl': 'lg xl'}}
       {...props}
     />

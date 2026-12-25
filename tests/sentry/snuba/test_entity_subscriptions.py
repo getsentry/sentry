@@ -1,8 +1,10 @@
 import pytest
 from sentry_protos.snuba.v1.endpoint_time_series_pb2 import Expression
+from sentry_protos.snuba.v1.request_common_pb2 import TraceItemType
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import (
     ExtrapolationMode as ProtoExtrapolationMode,
 )
+from sentry_protos.snuba.v1.trace_item_attribute_pb2 import Function as ProtoFunction
 from snuba_sdk import And, Column, Condition, Entity, Function, Join, Op, Relationship
 
 from sentry.exceptions import InvalidQuerySubscription, UnsupportedQuerySubscription
@@ -20,7 +22,7 @@ from sentry.snuba.entity_subscription import (
     get_entity_subscription,
 )
 from sentry.snuba.metrics.naming_layer.mri import SessionMRI
-from sentry.snuba.models import ExtrapolationMode, SnubaQuery
+from sentry.snuba.models import ExtrapolationMode, SnubaQuery, SnubaQueryEventType
 from sentry.testutils.cases import TestCase
 from sentry.testutils.skips import requires_snuba
 
@@ -39,6 +41,26 @@ class EntitySubscriptionTestCase(TestCase):
             "crashed",
         ]:
             indexer.record(use_case_id=UseCaseID.SESSIONS, org_id=self.organization.id, string=tag)
+
+    def test_performance_metrics_subscriptions_are_unsupported(self) -> None:
+        with pytest.raises(UnsupportedQuerySubscription):
+            get_entity_subscription(
+                query_type=SnubaQuery.Type.PERFORMANCE,
+                dataset=Dataset.PerformanceMetrics,
+                aggregate="count()",
+                time_window=3600,
+                extra_fields={"org_id": self.organization.id},
+            )
+
+    def test_performance_subscriptions_on_session_metrics_are_unsupported(self) -> None:
+        with pytest.raises(UnsupportedQuerySubscription):
+            get_entity_subscription(
+                query_type=SnubaQuery.Type.PERFORMANCE,
+                dataset=Dataset.Metrics,
+                aggregate="count()",
+                time_window=3600,
+                extra_fields={"org_id": self.organization.id},
+            )
 
     def test_get_entity_subscriptions_for_sessions_dataset_non_supported_aggregate(self) -> None:
         aggregate = "count(sessions)"
@@ -407,6 +429,21 @@ class EntitySubscriptionTestCase(TestCase):
             == ProtoExtrapolationMode.EXTRAPOLATION_MODE_SAMPLE_WEIGHTED
         )
 
+    def test_get_entity_subscription_for_enrichment_attributes(self) -> None:
+        entity_subscription = get_entity_subscription(
+            query_type=SnubaQuery.Type.PERFORMANCE,
+            dataset=Dataset.EventsAnalyticsPlatform,
+            aggregate="count_unique(gen_ai.conversation.id)",
+            time_window=3600,
+            extra_fields={
+                "org_id": self.organization.id,
+                "event_types": [SnubaQueryEventType.EventType.TRACE_ITEM_ENRICHMENT],
+            },
+        )
+        assert isinstance(entity_subscription, PerformanceSpansEAPRpcEntitySubscription)
+        request = entity_subscription.build_rpc_request("", [self.project.id], None)
+        assert request.meta.trace_item_type == TraceItemType.TRACE_ITEM_TYPE_ENRICHMENT_ATTRIBUTES
+
     def test_get_entity_subscription_for_eap_with_extrapolation_mode(self) -> None:
         aggregate = "count(span.duration)"
         query = "span.op:http.client"
@@ -466,3 +503,26 @@ class EntitySubscriptionTestCase(TestCase):
             expression.formula.right.aggregation.extrapolation_mode
             == ProtoExtrapolationMode.EXTRAPOLATION_MODE_SAMPLE_WEIGHTED
         )
+
+    def test_get_entity_subscription_for_eap_logs_eps(self) -> None:
+        entity_subscription = get_entity_subscription(
+            query_type=SnubaQuery.Type.PERFORMANCE,
+            dataset=Dataset.EventsAnalyticsPlatform,
+            aggregate="eps()",
+            time_window=600,
+            extra_fields={
+                "org_id": self.organization.id,
+                "event_types": [SnubaQueryEventType.EventType.TRACE_ITEM_LOG],
+            },
+        )
+
+        rpc_timeseries_request = entity_subscription.build_rpc_request("", [self.project.id], None)
+
+        assert rpc_timeseries_request.meta.trace_item_type == TraceItemType.TRACE_ITEM_TYPE_LOG
+        assert rpc_timeseries_request.granularity_secs == 600
+        assert len(rpc_timeseries_request.expressions) == 1
+        expression = rpc_timeseries_request.expressions[0]
+        assert expression.label == "eps()"
+        assert expression.formula.op == Expression.BinaryFormula.OP_DIVIDE
+        assert expression.formula.left.aggregation.aggregate == ProtoFunction.FUNCTION_COUNT
+        assert expression.formula.right.literal.val_double == 600

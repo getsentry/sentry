@@ -6,18 +6,18 @@ import {RepositoryFixture} from 'sentry-fixture/repository';
 
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
+
 import {mockElementSize} from 'sentry/utils/fixtures/virtualization';
 
-mockElementSize();
-
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
-
 import {ConnectRepositoryModal} from './connectRepositoryModal';
+
+mockElementSize();
+jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+  this: HTMLElement
+) {
+  return this.hasAttribute('data-index') ? 32 : 500;
+});
 
 describe('ConnectRepositoryModal', () => {
   const organization = OrganizationFixture();
@@ -39,7 +39,6 @@ describe('ConnectRepositoryModal', () => {
           Body={ModalBody}
           Footer={ModalFooter}
           Header={makeClosableHeader(jest.fn())}
-          CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
           project={project}
           mode="connect"
@@ -56,7 +55,6 @@ describe('ConnectRepositoryModal', () => {
           Body={ModalBody}
           Footer={ModalFooter}
           Header={makeClosableHeader(jest.fn())}
-          CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
           project={project}
           mode="edit"
@@ -147,13 +145,13 @@ describe('ConnectRepositoryModal', () => {
     expect(
       screen.getByText(`Connect a repository to ${project.slug}`)
     ).toBeInTheDocument();
-    expect(screen.getByRole('textbox', {name: /project/i})).toBeDisabled();
+    expect(screen.getByRole('combobox', {name: /project/i})).toBeDisabled();
     expect(
       await screen.findByText('Select a repository first to configure code paths')
     ).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
     expect(
-      screen.queryByRole('textbox', {name: /stack trace prefix/i})
+      screen.queryByRole('combobox', {name: /stack trace prefix/i})
     ).not.toBeInTheDocument();
   });
 
@@ -184,7 +182,7 @@ describe('ConnectRepositoryModal', () => {
     expect(await screen.findByText('sentry')).toBeInTheDocument();
     expect(screen.getByText('relay')).toBeInTheDocument();
 
-    await userEvent.type(screen.getByRole('textbox', {name: 'Repository'}), 'sen');
+    await userEvent.type(screen.getByRole('combobox', {name: 'Repository'}), 'sen');
 
     expect(screen.getByText('sentry')).toBeInTheDocument();
     expect(screen.queryByText('relay')).not.toBeInTheDocument();
@@ -214,18 +212,18 @@ describe('ConnectRepositoryModal', () => {
       screen.queryByText('Select a repository first to configure code paths')
     ).not.toBeInTheDocument();
     expect(
-      screen.getByRole('textbox', {name: /stack trace prefix/i})
+      screen.getByRole('combobox', {name: /stack trace prefix/i})
     ).toBeInTheDocument();
     expect(await screen.findByRole('button', {name: 'Save'})).toBeEnabled();
 
     await userEvent.type(
-      screen.getByRole('textbox', {name: /stack trace prefix/i}),
+      screen.getByRole('combobox', {name: /stack trace prefix/i}),
       'src/'
     );
     expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
 
     await userEvent.type(
-      screen.getByRole('textbox', {name: /repository prefix/i}),
+      screen.getByRole('combobox', {name: /repository prefix/i}),
       'app/'
     );
     expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
@@ -245,11 +243,11 @@ describe('ConnectRepositoryModal', () => {
     await selectRepository('getsentry/sentry');
 
     await userEvent.type(
-      screen.getByRole('textbox', {name: /stack trace prefix/i}),
+      screen.getByRole('combobox', {name: /stack trace prefix/i}),
       'src/'
     );
     await userEvent.type(
-      screen.getByRole('textbox', {name: /repository prefix/i}),
+      screen.getByRole('combobox', {name: /repository prefix/i}),
       'app/'
     );
 
@@ -257,7 +255,7 @@ describe('ConnectRepositoryModal', () => {
 
     expect(screen.getByText(/Paths \(2\)/)).toBeInTheDocument();
     expect(
-      screen.getByRole('textbox', {name: /stack trace prefix/i})
+      screen.getByRole('combobox', {name: /stack trace prefix/i})
     ).toBeInTheDocument();
   });
 
@@ -269,11 +267,11 @@ describe('ConnectRepositoryModal', () => {
 
     // Fill first mapping: src/ → app/
     await userEvent.type(
-      screen.getByRole('textbox', {name: /stack trace prefix/i}),
+      screen.getByRole('combobox', {name: /stack trace prefix/i}),
       'src/'
     );
     await userEvent.type(
-      screen.getByRole('textbox', {name: /repository prefix/i}),
+      screen.getByRole('combobox', {name: /repository prefix/i}),
       'app/'
     );
 
@@ -281,11 +279,11 @@ describe('ConnectRepositoryModal', () => {
     // Clicking the button blurs the repo prefix field, committing 'app/'.
     await userEvent.click(screen.getByRole('button', {name: 'Add another path'}));
     await userEvent.type(
-      screen.getByRole('textbox', {name: /stack trace prefix/i}),
+      screen.getByRole('combobox', {name: /stack trace prefix/i}),
       'src/app/'
     );
     await userEvent.type(
-      screen.getByRole('textbox', {name: /repository prefix/i}),
+      screen.getByRole('combobox', {name: /repository prefix/i}),
       'dist/'
     );
     await userEvent.tab();
@@ -293,18 +291,18 @@ describe('ConnectRepositoryModal', () => {
 
     // Change second stack root to src/ — same stack, different source root (sameStack warning)
     // → Save stays enabled because the pair src/+dist/ is distinct from src/+app/
-    await userEvent.clear(screen.getByRole('textbox', {name: /stack trace prefix/i}));
+    await userEvent.clear(screen.getByRole('combobox', {name: /stack trace prefix/i}));
     await userEvent.type(
-      screen.getByRole('textbox', {name: /stack trace prefix/i}),
+      screen.getByRole('combobox', {name: /stack trace prefix/i}),
       'src/'
     );
     await userEvent.tab();
     expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
 
     // Now make source roots identical too → exact duplicate → Save disabled
-    await userEvent.clear(screen.getByRole('textbox', {name: /repository prefix/i}));
+    await userEvent.clear(screen.getByRole('combobox', {name: /repository prefix/i}));
     await userEvent.type(
-      screen.getByRole('textbox', {name: /repository prefix/i}),
+      screen.getByRole('combobox', {name: /repository prefix/i}),
       'app/'
     );
     await userEvent.tab();
@@ -472,7 +470,7 @@ describe('ConnectRepositoryModal', () => {
       renderModal();
       await selectRepository('getsentry/sentry');
 
-      await userEvent.click(screen.getByRole('textbox', {name: /stack trace prefix/i}));
+      await userEvent.click(screen.getByRole('combobox', {name: /stack trace prefix/i}));
       await userEvent.click(await screen.findByText('src/'));
 
       // Picked value shows as the selected label and in the path preview.
@@ -484,7 +482,7 @@ describe('ConnectRepositoryModal', () => {
       await selectRepository('getsentry/sentry');
 
       await userEvent.type(
-        screen.getByRole('textbox', {name: /stack trace prefix/i}),
+        screen.getByRole('combobox', {name: /stack trace prefix/i}),
         'custom/'
       );
       await userEvent.tab();
@@ -502,7 +500,7 @@ describe('ConnectRepositoryModal', () => {
       renderModal();
       await selectRepository('getsentry/sentry');
 
-      const stackField = screen.getByRole('textbox', {name: /stack trace prefix/i});
+      const stackField = screen.getByRole('combobox', {name: /stack trace prefix/i});
       expect(stackField).toBeInTheDocument();
 
       await userEvent.type(stackField, 'fallback/');
@@ -534,7 +532,7 @@ describe('ConnectRepositoryModal', () => {
       renderModal(closeModal);
       await selectRepository('getsentry/sentry');
 
-      await userEvent.click(screen.getByRole('textbox', {name: /repository prefix/i}));
+      await userEvent.click(screen.getByRole('combobox', {name: /repository prefix/i}));
       await userEvent.click(await screen.findByText('src/app/'));
 
       await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
@@ -596,7 +594,7 @@ describe('ConnectRepositoryModal', () => {
 
       expect(screen.getByText('Edit code mappings')).toBeInTheDocument();
       // Both selects are disabled in edit mode.
-      const [projectSelect, repoSelect] = screen.getAllByRole('textbox');
+      const [projectSelect, repoSelect] = screen.getAllByRole('combobox');
       expect(projectSelect).toBeDisabled();
       expect(repoSelect).toBeDisabled();
 
@@ -639,9 +637,9 @@ describe('ConnectRepositoryModal', () => {
 
       // Expand and edit the remaining row (vendor/) to change its stack root.
       await userEvent.click(screen.getByRole('button', {name: 'Expand path mapping'}));
-      await userEvent.clear(screen.getByRole('textbox', {name: /stack trace prefix/i}));
+      await userEvent.clear(screen.getByRole('combobox', {name: /stack trace prefix/i}));
       await userEvent.type(
-        screen.getByRole('textbox', {name: /stack trace prefix/i}),
+        screen.getByRole('combobox', {name: /stack trace prefix/i}),
         'vendor/updated/'
       );
       await userEvent.click(screen.getByRole('button', {name: 'Collapse path mapping'}));
@@ -649,7 +647,7 @@ describe('ConnectRepositoryModal', () => {
       // Add a brand-new mapping (no id → POST).
       await userEvent.click(screen.getByRole('button', {name: 'Add another path'}));
       await userEvent.type(
-        screen.getByRole('textbox', {name: /stack trace prefix/i}),
+        screen.getByRole('combobox', {name: /stack trace prefix/i}),
         'src/'
       );
 
@@ -711,8 +709,8 @@ describe('ConnectRepositoryModal', () => {
       ).toBeInTheDocument();
 
       // Both prefix inputs are disabled; branch is still editable.
-      const stackInput = screen.getByRole('textbox', {name: /stack trace prefix/i});
-      const sourceInput = screen.getByRole('textbox', {name: /repository prefix/i});
+      const stackInput = screen.getByRole('combobox', {name: /stack trace prefix/i});
+      const sourceInput = screen.getByRole('combobox', {name: /repository prefix/i});
       const branchInput = screen.getByRole('textbox', {name: /branch/i});
       expect(stackInput).toBeDisabled();
       expect(sourceInput).toBeDisabled();
@@ -730,7 +728,7 @@ describe('ConnectRepositoryModal', () => {
 
       expect(await screen.findByText('No paths configured')).toBeInTheDocument();
       expect(
-        screen.queryByRole('textbox', {name: /stack trace prefix/i})
+        screen.queryByRole('combobox', {name: /stack trace prefix/i})
       ).not.toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Save'})).toHaveAttribute(
         'aria-disabled',
@@ -826,7 +824,7 @@ describe('ConnectRepositoryModal', () => {
       await userEvent.click(await screen.findByRole('button', {name: 'Add path'}));
 
       expect(
-        await screen.findByRole('textbox', {name: /stack trace prefix/i})
+        await screen.findByRole('combobox', {name: /stack trace prefix/i})
       ).toBeInTheDocument();
       await userEvent.click(await screen.findByRole('button', {name: 'Save'}));
 
@@ -893,9 +891,9 @@ describe('ConnectRepositoryModal', () => {
       await userEvent.click(deleteFirst!);
 
       await userEvent.click(screen.getByRole('button', {name: 'Expand path mapping'}));
-      await userEvent.clear(screen.getByRole('textbox', {name: /stack trace prefix/i}));
+      await userEvent.clear(screen.getByRole('combobox', {name: /stack trace prefix/i}));
       await userEvent.type(
-        screen.getByRole('textbox', {name: /stack trace prefix/i}),
+        screen.getByRole('combobox', {name: /stack trace prefix/i}),
         'vendor/updated/'
       );
 
@@ -923,31 +921,7 @@ describe('ConnectRepositoryModal', () => {
       expect(retryPut).toHaveBeenCalled();
     });
 
-    it('hides the cross-repo warning and allows Save when a seeded duplicate is left unchanged', async () => {
-      MockApiClient.addMockResponse({
-        url: `/organizations/${organization.slug}/code-mappings/`,
-        method: 'GET',
-        body: [seededMapping, secondMapping, conflictingMapping],
-      });
-
-      renderEditModal();
-
-      expect(await screen.findByText('src/')).toBeInTheDocument();
-      expect(await screen.findByText('vendor/')).toBeInTheDocument();
-
-      // Edit only the non-duplicate row.
-      const [, vendorExpand] = screen.getAllByRole('button', {
-        name: 'Expand path mapping',
-      });
-      await userEvent.click(vendorExpand!);
-      await userEvent.clear(screen.getByRole('textbox', {name: /branch/i}));
-      await userEvent.type(screen.getByRole('textbox', {name: /branch/i}), 'dev');
-
-      expect(screen.queryByLabelText('Warning')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
-    });
-
-    it('shows the cross-repo warning and disables Save once a seeded duplicate is edited', async () => {
+    it('allows Save when a seeded mapping matches one on another repo and is edited', async () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/code-mappings/`,
         method: 'GET',
@@ -958,16 +932,14 @@ describe('ConnectRepositoryModal', () => {
 
       expect(await screen.findByText('src/')).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', {name: 'Expand path mapping'}));
-      expect(screen.queryByLabelText('Warning')).not.toBeInTheDocument();
-
       await userEvent.clear(screen.getByRole('textbox', {name: /branch/i}));
       await userEvent.type(screen.getByRole('textbox', {name: /branch/i}), 'dev');
 
-      expect(await screen.findByText(/getsentry\/relay/)).toBeInTheDocument();
-      expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+      expect(screen.queryByLabelText('Warning')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
     });
 
-    it('shows the Code Owners message instead of a duplicate warning on an unchanged locked row', async () => {
+    it('shows the Code Owners message on a locked row that matches a mapping on another repo', async () => {
       MockApiClient.addMockResponse({
         url: `/organizations/${organization.slug}/code-mappings/`,
         method: 'GET',
@@ -982,14 +954,11 @@ describe('ConnectRepositoryModal', () => {
       expect(
         screen.getByText(/Remove the Code Owners connection before editing/)
       ).toBeInTheDocument();
-      expect(
-        screen.queryByText(/Only one can be used for matching/)
-      ).not.toBeInTheDocument();
       expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
     });
   });
 
-  it('shows an across-repos warning when another repo has the same mapping and blocks Save', async () => {
+  it('allows the same mapping as another repo', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/code-mappings/`,
       method: 'GET',
@@ -1014,92 +983,17 @@ describe('ConnectRepositoryModal', () => {
     await userEvent.click(await screen.findByText('getsentry/sentry'));
 
     await userEvent.type(
-      screen.getByRole('textbox', {name: /stack trace prefix/i}),
+      screen.getByRole('combobox', {name: /stack trace prefix/i}),
       'src/'
     );
     await userEvent.type(
-      screen.getByRole('textbox', {name: /repository prefix/i}),
-      'app/'
-    );
-    await userEvent.tab();
-
-    expect(await screen.findByText(/getsentry\/relay/)).toBeInTheDocument();
-    expect(screen.getByText(/Only one can be used for matching/)).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
-  });
-
-  it('does not warn when the conflicting mapping belongs to the same repo', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/code-mappings/`,
-      method: 'GET',
-      body: [
-        {
-          id: '5',
-          projectId: project.id,
-          projectSlug: project.slug,
-          repoId: '10',
-          repoName: 'getsentry/sentry',
-          stackRoot: 'src/',
-          sourceRoot: 'app/',
-          integrationId: integration.id,
-          provider: integration.provider,
-        },
-      ],
-    });
-
-    renderModal();
-
-    await userEvent.click(screen.getByText('Search repositories'));
-    await userEvent.click(await screen.findByText('getsentry/sentry'));
-
-    await userEvent.type(
-      screen.getByRole('textbox', {name: /stack trace prefix/i}),
-      'src/'
-    );
-    await userEvent.type(
-      screen.getByRole('textbox', {name: /repository prefix/i}),
+      screen.getByRole('combobox', {name: /repository prefix/i}),
       'app/'
     );
     await userEvent.tab();
 
     expect(screen.queryByRole('img', {name: 'Warning'})).not.toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
-  });
-
-  it('keeps Save disabled while the code-mappings fetch is pending', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/code-mappings/`,
-      method: 'GET',
-      asyncDelay: new Promise(() => {}),
-    });
-
-    renderModal();
-
-    await userEvent.click(screen.getByText('Search repositories'));
-    await userEvent.click(await screen.findByText('getsentry/sentry'));
-
-    expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
-  });
-
-  it('disables Save and shows a danger alert when the code-mappings fetch fails', async () => {
-    MockApiClient.addMockResponse({
-      url: `/organizations/${organization.slug}/code-mappings/`,
-      method: 'GET',
-      statusCode: 500,
-      body: {},
-    });
-
-    renderModal();
-
-    await userEvent.click(screen.getByText('Search repositories'));
-    await userEvent.click(await screen.findByText('getsentry/sentry'));
-
-    expect(
-      await screen.findByText(
-        'Failed to load existing path mappings. Try again before saving.'
-      )
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
   });
 
   describe('repo-locked mode (lockedSide="repo")', () => {
@@ -1125,7 +1019,6 @@ describe('ConnectRepositoryModal', () => {
             Body={ModalBody}
             Footer={ModalFooter}
             Header={makeClosableHeader(jest.fn())}
-            CloseButton={makeCloseButton(closeModal)}
             closeModal={closeModal}
             lockedSide="repo"
             mode="connect"
@@ -1143,7 +1036,6 @@ describe('ConnectRepositoryModal', () => {
             Body={ModalBody}
             Footer={ModalFooter}
             Header={makeClosableHeader(jest.fn())}
-            CloseButton={makeCloseButton(closeModal)}
             closeModal={closeModal}
             lockedSide="repo"
             mode="edit"
@@ -1185,7 +1077,7 @@ describe('ConnectRepositoryModal', () => {
           await screen.findByText('Connect a project to getsentry/sentry')
         ).toBeInTheDocument();
         // Repository field is locked (disabled).
-        expect(screen.getByRole('textbox', {name: /repository/i})).toBeDisabled();
+        expect(screen.getByRole('combobox', {name: /repository/i})).toBeDisabled();
         // Paths placeholder until a project is chosen.
         expect(
           await screen.findByText('Select a project first to configure code paths')
@@ -1203,7 +1095,7 @@ describe('ConnectRepositoryModal', () => {
           screen.queryByText('Select a project first to configure code paths')
         ).not.toBeInTheDocument();
         expect(
-          screen.getByRole('textbox', {name: /stack trace prefix/i})
+          screen.getByRole('combobox', {name: /stack trace prefix/i})
         ).toBeInTheDocument();
         expect(await screen.findByRole('button', {name: 'Save'})).toBeEnabled();
       });
@@ -1298,7 +1190,7 @@ describe('ConnectRepositoryModal', () => {
         renderRepoLockedEdit();
 
         // Both selects are locked in edit mode.
-        const [repoSelect, projectSelect] = screen.getAllByRole('textbox');
+        const [repoSelect, projectSelect] = screen.getAllByRole('combobox');
         expect(repoSelect).toBeDisabled();
         expect(projectSelect).toBeDisabled();
 

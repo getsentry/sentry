@@ -45,6 +45,13 @@ class GroupSerializerTest(TestCase, PerformanceIssueTestCase):
         assert "slug" in result["project"]
         assert "platform" in result["project"]
 
+    def test_null_metadata_title(self) -> None:
+        group = self.create_group(metadata={"title": None, "value": "oops"})
+
+        result = serialize(group, self.create_user())
+        assert "title" not in result["metadata"]
+        assert result["metadata"]["value"] == "oops"
+
     def test_is_ignored_with_expired_snooze(self) -> None:
         now = timezone.now()
 
@@ -531,6 +538,8 @@ class GroupSerializerDerivedDataTest(TestCase):
                     }
                 ],
                 "sourceEventId": "a" * 32,
+                "runUuid": None,
+                "promptVersion": None,
             },
         }
 

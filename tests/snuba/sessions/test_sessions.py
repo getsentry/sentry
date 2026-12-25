@@ -12,9 +12,11 @@ from django.utils import timezone
 
 from sentry.models.project import Project
 from sentry.models.release import Release
-from sentry.release_health.base import OverviewStat
+from sentry.release_health.base import OverviewStat, ReleaseHealthOverview, StatsPeriod
 from sentry.release_health.metrics import MetricsReleaseHealthBackend
+from sentry.snuba.sessions import STATS_PERIODS
 from sentry.testutils.cases import BaseMetricsTestCase, TestCase
+from sentry.testutils.helpers.datetime import before_now, freeze_time
 
 pytestmark = pytest.mark.sentry_metrics
 
@@ -627,6 +629,52 @@ class SnubaSessionsTest(TestCase, ReleaseHealthBaseTestCase):
             (proj_id, "foo@2.0.0"),
             (new_proj_id, "foo@3.0.0"),
         }
+
+
+class GetReleaseHealthDataOverviewStatsPeriodTest(TestCase, BaseMetricsTestCase):
+    backend = MetricsReleaseHealthBackend()
+
+    def test_every_stats_period(self) -> None:
+        now = before_now(days=1).replace(hour=12, minute=30, second=0, microsecond=0)
+        hour, day = 3600, 86400
+        # (total sessions, bucket size, bucket count). The window rarely starts on a bucket
+        # boundary, so there is one more bucket than the period needs.
+        expected: dict[StatsPeriod, tuple[int, int, int]] = {
+            "1h": (1, hour, 2),
+            "24h": (1, hour, 25),
+            "1d": (1, hour, 25),
+            "48h": (2, hour, 49),
+            "2d": (2, hour, 49),
+            "7d": (3, day, 8),
+            "14d": (3, day, 15),
+            "30d": (3, day, 31),
+            "90d": (4, day, 91),
+        }
+        assert expected.keys() == STATS_PERIODS.keys()
+
+        key = (self.project.id, release_v1_0_0)
+        with freeze_time(now):
+            for age in (
+                timedelta(minutes=10),
+                timedelta(hours=30),
+                timedelta(days=5),
+                timedelta(days=40),
+            ):
+                self.store_session(
+                    self.build_session(release=release_v1_0_0, started=int((now - age).timestamp()))
+                )
+
+            for period, (total, bucket_size, bucket_count) in expected.items():
+                with self.subTest(period=period):
+                    overview = self.backend.get_release_health_data_overview(
+                        [key], summary_stats_period=period, health_stats_period="24h"
+                    )[key]
+
+                    assert overview["total_sessions"] == total
+                    stats = overview["stats"]["24h"]
+                    assert len(stats) == bucket_count
+                    assert {b[0] - a[0] for a, b in zip(stats, stats[1:])} == {bucket_size}
+                    assert sum(count for _, count in stats) == total
 
 
 class GetProjectReleaseStatsTestCase(TestCase, ReleaseHealthBaseTestCase):
@@ -1631,6 +1679,66 @@ class InitWithoutUserTestCase(TestCase, ReleaseHealthBaseTestCase):
         inner = data[(self.project.id, release_v1_0_0)]
         assert inner["total_users"] == 3
         assert inner["crash_free_users"] == 66.66666666666667
+
+    def test_get_release_health_data_overview_environments(self) -> None:
+        self.bulk_store_sessions(
+            [
+                self.build_session(
+                    release=release_v1_0_0, environment="prod", status="exited", duration=10.0
+                ),
+                self.build_session(
+                    release=release_v1_0_0, environment="staging", status="exited", duration=50.0
+                ),
+                self.build_session(
+                    release=release_v1_0_0, environment="staging", status="crashed", errors=1
+                ),
+                self.build_session(
+                    release=release_v1_0_0, environment="staging", status="ok", errors=1
+                ),
+            ]
+        )
+        key = (self.project.id, release_v1_0_0)
+
+        def get_overview(environments: list[str] | None) -> ReleaseHealthOverview:
+            return self.backend.get_release_health_data_overview(
+                [key],
+                environments=environments,
+                summary_stats_period="24h",
+                health_stats_period="24h",
+            )[key]
+
+        prod = get_overview(["prod"])
+        assert prod["total_sessions"] == 1
+        assert prod["total_users"] == 1
+        assert prod["crash_free_sessions"] == 100.0
+        assert prod["crash_free_users"] == 100.0
+        assert prod["sessions_crashed"] == 0
+        assert prod["sessions_errored"] == 0
+        assert prod["duration_p50"] == 10.0
+        assert sum(count for _, count in prod["stats"]["24h"]) == 1
+
+        staging = get_overview(["staging"])
+        assert staging["total_sessions"] == 3
+        assert staging["sessions_crashed"] == 1
+        assert staging["sessions_errored"] == 1
+        assert staging["duration_p50"] == 50.0
+
+        for environments in (None, ["prod", "staging"]):
+            overview = get_overview(environments)
+            assert overview["total_sessions"] == 4
+            assert overview["sessions_crashed"] == 1
+            assert overview["sessions_errored"] == 1
+
+        other = get_overview(["other"])
+        assert other["has_health_data"]
+        assert other["total_sessions"] is None
+        assert other["crash_free_sessions"] is None
+        assert sum(count for _, count in other["stats"]["24h"]) == 0
+
+        other_90d = self.backend.get_release_health_data_overview(
+            [key], environments=["other"], summary_stats_period="90d"
+        )[key]
+        assert other_90d["has_health_data"]
 
     def test_get_crash_free_breakdown(self) -> None:
         self.bulk_store_sessions(self.create_sessions__v1())

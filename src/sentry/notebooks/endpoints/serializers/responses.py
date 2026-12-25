@@ -35,11 +35,6 @@ class NotebookExecutionDetailsResponse(NotebookExecutionResponse):
     error: Any
 
 
-class NotebookTitlePreviewResponse(TypedDict):
-    status: str | None
-    preview: str | None
-
-
 class NotebookActionRequestApplyResponse(TypedDict):
     actionRequest: NotebookActionRequestSerializerResponse
 

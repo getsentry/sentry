@@ -24,6 +24,7 @@ from sentry.apidocs.hooks import (
     custom_preprocessing_hook,
     relative_paths_hook,
 )
+from sentry.apidocs.scopes import SENTRY_API_SCOPE_COMPONENT, sentry_api_scope_schema
 from sentry.apidocs.utils import SentryApiBuildError
 from sentry.core.endpoints.organization_index import OrganizationIndexEndpoint
 from sentry.core.endpoints.project_details import ProjectDetailsEndpoint
@@ -38,11 +39,15 @@ def test_investigation_schema_selects_only_private_frontend_routes() -> None:
     with patched_settings({"PREPROCESSING_HOOKS": []}):
         endpoints = CustomEndpointEnumerator().collect_endpoints()
     selected = investigation_endpoints(endpoints)
-    assert selected
+    assert (
+        "/api/0/organizations/{organization_id_or_slug}/notebooks/workflow-runs/{workflow_run_id}/writer/",
+        "PUT",
+    ) in {(path, method) for path, _regex, method, _callback in selected}
     assert all(
         path.startswith(
             (
                 "/api/0/organizations/{organization_id_or_slug}/investigations/",
+                "/api/0/organizations/{organization_id_or_slug}/investigation-workflows/",
                 "/api/0/organizations/{organization_id_or_slug}/notebooks/",
             )
         )
@@ -802,7 +807,12 @@ class FixIssueRoutesTest(TestCase):
                     }
                 },
             },
-            "components": {"schemas": {SENTRY_API_ERROR_COMPONENT: sentry_api_error_schema()}},
+            "components": {
+                "schemas": {
+                    SENTRY_API_ERROR_COMPONENT: sentry_api_error_schema(),
+                    SENTRY_API_SCOPE_COMPONENT: sentry_api_scope_schema(),
+                }
+            },
         }
         assert custom_postprocessing_hook(BEFORE, None) == AFTER
 

@@ -5,6 +5,7 @@ from unittest import mock
 from uuid import uuid4
 
 import pytest
+import requests
 import responses
 from django.conf import settings
 from django.db import router
@@ -19,6 +20,8 @@ from sentry.hybridcloud.rpc.service import (
     RpcDisabledException,
     RpcRemoteException,
     RpcResponseException,
+    _connections,
+    _get_connection,
     _RemoteSiloCall,
     dispatch_remote_call,
     dispatch_to_local_service,
@@ -340,6 +343,163 @@ class DispatchRemoteCallTest(TestCase):
         timeout_override_setting = {"organization_service.some_other_method": 20}
         with override_options({"hybridcloud.rpc.method_retry_overrides": timeout_override_setting}):
             assert test_class.get_method_retry_count() == default_value
+
+
+class GetConnectionTest(TestCase):
+    US = "http://us.example"
+    DE = "http://de.example"
+
+    def setUp(self) -> None:
+        super().setUp()
+        _connections.lookup = {}
+
+    def tearDown(self) -> None:
+        _connections.lookup = {}
+        super().tearDown()
+
+    def _session(self, retry_count: int, destination: str) -> Any:
+        return _get_connection(retry_count, destination)[0]
+
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_reuses_session_when_disabled(self, mock_monotonic: mock.MagicMock) -> None:
+        mock_monotonic.return_value = 1000.0
+        first = self._session(5, self.US)
+
+        mock_monotonic.return_value = 1_000_000.0
+        assert self._session(5, self.US) is first
+
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_reports_idle_seconds(self, mock_monotonic: mock.MagicMock) -> None:
+        mock_monotonic.return_value = 1000.0
+        assert _get_connection(5, self.US)[1] is None
+
+        mock_monotonic.return_value = 1042.0
+        assert _get_connection(5, self.US)[1] == 42.0
+
+    @override_options({"hybridcloud.rpc.connection_max_idle_seconds": 300})
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_reuses_session_within_idle_limit(self, mock_monotonic: mock.MagicMock) -> None:
+        mock_monotonic.return_value = 1000.0
+        first = self._session(5, self.US)
+
+        # Each use refreshes the idle clock, so steady traffic keeps the session.
+        mock_monotonic.return_value = 1250.0
+        assert self._session(5, self.US) is first
+        mock_monotonic.return_value = 1500.0
+        assert self._session(5, self.US) is first
+
+    @override_options({"hybridcloud.rpc.connection_max_idle_seconds": 300})
+    @mock.patch("sentry.hybridcloud.rpc.service.metrics.incr")
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_replaces_idle_session(
+        self, mock_monotonic: mock.MagicMock, mock_incr: mock.MagicMock
+    ) -> None:
+        mock_monotonic.return_value = 1000.0
+        first = self._session(5, self.US)
+
+        mock_monotonic.return_value = 1301.0
+        with mock.patch.object(first, "close") as mock_close:
+            second, idle = _get_connection(5, self.US)
+
+        assert second is not first
+        assert idle == 301.0
+        mock_close.assert_called_once_with()
+        mock_incr.assert_called_once_with("hybrid_cloud.dispatch_rpc.idle_session_reset")
+        assert self._session(5, self.US) is second
+
+    @override_options({"hybridcloud.rpc.connection_max_idle_seconds": 300})
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_idle_limit_is_per_retry_count(self, mock_monotonic: mock.MagicMock) -> None:
+        mock_monotonic.return_value = 1000.0
+        five = self._session(5, self.US)
+        two = self._session(2, self.US)
+        assert five is not two
+
+        # Only the retry-count-2 session stays in use.
+        mock_monotonic.return_value = 1200.0
+        assert self._session(2, self.US) is two
+        mock_monotonic.return_value = 1400.0
+        assert self._session(2, self.US) is two
+        assert self._session(5, self.US) is not five
+
+    @override_options({"hybridcloud.rpc.connection_max_idle_seconds": 300})
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_idle_limit_is_per_destination(self, mock_monotonic: mock.MagicMock) -> None:
+        mock_monotonic.return_value = 1000.0
+        us = self._session(5, self.US)
+        de = self._session(5, self.DE)
+        assert us is not de
+
+        # Steady US traffic must not keep the idle DE session alive.
+        mock_monotonic.return_value = 1200.0
+        assert self._session(5, self.US) is us
+        mock_monotonic.return_value = 1400.0
+        assert self._session(5, self.US) is us
+        assert self._session(5, self.DE) is not de
+
+    @responses.activate
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_fire_request_records_idle_and_retries_on_span(
+        self, mock_monotonic: mock.MagicMock
+    ) -> None:
+        call = _RemoteSiloCall(
+            service_name="organization",
+            method_name="get_organization_by_id",
+            cell=None,
+            serial_arguments={},
+        )
+        responses.add(responses.POST, call.address + call.path, body="{}")
+        span = mock.MagicMock()
+
+        mock_monotonic.return_value = 1000.0
+        call._fire_request({}, b"{}", span)
+        span.set_attribute.assert_has_calls(
+            [mock.call("rpc.retries", 0), mock.call("rpc.outcome", "success")]
+        )
+
+        span.reset_mock()
+        mock_monotonic.return_value = 1012.5
+        call._fire_request({}, b"{}", span)
+        span.set_attribute.assert_has_calls(
+            [
+                mock.call("rpc.session_idle_seconds", 12.5),
+                mock.call("rpc.retries", 0),
+                mock.call("rpc.outcome", "success"),
+            ]
+        )
+
+    @responses.activate
+    @mock.patch("sentry.hybridcloud.rpc.service.time.monotonic")
+    def test_fire_request_records_idle_and_outcome_on_failure(
+        self, mock_monotonic: mock.MagicMock
+    ) -> None:
+        call = _RemoteSiloCall(
+            service_name="organization",
+            method_name="get_organization_by_id",
+            cell=None,
+            serial_arguments={},
+        )
+        responses.add(responses.POST, call.address + call.path, body="{}")
+        responses.add(
+            responses.POST,
+            call.address + call.path,
+            body=requests.exceptions.ConnectionError("dropped"),
+        )
+        span = mock.MagicMock()
+
+        mock_monotonic.return_value = 1000.0
+        call._fire_request({}, b"{}", span)
+
+        span.reset_mock()
+        mock_monotonic.return_value = 1030.0
+        with pytest.raises(RpcRemoteException):
+            call._fire_request({}, b"{}", span)
+        span.set_attribute.assert_has_calls(
+            [
+                mock.call("rpc.session_idle_seconds", 30.0),
+                mock.call("rpc.outcome", "connectionerror"),
+            ]
+        )
 
 
 _BREAKER_CONFIG = {

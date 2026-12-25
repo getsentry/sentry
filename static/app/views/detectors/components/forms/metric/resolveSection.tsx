@@ -1,3 +1,4 @@
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -74,6 +75,7 @@ function validateResolutionThreshold({
 }
 
 export function ResolveSection() {
+  const theme = useTheme();
   const detectionType = useMetricDetectorFormField(
     METRIC_DETECTOR_FORM_FIELDS.detectionType
   );
@@ -134,7 +136,7 @@ export function ResolveSection() {
       'default' satisfies MetricDetectorFormData['resolutionStrategy'],
       t('Default'),
       <div key="automatic">
-        <Text size="sm" variant="muted" style={{marginTop: '4px'}}>
+        <Text size="sm" variant="muted" style={{marginTop: theme.space.xs}}>
           {descriptionContent}
         </Text>
       </div>,
@@ -143,7 +145,7 @@ export function ResolveSection() {
       'custom' satisfies MetricDetectorFormData['resolutionStrategy'],
       t('Custom'),
       <div key="manual">
-        <Text size="sm" variant="muted" style={{marginTop: '4px'}}>
+        <Text size="sm" variant="muted" style={{marginTop: theme.space.xs}}>
           {t('Issue will be resolved when the query result is\u2026')}
         </Text>
       </div>,

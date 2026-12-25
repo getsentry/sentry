@@ -1,7 +1,6 @@
-import {memo, useCallback, useEffect, useMemo} from 'react';
+import {createContext, memo, useCallback, useContext, useEffect, useMemo} from 'react';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
-import {IconSpan} from '@sentry/icons/span';
 import * as Sentry from '@sentry/react';
 
 import {Button} from '@sentry/scraps/button';
@@ -38,6 +37,7 @@ import {
   extractMessagesFromNodes,
   getConversationSystemPrompt,
   isSubAgentCall,
+  type MessageBubble,
   messageContainsNode,
   NOT_REPORTED,
   someMessageDeep,
@@ -67,9 +67,14 @@ import {SubAgentRow, type RenderTranscriptMessages} from './subAgentRow';
 import {ToolTag} from './toolTag';
 import {TranscriptSpanRow} from './transcriptSpanRow';
 
+type SelectNode = (node: AITraceSpanNode, message?: MessageBubble) => void;
+
+// A context so sub-agent transcripts get it without breaking the turns' memoization.
+const SelectedBubbleContext = createContext<MessageBubble | null>(null);
+
 interface MessagesPanelProps {
   nodes: AITraceSpanNode[];
-  onSelectNode: (node: AITraceSpanNode) => void;
+  onSelectNode: SelectNode;
   selectedNodeId: string | null;
   isLoading?: boolean;
   /**
@@ -87,6 +92,7 @@ interface MessagesPanelProps {
    * empty transcript state when a conversation has no inference spans.
    */
   onViewTimeline?: () => void;
+  selectedMessage?: MessageBubble | null;
 }
 
 /**
@@ -95,6 +101,7 @@ interface MessagesPanelProps {
 export function MessagesPanel({
   nodes,
   selectedNodeId,
+  selectedMessage = null,
   onSelectNode,
   onViewTimeline,
   isLoading,
@@ -114,6 +121,17 @@ export function MessagesPanel({
     }
     return map;
   }, [nodes]);
+
+  const selectedBubble = useMemo(
+    () =>
+      [selectedMessage, 'assistant' as const, 'user' as const].find(role =>
+        someMessageDeep(
+          messages,
+          message => message.role === role && message.nodeId === selectedNodeId
+        )
+      ) ?? null,
+    [messages, selectedMessage, selectedNodeId]
+  );
 
   if (isLoading) {
     return <MessagesPanelSkeleton />;
@@ -142,13 +160,15 @@ export function MessagesPanel({
           <SystemPromptSection systemPrompt={systemPrompt.prompt} />
         </MessageRow>
       )}
-      <TranscriptMessages
-        messages={messages}
-        nodeMap={nodeMap}
-        nodeTraceMap={nodeTraceMap}
-        selectedNodeId={selectedNodeId}
-        onSelectNode={onSelectNode}
-      />
+      <SelectedBubbleContext value={selectedBubble}>
+        <TranscriptMessages
+          messages={messages}
+          nodeMap={nodeMap}
+          nodeTraceMap={nodeTraceMap}
+          selectedNodeId={selectedNodeId}
+          onSelectNode={onSelectNode}
+        />
+      </SelectedBubbleContext>
     </PanelContainer>
   );
 }
@@ -156,7 +176,7 @@ export function MessagesPanel({
 interface TranscriptMessagesProps {
   messages: ConversationMessage[];
   nodeMap: Map<string, AITraceSpanNode>;
-  onSelectNode: (node: AITraceSpanNode) => void;
+  onSelectNode: SelectNode;
   selectedNodeId: string | null;
   /** Rendered inside a sub-agent row, which already provides the row gutter. */
   nested?: boolean;
@@ -176,6 +196,8 @@ function TranscriptMessages({
   nested = false,
   nodeTraceMap,
 }: TranscriptMessagesProps) {
+  const selectedBubble = useContext(SelectedBubbleContext);
+
   // Detect XML once per list so selection re-renders don't re-parse every message.
   const hasXmlByMessageId = useMemo(() => {
     const map = new Map<string, boolean>();
@@ -241,9 +263,13 @@ function TranscriptMessages({
             return (
               <UserTurn
                 key={key}
-                nodeId={message.nodeId}
-                content={message.content}
+                message={message}
+                node={nodeMap.get(message.nodeId)}
                 hasXmlTags={hasXmlTags}
+                isSelected={
+                  message.nodeId === selectedNodeId && selectedBubble === 'user'
+                }
+                onSelectNode={onSelectNode}
               />
             );
           }
@@ -316,7 +342,8 @@ function TranscriptMessages({
           // than the shared `selectedNodeId`. A turn's props stay referentially
           // stable when the selection moves to an unrelated turn, so once these
           // rows are memoized only the turns that gain/lose selection re-render.
-          const isSelected = message.nodeId === selectedNodeId;
+          const isSelected =
+            message.nodeId === selectedNodeId && selectedBubble === 'assistant';
           const selectedToolCallId =
             selectedNodeId !== null &&
             message.toolCalls?.some(call => callContainsNode(call, selectedNodeId))
@@ -502,7 +529,9 @@ function TraceBoundary({
                 })
               }
             >
-              <IconSpan size="xs" />
+              <Text size="sm" variant="accent" bold>
+                {t('Trace')}
+              </Text>
               <Text size="sm" variant="accent" bold monospace>
                 {getShortEventId(traceId)}
               </Text>
@@ -517,8 +546,14 @@ function TraceBoundary({
   );
 }
 
-function itemContainsNode({message, part}: TranscriptItem, nodeId: string): boolean {
-  return part === 'events'
+function itemContainsNode(
+  {message, part}: TranscriptItem,
+  nodeId: string,
+  selectedBubble: MessageBubble | null
+): boolean {
+  const isBubbleElsewhere =
+    part === 'events' || (message.role === 'assistant' && selectedBubble === 'user');
+  return isBubbleElsewhere
     ? (message.toolCalls?.some(call => callContainsNode(call, nodeId)) ?? false)
     : messageContainsNode(message, nodeId);
 }
@@ -540,8 +575,10 @@ function EventRunGroup({
   selectedNodeId: string | null;
 }) {
   const organization = useOrganization();
+  const selectedBubble = useContext(SelectedBubbleContext);
   const [isOpen, setIsOpen] = useSelectionOpenState(
-    selectedNodeId !== null && items.some(item => itemContainsNode(item, selectedNodeId))
+    selectedNodeId !== null &&
+      items.some(item => itemContainsNode(item, selectedNodeId, selectedBubble))
       ? selectedNodeId
       : null
   );
@@ -637,28 +674,46 @@ const NestedMessageList = styled(Stack)`
   margin: 0 -${p => p.theme.space.xl};
 `;
 
-// User turns carry no selection state, so their props never change on a
-// selection change — memoized, they render once and always bail out after.
+// Memoized so a selection change only re-renders the turns that gain or lose
+// selection.
 const UserTurn = memo(function UserTurnImpl({
-  content,
+  message,
   hasXmlTags,
-  nodeId,
+  isSelected,
+  node,
+  onSelectNode,
 }: {
-  content: string;
   hasXmlTags: boolean;
-  nodeId: string;
+  isSelected: boolean;
+  message: ConversationMessage;
+  node: AITraceSpanNode | undefined;
+  onSelectNode: SelectNode;
 }) {
+  const organization = useOrganization();
+  const {content} = message;
+
+  const handleClick = () => {
+    trackAnalytics('conversations.message.click', {organization, message: 'user'});
+    if (node) {
+      onSelectNode(node, 'user');
+    }
+  };
+
   return (
-    // Search finds the span a transcript block renders by its data-node-id.
-    <Container display="contents" data-node-id={nodeId}>
+    // Search reads data-node-id and data-message to select what a match is in.
+    <Container display="contents" data-node-id={message.nodeId} data-message="user">
       {content === NOT_REPORTED ? (
-        <UserMessageBlock>
+        <UserMessageBlock isSelected={isSelected} onClick={handleClick}>
           <MessageText align="left" variant="muted">
             {content}
           </MessageText>
         </UserMessageBlock>
       ) : (
-        <UserMessageBlock expand={hasXmlTags}>
+        <UserMessageBlock
+          expand={hasXmlTags}
+          isSelected={isSelected}
+          onClick={handleClick}
+        >
           <MessageText align="left">
             <AIContentRenderer text={content} inline autoCollapseLimit={10} />
           </MessageText>
@@ -673,7 +728,7 @@ interface AssistantTurnProps {
   isSelected: boolean;
   message: ConversationMessage;
   nodeMap: Map<string, AITraceSpanNode>;
-  onSelectNode: (node: AITraceSpanNode) => void;
+  onSelectNode: SelectNode;
   renderMessages: RenderTranscriptMessages;
   /**
    * The selected node id when it belongs to one of this turn's calls (or a
@@ -716,14 +771,14 @@ const AssistantTurn = memo(function AssistantTurnImpl({
   const meta = <AssistantMeta cost={cost} duration={message.duration} />;
 
   const handleClick = () => {
-    trackAnalytics('conversations.message.click', {organization});
+    trackAnalytics('conversations.message.click', {organization, message: 'assistant'});
     if (generationNode) {
-      onSelectNode(generationNode);
+      onSelectNode(generationNode, 'assistant');
     }
   };
 
   return (
-    <Container display="contents" data-node-id={message.nodeId}>
+    <Container display="contents" data-node-id={message.nodeId} data-message="assistant">
       {part !== 'bubble' && message.toolCalls && message.toolCalls.length > 0 && (
         <MessageRow from="assistant" density="line">
           <MessageToolCalls

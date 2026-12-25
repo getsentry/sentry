@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import plistlib
 
 from django.db.models import F
 from django.http.response import FileResponse, HttpResponse, HttpResponseBase
@@ -77,39 +78,23 @@ class ProjectInstallablePreprodArtifactDownloadEndpoint(ProjectEndpoint):
             ipa_url = absolute_uri(
                 f"/api/0/projects/{project.organization.slug}/{project.slug}/files/installablepreprodartifact/{installable.url_path}/?response_format=ipa"
             )
-            plist = f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>items</key>
-  <array>
-    <dict>
-      <key>assets</key>
-      <array>
-        <dict>
-          <key>kind</key>
-          <string>software-package</string>
-          <key>url</key>
-          <string>{ipa_url}</string>
-        </dict>
-      </array>
-      <key>metadata</key>
-      <dict>
-        <key>bundle-identifier</key>
-        <string>{app_id}</string>
-        <key>bundle-version</key>
-        <string>{build_version}</string>
-        <key>kind</key>
-        <string>software</string>
-        <key>platform-identifier</key>
-        <string>com.apple.platform.iphoneos</string>
-        <key>title</key>
-        <string>{app_name}</string>
-      </dict>
-    </dict>
-  </array>
-</dict>
-</plist>"""
+            plist = plistlib.dumps(
+                {
+                    "items": [
+                        {
+                            "assets": [{"kind": "software-package", "url": ipa_url}],
+                            "metadata": {
+                                "bundle-identifier": app_id,
+                                "bundle-version": build_version,
+                                "kind": "software",
+                                "platform-identifier": "com.apple.platform.iphoneos",
+                                "title": app_name,
+                            },
+                        }
+                    ]
+                },
+                sort_keys=False,
+            )
             return HttpResponse(plist, content_type="text/plain; charset=utf-8")
         else:
             InstallablePreprodArtifact.objects.filter(pk=installable.pk).update(

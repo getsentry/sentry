@@ -9,7 +9,7 @@ import {
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getDatasetConfig} from 'sentry/views/detectors/datasetConfig/getDatasetConfig';
 import {DetectorDataset} from 'sentry/views/detectors/datasetConfig/types';
-import {OPTIONS_BY_TYPE} from 'sentry/views/explore/metrics/constants';
+import {DETECTOR_OPTIONS_BY_TYPE} from 'sentry/views/explore/metrics/constants';
 import {parseMetricAggregate} from 'sentry/views/explore/metrics/parseMetricsAggregate';
 import {isTraceMetricTypeValue} from 'sentry/views/explore/metrics/types';
 
@@ -46,7 +46,9 @@ function getLocationAggregate(
       return undefined;
     }
 
-    return OPTIONS_BY_TYPE[traceMetric.type]?.some(option => option.value === aggregation)
+    return DETECTOR_OPTIONS_BY_TYPE[traceMetric.type]?.some(
+      option => option.value === aggregation
+    )
       ? raw
       : undefined;
   }

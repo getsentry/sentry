@@ -1,14 +1,14 @@
 import {useQuery} from '@tanstack/react-query';
 
+import type {
+  DeadRageSelectorListResponse,
+  DeadRageSelectorQueryParams,
+} from 'sentry/types/replay';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {decodeList, decodeScalar} from 'sentry/utils/queryString';
 import {hydratedSelectorData} from 'sentry/utils/replays/hydrateSelectorData';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import type {
-  DeadRageSelectorListResponse,
-  DeadRageSelectorQueryParams,
-} from 'sentry/views/explore/replays/types';
 
 export function useDeadRageSelectors(params: DeadRageSelectorQueryParams) {
   const organization = useOrganization();

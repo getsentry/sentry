@@ -3,9 +3,7 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex} from '@sentry/scraps/layout';
 import {openModal, type ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 
 interface ChangeContractEndDateModalProps extends ModalRenderProps {
   contractPeriodEnd: string;
@@ -34,9 +32,7 @@ function ChangeContractEndDateModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>
-        <Heading as="h3">Update Contract End Date</Heading>
-      </Header>
+      <Header title="Update Contract End Date" />
       <Body>
         <form.AppField name="contractPeriodEnd">
           {field => (
@@ -55,10 +51,8 @@ function ChangeContractEndDateModal({
         </form.AppField>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Submit</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Submit</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

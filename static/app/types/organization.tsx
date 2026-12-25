@@ -13,7 +13,8 @@ import type {ExternalTeam} from './integrations';
 import type {OnboardingTaskStatus} from './onboarding';
 import type {Project} from './project';
 import type {Relay} from './relay';
-import type {BaseRole, OrgRole, TeamRole} from './roles';
+import type {OrgRole, TeamRole} from './roles';
+export type {BaseRole, OrgRole, TeamRole} from './roles';
 import type {CodeReviewTrigger} from './seer';
 import type {User} from './user';
 
@@ -84,14 +85,13 @@ export interface Organization extends OrganizationSummary {
   replayAccessMembers: number[];
   requiresSso: boolean;
   safeFields: string[];
-  samplingMode: 'organization' | 'project';
   scrapeJavaScript: boolean;
   scrubIPAddresses: boolean;
   sensitiveFields: string[];
   storeCrashReports: number;
   streamlineOnly: boolean | null;
-  targetSampleRate: number;
   teamRoleList: TeamRole[];
+  agenticTriageCohort?: 'legacy' | 'seat' | 'free' | null;
   consoleSdkInviteQuota?: number;
   dashboardsAsyncQueueParallelLimit?: number;
   defaultAutofixAutomationTuning?:
@@ -102,15 +102,25 @@ export interface Organization extends OrganizationSummary {
     | 'high'
     | 'always'
     | null;
+  /**
+   * The Seer chat model and reasoning effort that Slack conversations, and chats by users
+   * who haven't picked one, run on. Only token-billed organizations can set it. Null when
+   * the organization follows Sentry's default, including when Seer chat no longer offers
+   * the model it set.
+   */
+  defaultSeerChatModelSelection?: {model: string; reasoning_effort: string} | null;
   defaultSeerScannerAutomation?: boolean;
   desiredSampleRate?: number | null;
   enableSeerCoding?: boolean;
   enabledConsolePlatforms?: string[];
   experiments?: Record<string, string>;
   ingestThroughTrustedRelaysOnly?: 'enabled' | 'disabled';
+  isTest?: boolean;
   orgRole?: string;
   planSampleRate?: number | null;
   relayDsnEndpoint?: string | null;
+  seerInvestigationSlackChannelId?: string | null;
+  storedAgenticTriageCohort?: 'legacy' | 'seat' | 'free' | null;
   trustedRelays?: Relay[];
 }
 
@@ -132,8 +142,6 @@ export interface Team {
 export interface DetailedTeam extends Team {
   projects: Project[];
 }
-
-export type {BaseRole, OrgRole, TeamRole};
 
 /**
  * Returned from /organizations/org/users/

@@ -8,7 +8,7 @@ import {IconWarning} from '@sentry/icons/warning';
 import {Flex} from '@sentry/scraps/layout';
 import {useTranslation} from '@sentry/scraps/translation';
 
-import {IncidentStatus} from 'sentry/views/alerts/types';
+import {IncidentStatus} from 'sentry/types/alerts';
 
 interface AlertBadgeProps {
   /**

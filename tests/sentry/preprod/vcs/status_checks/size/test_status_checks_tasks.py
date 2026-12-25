@@ -2,21 +2,29 @@ from __future__ import annotations
 
 import uuid
 from datetime import timedelta
+from hashlib import sha1
 from typing import cast
 from unittest.mock import MagicMock, Mock, _patch, patch
 
 import responses
+from django.core.files.base import ContentFile
+from django.test import override_settings
 from django.utils import timezone
 
 from sentry.integrations.source_code_management.status_check import StatusCheckStatus
 from sentry.models.commitcomparison import CommitComparison
+from sentry.models.files.fileblob import FileBlob
 from sentry.models.repository import Repository
 from sentry.preprod.models import PreprodArtifact, PreprodArtifactSizeMetrics
+from sentry.preprod.quotas import SIZE_ENABLED_KEY, SIZE_ENABLED_QUERY_KEY
+from sentry.preprod.size_analysis.models import AppComponent, SizeAnalysisResults
+from sentry.preprod.tasks import assemble_preprod_artifact_size_analysis
 from sentry.preprod.vcs.status_checks.size.tasks import (
     create_preprod_status_check_task,
 )
 from sentry.preprod.vcs.status_checks.utils import StatusCheckErrorType
 from sentry.shared_integrations.exceptions import IntegrationConfigurationError
+from sentry.testutils.auth import generate_service_request_signature
 from sentry.testutils.cases import TestCase
 from sentry.testutils.factories import Factories
 from sentry.testutils.silo import cell_silo_test
@@ -213,6 +221,42 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
 
             # Verify no API calls were made due to missing repository integration
             mock_provider.create_status_check.assert_not_called()
+
+    @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
+    def test_status_changed_webhook_sent_without_github_integration(
+        self, mock_broadcast: MagicMock
+    ) -> None:
+        preprod_artifact = self._create_preprod_artifact()
+
+        create_preprod_status_check_task(preprod_artifact.id)
+
+        mock_broadcast.delay.assert_called_once()
+        call_kwargs = mock_broadcast.delay.call_args.kwargs
+        assert call_kwargs["resource_name"] == "preprod_artifact"
+        assert call_kwargs["event_name"] == "status_changed"
+        assert call_kwargs["organization_id"] == self.organization.id
+        assert call_kwargs["payload"]["buildId"] == str(preprod_artifact.id)
+
+    @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
+    def test_status_changed_webhook_not_sent_when_status_checks_disabled(
+        self, mock_broadcast: MagicMock
+    ) -> None:
+        self.project.update_option("sentry:preprod_size_status_checks_enabled", False)
+        preprod_artifact = self._create_preprod_artifact()
+
+        create_preprod_status_check_task(preprod_artifact.id)
+
+        mock_broadcast.delay.assert_not_called()
+
+    @patch("sentry.preprod.size_analysis.webhooks.broadcast_webhooks_for_organization")
+    def test_status_changed_webhook_not_sent_without_commit_comparison(
+        self, mock_broadcast: MagicMock
+    ) -> None:
+        preprod_artifact = self._create_preprod_artifact(with_commit_comparison=False)
+
+        create_preprod_status_check_task(preprod_artifact.id)
+
+        mock_broadcast.delay.assert_not_called()
 
     def test_create_preprod_status_check_task_repository_no_integration_id(self) -> None:
         """Test task handles repository with no integration_id and makes no API calls."""
@@ -1663,3 +1707,143 @@ class CreatePreprodStatusCheckTaskTest(TestCase):
             kwargs = mock_provider.create_status_check.call_args.kwargs
             # The artifact is still UPLOADING, so should show as processing
             assert "processing" in kwargs["subtitle"]
+
+    def _create_build_with_absolute_rule(self) -> tuple[PreprodArtifact, Mock]:
+        self.project.update_option(
+            "sentry:preprod_size_status_checks_rules",
+            '[{"id": "rule1", "metric": "install_size", "measurement": "absolute", "value": 1000}]',
+        )
+        artifact = self._create_preprod_artifact(state=PreprodArtifact.ArtifactState.UPLOADED)
+        self.create_preprod_artifact_size_metrics(
+            artifact, state=PreprodArtifactSizeMetrics.SizeAnalysisState.PENDING
+        )
+        _, mock_provider, client_patch, provider_patch = self._create_working_status_check_setup(
+            artifact
+        )
+        self.enterContext(client_patch)
+        self.enterContext(provider_patch)
+        return artifact, mock_provider
+
+    def _send_update(self, artifact: PreprodArtifact) -> list[str]:
+        url = (
+            f"/api/0/internal/{self.organization.slug}/{self.project.slug}"
+            f"/files/preprodartifacts/{artifact.id}/update/"
+        )
+        body = json.dumps({"artifact_type": 1, "app_id": "com.example.app"}).encode()
+        signature = generate_service_request_signature(url, body, ["test-secret-key"], "Launchpad")
+        with override_settings(LAUNCHPAD_RPC_SHARED_SECRET=["test-secret-key"]), self.tasks():
+            response = self.client.put(
+                url,
+                data=body,
+                content_type="application/json",
+                HTTP_AUTHORIZATION=f"rpcsignature {signature}",
+            )
+        assert response.status_code == 200
+        return response.json()["requestedFeatures"]
+
+    def _assert_ineligible_update_posts_neutral(
+        self,
+        artifact: PreprodArtifact,
+        mock_provider: Mock,
+        error_code: PreprodArtifactSizeMetrics.ErrorCode,
+    ) -> None:
+        assert "size_analysis" not in self._send_update(artifact)
+
+        size_metrics = PreprodArtifactSizeMetrics.objects.get(preprod_artifact=artifact)
+        assert size_metrics.state == PreprodArtifactSizeMetrics.SizeAnalysisState.NOT_RAN
+        assert size_metrics.error_code == error_code
+        mock_provider.create_status_check.assert_called_once()
+        assert (
+            mock_provider.create_status_check.call_args.kwargs["status"]
+            == StatusCheckStatus.NEUTRAL
+        )
+
+    def _assert_eligible_analysis_posts_action_required(
+        self,
+        artifact: PreprodArtifact,
+        mock_provider: Mock,
+        error_code: PreprodArtifactSizeMetrics.ErrorCode | None,
+    ) -> None:
+        assert "size_analysis" in self._send_update(artifact)
+        mock_provider.create_status_check.reset_mock()
+
+        content = (
+            SizeAnalysisResults(
+                analysis_duration=1.5,
+                download_size=1000,
+                install_size=2000,
+                app_components=[
+                    AppComponent(
+                        component_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
+                        name="Main App",
+                        app_id="com.example.app",
+                        path="/",
+                        download_size=1000,
+                        install_size=2000,
+                    )
+                ],
+            )
+            .json()
+            .encode()
+        )
+        blob = FileBlob.from_file_with_organization(ContentFile(content), self.organization)
+        with self.tasks():
+            assemble_preprod_artifact_size_analysis(
+                org_id=self.organization.id,
+                project_id=self.project.id,
+                checksum=sha1(content).hexdigest(),
+                chunks=[blob.checksum],
+                artifact_id=artifact.id,
+            )
+
+        size_metrics = PreprodArtifactSizeMetrics.objects.get(preprod_artifact=artifact)
+        assert size_metrics.state == PreprodArtifactSizeMetrics.SizeAnalysisState.COMPLETED
+        assert size_metrics.error_code == error_code
+        mock_provider.create_status_check.assert_called()
+        assert (
+            mock_provider.create_status_check.call_args.kwargs["status"]
+            == StatusCheckStatus.ACTION_REQUIRED
+        )
+
+    def test_over_limit_build_requires_action(self) -> None:
+        artifact, mock_provider = self._create_build_with_absolute_rule()
+
+        self._assert_eligible_analysis_posts_action_required(artifact, mock_provider, None)
+
+    def test_over_limit_build_requires_action_after_no_quota(self) -> None:
+        artifact, mock_provider = self._create_build_with_absolute_rule()
+
+        with patch("sentry.preprod.quotas.has_size_quota", return_value=False):
+            self._assert_ineligible_update_posts_neutral(
+                artifact, mock_provider, PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA
+            )
+
+        self._assert_eligible_analysis_posts_action_required(
+            artifact, mock_provider, PreprodArtifactSizeMetrics.ErrorCode.NO_QUOTA
+        )
+
+    def test_over_limit_build_requires_action_after_size_disabled(self) -> None:
+        artifact, mock_provider = self._create_build_with_absolute_rule()
+
+        self.project.update_option(SIZE_ENABLED_KEY, False)
+        self._assert_ineligible_update_posts_neutral(
+            artifact, mock_provider, PreprodArtifactSizeMetrics.ErrorCode.SKIPPED
+        )
+        self.project.update_option(SIZE_ENABLED_KEY, True)
+
+        self._assert_eligible_analysis_posts_action_required(
+            artifact, mock_provider, PreprodArtifactSizeMetrics.ErrorCode.SKIPPED
+        )
+
+    def test_over_limit_build_requires_action_after_size_filtered(self) -> None:
+        artifact, mock_provider = self._create_build_with_absolute_rule()
+
+        self.project.update_option(SIZE_ENABLED_QUERY_KEY, "app_id:com.example.none")
+        self._assert_ineligible_update_posts_neutral(
+            artifact, mock_provider, PreprodArtifactSizeMetrics.ErrorCode.SKIPPED
+        )
+        self.project.update_option(SIZE_ENABLED_QUERY_KEY, "")
+
+        self._assert_eligible_analysis_posts_action_required(
+            artifact, mock_provider, PreprodArtifactSizeMetrics.ErrorCode.SKIPPED
+        )

@@ -1,15 +1,19 @@
 import unittest
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.response import Response
 
 from sentry.api.bases.organization import OrganizationReleasesBaseEndpoint
 from sentry.api.endpoints.organization_releases import (
+    OrganizationReleasesEndpoint,
     ReleaseSerializerWithProjects,
     debounce_update_release_health_data,
 )
@@ -114,6 +118,17 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
 
         response = self.get_success_response(org.slug)
         self.assert_expected_versions(response, [release4, release1, release3])
+
+    def test_health_data_for_90d(self) -> None:
+        self.login_as(self.user)
+        release = self.create_release(version="1")
+        self.store_session(self.build_session(release=release))
+
+        response = self.get_success_response(
+            self.organization.slug, health="1", summaryStatsPeriod="90d"
+        )
+
+        assert response.data[0]["projects"][0]["healthData"]["totalSessions"] == 1
 
     def test_release_list_order_by_date_added(self) -> None:
         """
@@ -241,6 +256,38 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
             cursor=self.get_cursor_headers(response)[1],
         )
         self.assert_expected_versions(response, [release_3, release_2])
+
+    def test_release_list_session_sorts_require_flatten(self) -> None:
+        self.login_as(user=self.user)
+        self.create_release(version="1")
+
+        for sort in OrganizationReleasesEndpoint.SESSION_SORTS:
+            response = self.get_error_response(self.organization.slug, sort=sort, status_code=400)
+            assert "flatten=1" in response.data["detail"]
+            self.get_success_response(self.organization.slug, sort=sort, flatten="1")
+
+    def test_release_list_invalid_sort(self) -> None:
+        self.login_as(user=self.user)
+        self.create_release(version="1")
+
+        response = self.get_error_response(self.organization.slug, sort="bogus", status_code=400)
+        assert response.data == {"detail": "invalid sort"}
+
+    def test_release_list_flatten(self) -> None:
+        self.login_as(user=self.user)
+        other_project = self.create_project(teams=[self.team], organization=self.organization)
+        release = self.create_release(version="1", additional_projects=[other_project])
+
+        for params in ({}, {"flatten": "0"}, {"flatten": "true"}):
+            response = self.get_success_response(self.organization.slug, **params)
+            assert [len(item["projects"]) for item in response.data] == [2]
+
+        response = self.get_success_response(self.organization.slug, flatten="1")
+        self.assert_expected_versions(response, [release, release])
+        assert sorted(item["projects"][0]["slug"] for item in response.data) == sorted(
+            [self.project.slug, other_project.slug]
+        )
+        assert all(len(item["projects"]) == 1 for item in response.data)
 
     def test_release_list_order_by_build_number(self) -> None:
         self.login_as(user=self.user)
@@ -413,6 +460,16 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
             ],
         )
 
+    def test_latest_release_filter_no_releases(self) -> None:
+        self.login_as(user=self.user)
+
+        self.create_project(teams=[self.team], organization=self.organization)
+
+        response = self.get_success_response(
+            self.organization.slug, query=f"{RELEASE_ALIAS}:latest"
+        )
+        self.assert_expected_versions(response, [])
+
     def test_latest_release_filter_with_environment(self) -> None:
         self.login_as(user=self.user)
 
@@ -478,6 +535,47 @@ class OrganizationReleaseListTest(APITestCase, BaseMetricsTestCase):
         assert response.status_code == 200, response.content
         assert len(response.data) == 1
         assert response.data[0]["version"] == release.version
+
+    def test_query_filter_free_text(self) -> None:
+        self.login_as(user=self.user)
+        build = self.create_release(version="com.foo.BarApp@1.0+1234")
+        spaces = self.create_release(version="Bar App 1.0")
+        self.create_release(version="other")
+
+        for query, expected in (
+            ("1.0", [spaces, build]),
+            ("barapp", [build]),
+            ("bar app 1", [spaces]),
+            ("1.0 (1234)", [build]),
+            ("BarApp@1.0 (1234)", [build]),
+            ("1.0 (99)", []),
+        ):
+            response = self.get_success_response(self.organization.slug, query=query)
+            self.assert_expected_versions(response, expected)
+
+    def test_query_filter_free_text_with_other_filters(self) -> None:
+        self.login_as(user=self.user)
+        production = self.create_environment(name="production", project=self.project)
+        released = self.create_release(
+            version="com.foo.BarApp@1.0+1234",
+            environments=[production],
+            date_released=timezone.now(),
+        )
+        unreleased = self.create_release(version="Bar App 1.0", environments=[production])
+        self.create_release(version="com.foo.BarApp@1.0+5678")
+        self.create_release(version="other", environments=[production])
+
+        for query, expected in (
+            ("1.0 environment:production", [unreleased, released]),
+            ("environment:production 1.0", [unreleased, released]),
+            ("bar app 1 environment:production", [unreleased]),
+            ("1.0 (1234) environment:production", [released]),
+            ("1.0 finalized:true", [released]),
+            ("1.0 environment:production finalized:false", [unreleased]),
+            ("bar environment:production 1234", [released]),
+        ):
+            response = self.get_success_response(self.organization.slug, query=query)
+            self.assert_expected_versions(response, expected)
 
     def test_semver_filter(self) -> None:
         self.login_as(user=self.user)
@@ -2103,6 +2201,25 @@ class OrganizationReleaseCreateTest(APITestCase):
         )
         assert response.status_code == 201, response.content
 
+    def test_api_key_with_release_write(self) -> None:
+        org = self.create_organization()
+        org.flags.allow_joinleave = False
+        org.save()
+        team = self.create_team(organization=org)
+        project = self.create_project(teams=[team], organization=org)
+        url = reverse(
+            "sentry-api-0-organization-releases", kwargs={"organization_id_or_slug": org.slug}
+        )
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            api_key = ApiKey.objects.create(organization_id=org.id, scope_list=["release:write"])
+        response = self.client.post(
+            url,
+            data={"version": "1.2.1", "projects": [project.slug]},
+            HTTP_AUTHORIZATION=self.create_basic_auth_header(api_key.key),
+        )
+        assert response.status_code == 201, response.content
+
     def test_org_auth_token(self) -> None:
         org = self.create_organization()
         org.flags.allow_joinleave = False
@@ -2404,6 +2521,33 @@ class OrganizationReleaseCreateTest(APITestCase):
         # Verify release is properly associated with project2
         release = Release.objects.get(version="2.0.0", organization_id=org.id)
         assert ReleaseProject.objects.filter(release=release, project=project2).exists()
+
+    def test_user_auth_token_with_release_write_scope(self) -> None:
+        user = self.create_user(is_staff=False, is_superuser=False)
+        org = self.create_organization()
+        team = self.create_team(organization=org)
+        project = self.create_project(organization=org, teams=[team])
+        self.create_member(teams=[team], user=user, organization=org)
+        url = reverse(
+            "sentry-api-0-organization-releases",
+            kwargs={"organization_id_or_slug": org.slug},
+        )
+
+        for scope, version, status_code in (
+            ("release:write", "1.0.0", 201),
+            ("release:read", "2.0.0", 403),
+        ):
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                token = ApiToken.objects.create(user=user, scope_list=[scope])
+            response = self.client.post(
+                url,
+                data={"version": version, "projects": [project.slug]},
+                HTTP_AUTHORIZATION=f"Bearer {token.token}",
+            )
+            assert response.status_code == status_code, (scope, response.content)
+            assert Release.objects.filter(version=version, organization_id=org.id).exists() == (
+                status_code == 201
+            )
 
 
 class OrganizationReleaseCommitRangesTest(SetRefsTestCase):
@@ -2760,8 +2904,220 @@ class OrganizationReleaseListEnvironmentsTest(APITestCase):
         )
         self.assert_releases(response, [self.release4, self.release5])
 
+    def test_stats_period(self) -> None:
+        response = self.get_success_response(self.org.slug, statsPeriod="1d")
+        self.assert_releases(response, [self.release4, self.release5])
+
+    def test_date_range_filters_on_date_created_inclusively(self) -> None:
+        # release3 was created on the 12th and released on the 15th.
+        response = self.get_success_response(
+            self.org.slug,
+            start=self.release3.date_added.isoformat(),
+            end=self.release1.date_added.isoformat(),
+        )
+        self.assert_releases(response, [self.release1, self.release3])
+
+    def test_stats_period_overrides_date_range(self) -> None:
+        response = self.get_success_response(
+            self.org.slug,
+            statsPeriod="1d",
+            start=self.release3.date_added.isoformat(),
+            end=self.release1.date_added.isoformat(),
+        )
+        self.assert_releases(response, [self.release4, self.release5])
+
+    def test_date_range_needs_start_and_end(self) -> None:
+        start = self.release3.date_added.isoformat()
+        self.get_error_response(self.org.slug, start=start, status_code=400)
+        self.get_error_response(self.org.slug, end=start, status_code=400)
+        self.get_error_response(self.org.slug, start=start, end=start, status_code=400)
+
     def test_invalid_date_range(self) -> None:
         self.get_error_response(self.org.slug, start="null", end="null", status_code=400)
+
+
+class OrganizationReleaseListSearchedEnvironmentTest(APITestCase, BaseMetricsTestCase):
+    """`environment:` in the search picks the environments that the returned numbers cover."""
+
+    endpoint = "sentry-api-0-organization-releases"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.login_as(user=self.user)
+        self.now = timezone.now()
+        self.production = self.create_environment(name="production", project=self.project)
+        self.production_eu = self.create_environment(name="production-eu", project=self.project)
+        self.staging = self.create_environment(name="staging", project=self.project)
+
+        self.everywhere = self.create_release_with_issues(
+            "everywhere", {self.production: 1, self.production_eu: 10, self.staging: 100}
+        )
+        self.production_only = self.create_release_with_issues(
+            "production_only", {self.production: 2}
+        )
+
+    def create_release_with_issues(
+        self, version: str, new_issues: dict[Environment, int]
+    ) -> Release:
+        release = self.create_release(version=version, environments=list(new_issues))
+        for environment, count in new_issues.items():
+            seen = self.now - timedelta(hours=count)
+            ReleaseProjectEnvironment.objects.filter(
+                release=release, environment=environment
+            ).update(new_issues_count=count, first_seen=seen, last_seen=seen)
+        ReleaseProject.objects.filter(release=release).update(new_groups=sum(new_issues.values()))
+        return release
+
+    def list_on_both_paths(self, **params: object) -> list[list[dict[str, Any]]]:
+        return [
+            self.get_success_response(
+                self.organization.slug, extra_headers=extra_headers, **params
+            ).data
+            for extra_headers in ({}, {"HTTP_X_PERFORMANCE_OPTIMIZATIONS": "enabled"})
+        ]
+
+    def assert_new_groups(self, expected: dict[str, int], **params: object) -> None:
+        for releases in self.list_on_both_paths(**params):
+            assert {r["version"]: r["newGroups"] for r in releases} == expected
+
+    def test_matches_environment_param(self) -> None:
+        self.assert_new_groups(
+            {"everywhere": 1, "production_only": 2}, query="environment:production"
+        )
+        assert self.list_on_both_paths(
+            query="environment:production", adoptionStages=1
+        ) == self.list_on_both_paths(environment="production", adoptionStages=1)
+
+    def test_multiple_values(self) -> None:
+        self.assert_new_groups(
+            {"everywhere": 101, "production_only": 2}, query="environment:[production,staging]"
+        )
+
+    def test_wildcard(self) -> None:
+        self.assert_new_groups(
+            {"everywhere": 11, "production_only": 2}, query="environment:PRODUCTION*"
+        )
+        self.assert_new_groups({"everywhere": 10}, query="environment:*-eu")
+        self.assert_new_groups({"everywhere": 10}, query="environment:*tion-*")
+
+    def test_multiple_terms_cover_every_named_environment(self) -> None:
+        self.assert_new_groups(
+            {"everywhere": 101}, query="environment:production environment:staging"
+        )
+
+    def test_negated_term(self) -> None:
+        self.assert_new_groups({"production_only": 2}, query="!environment:staging")
+        self.assert_new_groups(
+            {"production_only": 2}, query="environment:production* !environment:staging"
+        )
+
+    def test_unknown_environment(self) -> None:
+        self.assert_new_groups({}, query="environment:unknown")
+        self.assert_new_groups({}, query="environment:unknown*")
+        self.assert_new_groups(
+            {"everywhere": 1, "production_only": 2}, query="environment:[production,unknown]"
+        )
+
+    def test_environment_of_another_organization(self) -> None:
+        other_project = self.create_project(organization=self.create_organization())
+        self.create_environment(name="other", project=other_project)
+        self.assert_new_groups({}, query="environment:other")
+
+    def test_narrows_environment_param(self) -> None:
+        self.assert_new_groups(
+            {"everywhere": 100},
+            environment=["production", "staging"],
+            query="environment:staging",
+        )
+
+    def test_keeps_environment_param_without_overlap(self) -> None:
+        self.assert_new_groups(
+            {"everywhere": 1}, environment="production", query="environment:staging"
+        )
+
+    def test_health_data(self) -> None:
+        self.bulk_store_sessions(
+            [
+                self.build_session(release=self.everywhere, environment=self.production),
+                self.build_session(
+                    release=self.everywhere, environment=self.staging, status="crashed"
+                ),
+                self.build_session(release=self.production_only, environment=self.staging),
+            ]
+        )
+
+        for params in ({"query": "environment:production"}, {"environment": "production"}):
+            response = self.get_success_response(self.organization.slug, health=1, **params)
+            health_data = {
+                release["version"]: release["projects"][0]["healthData"]
+                for release in response.data
+            }
+            assert health_data["everywhere"]["totalSessions"] == 1
+            assert health_data["everywhere"]["totalSessions24h"] == 1
+            assert health_data["everywhere"]["crashFreeSessions"] == 100.0
+            assert health_data["production_only"]["hasHealthData"]
+            assert health_data["production_only"]["totalSessions"] is None
+            assert health_data["production_only"]["crashFreeSessions"] is None
+
+    def test_session_sort(self) -> None:
+        self.bulk_store_sessions(
+            [
+                self.build_session(release=self.everywhere, environment=self.production),
+                *(
+                    self.build_session(release=self.everywhere, environment=self.staging)
+                    for _ in range(3)
+                ),
+                *(
+                    self.build_session(release=self.production_only, environment=self.production)
+                    for _ in range(2)
+                ),
+            ]
+        )
+
+        for releases in self.list_on_both_paths(
+            query="environment:production", sort="sessions", flatten=1
+        ):
+            assert [r["version"] for r in releases] == ["production_only", "everywhere"]
+
+    def test_adoption_sort(self) -> None:
+        for release, environment, adopted_days_ago in (
+            (self.everywhere, self.staging, 1),
+            (self.production_only, self.production, 2),
+            (self.everywhere, self.production, 3),
+        ):
+            ReleaseProjectEnvironment.objects.filter(
+                release=release, environment=environment
+            ).update(adopted=self.now - timedelta(days=adopted_days_ago))
+
+        response = self.get_success_response(
+            self.organization.slug, query="environment:production", sort="adoption"
+        )
+        assert [r["version"] for r in response.data] == ["production_only", "everywhere"]
+
+    def test_release_stage(self) -> None:
+        ReleaseProjectEnvironment.objects.filter(
+            release=self.everywhere, environment=self.production
+        ).update(adopted=self.now)
+
+        self.assert_new_groups(
+            {"everywhere": 1}, query="environment:production release.stage:adopted"
+        )
+        self.assert_new_groups({}, query="environment:staging release.stage:adopted")
+        self.get_error_response(
+            self.organization.slug,
+            query="environment:[production,staging] release.stage:adopted",
+            status_code=400,
+        )
+
+    def test_latest_release(self) -> None:
+        self.assert_new_groups({"production_only": 2}, query="release:latest")
+        self.assert_new_groups({"everywhere": 100}, query="release:latest environment:staging")
+
+    def test_only_positive_terms_query_environments(self) -> None:
+        for query in ("", "production", "!environment:staging"):
+            with CaptureQueriesContext(connection) as queries:
+                self.get_success_response(self.organization.slug, query=query)
+            assert [q for q in queries if 'FROM "sentry_environment"' in q["sql"]] == []
 
 
 class OrganizationReleaseCreateCommitPatch(ReleaseCommitPatchTest):
@@ -3182,6 +3538,17 @@ class OrganizationReleasesBaseEndpointGetProjectsTest(TestCase):
 
         # Should return empty list - no cross-org access allowed
         assert projects == []
+
+    def test_api_key_with_release_read_returns_projects(self) -> None:
+        org = self.create_organization()
+        project = self.create_project(organization=org)
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            api_key = ApiKey.objects.create(organization_id=org.id, scope_list=["release:read"])
+
+        request = drf_request_from_request(self.make_request(auth=api_key))
+        request.access = access.from_request(request, org)
+
+        assert self.endpoint.get_projects(request, org) == [project]
 
     def test_api_token_same_organization_returns_projects(self) -> None:
         """

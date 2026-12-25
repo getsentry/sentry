@@ -1,15 +1,22 @@
+from unittest.mock import patch
+from uuid import uuid4
+
 from django.db import models
 from django.db.models import Value
 
 from sentry.constants import ObjectStatus
 from sentry.issues.grouptype import FeedbackGroup
+from sentry.models.activity import Activity
 from sentry.models.group import Group
 from sentry.notifications.models.notificationaction import ActionTarget
 from sentry.notifications.types import FallthroughChoiceType
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import cell_silo_test
 from sentry.workflow_engine.models import Action
-from sentry.workflow_engine.processors.action import get_unique_active_actions
+from sentry.workflow_engine.processors.action import fire_actions, get_unique_active_actions
+from sentry.workflow_engine.registry import action_handler_registry
+from sentry.workflow_engine.types import ActionHandler, WorkflowEventData
+from tests.sentry.workflow_engine.test_base import OrganizationEvent
 
 
 @cell_silo_test
@@ -32,6 +39,9 @@ class TestActionDeduplication(TestCase):
         self.organization = self.create_organization(owner=self.user)
         self.project = self.create_project(organization=self.organization)
         self.group: Group = self.create_group(project=self.project, type=FeedbackGroup.type_id)
+        self.event_data = WorkflowEventData(
+            event=Activity(project=self.project, group=self.group), group=self.group
+        )
 
         self.slack_integration = self.create_integration(
             organization=self.organization,
@@ -72,33 +82,19 @@ class TestActionDeduplication(TestCase):
             id__in=[self.slack_action.id, email_action.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they're different types
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 2
-        assert self.slack_action.id in result_ids
-        assert email_action.id in result_ids
+        self.assertCountEqual(result, [self.slack_action, email_action])
 
-    def test_deduplicate_actions_inactive_actions(self) -> None:
-        """Test that inactive actions are not deduplicated."""
-        email_action = self.create_action(
-            type=Action.Type.EMAIL,
-            config={"target_type": ActionTarget.USER, "target_identifier": str(self.user.id)},
-            status=ObjectStatus.DISABLED,
-        )
+    def test_skips_inactive_action_with_retired_type(self) -> None:
+        disabled = self.create_action(status=ObjectStatus.DISABLED)
+        Action.objects.filter(pk=disabled.pk).update(type="seer_workflow")
+        actions = Action.objects.filter(id__in=[self.slack_action.id, disabled.id])
 
-        actions_queryset = Action.objects.filter(
-            id__in=[self.slack_action.id, email_action.id]
-        ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
+        result = get_unique_active_actions(actions, self.event_data)
 
-        result = get_unique_active_actions(actions_queryset, self.group)
-
-        # Only one action should remain
-        # The inactive action should be filtered out
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 1
-        assert self.slack_action.id in result_ids
+        assert result == [self.slack_action]
 
     def test_deduplicate_actions_same_slack_channels(self) -> None:
         """Test that Slack actions to the same channel are deduplicated."""
@@ -113,15 +109,9 @@ class TestActionDeduplication(TestCase):
             },
         )
 
-        actions_queryset = Action.objects.filter(
-            id__in=[slack_action_1.id, slack_action_2.id]
-        ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
+        result = get_unique_active_actions([slack_action_1, slack_action_2], self.event_data)
 
-        result = get_unique_active_actions(actions_queryset, self.group)
-
-        # Only one action should remain
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 1
+        assert result == [slack_action_2]
 
     def test_deduplicate_actions_different_slack_channels(self) -> None:
         """Test that Slack actions to different channels are not deduplicated."""
@@ -146,13 +136,10 @@ class TestActionDeduplication(TestCase):
             id__in=[slack_action_1.id, slack_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they target different channels
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 2
-        assert slack_action_1.id in result_ids
-        assert slack_action_2.id in result_ids
+        self.assertCountEqual(result, [slack_action_1, slack_action_2])
 
     def test_deduplicate_multiple_slack_actions_same_channel_different_name(self) -> None:
         """Test that Slack actions to the same channel but different names are deduplicated."""
@@ -172,11 +159,10 @@ class TestActionDeduplication(TestCase):
             id__in=[slack_action_1.id, slack_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 1
+        assert len(result) == 1
 
     def test_deduplicate_actions_same_slack_different_data(self) -> None:
         """Test that Slack actions with same config but different data are not deduplicated."""
@@ -206,13 +192,10 @@ class TestActionDeduplication(TestCase):
             id__in=[slack_action_1.id, slack_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they have different data
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 2
-        assert slack_action_1.id in result_ids
-        assert slack_action_2.id in result_ids
+        self.assertCountEqual(result, [slack_action_1, slack_action_2])
 
     def test_deduplicate_actions_different_slack_integrations(self) -> None:
         """Test that Slack actions with different integrations are not deduplicated."""
@@ -243,13 +226,10 @@ class TestActionDeduplication(TestCase):
             id__in=[slack_action_1.id, slack_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they have different data
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 2
-        assert slack_action_1.id in result_ids
-        assert slack_action_2.id in result_ids
+        self.assertCountEqual(result, [slack_action_1, slack_action_2])
 
     def test_deduplicate_actions_email_same_target(self) -> None:
         """Test that email actions with same target are deduplicated."""
@@ -271,11 +251,10 @@ class TestActionDeduplication(TestCase):
             id__in=[email_action_1.id, email_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 1
+        assert len(result) == 1
 
     def test_deduplicate_actions_email_different_target_identifier(self) -> None:
         """Test that email actions with different target identifiers are not deduplicated."""
@@ -294,13 +273,10 @@ class TestActionDeduplication(TestCase):
             id__in=[email_action_1.id, email_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they have different targets
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 2
-        assert email_action_1.id in result_ids
-        assert email_action_2.id in result_ids
+        self.assertCountEqual(result, [email_action_1, email_action_2])
 
     def test_deduplicate_actions_email_different_target_type(self) -> None:
         """Test that email actions with different target types are not deduplicated."""
@@ -318,13 +294,10 @@ class TestActionDeduplication(TestCase):
             id__in=[email_action_1.id, email_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they have different targets
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 2
-        assert email_action_1.id in result_ids
-        assert email_action_2.id in result_ids
+        self.assertCountEqual(result, [email_action_1, email_action_2])
 
     def test_deduplicate_actions_email_different_fallthrough_type(self) -> None:
         """Test that email actions with different fallthrough types are not deduplicated."""
@@ -346,13 +319,10 @@ class TestActionDeduplication(TestCase):
             id__in=[email_action_1.id, email_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they have different targets
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 2
-        assert email_action_1.id in result_ids
-        assert email_action_2.id in result_ids
+        self.assertCountEqual(result, [email_action_1, email_action_2])
 
     def test_deduplicate_actions_email_everything_is_same(self) -> None:
         email_action_1 = self.create_action(
@@ -381,11 +351,10 @@ class TestActionDeduplication(TestCase):
             id__in=[email_action_1.id, email_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 1
+        assert len(result) == 1
 
     def test_deduplicate_actions_sentry_app_same_identifier(self) -> None:
         """Test that Sentry App actions with same identifier are deduplicated."""
@@ -410,11 +379,10 @@ class TestActionDeduplication(TestCase):
             id__in=[sentry_app_action_1.id, sentry_app_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 1
+        assert len(result) == 1
 
     def test_deduplicate_actions_webhook_same_target_identifier(self) -> None:
         """Test that webhook actions with same target_identifier are deduplicated."""
@@ -437,11 +405,10 @@ class TestActionDeduplication(TestCase):
             id__in=[webhook_action_1.id, webhook_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 1
+        assert len(result) == 1
 
     def test_deduplicate_actions_plugin_actions(self) -> None:
         plugin_action_1 = self.create_action(type=Action.Type.PLUGIN)
@@ -452,11 +419,10 @@ class TestActionDeduplication(TestCase):
             id__in=[plugin_action_1.id, plugin_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # One action should remain since its a plugin action
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 1
+        assert len(result) == 1
 
     def test_deduplicate_actions_mixed_types_integration_bucket(self) -> None:
         """Test deduplication with mixed integration action types (messaging & on-call)."""
@@ -484,13 +450,10 @@ class TestActionDeduplication(TestCase):
             id__in=[slack_action.id, pagerduty_action.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since they're for different integrations
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 2
-        assert slack_action.id in result_ids
-        assert pagerduty_action.id in result_ids
+        self.assertCountEqual(result, [slack_action, pagerduty_action])
 
     def test_deduplicate_actions_ticketing_actions(self) -> None:
         """Test that ticketing actions are deduplicated by integration_id and dynamic form field data."""
@@ -521,13 +484,10 @@ class TestActionDeduplication(TestCase):
             id__in=[jira_action_1.id, jira_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Both actions should remain since ticketing actions are deduplicated by integration_id and dynamic form field data
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 2
-        assert jira_action_1.id in result_ids
-        assert jira_action_2.id in result_ids
+        self.assertCountEqual(result, [jira_action_1, jira_action_2])
 
     def test_deduplicate_actions_ticketing_actions_same_integration_and_data(self) -> None:
         # Create two Jira actions for the same integration but different projects
@@ -557,20 +517,18 @@ class TestActionDeduplication(TestCase):
             id__in=[jira_action_1.id, jira_action_2.id]
         ).annotate(workflow_id=Value(1, output_field=models.IntegerField()))
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only 1 action should remain
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 1
+        assert len(result) == 1
 
     def test_deduplicate_actions_empty_queryset(self) -> None:
         """Test deduplication with empty queryset."""
         actions_queryset = Action.objects.none()
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
-        # Should return empty queryset
-        assert list(result) == []
+        assert result == []
 
     def test_deduplicate_actions_single_action(self) -> None:
         """Test deduplication with single action."""
@@ -580,12 +538,10 @@ class TestActionDeduplication(TestCase):
             workflow_id=Value(1, output_field=models.IntegerField())
         )
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Should return the single action
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 1
-        assert result_ids[0] == single_action.id
+        assert result == [single_action]
 
     def test_deduplicate_actions_same_actions_different_workflows(self) -> None:
         """Test that identical actions from different workflows are deduplicated."""
@@ -623,8 +579,47 @@ class TestActionDeduplication(TestCase):
             )
         )
 
-        result = get_unique_active_actions(actions_queryset, self.group)
+        result = get_unique_active_actions(actions_queryset, self.event_data)
 
         # Only one action should remain; we don't take workflow into account for deduplication
-        result_ids = list(result.values_list("id", flat=True))
-        assert len(result_ids) == 1
+        assert len(result) == 1
+
+    def test_group_less_dispatch_excludes_unsupported_handlers(self) -> None:
+        source = OrganizationEvent(organization_id=self.organization.id, event_id=uuid4())
+        event_data = WorkflowEventData(event=source, organization=self.organization)
+        with (
+            self.assertNumQueries(1),  # Read candidate actions once, even when a handler rejects.
+            patch("sentry.workflow_engine.processors.action.trigger_action.apply_async") as enqueue,
+        ):
+            fire_actions(
+                Action.objects.filter(id=self.slack_action.id),
+                event_data,
+                {},
+                {self.slack_action.id: 1},
+            )
+        enqueue.assert_not_called()
+
+    def test_group_less_dispatch_deduplicates_supported_actions(self) -> None:
+        source = OrganizationEvent(organization_id=self.organization.id, event_id=uuid4())
+        event_data = WorkflowEventData(event=source, organization=self.organization)
+        duplicate = self.create_action(
+            type=self.slack_action.type,
+            integration_id=self.slack_action.integration_id,
+            config=self.slack_action.config,
+        )
+        with (
+            patch.dict(action_handler_registry.registrations, {Action.Type.SLACK: ActionHandler}),
+            # Investigation serialization belongs to the subsequent task-transport change.
+            patch(
+                "sentry.workflow_engine.processors.action.build_trigger_action_task_params",
+                return_value={},
+            ),
+            patch("sentry.workflow_engine.processors.action.trigger_action.apply_async") as enqueue,
+        ):
+            fire_actions(
+                Action.objects.filter(id__in=[self.slack_action.id, duplicate.id]),
+                event_data,
+                {},
+                {self.slack_action.id: 1, duplicate.id: 1},
+            )
+        enqueue.assert_called_once()

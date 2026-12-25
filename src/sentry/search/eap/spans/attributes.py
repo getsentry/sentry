@@ -3,8 +3,8 @@ from dataclasses import replace
 from typing import Any, Literal
 
 from sentry_conventions.attributes import (
+    ATTRIBUTE,
     ATTRIBUTE_METADATA,
-    ATTRIBUTE_NAMES,
     AttributeMetadata,
     DeprecationStatus,
 )
@@ -168,7 +168,7 @@ SPAN_ATTRIBUTE_DEFINITIONS = {
         ),
         ResolvedAttribute(
             public_alias="transaction",
-            internal_name=ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME,
+            internal_name=ATTRIBUTE.SENTRY_SEGMENT_NAME,
             search_type="string",
         ),
         ResolvedAttribute(
@@ -833,7 +833,7 @@ def is_starred_segment_context_constructor(
     value_map = {result.segment_name: "true" for result in starred_segment_results}
 
     return VirtualColumnContext(
-        from_column_name=ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME,
+        from_column_name=ATTRIBUTE.SENTRY_SEGMENT_NAME,
         to_column_name="is_starred_transaction",
         value_map=value_map,
         default_value="false",  # We can directly make this a boolean when https://github.com/getsentry/eap-planning/issues/224 is fixed
@@ -896,6 +896,54 @@ SPANS_REPLACEMENT_MAP: dict[str, str] = {
     if definition.replacement
 }
 
+# Convention attributes that hold ids, message bodies, tool payloads, or stack traces.
+# Nearly every value is unique, so their distributions show nothing useful and they take
+# rows and attribute slots away from the attributes that do.
+_HIGH_CARDINALITY_CONVENTION_ATTRIBUTES: tuple[str, ...] = (
+    ATTRIBUTE.GEN_AI_CONVERSATION_ID,
+    ATTRIBUTE.GEN_AI_RESPONSE_ID,
+    ATTRIBUTE.GEN_AI_MEMORY_RECORD_ID,
+    ATTRIBUTE.GEN_AI_INPUT_MESSAGES,
+    ATTRIBUTE.GEN_AI_OUTPUT_MESSAGES,
+    ATTRIBUTE.GEN_AI_SYSTEM_INSTRUCTIONS,
+    ATTRIBUTE.GEN_AI_EMBEDDINGS_INPUT,
+    ATTRIBUTE.GEN_AI_MEMORY_QUERY_TEXT,
+    ATTRIBUTE.GEN_AI_MEMORY_RECORDS,
+    ATTRIBUTE.GEN_AI_TOOL_CALL_ARGUMENTS,
+    ATTRIBUTE.GEN_AI_TOOL_CALL_RESULT,
+    ATTRIBUTE.GEN_AI_TOOL_DEFINITIONS,
+    ATTRIBUTE.MCP_SESSION_ID,
+    ATTRIBUTE.JSONRPC_REQUEST_ID,
+    ATTRIBUTE.MCP_CANCELLED_REQUEST_ID,
+    ATTRIBUTE.MCP_PROGRESS_TOKEN,
+    ATTRIBUTE.MCP_LOGGING_MESSAGE,
+    ATTRIBUTE.MCP_PROGRESS_MESSAGE,
+    ATTRIBUTE.MCP_PROMPT_RESULT_MESSAGE_CONTENT,
+    ATTRIBUTE.AWS_REQUEST_ID,
+    ATTRIBUTE.AWS_EXTENDED_REQUEST_ID,
+    ATTRIBUTE.AWS_S3_UPLOAD_ID,
+    ATTRIBUTE.FAAS_INVOCATION_ID,
+    ATTRIBUTE.GCP_FUNCTION_CONTEXT_EVENT_ID,
+    ATTRIBUTE.GCP_FUNCTION_CONTEXT_ID,
+    ATTRIBUTE.MESSAGING_MESSAGE_ID,
+    ATTRIBUTE.MESSAGING_MESSAGE_CONVERSATION_ID,
+    ATTRIBUTE.MESSAGING_BULLMQ_JOB_IDS,
+    ATTRIBUTE.SESSION_ID,
+    ATTRIBUTE.SENTRY_REPLAY_ID,
+    ATTRIBUTE.SENTRY_PROFILER_ID,
+    ATTRIBUTE.SENTRY_PAGELOAD_SPAN_ID,
+    ATTRIBUTE.EXCEPTION_STACKTRACE,
+    ATTRIBUTE.HTTP_REQUEST_BODY_DATA,
+    ATTRIBUTE.GRPC_ERROR_DEBUG_INFO_STACK_ENTRIES,
+)
+
+# Every key a value can be stored under, so deprecated names are excluded too.
+SPANS_STATS_EXCLUDED_HIGH_CARDINALITY_ATTRIBUTES: set[str] = {
+    key
+    for attribute in _HIGH_CARDINALITY_CONVENTION_ATTRIBUTES
+    for key in ATTRIBUTE_METADATA[attribute].keys
+}
+
 # Attributes excluded from stats queries (e.g., attribute distributions)
 # These are typically system-level identifiers that don't provide useful distribution insights
 SPANS_STATS_EXCLUDED_ATTRIBUTES: set[str] = {
@@ -906,6 +954,7 @@ SPANS_STATS_EXCLUDED_ATTRIBUTES: set[str] = {
     "sentry.profile_id",
     "sentry.event_id",
     "sentry.group",
+    *SPANS_STATS_EXCLUDED_HIGH_CARDINALITY_ATTRIBUTES,
 }
 
 SPANS_STATS_EXCLUDED_ATTRIBUTES_PUBLIC_ALIAS: set[str] = {
@@ -916,6 +965,10 @@ SPANS_STATS_EXCLUDED_ATTRIBUTES_PUBLIC_ALIAS: set[str] = {
     "profile.id",
     "transaction.event_id",
     "span.group",
+    *(
+        SPANS_INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS["string"].get(attribute, attribute)
+        for attribute in SPANS_STATS_EXCLUDED_HIGH_CARDINALITY_ATTRIBUTES
+    ),
 }
 
 

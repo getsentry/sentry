@@ -6,6 +6,7 @@ from django.test.utils import CaptureQueriesContext
 from sentry.api.serializers import serialize
 from sentry.notifications.models.notificationaction import ActionTarget
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.skips import requires_snuba
 from sentry.workflow_engine.endpoints.serializers.workflow_serializer import WorkflowSerializer
 from sentry.workflow_engine.models import (
@@ -48,6 +49,7 @@ class TestWorkflowSerializer(TestCase):
             "owner": None,
         }
 
+    @freeze_time()
     def test_serialize_full(self) -> None:
         when_condition_group = self.create_data_condition_group(
             organization_id=self.organization.id,

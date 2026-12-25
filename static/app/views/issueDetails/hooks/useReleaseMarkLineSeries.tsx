@@ -1,13 +1,13 @@
-import {useTheme} from '@emotion/react';
+import {useNavigate} from 'react-router';
 
 import {useDateTimeFormatter} from '@sentry/scraps/dateTime';
+import {useResolvedTheme} from '@sentry/scraps/theme';
 
 import {markLine as createMarkLine} from 'sentry/components/charts/components/markLine';
 import {t} from 'sentry/locale';
 import type {Group} from 'sentry/types/group';
 import type {ReleaseMetaBasic} from 'sentry/types/release';
 import {escape} from 'sentry/utils';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {formatVersion} from 'sentry/utils/versions/formatVersion';
 import {makeReleasesPathname} from 'sentry/views/explore/releases/utils/pathnames';
@@ -24,7 +24,7 @@ export function useReleaseMarkLineSeries({
   onReleaseClick?: (release: ReleaseMetaBasic) => void;
 }) {
   const navigate = useNavigate();
-  const theme = useTheme();
+  const theme = useResolvedTheme();
   const formatDateTime = useDateTimeFormatter();
   const eventView = useIssueDetailsEventView({group});
   const organization = useOrganization();

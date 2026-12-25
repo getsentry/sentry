@@ -3,7 +3,6 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 
 import {t} from 'sentry/locale';
@@ -62,9 +61,7 @@ export function CustomCommitsResolutionModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <h4>{t('Resolved In')}</h4>
-      </Header>
+      <Header title={t('Resolved In')} />
       <Body>
         <form.AppField name="commit">
           {field => (
@@ -108,10 +105,8 @@ export function CustomCommitsResolutionModal({
         </form.AppField>
       </Body>
       <Footer>
-        <Flex gap="sm" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <form.SubmitButton>{t('Resolve')}</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <form.SubmitButton>{t('Resolve')}</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

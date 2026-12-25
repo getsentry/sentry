@@ -8,6 +8,10 @@ import {Tabs} from '@sentry/scraps/tabs';
 
 import {EmptyMessage} from 'sentry/components/emptyMessage';
 import {t} from 'sentry/locale';
+import {
+  EXPLORE_AGENTS_SUB_PATH,
+  CONVERSATIONS_DETAIL_SUB_PATH,
+} from 'sentry/utils/url/conversationPathnames';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -18,6 +22,7 @@ import {
 import {
   ConversationSpanDetail,
   type DetailTab,
+  MESSAGE_DETAIL_TAB,
 } from 'sentry/views/explore/conversations/components/conversationSpanDetail';
 import {ConversationAggregatesBar} from 'sentry/views/explore/conversations/components/conversationSummary';
 import {
@@ -26,11 +31,8 @@ import {
 } from 'sentry/views/explore/conversations/components/messagesPanel';
 import {useConversation} from 'sentry/views/explore/conversations/hooks/useConversation';
 import {useConversationSelection} from 'sentry/views/explore/conversations/hooks/useConversationSelection';
-import {
-  EXPLORE_AGENTS_SUB_PATH,
-  CONVERSATIONS_DETAIL_SUB_PATH,
-} from 'sentry/views/explore/conversations/settings';
 import {getConversationDisplayId} from 'sentry/views/explore/conversations/utils/conversationDisplayId';
+import type {MessageBubble} from 'sentry/views/explore/conversations/utils/conversationMessages';
 import {getTimeBoundsFromNodes} from 'sentry/views/explore/conversations/utils/timeBounds';
 import {getStringAttr} from 'sentry/views/insights/pages/agents/utils/aiTraceNodes';
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
@@ -48,6 +50,11 @@ interface TraceAiConversationsProps {
 
 type SubTab = 'timeline' | 'transcript';
 
+interface TranscriptSelection {
+  spanId: string;
+  message?: MessageBubble;
+}
+
 export function TraceAiConversations(props: TraceAiConversationsProps) {
   return <TraceAiConversationsContent key={props.traceSlug} {...props} />;
 }
@@ -63,34 +70,38 @@ function TraceAiConversationsContent({
     () => conversationIds[0] ?? ''
   );
   const [showAllAiSpans, setShowAllAiSpans] = useState(true);
-  const [selectedSpanId, setSelectedSpanId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<TranscriptSelection | null>(null);
 
   // Fall back to the first conversation if the selection is stale (e.g. the
   // trace changed and no longer contains the previously selected conversation).
   const activeConversationId = conversationIds.includes(selectedConversationId)
     ? selectedConversationId
     : (conversationIds[0] ?? '');
-  const activeTimelineConversationId =
-    !showAllAiSpans && conversationIds.includes(selectedConversationId)
-      ? activeConversationId
-      : null;
+  const isSingleConversationTrace =
+    conversationIds.length === 1 &&
+    allAiNodes.every(node => getStringAttr(node, SpanFields.GEN_AI_CONVERSATION_ID));
+  const isTimelineScoped =
+    isSingleConversationTrace ||
+    (!showAllAiSpans && conversationIds.includes(selectedConversationId));
+  const activeTimelineConversationId = isTimelineScoped ? activeConversationId : null;
   const isConversationScoped =
     activeSubTab === 'transcript'
       ? Boolean(activeConversationId)
       : Boolean(activeTimelineConversationId);
+  const isSelectDisabled = activeSubTab === 'transcript' && conversationIds.length === 1;
 
   const handleTabChange = (key: SubTab) => {
     setActiveSubTab(key);
-    setSelectedSpanId(null);
+    setSelection(null);
   };
 
   const handleConversationChange = (id: string) => {
     setSelectedConversationId(id);
-    setSelectedSpanId(null);
+    setSelection(null);
   };
 
-  const handleSelectSpan = useCallback((spanId: string) => {
-    setSelectedSpanId(spanId);
+  const handleSelectSpan = useCallback((spanId: string, message?: MessageBubble) => {
+    setSelection({spanId, message});
   }, []);
 
   const traceTimeBounds = useMemo(() => getTimeBoundsFromNodes(allAiNodes), [allAiNodes]);
@@ -151,8 +162,11 @@ function TraceAiConversationsContent({
         `/organizations/${organization.slug}/explore/${EXPLORE_AGENTS_SUB_PATH}/${CONVERSATIONS_DETAIL_SUB_PATH}/${encodeURIComponent(activeConversationId)}/?${qs.stringify(
           {
             referrer: 'trace-view',
-            ...(selectedSpanId && activeSubTab === 'transcript'
-              ? {spanId: selectedSpanId}
+            ...(selection && activeSubTab === 'transcript'
+              ? {
+                  ...selection,
+                  detailTab: selection.message && MESSAGE_DETAIL_TAB[selection.message],
+                }
               : {}),
           }
         )}`
@@ -160,11 +174,16 @@ function TraceAiConversationsContent({
     : null;
 
   return (
-    <Container flex="1" minHeight="0" border="primary" radius="md" overflow="hidden">
+    <Container flex="1" minHeight="0" borderColor="primary" radius="md" overflow="hidden">
       <Stack height="100%">
         <Stack minHeight="0" flex="1">
           {tabsRootProps => (
-            <Tabs value={activeSubTab} onChange={handleTabChange} {...tabsRootProps}>
+            <Tabs
+              aria-label={t('AI conversation spans')}
+              value={activeSubTab}
+              onChange={handleTabChange}
+              {...tabsRootProps}
+            >
               {({TabList, TabPanels}) => (
                 <Fragment>
                   <Flex
@@ -173,14 +192,13 @@ function TraceAiConversationsContent({
                     align="center"
                     gap="md"
                     padding="0 lg"
-                    borderBottom="primary"
+                    borderBottomColor="primary"
                   >
                     <Flex align="center" gap="md" minWidth="0" flex="1">
-                      {(activeSubTab === 'timeline'
-                        ? conversationIds.length > 0
-                        : conversationIds.length > 1) && (
+                      {conversationIds.length > 0 && !isSingleConversationTrace && (
                         <CompactSelect<string | number>
                           size="xs"
+                          disabled={isSelectDisabled}
                           value={
                             activeSubTab === 'timeline'
                               ? (activeTimelineConversationId ?? 0)
@@ -199,7 +217,7 @@ function TraceAiConversationsContent({
                               handleConversationChange(option.value);
                             } else {
                               setShowAllAiSpans(true);
-                              setSelectedSpanId(null);
+                              setSelection(null);
                             }
                           }}
                           trigger={triggerProps => (
@@ -211,6 +229,13 @@ function TraceAiConversationsContent({
                                   ? t('Scope')
                                   : t('Conversation')
                               }
+                              tooltipProps={{
+                                title: isSelectDisabled
+                                  ? t(
+                                      'This trace has only one conversation. AI spans outside it are shown in the Timeline.'
+                                    )
+                                  : undefined,
+                              }}
                             />
                           )}
                         />
@@ -242,7 +267,8 @@ function TraceAiConversationsContent({
                             nodeTraceMap={nodeTraceMap}
                             isLoading={isLoading}
                             error={error}
-                            selectedSpanId={selectedSpanId}
+                            selectedSpanId={selection?.spanId ?? null}
+                            selectedMessage={selection?.message ?? null}
                             onSelectSpan={handleSelectSpan}
                           />
                         </TabPanels.Item>
@@ -275,7 +301,7 @@ function TraceConversationHeader({
   nodes: AITraceSpanNode[];
 }) {
   return (
-    <Container padding="md lg" borderBottom="primary">
+    <Container padding="md lg" borderBottomColor="primary">
       <ConversationAggregatesBar
         nodes={nodes}
         conversationId={conversationId}
@@ -291,23 +317,35 @@ function TraceConversationTranscript({
   isLoading,
   error,
   selectedSpanId,
+  selectedMessage,
   onSelectSpan,
 }: {
   error: boolean;
   isLoading: boolean;
   nodeTraceMap: Map<string, string>;
   nodes: AITraceSpanNode[];
-  onSelectSpan: (spanId: string) => void;
+  onSelectSpan: (spanId: string, message?: MessageBubble) => void;
+  selectedMessage: MessageBubble | null;
   selectedSpanId: string | null;
 }) {
+  const [detailTab, setDetailTab] = useState<DetailTab>('input');
+
+  const handleSelectSpan = useCallback(
+    (spanId: string, message?: MessageBubble) => {
+      onSelectSpan(spanId, message);
+      if (message) {
+        setDetailTab(MESSAGE_DETAIL_TAB[message]);
+      }
+    },
+    [onSelectSpan]
+  );
+
   const {selectedNode, handleSelectNode} = useConversationSelection({
     nodes,
     selectedSpanId,
-    onSelectSpan,
+    onSelectSpan: handleSelectSpan,
     isLoading,
   });
-
-  const [detailTab, setDetailTab] = useState<DetailTab>('input');
 
   if (isLoading) {
     return <MessagesPanelSkeleton />;
@@ -335,6 +373,7 @@ function TraceConversationTranscript({
               <MessagesPanel
                 nodes={nodes}
                 selectedNodeId={selectedNode?.id ?? null}
+                selectedMessage={selectedMessage}
                 onSelectNode={handleSelectNode}
               />
             </Flex>

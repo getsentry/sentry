@@ -1,5 +1,3 @@
-import {Text} from '@sentry/scraps/text';
-
 import {t} from 'sentry/locale';
 import {ALL_RESULTS} from 'sentry/views/classifiers/constants';
 import {getHasResultQuery} from 'sentry/views/classifiers/utils';
@@ -10,14 +8,6 @@ import {
   useClassifierTimeSeries,
 } from './baseVisualization';
 import type {ClassifierOutput, ClassifierVisualizationProps} from './types';
-
-function DefaultResultCell({value}: {value: number}) {
-  return (
-    <Text tabular align="right">
-      {value}
-    </Text>
-  );
-}
 
 function DefaultClassifierVisualization({
   chartType,
@@ -47,6 +37,5 @@ export const defaultOutput: ClassifierOutput = {
   defaultFilter: ALL_RESULTS,
   filterOptions: [],
   getResultQuery: classifier => getHasResultQuery(classifier.resultAttribute),
-  ResultCell: DefaultResultCell,
   Visualization: DefaultClassifierVisualization,
 };

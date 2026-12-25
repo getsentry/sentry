@@ -16,7 +16,7 @@ import {
   UNLIMITED,
   UNLIMITED_RESERVED,
 } from 'getsentry/constants';
-import {AddOnCategory, OnDemandBudgetMode} from 'getsentry/types';
+import {AddOnCategory, LineItemTag, OnDemandBudgetMode} from 'getsentry/types';
 import type {ProductTrial, Subscription} from 'getsentry/types';
 import {
   checkIsAddOn,
@@ -39,6 +39,7 @@ import {
   hasPerformance,
   isBizPlanFamily,
   isDeveloperPlan,
+  isFirstPaidUpgrade,
   isNewPayingCustomer,
   isTeamPlanFamily,
   productIsEnabled,
@@ -979,6 +980,58 @@ describe('isNewPayingCustomer', () => {
   });
 });
 
+describe('isFirstPaidUpgrade', () => {
+  const organization = OrganizationFixture();
+  const freeSubscription = SubscriptionFixture({organization, isFree: true});
+  const trialSubscription = SubscriptionFixture({
+    organization,
+    plan: 'am3_t',
+    isFree: false,
+  });
+  const paidSubscription = SubscriptionFixture({
+    organization,
+    plan: 'am3_team',
+    isFree: false,
+  });
+  const developerPlan = PlanDetailsLookupFixture('am3_f');
+  const teamPlan = PlanDetailsLookupFixture('am3_team');
+  const businessPlan = PlanDetailsLookupFixture('am3_business');
+
+  it.each([
+    {from: 'free', to: 'Team', subscription: freeSubscription, plan: teamPlan, is: true},
+    {
+      from: 'free',
+      to: 'Business',
+      subscription: freeSubscription,
+      plan: businessPlan,
+      is: true,
+    },
+    {
+      from: 'trial',
+      to: 'Team',
+      subscription: trialSubscription,
+      plan: teamPlan,
+      is: true,
+    },
+    {
+      from: 'free',
+      to: 'Developer',
+      subscription: freeSubscription,
+      plan: developerPlan,
+      is: false,
+    },
+    {
+      from: 'paid',
+      to: 'Business',
+      subscription: paidSubscription,
+      plan: businessPlan,
+      is: false,
+    },
+  ])('is $is going from $from to $to', ({subscription, plan, is}) => {
+    expect(isFirstPaidUpgrade({previousSubscription: subscription, plan})).toBe(is);
+  });
+});
+
 describe('getOnDemandCategories', () => {
   const plan = PlanDetailsLookupFixture('am1_business');
   it('filters out unconfigurable categories for per-category budget mode', () => {
@@ -1053,6 +1106,23 @@ describe('getBestActionToIncreaseEventLimits', () => {
   it('returns nothing for business plan without usage exceeded', () => {
     const organization = OrganizationFixture();
     const subscription = SubscriptionFixture({organization, plan: 'am3_business'});
+    expect(getBestActionToIncreaseEventLimits(organization, subscription)).toBe('');
+  });
+
+  it('ignores exhausted Seer credits', () => {
+    const organization = OrganizationFixture();
+    const seerCreditsUid = '8ee96181-c10a-4fe1-8e00-08af59522463' as DataCategory;
+    const subscription = SubscriptionFixture({
+      organization,
+      plan: 'am3_business',
+      categories: {
+        errors: MetricHistoryFixture({usageExceeded: false}),
+        [seerCreditsUid]: MetricHistoryFixture({
+          usageExceeded: true,
+          tags: [LineItemTag.GEN_AI_USAGE],
+        }),
+      },
+    });
     expect(getBestActionToIncreaseEventLimits(organization, subscription)).toBe('');
   });
 });
