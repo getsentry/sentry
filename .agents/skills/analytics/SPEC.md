@@ -42,7 +42,7 @@ Authoritative sources:
 - `static/app/utils/analytics/makeAnalyticsFunction.tsx` — factory function
 - `static/app/utils/routeAnalytics/` — route-level tracking hooks
 - `static/app/components/analyticsArea.tsx` — area context
-- `static/app/components/core/button/types.tsx` — button analytics props
+- `static/packages/scraps/src/button/types.tsx` — button analytics props
 
 Data that must not be stored:
 
