@@ -9,7 +9,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
-from tools.api_guidelines.api_enforcement_tool import ApiEnforcementTool
+from tools.api_guidelines.api_enforcement_tool import (
+    ApiEnforcementTool,
+    escape_workflow_data,
+    escape_workflow_property,
+)
 from tools.api_guidelines.baseline import (
     ApiEnforcementBaselineFinding,
     ApiEnforcementFileCoverage,
@@ -202,16 +206,6 @@ def find_new(
     return new, unparsed
 
 
-def _escape_data(value: str) -> str:
-    """A workflow command's message, escaped the way GitHub expects"""
-    return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-
-
-def _escape_property(value: str) -> str:
-    """A workflow command's property (i.e file or title), escaped the way GitHub expects"""
-    return _escape_data(value).replace(":", "%3A").replace(",", "%2C")
-
-
 def baseline_finding(
     path: str, violation: ApiInputViolation, owner_map: dict[str, dict[str, str]]
 ) -> ApiEnforcementBaselineFinding:
@@ -302,7 +296,9 @@ class Flake8ApiEnforcementTool(ApiEnforcementTool):
 
         new, unparsed = find_new(self.root, paths, counts, added_lines(diff.decode()))
         for path in unparsed:
-            print(f"::notice file={_escape_property(path)}::doesn't parse, so it wasn't checked")
+            print(
+                f"::notice file={escape_workflow_property(path)}::doesn't parse, so it wasn't checked"
+            )
 
         findings: list[ApiEnforcementFinding] = []
         for path, violation in new:
@@ -345,8 +341,8 @@ class Flake8ApiEnforcementTool(ApiEnforcementTool):
             f"{rule} {RULES[rule].summary}. If it's intentional, mark it with "
             f"`# api-exception: {rule} <status> - <reason>` (this doesn't silence the warning yet)"
         )
-        properties = f"file={_escape_property(finding.path)},line={finding.line},title=New API finding {rule}"
-        return f"::warning {properties}::{_escape_data(message)}"
+        properties = f"file={escape_workflow_property(finding.path)},line={finding.line},title=New API finding {rule}"
+        return f"::warning {properties}::{escape_workflow_data(message)}"
 
 
 def main(root: Path = _REPO_ROOT) -> int:
