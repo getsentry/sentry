@@ -3,9 +3,11 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 import {render, screen, waitForElementToBeRemoved} from 'sentry-test/reactTestingLibrary';
 
 import {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
+import {registerOverride} from 'sentry/overrideRegistry';
 import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 
 import {ScmFeatureSelectionPanel} from './scmFeatureSelectionPanel';
+import {FALLBACK_FEATURE_META, type UseScmFeatureMetaResult} from './useScmFeatureMeta';
 
 const pythonPlatform: OnboardingSelectedSDK = {
   key: 'python',
@@ -49,12 +51,24 @@ function defaultProps(overrides: Partial<Record<string, unknown>> = {}) {
   };
 }
 
+function featureMetaWithTrial(hasActiveTrial: boolean): UseScmFeatureMetaResult {
+  return {meta: FALLBACK_FEATURE_META, isLoading: false, hasActiveTrial};
+}
+
 describe('ScmFeatureSelectionPanel', () => {
   const organization = OrganizationFixture({
     features: ['session-replay', 'profiling-view'],
   });
 
-  it('shows the trial banner and per-feature volumes during onboarding', async () => {
+  beforeEach(() => {
+    registerOverride('react-hook:use-scm-feature-meta', () =>
+      featureMetaWithTrial(false)
+    );
+  });
+
+  it('shows the trial banner and per-feature volumes to an org on a trial', async () => {
+    registerOverride('react-hook:use-scm-feature-meta', () => featureMetaWithTrial(true));
+
     render(
       <ScmFeatureSelectionPanel {...defaultProps({analyticsFlow: 'onboarding'})} />,
       {organization}
@@ -62,6 +76,19 @@ describe('ScmFeatureSelectionPanel', () => {
 
     expect(await screen.findByText('What do you want to track?')).toBeInTheDocument();
     expect(screen.getByText(/unlimited volume for 14 days/)).toBeInTheDocument();
+    expect(screen.getAllByText('After 14 days')).not.toHaveLength(0);
+    expect(screen.getByText('5,000 errors / mo')).toBeInTheDocument();
+  });
+
+  it('shows free plan volumes without a trial promise to an org with no trial', async () => {
+    render(
+      <ScmFeatureSelectionPanel {...defaultProps({analyticsFlow: 'onboarding'})} />,
+      {organization}
+    );
+
+    expect(await screen.findByText('What do you want to track?')).toBeInTheDocument();
+    expect(screen.queryByText(/14 days/)).not.toBeInTheDocument();
+    expect(screen.getAllByText('Free plan')).not.toHaveLength(0);
     expect(screen.getByText('5,000 errors / mo')).toBeInTheDocument();
   });
 
