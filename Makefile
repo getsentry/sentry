@@ -13,10 +13,10 @@ bootstrap:
 
 .PHONY: init-config run-dependent-services build-platform-assets clean create-db drop-db apply-migrations reset-db
 init-config:
-	sentry init --dev --no-clobber
+	uv run --no-sync sentry init --dev --no-clobber
 
 run-dependent-services:
-	devservices up
+	uv run --no-sync devservices up
 
 build-platform-assets:
 	@echo "--> Building platform assets"
@@ -35,28 +35,28 @@ clean:
 	rm -rf build/ dist/ src/sentry/assets.json
 
 create-db:
-	@python3 -m tools.dev_db create
+	@uv run --no-sync python3 -m tools.dev_db create
 
 drop-db:
-	@python3 -m tools.dev_db drop
+	@uv run --no-sync python3 -m tools.dev_db drop
 
 apply-migrations:
-	@python3 -m tools.dev_db migrate
+	@uv run --no-sync python3 -m tools.dev_db migrate
 
 # One invocation keeps drop, migrate and createuser ordered under `make -j`.
 reset-db:
-	@python3 -m tools.dev_db reset
+	@uv run --no-sync python3 -m tools.dev_db reset
 
 develop \
 install-js-dev \
 install-py-dev :
 	@make devenv-sync
 
-# This is to ensure devenv sync's only called once if the above
+# This is to ensure setup's only called once if the above
 # macros are combined e.g. `make install-js-dev install-py-dev`
 .PHONY: devenv-sync
 devenv-sync:
-	devenv sync
+	mise run setup
 
 build-js-po:
 	mkdir -p build

@@ -1,0 +1,38 @@
+#!/bin/sh
+#MISE description="Install the JavaScript and Python dependencies"
+set -eu
+
+pnpm_pid=
+stop_pnpm() {
+    if [ -n "$pnpm_pid" ]; then
+        kill "$pnpm_pid" 2>/dev/null || true
+    fi
+}
+trap 'stop_pnpm; trap - INT; kill -INT $$' INT
+trap 'stop_pnpm; trap - TERM; kill -TERM $$' TERM
+
+if [ -z "${SENTRY_DEVENV_SKIP_FRONTEND+x}" ]; then
+    # CI=true answers pnpm's prompts with their defaults, such as recreating
+    # node_modules after the node version changes.
+    NODE_ENV=development CI=true pnpm install --frozen-lockfile --reporter=append-only &
+    pnpm_pid=$!
+fi
+
+# --inexact keeps getsentry, which getsentry's setup installs into this venv.
+uv_rc=0
+uv sync --frozen --inexact --quiet || uv_rc=$?
+
+pnpm_rc=0
+if [ -n "$pnpm_pid" ]; then
+    wait "$pnpm_pid" || pnpm_rc=$?
+fi
+if [ "$uv_rc" -ne 0 ]; then
+    exit "$uv_rc"
+fi
+if [ "$pnpm_rc" -ne 0 ]; then
+    exit "$pnpm_rc"
+fi
+
+# Legacy: left behind by the old fast_editable install. Removed only after uv sync,
+# so uv still sees and uninstalls the old egg-link install.
+rm -rf src/sentry.egg-info

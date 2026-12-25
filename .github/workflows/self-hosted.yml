@@ -47,9 +47,11 @@ jobs:
           node-version-file: '.node-version'
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+      - uses: $/.github/actions/setup-mise
         with:
-          version: '0.13.7'
+          install_args: uv
+          # This job publishes images, so it must not restore a cache a pull request could have written.
+          cache: 'false'
 
       - uses: getsentry/action-setup-venv@5a80476d175edf56cb205b08bc58986fa99d1725 # v3.2.0
         with:

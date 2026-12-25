@@ -27,11 +27,12 @@ SENTRY_DEVENV_FRONTEND_ONLY=1 devenv sync
 # Refresh dependencies AND apply migrations (only for a working dev server).
 devenv sync
 
-direnv allow    # activate the environment
-devservices up  # bring up services
+mise exec -- uv run devservices up  # bring up services
 ```
 
-That is all that is required to run `pytest`. `devservices serve` starts the development server. For full environment setup/troubleshooting, use the **`setup-dev`** skill.
+`devenv sync` runs `mise run setup`, which does the same where devenv isn't installed. Node, pnpm, and uv come from `mise.toml`. On macOS, colima and the docker CLI are global mise tools from getsentry/setup. Without `mise activate`, run them through mise's shims (`~/.local/share/mise/shims` on `PATH`) or prefix them with `mise exec --`.
+
+That is all that is required to run `pytest`. `mise run serve` starts the development server. For full environment setup/troubleshooting, use the **`setup-dev`** skill.
 
 To bump an existing Python dependency, use the **`bump-sentry-dependency`** skill.
 

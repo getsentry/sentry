@@ -199,10 +199,9 @@ jobs:
       # Pulling and starting the services is the slowest part of the setup, so
       # start it before anything else. It only needs uv and the checkout.
       # "Setup sentry env" then waits for it instead of starting it again.
-      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+      - uses: $/.github/actions/setup-mise
         with:
-          version: '0.13.7'
-          enable-cache: false
+          install_args: uv
 
       - name: Start devservices in the background
         env:
@@ -396,10 +395,9 @@ jobs:
           pattern: acceptance-coverage-shard-*
           path: .artifacts/shards
 
-      - uses: astral-sh/setup-uv@bd01e18f51369d5a26f1651c3cb451d3417e3bba # v6.3.1
+      - uses: $/.github/actions/setup-mise
         with:
-          version: '0.13.7'
-          enable-cache: false
+          install_args: uv
 
       # --rcfile: setup.cfg names coverage plugins that only the sentry venv has.
       - name: Combine shard coverage
