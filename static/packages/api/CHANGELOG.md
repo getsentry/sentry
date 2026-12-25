@@ -1,3 +1,9 @@
+## 4.13.0
+
+### Bug Fixes 🐛
+
+- (releases) Make environment filters cover every number on the releases list by @BYK with @sentry-junior in [#135934](https://github.com/getsentry/sentry/pull/135934)
+
 ## 4.12.0
 
 ### New Features ✨
