@@ -213,14 +213,16 @@ export function parseRuleSource(source: string): {
     return {dataset: AllowedDataScrubbingDatasets.LOGS, source: 'message'};
   }
 
-  const match = /^\$(log|trace_metric)\.attributes\.'([^']+)'\.value$/.exec(source);
+  const match = /^\$(log|trace_metric)\.attributes\.'((?:[^']|'')+)'\.value$/.exec(
+    source
+  );
   if (match?.[2]) {
     return {
       dataset:
         match[1] === 'log'
           ? AllowedDataScrubbingDatasets.LOGS
           : AllowedDataScrubbingDatasets.METRICS,
-      source: match[2],
+      source: match[2].replaceAll("''", "'"),
     };
   }
 
@@ -231,12 +233,14 @@ export function serializeRuleSource(
   dataset: AllowedDataScrubbingDatasets,
   source: string
 ): string {
+  // Relay escapes a single quote inside a quoted key by doubling it.
+  const key = source.replaceAll("'", "''");
   switch (dataset) {
     case AllowedDataScrubbingDatasets.DEFAULT:
       return source;
     case AllowedDataScrubbingDatasets.LOGS:
-      return source === 'message' ? '$log.body' : `$log.attributes.'${source}'.value`;
+      return source === 'message' ? '$log.body' : `$log.attributes.'${key}'.value`;
     case AllowedDataScrubbingDatasets.METRICS:
-      return `$trace_metric.attributes.'${source}'.value`;
+      return `$trace_metric.attributes.'${key}'.value`;
   }
 }
