@@ -17,7 +17,11 @@ import sentry_sdk
 from sentry import options
 from sentry.killswitches import killswitch_matches_context
 from sentry.lang.native.gpu import apply_gpu_crash_symbolication
-from sentry.lang.native.sources import get_internal_source
+from sentry.lang.native.sources import (
+    filter_ignored_sources,
+    get_custom_sources,
+    get_internal_source,
+)
 from sentry.lang.native.teapot import TeapotAttachment, TeapotUnavailable, submit_to_teapot
 from sentry.lang.native.utils import (
     find_all_shader_debug_attachments,
@@ -43,6 +47,21 @@ _CIRCUIT_BREAKER_KEY = "teapot.gpu_crash"
 def _teapot_circuit_breaker() -> CircuitBreaker:
     config = options.get("teapot.circuit-breaker-config")
     return CircuitBreaker(_CIRCUIT_BREAKER_KEY, config, CountBasedTripStrategy.from_config(config))
+
+
+def _teapot_sources(project: Project, event_id: str) -> list[dict[str, Any]] | None:
+    """The sources teapot looks up shader binaries in: the project's debug files,
+    then the project's own HTTP symbol servers and S3 buckets (Custom
+    Repositories). Builtin sources never hold shader binaries, and teapot only
+    reads HTTP and S3 ones."""
+    if not options.get("teapot.shader-sources.enabled"):
+        return None
+    sources = [get_internal_source(project)]
+    if options.get("teapot.custom-sources.enabled"):
+        sources += filter_ignored_sources(
+            [s for s in get_custom_sources(project, event_id) if s["type"] in ("http", "s3")]
+        )
+    return sources
 
 
 @instrumented_task(
@@ -135,9 +154,7 @@ def _try_symbolicate(data: MutableMapping[str, Any], project_id: int, event_id: 
             metrics.incr("tasks.gpu_crash.skipped", tags={"reason": "project_missing"})
             return False
 
-        sources = (
-            [get_internal_source(project)] if options.get("teapot.shader-sources.enabled") else None
-        )
+        sources = _teapot_sources(project, event_id)
         try:
             with metrics.timer("tasks.gpu_crash.teapot"):
                 response = submit_to_teapot(
