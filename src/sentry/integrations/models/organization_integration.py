@@ -16,9 +16,7 @@ from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignK
 from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.hybridcloud.outbox.base import ControlOutboxProducingManager, ReplicatedControlModel
 from sentry.hybridcloud.outbox.category import OutboxCategory
-
-# Registers the integration cell RPC in every silo: a cell only serves services it has imported.
-from sentry.integrations.services.cell import integration_cell_service  # noqa: F401
+from sentry.integrations.services.cell import integration_cell_service
 
 
 @control_silo_model
@@ -94,6 +92,9 @@ class OrganizationIntegration(ReplicatedControlModel):
                 outbox.save()
             return oi
 
+    def payload_for_update(self) -> dict[str, Any] | None:
+        return {"integration_id": self.integration_id}
+
     def handle_async_replication(self, cell_name: str, shard_identifier: int) -> None:
         pass
 
@@ -105,7 +106,19 @@ class OrganizationIntegration(ReplicatedControlModel):
         shard_identifier: int,
         payload: Mapping[str, Any] | None,
     ) -> None:
-        pass
+        # Outboxes written before the payload existed have none.
+        if not payload or payload.get("integration_id") is None:
+            return
+        integration_id = payload["integration_id"]
+        if cls.objects.filter(
+            organization_id=shard_identifier, integration_id=integration_id
+        ).exists():
+            return
+        integration_cell_service.clear_integration_references(
+            organization_id=shard_identifier,
+            integration_id=integration_id,
+            organization_integration_id=identifier,
+        )
 
     @classmethod
     def sanitize_relocation_json(
