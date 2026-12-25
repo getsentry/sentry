@@ -801,19 +801,19 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             1,
             attributes={"org_id": str(self.organization.id), "run_id": "789"},
         )
-        mock_client_class.assert_called_once_with(
-            self.organization,
-            ANY,
-            is_interactive=True,
-            enable_coding=False,
-            enable_write_pull_request=False,
-            enable_code_mode_tools="only",
-            code_mode_read_only=False,
-            enable_investigation_tools=True,
-            enable_inbox_tools=True,
-            enable_scm_connect_prompt=False,
-            reasoning_effort="medium",
-        )
+        assert mock_client_class.call_count == 2
+        assert mock_client_class.call_args_list[0].kwargs == {}
+        assert mock_client_class.call_args.kwargs == {
+            "is_interactive": True,
+            "enable_coding": False,
+            "enable_write_pull_request": False,
+            "enable_code_mode_tools": "only",
+            "code_mode_read_only": False,
+            "enable_investigation_tools": True,
+            "enable_inbox_tools": True,
+            "enable_scm_connect_prompt": False,
+            "reasoning_effort": "medium",
+        }
         mock_client.continue_run.assert_called_once_with(
             run_id=789,
             prompt="Follow up question",
@@ -829,6 +829,36 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             request=ANY,
             model_selection=None,
         )
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_post_refuses_legacy_run_without_billing_attribution(
+        self, mock_client_class: MagicMock
+    ) -> None:
+        run = self.create_seer_run(
+            organization=self.organization, seer_run_state_id=789, user_id=self.user.id
+        )
+        mock_client = mock_client_class.return_value
+        mock_client.get_run.return_value = SeerRunState(
+            run_id=789,
+            blocks=[],
+            status="completed",
+            updated_at="2024-01-01T00:00:00Z",
+            billing_feature=None,
+        )
+
+        response = self.client.post(
+            f"{self.url}{run.seer_run_state_id}/",
+            {"query": "Follow up question"},
+            format="json",
+        )
+
+        assert response.status_code == 409
+        assert response.data == {
+            "detail": "This run can no longer be continued. Start a new run.",
+            "code": "legacy_run_read_only",
+        }
+        mock_client.get_run.assert_called_once_with(run_id=789)
+        mock_client.continue_run.assert_not_called()
 
     def _single_run(self, *, user_id: int | None, project: Any = None) -> SeerRun:
         project = project or self.project
@@ -1004,6 +1034,37 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
 
         assert response.status_code == 200
         assert mock_continue.call_args.kwargs["user"].id == self.user.id
+
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.continue_single_run")
+    @patch("sentry.seer.endpoints.organization_seer_agent_chat.SeerAgentClient")
+    def test_project_authorized_single_run_does_not_require_explorer_access(
+        self, mock_client_class: MagicMock, mock_continue: MagicMock
+    ) -> None:
+        run = self._single_run(user_id=self.create_user().id)
+        mock_client_class.return_value.get_run.return_value = SeerRunState(
+            run_id=run.seer_run_state_id,
+            blocks=[],
+            status="completed",
+            updated_at="2024-01-01T00:00:00Z",
+            billing_feature=SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
+        )
+
+        with (
+            patch(
+                "sentry.seer.endpoints.organization_seer_agent_chat.has_seer_agent_access_with_detail",
+                return_value=(False, "Explorer is unavailable."),
+            ),
+            patch(
+                "sentry.seer.endpoints.organization_seer_agent_chat.has_seer_access_with_detail",
+                return_value=(True, None),
+            ),
+        ):
+            response = self.client.post(
+                f"{self.url}{run.seer_run_state_id}/", {"query": "make a fix"}, format="json"
+            )
+
+        assert response.status_code == 200
+        mock_continue.assert_called_once()
 
     @patch("sentry.seer.endpoints.organization_seer_agent_chat.continue_single_run")
     def test_reply_to_single_run_without_project_access_is_403(
@@ -1532,7 +1593,8 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             "code": "seer_out_of_credits",
             "denialReason": None,
         }
-        mock_client_class.assert_not_called()
+        mock_client_class.return_value.get_run.assert_called_once_with(run_id=run.seer_run_state_id)
+        mock_client_class.return_value.continue_run.assert_not_called()
 
     @with_feature("organizations:token-billed-seer-enabled")
     @patch(
@@ -1705,6 +1767,7 @@ class OrganizationSeerAgentChatEndpointTest(APITestCase):
             status="awaiting_user_input",
             updated_at="2024-01-01T00:00:00Z",
             owner_user_id=self.user.id,
+            billing_feature=SEER_BILLING_FEATURE_AUTOFIX_AGENTIC_TRIAGE,
             pending_user_input=PendingUserInput(
                 id="input-1",
                 input_type="connect_scm",

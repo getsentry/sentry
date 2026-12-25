@@ -61,6 +61,7 @@ from sentry.seer.endpoints.group_ai_autofix import RUN_IN_FLIGHT_CODE
 from sentry.seer.endpoints.utils import (
     SEER_AGENT_CHAT_OUT_OF_CREDITS_DETAIL,
     ResolvedSeerRun,
+    legacy_run_read_only_response,
     record_manual_continuation,
     refuse_service_account_token,
     resolve_seer_run,
@@ -274,15 +275,12 @@ def _with_current_chat_model(session: SeerRunState) -> tuple[SeerRunState, bool]
     return session.copy(update={"model_selection": RunModelSelection(**current)}), True
 
 
-def _maybe_reply_to_single_run(
+def _single_run_for_reply(
     request: Request,
     organization: Organization,
     resolved: ResolvedSeerRun,
-    reply: str,
-    retry_block_id: str | None,
-    retry_input_revision: int | None,
-) -> Response | None:
-    """Continue an Autofix single run with the reply; None if the run isn't one."""
+) -> SeerAgentRun | None:
+    """Return an authorized Autofix single run, if this is one."""
     single_run = (
         SeerAgentRun.objects.filter(
             run__organization_id=organization.id,
@@ -297,13 +295,28 @@ def _maybe_reply_to_single_run(
     if single_run is None or single_run.group is None or replier is None:
         return None
 
-    project = single_run.group.project
-    if not request.access.has_any_project_scope(project, AUTOFIX_RUN_SCOPES):
+    if not request.access.has_any_project_scope(single_run.group.project, AUTOFIX_RUN_SCOPES):
         raise PermissionDenied("You do not have access to this run.")
+    return single_run
+
+
+def _maybe_reply_to_single_run(
+    request: Request,
+    organization: Organization,
+    resolved: ResolvedSeerRun,
+    single_run: SeerAgentRun | None,
+    run_state: SeerRunState,
+    reply: str,
+    retry_block_id: str | None,
+    retry_input_revision: int | None,
+) -> Response | None:
+    """Continue an Autofix single run with the already loaded state, if this is one."""
+    replier = acting_user(request.user)
+    if single_run is None or single_run.group is None or replier is None:
+        return None
+
+    project = single_run.group.project
     try:
-        run_state = SeerAgentClient(organization, request.user).get_run(
-            run_id=resolved.seer_run_state_id
-        )
         if run_state.status == "processing":
             return Response(
                 {
@@ -334,9 +347,6 @@ def _maybe_reply_to_single_run(
             return Response({"detail": _RETRY_NOT_ALLOWED_DETAIL}, status=409)
         sentry_sdk.capture_exception(e)
         return Response({"detail": "Failed to start or continue chat session"}, status=500)
-    except ValueError:
-        logger.exception("Error getting agent run state")
-        return Response({"session": None}, status=404)
     return Response({"run_id": resolved.seer_run_state_id, "sentry_run_id": resolved.uuid})
 
 
@@ -520,10 +530,42 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                 return result
             resolved = result
 
+        is_dashboard_generate_run = resolved is not None and _is_dashboard_generate_run(
+            organization, resolved
+        )
+        single_run = (
+            _single_run_for_reply(request, organization, resolved) if resolved is not None else None
+        )
+
+        if not has_access and not is_dashboard_generate_run and single_run is None:
+            raise PermissionDenied(error)
+
+        if resolved is not None:
+            try:
+                run_state = SeerAgentClient(organization, request.user).get_run(
+                    run_id=resolved.seer_run_state_id
+                )
+            except SeerApiError as e:
+                if e.status == 404:
+                    return Response({"session": None}, status=404)
+                sentry_sdk.capture_exception(e)
+                return Response({"detail": "Failed to start or continue chat session"}, status=500)
+            except ValueError:
+                logger.exception("Error getting agent run state")
+                return Response({"session": None}, status=404)
+
+            # This is the public API boundary for stale clients and non-UI callers. Reject before
+            # checking credits or asking Seer to enqueue work; the current UI already renders the
+            # same run read-only from this persisted field.
+            if not run_state.billing_feature:
+                return legacy_run_read_only_response()
+
             single_run_response = _maybe_reply_to_single_run(
                 request,
                 organization,
                 resolved,
+                single_run,
+                run_state,
                 query,
                 retry_block_id,
                 validated_data.get("retry_input_revision"),
@@ -533,11 +575,6 @@ class OrganizationSeerAgentChatEndpoint(OrganizationEndpoint):
                     record_manual_continuation(request, run_id=resolved.seer_run_state_id)
                 return single_run_response
 
-        is_dashboard_generate_run = resolved is not None and _is_dashboard_generate_run(
-            organization, resolved
-        )
-        if not has_access and not is_dashboard_generate_run:
-            raise PermissionDenied(error)
         # Do not bill for dashboard generation.
         if not is_dashboard_generate_run:
             credits = check_seer_operation(
