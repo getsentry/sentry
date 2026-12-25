@@ -28,8 +28,8 @@ from sentry.seer.agent.monitoring_providers import org_monitoring_provider_regis
 logger = logging.getLogger(__name__)
 
 CONNECT_TELEMETRY_ACTION = "connect_telemetry"
-TelemetryProvider = Literal["datadog", "gcp", "grafana"]
-TELEMETRY_PROVIDERS: tuple[TelemetryProvider, ...] = ("datadog", "gcp", "grafana")
+TelemetryProvider = Literal["datadog", "gcp", "grafana", "custom-mcp"]
+TELEMETRY_PROVIDERS: tuple[TelemetryProvider, ...] = ("datadog", "gcp", "grafana", "custom-mcp")
 
 TELEMETRY_FEATURE = "organizations:seer-infra-telemetry"
 # The scope the integration pipeline needs to install a provider.
@@ -44,6 +44,13 @@ class ConnectTelemetryAppliedDetails(TypedDict):
     provider: Annotated[
         TelemetryProvider, ApiDescription("The telemetry provider that was connected")
     ]
+
+
+def _enabled(organization: Organization, provider: TelemetryProvider) -> bool:
+    return features.has(TELEMETRY_FEATURE, organization) and (
+        provider != "custom-mcp"
+        or features.has("organizations:integrations-custom-mcp", organization)
+    )
 
 
 def telemetry_available(organization: Organization, provider: TelemetryProvider) -> bool:
@@ -71,7 +78,9 @@ class TelemetrySuggestionFilter:
         if key not in self._needed:
             organization = Organization.objects.get_from_cache(id=organization_id)
             try:
-                self._needed[key] = not telemetry_available(organization, provider)
+                self._needed[key] = _enabled(organization, provider) and not telemetry_available(
+                    organization, provider
+                )
             except RpcException:
                 # An unavailable lookup doesn't establish that the integration is missing.
                 logger.warning(
@@ -122,7 +131,7 @@ class ConnectTelemetryKind(ActionKind[ConnectTelemetryAppliedDetails]):
         can_install = access.has_scope(_INSTALL_SCOPE)
         reasons: dict[int, CannotApplyReason | None] = {}
         for item in action_requests:
-            if not features.has(TELEMETRY_FEATURE, notebooks[item.notebook_id].organization):
+            if not _enabled(notebooks[item.notebook_id].organization, _provider(item)):
                 reasons[item.id] = CannotApplyReason.UNSUPPORTED_ACTION
             elif not can_install:
                 reasons[item.id] = CannotApplyReason.PERMISSION_DENIED

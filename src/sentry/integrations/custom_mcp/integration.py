@@ -26,7 +26,6 @@ from sentry.integrations.custom_mcp import oauth
 from sentry.integrations.custom_mcp.client import (
     FLAG,
     current_config,
-    encrypted_headers,
     installations,
     require_https,
     verify,
@@ -383,16 +382,15 @@ class CustomMcpOrgMonitoringProvider(OrgMonitoringProvider):
             return missing
         if not features.has(FLAG, organization):
             return missing
-        active = installations(organization_id, integration_id)
-        if not active or active[0].status != ObjectStatus.ACTIVE:
+        headers = integration_service.get_custom_mcp_headers(
+            organization_id=organization_id,
+            integration_id=integration_id,
+            revision=revision,
+            url=url,
+            force_refresh=request_data.get("forceRefresh") is True,
+        )
+        if headers is None:
             return missing
-        config = active[0].metadata
-        if config.get("revision") != revision or config.get("url") != url:
-            return missing
-        try:
-            headers = encrypted_headers(config)
-        except IntegrationConfigurationError:
-            return RefreshMonitoringProviderTokenErrorResponse(error="refresh_failed")
         return RefreshMonitoringProviderTokenSuccessResponse(
             encrypted_auth_headers=headers, expires=None
         )

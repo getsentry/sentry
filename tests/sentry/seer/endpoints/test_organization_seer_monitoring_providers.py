@@ -263,6 +263,47 @@ class TestOrganizationSeerMonitoringIntegrationToken(SeerMonitoringProviderEndpo
             args=[self.organization.slug, integration_id],
         )
 
+    @responses.activate
+    def test_custom_mcp_rotates_expired_grant_and_reuses_new_token(self) -> None:
+        url = "https://docs.example.org/mcp"
+        token_url = "https://docs.example.org/token"
+        server = self.create_integration(
+            organization=self.organization,
+            provider="custom-mcp",
+            external_id="docs",
+            metadata={
+                "url": url,
+                "headers": {},
+                "auth": "oauth",
+                "revision": "current",
+                "expires": 1,
+                "token": "old",
+                "refresh_token": "rotate",
+                "token_url": token_url,
+                "issuer": "https://docs.example.org",
+                "clientId": "docs",
+                "clientSecret": "",
+            },
+        )
+        responses.post(
+            token_url, json={"access_token": "fresh", "refresh_token": "new", "expires_in": 3600}
+        )
+        with self.feature("organizations:integrations-custom-mcp"):
+            for force in (False, True):
+                result = self.client.post(
+                    self._url(server.id),
+                    {"revision": "current", "url": url, "forceRefresh": force},
+                    format="json",
+                    HTTP_X_VIEWER_CONTEXT=self._user_header(self.user.id),
+                )
+                assert result.status_code == 200, result.content
+                assert (
+                    _decrypt(result.data["encrypted_auth_headers"]["Authorization"])
+                    == "Bearer fresh"
+                )
+                assert b"rotate" not in result.content
+        assert len(responses.calls) == 1
+
     def test_custom_credentials_are_bound_to_org_endpoint_and_revision(self) -> None:
         url = "https://docs.example.com/mcp"
         metadata = {
