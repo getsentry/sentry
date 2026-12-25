@@ -22,6 +22,7 @@ from sentry.api.exceptions import SentryAPIException
 from sentry.api.utils import to_valid_int_id
 from sentry.integrations.base import IntegrationDomain
 from sentry.integrations.bitbucket.constants import BITBUCKET_IP_RANGES, BITBUCKET_IPS
+from sentry.integrations.bitbucket.forge.invocation import is_forge_integration
 from sentry.integrations.services.integration.service import integration_service
 from sentry.integrations.source_code_management.webhook import SCMWebhook
 from sentry.integrations.types import IntegrationProviderSlug
@@ -264,6 +265,15 @@ class BitbucketWebhookEndpoint(Endpoint):
         )
         if integration is None:
             raise Http404()
+
+        # The Forge app receives pushes through its own trigger, not repository webhooks.
+        # Deliveries to this endpoint for a Forge integration are skipped.
+        if is_forge_integration(integration):
+            logger.info(
+                "integrations:bitbucket.webhook.forge_integration",
+                extra={"organization_id": organization.id, "integration_id": integration.id},
+            )
+            return HttpResponse(status=204)
 
         if "webhook_secret" in integration.metadata:
             secret = integration.metadata["webhook_secret"]
