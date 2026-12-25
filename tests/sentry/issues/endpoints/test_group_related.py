@@ -866,6 +866,32 @@ class GroupRelatedEndpointTest(
             ]
         }
 
+    def test_missing_issue_in_detector_query_preserves_investigations(self) -> None:
+        occurrence, metric_issue = self.store_metric_issue(
+            detector_query(query="!issue:MISSING-123")
+        )
+        notebook = self.create_notebook(organization=self.organization, title="Checkout latency")
+        self.link_investigation(notebook, group=metric_issue)
+
+        with self.feature(INVESTIGATION_FEATURES):
+            response = self.client.get(
+                f"/api/0/organizations/{self.organization.slug}/issues/{metric_issue.id}/related/",
+                {"type": ["contributing", "investigations"]},
+            )
+
+        assert response.status_code == 200
+        assert response.data["data"] == []
+        assert response.data["investigations"][0]["investigation"]["id"] == str(notebook.id)
+        assert response.data["meta"]["types"] == [
+            {
+                "type": "contributing",
+                "status": "not_applicable",
+                "detail": UNSUPPORTED_QUERY_DETAIL,
+                "eventId": occurrence.event_id,
+            },
+            {"type": "investigations", "status": "ok"},
+        ]
+
     def test_same_title(self) -> None:
         # The same error from other places in the code: grouping makes each one its own issue
         recent_match = self.store_event(
