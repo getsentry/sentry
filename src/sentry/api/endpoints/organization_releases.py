@@ -141,8 +141,9 @@ def _filter_releases_by_query(
                 queryset = queryset.filter(date_released__isnull=True)
 
         if search_filter.key.name == RELEASE_FREE_TEXT_KEY:
-            query_q = Q(version__icontains=query)
-            suffix_match = _release_suffix.match(query)
+            text = str(search_filter.value.raw_value)
+            query_q = Q(version__icontains=text)
+            suffix_match = _release_suffix.match(text)
             if suffix_match is not None:
                 query_q |= Q(version__icontains="%s+%s" % suffix_match.groups())
 
