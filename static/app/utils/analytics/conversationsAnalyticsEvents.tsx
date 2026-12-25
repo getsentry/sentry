@@ -10,7 +10,7 @@ export type ConversationsEventParameters = {
   'conversations.detail.expand-system-prompt': {expanded: boolean};
   'conversations.detail.expand-thinking': {expanded: boolean};
   'conversations.detail.expand-tool-calls': {expanded: boolean};
-  'conversations.detail.export-conversation': Record<string, unknown>;
+  'conversations.detail.export-conversation': {format: 'atif' | 'markdown'};
   'conversations.detail.jump-to-end': Record<string, unknown>;
   'conversations.detail.page-view': Record<string, unknown>;
   'conversations.detail.select-span': Record<string, unknown>;

@@ -12,7 +12,7 @@ interface ExportTranscriptButtonProps {
 }
 
 export function ExportTranscriptButton({conversation}: ExportTranscriptButtonProps) {
-  const {copyConversation, downloadConversation, isExporting} =
+  const {copyConversation, downloadAtif, downloadConversation, isExporting} =
     useExportConversation(conversation);
 
   return (
@@ -38,6 +38,12 @@ export function ExportTranscriptButton({conversation}: ExportTranscriptButtonPro
       items={[
         {key: 'copy', label: t('Copy to clipboard'), onAction: copyConversation},
         {key: 'download', label: t('Download .md'), onAction: downloadConversation},
+        {
+          key: 'download-atif',
+          label: t('Download .atif.jsonl'),
+          details: t('ATIF 2.0, for evals and training'),
+          onAction: downloadAtif,
+        },
       ]}
     />
   );
