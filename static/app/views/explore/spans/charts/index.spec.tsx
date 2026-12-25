@@ -1,4 +1,5 @@
 import {useMemo, useState} from 'react';
+import {HeatMapSeriesFixture} from 'sentry-fixture/heatMapSeries';
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {OutcomeRowFixture} from 'sentry-fixture/outcomeRow';
 import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
@@ -93,6 +94,10 @@ function timeseriesResultFixture(overrides: Partial<SortedTimeSeries> = {}) {
 describe('ExploreCharts', () => {
   beforeEach(() => {
     PageFiltersStore.reset();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   describe('range selection', () => {
@@ -884,6 +889,42 @@ describe('ExploreCharts', () => {
       await userEvent.click(screen.getByRole('option', {name: 'Show all'}));
 
       expect(screen.getByRole('button', {name: 'Outliers: shown'})).toBeInTheDocument();
+    });
+
+    it('offers the Confidence layer once the heatmap has low confidence data', async () => {
+      // The heat map picks its buckets from its rendered size
+      jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(800);
+      jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
+      mockOutlierBound(10);
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events-heatmap/',
+        body: HeatMapSeriesFixture({
+          values: [{xAxis: 0, yAxis: 0, zAxis: 1, confidence: 'low'}],
+        }),
+      });
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/events-timeseries/',
+        body: {timeSeries: []},
+      });
+      render(
+        <ControlledExploreCharts
+          initialVisualizes={[{yAxes: ['heatmap(span.duration)']}]}
+        />,
+        {
+          organization: OrganizationFixture({
+            features: ['explore-dev-features', 'data-browsing-time-series-confidence'],
+          }),
+        }
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Chart layers'}));
+      await userEvent.click(
+        await screen.findByRole('option', {name: 'Confidence', selected: true})
+      );
+
+      expect(
+        screen.getByRole('option', {name: 'Confidence', selected: false})
+      ).toBeInTheDocument();
     });
 
     it('locks the chart type for heatmap', async () => {

@@ -1,6 +1,10 @@
 import {IconStack} from '@sentry/icons/stack';
 
-import {CompactSelect, type SelectOption} from '@sentry/scraps/compactSelect';
+import {
+  CompactSelect,
+  type SelectOption,
+  type SelectProps,
+} from '@sentry/scraps/compactSelect';
 import {OverlayTrigger, type TriggerProps} from '@sentry/scraps/overlayTrigger';
 
 import {t} from 'sentry/locale';
@@ -16,6 +20,7 @@ export interface ChartLayer {
 export interface ChartLayersControlProps {
   layers: ChartLayer[];
   onChange: (value: string, selected: boolean) => void;
+  position?: SelectProps<string>['position'];
   triggerLabel?: 'selected' | 'title' | 'icon';
 }
 
@@ -48,6 +53,7 @@ function layersTrigger(
 export function ChartLayersControl({
   layers,
   onChange,
+  position,
   triggerLabel = 'selected',
 }: ChartLayersControlProps) {
   const selectedValues = layers.filter(layer => layer.selected).map(layer => layer.value);
@@ -66,6 +72,7 @@ export function ChartLayersControl({
   return (
     <CompactSelect
       multiple
+      position={position}
       value={selectedValues}
       options={layers.map(layer => ({
         value: layer.value,

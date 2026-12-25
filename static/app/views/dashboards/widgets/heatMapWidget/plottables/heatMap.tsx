@@ -48,6 +48,10 @@ export class HeatMap implements HeatMapPlottable {
     return this.heatMapSeries.values.every(item => item.zAxis === null);
   }
 
+  get hasLowConfidence(): boolean {
+    return this.heatMapSeries.values.some(isLowConfidenceHeatMapItem);
+  }
+
   get yAxisValueType(): PlottableTimeSeriesValueType {
     return isAPlottableTimeSeriesValueType(this.heatMapSeries.meta.yAxis.valueType)
       ? this.heatMapSeries.meta.yAxis.valueType

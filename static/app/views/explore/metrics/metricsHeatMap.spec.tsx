@@ -1,8 +1,10 @@
 import type {ReactNode} from 'react';
 import {HeatMapSeriesFixture} from 'sentry-fixture/heatMapSeries';
+import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {act, render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import type {HeatMapSeries} from 'sentry/views/dashboards/widgets/common/types';
 import type {HeatMapZoomContext} from 'sentry/views/dashboards/widgets/heatMapWidget/heatMapWidgetVisualization';
 
 import {defaultMetricQuery, encodeMetricQueryParams} from './metricQuery';
@@ -21,10 +23,13 @@ jest.mock(
     ),
     HeatMapWidgetVisualization: ({
       onZoom,
+      showConfidence,
     }: {
       onZoom: (context: HeatMapZoomContext) => void;
+      showConfidence: boolean;
     }) => (
       <button
+        aria-description={showConfidence ? 'Marks low confidence' : undefined}
         onClick={() =>
           onZoom({
             timestampStart: Date.UTC(2025, 0, 1, 10, 0, 30),
@@ -100,5 +105,72 @@ describe('MetricsHeatMap', () => {
       end: '2025-01-01T11:01:00',
     });
     expect(router.location.query).toEqual(initialQuery);
+  });
+
+  describe('Confidence layer', () => {
+    function HeatMapWithConfidence({series}: {series: HeatMapSeries}) {
+      return (
+        <MultiMetricsQueryParamsProvider>
+          <FirstMetricQueryProvider>
+            <MetricsHeatMap
+              actions={null}
+              queryLabel="A"
+              heatMapData={{
+                error: null,
+                isFetching: false,
+                isPartial: false,
+                isPending: false,
+                series,
+              }}
+            />
+          </FirstMetricQueryProvider>
+        </MultiMetricsQueryParamsProvider>
+      );
+    }
+
+    const lowConfidence = HeatMapSeriesFixture({
+      values: [{xAxis: 0, yAxis: 0, zAxis: 1, confidence: 'low'}],
+    });
+    const highConfidence = HeatMapSeriesFixture({
+      values: [{xAxis: 0, yAxis: 0, zAxis: 1, confidence: 'high'}],
+    });
+
+    const organization = OrganizationFixture({
+      features: ['data-browsing-time-series-confidence'],
+    });
+
+    it('turns off the low confidence markers', async () => {
+      render(<HeatMapWithConfidence series={lowConfidence} />, {organization});
+
+      const chart = screen.getByRole('button', {name: 'Zoom'});
+      expect(chart).toHaveAccessibleDescription('Marks low confidence');
+
+      await userEvent.click(screen.getByRole('button', {name: 'Chart layers'}));
+      await userEvent.click(screen.getByRole('option', {name: 'Confidence'}));
+
+      expect(chart).not.toHaveAccessibleDescription();
+    });
+
+    it('cannot be selected without low confidence data', async () => {
+      render(<HeatMapWithConfidence series={highConfidence} />, {organization});
+
+      await userEvent.click(screen.getByRole('button', {name: 'Chart layers'}));
+
+      expect(screen.getByRole('option', {name: 'Confidence'})).toHaveAttribute(
+        'aria-disabled',
+        'true'
+      );
+    });
+
+    it('is not offered without the flag', () => {
+      render(<HeatMapWithConfidence series={lowConfidence} />);
+
+      expect(
+        screen.getByRole('button', {name: 'Zoom'})
+      ).not.toHaveAccessibleDescription();
+      expect(
+        screen.queryByRole('button', {name: 'Chart layers'})
+      ).not.toBeInTheDocument();
+    });
   });
 });

@@ -18,6 +18,7 @@ import type {SelectValue} from '@sentry/scraps/select';
 import type {Theme} from '@sentry/scraps/theme';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
+import {ChartLayersControl} from 'sentry/components/charts/chartLayersControl';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {ProvidedFormattedQuery} from 'sentry/components/searchQueryBuilder/formattedQuery';
 import {t, tct} from 'sentry/locale';
@@ -133,12 +134,13 @@ const EMPTY_QUERY_NAME = '(Empty Query Condition)';
 
 const shouldWidgetCardChartMemo = (prevProps: any, props: any) => {
   const selectionMatches = props.selection === prevProps.selection;
+  const confidenceMatches = props.showConfidence === prevProps.showConfidence;
   const isNotTopNWidget =
     props.widget.displayType !== DisplayType.TOP_N && !defined(props.widget.limit);
-  return selectionMatches && isNotTopNWidget;
+  return selectionMatches && confidenceMatches && isNotTopNWidget;
 };
 
-// WidgetCardChartContainer and WidgetCardChart rerenders if selection was changed.
+// WidgetCardChartContainer and WidgetCardChart rerenders if selection or showConfidence was changed.
 // This is required because we want to prevent ECharts interactions from causing
 // unnecessary rerenders which can break legends and zoom functionality.
 const MemoizedWidgetCardChartContainer = memo(
@@ -352,7 +354,8 @@ export function DataWidgetViewerModal(props: Props) {
   const chartLayers = useWidgetChartLayers({
     widget: primaryWidget,
     interval: widgetInterval,
-    enabled: canUseTimeseriesVisualization,
+    enabled:
+      canUseTimeseriesVisualization || primaryWidget.displayType === DisplayType.HEATMAP,
   });
   const hasUserQuery =
     widget.queries.some(query => query.conditions) ||
@@ -571,15 +574,27 @@ export function DataWidgetViewerModal(props: Props) {
               layerControl={chartLayers.layerControl}
             />
           ) : (
-            <MemoizedWidgetCardChartContainer
-              selection={modalSelection}
-              dashboardFilters={dashboardFilters}
-              // Top N charts rely on the orderby of the table
-              widget={primaryWidget}
-              tableItemLimit={widget.limit ?? undefined}
-              noPadding
-              widgetInterval={widgetInterval}
-            />
+            <Fragment>
+              {chartLayers.layerControl ? (
+                <Flex justify="end">
+                  <ChartLayersControl
+                    triggerLabel="title"
+                    position="bottom-end"
+                    {...chartLayers.layerControl}
+                  />
+                </Flex>
+              ) : null}
+              <MemoizedWidgetCardChartContainer
+                selection={modalSelection}
+                dashboardFilters={dashboardFilters}
+                // Top N charts rely on the orderby of the table
+                widget={primaryWidget}
+                tableItemLimit={widget.limit ?? undefined}
+                noPadding
+                widgetInterval={widgetInterval}
+                showConfidence={chartLayers.showConfidence}
+              />
+            </Fragment>
           )}
         </Stack>
       )}

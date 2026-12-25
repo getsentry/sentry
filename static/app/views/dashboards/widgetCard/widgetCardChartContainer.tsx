@@ -45,6 +45,7 @@ type Props = {
   }) => void;
   onWidgetTableResizeColumn?: (columns: TabularColumn[]) => void;
   onWidgetTableSort?: (sort: Sort) => void;
+  showConfidence?: boolean;
   showLoadingText?: boolean;
   tableItemLimit?: number;
   widgetInterval?: string;
@@ -91,6 +92,7 @@ function WidgetCardDataLoaderView({
   noPadding,
   minTableColumnWidth,
   onDataFetchStart,
+  showConfidence,
   showLoadingText,
   onWidgetTableSort,
   onWidgetTableResizeColumn,
@@ -149,6 +151,7 @@ function WidgetCardDataLoaderView({
               windowWidth={windowWidth}
               noPadding={noPadding}
               minTableColumnWidth={minTableColumnWidth}
+              showConfidence={showConfidence}
               showLoadingText={showLoadingText}
               onWidgetTableSort={onWidgetTableSort}
               onWidgetTableResizeColumn={onWidgetTableResizeColumn}
@@ -172,6 +175,7 @@ export function WidgetCardChartContainer({
   noPadding,
   minTableColumnWidth,
   onDataFetchStart,
+  showConfidence,
   showLoadingText,
   onWidgetTableSort,
   onWidgetTableResizeColumn,
@@ -192,6 +196,7 @@ export function WidgetCardChartContainer({
     noPadding,
     minTableColumnWidth,
     onDataFetchStart,
+    showConfidence,
     showLoadingText,
     onWidgetTableSort,
     onWidgetTableResizeColumn,
@@ -260,7 +265,7 @@ function HeatmapMeasuredArea({
   );
 
   return (
-    <Container ref={chartAreaRef} height="100%" width="100%">
+    <Container ref={chartAreaRef} height="100%" minHeight="0" width="100%">
       {children({
         widgetInterval: bucketDimensions?.interval,
         yBuckets: bucketDimensions?.yBuckets,

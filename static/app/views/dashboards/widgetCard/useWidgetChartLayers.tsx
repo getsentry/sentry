@@ -15,7 +15,7 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {defined} from 'sentry/utils/defined';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {WidgetType, type Widget} from 'sentry/views/dashboards/types';
+import {DisplayType, WidgetType, type Widget} from 'sentry/views/dashboards/types';
 
 const RELEASES_LAYER = 'releases';
 const CONFIDENCE_LAYER = 'confidence';
@@ -54,6 +54,8 @@ export function useWidgetChartLayers({
   const organization = useOrganization();
   const [isReleasesLayerOn, setIsReleasesLayerOn] = useState(true);
   const [isConfidenceLayerOn, setIsConfidenceLayerOn] = useState(true);
+  // Heat maps can only draw the Confidence layer.
+  const isTimeSeries = widget.displayType !== DisplayType.HEATMAP;
 
   // The bands reflect the page filters, not this widget's own projects/query, so
   // they won't follow a fullscreen zoom. Parameterize useDroppedData for
@@ -65,7 +67,7 @@ export function useWidgetChartLayers({
   const annotationLayer = useAnnotationLayer({
     dataset,
     interval: interval ?? '',
-    enabled: enabled && defined(droppedDataDataset),
+    enabled: enabled && isTimeSeries && defined(droppedDataDataset),
     hidden,
   });
   const droppedData = useDroppedDataLayer(
@@ -74,6 +76,7 @@ export function useWidgetChartLayers({
       source: 'dashboards',
       enabled:
         enabled &&
+        isTimeSeries &&
         defined(droppedDataDataset) &&
         organization.features.includes('dashboards-data-fidelity-annotations'),
       hidden,
@@ -103,7 +106,9 @@ export function useWidgetChartLayers({
 
   // Releases are drawn in the annotations band when it's shown.
   const supportsReleases =
-    widget.widgetType !== WidgetType.PREPROD_APP_SIZE && !annotationLayer.isEnabled;
+    isTimeSeries &&
+    widget.widgetType !== WidgetType.PREPROD_APP_SIZE &&
+    !annotationLayer.isEnabled;
   const supportsConfidence =
     defined(widget.widgetType) &&
     CONFIDENCE_WIDGET_TYPES.has(widget.widgetType) &&
