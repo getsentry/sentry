@@ -54,7 +54,13 @@ from sentry.lang.native.processing import (
     get_required_attachment_types,
     process_native_stacktraces,
 )
-from sentry.lang.native.symbolicator import Symbolicator, SymbolicatorFunction, SymbolicatorTaskKind
+from sentry.lang.native.symbolicator import (
+    FrameOrder,
+    Symbolicator,
+    SymbolicatorFunction,
+    SymbolicatorTaskKind,
+)
+from sentry.models.debugfile import create_files_from_dif_zip
 from sentry.models.eventerror import EventErrorType
 from sentry.models.files.fileblob import FileBlob
 from sentry.models.project import Project
@@ -63,6 +69,7 @@ from sentry.stacktraces.processing import find_stacktraces_in_data
 from sentry.tasks import store
 from sentry.tasks.assemble import assemble_artifacts
 from sentry.tasks.symbolication import SymbolicationTimeout, symbolicate_event
+from sentry.testutils.factories import Factories
 from sentry.testutils.helpers.features import Feature
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.testutils.skips import requires_objectstore, requires_symbolicator
@@ -1106,6 +1113,290 @@ def test_javascript_flamegraph_failed_response_preserves_attachment(
     with Feature({"organizations:flamegraph-attachments": True}):
         assert process_native_stacktraces(symbolicator, data) is None
     assert list(get_attachments_for_event(data))[0].load_data(symbolicator.project) == raw
+
+
+JVM_FLAMEGRAPH_PROGUARD_UUID = "d748e578-b3d1-5be5-b0e5-a42e8c9bf8e0"
+JVM_FLAMEGRAPH_PROGUARD_SOURCE = b"""\
+# compiler: R8
+# compiler_version: 2.0.74
+# min_api: 16
+# pg_map_id: 5b46fdc
+io.sentry.sample.-$$Lambda$r3Avcbztes2hicEObh02jjhQqd4 -> e.a.c.a:
+    io.sentry.sample.MainActivity f$0 -> b
+io.sentry.sample.MainActivity -> io.sentry.sample.MainActivity:
+    1:1:void bar():54:54 -> t
+    1:1:void foo():44 -> t
+    1:1:void onClickHandler(android.view.View):40 -> t
+"""
+
+
+@pytest.fixture
+def jvm_flamegraph_payload() -> dict[str, Any]:
+    return {
+        "version": "1",
+        "platform": "java",
+        "debug_meta": {"images": [{"type": "proguard", "uuid": JVM_FLAMEGRAPH_PROGUARD_UUID}]},
+        "frames": [
+            {"function": "onClick", "module": "e.a.c.a", "lineno": 2},
+            {
+                "function": "t",
+                "module": "io.sentry.sample.MainActivity",
+                "filename": "r8-map-id-5b46fdc",
+                "lineno": 1,
+            },
+            {"function": "sleep", "module": "java.lang.Thread", "filename": "Thread.java"},
+        ],
+        "nodes": [
+            {"frame_id": 0, "sample_count": 10, "children": [1]},
+            {"frame_id": 1, "sample_count": 8, "children": [2]},
+            {"frame_id": 2, "sample_count": 8},
+        ],
+        "trees": [{"roots": [0]}],
+    }
+
+
+@django_db_all
+def test_process_jvm_flamegraph(
+    cached_flamegraph: CachedFlamegraph, jvm_flamegraph_payload: dict[str, Any]
+) -> None:
+    data, _, symbolicator = cached_flamegraph
+    payload = jvm_flamegraph_payload
+    payload["frames"].append(
+        {"function": "native", "platform": "native", "instruction_addr": "0x1000"}
+    )
+    original = deepcopy(payload)
+    data.update(platform="java", release="io.sentry.sample@1.0+1")
+    Factories.create_release(project=symbolicator.project, version="io.sentry.sample@1.0+1")
+    store_attachments_for_event(
+        symbolicator.project,
+        data,
+        [CachedAttachment(type="event.flamegraph", data=orjson.dumps(payload))],
+        timeout=60,
+    )
+    symbolicator.process_jvm.return_value = {
+        "status": "completed",
+        "stacktraces": [
+            {"frames": [{"index": 0, "function": "onClick", "module": "io.sentry.sample.L"}]},
+            {
+                "frames": [
+                    {
+                        "index": 0,
+                        "function": "onClickHandler",
+                        "module": "io.sentry.sample.MainActivity",
+                        "filename": "MainActivity.java",
+                        "lineno": 40,
+                    },
+                    {
+                        "index": 0,
+                        "function": "bar",
+                        "module": "io.sentry.sample.MainActivity",
+                        "filename": "MainActivity.java",
+                        "lineno": 54,
+                    },
+                ]
+            },
+            {
+                "frames": [
+                    {
+                        "index": 0,
+                        "function": "sleep",
+                        "module": "java.lang.Thread",
+                        "filename": "Thread.java",
+                    }
+                ]
+            },
+        ],
+    }
+    with Feature({"organizations:flamegraph-attachments": True}):
+        assert get_native_symbolication_functions(data, [], symbolicator.project) == [
+            SymbolicatorFunction.native
+        ]
+        assert process_native_stacktraces(symbolicator, data) is data
+        output = orjson.loads(
+            list(get_attachments_for_event(data))[0].load_data(symbolicator.project)
+        )
+        assert output["frames"] == [
+            {"function": "onClick", "module": "io.sentry.sample.L", "lineno": 2, "in_app": True},
+            {
+                "function": "onClickHandler",
+                "module": "io.sentry.sample.MainActivity",
+                "filename": "MainActivity.java",
+                "lineno": 40,
+                "in_app": True,
+            },
+            original["frames"][2],
+            original["frames"][3],
+            {
+                "function": "bar",
+                "module": "io.sentry.sample.MainActivity",
+                "filename": "MainActivity.java",
+                "lineno": 54,
+                "in_app": True,
+            },
+        ]
+        assert output["nodes"] == [
+            {"frame_id": 0, "sample_count": 10, "children": [1]},
+            {"frame_id": 1, "sample_count": 8, "children": [3]},
+            {"frame_id": 2, "sample_count": 8},
+            {"frame_id": 4, "sample_count": 8, "children": [2]},
+        ]
+        assert output["trees"] == original["trees"]
+        assert output["debug_meta"] == original["debug_meta"]
+        assert output["_symbolication"] == {"status": "completed"}
+        request = symbolicator.process_jvm.call_args.kwargs
+        assert request == {
+            "platform": "java",
+            "exceptions": [],
+            "classes": [],
+            "modules": [{"uuid": JVM_FLAMEGRAPH_PROGUARD_UUID, "type": "proguard"}],
+            "stacktraces": [
+                {"frames": [{"index": 0, **frame}]} for frame in original["frames"][:3]
+            ],
+            "frame_order": FrameOrder.caller_first,
+            "apply_source_context": False,
+        }
+        assert process_native_stacktraces(symbolicator, data) is None
+    symbolicator.process_jvm.assert_called_once()
+    symbolicator.with_function.assert_called_once_with(SymbolicatorFunction.jvm)
+    symbolicator.process_payload.assert_not_called()
+
+
+@django_db_all
+@pytest.mark.parametrize(
+    "response",
+    [None, {"status": "failed"}, {"status": "completed", "stacktraces": []}],
+)
+def test_jvm_flamegraph_failed_response_preserves_attachment(
+    cached_flamegraph: CachedFlamegraph,
+    jvm_flamegraph_payload: dict[str, Any],
+    response: dict[str, Any] | None,
+) -> None:
+    data, _, symbolicator = cached_flamegraph
+    raw = orjson.dumps(jvm_flamegraph_payload)
+    store_attachments_for_event(
+        symbolicator.project,
+        data,
+        [CachedAttachment(type="event.flamegraph", data=raw)],
+        timeout=60,
+    )
+    symbolicator.process_jvm.return_value = response
+    with Feature({"organizations:flamegraph-attachments": True}):
+        assert process_native_stacktraces(symbolicator, data) is None
+    assert list(get_attachments_for_event(data))[0].load_data(symbolicator.project) == raw
+
+
+@django_db_all
+def test_jvm_flamegraph_without_proguard_image_is_skipped(
+    cached_flamegraph: CachedFlamegraph, jvm_flamegraph_payload: dict[str, Any]
+) -> None:
+    data, _, symbolicator = cached_flamegraph
+    jvm_flamegraph_payload["debug_meta"] = {"images": []}
+    raw = orjson.dumps(jvm_flamegraph_payload)
+    store_attachments_for_event(
+        symbolicator.project,
+        data,
+        [CachedAttachment(type="event.flamegraph", data=raw)],
+        timeout=60,
+    )
+    with (
+        Feature({"organizations:flamegraph-attachments": True}),
+        mock.patch("sentry.lang.native.processing.metrics.incr") as incr,
+    ):
+        assert process_native_stacktraces(symbolicator, data) is None
+    incr.assert_any_call("process.native.flamegraph.skipped", tags={"reason": "no_stacktraces"})
+    symbolicator.process_jvm.assert_not_called()
+    symbolicator.process_payload.assert_not_called()
+    assert list(get_attachments_for_event(data))[0].load_data(symbolicator.project) == raw
+
+
+@django_db_all
+def test_jvm_flamegraph_without_proguard_image_symbolicates_native_frames(
+    cached_flamegraph: CachedFlamegraph,
+) -> None:
+    data, payload, symbolicator = cached_flamegraph
+    payload["platform"] = "java"
+    for frame in payload["frames"]:
+        frame["platform"] = "native"
+    store_attachments_for_event(
+        symbolicator.project,
+        data,
+        [CachedAttachment(type="event.flamegraph", data=orjson.dumps(payload))],
+        timeout=60,
+    )
+    with Feature({"organizations:flamegraph-attachments": True}):
+        assert process_native_stacktraces(symbolicator, data) is data
+    output = orjson.loads(list(get_attachments_for_event(data))[0].load_data(symbolicator.project))
+    assert output["frames"][0]["function"] == "outer"
+    symbolicator.process_payload.assert_called_once()
+    symbolicator.process_jvm.assert_not_called()
+
+
+@requires_symbolicator
+@django_db_all(transaction=True)
+def test_jvm_flamegraph_proguard_mapping(
+    default_project: Project,
+    jvm_flamegraph_payload: dict[str, Any],
+    live_server: LiveServer,
+    set_sentry_option: Callable[[str, object], AbstractContextManager[None]],
+) -> None:
+    archive = BytesIO()
+    with zipfile.ZipFile(archive, "w") as zip_file:
+        zip_file.writestr(
+            f"proguard/{JVM_FLAMEGRAPH_PROGUARD_UUID}.txt", JVM_FLAMEGRAPH_PROGUARD_SOURCE
+        )
+    archive.seek(0)
+    create_files_from_dif_zip(archive, project=default_project)
+    payload = jvm_flamegraph_payload
+    data = {
+        "platform": "java",
+        "release": "io.sentry.sample@1.0+1",
+        "project": default_project.id,
+        "event_id": uuid4().hex,
+    }
+    Factories.create_release(project=default_project, version=data["release"])
+    store_attachments_for_event(
+        default_project,
+        data,
+        [CachedAttachment(type="event.flamegraph", data=orjson.dumps(payload))],
+        timeout=60,
+    )
+    with (
+        Feature({"organizations:flamegraph-attachments": True}),
+        set_sentry_option("system.url-prefix", live_server.url),
+        mock.patch("sentry.auth.system.is_internal_ip", return_value=True),
+        override_settings(
+            SYMBOLICATOR_POOL_URLS={
+                "default": "http://native.invalid",
+                "jvm": settings.SENTRY_SYMBOLICATOR_OPTIONS["url"],
+            }
+        ),
+    ):
+        symbolicator = Symbolicator(
+            SymbolicatorTaskKind(SymbolicatorFunction.native),
+            lambda: None,
+            default_project,
+            data["event_id"],
+        )
+        assert process_native_stacktraces(symbolicator, data) is data
+    output = orjson.loads(list(get_attachments_for_event(data))[0].load_data(default_project))
+    frames = output["frames"]
+    assert [(frame["module"], frame["function"], frame.get("lineno")) for frame in frames] == [
+        ("io.sentry.sample.-$$Lambda$r3Avcbztes2hicEObh02jjhQqd4", "onClick", 2),
+        ("io.sentry.sample.MainActivity", "onClickHandler", 40),
+        ("java.lang.Thread", "sleep", None),
+        ("io.sentry.sample.MainActivity", "foo", 44),
+        ("io.sentry.sample.MainActivity", "bar", 54),
+    ]
+    assert [frame.get("in_app") for frame in frames] == [True, True, None, True, True]
+    assert output["nodes"] == [
+        {"frame_id": 0, "sample_count": 10, "children": [1]},
+        {"frame_id": 1, "sample_count": 8, "children": [3]},
+        {"frame_id": 2, "sample_count": 8},
+        {"frame_id": 3, "sample_count": 8, "children": [4]},
+        {"frame_id": 4, "sample_count": 8, "children": [2]},
+    ]
+    assert output["trees"] == payload["trees"]
+    assert output["_symbolication"] == {"status": "completed"}
 
 
 @pytest.fixture
