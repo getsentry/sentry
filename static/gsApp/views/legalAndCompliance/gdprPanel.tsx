@@ -94,7 +94,11 @@ function GDPREditModal({
           <form.AppField name="name">
             {field => (
               <field.Layout.Row label={t('Full Name')}>
-                <field.Input value={field.state.value} onChange={field.handleChange} />
+                <field.Input
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  autoComplete="name"
+                />
               </field.Layout.Row>
             )}
           </form.AppField>
@@ -113,14 +117,22 @@ function GDPREditModal({
           <form.AppField name="phone">
             {field => (
               <field.Layout.Row label={t('Phone Number')}>
-                <field.Input value={field.state.value} onChange={field.handleChange} />
+                <field.Input
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  autoComplete="tel"
+                />
               </field.Layout.Row>
             )}
           </form.AppField>
           <form.AppField name="email">
             {field => (
               <field.Layout.Row label={t('Email')}>
-                <field.Input value={field.state.value} onChange={field.handleChange} />
+                <field.Input
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                  autoComplete="email"
+                />
               </field.Layout.Row>
             )}
           </form.AppField>

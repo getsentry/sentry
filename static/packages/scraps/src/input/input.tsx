@@ -13,6 +13,10 @@ export interface InputProps
   ref?: React.Ref<HTMLInputElement>;
 }
 
+function allowsPasswordManagers({autoComplete, type}: InputProps) {
+  return type !== 'search' && !!autoComplete && autoComplete !== 'off';
+}
+
 /**
  * Basic input component.
  *
@@ -23,7 +27,8 @@ export interface InputProps
  * To add leading/trailing items (e.g. a search icon on the left side), use
  * InputControl (components/inputControl) instead.
  *
- * `type="search"` inputs opt out of password manager autofill.
+ * Password managers ignore the input unless `autoComplete` is set to a value
+ * other than `off`. `type="search"` inputs are always ignored.
  */
 export const Input = styled(
   ({
@@ -38,7 +43,7 @@ export const Input = styled(
     ...props
   }: InputProps) => (
     <input
-      {...(props.type === 'search' ? passwordManagerIgnoreProps : undefined)}
+      {...(allowsPasswordManagers(props) ? undefined : passwordManagerIgnoreProps)}
       {...props}
       ref={ref}
       size={nativeSize}

@@ -99,6 +99,7 @@ export default function OrganizationJoinRequest() {
                     type="email"
                     value={field.state.value}
                     onChange={field.handleChange}
+                    autoComplete="email"
                     placeholder="name@example.com"
                   />
                 </field.Layout.Stack>
