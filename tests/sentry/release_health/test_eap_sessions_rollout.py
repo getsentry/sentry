@@ -226,7 +226,7 @@ class TestTransformResponse(TestCase):
 
         assert groups_by_status["healthy"]["totals"]["sum(session)"] == 89.0
         assert groups_by_status["crashed"]["totals"]["sum(session)"] == 3.0
-        assert groups_by_status["errored"]["totals"]["sum(session)"] == 6.0
+        assert groups_by_status["errored"]["totals"]["sum(session)"] == 1.0
         assert groups_by_status["abnormal"]["totals"]["sum(session)"] == 2.0
         assert groups_by_status["unhandled"]["totals"]["sum(session)"] == 5.0
 

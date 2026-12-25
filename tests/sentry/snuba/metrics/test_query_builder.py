@@ -64,6 +64,7 @@ from sentry.snuba.metrics.fields.snql import (
     crashed_sessions,
     division_float,
     errored_preaggr_sessions,
+    unhandled_sessions,
     uniq_aggregation_on_metric,
 )
 from sentry.snuba.metrics.naming_layer import SessionMetricKey
@@ -610,6 +611,11 @@ def test_build_snuba_query_derived_metrics(
                 SessionMRI.CRASHED_AND_ABNORMAL.value,
                 f"{SessionMRI.CRASHED_AND_ABNORMAL.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{SessionMetricKey.ERRORED.value}",
             ),
+            (
+                None,
+                SessionMRI.UNHANDLED.value,
+                f"{SessionMRI.UNHANDLED.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{SessionMetricKey.ERRORED.value}",
+            ),
             (None, SessionMRI.CRASH_FREE_RATE.value, SessionMetricKey.CRASH_FREE_RATE.value),
             (None, SessionMRI.ALL.value, SessionMetricKey.ALL.value),
         ],
@@ -650,6 +656,13 @@ def test_build_snuba_query_derived_metrics(
                             alias=SessionMRI.ABNORMAL.value,
                         ),
                         alias=f"{SessionMRI.CRASHED_AND_ABNORMAL.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{SessionMetricKey.ERRORED.value}",
+                    ),
+                    unhandled_sessions(
+                        org_id,
+                        metric_ids=[
+                            resolve_weak(use_case_id, org_id, SessionMRI.RAW_SESSION.value)
+                        ],
+                        alias=f"{SessionMRI.UNHANDLED.value}{COMPOSITE_ENTITY_CONSTITUENT_ALIAS}{SessionMetricKey.ERRORED.value}",
                     ),
                     complement(
                         division_float(
