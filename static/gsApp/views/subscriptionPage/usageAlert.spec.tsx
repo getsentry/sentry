@@ -12,7 +12,7 @@ import {DataCategory} from 'sentry/types/core';
 
 import {GIGABYTE, MILLISECONDS_IN_HOUR} from 'getsentry/constants';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
-import {LineItemTag, type Subscription} from 'getsentry/types';
+import {LineItemTag, OnDemandBudgetMode, type Subscription} from 'getsentry/types';
 import {UsageAlert} from 'getsentry/views/subscriptionPage/usageAlert';
 
 describe('Subscription > UsageAlert', () => {
@@ -258,6 +258,65 @@ describe('Subscription > UsageAlert', () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText('Request Upgrade')).toBeInTheDocument();
     expect(screen.queryByTestId('projected-overage-alert')).not.toBeInTheDocument();
+  });
+
+  describe('profiling outside the shared PAYG budget', () => {
+    function renderProfilingExceeded({errorsExceeded}: {errorsExceeded: boolean}) {
+      const organization = OrganizationFixture({
+        access: ['org:billing'],
+        features: ['profiling-payg-ineligible'],
+      });
+      const subscription = SubscriptionFixture({
+        organization,
+        plan: 'am3_business',
+        canSelfServe: true,
+        onDemandMaxSpend: 10_000,
+        onDemandBudgets: {
+          budgetMode: OnDemandBudgetMode.SHARED,
+          sharedMaxBudget: 10_000,
+          onDemandSpendUsed: 0,
+          enabled: true,
+        },
+        categories: {
+          errors: MetricHistoryFixture({usageExceeded: errorsExceeded}),
+          profileDuration: MetricHistoryFixture({
+            category: DataCategory.PROFILE_DURATION,
+            usageExceeded: true,
+          }),
+        },
+      });
+      SubscriptionStore.set(organization.slug, subscription);
+      render(<UsageAlert subscription={subscription} usage={emptyUsage} />, {
+        organization,
+      });
+    }
+
+    it('tells the org to contact support when only profiling is exceeded', () => {
+      renderProfilingExceeded({errorsExceeded: false});
+
+      expect(screen.getByTestId('usage-exceeded-alert')).toBeInTheDocument();
+      expect(
+        screen.getByText(textWithMarkupMatcher(/contact us at support@sentry.io/))
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/Increase your event limits/)).not.toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Contact Support'})).toHaveAttribute(
+        'href',
+        'mailto:support@sentry.io'
+      );
+    });
+
+    it('keeps the standard CTA when other categories are also exceeded', () => {
+      renderProfilingExceeded({errorsExceeded: true});
+
+      expect(
+        screen.getByText(
+          textWithMarkupMatcher(/to avoid data loss\. To increase your profiling quota/)
+        )
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {name: 'Contact Support'})
+      ).not.toBeInTheDocument();
+    });
   });
 
   describe('self-serve', () => {
