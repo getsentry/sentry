@@ -380,9 +380,9 @@ class StaffPermissionMixin(SentryPermission):
 
 class DemoSafePermission(SentryPermission):
     """
-    A permission class that extends `SentryPermission` to provide read-only access for users
-    in a demo mode. This class modifies the access control logic to ensure that users identified
-    as read-only can only perform safe operations, such as GET and HEAD requests, on resources.
+    A permission class that extends `SentryPermission` to provide read-only access in demo mode.
+    The demo user, and any signed-in non-member viewing a demo organization, can only perform
+    safe operations, such as GET and HEAD requests, on resources.
     """
 
     def determine_access(
@@ -391,7 +391,14 @@ class DemoSafePermission(SentryPermission):
         organization: RpcUserOrganizationContext | Organization | RpcOrganization,
     ) -> None:
         if not is_demo_user(request.user):
-            return super().determine_access(request, organization)
+            super().determine_access(request, organization)
+            # Read-only scopes alone aren't enough: some endpoints accept writes with read scopes.
+            if (
+                isinstance(request.access, access.DemoOrganizationViewerAccess)
+                and request.method not in SAFE_METHODS
+            ):
+                raise PermissionDenied()
+            return
 
         org_context: RpcUserOrganizationContext | None = None
         if isinstance(organization, RpcUserOrganizationContext):
