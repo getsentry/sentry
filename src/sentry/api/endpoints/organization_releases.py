@@ -171,7 +171,6 @@ def _select_searched_environments(
 def _filter_releases_by_query(
     queryset: Any,
     organization: Organization,
-    query: str,
     search_filters: Sequence[SearchFilter | AggregateFilter],
     filter_params: Mapping[str, Any],
 ) -> Any:
@@ -539,7 +538,7 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
                 search_filters = parse_search_query(query)
                 filter_params = _select_searched_environments(filter_params, search_filters)
                 queryset = _filter_releases_by_query(
-                    queryset, organization, query, search_filters, filter_params
+                    queryset, organization, search_filters, filter_params
                 )
             except InvalidSearchQuery as e:
                 raise ParseError(detail=str(e))
@@ -933,7 +932,7 @@ class OrganizationReleasesStatsEndpoint(OrganizationReleasesBaseEndpoint):
                 search_filters = parse_search_query(query)
                 filter_params = _select_searched_environments(filter_params, search_filters)
                 queryset = _filter_releases_by_query(
-                    queryset, organization, query, search_filters, filter_params
+                    queryset, organization, search_filters, filter_params
                 )
             except InvalidSearchQuery as e:
                 raise BadRequest(detail=str(e))
