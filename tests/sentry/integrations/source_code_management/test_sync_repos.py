@@ -18,6 +18,7 @@ from sentry.integrations.github.integration import GitHubIntegrationProvider
 from sentry.integrations.github_enterprise.integration import GitHubEnterpriseIntegrationProvider
 from sentry.integrations.gitlab.integration import GitlabIntegration
 from sentry.integrations.models.integration import Integration
+from sentry.integrations.models.integration_health import IntegrationHealth
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.perforce.client import PerforceConfigurationError
 from sentry.integrations.perforce.integration import PerforceIntegrationProvider
@@ -59,6 +60,7 @@ from sentry.shared_integrations.exceptions import (
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import IntegrationTestCase, TestCase
 from sentry.testutils.helpers.features import with_feature
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import assume_test_silo_mode, assume_test_silo_mode_of, control_silo_test
 from sentry.users.models.identity import Identity
 
@@ -2515,3 +2517,108 @@ class PerforceIsBrokenIntegrationErrorTestCase(TestCase):
 
     def test_other_error_not_terminal(self) -> None:
         assert self.installation.is_broken_integration_error(RuntimeError("boom")) is None
+
+
+@control_silo_test
+@patch("sentry.integrations.github.client.get_jwt", return_value="jwt_token_1")
+class SyncReposForOrgRecordsHealthTestCase(IntegrationTestCase):
+    """Tests that sync_repos_for_org records whether it could reach the provider."""
+
+    provider = GitHubIntegrationProvider
+    base_url = "https://api.github.com"
+    key = "github"
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.enterContext(override_options({"integrations.repo-sync.record-health": True}))
+        self.oi = OrganizationIntegration.objects.get(
+            organization_id=self.organization.id, integration=self.integration
+        )
+
+    def _health(self) -> IntegrationHealth | None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            return IntegrationHealth.objects.filter(
+                organization_id=self.organization.id, integration_id=self.integration.id
+            ).first()
+
+    @patch(
+        "sentry.integrations.github.integration.GitHubIntegration.get_repositories",
+        return_value=[],
+    )
+    def test_success_records_access(self, _: MagicMock, __: MagicMock) -> None:
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        health = self._health()
+        assert health is not None
+        assert health.reason is None
+        assert health.last_success_at is not None
+
+    @patch("sentry.integrations.github.integration.GitHubIntegration.get_repositories")
+    def test_customer_fixable_failure_records_reason(
+        self, mock_get_repositories: MagicMock, _: MagicMock
+    ) -> None:
+        mock_get_repositories.side_effect = ApiForbiddenError(
+            '{"message":"the `acme` organization has an IP allow list enabled"}'
+        )
+
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        health = self._health()
+        assert health is not None
+        assert health.reason == "ip_allow_list"
+        assert health.first_failed_at is not None
+
+    @patch("sentry.integrations.github.integration.GitHubIntegration.get_repositories")
+    def test_provider_outage_records_nothing(
+        self, mock_get_repositories: MagicMock, _: MagicMock
+    ) -> None:
+        mock_get_repositories.side_effect = ApiHostError.from_exception(
+            Exception("Unable to reach host")
+        )
+
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        assert self._health() is None
+
+    @patch("sentry.integrations.github.integration.GitHubIntegration.get_repositories")
+    def test_rate_limit_records_nothing(
+        self, mock_get_repositories: MagicMock, _: MagicMock
+    ) -> None:
+        mock_get_repositories.side_effect = ApiForbiddenError(
+            '{"message":"API rate limit exceeded"}'
+        )
+
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        assert self._health() is None
+
+    @patch(
+        "sentry.integrations.github.integration.GitHubIntegration.get_repositories",
+        return_value=[],
+    )
+    def test_records_nothing_with_option_off(self, _: MagicMock, __: MagicMock) -> None:
+        with override_options({"integrations.repo-sync.record-health": False}), self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        assert self._health() is None
+
+    @patch(
+        "sentry.integrations.source_code_management.sync_repos.integration_health_service.record_access",
+        side_effect=Exception("cell unavailable"),
+    )
+    @patch(
+        "sentry.integrations.github.integration.GitHubIntegration.get_repositories",
+        return_value=[{"name": "sentry", "identifier": "getsentry/sentry", "external_id": "1"}],
+    )
+    def test_recording_failure_does_not_fail_the_sync(
+        self, _: MagicMock, __: MagicMock, ___: MagicMock
+    ) -> None:
+        with self.tasks():
+            sync_repos_for_org(self.oi.id)
+
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert Repository.objects.filter(external_id="1").exists()
