@@ -178,7 +178,7 @@ export function BackendJsonAutoSaveForm<
           case 'secret':
             return (
               <fieldApi.Layout.Row label={field.label} hintText={field.help}>
-                <fieldApi.Password
+                <fieldApi.Secret
                   value={fieldApi.state.value}
                   onChange={fieldApi.handleChange}
                   placeholder={field.placeholder}

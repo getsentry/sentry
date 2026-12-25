@@ -29,6 +29,7 @@ import {NumberField} from './field/numberField';
 import {PasswordField} from './field/passwordField';
 import {RadioGroupField} from './field/radioGroupField';
 import {RangeField} from './field/rangeField';
+import {SecretField} from './field/secretField';
 import {SelectAsyncField} from './field/selectAsyncField';
 import {SelectField} from './field/selectField';
 import {SwitchField} from './field/switchField';
@@ -64,6 +65,7 @@ const fieldComponents = {
   Password: PasswordField,
   RadioGroup: RadioGroupField,
   Range: RangeField,
+  Secret: SecretField,
   Select: SelectField,
   SelectAsync: SelectAsyncField,
   Switch: SwitchField,

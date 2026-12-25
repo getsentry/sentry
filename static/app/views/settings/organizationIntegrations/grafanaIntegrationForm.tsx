@@ -77,10 +77,9 @@ export function GrafanaIntegrationForm({
                 'Leave blank to keep the current token. When changing stacks, enter a token for the new stack.'
               )}
             >
-              <field.Password
+              <field.Secret
                 value={field.state.value}
                 onChange={field.handleChange}
-                autoComplete="new-password"
                 disabled={mutation.isPending}
               />
             </field.Layout.Row>

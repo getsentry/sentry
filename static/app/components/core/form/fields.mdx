@@ -130,6 +130,20 @@ Set `showStrength` where people choose a new password, such as sign up or passwo
 </form.AppField>
 ```
 
+## Secret
+
+Input for a credential that belongs to another service, such as an API key, access token, or client secret. It has the same show/hide toggle as `field.Password`, but password managers ignore it. Use `field.Password` only for the password people sign in with.
+
+```jsx
+<form.AppField name="apiKey">
+  {field => (
+    <field.Layout.Row label={t('API Key')} required>
+      <field.Secret value={field.state.value} onChange={field.handleChange} />
+    </field.Layout.Row>
+  )}
+</form.AppField>
+```
+
 ## TextArea
 
 Multi-line text input. Use `rows` to control the default height.
