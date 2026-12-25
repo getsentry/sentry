@@ -120,6 +120,24 @@ export function isSentryApp(
   return !!(integration as SentryApp).uuid;
 }
 
+/**
+ * Sales-only integrations are sold to enterprise organizations, which get the
+ * `integrations-sales-only` feature. An organization that already installed one
+ * keeps seeing it, so it can still manage or uninstall it after a plan change.
+ */
+export function isSentryAppHiddenForOrg(
+  sentryApp: SentryApp,
+  organization: Organization,
+  isInstalled: boolean
+): boolean {
+  return (
+    !!sentryApp.metadata?.sales_only &&
+    !isInstalled &&
+    sentryApp.owner?.slug !== organization.slug &&
+    !organization.features.includes('integrations-sales-only')
+  );
+}
+
 export function isDocIntegration(
   integration: AppOrProviderOrPlugin
 ): integration is DocIntegration {

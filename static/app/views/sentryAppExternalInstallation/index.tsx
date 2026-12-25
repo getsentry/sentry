@@ -23,6 +23,7 @@ import type {Organization, OrganizationSummary} from 'sentry/types/organization'
 import {generateOrgSlugUrl} from 'sentry/utils';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {isSentryAppHiddenForOrg} from 'sentry/utils/integrationUtil';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
 import {addQueryParamsToExistingUrl} from 'sentry/utils/queryString';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
@@ -153,8 +154,13 @@ function SentryAppExternalInstallationContent() {
     if (!(sentryApp && selectedOrgSlug)) {
       return false;
     }
-    return isInstalled || isSentryAppUnavailableForOrg(sentryApp, selectedOrgSlug);
-  }, [isInstalled, selectedOrgSlug, sentryApp]);
+    return (
+      isInstalled ||
+      isSentryAppUnavailableForOrg(sentryApp, selectedOrgSlug) ||
+      (organization !== undefined &&
+        isSentryAppHiddenForOrg(sentryApp, organization, !!isInstalled))
+    );
+  }, [isInstalled, organization, selectedOrgSlug, sentryApp]);
 
   const onInstall = useCallback(async (): Promise<undefined | void> => {
     if (!organization || !sentryApp) {
@@ -293,6 +299,19 @@ function CheckAndRenderError({
               otherOrg: <strong>{ownerSlug}</strong>,
             }
           )}
+        </Alert>
+      </Alert.Container>
+    );
+  }
+
+  if (organization && isSentryAppHiddenForOrg(sentryApp, organization, !!isInstalled)) {
+    return (
+      <Alert.Container>
+        <Alert variant="danger">
+          {tct('Integration [sentryAppName] is not available for [organization].', {
+            sentryAppName: <strong>{sentryApp.name}</strong>,
+            organization: <strong>{organization.slug}</strong>,
+          })}
         </Alert>
       </Alert.Container>
     );

@@ -53,6 +53,28 @@ describe('SentryAppUpdateModal', () => {
     );
   });
 
+  it('sets and clears the sales-only mark', async () => {
+    MockApiClient.addMockResponse({url: '/integration-features/', body: featureData});
+    const updateMock = MockApiClient.addMockResponse({
+      url: '/sentry-apps/example-app/',
+      method: 'PUT',
+      body: {},
+    });
+
+    const {waitForModalToHide} = openSentryAppUpdateModal();
+
+    const salesOnly = await screen.findByRole('checkbox', {name: 'Sales-only'});
+    expect(salesOnly).not.toBeChecked();
+    await userEvent.click(salesOnly);
+    await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+    await waitForModalToHide();
+    expect(updateMock).toHaveBeenCalledWith(
+      '/sentry-apps/example-app/',
+      expect.objectContaining({data: expect.objectContaining({salesOnly: true})})
+    );
+  });
+
   it.each([
     ['empty', ''],
     ['below the minimum', '-1'],

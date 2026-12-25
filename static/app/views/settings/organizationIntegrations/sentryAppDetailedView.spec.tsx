@@ -1,4 +1,5 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {SentryAppFixture} from 'sentry-fixture/sentryApp';
 
 import {
   render,
@@ -126,6 +127,50 @@ describe('SentryAppDetailedView', () => {
 
       expect(
         await screen.findByRole('button', {name: 'Pending Deletion'})
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe('Sales-only Sentry App', () => {
+    function renderSalesOnlyApp(org: typeof organization) {
+      MockApiClient.addMockResponse({
+        url: '/sentry-apps/sales-led/',
+        body: SentryAppFixture({
+          name: 'Sales Led',
+          slug: 'sales-led',
+          status: 'published',
+          owner: {id: 2, slug: 'another-org'},
+          metadata: {sales_only: true},
+        }),
+      });
+      MockApiClient.addMockResponse({url: '/sentry-apps/sales-led/features/', body: []});
+      MockApiClient.addMockResponse({
+        url: `/organizations/${org.slug}/sentry-app-installations/`,
+        body: [],
+      });
+      render(<SentryAppDetailedView />, {
+        initialRouterConfig: {
+          route: '/settings/:orgId/integrations/:integrationSlug/',
+          location: {pathname: `/settings/${org.slug}/integrations/sales-led/`},
+        },
+        organization: org,
+      });
+    }
+
+    it('is not shown to organizations without the feature', async () => {
+      renderSalesOnlyApp(organization);
+
+      expect(
+        await screen.findByText('There was an error loading this integration.')
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('heading', {name: 'Sales Led'})).not.toBeInTheDocument();
+    });
+
+    it('is shown to organizations with the feature', async () => {
+      renderSalesOnlyApp(OrganizationFixture({features: ['integrations-sales-only']}));
+
+      expect(
+        await screen.findByRole('heading', {name: 'Sales Led', level: 1})
       ).toBeInTheDocument();
     });
   });
