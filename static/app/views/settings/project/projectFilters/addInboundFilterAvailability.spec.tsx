@@ -4,11 +4,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {getAddInboundFilterAvailability} from './addInboundFilterAvailability';
 
 describe('getAddInboundFilterAvailability', () => {
-  const flags = [
-    'inbound-filters-v2',
-    'inbound-filters-v2-ui',
-    'inbound-filters-in-product-flows',
-  ];
+  const flags = ['inbound-filters-v2', 'inbound-filters-in-product-flows'];
   const organization = OrganizationFixture({features: flags, access: ['project:write']});
   const project = ProjectFixture({features: ['custom-inbound-filters']});
 

@@ -1673,7 +1673,6 @@ describe('logsTableRow', () => {
         'ourlogs-enabled',
         'ourlogs-ingestion',
         'inbound-filters-v2',
-        'inbound-filters-v2-ui',
         'inbound-filters-in-product-flows',
       ],
       access: [...OrganizationFixture().access, 'project:write'],
@@ -1847,7 +1846,6 @@ describe('logsTableRow', () => {
 
     it.each([
       'inbound-filters-v2',
-      'inbound-filters-v2-ui',
       'inbound-filters-in-product-flows',
       'ourlogs-ingestion',
     ])('is hidden without the %s feature', async feature => {
