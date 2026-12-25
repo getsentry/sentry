@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Any, NotRequired, TypedDict
 
 from django.db import IntegrityError, router, transaction
+from django.db.models import QuerySet
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
@@ -166,6 +167,24 @@ def hidden_project_ids(access: Access, service_account: ServiceAccount) -> set[i
         "project_id", flat=True
     )
     return set(linked) - access.accessible_project_ids
+
+
+def reaches_account_projects(access: Access, service_account: ServiceAccount) -> bool:
+    """Whether the caller can access every project the account can, so may hand it out."""
+    return (
+        access.has_global_access or not service_account.all_projects
+    ) and not hidden_project_ids(access, service_account)
+
+
+def authorizable_service_accounts() -> QuerySet[ServiceAccount]:
+    """
+    Accounts an approver may hand to an application: active ones the org's admins manage.
+    An automation, such as a Seer workflow config, owns its account, and an account with no
+    recorded owner may be one.
+    """
+    return ServiceAccount.objects.filter(
+        is_active=True, owner_kind=ServiceAccountOwnerKind.ORGANIZATION
+    )
 
 
 class ServiceAccountCreateSerializer(serializers.Serializer):
@@ -352,6 +371,43 @@ class OrganizationServiceAccountIndexEndpoint(OrganizationServiceAccountEndpoint
             data=_audit_log_data(response),
         )
         return Response(response, status=201)
+
+
+class ServiceAccountAuthorizePermission(OrganizationPermission):
+    scope_map = {"GET": ["service_account:write"]}
+
+
+@control_silo_endpoint
+class OrganizationAuthorizableServiceAccountsEndpoint(OrganizationServiceAccountEndpointBase):
+    """
+    Service accounts the caller may hand to an application, as an OAuth approval does.
+    The OAuth consent page loads it when the approver chooses a service account.
+    """
+
+    publish_status = {"GET": ApiPublishStatus.PRIVATE}
+    permission_classes = (ServiceAccountAuthorizePermission,)
+
+    def get(
+        self,
+        request: Request,
+        organization_context: RpcUserOrganizationContext,
+        organization: RpcOrganization,
+    ) -> Response:
+        return self.paginate(
+            request=request,
+            queryset=authorizable_service_accounts().filter(organization_id=organization.id),
+            order_by="name",
+            paginator_cls=OffsetPaginator,
+            on_results=lambda results: serialize(
+                [
+                    service_account
+                    for service_account in results
+                    if reaches_account_projects(request.access, service_account)
+                ],
+                request.user,
+                serializer=ServiceAccountSerializer(),
+            ),
+        )
 
 
 class ServiceAccountScopedEndpointBase(OrganizationServiceAccountEndpointBase):

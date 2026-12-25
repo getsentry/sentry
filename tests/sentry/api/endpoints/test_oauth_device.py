@@ -4,13 +4,17 @@ from unittest.mock import MagicMock, patch
 from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
+from rest_framework.response import Response
 from rest_framework.test import APIClient
 
+from sentry import audit_log
 from sentry.analytics.events.oauth_consent import OAuthConsentEvent
 from sentry.auth.authenticators.totp import TotpInterface
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apidevicecode import DeviceCodeStatus
 from sentry.models.apitoken import ApiToken
+from sentry.models.auditlogentry import AuditLogEntry
+from sentry.service_accounts.models import ServiceAccount, ServiceAccountOwnerKind
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.analytics import assert_last_analytics_event
 from sentry.testutils.helpers.impersonation import simulate_impersonation
@@ -43,6 +47,7 @@ class OAuthDeviceGetTest(APITestCase):
             "stage": "consent",
             "userCode": self.device.user_code,
             "organizationOptions": [],
+            "serviceAccountOrganizationOptions": [],
         }
         assert self.client.session[f"oa2:{self.device.user_code}"] == {
             "device_code_id": self.device.id,
@@ -73,6 +78,27 @@ class OAuthDeviceGetTest(APITestCase):
         self.application.update(requires_org_level_access=True)
         response = self.get_success_response(user_code=self.device.user_code)
         assert response.data["organizationOptions"] == [
+            {"id": str(organization.id), "slug": organization.slug, "name": organization.name}
+        ]
+
+    def test_service_account_organization_choices(self) -> None:
+        self.login_as(self.user)
+        organization = self.create_organization(owner=self.user)
+        self.create_service_account(
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=organization,
+            scope_list=["project:read"],
+        )
+        self.create_service_account(
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=self.create_organization(owner=self.user),
+            scope_list=[],
+        )
+
+        response = self.get_success_response(user_code=self.device.user_code)
+
+        assert response.data["organizationOptions"] == []
+        assert response.data["serviceAccountOrganizationOptions"] == [
             {"id": str(organization.id), "slug": organization.slug, "name": organization.name}
         ]
 
@@ -298,6 +324,111 @@ class OAuthDevicePostTest(APITestCase):
         )
         self.device.refresh_from_db()
         assert self.device.organization_id == organization.id
+
+    def approve_for_service_account(
+        self, service_account: ServiceAccount, organization_id: int | None = None
+    ) -> Response:
+        self.prepare()
+        return self.client.post(
+            reverse(self.endpoint),
+            {
+                "userCode": self.device.user_code,
+                "op": "approve",
+                "selectedOrganizationId": str(organization_id or self.organization.id),
+                "selectedServiceAccountId": str(service_account.id),
+            },
+            format="json",
+        )
+
+    def test_approve_for_service_account(self) -> None:
+        service_account = self.create_service_account(
+            owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+            organization=self.organization,
+            scope_list=["project:read"],
+        )
+
+        response = self.approve_for_service_account(service_account)
+
+        assert response.status_code == 200
+        self.device.refresh_from_db()
+        assert self.device.status == DeviceCodeStatus.APPROVED
+        assert self.device.user_id == self.user.id
+        assert self.device.service_account_id == service_account.id
+        # The application isn't organization-scoped: the account's organization is used.
+        assert self.device.organization_id == self.organization.id
+        assert not ApiAuthorization.objects.filter(application=self.application).exists()
+        assert (
+            AuditLogEntry.objects.get(
+                organization_id=self.organization.id,
+                event=audit_log.get_event_id("SERVICE_ACCOUNT_TOKEN_ADD"),
+            ).target_object
+            == service_account.id
+        )
+
+    def test_service_account_selection_is_checked(self) -> None:
+        member = self.create_user()
+        self.create_member(user=member, organization=self.organization, role="member")
+        other_organization = self.create_organization(owner=self.user)
+        cases: list[tuple[ServiceAccount, int | None]] = [
+            # The account lacks the requested scope.
+            (
+                self.create_service_account(
+                    owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+                    organization=self.organization,
+                    name="no-scopes",
+                    scope_list=[],
+                ),
+                None,
+            ),
+            # The account belongs to another organization than the one selected.
+            (
+                self.create_service_account(
+                    owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+                    organization=self.organization,
+                    name="elsewhere",
+                    scope_list=["project:read"],
+                ),
+                other_organization.id,
+            ),
+            # Automations own their accounts, and an account with no recorded owner may be one.
+            (
+                self.create_service_account(
+                    owner_kind=ServiceAccountOwnerKind.SEER_WORKFLOW_CONFIG,
+                    organization=self.organization,
+                    name="seer",
+                    scope_list=["project:read"],
+                ),
+                None,
+            ),
+            (
+                self.create_service_account(
+                    organization=self.organization,
+                    name="unknown-owner",
+                    scope_list=["project:read"],
+                ),
+                None,
+            ),
+        ]
+        for service_account, organization_id in cases:
+            response = self.approve_for_service_account(service_account, organization_id)
+            assert response.status_code == 400
+            assert "selectedServiceAccountId" in response.data
+
+        # A member can't hand out the org's service accounts.
+        self.login_as(member)
+        response = self.approve_for_service_account(
+            self.create_service_account(
+                owner_kind=ServiceAccountOwnerKind.ORGANIZATION,
+                organization=self.organization,
+                name="valid",
+                scope_list=["project:read"],
+            )
+        )
+        assert response.status_code == 400
+        assert "selectedServiceAccountId" in response.data
+        self.device.refresh_from_db()
+        assert self.device.status == DeviceCodeStatus.PENDING
+        assert self.device.service_account_id is None
 
     def test_csrf_protection(self) -> None:
         self.prepare()
