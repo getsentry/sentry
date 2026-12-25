@@ -9,7 +9,7 @@ import type {WidgetType} from 'sentry/views/dashboards/types';
 import type {ReadableSavedQuery} from 'sentry/views/explore/hooks/useGetSavedQueries';
 
 import type {Actor, Avatar, ObjectStatus, Scope} from './core';
-import type {ExternalTeam} from './integrations';
+import type {ExternalTeam, SlackDefaultChannel} from './integrations';
 import type {OnboardingTaskStatus} from './onboarding';
 import type {Project} from './project';
 import type {Relay} from './relay';
@@ -110,6 +110,10 @@ export interface Organization extends OrganizationSummary {
    */
   defaultSeerChatModelSelection?: {model: string; reasoning_effort: string} | null;
   defaultSeerScannerAutomation?: boolean;
+  /**
+   * Only present with first-class Slack.
+   */
+  defaultSlackChannel?: SlackDefaultChannel | null;
   desiredSampleRate?: number | null;
   enableSeerCoding?: boolean;
   enabledConsolePlatforms?: string[];
