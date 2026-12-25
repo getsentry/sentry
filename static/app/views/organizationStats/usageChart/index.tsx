@@ -1,3 +1,4 @@
+import {useCallback} from 'react';
 import styled from '@emotion/styled';
 import {IconWarning} from '@sentry/icons/warning';
 import type {BarSeriesOption, LegendComponentOption, SeriesOption} from 'echarts';
@@ -12,17 +13,28 @@ import {legend as makeLegend} from 'sentry/components/charts/components/legend';
 import {createXAxisOptions} from 'sentry/components/charts/components/xAxis';
 import {createBarSeries} from 'sentry/components/charts/series/barSeries';
 import {ChartContainer, HeaderTitleLegend} from 'sentry/components/charts/styles';
+import {useChartZoom} from 'sentry/components/charts/useChartZoom';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
+import {updateDateTime} from 'sentry/components/pageFilters/actions';
 import {Panel} from 'sentry/components/panels/panel';
 import {Placeholder} from 'sentry/components/placeholder';
 import {DATA_CATEGORY_INFO} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {DataCategory, IntervalPeriod} from 'sentry/types/core';
+import type {EChartDataZoomHandler} from 'sentry/types/echarts';
+import {defined} from 'sentry/utils/defined';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {statsPeriodToDays} from 'sentry/utils/duration/statsPeriodToDays';
+import {useLocation} from 'sentry/utils/useLocation';
+import {useNavigate} from 'sentry/utils/useNavigate';
 import {formatUsageWithUnits} from 'sentry/views/organizationStats/utils';
 
-import {getTooltipFormatter, getXAxisDates, getXAxisLabelVisibility} from './utils';
+import {
+  getTooltipFormatter,
+  getXAxisDates,
+  getXAxisLabelVisibility,
+  getZoomDateRange,
+} from './utils';
 
 type CategoryOption = {
   /**
@@ -83,6 +95,11 @@ export type UsageChartProps = {
    * Replace default tooltip
    */
   chartTooltip?: BaseChartProps['tooltip'];
+  /**
+   * Lets people drag across the chart to select a date range, which updates
+   * the page date filter.
+   */
+  enableZoom?: boolean;
   errors?: Record<string, Error>;
   /**
    * Modify the usageStats using the transformation method selected.
@@ -272,8 +289,44 @@ function UsageChartBody({
   handleDataTransformation = cumulativeTotalDataTransformation,
   legendSelected,
   onLegendSelectChanged,
+  enableZoom = false,
 }: UsageChartProps) {
   const theme = useResolvedTheme();
+  const location = useLocation();
+  const navigate = useNavigate();
+  // The category x-axis reports bar indices instead of timestamps, so
+  // `useChartZoom`'s timestamp handling is replaced with our own.
+  const {isGroupedByDate: _isGroupedByDate, ...zoomRenderProps} = useChartZoom({
+    disabled: !enableZoom,
+  });
+
+  const handleDataZoom = useCallback<EChartDataZoomHandler>(
+    evt => {
+      const payload = evt as {
+        batch?: Array<{endValue?: number | null; startValue?: number | null}>;
+        endValue?: number | null;
+        startValue?: number | null;
+      };
+      const {startValue, endValue} = payload.batch?.[0] ?? payload;
+      // Nullish values mean ECharts is restoring zoom history.
+      if (!defined(startValue) || !defined(endValue)) {
+        return;
+      }
+
+      const range = getZoomDateRange({
+        startIndex: startValue,
+        endIndex: endValue,
+        dateStart: usageDateStart,
+        interval: usageDateInterval,
+      });
+      if (!range) {
+        return;
+      }
+
+      updateDateTime({period: null, ...range}, location, navigate);
+    },
+    [location, navigate, usageDateInterval, usageDateStart]
+  );
 
   if (isLoading) {
     return (
@@ -418,6 +471,7 @@ function UsageChartBody({
 
   return (
     <BaseChart
+      {...(enableZoom ? {...zoomRenderProps, onDataZoom: handleDataZoom} : {})}
       colors={colors}
       options={{aria: {decal: {show: true}}}}
       grid={{bottom: '3px', left: '3px', right: '10px', top: '40px'}}
