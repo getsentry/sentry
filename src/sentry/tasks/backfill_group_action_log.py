@@ -2,7 +2,6 @@ import logging
 import time
 from datetime import datetime
 
-from django.utils import timezone
 from taskbroker_client.state import current_task
 
 from sentry import features, options, projectoptions
@@ -11,7 +10,7 @@ from sentry.issues.action_log.backfill import (
     BACKFILL_ACTIVITY_SOURCE,
     bulk_insert_action_log_entries,
 )
-from sentry.issues.action_log.types import SYSTEM_ACTOR, GroupActionActor
+from sentry.issues.action_log.backfill_utils import activity_entry
 from sentry.issues.derived.gate import GROUP_ACTION_LOG_BACKFILL_COMPLETED_OPTION
 from sentry.models.activity import Activity
 from sentry.models.group import Group
@@ -22,11 +21,7 @@ from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import issues_long_tasks, issues_tasks
 from sentry.taskworker.selfchain_idempotency import already_spawned, mark_spawned
-from sentry.utils import json, metrics
-from sentry.utils.action_log.activity_translator import (
-    activity_action_idempotency_key,
-    activity_to_action,
-)
+from sentry.utils import metrics
 
 logger = logging.getLogger(__name__)
 
@@ -253,14 +248,13 @@ def _backfill_project(
         },
     )
 
-    params: list[int | str | datetime] = []
+    rows = []
     skipped_count = 0
     error_count = 0
-    num_entries = 0
 
     for activity in activities:
         try:
-            action = activity_to_action(activity)
+            entry = activity_entry(activity)
         except Exception:
             logger.exception(
                 "backfill_group_action_log.translation_error",
@@ -268,32 +262,14 @@ def _backfill_project(
             )
             error_count += 1
             continue
-        if action is None:
+        if entry is None:
             skipped_count += 1
             continue
 
-        if activity.user_id is not None:
-            actor = GroupActionActor.user(activity.user_id)
-        else:
-            actor = SYSTEM_ACTOR
+        assert activity.group_id is not None
+        rows.append(entry.as_row(activity.group_id, activity.project_id))
 
-        params.extend(
-            [
-                activity.group_id,
-                activity.project_id,
-                action.get_type().value,
-                actor.actor_type.value,
-                actor.actor_id,
-                BACKFILL_ACTIVITY_SOURCE,
-                json.dumps(action.json_dict()),
-                activity.datetime,
-                timezone.now(),  # date_updated
-                activity_action_idempotency_key(activity),
-            ]
-        )
-        num_entries += 1
-
-    converted_count = bulk_insert_action_log_entries(params, num_entries)
+    converted_count = bulk_insert_action_log_entries(rows)
 
     metrics.incr(
         "issues.backfill_group_action_log.activities_converted",
