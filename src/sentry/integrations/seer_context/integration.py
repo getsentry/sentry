@@ -6,12 +6,14 @@ has no provider-specific logic.
 
 - `SeerContextOAuthApiStep` is the only pipeline step. It sends the user to the provider
   with PKCE, then exchanges the code and identifies the authorized provider organizations
-  in the same request, before any integration is created. A grant covers one organization
-  unless the app sets `allows_multiple_organizations`.
+  in the same request, before any integration is created. While the Sentry organization's
+  previous connection is still being removed, it refuses before exchanging the code, so
+  the provider issues no tokens. A grant covers one organization unless the app sets
+  `allows_multiple_organizations`.
 - `SeerContextIntegrationProvider.build_integration` creates or reuses one integration per
   set of provider organizations. Sentry organizations that authorize the same set share
   the grant. Switching a Sentry organization to a different set requires removing the
-  current connection first.
+  current connection first. Neither set can be connected until that removal finishes.
 - `SeerContextIntegration` has no user-editable config. When no other Sentry organization
   still uses the grant, uninstall clears the local tokens and revokes the grant at the
   provider. It clears the tokens even when revocation fails or a token refresh holds the
@@ -140,6 +142,20 @@ class SeerContextOAuthApiStep:
         verifier = pipeline.fetch_state(self.verifier_key)
         if not verifier:
             return PipelineStepResult.error(self.app.authorization_error)
+        # Uninstalling leaves the link until the deletion cron, every 15 minutes, removes it.
+        # Connecting the same provider organizations before then would keep that link and
+        # lose it to the deletion, and connecting others would leave two integrations that
+        # the monitoring provider can't choose between. This runs before the code exchange,
+        # so the provider issues no tokens that would be thrown away.
+        if OrganizationIntegration.objects.filter(
+            organization_id=pipeline.organization.id,
+            integration__provider=self.app.key,
+            status__in=(ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS),
+        ).exists():
+            return PipelineStepResult.error(
+                f"The previous {self.app.name} connection is still being removed. "
+                "Try connecting again in about 15 minutes."
+            )
         try:
             token = self.app.exchange_authorization_code(
                 validated_data["code"], absolute_uri(redirect_path(self.app)), verifier
@@ -249,14 +265,13 @@ class SeerContextIntegrationProvider(IntegrationProvider):
         assert self.pipeline.organization is not None
         integration_external_id = external_id(organizations)
         # The external id covers the whole set of provider organizations, so a grant for any
-        # other set is a different integration. An uninstalled one waits for its scheduled
-        # deletion, and shouldn't block connecting again.
+        # other set is a different integration. `SeerContextOAuthApiStep` has already refused
+        # a connection whose previous one is still being removed.
         if (
             OrganizationIntegration.objects.filter(
                 organization_id=self.pipeline.organization.id, integration__provider=self.key
             )
             .exclude(integration__external_id=integration_external_id)
-            .exclude(status__in=(ObjectStatus.PENDING_DELETION, ObjectStatus.DELETION_IN_PROGRESS))
             .exists()
         ):
             raise IntegrationConfigurationError(self.app.organization_change_error)
