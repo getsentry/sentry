@@ -399,6 +399,7 @@
     "@floating-ui/react-dom": "^2.1.9",
     "@js-temporal/polyfill": "0.5.1",
     "@react-aria/button": "3.15.1",
+    "@react-aria/dialog": "3.6.1",
     "@react-aria/disclosure": "3.2.1",
     "@react-aria/focus": "3.22.1",
     "@react-aria/gridlist": "3.15.1",

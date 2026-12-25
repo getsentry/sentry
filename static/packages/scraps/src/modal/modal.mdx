@@ -60,6 +60,8 @@ function MyPage() {
 
 Give every `Header` a `title`. It renders an `h2` and names the dialog for screen readers through `aria-labelledby`. A modal that lays out its own heading and close button, like a hero or a command palette, renders `<Header aria-label="..." />` instead. That names the dialog and draws no header bar or close button. `Header` takes either `title` or `aria-label`, never both.
 
+When the modal opens, the dialog itself takes focus, so screen readers announce its title. If something inside the modal focuses itself first, such as an `autoFocus` input, focus stays there, and screen readers announce that element along with the dialog's title.
+
 ## `useModal`
 
 `useModal()` returns helpers for opening and closing the global modal.
