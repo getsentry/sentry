@@ -99,6 +99,9 @@ class CursorOriginRepositoryProvider(IntegrationRepositoryProvider[CursorOriginI
             "integration_id": data["integration_id"],
         }
 
+    def repository_url_path(self, repo: Repository) -> str | None:
+        return repo.name
+
     def repository_external_slug(self, repo: Repository) -> str:
         return repo.name
 

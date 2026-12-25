@@ -167,5 +167,8 @@ class VstsRepositoryProvider(IntegrationRepositoryProvider["VstsIntegrationType"
             for c in commit_list
         ]
 
+    def repository_url_path(self, repo: Repository) -> str | None:
+        return repo.name
+
     def repository_external_slug(self, repo: Repository) -> str | None:
         return repo.external_id
