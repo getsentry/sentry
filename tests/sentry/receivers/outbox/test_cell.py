@@ -174,12 +174,11 @@ class HandleSeerRunCreateTest(TestCase):
         self._create_datadog_integration()
         run = self.create_seer_run(type=SeerRunType.EXPLORER)
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            handle_seer_run_create(
-                object_identifier=run.id,
-                payload=self._make_payload(),
-                shard_identifier=run.id,
-            )
+        handle_seer_run_create(
+            object_identifier=run.id,
+            payload=self._make_payload(),
+            shard_identifier=run.id,
+        )
 
         body = mock_request.call_args.args[0]
         providers = body["monitoring_providers"]
@@ -194,14 +193,13 @@ class HandleSeerRunCreateTest(TestCase):
         self._create_datadog_integration()
         run = self.create_seer_run(type=SeerRunType.FEATURE_RUN)
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            handle_seer_run_create(
-                object_identifier=run.id,
-                payload=self._make_payload(
-                    {"feature_id": "autofix", "payload": {}, "referrer": "autofix"}
-                ),
-                shard_identifier=run.id,
-            )
+        handle_seer_run_create(
+            object_identifier=run.id,
+            payload=self._make_payload(
+                {"feature_id": "autofix", "payload": {}, "referrer": "autofix"}
+            ),
+            shard_identifier=run.id,
+        )
 
         providers = mock_request.call_args.args[0]["monitoring_providers"]
         assert [provider["provider_key"] for provider in providers] == ["datadog"]

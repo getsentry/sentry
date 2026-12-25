@@ -13,11 +13,9 @@ from taskbroker_client.retry import Retry
 from taskbroker_client.state import current_task
 from urllib3.exceptions import HTTPError
 
-from sentry import features
 from sentry.hybridcloud.rpc.service import RpcRemoteException
 from sentry.investigations.models import WorkflowNodeRun, WorkflowRun
 from sentry.investigations.services.action_kinds.connect_telemetry import (
-    TELEMETRY_FEATURE,
     ConnectTelemetryAppliedDetails,
     TelemetryProvider,
     open_connect_requests,
@@ -179,7 +177,7 @@ def mark_investigation_telemetry_connected(
     if not connect_requests.exists():
         return
     organization = Organization.objects.get_or_none(id=organization_id)
-    if organization is None or not features.has(TELEMETRY_FEATURE, organization):
+    if organization is None:
         return
     if not telemetry_available(organization, provider):
         if retry and not _is_last_dispatch_attempt():

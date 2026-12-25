@@ -85,9 +85,7 @@ class OrganizationSeerMonitoringConnectionsEndpoint(SeerMonitoringProviderEndpoi
 class OrganizationSeerMonitoringIdentityTokenEndpoint(SeerMonitoringProviderEndpoint):
     def post(self, request: Request, organization: Organization, identity_id: str) -> Response:
         """Refresh the access token of one of the caller's monitoring provider identities."""
-        if not features.has("organizations:seer-infra-telemetry", organization) or not features.has(
-            "organizations:seer-infra-telemetry-user-level-auth", organization
-        ):
+        if not features.has("organizations:seer-infra-telemetry-user-level-auth", organization):
             raise ResourceDoesNotExist
         return _refresh_response(
             refresh_monitoring_provider_identity_token(
@@ -102,8 +100,6 @@ class OrganizationSeerMonitoringIdentityTokenEndpoint(SeerMonitoringProviderEndp
 class OrganizationSeerMonitoringIntegrationTokenEndpoint(SeerMonitoringProviderEndpoint):
     def post(self, request: Request, organization: Organization, integration_id: str) -> Response:
         """Refresh the access token of one of the org's monitoring integrations."""
-        if not features.has("organizations:seer-infra-telemetry", organization):
-            raise ResourceDoesNotExist
         return _refresh_response(
             refresh_monitoring_provider_integration_token(
                 organization_id=organization.id, integration_id=int(integration_id)

@@ -231,9 +231,6 @@ def get_monitoring_provider_connections(
     `skip_rpc_errors=False`, a control-silo failure raises RpcException instead of leaving
     that provider out.
     """
-    if not features.has("organizations:seer-infra-telemetry", organization):
-        return []
-
     personal_connections = (
         _get_personal_monitoring_connections(organization, user_id, skip_rpc_errors=skip_rpc_errors)
         if features.has("organizations:seer-infra-telemetry-user-level-auth", organization)

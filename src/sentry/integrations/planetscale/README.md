@@ -39,8 +39,7 @@ and must use HTTPS. Grant exactly these scopes; any other scope fails the connec
 | Organization | `read_insights`      | Read query insights             |
 
 Set `PLANETSCALE_FOR_SEER_CLIENT_ID` and `PLANETSCALE_FOR_SEER_CLIENT_SECRET` in Sentry's
-server configuration, and enable `organizations:integrations-planetscale` and
-`organizations:seer-infra-telemetry`.
+server configuration, and enable `organizations:integrations-planetscale`.
 
 ## Credentials
 

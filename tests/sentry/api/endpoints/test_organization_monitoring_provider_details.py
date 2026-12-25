@@ -21,17 +21,8 @@ class OrganizationMonitoringProviderDetailsConnectTest(APITestCase):
         super().setUp()
         self.login_as(self.user)
 
-    def test_connect_requires_feature_flag(self) -> None:
-        response = self.get_response(self.organization.slug, "datadog")
-        assert response.status_code == 404
-
     def test_connect_requires_user_level_flag(self) -> None:
-        with self.feature(
-            {
-                "organizations:seer-infra-telemetry": True,
-                "organizations:seer-infra-telemetry-user-level-auth": False,
-            }
-        ):
+        with self.feature({"organizations:seer-infra-telemetry-user-level-auth": False}):
             response = self.get_response(self.organization.slug, "datadog", site="datadoghq.com")
         assert response.status_code == 404
 
@@ -48,8 +39,7 @@ class OrganizationMonitoringProviderDetailsConnectTest(APITestCase):
             "https://accounts.google.com/o/oauth2/v2/auth?client_id=test"
         )
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(self.organization.slug, "gcp")
+        response = self.get_success_response(self.organization.slug, "gcp")
 
         assert "redirectUrl" in response.data
         assert response.data["redirectUrl"].startswith("https://accounts.google.com/")
@@ -68,8 +58,7 @@ class OrganizationMonitoringProviderDetailsConnectTest(APITestCase):
 
         assert not IdentityProvider.objects.filter(type="gcp").exists()
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            self.get_success_response(self.organization.slug, "gcp")
+        self.get_success_response(self.organization.slug, "gcp")
 
         assert IdentityProvider.objects.filter(type="gcp").exists()
 
@@ -90,31 +79,27 @@ class OrganizationMonitoringProviderDetailsConnectTest(APITestCase):
             "https://mcp.datadoghq.com/api/unstable/mcp-server/authorize"
         )
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(
-                self.organization.slug, "datadog", site="datadoghq.com"
-            )
+        response = self.get_success_response(
+            self.organization.slug, "datadog", site="datadoghq.com"
+        )
 
         assert not IdentityProvider.objects.filter(type="datadog").exists()
         assert response.data["redirectUrl"].startswith("https://mcp.datadoghq.com/")
 
     def test_connect_datadog_requires_site(self) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "datadog")
+        response = self.get_response(self.organization.slug, "datadog")
 
         assert response.status_code == 400
         assert "site" in response.data["detail"]
 
     def test_connect_datadog_invalid_site(self) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "datadog", site="evil.example.com")
+        response = self.get_response(self.organization.slug, "datadog", site="evil.example.com")
 
         assert response.status_code == 400
         assert "Invalid Datadog site" in response.data["detail"]
 
     def test_connect_unknown_provider(self) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "unknown")
+        response = self.get_response(self.organization.slug, "unknown")
 
         assert response.status_code == 400
         assert "Unknown monitoring provider" in response.data["detail"]
@@ -140,10 +125,9 @@ class OrganizationMonitoringProviderDetailsConnectTest(APITestCase):
         self.create_member(organization=self.organization, user=member_user, role="member")
         self.login_as(member_user)
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(
-                self.organization.slug, "datadog", site="datadoghq.com"
-            )
+        response = self.get_success_response(
+            self.organization.slug, "datadog", site="datadoghq.com"
+        )
 
         assert "redirectUrl" in response.data
 
@@ -156,10 +140,9 @@ class OrganizationMonitoringProviderDetailsConnectTest(APITestCase):
             "user_name": "Test User",
         }
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug, "datadog_pat", access_token="pat-abc", site="datadoghq.com"
-            )
+        response = self.get_response(
+            self.organization.slug, "datadog_pat", access_token="pat-abc", site="datadoghq.com"
+        )
 
         assert response.status_code == 204
 
@@ -177,13 +160,12 @@ class OrganizationMonitoringProviderDetailsConnectTest(APITestCase):
             "org_uuid": "dd-org-456",
         }
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            self.get_success_response(
-                self.organization.slug, "datadog_pat", access_token="pat-old", site="datadoghq.com"
-            )
-            self.get_success_response(
-                self.organization.slug, "datadog_pat", access_token="pat-new", site="datadoghq.eu"
-            )
+        self.get_success_response(
+            self.organization.slug, "datadog_pat", access_token="pat-old", site="datadoghq.com"
+        )
+        self.get_success_response(
+            self.organization.slug, "datadog_pat", access_token="pat-new", site="datadoghq.eu"
+        )
 
         idp = IdentityProvider.objects.get(type="datadog_pat", external_id="dd-org-456")
         identity = Identity.objects.get(idp=idp, user=self.user)
@@ -201,23 +183,22 @@ class OrganizationMonitoringProviderDetailsConnectTest(APITestCase):
             {"user_uuid": "dd-user-2", "org_uuid": "dd-org-456"},
         ]
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            # Connect the first Datadog account.
-            self.get_success_response(
-                self.organization.slug, "datadog_pat", access_token="pat-1", site="datadoghq.com"
-            )
-            # Connecting a different account in the same Datadog org conflicts.
-            conflict = self.get_response(
-                self.organization.slug, "datadog_pat", access_token="pat-2", site="datadoghq.com"
-            )
-            assert conflict.status_code == 409
-            # Disconnect, then reconnect with the new account.
-            self.get_success_response(
-                self.organization.slug, "datadog_pat", method="delete", status_code=204
-            )
-            self.get_success_response(
-                self.organization.slug, "datadog_pat", access_token="pat-2", site="datadoghq.com"
-            )
+        # Connect the first Datadog account.
+        self.get_success_response(
+            self.organization.slug, "datadog_pat", access_token="pat-1", site="datadoghq.com"
+        )
+        # Connecting a different account in the same Datadog org conflicts.
+        conflict = self.get_response(
+            self.organization.slug, "datadog_pat", access_token="pat-2", site="datadoghq.com"
+        )
+        assert conflict.status_code == 409
+        # Disconnect, then reconnect with the new account.
+        self.get_success_response(
+            self.organization.slug, "datadog_pat", method="delete", status_code=204
+        )
+        self.get_success_response(
+            self.organization.slug, "datadog_pat", access_token="pat-2", site="datadoghq.com"
+        )
 
         idp = IdentityProvider.objects.get(type="datadog_pat", external_id="dd-org-456")
         identity = Identity.objects.get(idp=idp, user=self.user)
@@ -225,41 +206,33 @@ class OrganizationMonitoringProviderDetailsConnectTest(APITestCase):
         assert identity.data == {"access_token": "pat-2", "site": "datadoghq.com"}
 
     def test_connect_datadog_pat_requires_access_token(self) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug, "datadog_pat", site="datadoghq.com"
-            )
+        response = self.get_response(self.organization.slug, "datadog_pat", site="datadoghq.com")
 
         assert response.status_code == 400
         assert "access_token" in response.data["detail"]
 
     def test_connect_datadog_pat_requires_site(self) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug, "datadog_pat", access_token="pat-abc"
-            )
+        response = self.get_response(self.organization.slug, "datadog_pat", access_token="pat-abc")
 
         assert response.status_code == 400
         assert "site" in response.data["detail"]
 
     def test_connect_datadog_pat_invalid_site(self) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug,
-                "datadog_pat",
-                access_token="pat-abc",
-                site="evil.example.com",
-            )
+        response = self.get_response(
+            self.organization.slug,
+            "datadog_pat",
+            access_token="pat-abc",
+            site="evil.example.com",
+        )
 
         assert response.status_code == 400
         assert "Invalid Datadog site" in response.data["detail"]
 
     @patch("sentry.identity.datadog.provider.get_user_info", side_effect=HTTPError())
     def test_connect_datadog_pat_provider_error(self, mock_get_user_info: MagicMock) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug, "datadog_pat", access_token="pat-abc", site="datadoghq.com"
-            )
+        response = self.get_response(
+            self.organization.slug, "datadog_pat", access_token="pat-abc", site="datadoghq.com"
+        )
 
         assert response.status_code == 400
         assert "Failed to verify token" in response.data["detail"]
@@ -281,10 +254,9 @@ class OrganizationMonitoringProviderDetailsConnectTest(APITestCase):
             data={"access_token": "other-tok", "site": "datadoghq.com"},
         )
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug, "datadog_pat", access_token="pat-abc", site="datadoghq.com"
-            )
+        response = self.get_response(
+            self.organization.slug, "datadog_pat", access_token="pat-abc", site="datadoghq.com"
+        )
 
         assert response.status_code == 409
         assert "already connected" in response.data["detail"]
@@ -314,33 +286,22 @@ class OrganizationMonitoringProviderDetailsReauthenticateTest(APITestCase):
         self.create_organization_identity(organization=self.organization, identity=identity)
         return identity
 
-    def test_reauthenticate_requires_feature_flag(self) -> None:
-        response = self.get_response(self.organization.slug, "datadog_pat")
-        assert response.status_code == 404
-
     def test_reauthenticate_requires_user_level_flag(self) -> None:
         self._connect_datadog_pat(site="datadoghq.com")
-        with self.feature(
-            {
-                "organizations:seer-infra-telemetry": True,
-                "organizations:seer-infra-telemetry-user-level-auth": False,
-            }
-        ):
+        with self.feature({"organizations:seer-infra-telemetry-user-level-auth": False}):
             response = self.get_response(
                 self.organization.slug, "datadog_pat", access_token="pat-new"
             )
         assert response.status_code == 404
 
     def test_reauthenticate_not_connected(self) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "datadog_pat")
+        response = self.get_response(self.organization.slug, "datadog_pat")
 
         assert response.status_code == 404
         assert "Not connected to this provider" in response.data["detail"]
 
     def test_reauthenticate_unknown_provider(self) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "unknown")
+        response = self.get_response(self.organization.slug, "unknown")
 
         assert response.status_code == 400
         assert "Unknown monitoring provider" in response.data["detail"]
@@ -357,10 +318,7 @@ class OrganizationMonitoringProviderDetailsReauthenticateTest(APITestCase):
         )
         self.create_organization_identity(organization=self.organization, identity=other_identity)
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug, "datadog_pat", access_token="pat-new"
-            )
+        response = self.get_response(self.organization.slug, "datadog_pat", access_token="pat-new")
 
         assert response.status_code == 404
 
@@ -374,10 +332,7 @@ class OrganizationMonitoringProviderDetailsReauthenticateTest(APITestCase):
         }
         identity = self._connect_datadog_pat(site="datadoghq.eu")
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(
-                self.organization.slug, "datadog_pat", access_token="pat-new"
-            )
+        response = self.get_response(self.organization.slug, "datadog_pat", access_token="pat-new")
 
         assert response.status_code == 204
         identity.refresh_from_db()
@@ -390,11 +345,10 @@ class OrganizationMonitoringProviderDetailsReauthenticateTest(APITestCase):
         mock_get_user_info.return_value = {"user_uuid": "dd-user-123", "org_uuid": "dd-org-456"}
         identity = self._connect_datadog_pat(site="datadoghq.eu")
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            # Deliberately send a different site; the stored region must win.
-            response = self.get_response(
-                self.organization.slug, "datadog_pat", access_token="pat-new", site="datadoghq.com"
-            )
+        # Deliberately send a different site; the stored region must win.
+        response = self.get_response(
+            self.organization.slug, "datadog_pat", access_token="pat-new", site="datadoghq.com"
+        )
 
         assert response.status_code == 204
         # The whoami call used the stored region, not the one in the request.
@@ -405,8 +359,7 @@ class OrganizationMonitoringProviderDetailsReauthenticateTest(APITestCase):
     def test_reauthenticate_datadog_pat_requires_access_token(self) -> None:
         self._connect_datadog_pat(site="datadoghq.eu")
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "datadog_pat")
+        response = self.get_response(self.organization.slug, "datadog_pat")
 
         assert response.status_code == 400
         assert "access_token" in response.data["detail"]
@@ -441,8 +394,7 @@ class OrganizationMonitoringProviderDetailsReauthenticateTest(APITestCase):
         )
         self.create_organization_identity(organization=self.organization, identity=identity)
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_success_response(self.organization.slug, "datadog")
+        response = self.get_success_response(self.organization.slug, "datadog")
 
         assert response.data["redirectUrl"].startswith("https://mcp.datadoghq.eu/")
         # The pipeline is built with the stored region.
@@ -459,9 +411,11 @@ class OrganizationMonitoringProviderDetailsDisconnectTest(APITestCase):
         super().setUp()
         self.login_as(self.user)
 
-    def test_disconnect_requires_feature_flag(self) -> None:
-        response = self.get_response(self.organization.slug, "datadog")
+    def test_disconnect_requires_user_level_flag(self) -> None:
+        with self.feature({"organizations:seer-infra-telemetry-user-level-auth": False}):
+            response = self.get_response(self.organization.slug, "datadog")
         assert response.status_code == 404
+        assert response.data is None
 
     def test_disconnect_deletes_identity_datadog(self) -> None:
         idp = self.create_identity_provider(type="datadog", external_id="dd-org-456")
@@ -476,8 +430,7 @@ class OrganizationMonitoringProviderDetailsDisconnectTest(APITestCase):
             identity=identity,
         )
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "datadog")
+        response = self.get_response(self.organization.slug, "datadog")
 
         assert response.status_code == 204
         assert not OrganizationIdentity.objects.filter(
@@ -498,8 +451,7 @@ class OrganizationMonitoringProviderDetailsDisconnectTest(APITestCase):
             identity=identity,
         )
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "datadog_pat")
+        response = self.get_response(self.organization.slug, "datadog_pat")
 
         assert response.status_code == 204
         assert not OrganizationIdentity.objects.filter(
@@ -520,8 +472,7 @@ class OrganizationMonitoringProviderDetailsDisconnectTest(APITestCase):
             identity=identity,
         )
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "gcp")
+        response = self.get_response(self.organization.slug, "gcp")
 
         assert response.status_code == 204
         assert not OrganizationIdentity.objects.filter(
@@ -555,8 +506,7 @@ class OrganizationMonitoringProviderDetailsDisconnectTest(APITestCase):
             identity=other_identity,
         )
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "datadog")
+        response = self.get_response(self.organization.slug, "datadog")
 
         assert response.status_code == 204
         assert not OrganizationIdentity.objects.filter(
@@ -586,8 +536,7 @@ class OrganizationMonitoringProviderDetailsDisconnectTest(APITestCase):
             identity=identity,
         )
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "datadog")
+        response = self.get_response(self.organization.slug, "datadog")
 
         assert response.status_code == 204
         assert not OrganizationIdentity.objects.filter(
@@ -599,15 +548,13 @@ class OrganizationMonitoringProviderDetailsDisconnectTest(APITestCase):
         ).exists()
 
     def test_disconnect_unknown_provider(self) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "unknown")
+        response = self.get_response(self.organization.slug, "unknown")
 
         assert response.status_code == 400
         assert "Unknown monitoring provider" in response.data["detail"]
 
     def test_disconnect_not_connected(self) -> None:
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "datadog")
+        response = self.get_response(self.organization.slug, "datadog")
 
         assert response.status_code == 404
         assert "Not connected to this provider" in response.data["detail"]
@@ -630,8 +577,7 @@ class OrganizationMonitoringProviderDetailsDisconnectTest(APITestCase):
 
         self.login_as(member_user)
 
-        with self.feature("organizations:seer-infra-telemetry"):
-            response = self.get_response(self.organization.slug, "datadog")
+        response = self.get_response(self.organization.slug, "datadog")
 
         assert response.status_code == 204
         assert not OrganizationIdentity.objects.filter(

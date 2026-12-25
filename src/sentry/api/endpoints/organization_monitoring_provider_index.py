@@ -41,8 +41,6 @@ class OrganizationMonitoringProviderIndexEndpoint(ControlSiloOrganizationEndpoin
 
     def get(self, request: Request, organization: RpcOrganization, **kwargs: object) -> Response:
         if not features.has(
-            "organizations:seer-infra-telemetry", organization, actor=request.user
-        ) or not features.has(
             "organizations:seer-infra-telemetry-user-level-auth", organization, actor=request.user
         ):
             return Response(status=404)
