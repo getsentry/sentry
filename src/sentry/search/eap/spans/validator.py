@@ -9,19 +9,22 @@ from sentry.exceptions import InvalidSearchQuery
 from sentry.incidents.logic import EAP_FUNCTIONS
 from sentry.models.organization import Organization
 from sentry.models.project import Project
+from sentry.search.eap.columns import ColumnDefinitions
 from sentry.search.eap.resolver import SearchResolver
-from sentry.search.eap.spans.definitions import SPAN_DEFINITIONS
 from sentry.search.eap.types import SearchResolverConfig
 from sentry.search.events.fields import is_function
 from sentry.search.events.types import SnubaParams
 
 
-def validate_spans_equation_aggregate(
-    aggregate: str, organization: Organization, projects: list[Project]
+def validate_equation_aggregate(
+    aggregate: str,
+    organization: Organization,
+    projects: list[Project],
+    definitions: ColumnDefinitions,
 ) -> None:
     equation = strip_equation(aggregate)
     try:
-        _operation, fields, functions = parse_arithmetic(equation, definitions=SPAN_DEFINITIONS)
+        _operation, fields, functions = parse_arithmetic(equation, definitions=definitions)
     except ArithmeticError as e:
         raise serializers.ValidationError({"aggregate": _(f"Invalid Metric: {e}")})
 
@@ -39,7 +42,7 @@ def validate_spans_equation_aggregate(
 
     for function in functions:
         match = is_function(function)
-        if match is None or match.group("function") not in EAP_FUNCTIONS:
+        if match is None or match.group("function").removesuffix("_if") not in EAP_FUNCTIONS:
             raise serializers.ValidationError(
                 {"aggregate": _(f"Invalid Metric: {function} is not supported in monitors.")}
             )
@@ -52,7 +55,7 @@ def validate_spans_equation_aggregate(
             projects=projects, organization=organization, start=now - timedelta(hours=1), end=now
         ),
         config=SearchResolverConfig(),
-        definitions=SPAN_DEFINITIONS,
+        definitions=definitions,
     )
     try:
         resolver.resolve_equation(equation)
