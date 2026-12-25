@@ -14,17 +14,13 @@ from sentry.integrations.source_code_management.metrics import (
 )
 from sentry.integrations.source_code_management.repo_audit import log_repo_change
 from sentry.integrations.source_code_management.repo_sync_status import record_synced
-from sentry.integrations.source_code_management.sync_repos import (
-    DISABLE_ACTIVITY_CUTOFF_DAYS,
-    bump_org_integration_last_sync,
-)
+from sentry.integrations.source_code_management.sync_repos import bump_org_integration_last_sync
 from sentry.organizations.services.organization import organization_service
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.plugins.providers.integration_repository import get_integration_repository_provider
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import integrations_control_tasks
-from sentry.utils import metrics
 
 from .link_all_repos import GitHubRepoInputConfig, get_repo_config
 
@@ -158,44 +154,11 @@ def _sync_repos_for_org(
 
     external_ids = [str(repo["id"]) for repo in repos_removed]
 
-    active_skipped = set(
-        repository_service.find_recently_active_repo_external_ids(
-            organization_id=rpc_org.id,
-            integration_id=integration.id,
-            provider=provider,
-            external_ids=external_ids,
-            cutoff_days=DISABLE_ACTIVITY_CUTOFF_DAYS,
-        )
-    )
-    safe_to_disable = [eid for eid in external_ids if eid not in active_skipped]
-
-    if active_skipped:
-        logger.info(
-            "sync_repos_on_install_change.disable_skipped_due_to_activity",
-            extra={
-                "integration_id": integration.id,
-                "organization_id": rpc_org.id,
-                "candidate_count": len(external_ids),
-                "skipped_count": len(active_skipped),
-                "skipped_ids": list(active_skipped),
-                "cutoff_days": DISABLE_ACTIVITY_CUTOFF_DAYS,
-            },
-        )
-        metrics.distribution(
-            "scm.repo_sync_on_install_change.disable_skipped_due_to_activity",
-            len(active_skipped),
-            tags={"provider": integration.provider},
-            sample_rate=1.0,
-        )
-
-    if not safe_to_disable:
-        return changed
-
     existing_repos = repository_service.get_repositories(
         organization_id=rpc_org.id,
         integration_id=integration.id,
         providers=[provider],
-        external_ids=safe_to_disable,
+        external_ids=external_ids,
     )
     repo_by_eid = {
         r.external_id: r
@@ -207,10 +170,10 @@ def _sync_repos_for_org(
         organization_id=rpc_org.id,
         integration_id=integration.id,
         provider=provider,
-        external_ids=safe_to_disable,
+        external_ids=external_ids,
     )
 
-    for eid in safe_to_disable:
+    for eid in external_ids:
         sentry_repo = repo_by_eid.get(eid)
         if sentry_repo:
             log_repo_change(
