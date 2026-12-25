@@ -340,24 +340,17 @@
       "crumbs": "Settings → Seer → Connectors",
       "path": "/settings/seer/connectors/",
       "when": {
-        "all": [
+        "any": [
           {
-            "any": [
-              {
-                "flag": "seat-based-seer-enabled"
-              },
-              {
-                "flag": "token-billed-seer-enabled"
-              },
-              {
-                "not": {
-                  "flag": "seer-added"
-                }
-              }
-            ]
+            "flag": "seat-based-seer-enabled"
           },
           {
-            "flag": "seer-infra-telemetry"
+            "flag": "token-billed-seer-enabled"
+          },
+          {
+            "not": {
+              "flag": "seer-added"
+            }
           }
         ]
       }
