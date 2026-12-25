@@ -21,13 +21,10 @@ import {type ScmAnalyticsFlow, scmFlowVariantParams} from './scmAnalyticsFlow';
 import {ScmCollapsibleReveal} from './scmCollapsibleReveal';
 import {ScmFeatureInfoCards} from './scmFeatureInfoCards';
 import {ScmFeatureSelectionCards} from './scmFeatureSelectionCards';
-import {
-  DEFAULT_SCM_FEATURES,
-  FEATURE_DISPLAY_ORDER,
-  getPlatformName,
-} from './scmPlatformHelpers';
+import {FEATURE_DISPLAY_ORDER, getPlatformName} from './scmPlatformHelpers';
 import {useScmFeatureMeta} from './useScmFeatureMeta';
 import {useScmResolvedPlatform} from './useScmResolvedPlatform';
+import {useScmSelectedFeatures} from './useScmSelectedFeatures';
 
 const FEATURE_TOGGLED_EVENT = {
   onboarding: 'onboarding.scm_platform_feature_toggled',
@@ -36,7 +33,7 @@ const FEATURE_TOGGLED_EVENT = {
 
 interface ScmFeatureSelectionPanelProps {
   analyticsFlow: ScmAnalyticsFlow;
-  onFeaturesChange: (features: ProductSolution[] | undefined) => void;
+  onFeaturesChange: (features: ProductSolution[]) => void;
   selectedFeatures: ProductSolution[] | undefined;
   selectedPlatform: OnboardingSelectedSDK | undefined;
   selectedRepository: Repository | undefined;
@@ -73,12 +70,12 @@ export function ScmFeatureSelectionPanel({
   const productsHeadingId = useId();
   const {meta: featureMeta, isLoading: isFeatureMetaLoading} = useScmFeatureMeta();
 
-  const currentFeatures = useMemo(
-    () => selectedFeatures ?? DEFAULT_SCM_FEATURES,
-    [selectedFeatures]
-  );
-
   const {currentPlatformKey} = useScmResolvedPlatform({
+    selectedPlatform,
+    selectedRepository,
+  });
+  const {currentFeatures, isPending: isFeaturesPending} = useScmSelectedFeatures({
+    selectedFeatures,
     selectedPlatform,
     selectedRepository,
   });
@@ -218,6 +215,7 @@ export function ScmFeatureSelectionPanel({
         onToggleFeature={handleToggleFeature}
         featureMeta={featureMeta}
         isVolumeLoading={isFeatureMetaLoading}
+        isSelectionLoading={isFeaturesPending}
         isOnboarding={isOnboarding}
         labelledBy={productsHeadingId}
       />
