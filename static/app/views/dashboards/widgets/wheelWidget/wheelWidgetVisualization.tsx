@@ -40,7 +40,6 @@ export function WheelWidgetVisualization({
   return (
     <Stack justify="center" align="center" height="100%">
       <PerformanceScoreRingWithTooltips
-        autoSize
         projectScore={projectScore}
         text={score}
         ringBackgroundColors={ringBackgroundColors}
