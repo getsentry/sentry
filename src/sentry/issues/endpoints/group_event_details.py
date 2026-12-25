@@ -154,7 +154,9 @@ def issue_search_query_to_conditions(
         else:
             snql_conditions.append(parse_condition(cond))
 
-    return snql_conditions, resolved_legacy_conditions
+    # Adjacent event lookups resolve columns against the dataset of the fetched event, which can
+    # differ from the group's dataset, so return the legacy conditions unresolved.
+    return snql_conditions, legacy_conditions
 
 
 # total=False rather than NotRequired: this module uses `from __future__ import annotations`, so
