@@ -290,6 +290,7 @@ class TriggeredDefinition(IssueTriggeredDefinition[IssueTriggerInputs]):
                 execution,
                 uuid4(),
                 self.prompt_with_trigger(prompt, inputs.trigger, group),
+                saved_prompt=prompt,
                 title=f"{name}: {group.qualified_short_id}",
                 project_ids=[group.project_id],
             ),

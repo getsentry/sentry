@@ -16,6 +16,8 @@ from sentry.viewer_context import Actor, ViewerContext, viewer_context_scope
 logger = logging.getLogger(__name__)
 
 AUTOMATION_PROMPT_WORKFLOW = "automation_prompt"
+# Seer rejects longer prompts.
+MAX_PROMPT_LENGTH = 4096
 
 
 def create_automation_investigation(

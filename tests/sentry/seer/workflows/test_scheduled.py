@@ -39,6 +39,7 @@ from sentry.seer.models.workflow import (
     SeerWorkflowStrategy,
 )
 from sentry.seer.workflows.base import ACTION_WORKFLOW_ID
+from sentry.seer.workflows.prompt_sections import PROMPT_SECTIONS_FEATURE
 from sentry.seer.workflows.runs import SeerWorkflowRunLifecycle
 from sentry.seer.workflows.scheduled import (
     SCHEDULED_EXECUTION_FEATURE,
@@ -378,6 +379,107 @@ class RecordScheduledAutomationRunTest(TestCase):
         assert run.executions.get().output_links.get().notebook == notebook
         first, second = (attempt.args[0] for attempt in start.call_args_list)
         assert first == second
+
+    @with_feature(["organizations:investigations", PROMPT_SECTIONS_FEATURE])
+    @patch("sentry.seer.workflows.prompt_sections.run_oneshot")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
+    def test_prompt_start_retry_reuses_the_same_formatted_prompt(
+        self, start: MagicMock, oneshot: MagicMock
+    ) -> None:
+        Factories.create_seer_workflow_config_project(self.config, self.project)
+        prompt = "List noisy issues."
+        self.set_action({"prompt": prompt})
+        self.set_prompt_service_account(project_ids=(self.project.id,))
+        schema = {
+            "reportSections": ["Noisy issues"],
+            "outputSchema": {
+                "type": "object",
+                "properties": {
+                    "total": {"type": "integer", "minimum": 0},
+                    "issues": {
+                        "type": "array",
+                        "description": "Issues by event count.",
+                        "maxItems": 5,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "issue": {"type": "string"},
+                                "count": {"type": "integer", "minimum": 1},
+                            },
+                            "required": ["issue", "count"],
+                            "additionalProperties": False,
+                        },
+                    },
+                },
+                "required": ["total", "issues"],
+            },
+        }
+        oneshot.return_value = schema
+        with (
+            patch.object(start_automation_prompt, "delay") as enqueue,
+            self.tasks(),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.run_task()
+        task_kwargs = enqueue.call_args.kwargs
+
+        start.return_value = Response({"detail": "Could not reach Seer."}, status=502)
+        with pytest.raises(SeerApiError):
+            start_automation_prompt(**task_kwargs)
+        self.set_action({"prompt": "A different prompt."})
+        start.return_value = Response({"id": str(uuid4()), "notebook": True})
+        start_automation_prompt(**task_kwargs)
+
+        first, second = (attempt.args[0] for attempt in start.call_args_list)
+        assert first == second
+        assert first["workflow"] == "automation_prompt"
+        assert set(first["input"]) == {"prompt", "notebookId", "projectIds"}
+        formatted = first["input"]["prompt"]
+        assert formatted.startswith(f"{prompt}\n\n")
+        layout = orjson.loads(
+            formatted.split("<output_sections>")[1].split("</output_sections>")[0]
+        )
+        assert layout == schema
+        oneshot.assert_called_once()
+
+    @with_feature(["organizations:investigations", PROMPT_SECTIONS_FEATURE])
+    @patch("sentry.seer.workflows.prompt_sections.run_oneshot")
+    @patch("sentry.seer.workflows.prompt.start_workflow_run")
+    def test_prompt_start_retry_sends_the_same_prompt_without_a_schema(
+        self, start: MagicMock, oneshot: MagicMock
+    ) -> None:
+        Factories.create_seer_workflow_config_project(self.config, self.project)
+        self.set_action({"prompt": "Summarize recent errors."})
+        self.set_prompt_service_account(project_ids=(self.project.id,))
+        oneshot.side_effect = SeerApiError("Unknown oneshot_id", 400)
+        with (
+            patch.object(start_automation_prompt, "delay") as enqueue,
+            self.tasks(),
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            self.run_task()
+        task_kwargs = enqueue.call_args.kwargs
+
+        oneshot.side_effect = None
+        oneshot.return_value = {
+            "reportSections": ["Errors"],
+            "outputSchema": {
+                "type": "object",
+                "properties": {"errors": {"type": "array", "items": {"type": "string"}}},
+            },
+        }
+        start.return_value = Response({"detail": "Could not reach Seer."}, status=502)
+        with pytest.raises(SeerApiError):
+            start_automation_prompt(**task_kwargs)
+        start.return_value = Response({"id": str(uuid4()), "notebook": True})
+        start_automation_prompt(**task_kwargs)
+
+        first, second = (attempt.args[0] for attempt in start.call_args_list)
+        assert first == second
+        assert first["input"]["prompt"] == "Summarize recent errors."
+        assert first["workflow"] == "automation_prompt"
+        assert set(first["input"]) == {"prompt", "notebookId", "projectIds"}
+        oneshot.assert_called_once()
 
     @patch("sentry.seer.workflows.scheduled.fetch_issue_candidates")
     def test_unknown_skill_does_not_run_autofix(self, fetch_issues: MagicMock) -> None:
