@@ -130,6 +130,12 @@ class TeamProjectsCreateTest(APITestCase, TestCase):
         )
         assert response.data["name"][0] == f'The name "{invalid_name}" is reserved and not allowed.'
 
+    def test_name_too_long(self) -> None:
+        response = self.get_error_response(
+            self.organization.slug, self.team.slug, name="a" * 51, status_code=400
+        )
+        assert response.data == {"name": ["The project name can't be longer than 50 characters."]}
+
     def test_duplicate_slug(self) -> None:
         self.create_project(slug="bar")
         response = self.get_error_response(
