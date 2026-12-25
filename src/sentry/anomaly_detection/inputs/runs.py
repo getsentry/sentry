@@ -10,7 +10,8 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sentry.anomaly_detection.contracts import Episode, Minute, SeriesRow
+from sentry.anomaly_detection.contracts import Episode, Minute
+from sentry.anomaly_detection.frame import MINUTELY, Frame
 from sentry.anomaly_detection.inputs.measurements import collect
 from sentry.anomaly_detection.inputs.new_failures import (
     collect_new_failure_modes,
@@ -29,10 +30,10 @@ def collect_run_inputs(
     start: datetime,
     end: Minute,
     shapes: DailyShapes,
-) -> tuple[list[SeriesRow[Minute]], list[Episode]]:
-    """The minute rows and new issues a run evaluates over [start, end)."""
-    rows = collect(organization, projects, start, end, "1m")
+) -> tuple[list[Frame[Minute]], list[Episode]]:
+    """The minute Frames and new issues a run evaluates over [start, end)."""
+    frames = collect(organization, projects, start, end, MINUTELY)
     issues = collect_new_failure_modes(
         organization, projects, new_failure_thresholds(shapes), start, end
     )
-    return rows, issues
+    return frames, issues

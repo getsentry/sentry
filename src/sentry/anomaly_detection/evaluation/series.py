@@ -9,10 +9,10 @@ from sentry.anomaly_detection.contracts import (
     Metric,
     Minute,
     SeriesKey,
-    SeriesRow,
     SeriesSlice,
     Signal,
 )
+from sentry.anomaly_detection.frame import Frame
 
 # One series' values by bucket start; None is a known-missing value, not zero.
 type Series[T: datetime = datetime] = dict[T, float | None]
@@ -27,10 +27,17 @@ _DERIVED_RATES = {
 }
 
 
-def build[T: datetime](rows: Iterable[SeriesRow[T]]) -> dict[SeriesKey, Series[T]]:
+def build[T: datetime](frames: Iterable[Frame[T]]) -> dict[SeriesKey, Series[T]]:
+    """Combine Frames into series: measured keys in the order they first appear, then derived
+    rates in no fixed order. If two Frames hold the same series for a bucket, the last one wins.
+
+    Masking and rates read several series of a bucket, which can come from separate Frames, so
+    both run once over all of them.
+    """
     series: dict[SeriesKey, Series[T]] = defaultdict(dict)
-    for row in rows:
-        series[row.key][row.ts] = row.value
+    for frame in frames:
+        for key, value in frame.measurements.items():
+            series[key][frame.started_at] = value
     _mask_empty_spans(series)
     _derive_rates(series)
     return dict(series)

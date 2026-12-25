@@ -14,6 +14,7 @@ from sentry.anomaly_detection.contracts import (
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.deviations import DeviationTracker
 from sentry.anomaly_detection.evaluation.series import MinuteSeries, build, samples_key
+from tests.sentry.anomaly_detection.test_helpers import minute_frames
 
 START = utc_minute(2024, 1, 8, 12)
 ENDPOINT_P95 = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/checkout")
@@ -279,5 +280,5 @@ def test_error_rate_rise_is_flagged_in_the_hour_traffic_resumes() -> None:
             (ERRORS, 0.0 if i < 0 else 100.0 if i >= 40 else 10.0),
         )
     ]
-    tracker = DeviationTracker(build(rows), Baseline({}))
+    tracker = DeviationTracker(build(minute_frames(rows)), Baseline({}))
     assert run_actions(tracker, ERROR_RATE, 50) == [(42, "open")]

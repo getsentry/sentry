@@ -52,7 +52,8 @@ from sentry.anomaly_detection.contracts import (
     Signal,
     as_minute,
 )
-from sentry.anomaly_detection.inputs.measurements import ERROR_USER, MAX_ENVIRONMENTS
+from sentry.anomaly_detection.frame import MAX_ENVIRONMENTS
+from sentry.anomaly_detection.inputs.measurements import ERROR_USER
 from sentry.anomaly_detection.inputs.query import (
     error_env,
     error_where,

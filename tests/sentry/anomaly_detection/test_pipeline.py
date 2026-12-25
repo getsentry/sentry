@@ -32,7 +32,7 @@ from sentry.anomaly_detection.evaluation.organization import (
     evaluate_org,
 )
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
-from tests.sentry.anomaly_detection.test_helpers import NoFootprints
+from tests.sentry.anomaly_detection.test_helpers import NoFootprints, minute_frames
 
 T0 = utc_minute(2020, 11, 2, 12)
 MINUTE = timedelta(minutes=1)
@@ -68,7 +68,7 @@ def test_minute_observations_open_and_resolve_the_same_anomaly() -> None:
     end = T0 + 250 * MINUTE
     rows = latency_rows(spike_end=165)
     (opened, resolved) = evaluate_org(
-        rows=rows,
+        frames=minute_frames(rows),
         shapes={},
         start=start,
         end=end,
@@ -90,7 +90,7 @@ def test_minute_observations_open_and_resolve_the_same_anomaly() -> None:
 
     # A fresh replay with a different input order computes the same identity and lifecycle.
     assert [opened, resolved] == evaluate_org(
-        rows=rows[::-1],
+        frames=minute_frames(rows[::-1]),
         shapes={},
         start=start,
         end=end,
@@ -103,14 +103,14 @@ def test_absent_sample_source_does_not_resolve_an_open_change() -> None:
     start = T0 + 120 * MINUTE
     gap_end = T0 + 230 * MINUTE
     end = T0 + 300 * MINUTE
-    rows = latency_rows(spike_end=230, missing_from=165, end=300)
+    frames = minute_frames(latency_rows(spike_end=230, missing_from=165, end=300))
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
-    before_gap = [row for row in rows if row.ts < gap_end]
-    after_gap = [row for row in rows if row.ts >= gap_end]
-    (opened,) = evaluator.advance(rows=before_gap, shapes={}, start=start, end=gap_end)
+    before_gap = [frame for frame in frames if frame.started_at < gap_end]
+    after_gap = [frame for frame in frames if frame.started_at >= gap_end]
+    (opened,) = evaluator.advance(frames=before_gap, shapes={}, start=start, end=gap_end)
     assert not opened.is_resolved
 
-    (resolved,) = evaluator.advance(rows=after_gap, shapes={}, start=gap_end, end=end)
+    (resolved,) = evaluator.advance(frames=after_gap, shapes={}, start=gap_end, end=end)
     assert resolved.timestamp > gap_end
     assert resolved == replace(opened, timestamp=resolved.timestamp, is_resolved=True)
 
@@ -120,14 +120,16 @@ def test_unusual_but_short_single_slowdown_does_not_qualify() -> None:
     # Past the 30 minutes a lone latency anomaly needs before it can qualify on duration.
     end = T0 + 160 * MINUTE
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
-    assert not evaluator.advance(rows=latency_rows(spike_end=132), shapes={}, start=start, end=end)
+    short = minute_frames(latency_rows(spike_end=132))
+    assert not evaluator.advance(frames=short, shapes={}, start=start, end=end)
     (anomaly,) = evaluator.correlator.anomalies
     assert anomaly.urgency == Urgency.LOW
     assert anomaly.closed_at is None
 
     # The same slowdown, lasting through the window, does publish.
-    lasting = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
-    (opened,) = lasting.advance(rows=latency_rows(spike_end=200), shapes={}, start=start, end=end)
+    evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
+    lasting = minute_frames(latency_rows(spike_end=200))
+    (opened,) = evaluator.advance(frames=lasting, shapes={}, start=start, end=end)
     assert not opened.is_resolved
     assert opened.timestamp >= start + 30 * MINUTE
 
@@ -150,15 +152,15 @@ def _routine_slowdown_rows(*, episode_minutes: int = 5) -> list[SeriesRow[Minute
 def test_routine_slowdown_qualifies_when_it_lasts_unusually_long() -> None:
     start = T0 + 480 * MINUTE
     duration_look = start + 60 * MINUTE
-    rows = _routine_slowdown_rows()
+    frames = minute_frames(_routine_slowdown_rows())
 
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
-    assert not evaluator.advance(rows=rows, shapes={}, start=start, end=duration_look)
+    assert not evaluator.advance(frames=frames, shapes={}, start=start, end=duration_look)
     (routine,) = evaluator.state.admission.routine.values()
     assert routine.start == start and routine.sustained_at is not None
 
     (opened,) = evaluator.advance(
-        rows=rows, shapes={}, start=duration_look, end=duration_look + MINUTE
+        frames=frames, shapes={}, start=duration_look, end=duration_look + MINUTE
     )
     assert opened.timestamp == duration_look
     assert not opened.is_resolved
@@ -188,18 +190,20 @@ def test_duration_promotion_waits_for_supported_anomaly_after_gap() -> None:
     healthy_return = first_look + 5 * MINUTE
     unsupported_return = healthy_return + MINUTE
     supported_return = unsupported_return + MINUTE
-    rows = _routine_slowdown_with_gap_rows(first_look, healthy_return, unsupported_return)
+    frames = minute_frames(
+        _routine_slowdown_with_gap_rows(first_look, healthy_return, unsupported_return)
+    )
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
-    assert not evaluator.advance(rows=rows, shapes={}, start=start, end=first_look)
+    assert not evaluator.advance(frames=frames, shapes={}, start=start, end=first_look)
     checkpoint = codec.decode(codec.encode(snapshot(evaluator, first_look)))
 
-    assert not evaluator.advance(rows=rows, shapes={}, start=first_look, end=supported_return)
+    assert not evaluator.advance(frames=frames, shapes={}, start=first_look, end=supported_return)
     (routine,) = evaluator.state.admission.routine.values()
     assert evaluator.novelty.observed_duration(routine, supported_return) == 61
     assert not evaluator.state.admission.next_duration_check_minutes
 
     expected = evaluator.advance(
-        rows=rows, shapes={}, start=supported_return, end=supported_return + MINUTE
+        frames=frames, shapes={}, start=supported_return, end=supported_return + MINUTE
     )
     (opened,) = expected
     assert opened.timestamp == supported_return and not opened.is_resolved
@@ -209,7 +213,7 @@ def test_duration_promotion_waits_for_supported_anomaly_after_gap() -> None:
     # A restarted poll catches up through the gap and healthy return, publishing
     # exactly what the uninterrupted evaluator published from the checkpoint on.
     restarted, _ = advance_org(
-        rows=rows,
+        frames=frames,
         shapes={},
         start=first_look,
         end=supported_return + MINUTE,
@@ -254,10 +258,12 @@ def test_duration_judgment_does_not_see_backdated_peer_opened_on_same_tick() -> 
     duration_look = start + 60 * MINUTE
     peer_key = SeriesKey(PROJECT, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "peer")
     peer_p95s = [450.0 if i in (536, 538, 540) else 30.0 for i in range(541)]
-    rows = _routine_slowdown_rows(episode_minutes=3) + _key_latency_rows(peer_key, peer_p95s, 500.0)
+    frames = minute_frames(
+        _routine_slowdown_rows(episode_minutes=3) + _key_latency_rows(peer_key, peer_p95s, 500.0)
+    )
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
     evaluator.deviations.config = replace(evaluator.deviations.config, recovery_minutes_to_close=1)
-    assert not evaluator.advance(rows=rows, shapes={}, start=start, end=duration_look)
+    assert not evaluator.advance(frames=frames, shapes={}, start=start, end=duration_look)
     (routine,) = evaluator.state.admission.routine.values()
     # Only the peer's four backdated minutes qualify; the past episodes lasted three.
     evaluator.novelty.cfg = replace(evaluator.novelty.cfg, comparable=15.0)
@@ -265,7 +271,7 @@ def test_duration_judgment_does_not_see_backdated_peer_opened_on_same_tick() -> 
     assert prior.unusual
 
     with _recorded_verdicts(evaluator.novelty, "judge_duration") as verdicts:
-        evaluator.advance(rows=rows, shapes={}, start=duration_look, end=duration_look + MINUTE)
+        evaluator.advance(frames=frames, shapes={}, start=duration_look, end=duration_look + MINUTE)
 
     (peer,) = evaluator.novelty.state.history[peer_key]
     assert peer.detected_at == duration_look
@@ -292,11 +298,11 @@ def test_new_failure_mode_opens_only_after_crossing_the_standalone_threshold() -
     )
     weak = issue.replace(actual=10.0, confidence=0.5, detected_at=weak_at)
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
-    assert not evaluator.advance(rows=[], shapes={}, start=T0, end=detected_at, new_issues=[weak])
+    assert not evaluator.advance(frames=[], shapes={}, start=T0, end=detected_at, new_issues=[weak])
     # The weak crossing was seen but did not open.
     assert len(evaluator.state.known_issues) == 1
     (opened,) = evaluator.advance(
-        rows=[],
+        frames=[],
         shapes={},
         start=detected_at,
         end=detected_at + MINUTE,
@@ -393,14 +399,14 @@ def test_cold_start_does_not_publish_an_anomaly_that_closes_on_the_boundary() ->
     # Active just before the boundary, so a cold start there publishes it.
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
     (active,) = evaluator.advance(
-        rows=[], shapes={}, start=closes_at - MINUTE, end=closes_at, new_issues=[failure]
+        frames=[], shapes={}, start=closes_at - MINUTE, end=closes_at, new_issues=[failure]
     )
     assert active.timestamp == closes_at - MINUTE
     assert not active.is_resolved
     assert evaluator.state.published[active.group_key] == active
 
     assert not evaluate_org(
-        rows=[],
+        frames=[],
         shapes={},
         start=closes_at,
         end=closes_at + MINUTE,
@@ -415,10 +421,10 @@ def test_resumed_evaluator_runs_late_issue_lifetimes_from_availability() -> None
     live = _new_issue("2", detected_at=T0 + 45 * MINUTE)
     resume = T0 + 60 * MINUTE
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
-    assert not evaluator.advance(rows=[], shapes={}, start=T0, end=resume)
+    assert not evaluator.advance(frames=[], shapes={}, start=T0, end=resume)
 
     (opened,) = evaluator.advance(
-        rows=[], shapes={}, start=resume, end=resume + MINUTE, new_issues=[expired, live]
+        frames=[], shapes={}, start=resume, end=resume + MINUTE, new_issues=[expired, live]
     )
     assert opened.timestamp == resume
     assert not opened.is_resolved
@@ -438,7 +444,7 @@ def test_dropped_projects_stop_being_evaluated() -> None:
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT, other))
     assert not evaluator.drop_projects({PROJECT}, T0)
     assert not evaluator.advance(
-        rows=[],
+        frames=[],
         shapes={},
         start=T0,
         end=T0 + MINUTE,
@@ -485,7 +491,7 @@ def test_simultaneous_episodes_do_not_change_each_others_prior() -> None:
         patch.object(
             evaluator,
             "_evaluate_measurements",
-            lambda minute, rows: [("open", peer), ("open", episode)],
+            lambda minute, frames: [("open", peer), ("open", episode)],
         ),
         _recorded_verdicts(evaluator.novelty, "judge") as verdicts,
     ):
@@ -501,12 +507,12 @@ def test_healthy_measurements_restore_latency_detection() -> None:
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,))
     key = SeriesKey(PROJECT, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "primary")
     # Empty latency percentiles for 70 minutes, then healthy ones.
-    rows = _key_latency_rows(key, [0.0] * 70 + [100.0] * 110, 100.0)
+    frames = minute_frames(_key_latency_rows(key, [0.0] * 70 + [100.0] * 110, 100.0))
     middle = T0 + 61 * MINUTE
-    evaluator.advance(rows=rows, shapes={}, start=T0, end=middle)
+    evaluator.advance(frames=frames, shapes={}, start=T0, end=middle)
     assert key in evaluator.deviations.state.excluded_series
 
-    evaluator.advance(rows=rows, shapes={}, start=middle, end=T0 + 121 * MINUTE)
+    evaluator.advance(frames=frames, shapes={}, start=middle, end=T0 + 121 * MINUTE)
     assert key not in evaluator.deviations.state.excluded_series
     assert key in evaluator.deviations.state.watched_rules
 
@@ -527,6 +533,26 @@ def _error_step_rows() -> list[SeriesRow[Minute]]:
     return rows
 
 
+def test_sources_can_split_a_minute_into_separate_frames() -> None:
+    service, database = _error_step_rows(), latency_rows(spike_end=165)
+    together, split = (
+        evaluate_org(
+            frames=frames,
+            shapes={},
+            start=T0,
+            end=T0 + 250 * MINUTE,
+            footprints=NoFootprints(),
+            projects=(PROJECT,),
+        )
+        for frames in (
+            minute_frames(service + database),
+            minute_frames(service) + minute_frames(database),
+        )
+    )
+    assert together
+    assert split == together
+
+
 @pytest.mark.parametrize(
     ("config", "expected"),
     [
@@ -543,7 +569,7 @@ def test_rate_shift_config_gates_change_points(
 ) -> None:
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,), config=config)
     decisions = evaluator.advance(
-        rows=_error_step_rows(), shapes={}, start=T0, end=T0 + 250 * MINUTE
+        frames=minute_frames(_error_step_rows()), shapes={}, start=T0, end=T0 + 250 * MINUTE
     )
 
     assert [
@@ -564,7 +590,10 @@ def test_novelty_admission_config_gates_routine_episodes(
     start = T0 + 480 * MINUTE
     evaluator = OrgEvaluator(NoFootprints(), projects=(PROJECT,), config=config)
     decisions = evaluator.advance(
-        rows=_routine_slowdown_rows(), shapes={}, start=start, end=start + 60 * MINUTE
+        frames=minute_frames(_routine_slowdown_rows()),
+        shapes={},
+        start=start,
+        end=start + 60 * MINUTE,
     )
 
     assert [decision.is_resolved for decision in decisions] == expected
@@ -597,6 +626,6 @@ def test_shared_dependency_config_gates_midnight_learning(
             episode.ended_at = onset + 10 * MINUTE
             evaluator.novelty.record(episode)
 
-    evaluator.advance(rows=[], shapes={}, start=midnight - MINUTE, end=midnight + MINUTE)
+    evaluator.advance(frames=[], shapes={}, start=midnight - MINUTE, end=midnight + MINUTE)
 
     assert (evaluator.correlator.shared.evidence_for(primary, replica) is not None) is learned

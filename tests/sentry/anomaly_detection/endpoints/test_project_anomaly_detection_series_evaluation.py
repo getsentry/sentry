@@ -14,6 +14,7 @@ from sentry.anomaly_detection.endpoints import (
     project_anomaly_detection_series_evaluation as evaluation,
 )
 from sentry.anomaly_detection.endpoints import series_replay
+from sentry.anomaly_detection.frame import MINUTELY, Frame, Interval
 from sentry.anomaly_detection.inputs.measurements import IncompleteCollection
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, day_of, store
 from sentry.api.utils import TimeoutException
@@ -23,6 +24,7 @@ from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.datetime import before_now
 from sentry.testutils.helpers.features import with_feature
 from sentry.utils.snuba import QueryExecutionTimeMaximum
+from tests.sentry.anomaly_detection.test_helpers import minute_frames
 
 
 @with_feature("organizations:anomaly-detector")
@@ -41,8 +43,8 @@ class ProjectAnomalyDetectionSeriesEvaluationTest(APITestCase):
         projects: Sequence[Project],
         start: datetime,
         end: datetime,
-        interval: str,
-    ) -> list[SeriesRow[Minute]]:
+        interval: Interval[Minute],
+    ) -> list[Frame[Minute]]:
         spike_start = self.detected_at - timedelta(minutes=3)
         rows = []
         minute = as_minute(start)
@@ -51,7 +53,7 @@ class ProjectAnomalyDetectionSeriesEvaluationTest(APITestCase):
             value = 300.0 if spiking else float(9 + minute.minute % 3)
             rows.append(SeriesRow(minute, self.key, value))
             minute += timedelta(minutes=1)
-        return rows
+        return minute_frames(rows)
 
     def params(self, **overrides: object) -> dict[str, object]:
         return {
@@ -70,7 +72,7 @@ class ProjectAnomalyDetectionSeriesEvaluationTest(APITestCase):
 
         (_, _, start, end, interval) = collect.call_args.args
         assert start == self.detected_at - evaluation.BEFORE_DETECTION - series_replay.WARMUP
-        assert interval == "1m"
+        assert interval == MINUTELY
         data = response.data
         assert data["series"] == {
             "signal": "errors",

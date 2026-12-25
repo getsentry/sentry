@@ -197,10 +197,10 @@ def _run_organization(organization_id: int, target: Minute) -> bool:
         build_anomaly_detection_shapes.delay(organization_id, day.isoformat())
         return False
 
-    rows, new_issues = collect_run_inputs(organization, projects, fetch_start, end, shapes)
+    frames, new_issues = collect_run_inputs(organization, projects, fetch_start, end, shapes)
     packets, next_checkpoint = AnomalyDetectionDetectorHandler.prepare_window(
         detectors=detectors,
-        rows=rows,
+        frames=frames,
         shapes=shapes.series,
         start=publish_from,
         end=end,

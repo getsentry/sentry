@@ -6,12 +6,25 @@ what it reads into `Frame`s, so that nothing after it depends on which source ma
 
 # No `from __future__ import annotations`: msgspec can't resolve `Frame`'s type parameter from a
 # string annotation.
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from math import isfinite
 
-from sentry.anomaly_detection.contracts import Hour, Minute, SeriesKey, as_hour, as_minute
+from sentry.anomaly_detection.contracts import (
+    Hour,
+    Minute,
+    SeriesKey,
+    SeriesRow,
+    as_hour,
+    as_minute,
+)
+
+# The most a source sends per project: this many environments per signal, and this many slices
+# per environment and signal, busiest first. Errors also cover the request environments, beyond
+# this many. Retention is sized from these, and evicts series beyond them.
+MAX_ENVIRONMENTS = 8
+MAX_SLICES = 10
 
 
 class Interval[T: datetime]:
@@ -57,7 +70,7 @@ class Frame[T: datetime]:
     project_id: int
     # One final, finite number per measured series. A distribution or a set of users is reduced to
     # its number in the source, which measures each interval itself: hourly p95s and distinct
-    # users can't be computed from the minutes'. Service rates are derived later, not measured.
+    # users can't be computed from the minutes'. `evaluation.series.build` derives service rates.
     measurements: Mapping[SeriesKey, float | None]
 
     def __post_init__(self) -> None:
@@ -67,3 +80,16 @@ class Frame[T: datetime]:
                 raise ValueError(f"A Frame for project {self.project_id} can't measure {key}")
             if value is not None and not isfinite(value):
                 raise ValueError(f"{key} must be a finite number or None, got {value}")
+
+
+def frames_from_rows[T: datetime](
+    interval: Interval[T], project_id: int, buckets: Iterable[T], rows: Iterable[SeriesRow[T]]
+) -> list[Frame[T]]:
+    """One Frame for each of `buckets`, empty where no row has that bucket.
+
+    Keeps the order of rows within a bucket: checkpoints store series in the order they arrive.
+    """
+    measurements: dict[T, dict[SeriesKey, float | None]] = {bucket: {} for bucket in buckets}
+    for row in rows:
+        measurements[row.ts][row.key] = row.value
+    return [Frame(interval, bucket, project_id, values) for bucket, values in measurements.items()]

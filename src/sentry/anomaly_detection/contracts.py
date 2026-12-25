@@ -6,6 +6,8 @@ small and append fields rather than reorder them.
 
 Terms:
     series: one metric of one signal slice in a project and environment (`SeriesKey`).
+    frame: what one source measured for a project in one closed minute or hour; there can be
+        several for the same one (`frame.Frame`).
     episode: one change on one series, from its start until it closes or expires
         (`Episode`, `EpisodeKey`).
     unusual / routine: admission's verdict on an episode, i.e. whether novelty finds it
@@ -17,8 +19,6 @@ Terms:
     decision: what Workflow Engine is told about an anomaly at a minute (`AnomalyDecision`).
 """
 
-# No `from __future__ import annotations`: msgspec decodes `SeriesRow`, and can't resolve its type
-# parameter from a string annotation.
 import math
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -162,16 +162,14 @@ class SeriesKey(NamedTuple):
 
 
 class SeriesRow[T: datetime = datetime](NamedTuple):
-    """One collected bucket of a series, keyed by its bucket start: `Minute` or `Hour`.
+    """One series' value in one `Minute` or `Hour`, as a source yields it while building Frames.
 
-    A collected bucket covers every slice, so a slice with no traffic in it counts 0. Only a
-    bucket that was never collected leaves a count absent (None, or no row), which keeps
-    zero traffic distinct from no data. A percentile or share of no sampled spans is None.
+    `frame.Frame` says what 0, None and an absent measurement mean.
     """
 
     ts: T
     key: SeriesKey
-    value: float | None  # None is a known-missing measurement, not zero.
+    value: float | None
 
 
 class Service(NamedTuple):

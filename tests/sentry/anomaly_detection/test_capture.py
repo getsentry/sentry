@@ -31,6 +31,7 @@ from sentry.anomaly_detection.correlation.footprint import (
 )
 from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
 from sentry.anomaly_detection.evaluation.series import build
+from sentry.anomaly_detection.frame import MINUTELY, Frame, Interval
 from sentry.anomaly_detection.inputs import measurements, runs
 from sentry.anomaly_detection.inputs.shapes import DailyShapes, compute
 from sentry.anomaly_detection.inputs.trace_lookup import LookupKey, TraceLookup, footprint_key
@@ -38,6 +39,7 @@ from sentry.anomaly_detection.schedule import _MINUTE_WARMUP
 from sentry.models.project import Project
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import cell_silo_test
+from tests.sentry.anomaly_detection.test_helpers import hour_frames, minute_frames
 
 START = utc_minute(2025, 1, 1, 12, 0)
 ENVIRONMENTS = ("production", "staging")
@@ -55,12 +57,12 @@ def shaped(project: Project, day: datetime) -> DailyShapes:
         for days in range(1, 8)
         for hours in (0, 1, 2)
     ]
-    return compute(build(hourly), day, [project.id])
+    return compute(build(hour_frames(hourly)), day, [project.id])
 
 
 def users_spike(
     project: Project, start: datetime, end: datetime, recovered: datetime | None = None
-) -> list[SeriesRow[Minute]]:
+) -> list[Frame[Minute]]:
     """Ten users a minute in each environment, then 200 a minute from START - 5 minutes
     until `recovered`.
 
@@ -74,7 +76,7 @@ def users_spike(
             spiking = ts >= START - timedelta(minutes=5) and (recovered is None or ts < recovered)
             value = 200.0 if spiking else 10.0
             rows.append(SeriesRow(ts, users_key(project, env), value))
-    return rows
+    return minute_frames(rows)
 
 
 @cell_silo_test
@@ -86,14 +88,23 @@ class TestCapture(TestCase):
         footprint: FootprintResult = None,
         first_issues: Sequence[Episode] = (),
         recovered: datetime | None = None,
+        first_frames: Sequence[Frame[Minute]] = (),
     ) -> tuple[capture.Capture, MagicMock, MagicMock]:
+        """Capture `users_spike`, with `first_frames` after the first run's Frames."""
+        extra_frames = chain([first_frames], repeat(()))
+
         def collect(
-            org: object, projects: object, fetch_start: datetime, run_end: datetime, interval: str
-        ) -> list[SeriesRow[Minute]]:
-            return users_spike(self.project, fetch_start, run_end, recovered)
+            org: object,
+            projects: object,
+            fetch_start: datetime,
+            run_end: datetime,
+            interval: Interval[Minute],
+        ) -> list[Frame[Minute]]:
+            spike = users_spike(self.project, fetch_start, run_end, recovered)
+            return [*spike, *next(extra_frames)]
 
         with (
-            patch.object(runs, "collect", side_effect=collect) as collect_rows,
+            patch.object(runs, "collect", side_effect=collect) as collect_frames,
             patch.object(
                 runs,
                 "collect_new_failure_modes",
@@ -107,19 +118,19 @@ class TestCapture(TestCase):
             patch.object(TraceLookup, "footprint", return_value=footprint),
         ):
             captured = capture.capture(self.organization, [self.project], start, end)
-        return captured, collect_rows, collect_shapes
+        return captured, collect_frames, collect_shapes
 
     def test_collects_each_minute_like_the_worker(self) -> None:
         end = START + timedelta(minutes=3)
 
-        captured, collect_rows, collect_shapes = self.run_capture(START, end)
+        captured, collect_frames, collect_shapes = self.run_capture(START, end)
 
         windows = [
             (START - _MINUTE_WARMUP, START + timedelta(minutes=1)),
             (START + timedelta(minutes=1), START + timedelta(minutes=2)),
             (START + timedelta(minutes=2), end),
         ]
-        assert [entry.args[2:4] for entry in collect_rows.call_args_list] == windows
+        assert [entry.args[2:4] for entry in collect_frames.call_args_list] == windows
         assert [(run.fetch_start, run.end) for run in captured.runs] == windows
         assert [run.publish_from for run in captured.runs] == [
             START,
@@ -132,8 +143,12 @@ class TestCapture(TestCase):
         cache_enabled: list[bool] = []
 
         def collect(
-            org: object, projects: object, fetch_start: datetime, run_end: datetime, interval: str
-        ) -> list[SeriesRow[Minute]]:
+            org: object,
+            projects: object,
+            fetch_start: datetime,
+            run_end: datetime,
+            interval: Interval[Minute],
+        ) -> list[Frame[Minute]]:
             cache_enabled.append(measurements._ENVIRONMENT_CACHE_ENABLED.get())
             return users_spike(self.project, fetch_start, run_end)
 
@@ -168,7 +183,17 @@ class TestCapture(TestCase):
             Counter(),
         )
 
-        captured, _, _ = self.run_capture(START, START + timedelta(minutes=2), footprint)
+        p95 = SeriesKey(
+            self.project.id, "production", Signal.ENDPOINTS, Metric.P95_DURATION, "/api/task"
+        )
+        unknown_and_empty = [
+            Frame(MINUTELY, START, self.project.id, {p95: None}),
+            Frame(MINUTELY, START, self.project.id, {}),
+        ]
+
+        captured, _, _ = self.run_capture(
+            START, START + timedelta(minutes=2), footprint, first_frames=unknown_and_empty
+        )
 
         recorded = [answer for run in captured.runs for answer in run.footprints]
         assert recorded
@@ -176,14 +201,21 @@ class TestCapture(TestCase):
             users_key(self.project, env) for env in ENVIRONMENTS
         }
         assert all(answer.footprint == footprint and not answer.deferred for answer in recorded)
-        assert capture.decode(capture.encode(captured)) == captured
+        decoded = capture.decode(capture.encode(captured))
+        assert decoded == captured
+        assert decoded.runs[0].frames[-2:] == unknown_and_empty
+        assert all(frame.interval is MINUTELY for run in decoded.runs for frame in run.frames)
 
     def test_records_each_runs_lookups_by_footprint_key(self) -> None:
         asked: list[set[LookupKey]] = []
 
         def collect(
-            org: object, projects: object, fetch_start: datetime, run_end: datetime, interval: str
-        ) -> list[SeriesRow[Minute]]:
+            org: object,
+            projects: object,
+            fetch_start: datetime,
+            run_end: datetime,
+            interval: Interval[Minute],
+        ) -> list[Frame[Minute]]:
             asked.append(set())
             return users_spike(self.project, fetch_start, run_end)
 

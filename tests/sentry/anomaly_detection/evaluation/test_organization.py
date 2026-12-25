@@ -25,7 +25,7 @@ from sentry.anomaly_detection.evaluation.novelty import Novelty
 from sentry.anomaly_detection.evaluation.organization import OrgEvaluator
 from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftTracker
 from sentry.anomaly_detection.evaluation.series import MinuteSeries, samples_key
-from tests.sentry.anomaly_detection.test_helpers import NoFootprints
+from tests.sentry.anomaly_detection.test_helpers import NoFootprints, minute_frames
 
 START = utc_minute(2024, 1, 8, 12)
 REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)
@@ -72,7 +72,7 @@ class MeasurementStream:
             for key, values in self.series.items()
             if ts in values
         ]
-        return self.evaluator._evaluate_measurements(ts, rows)
+        return self.evaluator._evaluate_measurements(ts, minute_frames(rows))
 
 
 def step(det: MeasurementStream, start: int, end: int) -> list[EpisodeAction]:

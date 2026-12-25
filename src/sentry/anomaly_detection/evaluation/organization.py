@@ -25,7 +25,6 @@ from sentry.anomaly_detection.contracts import (
     Minute,
     Promotion,
     SeriesKey,
-    SeriesRow,
     Service,
     Signal,
     Urgency,
@@ -47,6 +46,7 @@ from sentry.anomaly_detection.evaluation.deviations import DeviationTracker, Dev
 from sentry.anomaly_detection.evaluation.novelty import Novelty, NoveltyState, size_of
 from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftSeriesState, RateShiftTracker
 from sentry.anomaly_detection.evaluation.series import MinuteSeries, build
+from sentry.anomaly_detection.frame import Frame
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery, series_query
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 
@@ -155,7 +155,7 @@ class Checkpoint:
 
 def evaluate_org(
     *,
-    rows: Sequence[SeriesRow[Minute]],
+    frames: Sequence[Frame[Minute]],
     shapes: Mapping[SeriesKey, SeriesShape],
     start: Minute,
     end: Minute,
@@ -163,9 +163,9 @@ def evaluate_org(
     projects: Iterable[int],
     new_issues: Sequence[Episode] = (),
 ) -> Sequence[AnomalyDecision]:
-    """Evaluate [start, end), using earlier minute rows to warm the model (UTC)."""
+    """Evaluate [start, end), using earlier Frames to warm the model (UTC)."""
     return OrgEvaluator(footprints, projects=projects).advance(
-        rows=rows, shapes=shapes, start=start, end=end, new_issues=new_issues
+        frames=frames, shapes=shapes, start=start, end=end, new_issues=new_issues
     )
 
 
@@ -428,14 +428,14 @@ class OrgEvaluator:
     def advance(
         self,
         *,
-        rows: Sequence[SeriesRow[Minute]],
+        frames: Sequence[Frame[Minute]],
         shapes: Mapping[SeriesKey, SeriesShape],
         start: Minute,
         end: Minute,
         new_issues: Sequence[Episode] = (),
     ) -> Sequence[AnomalyDecision]:
-        """Evaluate [start, end) in UTC. Earlier rows warm the model; rows already evaluated
-        are ignored. A cold start restates the active anomalies at `start`."""
+        """Evaluate [start, end) in UTC. Earlier Frames warm the model; Frames for minutes
+        already evaluated are ignored. A cold start restates the active anomalies at `start`."""
         if start.utcoffset() != timedelta(0) or end.utcoffset() != timedelta(0):
             raise ValueError("Evaluation bounds must be UTC datetimes")
         if start >= end:
@@ -444,14 +444,14 @@ class OrgEvaluator:
         # Insert a whole minute at a time. This keeps detection, novelty exposure and
         # quality exclusions causal, regardless of where polling batches are split.
         next_minute = self.state.next_minute
-        rows_by_minute: dict[Minute, list[SeriesRow[Minute]]] = defaultdict(list)
-        for row in rows:
+        frames_by_minute: dict[Minute, list[Frame[Minute]]] = defaultdict(list)
+        for frame in frames:
             if (
-                row.key.project_id in self.projects
-                and row.ts < end
-                and (next_minute is None or row.ts >= next_minute)
+                frame.project_id in self.projects
+                and frame.started_at < end
+                and (next_minute is None or frame.started_at >= next_minute)
             ):
-                rows_by_minute[row.ts].append(row)
+                frames_by_minute[frame.started_at].append(frame)
         self.shapes.update(
             (key, shape) for key, shape in shapes.items() if key.project_id in self.projects
         )
@@ -466,22 +466,22 @@ class OrgEvaluator:
             first_issue_minute = _minute_ceiling(_available_at(self.state.pending_issues[0]))
         minute = next_minute or min(
             first_publish_minute,
-            min(rows_by_minute, default=first_publish_minute),
+            min(frames_by_minute, default=first_publish_minute),
             first_issue_minute,
         )
         while minute < first_publish_minute and minute < end:
-            self._step(minute, rows_by_minute.pop(minute, ()))
+            self._step(minute, frames_by_minute.pop(minute, ()))
             minute += _MINUTE
 
         decisions: list[AnomalyDecision] = []
         if cold_start and minute < end:
             # Publish the active state after processing the boundary tick, not a warmup
             # incident that resolves on the boundary or an intermediate severity.
-            self._step(minute, rows_by_minute.pop(minute, ()))
+            self._step(minute, frames_by_minute.pop(minute, ()))
             decisions.extend(self.decision_log.restate_active(minute))
             minute += _MINUTE
         while minute < end:
-            decisions.extend(self._step(minute, rows_by_minute.pop(minute, ())))
+            decisions.extend(self._step(minute, frames_by_minute.pop(minute, ())))
             minute += _MINUTE
         self.state.next_minute = minute
         return decisions
@@ -569,7 +569,7 @@ class OrgEvaluator:
             state.pending_issues.append(episode.replace(ended_at=None, escalations=[]))
         state.pending_issues.sort(key=lambda episode: (_available_at(episode), episode.key))
 
-    def _step(self, minute: Minute, rows: Sequence[SeriesRow[Minute]]) -> list[AnomalyDecision]:
+    def _step(self, minute: Minute, frames: Sequence[Frame[Minute]]) -> list[AnomalyDecision]:
         state = self.state
         if minute.minute == 0:
             self._prune_context(minute)
@@ -584,7 +584,7 @@ class OrgEvaluator:
                 else:
                     self.correlator.shared = SharedDependencies()
 
-        proposed = self._evaluate_measurements(minute, rows)
+        proposed = self._evaluate_measurements(minute, frames)
         opened = [episode for kind, episode in proposed if kind == "open"]
         self.admission.note_harm(opened)
         actions, promotions = self.admission.judge(minute, proposed)
@@ -628,13 +628,14 @@ class OrgEvaluator:
 
         return self.decision_log.record(self.correlator.step(minute, actions, promotions))
 
-    def _evaluate_measurements(
-        self, minute: Minute, rows: Sequence[SeriesRow[Minute]]
-    ) -> list[EpisodeAction]:
-        """Advance every detector by one minute: series changes first, then rate shifts,
-        each in its watch order. Correlation can use this order to break ties."""
+    def _apply_frames(self, minute: Minute, frames: Sequence[Frame[Minute]]) -> Iterable[SeriesKey]:
+        """Add one minute to history and return its series, in the order `build` gives them.
+
+        This is the only place measurements enter history. The baseline is recomputed from that
+        history, so this minute first affects the next minute's expected value.
+        """
         deviations, rate_shifts = self.deviations, self.rate_shifts
-        measurements = build(rows)
+        measurements = build(frames)
         discovered = {key.project_id for key in measurements.keys() - self.series.keys()}
         for key, values in measurements.items():
             self.series.setdefault(key, {}).update(values)
@@ -646,8 +647,15 @@ class OrgEvaluator:
             if minute.minute == 0:
                 deviations.update_quality_exclusions(minute, project_id=project_id)
                 deviations.prune_ratio_priors(hour_of(minute), project_id=project_id)
+        return measurements.keys()
 
-        for key in measurements:
+    def _evaluate_measurements(
+        self, minute: Minute, frames: Sequence[Frame[Minute]]
+    ) -> list[EpisodeAction]:
+        """Advance every detector by one minute: series changes first, then rate shifts,
+        each in its watch order. Correlation can use this order to break ties."""
+        deviations, rate_shifts = self.deviations, self.rate_shifts
+        for key in self._apply_frames(minute, frames):
             if deviations.has_novelty_observation(key, minute):
                 self.novelty.observe(key, minute)
 
