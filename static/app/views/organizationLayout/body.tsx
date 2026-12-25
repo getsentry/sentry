@@ -14,6 +14,7 @@ import type {Organization} from 'sentry/types/organization';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
+import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useGlobalAlerts} from 'sentry/views/app/globalAlerts';
 
@@ -149,8 +150,12 @@ function DeletionPending({organization}: OrganizationProps) {
 export function OrganizationDetailsBody({children}: BodyProps) {
   // Organization may be null in account settings
   const organization = useOrganization({allowNull: true});
+  const {pathname} = useLocation();
 
-  const status = organization?.status?.id;
+  // Account settings belong to the user, so they stay available while the
+  // organization is being deleted.
+  const isAccountSettings = pathname.startsWith('/settings/account/');
+  const status = isAccountSettings ? undefined : organization?.status?.id;
 
   if (organization && status === 'pending_deletion') {
     return <DeletionPending organization={organization} />;
