@@ -107,6 +107,11 @@ def get_last_page_number(response: HeaderResponse) -> int | None:
     return None
 
 
+def strip_repo_url_suffix(repo: str) -> str:
+    """Remove queries and fragments from repository names and URLs before appending paths."""
+    return repo.partition("?")[0].partition("#")[0].rstrip("/")
+
+
 def parse_github_blob_url(repo_url: str, source_url: str) -> tuple[str, str]:
     """
     Parse a GitHub blob URL relative to a repository URL and return
