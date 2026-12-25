@@ -12,9 +12,11 @@ from django.utils import timezone
 
 from sentry.models.project import Project
 from sentry.models.release import Release
-from sentry.release_health.base import OverviewStat, ReleaseHealthOverview
+from sentry.release_health.base import OverviewStat, ReleaseHealthOverview, StatsPeriod
 from sentry.release_health.metrics import MetricsReleaseHealthBackend
+from sentry.snuba.sessions import STATS_PERIODS
 from sentry.testutils.cases import BaseMetricsTestCase, TestCase
+from sentry.testutils.helpers.datetime import before_now, freeze_time
 
 pytestmark = pytest.mark.sentry_metrics
 
@@ -627,6 +629,52 @@ class SnubaSessionsTest(TestCase, ReleaseHealthBaseTestCase):
             (proj_id, "foo@2.0.0"),
             (new_proj_id, "foo@3.0.0"),
         }
+
+
+class GetReleaseHealthDataOverviewStatsPeriodTest(TestCase, BaseMetricsTestCase):
+    backend = MetricsReleaseHealthBackend()
+
+    def test_every_stats_period(self) -> None:
+        now = before_now(days=1).replace(hour=12, minute=30, second=0, microsecond=0)
+        hour, day = 3600, 86400
+        # (total sessions, bucket size, bucket count). The window rarely starts on a bucket
+        # boundary, so there is one more bucket than the period needs.
+        expected: dict[StatsPeriod, tuple[int, int, int]] = {
+            "1h": (1, hour, 2),
+            "24h": (1, hour, 25),
+            "1d": (1, hour, 25),
+            "48h": (2, hour, 49),
+            "2d": (2, hour, 49),
+            "7d": (3, day, 8),
+            "14d": (3, day, 15),
+            "30d": (3, day, 31),
+            "90d": (4, day, 91),
+        }
+        assert expected.keys() == STATS_PERIODS.keys()
+
+        key = (self.project.id, release_v1_0_0)
+        with freeze_time(now):
+            for age in (
+                timedelta(minutes=10),
+                timedelta(hours=30),
+                timedelta(days=5),
+                timedelta(days=40),
+            ):
+                self.store_session(
+                    self.build_session(release=release_v1_0_0, started=int((now - age).timestamp()))
+                )
+
+            for period, (total, bucket_size, bucket_count) in expected.items():
+                with self.subTest(period=period):
+                    overview = self.backend.get_release_health_data_overview(
+                        [key], summary_stats_period=period, health_stats_period="24h"
+                    )[key]
+
+                    assert overview["total_sessions"] == total
+                    stats = overview["stats"]["24h"]
+                    assert len(stats) == bucket_count
+                    assert {b[0] - a[0] for a, b in zip(stats, stats[1:])} == {bucket_size}
+                    assert sum(count for _, count in stats) == total
 
 
 class GetProjectReleaseStatsTestCase(TestCase, ReleaseHealthBaseTestCase):
