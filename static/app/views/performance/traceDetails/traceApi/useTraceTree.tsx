@@ -4,7 +4,10 @@ import type {UseQueryResult} from '@tanstack/react-query';
 
 import type {HydratedReplayRecord} from 'sentry/types/replay';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {hasClockDriftCorrectionFeature} from 'sentry/views/performance/traceDetails/traceModels/clockDriftCorrection';
+import {
+  getClockDriftOffsets,
+  hasClockDriftCorrectionFeature,
+} from 'sentry/views/performance/traceDetails/traceModels/clockDriftCorrection';
 import {TraceTree} from 'sentry/views/performance/traceDetails/traceModels/traceTree';
 import {useTraceState} from 'sentry/views/performance/traceDetails/traceState/traceStateProvider';
 
@@ -71,6 +74,17 @@ export function useTraceTree({
             : undefined,
         },
       });
+
+      for (const offsetMs of getClockDriftOffsets(newTree.root)) {
+        // Record the size without the sign, so shifts in opposite directions don't cancel out
+        Sentry.metrics.distribution('ui.trace.clock_drift_shift', Math.abs(offsetMs), {
+          unit: 'millisecond',
+          attributes: {
+            viewed_trace_id: traceSlug,
+            direction: offsetMs > 0 ? 'later' : 'earlier',
+          },
+        });
+      }
 
       setTree(newTree);
       newTree.build();
