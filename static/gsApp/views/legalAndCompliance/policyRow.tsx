@@ -18,9 +18,9 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import type {Policy, Subscription} from 'getsentry/types';
 import {PolicyStatus} from 'getsentry/views/legalAndCompliance/policyStatus';
 import {PanelItemPolicy} from 'getsentry/views/legalAndCompliance/styles';
+import {useAcceptPolicy} from 'getsentry/views/legalAndCompliance/useAcceptPolicy';
 
 type PolicyRowProps = {
-  onAccept: (policy: Policy) => void;
   policies: Record<string, Policy>;
   policy: Policy;
   subscription: Subscription;
@@ -35,7 +35,6 @@ export function PolicyRow({
   policies,
   showUpdated,
   showConsentText = true,
-  onAccept,
   subscription,
 }: PolicyRowProps) {
   const {openModal} = useModal();
@@ -45,6 +44,7 @@ export function PolicyRow({
 
   const parentPolicy = policy.parent ? policies[policy.parent] : null;
   const curPolicy = parentPolicy && !parentPolicy.consent ? parentPolicy : policy;
+  const {acceptPolicy, isAccepting} = useAcceptPolicy(subscription, curPolicy);
 
   const user = ConfigStore.get('user');
   const companyName = subscription?.companyName ?? organization.name;
@@ -159,7 +159,7 @@ export function PolicyRow({
                     size="sm"
                     variant="primary"
                     onClick={() => {
-                      onAccept(curPolicy);
+                      acceptPolicy();
                       closeModal();
                     }}
                   >
@@ -221,6 +221,7 @@ export function PolicyRow({
               size="sm"
               variant="primary"
               onClick={showModal}
+              busy={isAccepting}
               disabled={activeSuperUser || !hasBillingAccess}
               tooltipProps={{
                 title: activeSuperUser
