@@ -12,6 +12,7 @@ from rest_framework.exceptions import AuthenticationFailed
 from sentry.apidocs.formats import NumericIdStr, numeric_id
 from sentry.db.models import BoundedBigIntegerField
 from sentry.service_accounts.models import ServiceAccount, ServiceAccountReplica
+from sentry.service_accounts.services.service_account.model import RpcServiceAccount
 from sentry.users.api.serializers.user import (
     DetailedSelfUserSerializerResponse,
     UserSerializerResponse,
@@ -24,11 +25,33 @@ from sentry.viewer_context import ActorType, get_viewer_context
 SERVICE_ACCOUNT_EMAIL_DOMAIN = "service-accounts.sentry.invalid"
 
 
-def public_user_id(account: ServiceAccount | ServiceAccountReplica) -> NumericIdStr:
+def public_user_id(
+    account: ServiceAccount | ServiceAccountReplica | RpcServiceAccount,
+) -> NumericIdStr:
     """The account's id in the user shape, taken from the user id sequence so no user has it."""
     if account.public_user_id is None:
         raise ValueError(f"Service account {account.name!r} has no public_user_id")
     return numeric_id(account.public_user_id)
+
+
+def _parse_public_user_id(value: int | str | None) -> int | None:
+    """The number an id from a path or a body names, or None if no account could have it."""
+    if value is None or not str(value).isdigit():
+        return None
+    number = int(value)
+    if number > BoundedBigIntegerField.MAX_VALUE:
+        return None
+    return number
+
+
+def get_service_account(organization_id: int, account_id: int | str) -> ServiceAccount | None:
+    """The org's active account with this public user id, the id the API shows."""
+    number = _parse_public_user_id(account_id)
+    if number is None:
+        return None
+    return ServiceAccount.objects.get_or_none(
+        public_user_id=number, organization_id=organization_id, is_active=True
+    )
 
 
 def service_account_id_from_user_id(user_id: int | str | None) -> int | None:
@@ -36,10 +59,8 @@ def service_account_id_from_user_id(user_id: int | str | None) -> int | None:
     The service account whose public user id this is, or None for a person's id or a non-id
     like `me`. Reads control.
     """
-    if user_id is None or not str(user_id).isdigit():
-        return None
-    number = int(user_id)
-    if number > BoundedBigIntegerField.MAX_VALUE:
+    number = _parse_public_user_id(user_id)
+    if number is None:
         return None
     account = ServiceAccount.objects.get_or_none(public_user_id=number)
     if account is None:

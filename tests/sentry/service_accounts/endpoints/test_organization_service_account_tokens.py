@@ -95,7 +95,9 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         other_account = self.create_service_account(organization=self.organization, name="other")
         self.create_token(service_account=other_account, name="other-account")
 
-        response = self.get_success_response(self.organization.slug, self.service_account.id)
+        response = self.get_success_response(
+            self.organization.slug, self.service_account.public_user_id
+        )
 
         assert [row["name"] for row in response.data] == ["newer", "older"]
         assert response.data[0] == {
@@ -113,7 +115,9 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         application = self.create_api_application(name="Sentry MCP")
         self.create_token(name="Sentry MCP", application=application)
 
-        response = self.get_success_response(self.organization.slug, self.service_account.id)
+        response = self.get_success_response(
+            self.organization.slug, self.service_account.public_user_id
+        )
 
         assert response.data[0]["application"] == {
             "id": str(application.id),
@@ -125,7 +129,9 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         self.create_token()
         self.login_as_role("member")
 
-        response = self.get_success_response(self.organization.slug, self.service_account.id)
+        response = self.get_success_response(
+            self.organization.slug, self.service_account.public_user_id
+        )
 
         assert len(response.data) == 1
 
@@ -133,7 +139,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
     def test_create(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="post",
             name="deploys",
             scopes=["project:releases", "project:read", "project:read"],
@@ -178,7 +184,9 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         }
 
         # The plaintext is never returned again.
-        response = self.get_success_response(self.organization.slug, self.service_account.id)
+        response = self.get_success_response(
+            self.organization.slug, self.service_account.public_user_id
+        )
         assert "token" not in response.data[0]
         assert plaintext not in str(response.content)
 
@@ -186,7 +194,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
     def test_create_replicates_token_to_cell(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="post",
             name="deploys",
             scopes=["project:read"],
@@ -207,7 +215,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         ):
             response = self.get_success_response(
                 self.organization.slug,
-                self.service_account.id,
+                self.service_account.public_user_id,
                 method="post",
                 name="deploys",
                 scopes=["project:read"],
@@ -225,7 +233,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         expires_at = timezone.now() + timedelta(days=30)
         response = self.get_success_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="post",
             name="deploys",
             scopes=["project:read"],
@@ -240,7 +248,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
     def test_create_with_null_expiration_never_expires(self) -> None:
         response = self.get_success_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="post",
             name="deploys",
             scopes=["project:read"],
@@ -254,7 +262,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
     def test_create_rejects_past_expiration(self) -> None:
         response = self.get_error_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="post",
             name="deploys",
             scopes=["project:read"],
@@ -268,7 +276,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
     def test_create_rejects_scopes_the_account_lacks(self) -> None:
         response = self.get_error_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="post",
             name="deploys",
             scopes=["project:read", "org:write"],
@@ -286,7 +294,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
 
         response = self.get_error_response(
             self.organization.slug,
-            service_account.id,
+            service_account.public_user_id,
             method="post",
             name="deploys",
             scopes=["org:read", "org:admin"],
@@ -301,7 +309,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
     def test_create_requires_name_and_scopes(self) -> None:
         response = self.get_error_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="post",
             scopes=[],
             status_code=400,
@@ -315,7 +323,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
 
         self.get_error_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="post",
             name="deploys",
             scopes=["project:read"],
@@ -329,7 +337,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
 
         self.get_success_response(
             self.organization.slug,
-            self.service_account.id,
+            self.service_account.public_user_id,
             method="post",
             name="deploys",
             scopes=["project:read"],
@@ -375,7 +383,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
             for service_account in (hidden_account, all_projects_account):
                 response = self.get_error_response(
                     self.organization.slug,
-                    service_account.id,
+                    service_account.public_user_id,
                     method="post",
                     name="deploys",
                     scopes=["project:read"],
@@ -386,7 +394,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
 
             self.get_success_response(
                 self.organization.slug,
-                visible_account.id,
+                visible_account.public_user_id,
                 method="post",
                 name="deploys",
                 scopes=["project:read"],
@@ -394,7 +402,9 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
             )
 
     def test_service_account_caller_cannot_list(self) -> None:
-        url = reverse(self.endpoint, args=[self.organization.slug, self.service_account.id])
+        url = reverse(
+            self.endpoint, args=[self.organization.slug, self.service_account.public_user_id]
+        )
 
         with (
             mock.patch.object(
@@ -409,7 +419,9 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         assert response.data["detail"]["code"] == "user-required"
 
     def test_service_account_caller_cannot_create(self) -> None:
-        url = reverse(self.endpoint, args=[self.organization.slug, self.service_account.id])
+        url = reverse(
+            self.endpoint, args=[self.organization.slug, self.service_account.public_user_id]
+        )
 
         with (
             mock.patch.object(
@@ -432,7 +444,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         other = self.create_service_account(organization=other_organization, name="other")
         self.create_token(service_account=other)
 
-        self.get_error_response(self.organization.slug, other.id, status_code=404)
+        self.get_error_response(self.organization.slug, other.public_user_id, status_code=404)
 
     def test_create_for_other_org_returns_404(self) -> None:
         with assume_test_silo_mode(SiloMode.CELL):
@@ -441,7 +453,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
 
         self.get_error_response(
             self.organization.slug,
-            other.id,
+            other.public_user_id,
             method="post",
             name="deploys",
             scopes=["org:read"],
@@ -453,7 +465,9 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
     def test_deleted_account_returns_404(self) -> None:
         self.service_account.deactivate()
 
-        self.get_error_response(self.organization.slug, self.service_account.id, status_code=404)
+        self.get_error_response(
+            self.organization.slug, self.service_account.public_user_id, status_code=404
+        )
 
     def test_create_after_concurrent_delete_returns_404(self) -> None:
         convert_args = OrganizationServiceAccountTokenIndexEndpoint.convert_args
@@ -479,7 +493,7 @@ class OrganizationServiceAccountTokenIndexTest(ServiceAccountTokenTestCase):
         ):
             self.get_error_response(
                 self.organization.slug,
-                service_account_id,
+                self.service_account.public_user_id,
                 method="post",
                 name="deploys",
                 scopes=["org:read"],
@@ -502,7 +516,10 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
 
     def test_revoke(self) -> None:
         self.get_success_response(
-            self.organization.slug, self.service_account.id, self.token.id, status_code=204
+            self.organization.slug,
+            self.service_account.public_user_id,
+            self.token.id,
+            status_code=204,
         )
 
         self.token.refresh_from_db()
@@ -549,7 +566,7 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
         )
 
         self.get_success_response(
-            self.organization.slug, self.service_account.id, token.id, status_code=204
+            self.organization.slug, self.service_account.public_user_id, token.id, status_code=204
         )
 
         token.refresh_from_db()
@@ -566,7 +583,10 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
             ),
         ):
             self.get_success_response(
-                self.organization.slug, self.service_account.id, self.token.id, status_code=204
+                self.organization.slug,
+                self.service_account.public_user_id,
+                self.token.id,
+                status_code=204,
             )
 
         self.token.refresh_from_db()
@@ -574,10 +594,16 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
 
     def test_revoked_token_returns_404(self) -> None:
         self.get_success_response(
-            self.organization.slug, self.service_account.id, self.token.id, status_code=204
+            self.organization.slug,
+            self.service_account.public_user_id,
+            self.token.id,
+            status_code=204,
         )
         self.get_error_response(
-            self.organization.slug, self.service_account.id, self.token.id, status_code=404
+            self.organization.slug,
+            self.service_account.public_user_id,
+            self.token.id,
+            status_code=404,
         )
 
         assert (
@@ -591,7 +617,7 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
         other_account = self.create_service_account(organization=self.organization, name="other")
 
         self.get_error_response(
-            self.organization.slug, other_account.id, self.token.id, status_code=404
+            self.organization.slug, other_account.public_user_id, self.token.id, status_code=404
         )
 
         self.token.refresh_from_db()
@@ -605,11 +631,14 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
 
         # The URL's org owns neither the account nor the token.
         self.get_error_response(
-            self.organization.slug, other_account.id, other_token.id, status_code=404
+            self.organization.slug, other_account.public_user_id, other_token.id, status_code=404
         )
         # The URL's account is in the org, but the token isn't.
         self.get_error_response(
-            self.organization.slug, self.service_account.id, other_token.id, status_code=404
+            self.organization.slug,
+            self.service_account.public_user_id,
+            other_token.id,
+            status_code=404,
         )
 
         other_token.refresh_from_db()
@@ -619,7 +648,10 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
         self.login_as_role("member")
 
         self.get_error_response(
-            self.organization.slug, self.service_account.id, self.token.id, status_code=403
+            self.organization.slug,
+            self.service_account.public_user_id,
+            self.token.id,
+            status_code=403,
         )
 
         self.token.refresh_from_db()
@@ -629,7 +661,10 @@ class OrganizationServiceAccountTokenDetailsTest(ServiceAccountTokenTestCase):
         self.login_as_role("manager")
 
         self.get_success_response(
-            self.organization.slug, self.service_account.id, self.token.id, status_code=204
+            self.organization.slug,
+            self.service_account.public_user_id,
+            self.token.id,
+            status_code=204,
         )
 
 

@@ -902,7 +902,7 @@ class OAuthTokenView(View):
                 "email": account["email"],
                 "kind": "service_account",
             },
-            "service_account_id": str(token.service_account_id),
+            "service_account_id": account["id"],
             "organization_id": str(token.organization_id),
         }
         return HttpResponse(json.dumps(token_information), content_type="application/json")
