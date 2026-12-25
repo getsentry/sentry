@@ -5,6 +5,8 @@ from typing import Any
 import sentry_sdk
 
 from sentry.hybridcloud.tasks.deliver_from_outbox import (
+    DRAIN_PROCESSING_DEADLINE,
+    DRAIN_STOP_STARTING_AFTER,
     process_outbox_batch,
     schedule_outbox_model,
 )
@@ -37,7 +39,7 @@ def enqueue_group_action_log_outbox_jobs(concurrency: int | None = None, **kwarg
     name="sentry.issues.action_log.tasks.drain_group_action_log_outbox_shards",
     namespace=issues_action_log_tasks,
     silo_mode=SiloMode.CELL,
-    processing_deadline_duration=90,
+    processing_deadline_duration=DRAIN_PROCESSING_DEADLINE,
 )
 def drain_group_action_log_outbox_shards(
     outbox_identifier_low: int = 0,
@@ -48,6 +50,7 @@ def drain_group_action_log_outbox_shards(
             outbox_identifier_hi=outbox_identifier_hi,
             outbox_identifier_low=outbox_identifier_low,
             outbox_model=GroupActionLogOutbox,
+            stop_starting_after=DRAIN_STOP_STARTING_AFTER,
         )
     except Exception:
         sentry_sdk.capture_exception()
