@@ -10,7 +10,8 @@ getsentry rootdir). This script handles the translation.
 Usage:
     python3 compute-sentry-selected-tests.py \
         --coverage-db .coverage.combined \
-        --changed-files "src/sentry/models/organization.py tests/sentry/test_org.py"
+        --changed-files "src/sentry/models/organization.py tests/sentry/test_org.py" \
+        --base-rev HEAD^1
 """
 
 from __future__ import annotations
@@ -20,7 +21,9 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 from count_test_items import count_tests_in_file
@@ -140,6 +143,15 @@ ALWAYS_RUN_TESTS: set[str] = {
     "tests/sentry/workflow_engine/endpoints/validators/test_metric_data_source_schema.py",
 }
 
+# FULL_SUITE_TRIGGERS covers src/sentry/features/ because flags register at
+# import time, so coverage never maps a registration to a test. A change that
+# only adds or removes flags here can still be mapped: it can only break code
+# that names those flags.
+FEATURE_FLAGS_FILE = "src/sentry/features/temporary.py"
+FEATURE_REGISTRY_TESTS = "tests/sentry/features/"
+# temporary.py keeps every registration on one line under `# fmt: off`.
+FLAG_REGISTRATION_RE = re.compile(r'^\s*manager\.add\("([^"]+)",.*\)\s*(?:#.*)?$')
+
 # Seer public-API matrix discovers published mutations at collection time, so
 # endpoint module edits (including publish_status flips) need an explicit include.
 PUBLIC_API_MATRIX_TEST = "tests/sentry/seer/endpoints/test_organization_agent_token.py"
@@ -170,6 +182,51 @@ def _changed_files_match_public_api_matrix_paths(changed_files: list[str]) -> li
         for f in changed_files
         if any(matches_trigger(f, t) for t in PUBLIC_API_MATRIX_PATH_TRIGGERS)
     ]
+
+
+def changed_flag_names(base_rev: str) -> set[str] | None:
+    """Flags that the change adds to or removes from FEATURE_FLAGS_FILE since base_rev.
+
+    None when it changes anything else there, such as a flag's arguments, a
+    flag that's on by default, or code, because those can affect tests that
+    never name the flag.
+    """
+    try:
+        old = subprocess.run(
+            ["git", "show", f"{base_rev}:{FEATURE_FLAGS_FILE}"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        new = Path(FEATURE_FLAGS_FILE).read_text()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+    old_lines = Counter(old.splitlines())
+    new_lines = Counter(new.splitlines())
+    names: dict[str, set[str]] = {"added": set(), "removed": set()}
+    for kind, lines in (("added", new_lines - old_lines), ("removed", old_lines - new_lines)):
+        for line in lines:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            match = FLAG_REGISTRATION_RE.match(line)
+            if match is None or "default=True" in line:
+                return None
+            names[kind].add(match.group(1))
+    if names["added"] & names["removed"]:
+        return None
+    return names["added"] | names["removed"]
+
+
+def _files_mentioning(roots: list[str], names: set[str], pattern: str = "*.py") -> set[str]:
+    found: set[str] = set()
+    for root in roots:
+        for path in Path(root).rglob(pattern):
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            if any(name in text for name in names):
+                found.add(path.as_posix())
+    return found
 
 
 def _query_coverage(coverage_db_path: str, db_file_paths: list[str]) -> set[str]:
@@ -225,6 +282,11 @@ def main() -> int:
         default="",
         help="Space-separated previous filenames for renamed files (queried against coverage DB)",
     )
+    parser.add_argument(
+        "--base-rev",
+        help=f"Revision the change is based on. Lets a change to {FEATURE_FLAGS_FILE} that "
+        "only adds or removes flags skip the full suite",
+    )
     parser.add_argument("--output", help="Output file path for selected test files (one per line)")
     parser.add_argument("--github-output", action="store_true", help="Write to GITHUB_OUTPUT")
     args = parser.parse_args()
@@ -243,9 +305,24 @@ def main() -> int:
         print("No changed files provided, running full test suite")
         affected_test_files: set[str] = set()
     else:
-        all_paths = changed + previous_filenames
+        flag_names = None
+        if args.base_rev and FEATURE_FLAGS_FILE in changed:
+            flag_names = changed_flag_names(args.base_rev)
+        # Code that names an added or removed flag is mapped as if it changed,
+        # so tests that reach it through a helper are selected too. Code that
+        # coverage can't map, such as a default in conf/server.py, still runs
+        # the full suite.
+        flag_sources: list[str] = []
+        if flag_names:
+            print(f"Flags added or removed: {', '.join(sorted(flag_names))}")
+            flag_sources = sorted(_files_mentioning(["src"], flag_names) - set(changed))
+
+        all_paths = changed + previous_filenames + flag_sources
         triggered_by = [
-            f for f in all_paths if any(matches_trigger(f, t) for t in FULL_SUITE_TRIGGERS)
+            f
+            for f in all_paths
+            if any(matches_trigger(f, t) for t in FULL_SUITE_TRIGGERS)
+            and not (flag_names is not None and f == FEATURE_FLAGS_FILE)
         ]
         if triggered_by:
             print(f"Full test suite triggered by: {', '.join(triggered_by)}")
@@ -253,10 +330,17 @@ def main() -> int:
         else:
             selective_applied = True
 
+            flag_tests: set[str] = set()
+            if flag_names:
+                flag_tests = _files_mentioning(list(TEST_DIRS), flag_names, "test_*.py")
+                flag_tests.update(
+                    p.as_posix() for p in Path(FEATURE_REGISTRY_TESTS).rglob("test_*.py")
+                )
+
             # Map repo-relative paths to DB format (add ../sentry/ prefix).
             # Include previous filenames for renames so the coverage DB
             # (which still stores the old path) can find the right tests.
-            db_paths = [DB_PREFIX + f for f in changed]
+            db_paths = [DB_PREFIX + f for f in changed + flag_sources]
             for old_name in previous_filenames:
                 db_paths.append(DB_PREFIX + old_name)
 
@@ -268,7 +352,9 @@ def main() -> int:
                 return 1
 
             # Union with static import search so files invisible to coverage are still caught.
-            changed_source_files = [f for f in changed if not _is_test(f) and f.endswith(".py")]
+            changed_source_files = [
+                f for f in changed + flag_sources if not _is_test(f) and f.endswith(".py")
+            ]
             if changed_source_files:
                 static_tests = find_test_imports(changed_source_files, Path.cwd())
                 static_tests = {
@@ -278,6 +364,7 @@ def main() -> int:
                 }
                 affected_test_files.update(static_tests)
 
+            affected_test_files.update(flag_tests)
             affected_test_files -= EXCLUDED_TEST_FILES
 
             # Extra mapped files
