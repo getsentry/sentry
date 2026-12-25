@@ -1,3 +1,9 @@
+## 4.14.0
+
+### New Features ✨
+
+- (repos) Add an endpoint to unlink a repository from a project by @BYK with @sentry-junior in [#135945](https://github.com/getsentry/sentry/pull/135945)
+
 ## 4.13.0
 
 ### Bug Fixes 🐛
