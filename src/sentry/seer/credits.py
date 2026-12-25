@@ -19,6 +19,7 @@ from sentry.seer.agent.client_models import RepoPRState, SeerRunState
 
 # Seer's failure_reason and pr_creation_error_code when the org ran out of credits.
 OUT_OF_CREDITS = "out_of_credits"
+OUT_OF_CREDITS_BLOCK_ID_PREFIX = "error-out-of-credits-"
 
 
 SeerCreditDenialReason = Literal["not_enough_credits", "daily_cap_exceeded"]
