@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal
 
 from sentry.inbox.event_data import (
     InboxEventData,
@@ -142,21 +142,11 @@ class NotebookParticipantAddedEventType(InboxEventType[Notebook, NotebookPartici
         return "Added you to the investigation"
 
 
-class NotebookCommonFields(TypedDict):
+def _get_fields(*, subject: Notebook, target: NotificationTarget, url: str) -> dict[str, Any]:
     """The fields every notebook notification shares, for its `NotebookNotificationData`."""
+    # Importing the Slack integration package at module level creates an import cycle.
+    from sentry.seer.entrypoints.slack.investigation import get_direct_message_fields
 
-    organization_id: int
-    notebook_title: str
-    url: str
-    settings_url: str
-    summary: str | None
-    status: str
-    participants: list[str]
-    chart_url: str | None
-    chart_alt_text: str
-
-
-def _get_common_fields(*, subject: Notebook, url: str) -> NotebookCommonFields:
     organization = Organization.objects.get_from_cache(id=subject.organization_id)
     # Everything the notification shows is gathered here, in the send task, so rendering needs
     # no lookups. The chart is cached, so recipients after the first reuse it.
@@ -171,6 +161,12 @@ def _get_common_fields(*, subject: Notebook, url: str) -> NotebookCommonFields:
         "participants": [person["name"] for person in card.participants],
         "chart_url": card.chart_url,
         "chart_alt_text": card.chart_alt_text,
+        **get_direct_message_fields(
+            investigation=subject,
+            target=target,
+            url=url,
+            thread_key=NOTEBOOK.get_thread_key(subject=subject),
+        ),
     }
 
 
@@ -197,7 +193,7 @@ class NotebookMentionedNotifier(InboxNotifier[Notebook, NotebookMentionedData]):
             else None
         )
         return NotebookMentioned(
-            **_get_common_fields(subject=subject, url=url),
+            **_get_fields(subject=subject, target=target, url=url),
             actor_name=author.get_display_name() if author is not None else None,
             team_mention=self.recipient == "team",
             comment_text=comment.body,
@@ -213,7 +209,9 @@ class NotebookParticipantAddedNotifier(InboxNotifier[Notebook, NotebookParticipa
         url: str,
         target: NotificationTarget,
     ) -> NotificationData:
-        return NotebookParticipantAdded(**_get_common_fields(subject=subject, url=url))
+        return NotebookParticipantAdded(
+            **_get_fields(subject=subject, target=target, url=url),
+        )
 
 
 NOTEBOOK = NotebookItemType()
