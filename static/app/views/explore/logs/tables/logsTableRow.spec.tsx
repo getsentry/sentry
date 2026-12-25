@@ -1672,7 +1672,6 @@ describe('logsTableRow', () => {
       features: [
         'ourlogs-enabled',
         'ourlogs-ingestion',
-        'inbound-filters-v2',
         'inbound-filters-v2-ui',
         'inbound-filters-in-product-flows',
       ],
@@ -1846,7 +1845,6 @@ describe('logsTableRow', () => {
     });
 
     it.each([
-      'inbound-filters-v2',
       'inbound-filters-v2-ui',
       'inbound-filters-in-product-flows',
       'ourlogs-ingestion',
