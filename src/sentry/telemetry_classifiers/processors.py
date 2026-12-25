@@ -57,6 +57,17 @@ def user_and_assistant_messages(spans: Sequence[Event]) -> list[Event]:
     return [message for message in messages(spans) if message["role"] in ("user", "assistant")]
 
 
+def user_visible_messages(spans: Sequence[Event]) -> list[Event]:
+    """Like ``user_and_assistant_messages``, without LLM calls made directly by a tool.
+
+    The agent reads those replies, but the user never does.
+    """
+    # Spans that start in the same second can be out of order, so collect every tool ID first.
+    tool_ids = {span["span_id"] for span in spans if span.get("gen_ai.operation.type") == "tool"}
+    visible = [span for span in spans if span.get("parent_span") not in tool_ids]
+    return user_and_assistant_messages(visible)
+
+
 def tool_calls(spans: Sequence[Event]) -> list[Event]:
     """Turn tool spans into one event per tool call.
 
