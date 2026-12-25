@@ -1,9 +1,7 @@
 import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 
-import type {
-  TimeseriesAnnotation,
-  TimeseriesAnnotationType,
-} from './timeseriesAnnotation';
+import type {TimeseriesAnnotationType} from './annotationAvailability';
+import type {TimeseriesAnnotation} from './timeseriesAnnotation';
 
 /**
  * What an annotation is: a release, or one of the timeseries annotation types.

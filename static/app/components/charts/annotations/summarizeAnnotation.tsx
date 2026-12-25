@@ -4,12 +4,12 @@ import {Tag} from '@sentry/scraps/badge';
 import {formatDateTime} from '@sentry/scraps/dateTime';
 import type {TagVariant} from '@sentry/scraps/theme';
 
-import {formatTimeRange} from 'sentry/components/charts/bands/chartBandTooltip';
+import {formatTimeRange} from 'sentry/components/charts/formatChartDateTime';
 import {t} from 'sentry/locale';
 import {defined} from 'sentry/utils/defined';
 import {getExactDuration} from 'sentry/utils/duration/getExactDuration';
 
-import {ANNOTATION_CATEGORIES} from './kinds';
+import {ANNOTATION_CATEGORIES} from './categories';
 import type {TimeseriesAnnotation} from './timeseriesAnnotation';
 import type {AnnotationItem} from './types';
 

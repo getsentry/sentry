@@ -2,11 +2,13 @@ import {useState} from 'react';
 import {keepPreviousData, skipToken, useQuery} from '@tanstack/react-query';
 import {parseAsArrayOf, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
-import {ANNOTATION_CATEGORY_ORDER} from 'sentry/components/charts/annotations/kinds';
 import {
   annotationTypeParam,
   DATASET_SCOPES,
   enabledAnnotationCategories,
+} from 'sentry/components/charts/annotations/annotationAvailability';
+import {ANNOTATION_CATEGORY_ORDER} from 'sentry/components/charts/annotations/categories';
+import {
   timeseriesAnnotationToItem,
   type AnnotationListRow,
 } from 'sentry/components/charts/annotations/timeseriesAnnotation';

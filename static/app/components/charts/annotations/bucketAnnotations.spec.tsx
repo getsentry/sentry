@@ -1,6 +1,5 @@
-import type {AnnotationItem} from 'sentry/components/charts/annotations/types';
-
 import {bucketAnnotations} from './bucketAnnotations';
+import type {AnnotationItem} from './types';
 
 const HOUR = 60 * 60 * 1000;
 const START = new Date('2026-11-03T12:00:00Z').getTime();

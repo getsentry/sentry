@@ -1,4 +1,5 @@
 import type {ComponentType} from 'react';
+import type {Theme} from '@emotion/react';
 import {IconFilter} from '@sentry/icons/filter';
 import {IconFlag} from '@sentry/icons/flag';
 import {IconLightning} from '@sentry/icons/lightning';
@@ -58,4 +59,32 @@ export function annotationCategoriesIn(
 
 export function totalAnnotationCount(counts: readonly AnnotationCount[]): number {
   return counts.reduce((total, {count}) => total + count, 0);
+}
+
+export type AnnotationCategoryColors = Record<AnnotationCategory, string>;
+
+/**
+ * Gives each category a fixed color from the full categorical palette, so a
+ * category looks the same in the chart and the list whatever else is shown.
+ * Skips the palette's darkest colors, which are hard to see on small marks.
+ */
+export function getAnnotationCategoryColors(theme: Theme): AnnotationCategoryColors {
+  const [blurple, , , , , pink, , orange, yellow, lime, green] =
+    theme.tokens.dataviz.categorical[10];
+
+  return {
+    release: blurple,
+    feature_flag_change: pink,
+    inbound_filter_change: yellow,
+    custom: orange,
+    infrastructure_change: green,
+    sdk_update: lime,
+  };
+}
+
+export function getAnnotationIconColors(theme: Theme): AnnotationCategoryColors {
+  return {
+    ...getAnnotationCategoryColors(theme),
+    inbound_filter_change: theme.tokens.content.warning,
+  };
 }

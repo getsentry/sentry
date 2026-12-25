@@ -2,12 +2,12 @@ import {ThemeFixture} from 'sentry-fixture/theme';
 
 import {act, render, waitFor} from 'sentry-test/reactTestingLibrary';
 
+import {getAnnotationCategoryColors} from 'sentry/components/charts/annotations/categories';
 import type {AnnotationCount} from 'sentry/components/charts/annotations/types';
 import {BaseChart} from 'sentry/components/charts/baseChart';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 
-import {getAnnotationCategoryColors} from './annotationCategoryColors';
 import {
   AnnotationsChart,
   annotationsToSeries,
