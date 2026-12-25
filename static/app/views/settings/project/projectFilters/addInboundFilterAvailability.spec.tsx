@@ -1,6 +1,8 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 import {ProjectFixture} from 'sentry-fixture/project';
 
+import type {Project} from 'sentry/types/project';
+
 import {getAddInboundFilterAvailability} from './addInboundFilterAvailability';
 
 describe('getAddInboundFilterAvailability', () => {
@@ -32,6 +34,14 @@ describe('getAddInboundFilterAvailability', () => {
     expect(
       getAddInboundFilterAvailability(organization, ProjectFixture({features: []}))
         .disabledReason
+    ).toBe('Your plan does not include custom inbound filters');
+  });
+
+  it('is disabled when the project has no features list', () => {
+    const slimProject = {...project, features: undefined} as unknown as Project;
+
+    expect(
+      getAddInboundFilterAvailability(organization, slimProject).disabledReason
     ).toBe('Your plan does not include custom inbound filters');
   });
 
