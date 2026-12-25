@@ -34,13 +34,9 @@ describe('DetectorTransactionsConfig', () => {
       expect(params.project).toEqual(['1']);
     });
 
-    it('on-demand success (apdex) returns METRICS_ENHANCED and prefixed query', () => {
-      const orgWithFeature = OrganizationFixture({
-        features: ['on-demand-metrics-extraction', 'on-demand-metrics-ui'],
-      });
-
+    it('queries apdex for a legacy generic metrics detector', () => {
       const key = DetectorTransactionsConfig.getSeriesQueryOptions({
-        organization: orgWithFeature,
+        organization,
         aggregate: 'apdex()',
         interval: 60,
         query: 'transaction.duration:>0',
@@ -55,6 +51,7 @@ describe('DetectorTransactionsConfig', () => {
       const {options} = parseQueryKey(key);
       const params = options.query!;
       expect(params.dataset).toBe(DiscoverDatasets.METRICS_ENHANCED);
+      expect(params.yAxis).toBe('apdex()');
       expect(params.query).toBe('transaction.duration:>0');
       expect(params.interval).toBe('1m');
     });
