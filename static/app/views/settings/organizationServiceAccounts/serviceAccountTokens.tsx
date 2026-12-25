@@ -30,6 +30,7 @@ import {
   serviceAccountTokensApiOptions,
   useRevokeServiceAccountToken,
 } from './serviceAccountApi';
+import {ServiceAccountAuthorizedApplications} from './serviceAccountAuthorizedApplications';
 import type {ServiceAccount, ServiceAccountToken} from './types';
 import {useCannotManageReason} from './useServiceAccountAccess';
 
@@ -134,7 +135,8 @@ export function ServiceAccountTokens({account}: {account: ServiceAccount}) {
     ...serviceAccountTokensApiOptions(organization, account.id, {cursor}),
     select: selectJsonWithHeaders,
   });
-  const tokens = data?.json ?? [];
+  // Tokens issued to OAuth applications are listed by application below instead.
+  const tokens = (data?.json ?? []).filter(token => !token.application);
   const revokeToken = useRevokeServiceAccountToken(organization, account.id);
 
   const openCreateToken = () =>
@@ -284,6 +286,13 @@ export function ServiceAccountTokens({account}: {account: ServiceAccount}) {
           )}
         </Text>
       )}
+
+      <ServiceAccountAuthorizedApplications
+        organization={organization}
+        serviceAccountId={account.id}
+        cannotManageReason={cannotManageReason}
+        onRevoke={tokenId => revokeToken.mutateAsync(tokenId)}
+      />
     </Stack>
   );
 }

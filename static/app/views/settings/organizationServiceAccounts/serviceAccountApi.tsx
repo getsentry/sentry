@@ -114,6 +114,17 @@ export function serviceAccountTokensApiOptions(
   );
 }
 
+/** Every page of the account's tokens, for views that need the whole list. */
+export function serviceAccountTokensInfiniteOptions(
+  organization: Organization,
+  serviceAccountId: string
+) {
+  return apiOptions.asInfinite<ServiceAccountToken[]>()(
+    '/organizations/$organizationIdOrSlug/service-accounts/$serviceAccountId/tokens/',
+    {path: {organizationIdOrSlug: organization.slug, serviceAccountId}, staleTime: 0}
+  );
+}
+
 export function useCreateServiceAccountToken(
   organization: Organization,
   serviceAccountId: string,
