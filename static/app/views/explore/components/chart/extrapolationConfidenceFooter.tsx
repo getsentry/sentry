@@ -11,7 +11,7 @@ import type {Plottable} from 'sentry/views/dashboards/widgets/timeSeriesWidget/p
 import {WarningIcon} from './placeholder';
 
 const DATA_CONFIDENCE_DOCS_URL =
-  'https://docs.sentry.io/concepts/key-terms/extrapolation/#data-confidence';
+  'https://docs.sentry.io/concepts/key-terms/sample-rates/#balance-sample-rates-with-data-confidence';
 
 interface ExtrapolationConfidenceFooterProps {
   plottables: Plottable[];
