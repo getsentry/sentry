@@ -17,6 +17,8 @@ interface AgentHandoffPromptProps<Flow extends AgentHandoffFlow> {
   /** Receives the ID of the handoff whose prompt was copied, for analytics. */
   onCopySuccess?: (handoffId: string) => void;
   onSelect?: () => void;
+  /** Rendered under the copy button, such as a waiting state once the prompt is copied. */
+  status?: React.ReactNode;
 }
 
 export function AgentHandoffPrompt<Flow extends AgentHandoffFlow>({
@@ -25,6 +27,7 @@ export function AgentHandoffPrompt<Flow extends AgentHandoffFlow>({
   flow,
   onCopySuccess,
   onSelect,
+  status,
 }: AgentHandoffPromptProps<Flow>) {
   const {copyPrompt, copyDisabled, handoff} = useHandoffPromptCopy({
     flow,
@@ -57,6 +60,8 @@ export function AgentHandoffPrompt<Flow extends AgentHandoffFlow>({
       >
         {t('Copy prompt')}
       </Button>
+
+      {status}
 
       <Flex justify="end" paddingTop="xs">
         <FeedbackButton

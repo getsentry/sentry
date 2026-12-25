@@ -1,4 +1,4 @@
-import {Fragment} from 'react';
+import {Fragment, useState} from 'react';
 import styled from '@emotion/styled';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -7,8 +7,10 @@ import {Heading} from '@sentry/scraps/text';
 import {AgentHandoffPrompt} from 'sentry/components/agentHandoff/agentHandoffPrompt';
 import {AgentHandoffFlow} from 'sentry/components/agentHandoff/types';
 import {Benefit} from 'sentry/components/onboarding/benefit';
+import {ScmCollapsibleReveal} from 'sentry/components/onboarding/scm/scmCollapsibleReveal';
 import {t} from 'sentry/locale';
 
+import {AgentConnectionWaiting} from './agentConnectionWaiting';
 import type {AgenticProgressRun} from './types';
 
 export type AgentSetupCopySource = 'prompt';
@@ -28,6 +30,10 @@ export function AgentSetupCard({
   onSelectSnippet,
   run,
 }: AgentSetupCardProps) {
+  // The host swaps this card for the progress list once the agent connects, which
+  // also ends the wait.
+  const [copiedHandoffId, setCopiedHandoffId] = useState<string | null>(null);
+
   return (
     <Fragment>
       <Stack gap="xl" padding="xs 0 xl">
@@ -46,8 +52,16 @@ export function AgentSetupCard({
         context={run ? {runId: run.runId} : null}
         feedbackSource={feedbackSource}
         flow={flow}
-        onCopySuccess={handoffId => onCopyCommand('prompt', handoffId)}
+        onCopySuccess={handoffId => {
+          setCopiedHandoffId(handoffId);
+          onCopyCommand('prompt', handoffId);
+        }}
         onSelect={() => onSelectSnippet('prompt')}
+        status={
+          <ScmCollapsibleReveal open={copiedHandoffId !== null}>
+            {copiedHandoffId ? <AgentConnectionWaiting key={copiedHandoffId} /> : null}
+          </ScmCollapsibleReveal>
+        }
       />
     </Fragment>
   );
