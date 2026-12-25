@@ -27,6 +27,7 @@ from sentry.seer.agent.client_models import (
     SeerRunState,
 )
 from sentry.seer.agent.client_utils import AgentRunOptions, UserOrgContext
+from sentry.seer.agent.embed_widgets import get_embed_widgets
 from sentry.seer.autofix.commit_author import SeerCommitAuthor
 from sentry.seer.models import SeerApiError, SeerPermissionError
 from sentry.seer.models.run import SeerAgentRun, SeerRun, SeerRunMirrorStatus, SeerRunType
@@ -528,7 +529,6 @@ class TestSeerAgentClient(TestCase):
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
     @patch("sentry.seer.agent.client.collect_user_org_context")
-    @with_feature("organizations:seer-explorer-embeds")
     def test_start_run_includes_embed_widgets_by_default(
         self, mock_collect_context: MagicMock, mock_post: MagicMock, mock_access: MagicMock
     ) -> None:
@@ -545,7 +545,6 @@ class TestSeerAgentClient(TestCase):
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
     @patch("sentry.seer.agent.client.collect_user_org_context")
-    @with_feature("organizations:seer-explorer-embeds")
     def test_start_run_excludes_embed_widgets_when_disabled(
         self, mock_collect_context: MagicMock, mock_post: MagicMock, mock_access: MagicMock
     ) -> None:
@@ -558,25 +557,6 @@ class TestSeerAgentClient(TestCase):
 
         body = mock_post.call_args[0][0]
         assert "embed_widgets" not in body["agent_run_options"]
-
-    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
-    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
-    @patch("sentry.seer.agent.client.collect_user_org_context")
-    def test_code_mode_grants_embed_widgets_without_the_embeds_flag(
-        self, mock_collect_context: MagicMock, mock_post: MagicMock, mock_access: MagicMock
-    ) -> None:
-        """Code Mode ships the embed surface, so a run using it renders widgets whether
-        or not the org holds the embeds flag. Gating on the flag alone would leave those
-        runs emitting plain text where the rest of the product shows a widget."""
-        mock_access.return_value = (True, None)
-        mock_collect_context.return_value = {"user_id": self.user.id}
-        mock_post.return_value = self._mock_run_response()
-
-        client = SeerAgentClient(self.organization, self.user, enable_code_mode_tools="only")
-        client.start_run("Test query")
-
-        body = mock_post.call_args[0][0]
-        assert "embed_widgets" in body["agent_run_options"]
 
     @override_settings(SEER_API_SHARED_SECRET="test-secret-must-be-at-least-32-bytes-long")
     @patch("sentry.seer.agent.client.has_seer_access_with_detail", return_value=(True, None))
@@ -607,22 +587,6 @@ class TestSeerAgentClient(TestCase):
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
     @patch("sentry.seer.agent.client.collect_user_org_context")
-    def test_no_embed_widgets_without_code_mode_or_the_flag(
-        self, mock_collect_context: MagicMock, mock_post: MagicMock, mock_access: MagicMock
-    ) -> None:
-        mock_access.return_value = (True, None)
-        mock_collect_context.return_value = {"user_id": self.user.id}
-        mock_post.return_value = self._mock_run_response()
-
-        client = SeerAgentClient(self.organization, self.user, enable_code_mode_tools="off")
-        client.start_run("Test query")
-
-        body = mock_post.call_args[0][0]
-        assert "embed_widgets" not in body["agent_run_options"]
-
-    @patch("sentry.seer.agent.client.has_seer_access_with_detail")
-    @patch("sentry.receivers.outbox.cell.make_agent_chat_request")
-    @patch("sentry.seer.agent.client.collect_user_org_context")
     def test_enable_embeds_false_still_wins_over_code_mode(
         self, mock_collect_context: MagicMock, mock_post: MagicMock, mock_access: MagicMock
     ) -> None:
@@ -645,7 +609,6 @@ class TestSeerAgentClient(TestCase):
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.seer.agent.client.make_agent_chat_request")
-    @with_feature("organizations:seer-explorer-embeds")
     def test_continue_run_includes_embed_widgets_by_default(
         self, mock_post: MagicMock, mock_access: MagicMock
     ) -> None:
@@ -661,7 +624,6 @@ class TestSeerAgentClient(TestCase):
 
     @patch("sentry.seer.agent.client.has_seer_access_with_detail")
     @patch("sentry.seer.agent.client.make_agent_chat_request")
-    @with_feature("organizations:seer-explorer-embeds")
     def test_continue_run_excludes_embed_widgets_when_disabled(
         self, mock_post: MagicMock, mock_access: MagicMock
     ) -> None:
@@ -2271,7 +2233,10 @@ class TestStartFeatureRun(TestCase):
         outbox = self._outbox_for(run)
         assert outbox is not None and outbox.payload is not None
         body = outbox.payload["body"]
-        assert body["agent_run_options"] == {"enable_assisted_query_code_mode": False}
+        assert body["agent_run_options"] == {
+            "enable_assisted_query_code_mode": False,
+            "embed_widgets": get_embed_widgets(self.organization, self.user),
+        }
 
 
 class TestContinueFeatureRun(TestCase):
@@ -2310,7 +2275,10 @@ class TestContinueFeatureRun(TestCase):
         assert body == {
             "feature_id": "autofix_rca",
             "payload": {"existing_run_id": 456, "insert_index": 2},
-            "agent_run_options": {"enable_assisted_query_code_mode": False},
+            "agent_run_options": {
+                "enable_assisted_query_code_mode": False,
+                "embed_widgets": get_embed_widgets(self.organization, self.user),
+            },
             "ref": str(run.uuid),
             "external_idempotency_key": str(run.uuid),
             "referrer": "autofix",

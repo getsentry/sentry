@@ -284,7 +284,7 @@ class SeerAgentClient:
             is_interactive: Enable full interactive, human-like features of the agent. Only enable if you support *all* available interactions in Seer. An example use of this is the explorer chat in Sentry UI.
             enable_coding: Include code editing tools. When False, the agent cannot make code changes. Default is False. If enable_coding is True and the organization does not have the enable_seer_coding option, a SeerPermissionError will be raised.
             enable_write_pull_request: Expose Code Mode's scm.pr.write, so the agent can open pull requests itself. Seer ignores it unless enable_coding is True and enable_code_mode_tools is "only". Default is False.
-            enable_code_mode_tools: "only" gives the agent Code Mode tools instead of the classic tools, and lets it emit embed widgets without the organizations:seer-explorer-embeds feature (enable_embeds still applies). Default is "off".
+            enable_code_mode_tools: "only" gives the agent Code Mode tools instead of the classic tools. Default is "off".
             code_review_enabled: Expose the review_code_changes tool, which spawns a reviewer agent to check accumulated code edits before finalizing. Only useful alongside enable_coding. Default is False.
             max_iterations: Optional maximum number of agent iterations. Useful for lightweight/fast runs that don't need full exploration depth.
             enable_embeds: Allow the agent to emit rich inline embed widgets (e.g. formatted timestamps) as Markdoc tags. Only enable for surfaces that render these embeds (the Explorer chat in the Sentry UI). Disable for plaintext/markdown surfaces like Slack, where the tags would leak as raw text. Default is True.
@@ -671,27 +671,6 @@ class SeerAgentClient:
         existing_run.update(last_triggered_at=now())
         return existing_run
 
-    def _embed_widgets_enabled(self) -> bool:
-        """Whether to tell the agent it may emit embed widgets.
-
-        Code Mode ships the embed surface itself, so a run using it renders the same
-        widgets whether or not the org holds the embeds flag. Gating on the flag alone
-        would leave those runs emitting plain text where the rest of the product shows a
-        widget — a difference the user sees but cannot explain.
-
-        Widening this changes only what the agent is told it may emit: rendering is not
-        flag-gated on the frontend, and per-widget flags still apply in
-        ``get_embed_widgets``. ``enable_embeds`` remains the hard opt-out for surfaces
-        that cannot render Markdoc, such as Slack.
-        """
-        if not self.enable_embeds:
-            return False
-        if self.enable_code_mode_tools != "off":
-            return True
-        return features.has(
-            "organizations:seer-explorer-embeds", self.organization, actor=self.user
-        )
-
     def _build_agent_run_options(
         self,
         *,
@@ -739,7 +718,7 @@ class SeerAgentClient:
         ):
             opts["enable_tool_summary"] = True
 
-        if self._embed_widgets_enabled():
+        if self.enable_embeds:
             opts["embed_widgets"] = get_embed_widgets(self.organization, self.user)
 
         if self.enable_streaming is True or (
@@ -892,7 +871,7 @@ class SeerAgentClient:
         ):
             agent_run_options["enable_tool_summary"] = True
 
-        if self._embed_widgets_enabled():
+        if self.enable_embeds:
             agent_run_options["embed_widgets"] = get_embed_widgets(self.organization, self.user)
 
         if features.has(
