@@ -21,6 +21,46 @@ function createPendingAgentApproval(
 }
 
 describe('AgentWriteApprovalBlock', () => {
+  it('shows the proposed MCP call and resumes with a one-use receipt instead of a scope grant', async () => {
+    const organization = OrganizationFixture();
+    const respond = jest.fn();
+    const input = createPendingAgentApproval([]);
+    input.data.mcp = {
+      server: 'Docs',
+      tool: 'create_document',
+      arguments: {folder: 'Engineering'},
+    };
+    const approve = MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/agent/approve/`,
+      method: 'POST',
+      body: {receipt: 'once'},
+    });
+    render(
+      <AgentWriteApprovalBlock
+        pendingInput={input}
+        readOnly={false}
+        respondToUserInput={respond}
+      />,
+      {organization}
+    );
+    expect(screen.getByText('Server: Docs')).toBeInTheDocument();
+    expect(screen.getByText('Tool: create_document')).toBeInTheDocument();
+    expect(screen.getByText(/Engineering/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Approve'}));
+    await waitFor(() =>
+      expect(respond).toHaveBeenCalledWith(
+        APPROVAL_ID,
+        {decision: 'approve', receipt: 'once'},
+        expect.anything()
+      )
+    );
+    expect(approve).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({data: {sessionId: '123', mcpInputId: APPROVAL_ID}})
+    );
+    expect(screen.queryByRole('button', {name: 'Approve'})).not.toBeInTheDocument();
+  });
+
   it('renders the requested scopes with actions', () => {
     render(
       <AgentWriteApprovalBlock
