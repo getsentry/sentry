@@ -376,7 +376,7 @@ An `environment:` term also selects environments the way the `environment` param
             "sessions_24h",
             "users_24h",
         ],
-        description="""The order to return releases in. By default, this is `date`.
+        description=f"""The order to return releases in. By default, this is `date`.
 - `date`: most recently created first.
 - `build`: highest build number first. Only releases with a numeric build number are returned, which needs a version of the form `package@version+build`.
 - `semver`: highest semantic version first. Releases whose version is not semver of the form `package@version` come last.
@@ -385,7 +385,7 @@ An `environment:` term also selects environments the way the `environment` param
 - `crash_free_sessions`, `crash_free_users`: highest session or user crash rate in the last 14 days first.
 - `sessions_24h`, `users_24h`: most sessions or users in the last 24 hours first.
 
-The six session-based values only work with `flatten=1`, and return a 400 without it. They do not return every release. Releases with session data in that period come first, one item per release and project. After them come releases with no session data in the last 90 days, most recently created first, one item per release with all of its projects. A release that has session data in the last 90 days but is not in the ranking is left out, for example when its sessions are older than that period or in another environment. Do not combine a session-based value with `start` and `end`, or `statsPeriod`: the session ranking ignores that time window, so more releases can be left out and some can appear twice. Paging stops after 20,000 items: a `cursor` past that returns a 400.""",
+The six session-based values only work with `flatten=1`, and return a 400 without it. They do not return every release. Releases with session data in that period come first, one item per release and project. After them come releases with no session data in the last 90 days, most recently created first, one item per release with all of its projects. A release that has session data in the last 90 days but is not in the ranking is left out, for example when its sessions are older than that period or in another environment. Do not combine a session-based value with `start` and `end`, or `statsPeriod`: the session ranking ignores that time window, so more releases can be left out and some can appear twice. Paging stops after {constants.MAX_RELEASES_SESSION_SORT_OFFSET:,} items: a `cursor` past that returns a 400.""",
     )
     FLATTEN = OpenApiParameter(
         name="flatten",
