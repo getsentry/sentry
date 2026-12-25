@@ -11,7 +11,7 @@ from sentry_kafka_schemas.schema_types.uptime_results_v1 import (
 
 from sentry import quotas
 from sentry.api.helpers.creator import CreatorReference
-from sentry.constants import ObjectStatus
+from sentry.constants import UPTIME_AUTODETECTION, ObjectStatus
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
 from sentry.issues.producer import PayloadType, produce_occurrence_to_kafka
 from sentry.issues.status_change_message import StatusChangeMessage
@@ -287,7 +287,7 @@ def create_uptime_detector(
     if mode == UptimeMonitorMode.MANUAL:
         # Once a user has created a subscription manually, make sure we disable all autodetection, and remove any
         # onboarding monitors
-        if project.organization.get_option("sentry:uptime_autodetection", False):
+        if project.organization.get_option("sentry:uptime_autodetection", UPTIME_AUTODETECTION):
             project.organization.update_option("sentry:uptime_autodetection", False)
             for detector in get_auto_monitored_detectors_for_project(
                 project, modes=[UptimeMonitorMode.AUTO_DETECTED_ONBOARDING]
