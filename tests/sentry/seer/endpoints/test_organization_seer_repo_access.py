@@ -17,13 +17,12 @@ from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.features import with_feature
 from sentry.viewer_context import Actor, ActorType, ViewerContext, encode_viewer_context
 
-FEATURE = "organizations:ask-seer-scm-connect-prompt"
 SECRET = "test-seer-api-shared-secret-thirty-two-bytes!"
 
 
 # Seer is off on self-hosted installs, which tests run as by default.
 @override_settings(SENTRY_SELF_HOSTED=False, SEER_API_SHARED_SECRET=SECRET)
-@with_feature([FEATURE, "organizations:seer-explorer"])
+@with_feature("organizations:seer-explorer")
 class OrganizationSeerRepoAccessTest(APITestCase):
     endpoint = "sentry-api-0-organization-seer-repo-access"
 
@@ -173,12 +172,6 @@ class OrganizationSeerRepoAccessTest(APITestCase):
         response = self._get("a" * (REPOSITORY_NAME_LENGTH + 1))
 
         assert response.status_code == 400
-
-    def test_feature_off_is_not_found(self) -> None:
-        with self.feature({FEATURE: False}):
-            response = self._get()
-
-        assert response.status_code == 404
 
     def test_refused_without_seer_agent_access(self) -> None:
         self.organization.update_option("sentry:hide_ai_features", True)

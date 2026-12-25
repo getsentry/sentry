@@ -9,7 +9,6 @@ from sentry.integrations.github.integration import GitHubIntegrationProvider
 from sentry.integrations.github.tasks.link_all_repos import link_all_repos
 from sentry.integrations.source_code_management.metrics import LinkAllReposHaltReason
 from sentry.integrations.source_code_management.repo_sync_status import (
-    FEATURE,
     RepoSyncOk,
     RepoSyncTrigger,
     get_status,
@@ -21,7 +20,6 @@ from sentry.shared_integrations.exceptions import ApiError
 from sentry.silo.base import SiloMode
 from sentry.testutils.asserts import assert_failure_metric, assert_halt_metric, assert_slo_metric
 from sentry.testutils.cases import IntegrationTestCase
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
 
 
@@ -67,7 +65,6 @@ class LinkAllReposTestCase(IntegrationTestCase):
         assert_slo_metric(mock_record, EventLifecycleOutcome.FAILURE)
         assert_failure_metric(mock_record, LinkAllReposHaltReason.MISSING_INTEGRATION.value)
 
-    @with_feature(FEATURE)
     @responses.activate
     def test_install_reports_repo_sync_status(self, _: MagicMock) -> None:
         self._add_responses()
