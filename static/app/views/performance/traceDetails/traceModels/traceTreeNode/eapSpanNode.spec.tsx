@@ -11,7 +11,7 @@ import {
 } from 'sentry/views/performance/traceDetails/traceModels/traceTreeTestUtils';
 
 import type {BaseNode, TraceTreeNodeExtra} from './baseNode';
-import {EapSpanNode} from './eapSpanNode';
+import {EapSpanNode, FAAS_COLDSTART_ATTRIBUTE} from './eapSpanNode';
 
 const createMockExtra = (
   overrides: Partial<TraceTreeNodeExtra> = {}
@@ -1135,6 +1135,41 @@ describe('EapSpanNode', () => {
 
       expect(node.resolveValueFromSearchKey('unknown.key')).toBeNull();
       expect(node.resolveValueFromSearchKey('transaction.duration')).toBeNull();
+    });
+  });
+
+  describe('isColdStart', () => {
+    it('is false when the attribute is missing', () => {
+      const node = new EapSpanNode(
+        null,
+        makeEAPSpan({event_id: 'test'}),
+        createMockExtra()
+      );
+      expect(node.isColdStart).toBe(false);
+    });
+
+    it('is true when faas.coldstart is true', () => {
+      const node = new EapSpanNode(
+        null,
+        makeEAPSpan({
+          event_id: 'test',
+          additional_attributes: {[FAAS_COLDSTART_ATTRIBUTE]: true},
+        }),
+        createMockExtra()
+      );
+      expect(node.isColdStart).toBe(true);
+    });
+
+    it('is false when faas.coldstart is false', () => {
+      const node = new EapSpanNode(
+        null,
+        makeEAPSpan({
+          event_id: 'test',
+          additional_attributes: {[FAAS_COLDSTART_ATTRIBUTE]: false},
+        }),
+        createMockExtra()
+      );
+      expect(node.isColdStart).toBe(false);
     });
   });
 

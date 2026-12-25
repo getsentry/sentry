@@ -1149,6 +1149,81 @@ describe('trace view', () => {
     );
   });
 
+  it('marks cold start segments in the span drawer', async () => {
+    const start = Date.now() / 1e3;
+
+    mockPerformanceSubscriptionDetailsResponse();
+    mockProjectDetailsResponse();
+    const traceRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/trace/trace-id/',
+      body: makeEAPTrace([
+        makeEAPSpan({
+          event_id: 'cold-segment',
+          op: 'http.server',
+          description: 'cold segment',
+          start_timestamp: start,
+          end_timestamp: start + 1,
+          is_transaction: true,
+          additional_attributes: {'tags[faas.coldstart,boolean]': true},
+        }),
+        makeEAPSpan({
+          event_id: 'warm-segment',
+          op: 'http.server',
+          description: 'warm segment',
+          start_timestamp: start + 1,
+          end_timestamp: start + 2,
+          is_transaction: true,
+          additional_attributes: {'tags[faas.coldstart,boolean]': false},
+        }),
+      ]),
+    });
+    mockTraceMetaResponse();
+    mockTraceTagsResponse();
+    mockTraceRootFacets();
+    mockEventsResponse();
+    for (const itemId of ['cold-segment', 'warm-segment']) {
+      MockApiClient.addMockResponse({
+        url: `/projects/org-slug/project_slug/trace-items/${itemId}/`,
+        body: {
+          itemId,
+          links: null,
+          meta: {},
+          timestamp: new Date(start * 1e3).toISOString(),
+          attributes: [],
+        },
+      });
+    }
+
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/dashboards/', body: []});
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/logs/',
+      body: {data: []},
+    });
+
+    render(<TraceView />, {initialRouterConfig});
+
+    // The waterfall itself stays untouched
+    await screen.findByText('cold segment');
+    expect(screen.queryByText('Cold start')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('warm segment'));
+    expect(await screen.findByTestId('trace-drawer-title')).toHaveTextContent(
+      'SpanID: warm-segment'
+    );
+    expect(screen.queryByText('Cold start')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByText('cold segment'));
+    expect(await screen.findByText('Cold start')).toBeInTheDocument();
+    expect(traceRequest).toHaveBeenCalledWith(
+      '/organizations/org-slug/trace/trace-id/',
+      expect.objectContaining({
+        query: expect.objectContaining({
+          additional_attributes: expect.arrayContaining(['tags[faas.coldstart,boolean]']),
+        }),
+      })
+    );
+  });
+
   describe('EAP waterfall navigation', () => {
     function mockTransactionSummaryTrace({nested}: {nested: boolean}) {
       const transactions = [
