@@ -306,6 +306,12 @@ def test_failure_urgency_uses_the_observed_failure_rate() -> None:
     assert actions[0].anomaly.urgency == Urgency.MEDIUM
 
 
+def test_ai_cost_spike_is_medium_urgency_on_its_own() -> None:
+    cost = SeriesKey(1, "prod", Signal.AI_CALLS, Metric.COST)
+    actions = Correlator().step(START, [("open", _episode(cost, change_type=ChangeType.SPIKE))])
+    assert actions[0].anomaly.urgency == Urgency.MEDIUM
+
+
 def test_failure_urgency_follows_a_rising_failure_rate_that_cannot_escalate() -> None:
     episode = _failure_rate_spike(actual=0.15, expected=0.01, ratio=8)
     correlator = Correlator()

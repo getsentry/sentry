@@ -871,6 +871,7 @@ def urgency(members: Sequence[MemberState], high_urgency_users: float) -> Urgenc
         return Urgency.HIGH
     if (
         failing
+        or any(member.episode.series_key.metric == Metric.COST for member in members)
         or any(member.escalated for member in members)
         or len({member.episode.series_key.project_id for member in members}) > 1
     ):
