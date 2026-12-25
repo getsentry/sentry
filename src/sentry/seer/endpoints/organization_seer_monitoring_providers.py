@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from rest_framework.request import Request
 from rest_framework.response import Response
 
@@ -106,6 +108,8 @@ class OrganizationSeerMonitoringIntegrationTokenEndpoint(SeerMonitoringProviderE
             raise ResourceDoesNotExist
         return _refresh_response(
             refresh_monitoring_provider_integration_token(
-                organization_id=organization.id, integration_id=int(integration_id)
+                organization_id=organization.id,
+                integration_id=int(integration_id),
+                request_data=request.data if isinstance(request.data, Mapping) else None,
             )
         )
