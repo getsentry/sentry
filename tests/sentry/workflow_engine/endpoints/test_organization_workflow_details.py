@@ -868,6 +868,60 @@ class OrganizationUpdateWorkflowTest(OrganizationWorkflowDetailsBaseTest, BaseWo
             type=Condition.GREATER
         ).exists()
 
+    def test_update_keeps_migrated_frequency_condition_in_triggers(self) -> None:
+        # Alerts migrated to Monitors & Alerts can carry a frequency condition in
+        # the trigger group. Re-saving such an alert unchanged must not fail
+        # handler-group validation on a condition the user did not add.
+        condition = self.create_data_condition(
+            condition_group=self.workflow.when_condition_group,
+            type=Condition.EVENT_FREQUENCY_COUNT,
+            comparison={"interval": "1h", "value": 10},
+        )
+        self.valid_workflow["triggers"] = {
+            "logicType": "any-short",
+            "conditions": [
+                {
+                    "id": condition.id,
+                    "type": Condition.EVENT_FREQUENCY_COUNT.value,
+                    "comparison": {"interval": "1h", "value": 10},
+                    "conditionResult": True,
+                }
+            ],
+        }
+
+        self.get_success_response(
+            self.organization.slug, self.workflow.id, raw_data=self.valid_workflow
+        )
+        when_group = self.workflow.when_condition_group
+        assert when_group is not None
+        assert when_group.conditions.filter(id=condition.id).exists()
+
+    def test_update_rejects_new_frequency_condition_in_triggers(self) -> None:
+        # Grandfathering covers the migrated condition only; adding another
+        # frequency condition to the triggers is still rejected.
+        condition = self.create_data_condition(
+            condition_group=self.workflow.when_condition_group,
+            type=Condition.EVENT_FREQUENCY_COUNT,
+            comparison={"interval": "1h", "value": 10},
+        )
+        frequency = {
+            "type": Condition.EVENT_FREQUENCY_COUNT.value,
+            "comparison": {"interval": "1h", "value": 10},
+            "conditionResult": True,
+        }
+        self.valid_workflow["triggers"] = {
+            "logicType": "any-short",
+            "conditions": [{"id": condition.id, **frequency}, frequency],
+        }
+
+        response = self.get_error_response(
+            self.organization.slug,
+            self.workflow.id,
+            raw_data=self.valid_workflow,
+            status_code=400,
+        )
+        assert "is not a valid workflow_trigger condition" in str(response.data)
+
     @responses.activate
     def test_update_add_sentry_app_action(self) -> None:
         """

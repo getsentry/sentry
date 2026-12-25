@@ -67,21 +67,75 @@ class BaseDataConditionGroupValidator(CamelSnakeSerializer[Any]):
 
     def validate_conditions(self, value: list[dict[str, Any]]) -> list[dict[str, Any]]:
         conditions = []
+        # Conditions migrated into a group before handler-group validation existed
+        # (e.g. frequency conditions in a workflow's trigger group) must stay
+        # editable: re-saving an alert unchanged cannot fail on a condition the
+        # user did not add. Only genuinely new conditions are group-checked.
+        grandfathered: list[DataCondition] | None = None
         for condition in value:
             condition_validator = BaseDataConditionValidator(data=condition, context=self.context)
             condition_validator.is_valid(raise_exception=True)
             validated = condition_validator.validated_data
-            self._validate_handler_group(validated["type"])
+            if self._handler_group_matches(validated["type"]):
+                conditions.append(validated)
+                continue
+            if grandfathered is None:
+                grandfathered = self._grandfathered_conditions()
+            if not self._is_grandfathered(validated, grandfathered):
+                self._validate_handler_group(validated["type"])
             conditions.append(validated)
 
         return conditions
+
+    def _grandfathered_conditions(self) -> list[DataCondition]:
+        if self.handler_group is None:
+            return []
+        organization = self.context.get("organization")
+        if organization is None:
+            return []
+        group_id = None
+        # As a nested serializer field, initial_data is never set (DRF only sets
+        # it when data= is passed to the constructor), so read it defensively.
+        initial_data = getattr(self, "initial_data", None)
+        if isinstance(initial_data, dict):
+            group_id = initial_data.get("id")
+        if group_id is None and self.handler_group == DataConditionHandler.Group.WORKFLOW_TRIGGER:
+            workflow = self.context.get("workflow")
+            group_id = getattr(workflow, "when_condition_group_id", None)
+        if group_id is None:
+            return []
+        return list(
+            DataCondition.objects.filter(
+                condition_group_id=group_id,
+                condition_group__organization_id=organization.id,
+            )
+        )
+
+    @staticmethod
+    def _is_grandfathered(validated: dict[str, Any], grandfathered: list[DataCondition]) -> bool:
+        for existing in grandfathered:
+            if existing.type != validated["type"]:
+                continue
+            condition_id = validated.get("id")
+            if condition_id is not None and existing.id != condition_id:
+                continue
+            if condition_id is None and existing.comparison != validated.get("comparison"):
+                continue
+            grandfathered.remove(existing)
+            return True
+        return False
+
+    def _handler_group_matches(self, condition_type: str) -> bool:
+        if self.handler_group is None:
+            return True
+        handler = get_condition_handler(Condition(condition_type))
+        return handler is not None and handler.group == self.handler_group
 
     def _validate_handler_group(self, condition_type: str) -> None:
         if self.handler_group is None:
             return
 
-        handler = get_condition_handler(Condition(condition_type))
-        if handler is None or handler.group != self.handler_group:
+        if not self._handler_group_matches(condition_type):
             raise serializers.ValidationError(
                 f"Condition type '{condition_type}' is not a valid {self.handler_group} condition",
                 code=CONDITION_GROUP_ERROR_CODES[self.handler_group],
