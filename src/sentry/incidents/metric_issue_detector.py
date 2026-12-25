@@ -558,6 +558,14 @@ class MetricIssueDetectorValidator(BaseDetectorTypeValidator):
             if query_subscriptions:
                 enable_disable_subscriptions(query_subscriptions, enabled)
 
+            # A disabled detector is never evaluated, so it can't resolve its own issues.
+            if not enabled:
+                from sentry.workflow_engine.processors.detector import (
+                    resolve_open_detector_issues,
+                )
+
+                resolve_open_detector_issues(instance)
+
         # Handle data sources
         data_source: SnubaQueryDataSourceType | None = None
 
