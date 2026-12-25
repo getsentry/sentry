@@ -2485,9 +2485,6 @@
   "views/detectors/components/details/common/openPeriodIssues.tsx": {
     "@sentry/scraps/no-dom-coupling": {"count": 1}
   },
-  "views/detectors/components/details/metric/charts/metricDetectorChartOptions.tsx": {
-    "@sentry/scraps/no-legacy-colors": {"count": 10}
-  },
   "views/detectors/components/details/metric/chartTooltip.tsx": {
     "@sentry/scraps/no-legacy-colors": {"count": 2}
   },
