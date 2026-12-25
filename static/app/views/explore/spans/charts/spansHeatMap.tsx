@@ -269,6 +269,9 @@ export function SpansHeatMap({
         plottables={plottables}
         overlayLines={overlayLines}
         renderSelectionMenu={renderSelectionMenu}
+        showConfidence={organization.features.includes(
+          'data-browsing-time-series-confidence'
+        )}
         showCursor
       />
     );

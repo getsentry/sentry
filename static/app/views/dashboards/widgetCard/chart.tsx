@@ -443,6 +443,7 @@ function CategoricalSeriesComponent(props: TableComponentProps): React.ReactNode
 
 function HeatmapSeriesComponent(props: TableComponentProps): React.ReactNode {
   const {heatmapResults, loading} = props;
+  const organization = useOrganization();
 
   const plottables = useMemo(() => {
     return heatmapResults ? ([new HeatMap(heatmapResults)] as [HeatMap]) : null;
@@ -463,7 +464,12 @@ function HeatmapSeriesComponent(props: TableComponentProps): React.ReactNode {
       selected date range, but what about the Y-axis? It might update the global
       filter, but that affects other widgets, is that okay? Or, it might affect
       just the current widget, but how does the UI react? */}
-      <HeatMapWidgetVisualization plottables={plottables} />
+      <HeatMapWidgetVisualization
+        plottables={plottables}
+        showConfidence={organization.features.includes(
+          'data-browsing-time-series-confidence'
+        )}
+      />
     </ChartWrapper>
   );
 }
