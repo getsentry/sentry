@@ -1250,6 +1250,70 @@ class ProjectUpdateTest(APITestCase):
         )
         assert "must be a list of strings" in resp.data["highlightContext"][0]
 
+    @with_feature("organizations:investigations-first-class-slack")
+    @mock.patch(
+        "sentry.integrations.slack.default_channel.get_slack_entity_info",
+        return_value={"channel": {"name": "backend"}},
+    )
+    def test_default_slack_channel_can_be_set_and_cleared(self, mock_info: mock.MagicMock) -> None:
+        integration = self.create_integration(
+            organization=self.organization, provider="slack", external_id="TSLACK"
+        )
+        org_channel = {"integration_id": integration.id, "channel_id": "C1", "channel_name": "a"}
+        self.organization.update_option("sentry:default_channel:slack", org_channel)
+
+        with outbox_runner():
+            response = self.get_success_response(
+                self.org_slug,
+                self.proj_slug,
+                defaultSlackChannel={"integrationId": integration.id, "channelId": "C123"},
+            )
+
+        assert response.data["defaultSlackChannel"] == {
+            "integrationId": str(integration.id),
+            "channelId": "C123",
+            "channelName": "backend",
+        }
+        assert self.project.get_option("sentry:default_channel:slack") == {
+            "integration_id": integration.id,
+            "channel_id": "C123",
+            "channel_name": "backend",
+        }
+
+        response = self.get_success_response(
+            self.org_slug, self.proj_slug, defaultSlackChannel=None
+        )
+
+        # The project falls back to the organization's channel, which isn't its own.
+        assert response.data["defaultSlackChannel"] is None
+        assert self.project.get_option("sentry:default_channel:slack") is None
+
+    @with_feature("organizations:investigations-first-class-slack")
+    def test_default_slack_channel_must_be_a_slack_install(self) -> None:
+        github = self.create_integration(
+            organization=self.organization, provider="github", external_id="github"
+        )
+
+        self.get_error_response(
+            self.org_slug,
+            self.proj_slug,
+            status_code=400,
+            defaultSlackChannel={"integrationId": github.id, "channelId": "C123"},
+        )
+
+    def test_default_slack_channel_needs_the_feature(self) -> None:
+        channel = {"integration_id": 1, "channel_id": "C123", "channel_name": "backend"}
+        self.project.update_option("sentry:default_channel:slack", channel)
+
+        for value in ({"integrationId": 1, "channelId": "C456"}, None):
+            self.get_error_response(
+                self.org_slug, self.proj_slug, status_code=400, defaultSlackChannel=value
+            )
+        response = self.get_success_response(self.org_slug, self.proj_slug, platform="native")
+
+        assert "defaultSlackChannel" not in response.data
+        assert self.project.get_option("sentry:default_channel:slack") == channel
+
     @with_feature("organizations:seer-impact-assessment")
     def test_impact_assessment_project_context(self) -> None:
         context = "Customers use this project to complete purchases."
