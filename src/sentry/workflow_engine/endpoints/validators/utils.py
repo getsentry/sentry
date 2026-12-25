@@ -77,6 +77,21 @@ def can_edit_detectors(detectors: QuerySet[Detector], request: Request) -> bool:
     )
 
 
+def enforce_user_created_detectors_scope(detectors: QuerySet[Detector], request: Request) -> None:
+    """
+    Call after a bulk edit or delete check fails. When the detectors are all user-created
+    and adding `alerts:write` to the token would grant access on every project, raise
+    InsufficientScope so an agent can ask the user to approve that scope.
+    """
+    if any(is_system_created_detector(detector) for detector in detectors):
+        return
+
+    projects = list(
+        Project.objects.filter(id__in=detectors.values_list("project_id", flat=True).distinct())
+    )
+    enforce_scope(request, "alerts:write", projects=projects)
+
+
 def can_edit_detector_with_access(detector: Detector, access: Access) -> bool:
     """Like can_edit_detector, for callers that have an Access instead of a request."""
     if is_system_created_detector(detector):
