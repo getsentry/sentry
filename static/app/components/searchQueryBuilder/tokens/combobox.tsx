@@ -785,6 +785,10 @@ const HighlightedValue = styled('div')`
   font-family: ${p => p.theme.font.family.sans};
   font-weight: ${p => p.theme.font.weight.sans.regular};
   font-size: ${p => p.theme.form.md.fontSize};
+  /* Match the 16px that Input uses on touch screens. */
+  @media (hover: none) and (pointer: coarse) {
+    font-size: ${p => p.theme.font.size.lg};
+  }
   font-kerning: none;
   font-variant-ligatures: none;
 `;
