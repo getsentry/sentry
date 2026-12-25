@@ -572,6 +572,7 @@ export type KnownSentryApiUrls =
   | '/projects/$organizationIdOrSlug/$projectIdOrSlug/replays/jobs/delete/$jobId/'
   | '/projects/$organizationIdOrSlug/$projectIdOrSlug/repo-path-parsing/'
   | '/projects/$organizationIdOrSlug/$projectIdOrSlug/repo/'
+  | '/projects/$organizationIdOrSlug/$projectIdOrSlug/repo/$repoId/'
   | '/projects/$organizationIdOrSlug/$projectIdOrSlug/reprocessing/'
   | '/projects/$organizationIdOrSlug/$projectIdOrSlug/seer/preferences/'
   | '/projects/$organizationIdOrSlug/$projectIdOrSlug/seer/repos/'
