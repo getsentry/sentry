@@ -137,6 +137,7 @@ export const backend: PlatformKey[] = [
   'ruby-rails',
   'ruby-rack',
   'rust',
+  'rust-actix',
   'rust-laravel',
 ];
 
@@ -819,6 +820,7 @@ export const feedbackWebApiPlatforms: readonly PlatformKey[] = [
   'ruby-rack',
   'ruby',
   'rust',
+  'rust-actix',
   'native',
   'native-qt',
   'node-awslambda',
