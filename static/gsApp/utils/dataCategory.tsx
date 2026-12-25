@@ -277,16 +277,6 @@ export function isEmergeCategory(category: DataCategory | string) {
   );
 }
 
-export function getChunkCategoryFromDuration(category: DataCategory) {
-  if (category === DataCategory.PROFILE_DURATION) {
-    return DataCategory.PROFILE_CHUNKS;
-  }
-  if (category === DataCategory.PROFILE_DURATION_UI) {
-    return DataCategory.PROFILE_CHUNKS_UI;
-  }
-  return '';
-}
-
 function formatWithHours(
   quantityInMilliseconds: number,
   formattedHours: string,

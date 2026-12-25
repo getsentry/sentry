@@ -9,13 +9,8 @@ import {Heading, Text} from '@sentry/scraps/text';
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {t, tct} from 'sentry/locale';
 import type {DataCategory} from 'sentry/types/core';
-import {toTitleCase} from 'sentry/utils/string/toTitleCase';
 
-import type {
-  BilledDataCategoryInfo,
-  BillingStatTotal,
-  Subscription,
-} from 'getsentry/types';
+import type {BillingStatTotal, Subscription} from 'getsentry/types';
 import {
   displayPercentage,
   formatUsageWithUnits,
@@ -114,7 +109,6 @@ type OutcomeSectionProps = {
   name: string;
   quantity: number;
   totals: BillingStatTotal;
-  isEventBreakdown?: boolean;
 };
 
 function OutcomeSection({
@@ -221,49 +215,25 @@ type Props = {
   category: DataCategory;
   subscription: Subscription;
   totals: BillingStatTotal;
-  isEventBreakdown?: boolean;
 };
 
 function OutcomeTable({
   children,
   category,
-  categoryInfo,
-  isEventBreakdown,
   subscription,
-}: {categoryInfo: BilledDataCategoryInfo | null; children: React.ReactNode} & Pick<
-  Props,
-  'category' | 'isEventBreakdown' | 'subscription'
->) {
-  const categoryName = isEventBreakdown
-    ? toTitleCase(category, {allowInnerUpperCase: true})
-    : getPlanCategoryName({
-        plan: subscription.planDetails,
-        category,
-        hadCustomDynamicSampling: subscription.hadCustomDynamicSampling,
-        title: true,
-      });
-
-  const testId = isEventBreakdown
-    ? `event-table-${category}`
-    : `category-table-${category}`;
+}: {children: React.ReactNode} & Pick<Props, 'category' | 'subscription'>) {
+  const categoryName = getPlanCategoryName({
+    plan: subscription.planDetails,
+    category,
+    hadCustomDynamicSampling: subscription.hadCustomDynamicSampling,
+    title: true,
+  });
 
   return (
-    <StyledTable data-test-id={testId}>
+    <StyledTable data-test-id={`category-table-${category}`}>
       <thead>
         <tr>
-          <th>
-            {isEventBreakdown && (
-              <TextOverflow>
-                {isEventBreakdown
-                  ? tct('[singularName] Events', {
-                      singularName: toTitleCase(categoryInfo?.displayName ?? category, {
-                        allowInnerUpperCase: true,
-                      }),
-                    })
-                  : categoryName}
-              </TextOverflow>
-            )}
-          </th>
+          <th />
           <th>
             <TextOverflow>{t('Quantity')}</TextOverflow>
           </th>
@@ -277,12 +247,7 @@ function OutcomeTable({
   );
 }
 
-export function UsageTotalsTable({
-  category,
-  isEventBreakdown,
-  totals,
-  subscription,
-}: Props) {
+export function UsageTotalsTable({category, totals, subscription}: Props) {
   const categoryInfo = getCategoryInfoFromPlural(category);
   const theme = useTheme();
   const colorPalette = theme.chart.getColorPalette(6);
@@ -293,15 +258,16 @@ export function UsageTotalsTable({
     droppedOther: colorPalette[5],
   };
 
-  const totalDropped = isContinuousProfiling(category)
-    ? t('Total Dropped (estimated)')
-    : t('Total Dropped');
-
+  // Dropped profiles are counted as chunks or profiles, never as hours, so there is no
+  // dropped amount to show for profile hours.
+  const showDropped = !isContinuousProfiling(category);
   const hasSpikeProtection = categoryInfo?.hasSpikeProtection ?? false;
   // the bar and the rows below it must agree on which outcomes exist for this category
-  const outcomesShown = hasSpikeProtection
-    ? OUTCOMES_SHOWN
-    : OUTCOMES_SHOWN.filter(outcome => outcome !== 'droppedSpikeProtection');
+  const outcomesShown = OUTCOMES_SHOWN.filter(
+    outcome =>
+      outcome === 'accepted' ||
+      (showDropped && (outcome !== 'droppedSpikeProtection' || hasSpikeProtection))
+  );
 
   return (
     <Stack gap="md" padding="md">
@@ -312,12 +278,7 @@ export function UsageTotalsTable({
         outcomesShown={outcomesShown}
       />
 
-      <OutcomeTable
-        category={category}
-        isEventBreakdown={isEventBreakdown}
-        subscription={subscription}
-        categoryInfo={categoryInfo}
-      >
+      <OutcomeTable category={category} subscription={subscription}>
         <OutcomeRow
           name={t('Accepted')}
           quantity={totals.accepted}
@@ -325,43 +286,44 @@ export function UsageTotalsTable({
           totals={totals}
           barColor={outcomeToBarColor.accepted}
         />
-        <OutcomeSection
-          isEventBreakdown={isEventBreakdown}
-          name={totalDropped}
-          quantity={totals.dropped}
-          category={category}
-          totals={totals}
-        >
-          <OutcomeRow
-            indent
-            name={t('Over Quota')}
-            quantity={totals.droppedOverQuota}
+        {showDropped && (
+          <OutcomeSection
+            name={t('Total Dropped')}
+            quantity={totals.dropped}
             category={category}
             totals={totals}
-            barColor={outcomeToBarColor.droppedOverQuota}
-          />
-          {hasSpikeProtection && (
+          >
             <OutcomeRow
               indent
-              name={t('Spike Protection')}
-              quantity={totals.droppedSpikeProtection}
+              name={t('Over Quota')}
+              quantity={totals.droppedOverQuota}
               category={category}
               totals={totals}
-              barColor={outcomeToBarColor.droppedSpikeProtection}
+              barColor={outcomeToBarColor.droppedOverQuota}
             />
-          )}
-          <OutcomeRow
-            indent
-            name={t('Other')}
-            quantity={totals.droppedOther}
-            category={category}
-            totals={totals}
-            tooltipTitle={t(
-              'The dropped other category is for all uncategorized dropped events. This is commonly due to user configured rate limits.'
+            {hasSpikeProtection && (
+              <OutcomeRow
+                indent
+                name={t('Spike Protection')}
+                quantity={totals.droppedSpikeProtection}
+                category={category}
+                totals={totals}
+                barColor={outcomeToBarColor.droppedSpikeProtection}
+              />
             )}
-            barColor={outcomeToBarColor.droppedOther}
-          />
-        </OutcomeSection>
+            <OutcomeRow
+              indent
+              name={t('Other')}
+              quantity={totals.droppedOther}
+              category={category}
+              totals={totals}
+              tooltipTitle={t(
+                'The dropped other category is for all uncategorized dropped events. This is commonly due to user configured rate limits.'
+              )}
+              barColor={outcomeToBarColor.droppedOther}
+            />
+          </OutcomeSection>
+        )}
       </OutcomeTable>
     </Stack>
   );
