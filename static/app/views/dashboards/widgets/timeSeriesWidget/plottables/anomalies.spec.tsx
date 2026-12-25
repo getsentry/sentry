@@ -23,9 +23,9 @@ describe('Anomalies', () => {
       config
     );
 
-    expect(anomalies.anomalyRanges).toEqual([
-      {start: HOUR_MS, end: 3 * HOUR_MS},
-      {start: 4 * HOUR_MS, end: 5 * HOUR_MS},
+    expect(anomalies.anomalyTimeline.timeRanges).toEqual([
+      {start: HOUR_MS, end: 3 * HOUR_MS, data: [bucket(1, true), bucket(2, true)]},
+      {start: 4 * HOUR_MS, end: 5 * HOUR_MS, data: [bucket(4, true)]},
     ]);
   });
 
@@ -61,13 +61,22 @@ describe('Anomalies', () => {
     expect(series[2]?.data).toEqual([[HOUR_MS / 2, 1.5 * HOUR_MS]]);
   });
 
-  it('clips anomaly areas to the bounds, dropping those outside', () => {
+  it('trims anomaly areas to the bounds, dropping those outside', () => {
     const [, , areas] = new Anomalies(
       [bucket(0, true), bucket(1), bucket(2, true)],
       config
     ).toSeries({theme, bounds: {start: HOUR_MS, end: 2 * HOUR_MS}});
 
     expect(areas?.data).toEqual([[1.5 * HOUR_MS, 2 * HOUR_MS]]);
+  });
+
+  it('keeps the width of an anomaly when the chart has a single bucket', () => {
+    const [, , areas] = new Anomalies([bucket(1, true)], config).toSeries({
+      theme,
+      bounds: {start: HOUR_MS, end: HOUR_MS},
+    });
+
+    expect(areas?.data).toEqual([[HOUR_MS / 2, 1.5 * HOUR_MS]]);
   });
 
   it('draws each anomaly area over the full plot height, darker when hovered', () => {
@@ -127,7 +136,7 @@ describe('Anomalies', () => {
 
     it('finds the anomaly a timestamp falls in', () => {
       expect(anomalies.getAnomalyAt(HOUR_MS)).toEqual({
-        range: {start: HOUR_MS, end: 3 * HOUR_MS},
+        range: expect.objectContaining({start: HOUR_MS, end: 3 * HOUR_MS}),
         isOngoing: true,
       });
     });

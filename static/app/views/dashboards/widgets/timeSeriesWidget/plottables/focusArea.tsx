@@ -6,7 +6,7 @@ import {
   clampRange,
   type CartesianCoordSys,
 } from 'sentry/components/charts/bands/bandShapes';
-import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import type {TimeRange} from 'sentry/utils/timeSeries/dataTimeline';
 
 import type {
   Plottable,

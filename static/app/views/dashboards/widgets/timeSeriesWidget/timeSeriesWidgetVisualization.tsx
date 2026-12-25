@@ -51,7 +51,6 @@ import {getUserTimezone} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {RangeMap, type Range} from 'sentry/utils/number/rangeMap';
 import {getTimestampOfEChartsData} from 'sentry/utils/timeSeries/getTimestampOfEChartsData';
-import {mergeTimeRanges} from 'sentry/utils/timeSeries/mergeTimeRanges';
 import * as qs from 'sentry/utils/url/qs';
 import {useWidgetSyncContext} from 'sentry/views/dashboards/contexts/widgetSyncContext';
 import {getAxisRange, type AxisRange} from 'sentry/views/dashboards/utils/axisRange';
@@ -760,17 +759,11 @@ export function TimeSeriesWidgetVisualization(props: TimeSeriesWidgetVisualizati
   const thresholdMaxOffset = 10;
 
   const lowConfidenceAreas = props.showConfidence
-    ? new HatchAreas(
-        mergeTimeRanges(
-          props.plottables
-            // Series hidden from the legend don't mark their low confidence data
-            .filter(isShownInLegend)
-            .flatMap(plottable =>
-              plottable instanceof ContinuousTimeSeries
-                ? plottable.lowConfidenceRanges
-                : []
-            )
-        ),
+    ? HatchAreas.fromPlottables(
+        props.plottables
+          // Series hidden from the legend don't mark their low confidence data
+          .filter(isShownInLegend)
+          .filter(plottable => plottable instanceof ContinuousTimeSeries),
         {
           name: LOW_CONFIDENCE_AREAS_NAME,
           ...lowConfidenceAreaColors(theme),

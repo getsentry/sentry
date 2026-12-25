@@ -47,6 +47,15 @@ describe('plottablesAreMostlyLowConfidence', () => {
     expect(plottablesAreMostlyLowConfidence([mostlyLow], threshold)).toBe(true);
   });
 
+  it('counts the first and last buckets as much as the others', () => {
+    // 3 of 5 buckets is exactly the threshold, not over it
+    const low = {confidence: 'low'} as const;
+
+    expect(
+      plottablesAreMostlyLowConfidence([makeLine([{}, low, low, low, {}])], 0.6)
+    ).toBe(false);
+  });
+
   it('counts low confidence from any series', () => {
     const firstHalfLow = makeLine([{confidence: 'low'}, {confidence: 'low'}, {}, {}]);
     const secondHalfLow = makeLine([{}, {}, {confidence: 'low'}, {confidence: 'low'}]);

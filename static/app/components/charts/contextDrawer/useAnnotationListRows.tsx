@@ -18,7 +18,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import type {DiscoverDatasets} from 'sentry/utils/discover/types';
-import type {TimeRange} from 'sentry/utils/timeSeries/mergeTimeRanges';
+import type {TimeRange} from 'sentry/utils/timeSeries/dataTimeline';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 const SORT_DIRECTIONS = ['asc', 'desc'] as const;
