@@ -1679,7 +1679,6 @@
     "tests/sentry/releases/endpoints/test_project_releases.py": 8.4,
     "tests/sentry/releases/endpoints/test_project_releases_token.py": 1.9,
     "tests/sentry/releases/endpoints/test_release_deploys.py": 5.0,
-    "tests/sentry/releases/use_cases/test_release_serializer.py": 1.5,
     "tests/sentry/relocation/api/endpoints/artifacts/test_details.py": 1.6,
     "tests/sentry/relocation/api/endpoints/artifacts/test_index.py": 0.7,
     "tests/sentry/relocation/api/endpoints/test_abort.py": 1.0,

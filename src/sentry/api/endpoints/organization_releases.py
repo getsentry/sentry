@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any, TypedDict, cast
 
 import sentry_sdk
 from django.db import IntegrityError
-from django.db.models import F, Model, Q, QuerySet
+from django.db.models import F, Q
 from drf_spectacular.utils import extend_schema
 from rest_framework.exceptions import ParseError
 from rest_framework.request import Request
@@ -25,8 +25,6 @@ from sentry.api.bases.organization import FilterParams, OrganizationReleasesBase
 from sentry.api.event_search import AggregateFilter, SearchFilter
 from sentry.api.exceptions import BadRequest, ConflictError, InvalidRepository
 from sentry.api.paginator import (
-    MAX_LIMIT,
-    BadPaginationError,
     MergingOffsetPaginator,
     OffsetPaginator,
 )
@@ -72,8 +70,6 @@ from sentry.models.project import Project
 from sentry.models.release import (
     Release,
     ReleaseStatus,
-    filter_releases_by_environments,
-    filter_releases_by_projects,
 )
 from sentry.models.releases.exceptions import ReleaseCommitError
 from sentry.models.releases.release_project import ReleaseProject
@@ -81,7 +77,6 @@ from sentry.models.releases.util import ReleaseQuerySet, SemverFilter
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.releases.auto_creation import should_auto_create_releases
-from sentry.releases.use_cases.release import serialize as release_serializer
 from sentry.search.events.constants import (
     OPERATOR_TO_DJANGO,
     RELEASE_ALIAS,
@@ -98,7 +93,6 @@ from sentry.types.activity import ActivityType
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
 from sentry.utils import metrics
 from sentry.utils.cache import cache
-from sentry.utils.cursors import Cursor, CursorResult
 from sentry.utils.dates import deprecated_utcnow
 from sentry.utils.sdk import bind_organization_context
 
@@ -177,7 +171,6 @@ def _select_searched_environments(
 def _filter_releases_by_query(
     queryset: Any,
     organization: Organization,
-    query: str,
     search_filters: Sequence[SearchFilter | AggregateFilter],
     filter_params: Mapping[str, Any],
 ) -> Any:
@@ -494,200 +487,6 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
 
         Use `start` and `end`, or `statsPeriod`, to only return releases created in that time window.
         """
-        if request.headers.get("X-Performance-Optimizations") == "enabled":
-            return self.__get_new(request, organization)
-        else:
-            return self.__get_old(request, organization)
-
-    def __get_new(self, request: Request, organization: Organization) -> Response:
-        """
-        List an Organization's Releases
-        ```````````````````````````````
-        Return a list of releases for a given organization.
-
-        :pparam string organization_id_or_slug: the id or slug of the organization
-        :qparam string query: this parameter can be used to create a
-                              "starts with" filter for the version.
-        """
-        query = request.GET.get("query")
-        status_filter = request.GET.get("status", "open")
-        flatten = request.GET.get("flatten") == "1"
-        sort = request.GET.get("sort") or "date"
-        summary_stats_period = request.GET.get("summaryStatsPeriod") or "14d"
-
-        if summary_stats_period not in STATS_PERIODS:
-            raise ParseError(detail=get_stats_period_detail("summaryStatsPeriod", STATS_PERIODS))
-
-        paginator_cls: type[OffsetPaginator] | type[ReleasesMergingOffsetPaginator] = (
-            OffsetPaginator
-        )
-        paginator_kwargs: dict[str, Any] = {}
-
-        try:
-            filter_params = self.get_filter_params(request, organization, date_filter_optional=True)
-        except NoProjects:
-            return Response([])
-
-        # This should get us all the projects into postgres that have received
-        # health data in the last 24 hours.
-        debounce_update_release_health_data(organization, filter_params["project_id"])
-
-        queryset: QuerySet[Release] = Release.objects.filter(organization_id=organization.id)
-        queryset = filter_releases_by_environments(
-            queryset,
-            filter_params["project_id"],
-            [e.id for e in filter_params.get("environment_objects", [])],
-        )
-        queryset = queryset.annotate(date=F("date_added"))
-
-        if status_filter:
-            try:
-                status_int = ReleaseStatus.from_string(status_filter)
-            except ValueError:
-                raise ParseError(detail="invalid value for status")
-
-            if status_int == ReleaseStatus.OPEN:
-                queryset = queryset.filter(Q(status=status_int) | Q(status=None))
-            else:
-                queryset = queryset.filter(status=status_int)
-
-        if query:
-            try:
-                search_filters = parse_search_query(query)
-                filter_params = _select_searched_environments(filter_params, search_filters)
-                queryset = _filter_releases_by_query(
-                    queryset, organization, query, search_filters, filter_params
-                )
-            except InvalidSearchQuery as e:
-                return Response(
-                    {"detail": str(e)},
-                    status=400,
-                )
-
-        queryset = filter_releases_by_projects(queryset, filter_params["project_id"])
-
-        if sort == "date":
-            queryset = queryset.order_by("-date")
-            paginator_kwargs["order_by"] = "-date"
-        elif sort == "build":
-            queryset = queryset.filter(build_number__isnull=False).order_by("-build_number")
-            paginator_kwargs["order_by"] = "-build_number"
-        elif sort == "semver":
-            queryset = (
-                cast(ReleaseQuerySet, queryset)
-                .annotate_prerelease_column()
-                .annotate_build_code_column()
-            )
-
-            semver_cols = Release.SEMVER_COLS_WITH_BUILD_CODE
-            order_by = [F(col).desc(nulls_last=True) for col in semver_cols]
-            # TODO: Adding this extra sort order breaks index usage. Index usage is already broken
-            # when we filter by status, so when we fix that we should also consider the best way to
-            # make this work as expected.
-            order_by.append(F("date_added").desc())
-            paginator_kwargs["order_by"] = order_by
-        elif sort == "adoption":
-            # sort by adoption date (most recently adopted first)
-            adoption_order_by = F("releaseprojectenvironment__adopted").desc(nulls_last=True)
-            queryset = queryset.order_by(adoption_order_by)
-            paginator_kwargs["order_by"] = adoption_order_by
-        elif sort in self.SESSION_SORTS:
-            if not flatten:
-                return Response(
-                    {"detail": "sorting by crash statistics requires flattening (flatten=1)"},
-                    status=400,
-                )
-
-            def qs_load_func(
-                queryset: ReleaseQuerySet, total_offset: int, qs_offset: int, limit: int
-            ) -> list[Release]:
-                # We want to fetch at least total_offset + limit releases to check, to make sure
-                # we're not fetching only releases that were on previous pages.
-                release_versions = list(
-                    queryset.order_by_recent().values_list("version", flat=True)[
-                        : total_offset + limit
-                    ]
-                )
-                releases_with_session_data = release_health.backend.check_releases_have_health_data(
-                    organization.id,
-                    filter_params["project_id"],
-                    release_versions,
-                    (
-                        filter_params["start"]
-                        if filter_params["start"]
-                        else deprecated_utcnow() - timedelta(days=90)
-                    ),
-                    filter_params["end"] if filter_params["end"] else deprecated_utcnow(),
-                )
-                valid_versions = [
-                    rv for rv in release_versions if rv not in releases_with_session_data
-                ]
-
-                results = list(
-                    cast(
-                        ReleaseQuerySet,
-                        Release.objects.filter(
-                            organization_id=organization.id,
-                            version__in=valid_versions,
-                        ),
-                    ).order_by_recent()[qs_offset : qs_offset + limit]
-                )
-                return results
-
-            paginator_cls = ReleasesMergingOffsetPaginator
-            paginator_kwargs.update(
-                data_load_func=lambda offset, limit: (
-                    release_health.backend.get_project_releases_by_stability(
-                        project_ids=filter_params["project_id"],
-                        environments=filter_params.get("environment"),
-                        scope=sort,
-                        offset=offset,
-                        stats_period=summary_stats_period,
-                        limit=limit,
-                    )
-                ),
-                data_count_func=lambda: release_health.backend.get_project_releases_count(
-                    organization_id=organization.id,
-                    project_ids=filter_params["project_id"],
-                    environments=filter_params.get("environment"),
-                    scope=sort,
-                    stats_period=summary_stats_period,
-                ),
-                apply_to_queryset=lambda queryset, rows: queryset.filter(
-                    version__in=list(x[1] for x in rows)
-                ),
-                queryset_load_func=qs_load_func,
-                project_ids=filter_params["project_id"],
-            )
-        else:
-            return Response({"detail": "invalid sort"}, status=400)
-
-        queryset = add_date_filter_to_queryset(queryset, filter_params)
-
-        return self.paginate(
-            request=request,
-            queryset=queryset,
-            paginator_cls=paginator_cls,
-            on_results=lambda releases: release_serializer(
-                releases,
-                request.user,
-                organization_id=organization.id,
-                environment_ids=[e.id for e in filter_params.get("environment_objects", [])],
-                projects=filter_params["project_objects"],
-            ),
-            **paginator_kwargs,
-        )
-
-    def __get_old(self, request: Request, organization: Organization) -> Response:
-        """
-        List an Organization's Releases
-        ```````````````````````````````
-        Return a list of releases for a given organization.
-
-        :pparam string organization_id_or_slug: the id or slug of the organization
-        :qparam string query: this parameter can be used to create a
-                              "starts with" filter for the version.
-        """
         query = request.GET.get("query")
         with_health = request.GET.get("health") == "1"
         with_adoption_stages = request.GET.get("adoptionStages") == "1"
@@ -739,13 +538,10 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
                 search_filters = parse_search_query(query)
                 filter_params = _select_searched_environments(filter_params, search_filters)
                 queryset = _filter_releases_by_query(
-                    queryset, organization, query, search_filters, filter_params
+                    queryset, organization, search_filters, filter_params
                 )
             except InvalidSearchQuery as e:
-                return Response(
-                    {"detail": str(e)},
-                    status=400,
-                )
+                raise ParseError(detail=str(e))
 
         select_extra = {}
 
@@ -781,9 +577,8 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
             paginator_kwargs["order_by"] = adoption_order_by
         elif sort in self.SESSION_SORTS:
             if not flatten:
-                return Response(
-                    {"detail": "sorting by crash statistics requires flattening (flatten=1)"},
-                    status=400,
+                raise ParseError(
+                    detail="sorting by crash statistics requires flattening (flatten=1)"
                 )
 
             def qs_load_func(
@@ -848,7 +643,7 @@ class OrganizationReleasesEndpoint(OrganizationReleasesBaseEndpoint, ReleaseAnal
                 key_from_model=lambda x: (x._for_project_id, x.version),
             )
         else:
-            return Response({"detail": "invalid sort"}, status=400)
+            raise ParseError(detail="invalid sort")
 
         queryset = queryset.extra(select=select_extra)
         queryset = add_date_filter_to_queryset(queryset, filter_params)
@@ -1137,7 +932,7 @@ class OrganizationReleasesStatsEndpoint(OrganizationReleasesBaseEndpoint):
                 search_filters = parse_search_query(query)
                 filter_params = _select_searched_environments(filter_params, search_filters)
                 queryset = _filter_releases_by_query(
-                    queryset, organization, query, search_filters, filter_params
+                    queryset, organization, search_filters, filter_params
                 )
             except InvalidSearchQuery as e:
                 raise BadRequest(detail=str(e))
@@ -1154,98 +949,3 @@ class OrganizationReleasesStatsEndpoint(OrganizationReleasesBaseEndpoint):
             max_limit=1000,
             order_by="-date",
         )
-
-
-class ReleasesMergingOffsetPaginator(OffsetPaginator):
-    """
-    Copied from the default MergingOffsetPaginator. Modified with some release's specific flair.
-    """
-
-    def __init__(
-        self,
-        queryset: ReleaseQuerySet,
-        data_load_func: Callable[..., list[object]],
-        apply_to_queryset: Callable[[ReleaseQuerySet, list[object]], ReleaseQuerySet],
-        project_ids: list[int],
-        key_from_data: Callable[[object], object] | None = None,
-        max_limit: int = MAX_LIMIT,
-        on_results: Callable[[Sequence[Model]], Sequence[Model]] | None = None,
-        data_count_func: Callable[[], int] | None = None,
-        queryset_load_func: Callable[[ReleaseQuerySet, int, int, int], list[Release]] | None = None,
-    ) -> None:
-        super().__init__(queryset, max_limit=max_limit, on_results=on_results)
-        self.release_queryset = queryset
-        self.data_load_func = data_load_func
-        self.apply_to_queryset = apply_to_queryset
-        self.key_from_data = key_from_data or (lambda x: x)
-        self.data_count_func = data_count_func
-        self.queryset_load_func = queryset_load_func
-        self.project_ids = project_ids
-
-    def get_result(
-        self,
-        limit: int = 100,
-        cursor: Any = None,
-        count_hits: bool = False,
-        known_hits: int | None = None,
-        max_hits: int | None = None,
-    ) -> CursorResult[Release]:
-        if cursor is None:
-            cursor = Cursor(0, 0, 0)
-
-        limit = min(limit, self.max_limit)
-
-        page = cursor.offset
-        offset = cursor.offset * cursor.value
-        limit = cursor.value or limit
-
-        if self.max_offset is not None and offset >= self.max_offset:
-            raise BadPaginationError("Pagination offset too large")
-        if offset < 0:
-            raise BadPaginationError("Pagination offset cannot be negative")
-
-        primary_results = self.data_load_func(offset=offset, limit=self.max_limit + 1)
-
-        # This is the reason we defined our own merging paginator. We need to look up the
-        # project_id since it doesn't exist on the model. This was previously accomplished with a
-        # join (and a distinct clause for other reasons) but it was horribly slow.
-        queryset = self.apply_to_queryset(self.release_queryset, primary_results)
-        releases = list(queryset)
-        releases_projects = list(
-            ReleaseProject.objects.filter(
-                project_id__in=self.project_ids, release_id__in=[r.id for r in releases]
-            ).values_list("release_id", "project_id")
-        )
-
-        rmap = {r.id: r for r in releases}
-        mapping = {(pid, rmap[rid].version): rmap[rid] for rid, pid in releases_projects}
-
-        results = []
-        for row in primary_results:
-            model = mapping.get(cast("tuple[int, str]", self.key_from_data(row)))
-            if model is not None:
-                results.append(model)
-
-        if self.queryset_load_func and self.data_count_func and len(results) < limit:
-            # If we hit the end of the results from the data load func, check whether there are
-            # any additional results in the queryset_load_func, if one is provided.
-            extra_limit = limit - len(results) + 1
-            total_data_count = self.data_count_func()
-            total_offset = offset + len(results)
-            qs_offset = max(0, total_offset - total_data_count)
-            qs_results = self.queryset_load_func(
-                self.release_queryset, total_offset, qs_offset, extra_limit
-            )
-            results.extend(qs_results)
-            has_more = len(qs_results) == extra_limit
-        else:
-            has_more = len(primary_results) > limit
-
-        results = results[:limit]
-        next_cursor = Cursor(limit, page + 1, False, has_more)
-        prev_cursor = Cursor(limit, page - 1, True, page > 0)
-
-        if self.on_results:
-            results = cast("list[Release]", self.on_results(results))
-
-        return CursorResult(results=results, next=next_cursor, prev=prev_cursor)
