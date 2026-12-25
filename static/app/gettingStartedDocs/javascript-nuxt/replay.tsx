@@ -37,6 +37,7 @@ export const replay: OnboardingConfig = {
                 dsn: params.dsn.public,
                 mask: params.replayOptions?.mask,
                 block: params.replayOptions?.block,
+                replaySampleRates: params.replaySampleRates,
               }),
             },
           ],
