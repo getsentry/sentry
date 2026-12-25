@@ -10,6 +10,7 @@ from sentry_conventions.attributes import (
 )
 from sentry_protos.snuba.v1.trace_item_attribute_pb2 import VirtualColumnContext
 
+from sentry.discover.models import TeamKeyTransaction
 from sentry.insights.models import InsightsStarredSegment
 from sentry.search.eap import constants
 from sentry.search.eap.columns import (
@@ -25,6 +26,7 @@ from sentry.search.events.constants import (
     PRECISE_START_TS,
     SPAN_MODULE_CATEGORY_VALUES,
 )
+from sentry.search.events.fields import MAX_QUERYABLE_TEAM_KEY_TRANSACTIONS
 from sentry.search.events.types import SnubaParams
 from sentry.search.utils import DEVICE_CLASS, validate_event_id, validate_span_id
 from sentry.utils.validators import (
@@ -840,6 +842,31 @@ def is_starred_segment_context_constructor(
     )
 
 
+def is_team_key_transaction_context_constructor(
+    params: SnubaParams, _resolver: Any
+) -> VirtualColumnContext:
+    if params.organization_id is None:
+        raise ValueError("Organization is required for is_team_key_transaction")
+
+    key_transactions = (
+        TeamKeyTransaction.objects.filter(
+            organization_id=params.organization_id,
+            project_team__project_id__in=params.project_ids,
+            project_team__team_id__in=params.team_ids,
+        )
+        .order_by("transaction")
+        .values_list("transaction", flat=True)
+        .distinct()[:MAX_QUERYABLE_TEAM_KEY_TRANSACTIONS]
+    )
+
+    return VirtualColumnContext(
+        from_column_name=ATTRIBUTE.SENTRY_SEGMENT_NAME,
+        to_column_name="is_team_key_transaction",
+        value_map={transaction: "true" for transaction in key_transactions},
+        default_value="false",
+    )
+
+
 SPANS_INTERNAL_TO_PUBLIC_ALIAS_MAPPINGS: dict[
     Literal["string", "number", "boolean"], dict[str, str]
 ] = {
@@ -989,6 +1016,13 @@ SPAN_VIRTUAL_CONTEXTS = {
         constructor=is_starred_segment_context_constructor,
         default_value="false",
         processor=lambda x: True if x == "true" else False,
+        search_type="boolean",
+        externally_scoped=True,
+    ),
+    "is_team_key_transaction": VirtualColumnDefinition(
+        constructor=is_team_key_transaction_context_constructor,
+        default_value="false",
+        processor=lambda x: x == "true",
         search_type="boolean",
         externally_scoped=True,
     ),
