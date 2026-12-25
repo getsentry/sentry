@@ -969,7 +969,11 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
         # stats_period and others use the legacy_session_rollup
         rollup = LEGACY_SESSIONS_DEFAULT_ROLLUP
 
-        where = [filter_projects_by_project_release(project_releases)]
+        # Without the release filter, other releases in the projects use up the group limit.
+        where = [
+            filter_projects_by_project_release(project_releases),
+            filter_releases_by_project_release(project_releases),
+        ]
         if environments is not None:
             where.append(
                 Condition(lhs=Column("tags[environment]"), op=Op.IN, rhs=list(environments))
