@@ -4,6 +4,19 @@
 
 {% block htmlattrs %}{% if color_scheme %} data-color-scheme="{{ color_scheme }}"{% endif %}{% if theme_dark %} data-theme-dark="{{ theme_dark }}"{% endif %}{% endblock %}
 
+{% block viewport %}
+  {# Keep in sync with static/index.ejs. Without the variables, cover puts content under the iOS notch. #}
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <style>
+    :root {
+      --safe-area-top: env(safe-area-inset-top, 0px);
+      --safe-area-right: env(safe-area-inset-right, 0px);
+      --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-area-left: env(safe-area-inset-left, 0px);
+    }
+  </style>
+{% endblock %}
+
 {% block body %}
   <div id="blk_router">
     {% loader %}
