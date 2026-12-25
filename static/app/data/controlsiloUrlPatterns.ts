@@ -258,6 +258,7 @@ export const controlsiloUrlPatterns: RegExp[] = [
   new RegExp('^\\.well-known/mcp\\.json$'),
   new RegExp('^\\.well-known/api-catalog$'),
   new RegExp('^\\.well-known/oauth-authorization-server$'),
+  new RegExp('^\\.well-known/seer-mcp-client\\.json$'),
   new RegExp('^\\.well-known/oauth-protected-resource$'),
   new RegExp('^\\.well-known/mcp/server-card\\.json$'),
   new RegExp('^\\.well-known/agent-skills/index\\.json$'),
