@@ -1722,6 +1722,38 @@ class InitWithoutUserTestCase(TestCase, ReleaseHealthBaseTestCase):
         }
         assert session_counts == {**dict.fromkeys(project_releases, 1), no_sessions: 0}
 
+    @freeze_time()
+    def test_get_release_health_data_overview_stats_stops_splitting(self) -> None:
+        project_releases = [(self.project.id, f"foo@{major}.0.0") for major in range(1, 9)]
+        self.bulk_store_sessions(
+            [
+                self.build_session(
+                    project_id=project_id, release=release, environment="prod", status="exited"
+                )
+                for project_id, release in project_releases
+            ]
+        )
+
+        # 24 hours can span 25 hourly buckets, so each query has room for one of the 8 series.
+        with (
+            mock.patch("sentry.snuba.metrics.query.MAX_POINTS", 25),
+            mock.patch("sentry.release_health.metrics.MAX_OVERVIEW_STATS_SPLITS", 1),
+            mock.patch("sentry.release_health.metrics.metrics") as mock_metrics,
+        ):
+            data = self.backend.get_release_health_data_overview(
+                project_releases, summary_stats_period="24h", health_stats_period="24h"
+            )
+
+        session_counts = [
+            sum(count for _, count in data[key]["stats"]["24h"]) for key in project_releases
+        ]
+        # One series from each half. The rest don't fit.
+        assert sorted(session_counts) == [0, 0, 0, 0, 0, 0, 1, 1]
+        assert (
+            mock_metrics.incr.call_args_list
+            == [mock.call("release_health.overview_stats.truncated", sample_rate=1.0)] * 2
+        )
+
     def test_get_release_health_data_overview_users(self) -> None:
         self.bulk_store_sessions(self.create_sessions__v1())
 
