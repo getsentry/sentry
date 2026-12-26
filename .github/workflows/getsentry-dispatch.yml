@@ -72,9 +72,11 @@ jobs:
           repositories: |
             sentry
             getsentry
-          # Read the PR's merge commit, then dispatch workflows in getsentry.
+          # Read the PR's merge commit, then dispatch workflows in getsentry,
+          # or report their checks as skipped when the PR changes nothing they test.
           permission-pull-requests: read
           permission-actions: write
+          permission-checks: write
 
       - name: Wait for PR merge commit
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
