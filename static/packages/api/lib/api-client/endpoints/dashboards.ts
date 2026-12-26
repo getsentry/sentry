@@ -44,6 +44,8 @@ export async function listDashboards<T>(
   const response = await core.request(
     origin,
     `${apiPath`/organizations/${organizationSlug}/dashboards/`}?${params.toString()}`,
+    undefined,
+    { responseBody: "buffer" },
   );
   return {
     items: validateResponse(schema, await readJsonResponse(response)),

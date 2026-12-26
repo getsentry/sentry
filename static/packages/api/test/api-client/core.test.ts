@@ -114,6 +114,18 @@ describe("createApiClientCore request", () => {
     expect(await response.json()).toEqual({ detail: "Gone" });
   });
 
+  it("forwards responseBody to the transport when the caller will read the body", async () => {
+    const { core, transport } = setup(async () => jsonResponse({}));
+
+    await core.request(ORIGIN, "/x/", undefined, { responseBody: "buffer" });
+
+    expect(transport.request).toHaveBeenCalledWith(
+      "https://us.sentry.io/api/0/x/",
+      expect.objectContaining({ headers: expect.any(Object) }),
+      { responseBody: "buffer" },
+    );
+  });
+
   it("carries a rate limit's wait on the error", async () => {
     const { core } = setup(async () =>
       jsonResponse(
@@ -263,6 +275,18 @@ describe("createApiClientCore requestJson", () => {
     expect(await core.requestJson(ORIGIN, "/organizations/")).toEqual([
       { slug: "acme" },
     ]);
+  });
+
+  it("asks the transport to buffer the body, so a mid-read drop can be retried", async () => {
+    const { core, transport } = setup(async () => jsonResponse({ ok: true }));
+
+    await core.requestJson(ORIGIN, "/organizations/");
+
+    expect(transport.request).toHaveBeenCalledWith(
+      "https://us.sentry.io/api/0/organizations/",
+      expect.objectContaining({ headers: expect.any(Object) }),
+      { responseBody: "buffer" },
+    );
   });
 
   it("rejects a successful response that is not JSON", async () => {
