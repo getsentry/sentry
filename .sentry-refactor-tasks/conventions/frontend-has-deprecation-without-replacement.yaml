@@ -1,4 +1,4 @@
-name: deprecated-needs-replacement
+name: frontend-has-deprecation-without-replacement
 severity: warning
 tags: [docs, migration, deprecation]
 
