@@ -138,6 +138,15 @@ export function useQueryBuilderGridItem(
         if (!shouldUseDefaultBehavior) {
           return;
         }
+
+        if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+          const args = e.target
+            .closest('[data-aggregate-arguments]')
+            ?.querySelectorAll('input');
+          if (args && e.target !== args[e.key === 'ArrowLeft' ? 0 : args.length - 1]) {
+            return;
+          }
+        }
       }
 
       if (!document.activeElement || !e.currentTarget.contains(e.target as Element)) {

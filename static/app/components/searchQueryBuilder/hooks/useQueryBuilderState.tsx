@@ -6,7 +6,9 @@ import {
   convertTokenTypeToValueType,
   escapeTagValue,
   escapeTagValueForSearch,
+  getAggregateArgTexts,
   getArgsToken,
+  splitAggregateParameters,
   unescapeAsteriskSearchValue,
 } from 'sentry/components/searchQueryBuilder/tokens/filter/utils';
 import {getDefaultValueForValueType} from 'sentry/components/searchQueryBuilder/tokens/utils';
@@ -955,7 +957,10 @@ function updateAggregateArgs(
   action: UpdateAggregateArgsAction,
   {getFieldDefinition}: {getFieldDefinition: FieldDefinitionGetter}
 ): QueryBuilderState {
-  const fieldDefinition = getFieldDefinition(getKeyName(action.token.key));
+  const newArgs = splitAggregateParameters(action.value).map(arg => arg.trim());
+  const fieldDefinition = getFieldDefinition(getKeyName(action.token.key), {
+    aggregateArgs: newArgs,
+  });
   const focusOverride =
     action.focusOverride === undefined ? state.focusOverride : action.focusOverride;
 
@@ -967,12 +972,19 @@ function updateAggregateArgs(
     };
   }
 
-  const newValueType = fieldDefinition.parameterDependentValueType(
-    action.value.split(',').map(arg => arg.trim())
-  );
-  const oldValueType = convertTokenTypeToValueType(action.token.value.type);
+  const newValueType = fieldDefinition.parameterDependentValueType(newArgs);
+  const oldArgs = getAggregateArgTexts(action.token);
+  const oldValueType = getFieldDefinition(getKeyName(action.token.key), {
+    aggregateArgs: oldArgs,
+  })?.parameterDependentValueType?.(oldArgs);
 
-  if (newValueType === oldValueType) {
+  // Keep the value when the aggregate's type did not change, even if the parsed
+  // value has another type (a bare `500` on a duration aggregate), or when the
+  // value already fits the new type.
+  if (
+    newValueType === oldValueType ||
+    newValueType === convertTokenTypeToValueType(action.token.value.type)
+  ) {
     return {
       ...state,
       query: replaceQueryToken(state.query, getArgsToken(action.token), action.value),
