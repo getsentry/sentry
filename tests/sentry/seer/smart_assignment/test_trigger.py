@@ -22,6 +22,7 @@ SCORING_METRICS_PATH = "sentry.seer.smart_assignment.scoring.metrics"
 
 SEER_ADDED = "organizations:seer-added"
 SEAT_BASED_SEER = "organizations:seat-based-seer-enabled"
+TOKEN_BILLED_SEER = "organizations:token-billed-seer-enabled"
 RUN_FEATURES = [SEER_ADDED]
 
 SEER_START_ACTIVITY_TYPES = (
@@ -184,6 +185,15 @@ class TriggerSmartAssignmentTest(TestCase):
     def test_dispatches_with_seat_based_seer(self, mock_client_cls: MagicMock) -> None:
         self._wire_client(mock_client_cls)
         with self.feature(SEAT_BASED_SEER):
+            trigger_smart_assignment(
+                self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
+            )
+        assert len(self._mirrors()) == 1
+
+    @patch(CLIENT_PATH)
+    def test_dispatches_with_token_billed_seer(self, mock_client_cls: MagicMock) -> None:
+        self._wire_client(mock_client_cls)
+        with self.feature(TOKEN_BILLED_SEER):
             trigger_smart_assignment(
                 self.group, ActivityType.SEER_RCA_STARTED, self._seer_started()
             )
