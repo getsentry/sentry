@@ -4,6 +4,7 @@ import type {SentryRouteObject} from 'sentry/router/types';
 import {BeaconDetails} from 'admin/views/beaconDetails';
 import {Beacons} from 'admin/views/beacons';
 import {BillingAdmins} from 'admin/views/billingAdmins';
+import {BillingPackages} from 'admin/views/billingPackages/billingPackages';
 import {BillingPlatform} from 'admin/views/billingPlatform';
 import {BroadcastDetails} from 'admin/views/broadcastDetails';
 import {Broadcasts} from 'admin/views/broadcasts';
@@ -135,6 +136,7 @@ function buildRoutes() {
           {path: ':clientID/', component: InstanceLevelOAuthDetails},
         ],
       },
+      {path: 'billing-plans/', children: [{index: true, component: BillingPackages}]},
       {
         path: 'spike-projection-generation/',
         children: [{index: true, component: GenerateSpikeProjectionsForBatch}],
