@@ -267,7 +267,10 @@ def get_annotations(
     queryset = (
         TimeseriesAnnotation.objects.within_retention(organization)
         .filter(organization_id=organization.id)
-        .filter(_window_overlap(start, end))
+        # Outages are region-wide: every org, including their owner, reads them through the
+        # region path only, so the per-org read never returns one (no owner double-read).
+        .exclude(annotation_type=AnnotationType.SENTRY_OUTAGE)
+        .filter(window_overlap(start, end))
         .filter(Q(project_id__in=project_ids) | Q(project_id__isnull=True))
     )
     if environment_ids:
@@ -395,7 +398,7 @@ def _matches_list_filters(
     return True
 
 
-def _window_overlap(start: datetime, end: datetime) -> Q:
+def window_overlap(start: datetime, end: datetime) -> Q:
     """Annotations whose interval overlaps ``[start, end]``.
 
     A point (null end) matches only when its start is inside the window. A range
