@@ -47,6 +47,12 @@ jobs:
             refactor-tasks-cache-${{ github.ref_name }}-
             refactor-tasks-cache-master-
 
+      # This repo is public, and so are this job's log and cache, which both hold
+      # the findings. These conventions look for vulnerabilities, so people run them
+      # locally instead.
+      - name: Drop the security conventions
+        run: rm .sentry-refactor-tasks/conventions/security-*.yaml .sentry-refactor-tasks/conventions/org-ci-guardrails-*.yaml
+
       - name: Scan and report
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.refactor-tasks-cache

@@ -1,0 +1,82 @@
+name: api-reads-request-body-outside-serializer
+severity: warning
+tags: [api, validation, decision-lint]
+
+why: |
+  A value read straight from `request.data` or `request.POST` has not been
+  checked. A wrong type becomes a 500 instead of a 400, and the parameter never
+  reaches the OpenAPI schema, so generated SDKs do not know that it exists.
+  Reading from a serializer's `validated_data` fixes both.
+
+detect: |
+  Look for endpoint code that reads a value from the request body by key and
+  uses it, instead of reading it from a serializer's `validated_data`:
+
+    - `request.data["key"]`, `request.data.get("key")`
+    - `request.POST["key"]`, `request.POST.get("key")`
+    - The same lookups on a variable that was assigned `request.data`.
+
+  Flag it even when a serializer also validates the body. Flag the line that
+  reads the value.
+
+  Do NOT flag:
+    - The whole body passed to a serializer: `Serializer(data=request.data)`.
+    - Presence checks that do not use the value: `"confirm" in request.data`.
+    - `self.initial_data` or `attrs` inside a serializer.
+    - `request.GET` and `request.query_params`. Those are not the body.
+    - Webhook and third-party callback payloads. The convention
+      `api-reads-webhook-payload-outside-serializer` covers those.
+
+fix: |
+  Declare the field on a DRF serializer and read it from `validated_data`:
+
+    serializer = ThingSerializer(data=request.data)
+    if not serializer.is_valid():
+        return Response(serializer.errors, status=400)
+    name = serializer.validated_data["name"]
+
+  The endpoint already has callers, so the serializer must accept everything
+  that the old code accepted:
+
+    1. Make the field `required=False` when the old code used `.get()`, and keep
+       the same default.
+    2. Keep `allow_null=True` / `allow_blank=True` when null or "" used to work.
+    3. Keep the wire name. `CamelSnakeSerializer` changes which keys it reads.
+    4. Coerce the same types. If a string "true" or "1" used to work, use a field
+       that still accepts it.
+    5. A missing key and an explicit null can differ in PUT handlers. Check with
+       `"field" in serializer.validated_data`.
+
+  Existing reads are also tracked by the S026 API lint. Remove the matching
+  baseline entry when the read is gone.
+
+examples:
+  bad:
+    - 'name = request.data.get("name")'
+    - 'team_id = request.data["team_id"]'
+    - |
+      data = request.data
+      status = data.get("status")
+  good:
+    - |
+      serializer = ThingSerializer(data=request.data)
+      serializer.is_valid(raise_exception=True)
+      name = serializer.validated_data["name"]
+    - 'if "confirm" in request.data: ...'
+
+search:
+  match: '\brequest\.(data|POST)(\[|\.get\(|\.getlist\(|\.pop\()|=\s*(self\.)?request\.(data|POST)\s*$'
+  include:
+    - 'src/sentry/**/*.py'
+  exclude:
+    - '**/tests/**'
+    - '**/testutils/**'
+    - '**/webhooks/**'
+    - '**/webhook.py'
+    - '**/webhooks.py'
+    - '**/*_webhook.py'
+    - 'src/sentry/integrations/slack/requests/**'
+    - 'src/sentry/integrations/*/installed.py'
+    - 'src/sentry/middleware/integrations/parsers/**'
+    - 'src/sentry/flags/endpoints/hooks.py'
+  excerpt: 15
