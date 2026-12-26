@@ -16,8 +16,6 @@ import {ToolbarVisualizeRow} from 'sentry/views/explore/components/toolbar/style
 import {useSpanItemAttributes} from 'sentry/views/explore/hooks/useTraceItemAttributes';
 import {Visualize} from 'sentry/views/explore/queryParams/visualize';
 
-import {ExpandableFilterSearchBar} from './expandableFilterSearchBar';
-
 interface VisualizeEquationProps {
   onReplace: (visualize: Visualize) => void;
   visualize: Visualize;
@@ -64,7 +62,6 @@ export function VisualizeEquation({
       numberTags={numberTags}
       stringTags={stringTags}
       booleanTags={booleanTags}
-      menuPresentation="panel"
     />
   );
 
@@ -78,8 +75,8 @@ export function VisualizeEquation({
         <DragReorderButton iconSize="sm" {...listeners} />
       )}
       {label}
-      <Flex flex="1" minWidth="0" overflow="visible">
-        <ExpandableFilterSearchBar>{equationBuilder}</ExpandableFilterSearchBar>
+      <Flex flex="1" minWidth="0">
+        {equationBuilder}
       </Flex>
       {onDelete && (
         <Button

@@ -335,7 +335,6 @@ function VisualizeDropdown({
         showFilterSearchBar ? (
           <ConditionalAggregateFilterBar
             itemType={TraceItemDataset.LOGS}
-            menuPresentation="panel"
             initialQuery={filter}
             onSearch={onFilterSearch}
             searchSource="explore-logs-conditional-aggregate"
