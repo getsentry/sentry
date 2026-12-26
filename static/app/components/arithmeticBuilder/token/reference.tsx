@@ -251,6 +251,8 @@ function DeleteReference({token, item, state}: DeleteReferenceProps) {
 
   return (
     <DeleteButton
+      item={item}
+      state={state}
       token={token}
       focusOverrideKey={itemKey}
       label={t('Remove reference %s', token.label)}
