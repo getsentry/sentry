@@ -354,6 +354,32 @@ class SentryAppBaseEndpoint(IntegrationPlatformEndpoint):
         return (args, kwargs)
 
 
+def _is_sentry_app_installed_on_organization(request: Request, organization_id: int) -> bool:
+    """Whether the caller is a Sentry App (e.g. an internal integration) installed on the org.
+
+    Such callers authenticate as the app's proxy user, who is not an organization
+    member, so membership-based checks never pass for them. Installation on the
+    organization is their equivalent of membership; the access layer already
+    grants them the app's scopes for organizations they are installed on.
+    """
+    if not getattr(request.user, "is_sentry_app", False):
+        return False
+    user_id = acting_user_id(request.user)
+    if user_id is None:
+        return False
+    # convert_args and the permission class both ask; only look the installation up once.
+    cache: dict[int, bool] = getattr(request, "_sentry_app_installation_cache", {})
+    if organization_id not in cache:
+        cache[organization_id] = (
+            app_service.find_installation_by_proxy_user(
+                proxy_user_id=user_id, organization_id=organization_id
+            )
+            is not None
+        )
+        request._sentry_app_installation_cache = cache  # type: ignore[attr-defined]
+    return cache[organization_id]
+
+
 class SentryAppInstallationsPermission(SentryPermission):
     scope_map = {
         "GET": ("org:read", "org:integrations", "org:write", "org:admin"),
@@ -375,6 +401,18 @@ class SentryAppInstallationsPermission(SentryPermission):
 
         if superuser_has_permission(request):
             return True
+
+        # A Sentry App installed on the organization may list its installations
+        # (read-only) with the scopes granted to the app, even though its proxy
+        # user is not an organization member. Installing apps stays member-only.
+        if getattr(request.user, "is_sentry_app", False):
+            if request.method != "GET" or not _is_sentry_app_installed_on_organization(
+                request, organization.id
+            ):
+                raise SentryAppError(
+                    message="Could not find requested organization", status_code=404
+                )
+            return ensure_scoped_permission(request, self.scope_map.get(request.method))
 
         user_id = acting_user_id(request.user)
         organizations = (
@@ -414,8 +452,17 @@ class SentryAppInstallationsBaseEndpoint(IntegrationPlatformEndpoint):
             )
 
         # Preserve the summary lookup's visibility rules before checking permissions.
+        # Sentry Apps installed on the organization have no member row; let the
+        # permission class decide for them instead of 404ing here.
+        is_installed_sentry_app = (
+            request.method == "GET"
+            and context is not None
+            and context.organization.status == OrganizationStatus.ACTIVE
+            and _is_sentry_app_installed_on_organization(request, context.organization.id)
+        )
         if context is None or (
             not is_active_superuser(request)
+            and not is_installed_sentry_app
             and user_id is not None
             and (context.member is None or context.organization.status != OrganizationStatus.ACTIVE)
         ):
