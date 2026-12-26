@@ -396,7 +396,7 @@ export function TableView(props: TableViewProps) {
     column: TableColumn<keyof TableDataRow>,
     dataRow: TableDataRow
   ) {
-    return (action: Actions, value: string | number) => {
+    return (action: Actions, value: TableDataRow[string] | undefined) => {
       const {eventView, organization, location, tableData, isHomepage, queryDataset} =
         props;
 
@@ -415,7 +415,7 @@ export function TableView(props: TableViewProps) {
             normalizeUrl({
               pathname: makeReleasesPathname({
                 organization,
-                path: `/${encodeURIComponent(value)}/`,
+                path: `/${encodeURIComponent(String(value))}/`,
               }),
               query: {
                 ...nextView.getPageFiltersQuery(),
@@ -456,11 +456,9 @@ export function TableView(props: TableViewProps) {
           const unit = tableData?.meta?.units?.[column.name];
           if (typeof cellValue === 'number' && unit) {
             if (Object.keys(SIZE_UNITS).includes(unit)) {
-              // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-              cellValue *= SIZE_UNITS[unit];
+              cellValue *= SIZE_UNITS[unit]!;
             } else if (Object.keys(DURATION_UNITS).includes(unit)) {
-              // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-              cellValue *= DURATION_UNITS[unit];
+              cellValue *= DURATION_UNITS[unit]!;
             }
           }
           updateQuery(query, action, column, cellValue);

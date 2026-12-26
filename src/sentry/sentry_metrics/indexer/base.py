@@ -118,10 +118,10 @@ class UseCaseKeyCollection:
     of keys used to fetch ids, whose results are stored in UseCaseKeyResults.
 
     A key is a use_case_id, org_id, string pair, either represented as a
-    tuple e.g (UseCaseID.TRANSACTIONS, 1, "a"), or a string "transactions:1:a".
+    tuple e.g (UseCaseID.SESSIONS, 1, "a"), or a string "sessions:1:a".
 
     Initial mapping is org_id's to sets of strings:
-        {UseCaseID.TRANSACTIONS: { 1: {"a", "b", "c"}, 2: {"e", "f"} }}
+        {UseCaseID.SESSIONS: { 1: {"a", "b", "c"}, 2: {"e", "f"} }}
     """
 
     def __init__(self, mapping: Mapping[UseCaseID, Mapping[OrgId, set[str]] | KeyCollection]):
@@ -264,7 +264,7 @@ class UseCaseKeyResults:
 
     It stores mapping of strings and their indexed ID, keyed by use case ID and org ID
     E.g
-        {UseCaseID.TRANSACTIONS: { 1: {"a": 1, "b": 2}, 2: {"f": 7} }}
+        {UseCaseID.SESSIONS: { 1: {"a": 1, "b": 2}, 2: {"f": 7} }}
     """
 
     def __init__(self) -> None:
@@ -431,6 +431,7 @@ class StringIndexer(Service):
         "bulk_record",
         "resolve_shared_org",
         "reverse_shared_org_resolve",
+        "bulk_resolve",
         "bulk_reverse_resolve",
     )
 
@@ -483,6 +484,21 @@ class StringIndexer(Service):
         Returns None if the entry cannot be found.
         """
         raise NotImplementedError()
+
+    def bulk_resolve(
+        self, use_case_id: UseCaseID, org_id: int, strings: Collection[str]
+    ) -> Mapping[str, int]:
+        """Lookup the integer IDs for multiple strings belonging to the same use-case and organization.
+
+        Does not affect the lifetime of the entries.
+
+        Returns a mapping between the strings and their corresponding IDs.
+        If a string can't be found the return value will not contain any entry for this string.
+
+        Indexers that can look up many strings at once should override this.
+        """
+        ids = {string: self.resolve(use_case_id, org_id, string) for string in strings}
+        return {string: id for string, id in ids.items() if id is not None}
 
     @metric_path_key_compatible_rev_resolve
     def reverse_resolve(self, use_case_id: UseCaseID, org_id: int, id: int) -> str | None:

@@ -35,6 +35,25 @@ describe('Container', () => {
     expect(screen.getByText('Hello')).not.toHaveAttribute('border', 'primary');
   });
 
+  it('keeps edgeGutter clear of the notch', () => {
+    render(
+      <Container padding="xs" edgeGutter="lg">
+        Hello
+      </Container>,
+      {wrapper: ThemeWrapper}
+    );
+
+    const element = screen.getByText('Hello');
+    const css = Array.from(document.styleSheets)
+      .flatMap(sheet => Array.from(sheet.cssRules))
+      .map(rule => rule.cssText)
+      .filter(text => Array.from(element.classList).some(name => text.includes(name)))
+      .join('');
+    expect(css).toContain('padding-left: max(12px, var(--safe-area-left, 0px))');
+    expect(css).toContain('padding-right: max(12px, var(--safe-area-right, 0px))');
+    expect(element).not.toHaveAttribute('edgegutter');
+  });
+
   it('does not forward border props to the DOM', () => {
     render(
       <Container
@@ -150,14 +169,23 @@ describe('Container', () => {
     });
 
     it('render prop signature limits children to (props: {className: string}) => React.ReactNode | undefined', () => {
-      const props: ContainerPropsWithRenderFunction<any> = {children: () => {}};
+      const props: ContainerPropsWithRenderFunction = {children: () => {}};
       expectTypeOf(props.children).toEqualTypeOf<
         (props: {className: string}) => React.ReactNode | undefined
       >();
     });
 
+    it('allows wrapper callbacks but rejects DOM handlers with a render prop', () => {
+      type WrapperProps = ContainerPropsWithRenderFunction & {onCustom: () => void};
+      const props: WrapperProps = {children: () => null, onCustom: () => {}};
+      const withClick = {...props, onClick: props.onCustom};
+
+      expectTypeOf(props).toMatchTypeOf<React.ComponentProps<typeof Container>>();
+      expectTypeOf(withClick).not.toMatchTypeOf<React.ComponentProps<typeof Container>>();
+    });
+
     it('forbids declaring a query container with a render prop', () => {
-      const withContainerType: ContainerPropsWithRenderFunction<any> = {
+      const withContainerType: ContainerPropsWithRenderFunction = {
         children: () => null,
         // @ts-expect-error - containerType is not allowed with a render prop
         containerType: 'inline-size',

@@ -250,15 +250,12 @@ class DatadogOrgMonitoringProvider(OrgMonitoringProvider):
             return None
 
         return [
-            HeaderAuthConnectionData(
-                provider_key=self.provider_key,
+            self.header_auth_connection(
                 url=f"{base_url}{MCP_ENDPOINT_PATH}",
                 encrypted_auth_headers={
                     "DD-API-KEY": encrypted_api_key,
                     "DD-APPLICATION-KEY": encrypted_app_key,
                 },
-                identity_id=None,
                 auth_method="api_key",
-                refreshable=False,
             )
         ]

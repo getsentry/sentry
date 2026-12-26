@@ -6,17 +6,26 @@
  */
 
 import { readFileSync } from "node:fs";
-import ts from "typescript";
-import { parse, srcPath, writeSource } from "../lib/generated-source.mjs";
+import { isTypeAliasDeclaration } from "tsrs/ast";
+import * as factory from "tsrs/ast/factory";
+import {
+  documented,
+  exportModifier,
+  importNamed,
+  importSpecifier,
+  parse,
+  srcPath,
+  string,
+  typeReference,
+  writeSource,
+} from "../lib/generated-source.mjs";
 import { parseSdkOperations } from "../lib/sdk-operations.mjs";
-
-const { factory } = ts;
 
 /** A property named `name`, quoted only when it isn't an identifier. */
 const property = (name, type) =>
-  factory.createPropertySignature(
+  factory.createPropertySignatureDeclaration(
     undefined,
-    /^[A-Za-z_$][\w$]*$/.test(name) ? factory.createIdentifier(name) : factory.createStringLiteral(name),
+    /^[A-Za-z_$][\w$]*$/.test(name) ? factory.createIdentifier(name) : string(name),
     undefined,
     type,
   );
@@ -25,7 +34,7 @@ export function emit() {
   const operations = parseSdkOperations(readFileSync(srcPath("sdk.gen.ts"), "utf8"));
   const declared = new Set(
     parse("types.gen.ts").source.statements
-      .filter((statement) => ts.isTypeAliasDeclaration(statement))
+      .filter((statement) => isTypeAliasDeclaration(statement))
       .map((statement) => statement.name.text),
   );
 
@@ -33,7 +42,7 @@ export function emit() {
   const use = (name) => {
     if (!declared.has(name)) return undefined;
     imports.add(name);
-    return factory.createTypeReferenceNode(name);
+    return typeReference(name);
   };
 
   /** Each path's methods, in SDK order. */
@@ -46,7 +55,7 @@ export function emit() {
       throw new Error(`generate-api-routes: ${functionName} has no ${data ? "Responses" : "Data"} type`);
     }
     const entry = factory.createTypeLiteralNode([
-      property("operation", factory.createLiteralTypeNode(factory.createStringLiteral(functionName))),
+      property("operation", factory.createLiteralTypeNode(string(functionName))),
       property("data", data),
       property("responses", responses),
       // Operations that document no error responses get an empty map.
@@ -56,39 +65,22 @@ export function emit() {
     routes.get(path).push(property(method, entry));
   }
 
-  const routeMap = ts.addSyntheticLeadingComment(
-    factory.createInterfaceDeclaration(
-      [factory.createModifier(ts.SyntaxKind.ExportKeyword)],
-      "ApiRoutes",
-      undefined,
-      undefined,
-      [...routes].map(([path, methods]) => property(path, factory.createTypeLiteralNode(methods))),
-    ),
-    ts.SyntaxKind.MultiLineCommentTrivia,
-    [
-      "*",
-      " * Every operation by canonical path (relative to `API_BASE_PATH`) and HTTP",
-      " * method: its function name, request `data`, and status-keyed `responses`",
-      " * and `errors`. Type-only, so importing it adds no runtime code.",
-      " ",
-    ].join("\n"),
-    true,
-  );
-
   writeSource("api-routes.gen.ts", [
-    factory.createImportDeclaration(
-      undefined,
-      factory.createImportClause(
-        true,
+    importNamed([...imports].sort().map((name) => importSpecifier(name)), "./types.gen.ts", { typeOnly: true }),
+    documented(
+      factory.createInterfaceDeclaration(
+        [exportModifier()],
+        factory.createIdentifier("ApiRoutes"),
         undefined,
-        factory.createNamedImports(
-          [...imports].sort().map((name) =>
-            factory.createImportSpecifier(false, undefined, factory.createIdentifier(name))),
-        ),
+        undefined,
+        [...routes].map(([path, methods]) => property(path, factory.createTypeLiteralNode(methods))),
       ),
-      factory.createStringLiteral("./types.gen.ts"),
+      [
+        "Every operation by canonical path (relative to `API_BASE_PATH`) and HTTP",
+        "method: its function name, request `data`, and status-keyed `responses`",
+        "and `errors`. Type-only, so importing it adds no runtime code.",
+      ],
     ),
-    routeMap,
   ]);
   console.log(`generate-api-routes: ${operations.length} operations on ${routes.size} paths`);
 }

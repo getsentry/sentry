@@ -7,9 +7,7 @@ import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrar
 import {selectEvent} from 'sentry-test/selectEvent';
 import {textWithMarkupMatcher} from 'sentry-test/utils';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
-
-import InviteMembersModal from 'sentry/components/modals/inviteMembersModal';
+import {InviteMembersModal} from 'sentry/components/modals/inviteMembersModal';
 import {ORG_ROLES} from 'sentry/constants';
 import {TeamStore} from 'sentry/stores/teamStore';
 import type {Scope} from 'sentry/types/core';
@@ -43,7 +41,6 @@ describe('InviteMembersModal', () => {
     Header: (p: {children?: React.ReactNode}) => <span>{p.children}</span>,
     Footer: styledWrapper(),
     closeModal: () => {},
-    CloseButton: makeCloseButton(() => {}),
   };
 
   const setupView = ({
@@ -139,6 +136,43 @@ describe('InviteMembersModal', () => {
     ).toBeInTheDocument();
   });
 
+  it('explains when the user is not allowed to invite members', async () => {
+    const forbiddenResponse: MockApiResponseFn = (client, orgSlug, _) => {
+      return client.addMockResponse({
+        url: `/organizations/${orgSlug}/members/me/`,
+        method: 'GET',
+        statusCode: 403,
+        body: {detail: 'You do not have permission to perform this action.'},
+      });
+    };
+
+    setupView({orgAccess: ['org:read'], mockApiResponses: [forbiddenResponse]});
+
+    expect(
+      await screen.findByText(
+        'You do not have permission to view or invite members in this organization.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Failed to load members')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
+  });
+
+  it('can retry when loading fails for another reason', async () => {
+    const errorResponse: MockApiResponseFn = (client, orgSlug, _) => {
+      return client.addMockResponse({
+        url: `/organizations/${orgSlug}/members/me/`,
+        method: 'GET',
+        statusCode: 500,
+        body: {},
+      });
+    };
+
+    setupView({mockApiResponses: [errorResponse]});
+
+    expect(await screen.findByText('Failed to load members')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Retry'})).toBeInTheDocument();
+  });
+
   it('renders without organization.access', async () => {
     setupView({orgAccess: undefined});
 
@@ -202,6 +236,42 @@ describe('InviteMembersModal', () => {
     );
   });
 
+  it('tells the caller once invites are sent', async () => {
+    const onInvitesSent = jest.fn();
+    setupView({
+      modalProps: {...defaultMockModalProps, onInvitesSent},
+      mockApiResponses: [defaultMockOrganizationRoles, defaultMockPostOrganizationMember],
+    });
+
+    expect(await screen.findByRole('button', {name: 'Send invite'})).toBeInTheDocument();
+    await setupMemberInviteState();
+    expect(onInvitesSent).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', {name: 'Send invite'}));
+
+    await waitFor(() => expect(onInvitesSent).toHaveBeenCalledTimes(1));
+  });
+
+  it('sends where the modal was opened from as the referrer', async () => {
+    const {mocks} = setupView({
+      modalProps: {...defaultMockModalProps, source: 'teams'},
+      mockApiResponses: [defaultMockOrganizationRoles, defaultMockPostOrganizationMember],
+    });
+
+    expect(await screen.findByRole('button', {name: 'Send invite'})).toBeInTheDocument();
+    await setupMemberInviteState();
+    await userEvent.click(screen.getByRole('button', {name: 'Send invite'}));
+
+    const mockPostApi = mocks[1];
+    expect(mockPostApi).toHaveBeenCalledTimes(1);
+    expect(mockPostApi).toHaveBeenCalledWith(
+      '/organizations/org-slug/members/',
+      expect.objectContaining({
+        data: expect.objectContaining({email: 'test1@test.com', referrer: 'teams'}),
+      })
+    );
+  });
+
   it('does not use defaults when there are multiple teams', async () => {
     const another_team = TeamFixture({id: '2', slug: 'team2'});
     setupView({orgTeams: [TeamFixture(), another_team]});
@@ -227,7 +297,9 @@ describe('InviteMembersModal', () => {
       });
     };
 
+    const onInvitesSent = jest.fn();
     const {mocks} = setupView({
+      modalProps: {...defaultMockModalProps, onInvitesSent},
       mockApiResponses: [defaultMockOrganizationRoles, failedCreateMemberMock],
     });
     expect(
@@ -246,6 +318,7 @@ describe('InviteMembersModal', () => {
     expect(
       await screen.findByText(textWithMarkupMatcher('1 invite failed to send.'))
     ).toBeInTheDocument();
+    expect(onInvitesSent).not.toHaveBeenCalled();
   });
 
   it('can send initial email', async () => {

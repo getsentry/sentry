@@ -43,7 +43,6 @@ class TaskSiloLimit(SiloLimit):
             "retry",
             "at_most_once",
             "wait_for_delivery",
-            "compression_type",
         ]
 
         # Cast limited_func as the super class type is just Callable, but we

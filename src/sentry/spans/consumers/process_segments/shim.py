@@ -9,41 +9,47 @@ import uuid
 from typing import Any, cast
 from urllib.parse import parse_qsl
 
-from sentry_conventions.attributes import ATTRIBUTE_NAMES
+from sentry_conventions.attributes import ATTRIBUTE, ATTRIBUTE_METADATA, AttributeType
 from sentry_kafka_schemas.schema_types.ingest_spans_v1 import SpanEvent
 
 from sentry.spans.consumers.process_segments.types import (
     Attribute,
     CompatibleSpan,
     attribute_value,
+    get_attribute_from_span,
     get_span_op,
 )
-from sentry.utils import json
+from sentry.utils import json, metrics
 from sentry.utils.dates import to_datetime
 
 logger = logging.getLogger("issue_detection.shim_event_creation")
 
 FALSY_ATTRIBUTE_VALUE_ALLOWLIST = (False, 0)
 
+
+# Limit our mismatch logs to 1 per attribute/SDK pair in each replica
+ATTRIBUTE_TYPE_MISMATCHES_LOGGED: set[str] = set()
+
+
 # Catch-all prefix for request headers which don't have their own dedicated attribute
-REQUEST_HEADER_ATTRIBUTE_PREFIX = ATTRIBUTE_NAMES.HTTP_REQUEST_HEADER_KEY.removesuffix("<key>")
+REQUEST_HEADER_ATTRIBUTE_PREFIX = ATTRIBUTE.HTTP_REQUEST_HEADER_KEY.removesuffix("<key>")
 
 # The transaction's original `tags`, serialized by Relay when it converts a transaction into a
 # segment. This is the only lossless source for them; Relay also flattens tags into the segment
 # span's attributes, but drops any tag whose key collides with a trace context `data` key.
-# TODO: Add this to sentry-conventions as `ATTRIBUTE_NAMES.SENTRY_EVENT_SERIALIZED_TAGS`.
+# TODO: Add this to sentry-conventions as `ATTRIBUTE.SENTRY_EVENT_SERIALIZED_TAGS`.
 SENTRY_EVENT_SERIALIZED_TAGS = "sentry.event.serialized_tags"
 
 TOP_LEVEL_FIELDS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.SENTRY_SEGMENT_NAME: "transaction",
-    ATTRIBUTE_NAMES.SENTRY_RELEASE: "release",
-    ATTRIBUTE_NAMES.SENTRY_DIST: "dist",
-    ATTRIBUTE_NAMES.SENTRY_ENVIRONMENT: "environment",
-    ATTRIBUTE_NAMES.SENTRY_PLATFORM: "platform",
-    ATTRIBUTE_NAMES.SENTRY_EVENT_SERIALIZED_CONTEXTS: "contexts",
-    ATTRIBUTE_NAMES.SENTRY_EVENT_SERIALIZED_EXTRA: "extra",
-    ATTRIBUTE_NAMES.SENTRY_EVENT_SERIALIZED_BREADCRUMBS: "breadcrumbs",
-    # TODO: Replace with `ATTRIBUTE_NAMES.SENTRY_EVENT_SERIALIZED_TAGS` once that's been added to
+    ATTRIBUTE.SENTRY_SEGMENT_NAME: "transaction",
+    ATTRIBUTE.SENTRY_RELEASE: "release",
+    ATTRIBUTE.SENTRY_DIST: "dist",
+    ATTRIBUTE.SENTRY_ENVIRONMENT: "environment",
+    ATTRIBUTE.SENTRY_PLATFORM: "platform",
+    ATTRIBUTE.SENTRY_EVENT_SERIALIZED_CONTEXTS: "contexts",
+    ATTRIBUTE.SENTRY_EVENT_SERIALIZED_EXTRA: "extra",
+    ATTRIBUTE.SENTRY_EVENT_SERIALIZED_BREADCRUMBS: "breadcrumbs",
+    # TODO: Replace with `ATTRIBUTE.SENTRY_EVENT_SERIALIZED_TAGS` once that's been added to
     # sentry-conventions
     SENTRY_EVENT_SERIALIZED_TAGS: "tags",
 }
@@ -54,82 +60,83 @@ TOP_LEVEL_FIELDS_BY_ATTRIBUTE_NAME = {
 # lower-priority ones if they have a value.
 CONTEXT_FIELDS_BY_ATTRIBUTE_NAME: dict[str, dict[str, str]] = {
     "browser": {
-        ATTRIBUTE_NAMES.BROWSER_NAME: "name",
-        ATTRIBUTE_NAMES.BROWSER_VERSION: "version",
+        ATTRIBUTE.BROWSER_NAME: "name",
+        ATTRIBUTE.BROWSER_VERSION: "version",
     },
     "os": {
-        f"resource.{ATTRIBUTE_NAMES.OS_NAME}": "name",
-        ATTRIBUTE_NAMES.OS_NAME: "name",
-        f"resource.{ATTRIBUTE_NAMES.OS_VERSION}": "version",
-        ATTRIBUTE_NAMES.OS_VERSION: "version",
-        ATTRIBUTE_NAMES.OS_ROOTED: "rooted",
+        f"resource.{ATTRIBUTE.OS_NAME}": "name",
+        ATTRIBUTE.OS_NAME: "name",
+        f"resource.{ATTRIBUTE.OS_VERSION}": "version",
+        ATTRIBUTE.OS_VERSION: "version",
+        ATTRIBUTE.OS_ROOTED: "rooted",
     },
     "device": {
-        ATTRIBUTE_NAMES.DEVICE_FAMILY: "family",
-        ATTRIBUTE_NAMES.DEVICE_MODEL: "model",
-        ATTRIBUTE_NAMES.DEVICE_BRAND: "brand",
-        ATTRIBUTE_NAMES.DEVICE_NAME: "name",
+        ATTRIBUTE.DEVICE_FAMILY: "family",
+        ATTRIBUTE.DEVICE_MODEL: "model",
+        ATTRIBUTE.DEVICE_BRAND: "brand",
+        ATTRIBUTE.DEVICE_NAME: "name",
     },
     "runtime": {
-        f"resource.{ATTRIBUTE_NAMES.PROCESS_RUNTIME_NAME}": "name",
-        ATTRIBUTE_NAMES.PROCESS_RUNTIME_NAME: "name",
-        f"resource.{ATTRIBUTE_NAMES.PROCESS_RUNTIME_VERSION}": "version",
-        ATTRIBUTE_NAMES.PROCESS_RUNTIME_VERSION: "version",
+        f"resource.{ATTRIBUTE.PROCESS_RUNTIME_NAME}": "name",
+        ATTRIBUTE.PROCESS_RUNTIME_NAME: "name",
+        f"resource.{ATTRIBUTE.PROCESS_RUNTIME_VERSION}": "version",
+        ATTRIBUTE.PROCESS_RUNTIME_VERSION: "version",
     },
     "profile": {
-        ATTRIBUTE_NAMES.SENTRY_PROFILE_ID: "profile_id",
+        ATTRIBUTE.SENTRY_PROFILE_ID: "profile_id",
     },
 }
 
 USER_FIELDS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.USER_ID: "id",
-    ATTRIBUTE_NAMES.USER_EMAIL: "email",
-    ATTRIBUTE_NAMES.USER_NAME: "username",
-    ATTRIBUTE_NAMES.USER_IP_ADDRESS: "ip_address",
+    ATTRIBUTE.USER_ID: "id",
+    ATTRIBUTE.USER_EMAIL: "email",
+    ATTRIBUTE.USER_NAME: "username",
+    ATTRIBUTE.USER_IP_ADDRESS: "ip_address",
 }
 GEO_FIELDS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.USER_GEO_CITY: "city",
-    ATTRIBUTE_NAMES.USER_GEO_COUNTRY_CODE: "country_code",
-    ATTRIBUTE_NAMES.USER_GEO_REGION: "region",
-    ATTRIBUTE_NAMES.USER_GEO_SUBDIVISION: "subdivision",
+    ATTRIBUTE.USER_GEO_CITY: "city",
+    ATTRIBUTE.USER_GEO_COUNTRY_CODE: "country_code",
+    ATTRIBUTE.USER_GEO_REGION: "region",
+    ATTRIBUTE.USER_GEO_SUBDIVISION: "subdivision",
 }
 
 SDK_FIELDS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.SENTRY_SDK_NAME: "name",
-    ATTRIBUTE_NAMES.SENTRY_SDK_VERSION: "version",
+    ATTRIBUTE.SENTRY_SDK_NAME: "name",
+    ATTRIBUTE.SENTRY_SDK_VERSION: "version",
+    ATTRIBUTE.SENTRY_SDK_INTEGRATIONS: "integrations",
 }
 
 # As with the `contexts` map above, there are multiple entries per field/header here because SDKs
 # send request data in multiple formats. As before, entries are listed in reverse priority order so
 # the highest-priority one that has a value wins.
 REQUEST_FIELDS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.URL_TEMPLATE: "url",
-    ATTRIBUTE_NAMES.HTTP_ROUTE: "url",
-    ATTRIBUTE_NAMES.URL_PATH: "url",
+    ATTRIBUTE.URL_TEMPLATE: "url",
+    ATTRIBUTE.HTTP_ROUTE: "url",
+    ATTRIBUTE.URL_PATH: "url",
     "sentry.transaction.method": "method",
-    ATTRIBUTE_NAMES.HTTP_REQUEST_METHOD: "method",
-    ATTRIBUTE_NAMES.URL_QUERY: "query_string",
-    ATTRIBUTE_NAMES.HTTP_REQUEST_BODY_DATA: "data",
+    ATTRIBUTE.HTTP_REQUEST_METHOD: "method",
+    ATTRIBUTE.URL_QUERY: "query_string",
+    ATTRIBUTE.HTTP_REQUEST_BODY_DATA: "data",
 }
 REQUEST_HEADERS_BY_ATTRIBUTE_NAME = {
     "http.user_agent": "user-agent",
-    ATTRIBUTE_NAMES.USER_AGENT_ORIGINAL: "user-agent",
+    ATTRIBUTE.USER_AGENT_ORIGINAL: "user-agent",
 }
 REQUEST_URL_PARTS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.URL_SCHEME: "scheme",
-    ATTRIBUTE_NAMES.URL_DOMAIN: "host",
-    ATTRIBUTE_NAMES.SERVER_ADDRESS: "host",
-    ATTRIBUTE_NAMES.URL_PATH: "path",
-    ATTRIBUTE_NAMES.URL_PORT: "port",
-    ATTRIBUTE_NAMES.SERVER_PORT: "port",
+    ATTRIBUTE.URL_SCHEME: "scheme",
+    ATTRIBUTE.URL_DOMAIN: "host",
+    ATTRIBUTE.SERVER_ADDRESS: "host",
+    ATTRIBUTE.URL_PATH: "path",
+    ATTRIBUTE.URL_PORT: "port",
+    ATTRIBUTE.SERVER_PORT: "port",
 }
 
 SPAN_SENTRY_TAGS_FIELDS_BY_ATTRIBUTE_NAME = {
-    ATTRIBUTE_NAMES.SENTRY_NORMALIZED_DESCRIPTION: "description",
-    ATTRIBUTE_NAMES.SENTRY_ENVIRONMENT: "environment",
-    ATTRIBUTE_NAMES.SENTRY_PLATFORM: "platform",
-    ATTRIBUTE_NAMES.SENTRY_RELEASE: "release",
-    ATTRIBUTE_NAMES.SENTRY_SDK_NAME: "sdk.name",
+    ATTRIBUTE.SENTRY_NORMALIZED_DESCRIPTION: "description",
+    ATTRIBUTE.SENTRY_ENVIRONMENT: "environment",
+    ATTRIBUTE.SENTRY_PLATFORM: "platform",
+    ATTRIBUTE.SENTRY_RELEASE: "release",
+    ATTRIBUTE.SENTRY_SDK_NAME: "sdk.name",
     "sentry.system": "system",
 }
 
@@ -172,6 +179,88 @@ def make_compatible(span: SpanEvent) -> CompatibleSpan:
     return ret
 
 
+def _get_attribute_value_as_expected_type_if_possible(
+    span: CompatibleSpan | SpanEvent, attribute_name: str
+) -> Any | None:
+    """
+    Get the given attribute's value from the span, normalizing it to the expected type, if any (and
+    if possible to be done easily). Values which are obviously the wrong type and can't be converted
+    easily are dropped and None is returned instead. None is also returned for missing attributes
+    and disallowed falsy values.
+
+    Note: This is not meant as a substitute for full event validation and normalization - nested
+    types aren't checked, for example - but rather is intended as a quick and dirty way to prevent
+    easy-to-anticipate validation errors. Also not meant to cover every numerical conversion case,
+    as might be needed for detector business logic. (See `get_numeric_value_from_span` in
+    `issue_detection/detectors/utils.py` for that use case. If the mismatch metric/logs show us
+    hitting cases where we'd need that, we can consider pulling that logic into this helper.)
+    """
+    attribute_dict = get_attribute_from_span(span, attribute_name)
+    if not attribute_dict:
+        return None
+
+    value = attribute_dict.get("value")
+
+    if not value and value not in FALSY_ATTRIBUTE_VALUE_ALLOWLIST:
+        return None
+
+    if attribute_name not in ATTRIBUTE_METADATA:  # Attribute not in `sentry_conventions`
+        return value
+
+    # The type specified in the attribute payload, verified by Relay to match the value
+    declared_type = attribute_dict.get("type")
+    # What `sentry_conventions` expects for this attribute
+    expected_type = ATTRIBUTE_METADATA[attribute_name].type
+
+    # Happy paths - return the value as is. (Note that we don't check inside arrays - validation can
+    # handle that.)
+    if (
+        expected_type == AttributeType.ANY
+        or declared_type == expected_type.value
+        or (declared_type == "array" and expected_type.name.endswith("ARRAY"))
+    ):
+        return value
+
+    # Convert the most obvious/easy cases
+    if expected_type == AttributeType.STRING:
+        return str(value)
+    elif (
+        expected_type == AttributeType.DOUBLE
+        and isinstance(value, int)
+        # Bools are technically ints, but we don't want them here
+        and not isinstance(value, bool)
+    ):
+        return float(value)
+
+    # If all else fails, track the mismatch so we can fix what SDKs are sending us, if possible,
+    # and/or do more extensive conversion above. (We see a *ton* of span buffer traffic, so in each
+    # deployed replica we only log one mismatch per attribute/SDK pair, so a rogue SDK doesn't bog
+    # us down logging a million of the same mismatch.)
+    sdk_name = attribute_value(span, ATTRIBUTE.SENTRY_SDK_NAME)
+    sdk_version = attribute_value(span, ATTRIBUTE.SENTRY_SDK_VERSION)
+    logging_key = f"{attribute_name}:{sdk_name}:{sdk_version}"
+
+    metrics.incr(
+        "issue_detection.shim_event.attribute_value_with_unexpected_type",
+        tags={"declared_type": declared_type, "expected_type": expected_type.value},
+    )
+    if logging_key not in ATTRIBUTE_TYPE_MISMATCHES_LOGGED:
+        ATTRIBUTE_TYPE_MISMATCHES_LOGGED.add(logging_key)
+        logger.warning(
+            "attribute_value_with_unexpected_type",
+            extra={
+                "span_id": span["span_id"],
+                "attribute_name": attribute_name,
+                "incoming_type": declared_type,
+                "expected_type": expected_type.value,
+                "sdk_name": sdk_name,
+                "sdk_version": sdk_version,
+            },
+        )
+
+    return None
+
+
 def _extract_attribute_values(
     segment_span: CompatibleSpan | SpanEvent, attribute_to_field_map: dict[str, str]
 ) -> dict[str, Any]:
@@ -184,19 +273,21 @@ def _extract_attribute_values(
     values_by_field_name = {}
 
     for attribute_name, field_name in attribute_to_field_map.items():
-        value = attribute_value(segment_span, attribute_name)
-        if value or value in FALSY_ATTRIBUTE_VALUE_ALLOWLIST:
-            if attribute_name.startswith("sentry.event.serialized_"):
-                try:
-                    value = json.loads(value)
-                except Exception:
-                    logger.exception(
-                        f"Failed to parse serialized '{field_name}' attribute for shim transaction event",
-                        extra={"span_id": segment_span["span_id"]},
-                    )
-                    continue
+        value = _get_attribute_value_as_expected_type_if_possible(segment_span, attribute_name)
+        if value is None:
+            continue
 
-            values_by_field_name[field_name] = value
+        if attribute_name.startswith("sentry.event.serialized_"):
+            try:
+                value = json.loads(value)
+            except Exception:
+                logger.exception(
+                    f"Failed to parse serialized '{field_name}' attribute for shim transaction event",
+                    extra={"span_id": segment_span["span_id"]},
+                )
+                continue
+
+        values_by_field_name[field_name] = value
 
     return values_by_field_name
 
@@ -379,9 +470,9 @@ def _get_event_request(segment_span: CompatibleSpan) -> dict[str, Any]:
     # The `_extract_attribute_values` call above may have already set a `url` value, but a full URL
     # is better if we either have it or can reconstruct it. (This is handled outside of
     # `_extract_attribute_values` to allow for the reconstructed fallback.)
-    full_url = attribute_value(segment_span, ATTRIBUTE_NAMES.URL_FULL) or _reconstruct_url(
-        segment_span
-    )
+    full_url = _get_attribute_value_as_expected_type_if_possible(
+        segment_span, ATTRIBUTE.URL_FULL
+    ) or _reconstruct_url(segment_span)
     if full_url:
         request_data["url"] = full_url
 
@@ -410,7 +501,9 @@ def _get_event_request(segment_span: CompatibleSpan) -> dict[str, Any]:
 
 def _get_event_sdk(segment_span: CompatibleSpan) -> dict[str, Any]:
     sdk_data = _extract_attribute_values(segment_span, SDK_FIELDS_BY_ATTRIBUTE_NAME)
-    return sdk_data if sdk_data.keys() == {"name", "version"} else {}
+    # Only use the SDK data if we have at least a name and version (otherwise any occurrences
+    # created by our detectors will fail event schema validation).
+    return sdk_data if sdk_data.keys() >= {"name", "version"} else {}
 
 
 def _get_detector_compatible_spans(spans: list[CompatibleSpan]) -> list[CompatibleSpan]:
@@ -430,12 +523,16 @@ def _get_detector_compatible_spans(spans: list[CompatibleSpan]) -> list[Compatib
         # A shallow copy is sufficient here, since detectors don't mutate span data
         event_span: CompatibleSpan = {**span}
 
-        event_span["description"] = attribute_value(span, ATTRIBUTE_NAMES.SENTRY_DESCRIPTION)
+        description = _get_attribute_value_as_expected_type_if_possible(
+            span, ATTRIBUTE.SENTRY_DESCRIPTION
+        )
+        if description:
+            event_span["description"] = description
         event_span["timestamp"] = span["end_timestamp"]
         event_span["data"] = {}
 
         for attribute_name in attributes:
-            if attribute_name == ATTRIBUTE_NAMES.SENTRY_DESCRIPTION:
+            if attribute_name == ATTRIBUTE.SENTRY_DESCRIPTION:
                 continue  # already set above, at the top level of the span dict
 
             value = attribute_value(span, attribute_name)

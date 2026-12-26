@@ -24,7 +24,7 @@ type Props = {
   shouldRender?: boolean;
 };
 
-function TimestampTooltipBody({
+export function TimestampTooltipBody({
   timestamp,
   attributes,
   isTraceItemDetailsPending,
@@ -130,8 +130,6 @@ function TimestampTooltipBody({
   );
 }
 
-export {TimestampTooltipBody};
-
 export function LogsTimestampTooltip({
   timestamp,
   attributes,
@@ -150,6 +148,7 @@ export function LogsTimestampTooltip({
 
   return (
     <Tooltip
+      aria-label={t('Log timestamp')}
       title={
         <TimestampTooltipBody
           timestamp={timestamp}

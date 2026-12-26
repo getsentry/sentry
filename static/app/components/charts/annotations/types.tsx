@@ -1,15 +1,12 @@
-import type {RawFlag} from 'sentry/components/featureFlags/utils';
+import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
 
 import type {
   TimeseriesAnnotation,
   TimeseriesAnnotationType,
 } from './timeseriesAnnotation';
 
-export type AnnotationKind = 'release' | 'flag' | 'timeseriesAnnotation';
-
 /**
- * What an annotation is, more specific than its kind: each timeseries
- * annotation type is its own category.
+ * What an annotation is: a release, or one of the timeseries annotation types.
  */
 export type AnnotationCategory = 'release' | TimeseriesAnnotationType;
 
@@ -20,12 +17,49 @@ export type AnnotationCategory = 'release' | TimeseriesAnnotationType;
 export interface AnnotationItem {
   category: AnnotationCategory;
   id: string;
-  kind: AnnotationKind;
   start: number;
   title: string;
-  action?: RawFlag['action'];
+  description?: string;
   end?: number | 'ongoing';
   environmentId?: TimeseriesAnnotation['environmentId'];
   pinned?: TimeseriesAnnotation['pinned'];
   severity?: TimeseriesAnnotation['severity'];
+}
+
+export interface AnnotationCount {
+  category: AnnotationCategory;
+  count: number;
+  start: number;
+}
+
+export interface AnnotationClickDetails {
+  categories: AnnotationCategory[];
+  count: number;
+  element: 'band' | 'marker';
+}
+
+export type AnnotationClickHandler = (
+  range: BandBucket,
+  details: AnnotationClickDetails
+) => void;
+
+export interface ChartAnnotations {
+  /**
+   * How many annotations start in each chart bucket, drawn as a band under the
+   * plot.
+   */
+  counts?: AnnotationCount[];
+  /**
+   * Keeps the annotations band's space, as an empty track, until `counts` arrive.
+   */
+  isLoading?: boolean;
+  /**
+   * Called with a bucket's range when it's clicked in the annotations band or on
+   * a pinned marker.
+   */
+  onClick?: AnnotationClickHandler;
+  /**
+   * Annotations that get a marker on the plot, at the bucket they start in.
+   */
+  pinned?: AnnotationItem[];
 }

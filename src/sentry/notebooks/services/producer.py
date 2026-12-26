@@ -1,33 +1,21 @@
 from __future__ import annotations
 
 import abc
-from collections.abc import Collection, Iterable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any, ClassVar, Union
+from collections.abc import Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING, ClassVar, Union
 from uuid import UUID
-
-from django.db.models import Q, QuerySet
 
 from sentry.notebooks.models import Notebook, NotebookActionRequest
 from sentry.notebooks.services.action_kinds.base import FollowUpCommand
-from sentry.notebooks.services.notebooks import archive_notebook_row, update_notebook_row
-from sentry.viewer_context import ActorId
 
 if TYPE_CHECKING:
     from sentry.notebooks.endpoints.serializers.action_request import (
         NotebookActionRequestFollowUpResponse,
     )
-    from sentry.notebooks.endpoints.serializers.notebook import (
-        NotebookOrchestrationSerializerResponse,
-    )
 
 
 class NotebookProducerRun(abc.ABC):
     """The producer's run for one notebook, read under the apply locks."""
-
-    @abc.abstractmethod
-    def record_applied(
-        self, action_request: NotebookActionRequest, *, applied_by: int | None
-    ) -> None: ...
 
     @abc.abstractmethod
     def queue_follow_up(self, command: FollowUpCommand, actor_id: int | None) -> UUID:
@@ -41,12 +29,6 @@ class NotebookProducerRun(abc.ABC):
 
     @abc.abstractmethod
     def follow_up_failed(self, action_request: NotebookActionRequest) -> bool: ...
-
-    @abc.abstractmethod
-    def retry_recheck(self, action_request: NotebookActionRequest, actor_id: int) -> bool:
-        """Send a failed re-check again if the producer never got it. Return False if it needs
-        a new one, and raise ApplyFailed if it can't go yet.
-        """
 
     @abc.abstractmethod
     def can_resend_follow_up(self, action_request: NotebookActionRequest) -> bool:
@@ -68,7 +50,7 @@ class NotebookProducer(abc.ABC):
 
     @abc.abstractmethod
     def lock_run(
-        self, notebook: Notebook, *, lock: bool, workflow_binding_id: int | None = None
+        self, notebook: Notebook, *, lock: bool, workflow_binding_id: int | None
     ) -> NotebookProducerRun:
         """Read the notebook's run, locking it if asked. Callers hold the notebook lock."""
 
@@ -77,33 +59,6 @@ class NotebookProducer(abc.ABC):
         self, item_list: Sequence[NotebookActionRequest]
     ) -> Mapping[tuple[int, UUID], NotebookActionRequestFollowUpResponse]:
         """What the producer did with each request's follow-up, by notebook and request ID."""
-
-    @abc.abstractmethod
-    def orchestration_summaries(
-        self, notebooks: Sequence[Notebook]
-    ) -> Mapping[int, NotebookOrchestrationSerializerResponse]:
-        """The producer's run state for each notebook that has one."""
-
-    @abc.abstractmethod
-    def has_run_status(self, statuses: Collection[str]) -> Q:
-        """Match notebooks whose run is in one of the statuses."""
-
-    @abc.abstractmethod
-    def archive_notebook(
-        self, *, notebook: Notebook, expected_version: int, actor: ActorId
-    ) -> Notebook:
-        """Archive the notebook and stop the producer's work on it."""
-
-    @abc.abstractmethod
-    def update_notebook(
-        self,
-        *,
-        notebook: Notebook,
-        expected_version: int,
-        fields: dict[str, Any],
-        project_ids: list[int] | None,
-    ) -> Notebook:
-        """Update the notebook, keeping the producer's state in step."""
 
 
 PRODUCERS: dict[str, NotebookProducer] = {}
@@ -130,15 +85,6 @@ def _by_producer(notebooks: Iterable[Notebook]) -> dict[NotebookProducer, list[N
     return groups
 
 
-def orchestration_summaries(
-    notebooks: Sequence[Notebook],
-) -> dict[int, NotebookOrchestrationSerializerResponse]:
-    summaries: dict[int, NotebookOrchestrationSerializerResponse] = {}
-    for producer, group in _by_producer(notebooks).items():
-        summaries.update(producer.orchestration_summaries(group))
-    return summaries
-
-
 def follow_ups(
     item_list: Sequence[NotebookActionRequest], notebooks: Mapping[int, Notebook]
 ) -> dict[tuple[int, UUID], NotebookActionRequestFollowUpResponse]:
@@ -150,55 +96,8 @@ def follow_ups(
     return result
 
 
-def archive_notebook(*, notebook: Notebook, expected_version: int, actor: ActorId) -> Notebook:
-    producer = get_producer(notebook.source_type)
-    if producer is None:
-        return archive_notebook_row(notebook=notebook, expected_version=expected_version)
-    return producer.archive_notebook(
-        notebook=notebook, expected_version=expected_version, actor=actor
-    )
-
-
-def update_notebook(
-    *,
-    notebook: Notebook,
-    expected_version: int,
-    fields: dict[str, Any],
-    project_ids: list[int] | None,
-) -> Notebook:
-    producer = get_producer(notebook.source_type)
-    if producer is None:
-        return update_notebook_row(
-            notebook=notebook,
-            expected_version=expected_version,
-            fields=fields,
-            project_ids=project_ids,
-        )
-    return producer.update_notebook(
-        notebook=notebook,
-        expected_version=expected_version,
-        fields=fields,
-        project_ids=project_ids,
-    )
-
-
 def known_run_statuses() -> set[str]:
     return {status for producer in PRODUCERS.values() for status in producer.run_statuses}
-
-
-def filter_by_run_status(
-    notebooks: QuerySet[Notebook], statuses: Collection[str]
-) -> QuerySet[Notebook]:
-    """Keep notebooks whose producer's run is in one of the statuses. A source type with no
-    producer has no run, so its notebooks never match.
-    """
-    source_types: dict[NotebookProducer, list[str]] = {}
-    for source_type, producer in PRODUCERS.items():
-        source_types.setdefault(producer, []).append(source_type)
-    matches = Q()
-    for producer, types in source_types.items():
-        matches |= Q(source_type__in=types) & producer.has_run_status(statuses)
-    return notebooks.filter(matches) if matches else notebooks.none()
 
 
 def _producer_hint(attr: str) -> object:

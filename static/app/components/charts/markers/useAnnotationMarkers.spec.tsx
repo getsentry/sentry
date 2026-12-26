@@ -27,15 +27,7 @@ function change(
   pinned: boolean,
   end?: AnnotationItem['end']
 ): AnnotationItem {
-  return {
-    id,
-    kind: 'timeseriesAnnotation',
-    category: 'custom',
-    start: time,
-    title: id,
-    pinned,
-    end,
-  };
+  return {id, category: 'custom', start: time, title: id, pinned, end};
 }
 
 const api = {
@@ -50,7 +42,7 @@ function renderMarkers(items: AnnotationItem[]) {
   const {result} = renderHookWithProviders(() =>
     useAnnotationMarkers({buckets, chartRef, items})
   );
-  const series = result.current;
+  const series = result.current?.series;
   if (!series || typeof series.renderItem !== 'function') {
     throw new Error('Expected the marker series to render items');
   }
@@ -72,13 +64,7 @@ describe('useAnnotationMarkers', () => {
         buckets,
         chartRef,
         items: [
-          {
-            id: '1.0.0',
-            kind: 'release',
-            category: 'release',
-            start: MINUTE,
-            title: '1.0.0',
-          },
+          {id: '1.0.0', category: 'release', start: MINUTE, title: '1.0.0'},
           change('unpinned', 2 * MINUTE, false),
         ],
       })
@@ -106,6 +92,32 @@ describe('useAnnotationMarkers', () => {
     expect(markers[1]).toMatchObject({
       children: [{shape: {x1: 300}}, {shape: {cx: 300}}, {type: 'rect'}],
     });
+  });
+
+  it('passes the bucket, types, and count of a clicked marker to onClick', () => {
+    const onClick = jest.fn();
+    const {result} = renderHookWithProviders(() =>
+      useAnnotationMarkers({
+        buckets,
+        chartRef,
+        items: [
+          change('deploy', 2 * MINUTE + 10_000, true),
+          {
+            ...change('outage', 2 * MINUTE + 20_000, true),
+            category: 'infrastructure_change',
+          },
+          change('not-pinned', 2 * MINUTE + 30_000, false),
+        ],
+        onClick,
+      })
+    );
+
+    result.current!.onClick(0);
+
+    expect(onClick).toHaveBeenCalledWith(
+      expect.objectContaining({start: 2 * MINUTE, end: 3 * MINUTE}),
+      {element: 'marker', categories: ['infrastructure_change', 'custom'], count: 2}
+    );
   });
 
   it('draws a line along the top to the center of the bucket a range ends in', () => {
@@ -175,7 +187,7 @@ describe('useAnnotationMarkers', () => {
         utc: true,
       })
     );
-    const formatter = result.current?.tooltip?.formatter as (
+    const formatter = result.current?.series.tooltip?.formatter as (
       params: CallbackDataParams
     ) => string;
 

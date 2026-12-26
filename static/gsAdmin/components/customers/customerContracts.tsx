@@ -2,26 +2,24 @@ import moment from 'moment-timezone';
 
 import {Disclosure} from '@sentry/scraps/disclosure';
 import {Stack} from '@sentry/scraps/layout';
+import {Table} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {ResultGrid} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 
 import {displayPriceWithCents} from 'getsentry/utils/billing';
 
 type ContractDate = {day?: number; month?: number; year?: number};
 
-type LineItemDetails = {customerFacingName?: string; uid?: string};
+type UnitInfo = {fullName?: string; multiplier?: number};
+
+type LineItemDetails = {customerFacingName?: string; uid?: string; units?: UnitInfo};
 
 type UserConfig = {
   activation?: Record<string, unknown>;
   allItems?: Record<string, never>;
   paygBudget?: {budgetCents?: string};
-  reservation?: {
-    isUnlimited?: boolean;
-    numReservedUnits?: string;
-    reservedPriceCents?: string;
-  };
+  reservation?: {isUnlimited?: boolean; numReservedUnits?: string};
   softCap?: {type?: string};
   specificItems?: {uids?: string[]};
   spendAllocation?: {projectId?: string; quantity?: string};
@@ -91,20 +89,39 @@ function formatCents(cents?: string): string {
   return displayPriceWithCents({cents: Number(cents ?? 0)});
 }
 
-function formatUnits(isUnlimited?: boolean, units?: string): string {
-  return isUnlimited ? 'Unlimited' : Number(units ?? 0).toLocaleString();
+// Reserved units are stored in the SKU's base unit, such as milliseconds for profile
+// hours, so convert them to the SKU's display unit.
+function formatUnits(isUnlimited?: boolean, units?: string, unitInfo?: UnitInfo): string {
+  if (isUnlimited) {
+    return 'Unlimited';
+  }
+  const value = Number(units ?? 0) / (unitInfo?.multiplier || 1);
+  const label =
+    unitInfo?.fullName && unitInfo.fullName !== 'count' ? unitInfo.fullName : '';
+  return [value.toLocaleString(), label].filter(Boolean).join(' ');
 }
 
-function lineItemNames(pkg: PackageConfig | null): Map<string, string> {
-  const names = new Map<string, string>();
+function lineItemsByUid(pkg: PackageConfig | null): Map<string, LineItemDetails> {
+  const items = new Map<string, LineItemDetails>();
   const add = (item?: LineItemDetails) => {
     if (item?.uid) {
-      names.set(item.uid, item.customerFacingName || item.uid);
+      items.set(item.uid, item);
     }
   };
   pkg?.lineItemConfigs?.forEach(config => add(config.lineItem));
   pkg?.sharedLineItemPools?.forEach(pool => add(pool.sharedLineItem));
-  return names;
+  return items;
+}
+
+// Without one shared unit across the targeted line items, the amount stays in base units.
+function sharedUnit(uids: string[], items: Map<string, LineItemDetails>) {
+  const units = uids.map(uid => items.get(uid)?.units);
+  const [first] = units;
+  return units.every(
+    unit => unit?.fullName === first?.fullName && unit?.multiplier === first?.multiplier
+  )
+    ? first
+    : undefined;
 }
 
 function describeBilling(contract: PlatformContract): string {
@@ -126,13 +143,18 @@ function describeBilling(contract: PlatformContract): string {
   return `${type}, ${interval}${sponsorship}`;
 }
 
-function describeUserConfig(config: UserConfig, names: Map<string, string>): string {
+function describeUserConfig(
+  config: UserConfig,
+  items: Map<string, LineItemDetails>
+): string {
+  const uids = config.specificItems?.uids ?? [];
   let change = 'Unknown override';
   if (config.paygBudget) {
     change = `PAYG budget ${formatCents(config.paygBudget.budgetCents)}`;
   } else if (config.reservation) {
-    const {isUnlimited, numReservedUnits, reservedPriceCents} = config.reservation;
-    change = `Reserved ${formatUnits(isUnlimited, numReservedUnits)} for ${formatCents(reservedPriceCents)}`;
+    const {isUnlimited, numReservedUnits} = config.reservation;
+    const unit = config.specificItems ? sharedUnit(uids, items) : undefined;
+    change = `Reserved ${formatUnits(isUnlimited, numReservedUnits, unit)}`;
   } else if (config.activation) {
     change = 'Activated';
   } else if (config.softCap) {
@@ -141,10 +163,10 @@ function describeUserConfig(config: UserConfig, names: Map<string, string>): str
     const {quantity, projectId} = config.spendAllocation;
     change = `Spend allocation ${Number(quantity ?? 0).toLocaleString()} to project ${projectId}`;
   }
-  const items = config.specificItems
-    ? (config.specificItems.uids ?? []).map(uid => names.get(uid) ?? uid).join(', ')
+  const names = config.specificItems
+    ? uids.map(uid => items.get(uid)?.customerFacingName || uid).join(', ')
     : 'All line items';
-  return `${items}: ${change}`;
+  return `${names}: ${change}`;
 }
 
 function describeRetention(retention?: RetentionConfig): string[] {
@@ -169,10 +191,10 @@ function describeRetention(retention?: RetentionConfig): string[] {
 }
 
 function Overrides({row}: {row: ContractRow}) {
-  const names = lineItemNames(row.package);
+  const items = lineItemsByUid(row.package);
   const overrides = [
     ...(row.contract.pricingConfig?.userConfig ?? []).map(config =>
-      describeUserConfig(config, names)
+      describeUserConfig(config, items)
     ),
     ...describeRetention(row.contract.retentionConfig),
   ];
@@ -208,7 +230,12 @@ function Package({row}: {row: ContractRow}) {
           {pkg.lineItemConfigs?.map(config => (
             <Text key={config.lineItem?.uid}>
               {config.lineItem?.customerFacingName}:{' '}
-              {formatUnits(config.isUnlimited, config.numReservedUnits)} included
+              {formatUnits(
+                config.isUnlimited,
+                config.numReservedUnits,
+                config.lineItem?.units
+              )}{' '}
+              included
               {config.isOptionalAddOn ? ' (optional add-on)' : ''}
             </Text>
           ))}
@@ -226,20 +253,18 @@ function Package({row}: {row: ContractRow}) {
 }
 
 const getRow = (row: ContractRow) => [
-  <SimpleTable.RowCell key="contract">{row.contract.metadata?.id}</SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="period">
+  <Table.RowCell key="contract">{row.contract.metadata?.id}</Table.RowCell>,
+  <Table.RowCell key="period">
     {formatDate(row.contract.pricingConfig?.ondemandPeriodStartDate)} ›{' '}
     {formatDate(row.contract.pricingConfig?.ondemandPeriodEndDate)}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="billing">
-    {describeBilling(row.contract)}
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="package">
+  </Table.RowCell>,
+  <Table.RowCell key="billing">{describeBilling(row.contract)}</Table.RowCell>,
+  <Table.RowCell key="package">
     <Package row={row} />
-  </SimpleTable.RowCell>,
-  <SimpleTable.RowCell key="overrides">
+  </Table.RowCell>,
+  <Table.RowCell key="overrides">
     <Overrides row={row} />
-  </SimpleTable.RowCell>,
+  </Table.RowCell>,
 ];
 
 export function CustomerContracts({orgId}: {orgId: string}) {

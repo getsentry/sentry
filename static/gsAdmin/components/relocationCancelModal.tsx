@@ -80,7 +80,7 @@ export function RelocationCancelModal({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>Cancel Relocation</Header>
+      <Header title="Cancel Relocation" />
       <Body>
         <form.AppField name="atStep">
           {field => (

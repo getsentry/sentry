@@ -203,6 +203,7 @@ function Variable({
       // eslint-disable-next-line @sentry/scraps/prefer-info-text -- Omitted values use a plain placeholder without a dotted underline.
       <Tooltip
         skipWrapper
+        aria-label={t('Data scrubbing')}
         title={
           ruleId === undefined ? undefined : getTooltipText({rule_id: ruleId, remark})
         }
@@ -407,7 +408,7 @@ const SummaryButton = styled(Button)`
   height: auto;
   min-height: 0;
   max-width: 100%;
-  padding: 0 2px;
+  padding: 0 ${p => p.theme.space['2xs']};
   border-radius: 2px;
 `;
 

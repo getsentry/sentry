@@ -6,7 +6,7 @@
  * returned by the generated SDK functions.
  */
 
-import type { SdkResult } from "./sentry-errors";
+import type { SdkResult } from "./sentry-errors.ts";
 
 export type UnwrappedResult<TData> = {
   data: TData;
@@ -133,6 +133,10 @@ export function consumePage<T>(
   assertPagePosition(position);
   if (limit !== Number.POSITIVE_INFINITY && (!Number.isSafeInteger(limit) || limit < 0)) {
     throw new Error(`consumePage: limit must be a non-negative safe integer, got ${limit}`);
+  }
+  // A proxy or a non-Sentry server can answer 200 with a body that is not a list.
+  if (!Array.isArray(page.data)) {
+    throw new Error("consumePage: page data must be an array");
   }
   const end = Math.min(page.data.length, position.offset + limit);
   const data = page.data.slice(position.offset, end);

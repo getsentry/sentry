@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest import mock
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.test import RequestFactory, override_settings
 from django.urls import resolve
@@ -23,6 +23,7 @@ from sentry.api.authentication import (
     UserAuthTokenAuthentication,
     ViewerContextAuthentication,
     compare_service_signature,
+    measure_api_token_last_used,
 )
 from sentry.auth.principal import acting_user_id
 from sentry.auth.services.auth import AuthenticatedToken
@@ -46,8 +47,8 @@ from sentry.service_accounts.tokens import stored_token_fields
 from sentry.silo.base import SiloMode
 from sentry.testutils.auth import generate_service_request_signature
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers import override_options
 from sentry.testutils.helpers.datetime import freeze_time
-from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.pytest.fixtures import django_db_all
 from sentry.testutils.requests import drf_request_from_request
@@ -437,7 +438,6 @@ class TestOrgAuthTokenAuthentication(TestCase):
             self.auth.authenticate(request)
 
 
-@with_feature("organizations:service-accounts")
 class TestServiceAccountTokenAuthentication(TestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -534,10 +534,6 @@ class TestServiceAccountTokenAuthentication(TestCase):
             assert self.service_account.deactivate()
         self.assert_fails_in_both_silos(self.request())
 
-    def test_without_feature_fails(self) -> None:
-        with with_feature({"organizations:service-accounts": False}):
-            self.assert_fails_in_both_silos(self.request())
-
     def test_own_organization_url_authenticates(self) -> None:
         for org in (self.organization.slug, str(self.organization.id)):
             result = self.auth.authenticate(self.request(path=f"/api/0/organizations/{org}/"))
@@ -548,6 +544,49 @@ class TestServiceAccountTokenAuthentication(TestCase):
         self.assert_fails_in_both_silos(
             self.request(path=f"/api/0/organizations/{other_org.slug}/")
         )
+
+    def date_last_used(self) -> datetime | None:
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            self.token.refresh_from_db()
+        return self.token.date_last_used
+
+    def test_records_last_use_in_cell(self) -> None:
+        with (
+            assume_test_silo_mode(SiloMode.CELL),
+            freeze_time("2026-01-01 12:00:00"),
+            outbox_runner(),
+        ):
+            assert self.auth.authenticate(self.request()) is not None
+
+        assert self.date_last_used() == datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+
+    def test_records_last_use_in_control(self) -> None:
+        with (
+            assume_test_silo_mode(SiloMode.CONTROL, can_be_monolith=False),
+            freeze_time("2026-01-01 12:00:00"),
+        ):
+            assert self.auth.authenticate(self.request()) is not None
+
+        assert self.date_last_used() == datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+
+    def test_records_last_use_at_most_once_a_minute(self) -> None:
+        start = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+        for offset in (0, 30):
+            with freeze_time(start + timedelta(seconds=offset)), outbox_runner():
+                self.auth.authenticate(self.request())
+        assert self.date_last_used() == start
+
+        with mock.patch("sentry.service_accounts.outbox.cache.get", return_value=None):
+            with freeze_time(start + timedelta(minutes=2)), outbox_runner():
+                self.auth.authenticate(self.request())
+        assert self.date_last_used() == start + timedelta(minutes=2)
+
+    def test_failed_authentication_records_no_use(self) -> None:
+        self.update_in_control(self.token, date_deactivated=datetime.now(UTC))
+        with outbox_runner():
+            self.assert_fails_in_both_silos(self.request())
+
+        assert self.date_last_used() is None
 
 
 @control_silo_test
@@ -1388,7 +1427,6 @@ class TestViewerContextAuthentication(TestCase):
         assert ViewerContextAuthentication().authenticate(request) is None
 
     @override_settings(SEER_API_SHARED_SECRET=SHARED_SECRET)
-    @with_feature("organizations:service-accounts")
     def test_service_account_authenticates_as_its_principal(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["project:read", "event:read"]
@@ -1417,19 +1455,6 @@ class TestViewerContextAuthentication(TestCase):
         assert auth.scopes == ["event:read", "project:read"]
 
     @override_settings(SEER_API_SHARED_SECRET=SHARED_SECRET)
-    def test_service_account_without_feature_returns_none(self) -> None:
-        service_account = self.create_service_account(organization=self.organization)
-        context = ViewerContext(
-            actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
-            organization_id=self.organization.id,
-        )
-        request = self._make_request(
-            viewer_context=encode_viewer_context(context, key=self.SHARED_SECRET)
-        )
-
-        assert ViewerContextAuthentication().authenticate(request) is None
-
-    @override_settings(SEER_API_SHARED_SECRET=SHARED_SECRET)
     def test_service_account_in_other_org_returns_none(self) -> None:
         service_account = self.create_service_account(organization=self.create_organization())
         context = ViewerContext(
@@ -1441,20 +1466,6 @@ class TestViewerContextAuthentication(TestCase):
         )
 
         assert ViewerContextAuthentication().authenticate(request) is None
-
-    @override_settings(SEER_API_SHARED_SECRET=SHARED_SECRET)
-    def test_service_account_in_control_silo_without_feature_returns_none(self) -> None:
-        service_account = self.create_service_account(organization=self.organization)
-        context = ViewerContext(
-            actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
-            organization_id=self.organization.id,
-        )
-        request = self._make_request(
-            viewer_context=encode_viewer_context(context, key=self.SHARED_SECRET)
-        )
-
-        with assume_test_silo_mode(SiloMode.CONTROL, can_be_monolith=False):
-            assert ViewerContextAuthentication().authenticate(request) is None
 
     @override_settings(SEER_API_SHARED_SECRET=SHARED_SECRET)
     def test_agent_authenticates_delegate_not_agent_id(self) -> None:
@@ -1471,3 +1482,40 @@ class TestViewerContextAuthentication(TestCase):
         result = ViewerContextAuthentication().authenticate(request)
         assert result is not None
         assert result[0].id == self.user.id
+
+
+@control_silo_test
+class TestMeasureApiTokenLastUsed(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.token = ApiToken.objects.create(user=self.user)
+
+    def _counters(self, incr: mock.MagicMock) -> list[str]:
+        return [c.args[0] for c in incr.call_args_list]
+
+    @mock.patch("sentry.api.authentication.metrics.incr")
+    def test_disabled_by_default(self, incr: mock.MagicMock) -> None:
+        measure_api_token_last_used(self.token)
+        assert incr.call_count == 0
+
+    @override_options({"apitoken.measure-last-used": True})
+    @mock.patch("sentry.api.authentication.metrics.incr")
+    def test_ignores_non_api_token_auth(self, incr: mock.MagicMock) -> None:
+        # No api-token id resolvable -> nothing measured.
+        measure_api_token_last_used(object())
+        assert incr.call_count == 0
+
+    @override_options({"apitoken.measure-last-used": True})
+    @mock.patch("sentry.api.authentication.metrics.incr")
+    def test_records_request_and_debounces_would_write(self, incr: mock.MagicMock) -> None:
+        # First call: a request and a would-be write (cache miss).
+        measure_api_token_last_used(self.token)
+        assert self._counters(incr) == [
+            "apitoken.last_used.request",
+            "apitoken.last_used.would_write",
+        ]
+
+        incr.reset_mock()
+        # Second call within the debounce window: request only, no would-write.
+        measure_api_token_last_used(self.token)
+        assert self._counters(incr) == ["apitoken.last_used.request"]

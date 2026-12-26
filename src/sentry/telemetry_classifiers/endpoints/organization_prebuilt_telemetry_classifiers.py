@@ -77,7 +77,8 @@ class OrganizationPrebuiltTelemetryClassifiersEndpoint(OrganizationEndpoint):
         classifiers = [
             classifier
             for classifier in PREBUILT_CLASSIFIERS.values()
-            if dataset is None or classifier.dataset == dataset
+            if (dataset is None or classifier.dataset == dataset)
+            and classifier.is_visible(organization, request.user)
         ]
         return self.paginate(
             request=request,

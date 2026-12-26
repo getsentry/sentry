@@ -77,5 +77,6 @@ class OrganizationMemberTeam(Model):
             )
         has_team_roles = team_roles_cache.get(self.organizationmember.organization.id, False)
         if has_team_roles:
-            return self.organizationmember.organization.get_scopes(self.get_team_role())
+            role_scopes = self.organizationmember.organization.get_scopes(self.get_team_role())
+            return self.organizationmember.apply_member_scope_settings(role_scopes)
         return frozenset()

@@ -1,5 +1,6 @@
 from unittest.mock import MagicMock, patch
 
+import meteorjson as orjson
 from django.core import mail
 from django.db.models import F
 from django.test import override_settings
@@ -58,7 +59,6 @@ class OrganizationMemberTestBase(APITestCase):
 
 class GetOrganizationMemberTest(OrganizationMemberTestBase):
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_read_member(self) -> None:
         member = self.create_member(
             organization=self.organization, user=self.create_user(), role="member"
@@ -238,6 +238,17 @@ class UpdateOrganizationMemberTest(OrganizationMemberTestBase, HybridCloudTestMi
         update_role.assert_called_once_with(member, "manager")
         member.refresh_from_db()
         assert member.role == "manager"
+
+    def test_nonobject_request_body(self) -> None:
+        for body in [None, [], ["member"], "member", 1, True]:
+            response = self.client.generic(
+                "PUT",
+                reverse(self.endpoint, args=[self.organization.slug, self.curr_member.id]),
+                orjson.dumps(body),
+                content_type="application/json",
+            )
+            assert response.status_code == 400, response.data
+            assert "non_field_errors" in response.data
 
     @patch(
         "sentry.core.endpoints.organization_member_details.OrganizationMemberDetailsEndpoint.create_audit_entry"
@@ -493,7 +504,9 @@ class UpdateOrganizationMemberTest(OrganizationMemberTestBase, HybridCloudTestMi
             }
         ]
         with outbox_runner():
-            self.get_success_response(self.organization.slug, member_om.id, reinvite=1)
+            self.get_success_response(
+                self.organization.slug, member_om.id, reinvite=1, referrer={"ignored": True}
+            )
 
         assert_org_audit_log_exists(
             organization=self.organization,
@@ -1137,7 +1150,6 @@ class DeleteOrganizationMemberTest(OrganizationMemberTestBase):
     method = "delete"
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_cannot_remove_member(self) -> None:
         member = self.create_member(
             organization=self.organization, user=self.create_user(), role="member"

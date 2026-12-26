@@ -1,8 +1,11 @@
 import {z} from 'zod';
 
 import {isFilePatch, type FilePatch} from 'sentry/components/events/autofix/types';
-import type {EmbedOutput} from 'sentry/components/seer/markdown/embeds/utils';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
+import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
+
+import type {SeerModelSelection} from './chatModels';
+import type {ToolParams} from './toolParams';
 
 /**
  * Where the Seer Explorer sidebar docks. `auto` picks right/bottom based on
@@ -81,7 +84,7 @@ export interface TodoItem {
 
 export interface ToolLink {
   kind: string;
-  params: Record<string, any>;
+  params: ToolParams;
 }
 
 export type AgentWriteApproval = EmbedOutput<'agentWriteApproval'>;
@@ -131,7 +134,7 @@ export interface CallRecord {
    * (e.g. a translated search query). Scalars name the subject at call time; richer values arrive
    * later when the call itself produced them. Untyped wire JSON — narrow at the use site.
    */
-  params?: Record<string, unknown>;
+  params?: ToolParams;
   parent?: number | null;
   path?: string;
   path_params?: Record<string, string>;
@@ -258,7 +261,11 @@ export type PendingUserInput = {
 
 export interface ConnectScmData {
   failure_reason: string;
-  repo_name: string;
+  /**
+   * The repo a call couldn't open. Null when a list of repos came back empty because no source
+   * control is connected.
+   */
+  repo_name: string | null;
 }
 
 export interface ReauthMonitoringProviderData {
@@ -306,11 +313,22 @@ export type SeerExplorerResponse = {
     credit_denial_reason?: SeerCreditDenialReason | null;
     failure_reason?: ExplorerFailureReason | null;
     input_revision?: number | null;
+    /** The model and effort the chat runs on, set by the latest message that carried one. */
+    model_selection?: SeerModelSelection | null;
     owner_user_id?: number | null;
     pending_user_input?: PendingUserInput | null;
     repo_pr_states?: Record<string, RepoPRState>;
   } | null;
+  billing_feature?: number | null;
   feature_id?: string | null;
+  /** Whether the run is a chat, the only kind of run the user picks the model for. */
+  is_chat?: boolean;
+  /**
+   * Whether session.model_selection shows the model that replaced the chat's retired one.
+   * Seer runs the chat on the retired model until a message carries the new selection.
+   */
+  model_selection_replaced?: boolean;
+  owner_only?: boolean;
   sentry_run_id?: string | null;
 };
 

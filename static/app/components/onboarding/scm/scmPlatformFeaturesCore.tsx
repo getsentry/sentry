@@ -3,7 +3,7 @@ import {css} from '@emotion/react';
 import {IconBroadcast} from '@sentry/icons/broadcast';
 import {IconSearch} from '@sentry/icons/search';
 import {useDebouncedCallback} from '@tanstack/react-pacer';
-import {motion} from 'framer-motion';
+import {motion} from 'motion/react';
 import {PlatformIcon} from 'platformicons';
 
 import {Button} from '@sentry/scraps/button';
@@ -553,7 +553,6 @@ export function ScmPlatformFeaturesCore({
               onInputChange={handleManualPickerSearch}
               searchable
               leadingItems={<IconSearch size="sm" variant="muted" aria-hidden />}
-              virtualized
             />
           ) : (
             <Select<string, (typeof platformOptions)[number]>
@@ -567,7 +566,6 @@ export function ScmPlatformFeaturesCore({
               clearable
               searchable
               leadingItems={<IconSearch size="sm" variant="muted" aria-hidden />}
-              virtualized
             />
           )}
         </MotionStack>

@@ -33,6 +33,7 @@ from sentry.issues.grouptype import (
     PerformanceSlowDBQueryGroupType,
 )
 from sentry.issues.ingest import save_issue_occurrence
+from sentry.issues.models.issuemergeoperation import IssueMergeOperation
 from sentry.models.activity import Activity
 from sentry.models.apikey import ApiKey
 from sentry.models.apitoken import ApiToken
@@ -273,7 +274,6 @@ class GroupListTest(APITestCase, SnubaTestCase, SearchIssueTestMixin):
         assert [item["id"] for item in response.data] == [str(group_1.id), str(group_2.id)]
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature("organizations:service-accounts")
     def test_service_account_has_no_teams_or_self_to_search_by(self) -> None:
         group = self.store_event(
             data={"timestamp": before_now(seconds=1).isoformat(), "fingerprint": ["group-1"]},
@@ -1207,7 +1207,7 @@ class GroupListTest(APITestCase, SnubaTestCase, SearchIssueTestMixin):
         for i in range(6):
             event = self.store_event(
                 data={
-                    "timestamp": before_now(days=i).isoformat(),
+                    "timestamp": (self.min_ago - timedelta(days=i)).isoformat(),
                     "fingerprint": [f"group-{i}"],
                 },
                 project_id=self.project.id,
@@ -4012,6 +4012,33 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         assert GroupResolution.has_resolution(group=group, release=release_2)
         assert not GroupResolution.has_resolution(group=group, release=release_3)
 
+    def test_set_resolved_in_missing_release(self) -> None:
+        group = self.create_group(status=GroupStatus.UNRESOLVED)
+
+        self.login_as(user=self.user)
+
+        response = self.get_response(
+            qs_params={"id": group.id}, status="resolved", statusDetails={"inRelease": "missing"}
+        )
+        assert response.status_code == 400
+        assert response.data["statusDetails"]["inRelease"] == [
+            "Unable to find a release with the given version."
+        ]
+        assert response.data["code"] == "release_not_found"
+        assert Group.objects.get(id=group.id).status == GroupStatus.UNRESOLVED
+
+    def test_set_resolved_in_next_release_without_releases(self) -> None:
+        group = self.create_group(status=GroupStatus.UNRESOLVED)
+
+        self.login_as(user=self.user)
+
+        response = self.get_response(
+            qs_params={"id": group.id}, status="resolved", statusDetails={"inNextRelease": True}
+        )
+        assert response.status_code == 400
+        assert response.data["code"] == "no_releases"
+        assert Group.objects.get(id=group.id).status == GroupStatus.UNRESOLVED
+
     def test_set_resolved_in_next_release(self) -> None:
         release = Release.objects.create(organization_id=self.project.organization_id, version="a")
         release.add_project(self.project)
@@ -4176,6 +4203,7 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
             response.data["statusDetails"]["inCommit"]["commit"][0]
             == "Unable to find the given commit."
         )
+        assert response.data["code"] == "commit_not_found"
         assert not GroupHistory.objects.filter(
             group=group, status=GroupHistoryStatus.SET_RESOLVED_IN_COMMIT
         ).exists()
@@ -4513,6 +4541,38 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
         r4 = GroupSeen.objects.filter(group=group4, user_id=self.user.id)
         assert not r4.exists()
 
+    @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
+    @with_feature("organizations:resumable-issue-operations")
+    def test_merge_records_service_account(self) -> None:
+        groups = [self.create_group(), self.create_group()]
+        service_account = self.create_service_account(
+            organization=self.organization,
+            scope_list=["event:write"],
+            project_ids=[self.project.id],
+        )
+        viewer_context = encode_viewer_context(
+            ViewerContext(
+                actor=Actor(type=ActorType.SERVICE_ACCOUNT, actor_id=service_account.id),
+                organization_id=self.organization.id,
+            ),
+            key="service-account-secret",
+        )
+        with patch("sentry.issues.merge.run_merge_operation.delay"):
+            response = self.get_success_response(
+                qs_params={"id": [group.id for group in groups]},
+                merge="1",
+                extra_headers={"HTTP_X_VIEWER_CONTEXT": viewer_context},
+            )
+        operation = IssueMergeOperation.objects.get(
+            project=self.project, destination_group_id=response.data["merge"]["parent"]
+        )
+        assert operation.actor_id is None
+        assert operation.service_account_id == service_account.id
+        activity = Activity.objects.get(
+            group_id=operation.destination_group_id, type=ActivityType.MERGE.value
+        )
+        assert activity.user_id is None
+
     @patch("sentry.issues.merge.uuid4")
     @patch("sentry.issues.merge.start_merge_groups")
     @patch("sentry.eventstream.backend")
@@ -4536,6 +4596,8 @@ class GroupUpdateTest(APITestCase, SnubaTestCase):
             qs_params={"id": [group1.id, group2.id, group3.id]}, merge="1"
         )
         assert response.data["merge"]["parent"] == str(group2.id)
+        activity = Activity.objects.get(group=group2, type=ActivityType.MERGE.value)
+        assert activity.user_id == self.user.id
         assert sorted(response.data["merge"]["children"]) == sorted(
             [str(group1.id), str(group3.id)]
         )
@@ -5002,3 +5064,20 @@ class GroupDeleteTest(APITestCase, SnubaTestCase):
             assert response.status_code == 204
 
         self.assert_deleted_groups(groups)
+
+    def test_bulk_delete_error_and_performance_issues(self) -> None:
+        errors = self.create_n_groups_with_hashes(1, self.project)
+        slow_queries = self.create_n_groups_with_hashes(
+            1, self.project, PerformanceSlowDBQueryGroupType.type_id
+        )
+        metric = self.create_group(type=MetricIssue.type_id, status=GroupStatus.RESOLVED)
+
+        self.login_as(user=self.user)
+        with self.tasks():
+            self.get_success_response(
+                qs_params={"query": "is:resolved issue.category:[error,db_query]"},
+                status_code=204,
+            )
+
+        self.assert_deleted_groups(errors + slow_queries)
+        assert Group.objects.filter(id=metric.id, status=GroupStatus.RESOLVED).exists()

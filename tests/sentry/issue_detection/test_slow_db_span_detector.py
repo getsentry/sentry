@@ -13,6 +13,7 @@ from sentry.issue_detection.performance_problem import PerformanceProblem
 from sentry.issues.grouptype import PerformanceSlowDBQueryGroupType
 from sentry.models.options.project_option import ProjectOption
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.issue_detection.event_generators import create_event, create_span, get_event
 
 
@@ -132,6 +133,33 @@ class SlowDBQueryDetectorTest(TestCase):
                 evidence_display=[],
             )
         ]
+
+    def test_fingerprint_ignores_select_list_with_span_group(self) -> None:
+        span = create_span("db", 1001.0, "SELECT id, name FROM users WHERE id = %s", hash="a")
+        span_with_new_column = create_span(
+            "db", 1001.0, "SELECT id, name, email FROM users WHERE id = %s", hash="b"
+        )
+        # Transaction event spans carry Relay's span group in `sentry_tags`, and segment spans in
+        # the `sentry.group` attribute, which the shim event moves into `data`.
+        span["sentry_tags"] = {"group": "3333333333333333"}
+        span_with_new_column["data"] = {"sentry.group": "3333333333333333"}
+
+        [problem] = self.find_problems(create_event([span]))
+        [problem_with_new_column] = self.find_problems(create_event([span_with_new_column]))
+        assert problem.fingerprint != problem_with_new_column.fingerprint
+
+        with override_options({"performance.issues.db.fingerprint-use-span-group": True}):
+            [problem] = self.find_problems(create_event([span]))
+            [problem_with_new_column] = self.find_problems(create_event([span_with_new_column]))
+        assert problem.fingerprint == problem_with_new_column.fingerprint
+
+    def test_fingerprint_falls_back_to_span_hash_without_span_group(self) -> None:
+        event = create_event([create_span("db", 1001.0, hash="a")])
+        [problem] = self.find_problems(event)
+
+        with override_options({"performance.issues.db.fingerprint-use-span-group": True}):
+            [problem_with_option] = self.find_problems(event)
+        assert problem_with_option.fingerprint == problem.fingerprint
 
     def test_respects_project_option(self) -> None:
         project = self.create_project()

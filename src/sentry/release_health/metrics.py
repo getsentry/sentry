@@ -367,10 +367,12 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
         )
 
         rv = {}
+        indexed_releases = indexer.bulk_resolve(
+            USE_CASE_ID, org_id, {release for _, release in project_releases}
+        )
 
         for project_id, release in project_releases:
-            release_tag_value = indexer.resolve(USE_CASE_ID, org_id, release)
-            if release_tag_value is None:
+            if release not in indexed_releases:
                 # Don't emit empty releases -- for exact compatibility with
                 # sessions table backend.
                 continue
@@ -818,7 +820,7 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
             ]:
                 value = totals.get(status)
                 if value is not None and value != 0.0:
-                    ret_val[(proj_id, release, status)] = value
+                    ret_val[(proj_id, release, status)] = int(value)
 
         return ret_val
 
@@ -931,8 +933,7 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
             release = get_path(group, "by", "release")
             series = get_path(group, "series", "value")
             assert len(timestamps)
-            data = zip(timestamps, series)
-            as_array = [[ts, dt] for ts, dt in data]
+            as_array = [[ts, int(count)] for ts, count in zip(timestamps, series)]
             ret_val[(proj_id, release)] = as_array
 
         return ret_val
@@ -968,7 +969,15 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
         # stats_period and others use the legacy_session_rollup
         rollup = LEGACY_SESSIONS_DEFAULT_ROLLUP
 
-        where = [filter_projects_by_project_release(project_releases)]
+        # Without the release filter, other releases in the projects use up the group limit.
+        where = [
+            filter_projects_by_project_release(project_releases),
+            filter_releases_by_project_release(project_releases),
+        ]
+        if environments is not None:
+            where.append(
+                Condition(lhs=Column("tags[environment]"), op=Op.IN, rhs=list(environments))
+            )
 
         if health_stats_period:
             health_stats_data = self._get_health_stats_for_overview(
@@ -1023,10 +1032,10 @@ class MetricsReleaseHealthBackend(ReleaseHealthBackend):
             has_health_data = bool(total_sessions)
 
             # has_health_data is supposed to be irrespective of the currently
-            # selected rollup window. Therefore we need to run another query
-            # over 90d just to see if health data is available to compute
-            # has_health_data correctly.
-            if not has_health_data and summary_stats_period != "90d":
+            # selected rollup window and environments. Therefore we need to run
+            # another query over 90d just to see if health data is available to
+            # compute has_health_data correctly.
+            if not has_health_data and (summary_stats_period != "90d" or environments is not None):
                 fetch_has_health_data_releases.add((project_id, release))
 
             sessions_unhandled = rv_sessions.get((project_id, release, "unhandled"), 0)

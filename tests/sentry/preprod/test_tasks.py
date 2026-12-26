@@ -1176,6 +1176,47 @@ class DetectExpiredPreprodArtifactsTest(TestCase):
             and "30 minutes" in expired_size_comparison.error_message
         )
 
+    @freeze_time("2026-01-01T00:00:00Z")
+    @patch("sentry.preprod.tasks.create_preprod_status_check_task")
+    def test_detect_expired_preprod_artifacts_expired_size_metric_triggers_status_check(
+        self, mock_status_check_task: MagicMock
+    ) -> None:
+        old_time = timezone.now() - timedelta(minutes=35)
+
+        expired_artifact = self.create_preprod_artifact(
+            project=self.project,
+            state=PreprodArtifact.ArtifactState.PROCESSED,
+        )
+        expired_size_metric = self.create_preprod_artifact_size_metrics(
+            expired_artifact,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING,
+            metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
+        )
+        PreprodArtifactSizeMetrics.objects.filter(id=expired_size_metric.id).update(
+            date_updated=old_time
+        )
+
+        fresh_artifact = self.create_preprod_artifact(
+            project=self.project,
+            state=PreprodArtifact.ArtifactState.PROCESSED,
+        )
+        fresh_size_metric = self.create_preprod_artifact_size_metrics(
+            fresh_artifact,
+            state=PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING,
+            metrics_type=PreprodArtifactSizeMetrics.MetricsArtifactType.MAIN_ARTIFACT,
+        )
+
+        detect_expired_preprod_artifacts()
+
+        expired_size_metric.refresh_from_db()
+        fresh_size_metric.refresh_from_db()
+        assert expired_size_metric.state == PreprodArtifactSizeMetrics.SizeAnalysisState.FAILED
+        assert fresh_size_metric.state == PreprodArtifactSizeMetrics.SizeAnalysisState.PROCESSING
+
+        mock_status_check_task.apply_async.assert_called_once_with(
+            kwargs={"preprod_artifact_id": expired_artifact.id, "caller": "expired_size_metrics"}
+        )
+
     def _create_snapshot_comparison(self, state: int) -> PreprodSnapshotComparison:
         head_artifact = self.create_preprod_artifact(
             project=self.project,

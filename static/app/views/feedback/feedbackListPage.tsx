@@ -10,8 +10,6 @@ import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {DocumentationHint} from 'sentry/components/documentationHint';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
 import {FeedbackFilters} from 'sentry/components/feedback/feedbackFilters';
-import {FeedbackItemLoader} from 'sentry/components/feedback/feedbackItem/feedbackItemLoader';
-import {FeedbackSearch} from 'sentry/components/feedback/feedbackSearch';
 import {FeedbackSetupPanel} from 'sentry/components/feedback/feedbackSetupPanel';
 import {FeedbackList} from 'sentry/components/feedback/list/feedbackList';
 import {FeedbackSummaryCategories} from 'sentry/components/feedback/summaryCategories/feedbackSummaryCategories';
@@ -23,11 +21,16 @@ import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
+import {makeAutomationCreatePathname} from 'sentry/utils/url/automationPathnames';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
-import {makeAutomationCreatePathname} from 'sentry/views/automations/pathnames';
+import {serializeAutomationDraftParams} from 'sentry/views/automations/automationDraftParams';
 import {TopBar} from 'sentry/views/navigation/topBar';
+
+import {FeedbackItemLoader} from './feedbackItem/feedbackItemLoader';
+import {FeedbackSearch} from './feedbackSearch';
+import {getFeedbackAlertDraft} from './getFeedbackAlertDraft';
 
 const userFeedbackFeedbackOptions = {
   messagePlaceholder: t('How can we improve the Feedback experience?'),
@@ -35,31 +38,32 @@ const userFeedbackFeedbackOptions = {
 };
 
 function PageContent({
-  feedbackProjectSlug,
   hasFeedbackContent,
   hideTop,
   content,
 }: {
   content: ReactNode;
-  feedbackProjectSlug: string;
   hasFeedbackContent: boolean;
   hideTop: boolean;
 }) {
   const organization = useOrganization();
   const {projects} = useProjects();
-  const feedbackProjectId = projects.find(p => p.slug === feedbackProjectSlug)?.id;
+  const {selection} = usePageFilters();
   const createAlertAction = {
     icon: <IconSiren />,
     to: {
       pathname: makeAutomationCreatePathname(organization.slug),
-      query: {referrer: 'feedback-list-page', project: feedbackProjectId},
+      search: serializeAutomationDraftParams({
+        referrer: 'feedback-list-page',
+        draft: getFeedbackAlertDraft({organization, projects, selection}),
+      }),
     },
   };
 
   return (
     <PageFiltersContainer>
       <ErrorBoundary>
-        <Stack flex={1} align="stretch" gap="xl" background="primary" overflow="hidden">
+        <Stack flex={1} align="stretch" gap="xl" overflow="hidden">
           <Grid
             columns={{
               zero: '1fr',
@@ -143,7 +147,6 @@ export default function FeedbackListPage() {
 
   const [feedbackSlug] = useFeedbackSlug();
   const feedbackId = feedbackSlug?.feedbackId ?? '';
-  const feedbackProjectSlug = feedbackSlug?.projectSlug ?? '';
   const hasSlug = Boolean(feedbackId);
 
   const {query: locationQuery} = useLocation();
@@ -248,7 +251,6 @@ export default function FeedbackListPage() {
           />
           <TopBar.Slot name="feedback" feedbackOptions={userFeedbackFeedbackOptions} />
           <PageContent
-            feedbackProjectSlug={feedbackProjectSlug}
             hasFeedbackContent={hasFeedbackContent}
             hideTop={showItemPreview}
             content={pageContent}
@@ -261,7 +263,14 @@ export default function FeedbackListPage() {
 
 function FeedbackPanel({children}: {children: ReactNode}) {
   return (
-    <Stack borderColor="primary" radius="md" flex={1} minHeight={0} overflow="hidden">
+    <Stack
+      background="primary"
+      borderColor="primary"
+      radius="md"
+      flex={1}
+      minHeight={0}
+      overflow="hidden"
+    >
       {children}
     </Stack>
   );

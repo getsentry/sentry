@@ -12,7 +12,7 @@ from rest_framework.response import Response
 
 from sentry import features, quotas
 from sentry.api.api_publish_status import ApiPublishStatus
-from sentry.api.base import cell_silo_endpoint
+from sentry.api.base import READ_ONLY_METHODS, cell_silo_endpoint
 from sentry.api.bases.organization import OrganizationDataExportPermission, OrganizationEndpoint
 from sentry.api.helpers.environments import get_environment_id
 from sentry.api.serializers import serialize
@@ -223,7 +223,6 @@ class DataExportQuerySerializer(serializers.Serializer[dict[str, Any]]):
 
     def validate(self, data: dict[str, Any]) -> dict[str, Any]:
         organization = self.context["organization"]
-        has_metrics = self.context["has_metrics"]
         query_info = data["query_info"]
 
         # Validate the project field, if provided
@@ -258,7 +257,6 @@ class DataExportQuerySerializer(serializers.Serializer[dict[str, Any]]):
                 config = QueryBuilderConfig(
                     auto_fields=True,
                     auto_aggregations=True,
-                    has_metrics=has_metrics,
                 )
                 if dataset == "errors":
                     query_builder_cls = ErrorsQueryBuilder
@@ -309,6 +307,8 @@ class DataExportEndpoint(OrganizationEndpoint):
         "POST": ApiPublishStatus.PRIVATE,
     }
     permission_classes = (OrganizationDataExportPermission,)
+    # An export only copies data the caller can already read into a file for them.
+    read_only_methods = READ_ONLY_METHODS | {"POST"}
 
     def _get_project_id(self, request: Request) -> str:
         query_info: dict[str, Any] | None = None
@@ -409,7 +409,6 @@ class DataExportEndpoint(OrganizationEndpoint):
                     request=request, organization=organization, project_ids=project_query
                 ),
                 "get_projects": lambda: self.get_projects(request, organization),
-                "has_metrics": True,
                 "user": request.user,
             },
         )

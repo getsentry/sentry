@@ -232,7 +232,7 @@ describe('ScmRepoSelector', () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/integrations/${mockIntegration.id}/repos/`,
       body: {
-        repos: Array.from({length: 20}, (_, index) => ({
+        repos: Array.from({length: 151}, (_, index) => ({
           externalId: String(index),
           identifier: `getsentry/repo-${index}`,
           name: `repo-${index}`,

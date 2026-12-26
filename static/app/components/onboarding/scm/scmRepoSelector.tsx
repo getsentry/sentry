@@ -172,12 +172,11 @@ export function ScmRepoSelector({
       inputValue={search}
       onInputChange={setSearch}
       noOptionsMessage={noOptionsMessage}
-      isLoading={isFetching || busy}
+      loading={isFetching || busy}
       blurInputOnSelect={false}
       clearable
       searchable
       leadingItems={<IconSearch size="sm" variant="muted" aria-hidden />}
-      virtualized
       styles={{container: base => ({...base, width: '100%'})}}
     />
   );

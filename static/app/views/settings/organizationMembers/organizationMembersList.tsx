@@ -1,4 +1,5 @@
 import {Fragment, useMemo, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {IconMail} from '@sentry/icons/mail';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {parseAsString, useQueryStates} from 'nuqs';
@@ -6,7 +7,7 @@ import {parseAsString, useQueryStates} from 'nuqs';
 import {Button} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
@@ -15,9 +16,9 @@ import {openInviteMembersModal} from 'sentry/actionCreators/modal';
 import {redirectToRemainingOrganization} from 'sentry/actionCreators/organizations';
 import {FeatureDisabled} from 'sentry/components/acl/featureDisabled';
 import {Hovercard} from 'sentry/components/hovercard';
+import {InviteCtaViewTracker} from 'sentry/components/modals/inviteMembersModal/inviteCtaViewTracker';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
 import {SearchBar} from 'sentry/components/searchBar';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {ORG_ROLES} from 'sentry/constants';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
@@ -28,8 +29,8 @@ import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {getPaginationProps} from 'sentry/utils/pagination';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
@@ -86,7 +87,7 @@ const inviteRequestsOptions = ({organization}: {organization: Organization}) =>
     staleTime: 0,
   });
 
-function OrganizationMembersList() {
+export default function OrganizationMembersList() {
   const queryClient = useQueryClient();
   const api = useApi({persistInFlight: true});
   const organization = useOrganization();
@@ -117,6 +118,8 @@ function OrganizationMembersList() {
   const {
     data: membersResponse,
     isPending: isPendingMembers,
+    isLoadingError: isMembersError,
+    error: membersError,
     refetch: refetchMembers,
   } = useQuery({...membersQueryOptions, select: selectJsonWithHeaders});
   const members = useMemo(() => membersResponse?.json ?? [], [membersResponse?.json]);
@@ -319,11 +322,14 @@ function OrganizationMembersList() {
       }}
     >
       {({disabled, isSsoRequired, onTriggerModal}) => (
-        <InviteMembersButton
-          disabled={disabled}
-          isSsoRequired={isSsoRequired}
-          onTriggerModal={onTriggerModal}
-        />
+        <Fragment>
+          <InviteMembersButton
+            disabled={disabled}
+            isSsoRequired={isSsoRequired}
+            onTriggerModal={onTriggerModal}
+          />
+          <InviteCtaViewTracker source="members_settings" />
+        </Fragment>
       )}
     </InviteMembersButtonHook>
   );
@@ -343,17 +349,17 @@ function OrganizationMembersList() {
       />
       <Stack gap="lg">
         {!isDemoModeActive() && inviteRequests.length > 0 && (
-          <SimpleTable
+          <Table
             aria-label={t('Pending Members')}
             columns={INVITE_REQUEST_COLUMNS}
             scrollable
             header={
-              <SimpleTable.HeaderRow>
-                <SimpleTable.HeaderCell>{t('Pending Members')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Role')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell>{t('Teams')}</SimpleTable.HeaderCell>
-                <SimpleTable.HeaderCell aria-label={t('Actions')} />
-              </SimpleTable.HeaderRow>
+              <Table.HeaderRow>
+                <Table.HeaderCell>{t('Pending Members')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Role')}</Table.HeaderCell>
+                <Table.HeaderCell>{t('Teams')}</Table.HeaderCell>
+                <Table.HeaderCell aria-label={t('Actions')} />
+              </Table.HeaderRow>
             }
           >
             {inviteRequests.map(inviteRequest => (
@@ -368,7 +374,7 @@ function OrganizationMembersList() {
                 onUpdate={data => updateInviteRequest(inviteRequest.id, data)}
               />
             ))}
-          </SimpleTable>
+          </Table>
         )}
         <Flex align="center" gap="lg">
           <MembersFilter
@@ -388,25 +394,38 @@ function OrganizationMembersList() {
           </Container>
           {action}
         </Flex>
-        <SimpleTable
+        <Table
           aria-label={t('Members')}
           columns={MEMBER_COLUMNS}
           data-test-id="org-member-list"
           scrollable
           header={
-            <SimpleTable.HeaderRow>
-              <SimpleTable.HeaderCell>{t('Members')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Role')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-              <SimpleTable.HeaderCell aria-label={t('Actions')} />
-            </SimpleTable.HeaderRow>
+            <Table.HeaderRow>
+              <Table.HeaderCell>{t('Members')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Role')}</Table.HeaderCell>
+              <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+              <Table.HeaderCell aria-label={t('Actions')} />
+            </Table.HeaderRow>
           }
         >
           <MemberListHeader members={membersToShow} organization={organization} />
           {isPendingMembers || isPendingOwners ? (
-            <SimpleTable.Loading />
+            <Table.Loading />
+          ) : isMembersError ? (
+            membersError instanceof RequestError && membersError.status === 403 ? (
+              <Table.Error
+                message={t(
+                  'You do not have permission to view the members of this organization.'
+                )}
+              />
+            ) : (
+              <Table.Error
+                message={t('Failed to load members')}
+                onRetry={refetchMembers}
+              />
+            )
           ) : membersToShow.length === 0 ? (
-            <SimpleTable.Empty>{t('No members found.')}</SimpleTable.Empty>
+            <Table.Empty>{t('No members found.')}</Table.Empty>
           ) : (
             membersToShow.map(member => (
               <OrganizationMemberRow
@@ -431,15 +450,13 @@ function OrganizationMembersList() {
               />
             ))
           )}
-        </SimpleTable>
+        </Table>
       </Stack>
 
       <Pagination {...getPaginationProps(membersPageLinks)} />
     </Fragment>
   );
 }
-
-export default OrganizationMembersList;
 
 function InviteMembersButton({
   disabled,

@@ -1,5 +1,5 @@
 from functools import cached_property
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 from django.test import RequestFactory, override_settings
@@ -26,6 +26,23 @@ class SuperuserMiddlewareTestCase(TestCase):
             mock_su.token_hash = "test_token_hash"
 
         return request
+
+    @patch("sentry.middleware.superuser.Superuser")
+    @patch("sentry.middleware.superuser.logger")
+    def test_su_request_log_filters_listed_values(
+        self, mock_logger: MagicMock, mock_superuser: MagicMock
+    ) -> None:
+        mock_superuser.return_value.is_active = True
+        request = RequestFactory().get(
+            "/extensions/github/setup/", {"code": "abc123", "state": "xyz789"}
+        )
+        request.user = self.user
+        request.session = self.session
+        self.middleware.process_request(cast(Any, request))
+        mock_logger.info.assert_called_once()
+        assert mock_logger.info.call_args.kwargs["extra"]["url"] == (
+            "http://testserver/extensions/github/setup/?code=[Filtered]&state=[Filtered]"
+        )
 
     @patch("sentry.middleware.superuser.logger")
     def test_su_response_not_authorized(self, mock_logger: MagicMock) -> None:

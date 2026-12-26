@@ -176,19 +176,15 @@ def test_get_experimental_config_dyn_sampling(
 @cell_silo_test
 @pytest.mark.parametrize("has_custom_filters", [False, True])
 @pytest.mark.parametrize("has_blacklisted_ips", [False, True])
-@pytest.mark.parametrize("has_generic_ip_filter", [False, True])
 def test_project_config_uses_filter_features(
     default_project: Project,
     has_custom_filters: bool,
     has_blacklisted_ips: bool,
-    has_generic_ip_filter: bool,
 ) -> None:
     log_messages = ["some log"]
     trace_metric_names = ["some metric"]
     error_messages = ["some_error"]
     releases = ["1.2.3", "4.5.6"]
-    # A range, because Relay normalizes a bare address to `/32` inside the generic
-    # filter, which the round-trip check below would flag.
     blacklisted_ips = ["112.69.248.0/24"]
     default_project.update_option("sentry:log_messages", log_messages)
     default_project.update_option("sentry:trace_metric_names", trace_metric_names)
@@ -206,7 +202,6 @@ def test_project_config_uses_filter_features(
             "projects:custom-inbound-filters": has_custom_filters,
             "organizations:ourlogs-ingestion": True,
             "organizations:tracemetrics-ingestion": True,
-            "organizations:inbound-filters-generic-ip-filter": has_generic_ip_filter,
         }
     ):
         project_cfg = get_project_config(default_project)
@@ -217,12 +212,6 @@ def test_project_config_uses_filter_features(
     cfg_error_messages = get_path(cfg, "config", "filterSettings", "errorMessages")
     cfg_releases = get_path(cfg, "config", "filterSettings", "releases")
     cfg_client_ips = get_path(cfg, "config", "filterSettings", "clientIps")
-    # The generic IP filter keeps the native filter's outcome reason as its id.
-    ip_generic_filter = {
-        "id": "ip-address",
-        "isEnabled": True,
-        "condition": {"op": "cidr", "name": "envelope.client_ip", "value": blacklisted_ips},
-    }
 
     if has_custom_filters:
         assert {"patterns": error_messages} == cfg_error_messages
@@ -248,17 +237,12 @@ def test_project_config_uses_filter_features(
     else:
         assert cfg_releases is None
         assert cfg_error_messages is None
-        assert [f for f in cfg_generic if f["id"] != "ip-address"] == []
+        assert cfg_generic == []
 
-    if has_blacklisted_ips and has_generic_ip_filter:
-        assert cfg_client_ips is None
-        assert cfg_generic[0] == ip_generic_filter
-    elif has_blacklisted_ips:
+    if has_blacklisted_ips:
         assert {"blacklistedIps": blacklisted_ips} == cfg_client_ips
-        assert ip_generic_filter not in cfg_generic
     else:
         assert cfg_client_ips is None
-        assert ip_generic_filter not in cfg_generic
 
 
 @django_db_all
@@ -301,7 +285,24 @@ def test_project_config_custom_inbound_filters_v2(
             {
                 "id": f"{CUSTOM_INBOUND_FILTER_ID_PREFIX}{active_filter.id}",
                 "isEnabled": True,
-                "condition": {"op": "glob", "name": "event.release", "value": ["1.2.3"]},
+                "condition": {
+                    "op": "and",
+                    "inner": [
+                        {
+                            "op": "eq",
+                            "name": "$datatype",
+                            "value": [
+                                "error",
+                                "default",
+                                "csp",
+                                "feedback",
+                                "event",
+                                "session",
+                            ],
+                        },
+                        {"op": "glob", "name": "event.release", "value": ["1.2.3"]},
+                    ],
+                },
             }
         ]
     else:
@@ -788,6 +789,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Chrome",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Chrome",
+                },
             ],
         },
         "version": "1",
@@ -835,6 +841,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Firefox",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Firefox",
                 },
             ],
@@ -886,6 +897,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Safari",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Safari",
+                },
             ],
         },
         "version": "1",
@@ -933,6 +949,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Edge",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Edge",
                 },
             ],
@@ -984,6 +1005,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Opera",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Opera",
+                },
             ],
         },
         "version": "1",
@@ -1023,6 +1049,16 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Google Chrome",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Chrome",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Google Chrome",
+                },
             ],
         },
         "version": "1",
@@ -1052,6 +1088,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Edge",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Edge",
+                },
             ],
         },
         "version": "1",
@@ -1079,6 +1120,11 @@ def test_desktop_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Opera",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Opera",
                 },
             ],
@@ -1143,6 +1189,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Chrome Mobile",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Chrome Mobile",
+                },
             ],
         },
         "version": "1",
@@ -1190,6 +1241,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Firefox Mobile",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Firefox Mobile",
                 },
             ],
@@ -1241,6 +1297,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Mobile Safari",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Mobile Safari",
+                },
             ],
         },
         "version": "1",
@@ -1288,6 +1349,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Edge Mobile",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Edge Mobile",
                 },
             ],
@@ -1340,6 +1406,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Opera Mobile",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Opera Mobile",
+                },
             ],
         },
         "version": "1",
@@ -1366,6 +1437,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Chrome Mobile",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Chrome Mobile",
                 },
             ],
@@ -1396,6 +1472,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                     "name": "span.attributes.browser.name.value",
                     "value": "Edge Mobile",
                 },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
+                    "value": "Edge Mobile",
+                },
             ],
         },
         "version": "1",
@@ -1422,6 +1503,11 @@ def test_mobile_performance_calculate_score(default_project: Project) -> None:
                 {
                     "op": "eq",
                     "name": "span.attributes.browser.name.value",
+                    "value": "Opera Mobile",
+                },
+                {
+                    "op": "eq",
+                    "name": "trace_metric.attributes.browser.name.value",
                     "value": "Opera Mobile",
                 },
             ],

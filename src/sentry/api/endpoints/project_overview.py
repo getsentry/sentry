@@ -17,7 +17,7 @@ from sentry.models.project import Project
 
 class RelaxedProjectPermission(ProjectPermission):
     scope_map = {
-        "GET": ["project:read", "project:write", "project:admin"],
+        "GET": ["project:read", "project:write", "project:admin", "project_meta:read"],
     }
 
 
@@ -54,5 +54,5 @@ class ProjectOverviewEndpoint(ProjectEndpoint):
         """
         Return details on an individual project.
         """
-        data = serialize(project, request.user, ProjectSerializer())
+        data = serialize(project, request.user, ProjectSerializer(), access=request.access)
         return Response(data)

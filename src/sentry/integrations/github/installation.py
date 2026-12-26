@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import time
 
-import orjson
+import meteorjson as orjson
 from django.http import HttpResponse
 from rest_framework.request import Request
 

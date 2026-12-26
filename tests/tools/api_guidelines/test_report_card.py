@@ -11,7 +11,6 @@ from tools.api_guidelines.report_card import (
     format_table,
     main,
     rule_columns,
-    rules_not_in_baseline,
     team_findings,
 )
 from tools.api_guidelines.rules import RULES, ApiRule
@@ -66,26 +65,20 @@ def exceptions(tmp_path: Path) -> Path:
 
 def test_columns_are_the_baselined_rules() -> None:
     # S027 has no findings but is still baselined, so it keeps its column
-    assert rule_columns() == ["S025", "S026", "S027", "S028"]
-
-
-def test_openapi_response_rules_arent_listed_as_unbaselined() -> None:
-    # the OpenAPI response rules have their own baseline
-    assert ApiRule.S036 not in rules_not_in_baseline()
-    assert ApiRule.S037 not in rules_not_in_baseline()
+    assert rule_columns() == ["S025", "S026", "S027", "S028", "S036", "S037"]
 
 
 def test_table_sums_each_entrys_count_with_unowned_last() -> None:
     lines = format_table(ENTRIES[:3], markdown=True)
 
     assert lines == [
-        "| team | total | S025 | S026 | S027 | S028 | files |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
-        "| issues-feed | 3 | 0 | 2 | 0 | 1 | 1 |",
-        "| ingest | 1 | 0 | 1 | 0 | 0 | 1 |",
+        "| team | total | S025 | S026 | S027 | S028 | S036 | S037 | files |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| issues-feed | 3 | 0 | 2 | 0 | 1 | 0 | 0 | 1 |",
+        "| ingest | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 1 |",
         # unowned is always shown, even with 0 findings
-        "| unowned | 0 | 0 | 0 | 0 | 0 | 0 |",
-        "| total | 4 | 0 | 3 | 0 | 1 | 2 |",
+        "| unowned | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |",
+        "| total | 4 | 0 | 3 | 0 | 1 | 0 | 0 | 2 |",
     ]
 
 
@@ -111,7 +104,7 @@ def test_main_prints_the_table_and_its_legend(
     assert out.endswith("\n".join(legend) + "\n")
     # the total row is the table's last line, right before the blank line and the legend
     total_row = out.splitlines()[-len(legend) - 2]
-    assert total_row.split() == ["total", "5", "0", "4", "0", "1", "3"]
+    assert total_row.split() == ["total", "5", "0", "4", "0", "1", "0", "0", "3"]
 
 
 def test_main_lists_one_teams_entries(exceptions: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -240,6 +233,18 @@ def test_team_marks_an_entry_that_isnt_in_the_current_code(
 
     out = capsys.readouterr().out
     assert f"S028 {FEED} (not in current code) FeedEndpoint.get" in out
+
+
+def test_team_prints_other_sources_entries_with_their_plain_path(
+    tmp_path: Path, repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # the rescan only finds flake8 findings, so an S036 entry isn't marked as gone from the code
+    response_check = _entry("S036", FEED, "FeedEndpoint.get", "issues-feed", key="status:404")
+    exceptions = _write(tmp_path / "exceptions.json", [response_check], "2026-11-16")
+
+    assert main(["--exceptions", str(exceptions), "--team", "issues-feed"], root=repo) == 0
+
+    assert f"S036 {FEED} FeedEndpoint.get status:404 (x1)" in capsys.readouterr().out
 
 
 def test_compare_prints_lines_for_new_entries_and_plain_paths_for_fixed_ones(

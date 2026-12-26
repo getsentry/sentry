@@ -5,24 +5,37 @@ import styled from '@emotion/styled';
 import {useButton} from '@react-aria/button';
 import {useMenuTrigger} from '@react-aria/menu';
 
-import {ControlContext, DropdownButton} from '@sentry/scraps/menu';
+import {
+  ControlContext,
+  DropdownButton,
+  type MaxMenuHeight,
+  type MaxMenuWidth,
+  type MinMenuWidth,
+} from '@sentry/scraps/menu';
 import type {TriggerProps} from '@sentry/scraps/overlayTrigger';
 import type {UseOverlayProps} from '@sentry/scraps/useOverlay';
 import {useOverlay} from '@sentry/scraps/useOverlay';
 
+import {ThemeScopePortalContents} from '../theme/themeScope';
+
 import {DropdownMenuContent} from './content';
 import {DropdownMenuContext} from './context';
 import type {MenuItemProps} from './item';
+export type {MenuItemProps} from './item';
 import type {DropdownMenuContentProps, DropdownMenuListProps} from './list';
 import {useDropdownRootMenuState} from './useDropdownRootMenuState';
-
-export type {MenuItemProps};
 
 interface BaseDropdownMenuProps
   extends
     Omit<
       DropdownMenuContentProps,
-      'menuLevel' | 'overlayPositionProps' | 'items' | 'children' | 'menuTitle'
+      | 'menuLevel'
+      | 'overlayPositionProps'
+      | 'items'
+      | 'children'
+      | 'menuTitle'
+      | 'maxHeight'
+      | 'maxWidth'
     >,
     Pick<
       UseOverlayProps,
@@ -52,7 +65,12 @@ interface BaseDropdownMenuProps
   /**
    * Whether the trigger is disabled.
    */
-  isDisabled?: boolean;
+  disabled?: boolean;
+  /**
+   * Maximum menu height. The menu never grows past the space available to it.
+   */
+  maxMenuHeight?: MaxMenuHeight;
+  maxMenuWidth?: MaxMenuWidth;
   /**
    * Title for the current menu.
    */
@@ -60,7 +78,7 @@ interface BaseDropdownMenuProps
   /**
    * Minimum menu width
    */
-  minMenuWidth?: number;
+  minMenuWidth?: MinMenuWidth;
   /**
    * Reference to the container element that the portal should be rendered into.
    */
@@ -95,6 +113,16 @@ type DropdownMenuTriggerProps =
       trigger?: never;
     }
   | {
+      /**
+       * Replaces the default trigger button. Return `OverlayTrigger.Button` or
+       * `OverlayTrigger.IconButton` from `@sentry/scraps/overlayTrigger` and
+       * spread `props` onto it; other components fail type-checking.
+       *
+       * @example
+       * trigger={props => (
+       *   <OverlayTrigger.Button {...props}>Actions</OverlayTrigger.Button>
+       * )}
+       */
       trigger: (props: TriggerProps, isOpen: boolean) => React.ReactNode;
       triggerLabel?: never;
     };
@@ -105,12 +133,12 @@ export type DropdownMenuProps = BaseDropdownMenuProps & DropdownMenuTriggerProps
  * A menu component that renders both the trigger button and the dropdown
  * menu. See: https://react-spectrum.adobe.com/react-aria/useMenuTrigger.html
  */
-function DropdownMenu({
+export function DropdownMenu({
   items,
   disabledKeys,
   trigger,
   triggerLabel,
-  isDisabled: disabledProp,
+  disabled: disabledProp,
   isOpen: isOpenProp,
   renderWrapAs = 'div',
   size: explicitSize,
@@ -130,6 +158,8 @@ function DropdownMenu({
   portalContainerRef,
   shouldApplyMinWidth,
   minMenuWidth,
+  maxMenuHeight,
+  maxMenuWidth,
   // This prop is from Floating UI and is an alternative to portals. Use this with components like modals where portalling to document body doesn't work well.
   strategy,
   ...props
@@ -186,6 +216,12 @@ function DropdownMenu({
         {...resolvedMenuProps}
         size={size}
         disabledKeys={disabledKeys}
+        maxHeight={maxMenuHeight}
+        maxWidth={
+          maxMenuWidth === 'trigger'
+            ? (overlayProps.style?.minWidth ?? '100%')
+            : maxMenuWidth
+        }
         overlayPositionProps={{
           ...overlayProps,
           style: {
@@ -200,7 +236,10 @@ function DropdownMenu({
     );
 
     return usePortal
-      ? createPortal(menu, portalContainerRef?.current ?? document.body)
+      ? createPortal(
+          <ThemeScopePortalContents>{menu}</ThemeScopePortalContents>,
+          portalContainerRef?.current ?? document.body
+        )
       : menu;
   }
 
@@ -236,8 +275,6 @@ function DropdownMenu({
     </DropdownMenuWrap>
   );
 }
-
-export {DropdownMenu};
 
 const DropdownMenuWrap = styled('div')`
   display: contents;

@@ -1,5 +1,4 @@
-import styled from '@emotion/styled';
-
+import {Flex, Surface} from '@sentry/scraps/layout';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {DatePageFilter} from 'sentry/components/pageFilters/date/datePageFilter';
@@ -16,27 +15,22 @@ export function WidgetBuilderFilterBar({releases}: {releases: string[]}) {
       title={t('Changes to these filters can only be made at the dashboard level')}
       skipWrapper
     >
-      <StyledPageFilterBar>
-        <ProjectPageFilter disabled />
-        <EnvironmentPageFilter disabled />
-        <DatePageFilter disabled />
-        <ReleasesSelectControl
-          isDisabled
-          id="releases-select-control"
-          selectedReleases={releases}
-          sortBy={ReleasesSortOption.DATE}
-        />
-      </StyledPageFilterBar>
+      <Flex wrap="wrap" gap="lg" containerType="inline-size">
+        <Surface variant="primary" radius="md" minWidth={0}>
+          <PageFilterBar condensed>
+            <ProjectPageFilter disabled />
+            <EnvironmentPageFilter disabled />
+            <DatePageFilter disabled />
+          </PageFilterBar>
+        </Surface>
+        <Surface variant="primary" radius="md" display="flex" minWidth={0}>
+          <ReleasesSelectControl
+            isDisabled
+            selectedReleases={releases}
+            sortBy={ReleasesSortOption.DATE}
+          />
+        </Surface>
+      </Flex>
     </Tooltip>
   );
 }
-
-// Override the styles of the trigger button of the releases selection
-// control. This is because filter buttons are
-// translated back to slightly overlap the border, which causes
-// the last button not to extend the full width
-const StyledPageFilterBar = styled(PageFilterBar)`
-  #releases-select-control button {
-    min-width: calc(100% + 3px);
-  }
-`;

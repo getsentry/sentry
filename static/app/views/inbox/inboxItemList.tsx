@@ -1,9 +1,9 @@
 import {useId, type ReactNode} from 'react';
 import {IconCheckmark} from '@sentry/icons/checkmark';
-import {IconDelete} from '@sentry/icons/delete';
+import {IconClock} from '@sentry/icons/clock';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconMail} from '@sentry/icons/mail';
-import {useMutation, useQueryClient} from '@tanstack/react-query';
+import {IconReturn} from '@sentry/icons/return';
 
 import {ProjectAvatar} from '@sentry/scraps/avatar';
 import {Checkbox} from '@sentry/scraps/checkbox';
@@ -26,11 +26,9 @@ import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 
-import {
-  removeInboxItemsMutationOptions,
-  updateInboxItemsMutationOptions,
-} from './inboxApiOptions';
-import type {InboxFilters, InboxIssueMetadata, InboxItem} from './types';
+import type {InboxIssueMetadata, InboxItem} from './types';
+import {useInboxFilterSearch, type InboxFilters} from './useInboxFilters';
+import {useInboxItemActions} from './useInboxItemActions';
 import {INBOX_SUBJECT_CONFIG} from './utils';
 
 interface InboxItemListProps {
@@ -46,13 +44,14 @@ export function InboxItemList({
   filters,
   isLoading,
 }: InboxItemListProps) {
+  const filterQuery = qs.parse(useInboxFilterSearch(filters));
   return (
     <Stack as="ul" aria-busy={isLoading} padding="0" margin="0">
       {items.map(item => (
         <InboxItemListItem
           key={item.id}
           item={item}
-          filters={filters}
+          filterQuery={filterQuery}
           isSelected={item.id === selectedItemId}
         />
       ))}
@@ -81,7 +80,7 @@ export function InboxItemList({
 }
 
 interface InboxItemRowProps {
-  filters: InboxFilters;
+  filterQuery: qs.ParsedQuery;
   isSelected: boolean;
   item: InboxItem;
 }
@@ -134,7 +133,7 @@ function InboxItemSummary({summary}: {summary: string}) {
 function InboxItemRow({
   item,
   isSelected,
-  filters,
+  filterQuery,
   children,
 }: InboxItemRowProps & {children: ReactNode}) {
   const organization = useOrganization();
@@ -147,22 +146,7 @@ function InboxItemRow({
   const itemPath = pathname.startsWith('/organizations/')
     ? pathname
     : `/organizations/${organization.slug}${pathname}`;
-  const queryClient = useQueryClient();
-  const {mutate: updateInboxItems, isPending: isUpdating} = useMutation(
-    updateInboxItemsMutationOptions({organization, queryClient})
-  );
-  const {mutate: removeInboxItems, isPending: isRemoving} = useMutation({
-    ...removeInboxItemsMutationOptions({organization, queryClient}),
-    onSuccess: () =>
-      toast.success(t('Removed 1 item'), {
-        action: {
-          label: t('Undo'),
-          onClick: () =>
-            updateInboxItems({selection: [item.id], update: {undoRemoval: true}}),
-        },
-      }),
-    onError: () => toast.error(t('Unable to remove item')),
-  });
+  const {setArchived, updateInboxItems, isPending} = useInboxItemActions();
 
   return (
     <RevealOnHover>
@@ -191,7 +175,12 @@ function InboxItemRow({
               aria-label={t('Select %s', title)}
               checked={checkboxState.isSelected(item.id) !== false}
               disabled={checkboxState.isSelected(item.id) === 'all-selected'}
-              onChange={() => checkboxState.toggleSelected(item.id)}
+              onChange={({nativeEvent}) =>
+                checkboxState.toggleSelected(
+                  item.id,
+                  (nativeEvent as MouseEvent).shiftKey
+                )
+              }
             />
           </Grid>
           <Grid
@@ -205,7 +194,11 @@ function InboxItemRow({
             {linkProps => (
               <Link
                 {...linkProps}
-                to={{pathname: itemPath, query: {...filters, ...qs.parse(search)}, hash}}
+                to={{
+                  pathname: itemPath,
+                  query: {...filterQuery, ...qs.parse(search)},
+                  hash,
+                }}
                 aria-labelledby={titleId}
                 aria-current={isSelected ? 'true' : undefined}
               >
@@ -253,7 +246,7 @@ function InboxItemRow({
                 size="sm"
                 position="bottom-end"
                 strategy="fixed"
-                isDisabled={isUpdating || isRemoving}
+                disabled={isPending}
                 trigger={(triggerProps, isOpen) => (
                   <RevealOnHover.Action visible={isOpen}>
                     <OverlayTrigger.IconButton
@@ -272,19 +265,23 @@ function InboxItemRow({
                     leadingItems: item.isUnread ? <IconCheckmark /> : <IconMail />,
                     onAction: () =>
                       updateInboxItems(
-                        {selection: [item.id], update: {isRead: item.isUnread}},
+                        {
+                          target: [item.id],
+                          archived: item.isArchived,
+                          isRead: item.isUnread,
+                        },
                         {onError: () => toast.error(t('Unable to update read status'))}
                       ),
                   },
                   {
-                    key: 'remove',
-                    label: t('Remove'),
-                    leadingItems: <IconDelete />,
+                    key: 'archive',
+                    label: item.isArchived ? t('Restore') : t('Archive'),
+                    leadingItems: item.isArchived ? <IconReturn /> : <IconClock />,
                     onAction: () => {
                       if (checkboxState.isSelected(item.id)) {
                         checkboxState.toggleSelected(item.id);
                       }
-                      removeInboxItems({ids: [item.id]});
+                      return setArchived([item.id], !item.isArchived);
                     },
                   },
                 ]}

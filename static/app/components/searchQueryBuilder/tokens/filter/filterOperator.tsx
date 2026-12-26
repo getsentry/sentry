@@ -163,7 +163,8 @@ const OpButton = styled(UnstyledButton, {shouldForwardProp: isPropValid})<{
   border-left: 1px solid transparent;
   border-right: 1px solid transparent;
 
-  border-radius: ${p => (p.onlyOperator ? '3px 0 0 3px' : 0)};
+  border-radius: ${p =>
+    p.onlyOperator ? `${p.theme.radius['2xs']} 0 0 ${p.theme.radius['2xs']}` : 0};
 
   :focus {
     background-color: ${p => p.theme.colors.gray100};

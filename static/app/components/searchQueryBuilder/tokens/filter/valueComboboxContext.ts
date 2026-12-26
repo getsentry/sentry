@@ -29,6 +29,7 @@ type ValueComboboxMenuContextValue = {
   showDatePicker: boolean;
   token: TokenResult<Token.FILTER>;
   valueHint: string | undefined;
+  valueRowCanScroll: boolean;
   wrapperRef: RefObject<HTMLDivElement | null>;
 };
 

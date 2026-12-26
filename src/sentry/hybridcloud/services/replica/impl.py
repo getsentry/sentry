@@ -2,7 +2,8 @@ import logging
 from collections.abc import Iterator, Mapping
 from typing import Any
 
-from django.db import IntegrityError, router, transaction
+from django.db import router, transaction
+from django.utils import timezone
 
 from sentry.auth.services.auth import RpcApiKey, RpcApiToken, RpcAuthIdentity, RpcAuthProvider
 from sentry.auth.services.orgauthtoken.model import RpcOrgAuthToken
@@ -16,7 +17,6 @@ from sentry.hybridcloud.models import (
 )
 from sentry.hybridcloud.outbox.base import ReplicatedCellModel, ReplicatedControlModel
 from sentry.hybridcloud.outbox.category import OutboxCategory
-from sentry.hybridcloud.services.project_key_mapping import RpcProjectKeyMapping
 from sentry.hybridcloud.services.replica.service import CellReplicaService, ControlReplicaService
 from sentry.integrations.models.integration import Integration
 from sentry.models.apikey import ApiKey
@@ -29,7 +29,6 @@ from sentry.models.organization import Organization
 from sentry.models.organizationavatarreplica import OrganizationAvatarReplica
 from sentry.models.orgauthtoken import OrgAuthToken
 from sentry.models.project import Project
-from sentry.models.projectkeymapping import ProjectKeyMapping
 from sentry.service_accounts.models import (
     ServiceAccount,
     ServiceAccountProjectReplica,
@@ -247,6 +246,9 @@ class DatabaseBackedCellReplicaService(CellReplicaService):
             scope_list=service_account.scope_list,
             is_active=service_account.is_active,
             all_projects=service_account.all_projects,
+            # A control silo that predates the field sends None.
+            account_date_added=service_account.date_added or timezone.now(),
+            public_user_id=service_account.public_user_id,
         )
         with enforce_constraints(transaction.atomic(router.db_for_write(ServiceAccountReplica))):
             handle_replication(ServiceAccount, destination)
@@ -377,31 +379,6 @@ class DatabaseBackedCellReplicaService(CellReplicaService):
 
 
 class DatabaseBackedControlReplicaService(ControlReplicaService):
-    def upsert_project_key_mapping(self, *, project_key: RpcProjectKeyMapping) -> bool:
-        try:
-            with transaction.atomic(router.db_for_write(ProjectKeyMapping)):
-                _, created = ProjectKeyMapping.objects.update_or_create(
-                    project_key_id=project_key.id,
-                    cell_name=project_key.cell_name,
-                    defaults={"public_key": project_key.public_key},
-                )
-        except IntegrityError:
-            logger.error(
-                "project_key_mapping.conflict",
-                extra={"project_key_id": project_key.id, "cell_name": project_key.cell_name},
-            )
-            _record_replica_write(OutboxCategory.PROJECT_KEY_UPDATE, "conflict")
-            return False
-        _record_replica_write(
-            OutboxCategory.PROJECT_KEY_UPDATE, "created" if created else "updated"
-        )
-        return True
-
-    def delete_project_key_mapping(self, *, project_key_id: int, cell_name: str) -> None:
-        ProjectKeyMapping.objects.filter(
-            project_key_id=project_key_id, cell_name=cell_name
-        ).delete()
-
     def upsert_organization_avatar_replica(
         self, *, organization_id: int, avatar_type: int, avatar_ident: str
     ) -> None:

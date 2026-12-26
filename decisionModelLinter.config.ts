@@ -76,6 +76,7 @@ const CAUSED_BY_THIS_CHANGE =
   'Use diff to tell whether this change caused it: compare its - (removed) and + (added) lines. A line that only moved or was reformatted appears as both - and +, so it already existed. If diff says No diff available., treat the whole file as under review and answer INTRODUCED for any problem.';
 
 const api = {
+  files: ['src/sentry/**/*.py'],
   context: {diff},
   rules: {
     addsNewOmittedFields: {
@@ -234,6 +235,58 @@ const api = {
         },
       ],
     },
+    deletesInPut: {
+      threshold: 0.8,
+      prompt:
+        'Does a PUT handler delete the object its URL points at, with .delete(), a soft delete (setting a status like PENDING_DELETION or a date_deleted), or by scheduling a deletion, for example when the request clears every field? Setting a field to null or empty, deleting the rows of a related list the request replaces (i.e. the old ProjectTeam rows when the request sends the new list of teams), and code that never deletes do not count. ' +
+        CAUSED_BY_THIS_CHANGE,
+      values: [
+        {
+          value: 'INTRODUCED',
+          description:
+            'An added line makes a PUT handler delete or soft-delete the object its URL points at. When diff says No diff available., this is the answer for any such problem.',
+          severity: 'warn',
+          report:
+            'PUT should update, not delete. This change makes it delete or soft-delete the object. Clearing a field is fine, but move the delete into a DELETE method.',
+        },
+        {
+          value: 'PREEXISTING',
+          description:
+            "The handler already deleted the object before this change: the delete line is not added in diff, or appears as both removed and added lines. It isn't reported, because removing the delete from PUT would break callers that rely on it. Never the answer when diff says No diff available.",
+        },
+        {
+          value: 'NONE',
+          description:
+            'The PUT handler only updates or clears fields, or only deletes rows of a related list the request replaces.',
+        },
+      ],
+    },
+    reusesBroadScopeForNewFeature: {
+      threshold: 0.8,
+      prompt:
+        'Does the change add an endpoint for a new product area or feature that accepts only broad scopes (org:read, org:write, org:admin, project:read, project:write, project:admin, team:read, team:write, team:admin, member:read, member:write, member:invite, member:admin, event:read, event:write, event:admin)? A new feature should get its own <resource>:<action> scope, for example inbox:read and inbox:write for a personal inbox. It counts when an added scope_map, in a new permission class or on the endpoint, has a method that lists only broad scopes, or when a new endpoint uses OrganizationPermission, ProjectPermission, or TeamPermission, or sets no permission_classes on an OrganizationEndpoint, ControlSiloOrganizationEndpoint, ProjectEndpoint, or TeamEndpoint, whose defaults accept only broad scopes. It also counts when a new endpoint in an area that has its own scope (dashboards, saved queries, Seer, alerts) lists only broad scopes. An endpoint or scope_map is new when its class line or scope_map = line is an added line in diff. It does not count when every method also lists a feature scope (for example dashboard:read, saved_query:write, seer:read, membership:read, or alerts:read), when a method is added to a scope_map that already existed, or when the endpoint is new but belongs to an existing area that has no scope of its own, such as issues, releases, projects, or teams. ' +
+        CAUSED_BY_THIS_CHANGE,
+      values: [
+        {
+          value: 'INTRODUCED',
+          description:
+            "The endpoint or scope_map is added in diff, belongs to a new feature, or to an area with its own scope it doesn't use, and accepts only broad scopes. When diff says No diff available., this is the answer for any such endpoint.",
+          severity: 'warn',
+          report:
+            'A new feature should get its own <resource>:<action> scope instead of reusing a broad one. Register it like seer:read (SENTRY_SCOPES, its hierarchy, the roles that need it, and ApiScopes), and add it to the token scopes page once its APIs go public.',
+        },
+        {
+          value: 'PREEXISTING',
+          description:
+            'The endpoint or scope_map already existed before this change: its class line or scope_map = line is not added in diff, or appears as both removed and added lines. Never the answer when diff says No diff available.',
+        },
+        {
+          value: 'NONE',
+          description:
+            'No endpoint or scope_map is added, every method lists a feature scope, or the new endpoint belongs to an existing area with no scope of its own.',
+        },
+      ],
+    },
     makesExistingInputStricter: {
       threshold: 0.8,
       prompt:
@@ -258,6 +311,7 @@ const api = {
 } satisfies Suite;
 
 const audit = {
+  files: ['src/sentry/**/*.py'],
   // Models, services, operator commands, and system tasks change auth state as plumbing; the
   // audit belongs at the user-facing caller.
   ignores: [
@@ -369,7 +423,6 @@ const frontend = {
         '**/__stories__/**',
         'static/app/utils/url/**',
         'static/app/utils/queryString.tsx',
-        'static/app/views/explore/queryParams/parsers.ts',
         'static/app/components/pageFilters/**',
         'static/app/router/legacy/**',
       ],
@@ -395,6 +448,7 @@ const frontend = {
 } satisfies Suite;
 
 const security = {
+  files: ['src/sentry/**/*.py'],
   ignores: [
     '**/tests/**',
     '**/testutils/**',
@@ -709,6 +763,7 @@ const voice = {
 // Guardrails for the org:ci scope: endpoints reachable by CI org-auth-tokens
 // (e.g. sentry-cli) that expose data beyond what CI automation should read.
 const orgCiGuardrails = {
+  files: ['src/sentry/**/*.py'],
   ignores: [
     '**/tests/**',
     '**/testutils/**',

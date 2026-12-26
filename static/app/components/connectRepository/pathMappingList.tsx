@@ -7,7 +7,6 @@ import {Flex, Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
-import type {RepositoryProjectPathConfig} from 'sentry/types/integrations';
 
 import {DEFAULT_BRANCH, normalizePathMapping} from './normalization';
 import {PathMapping} from './pathMapping';
@@ -52,21 +51,17 @@ export const PathMappingList = withForm({
   props: {} as {
     allowEmpty?: boolean;
     defaultBranch?: string;
-    existingMappings?: RepositoryProjectPathConfig[];
     projectSlug?: string;
     providerKey?: string;
     repositoryId?: string;
-    seededById?: Map<string, RepositoryProjectPathConfig>;
   },
   render: function PathMappingListRender({
     form,
     allowEmpty,
     providerKey,
     defaultBranch,
-    existingMappings,
     projectSlug,
     repositoryId,
-    seededById,
   }) {
     const branchFallback = defaultBranch ?? DEFAULT_BRANCH;
     const newRowValue: PathMappingValue = {...EMPTY_MAPPING, branch: branchFallback};
@@ -132,11 +127,7 @@ export const PathMappingList = withForm({
                     return <PathMappingEmptyState onAdd={handleAdd} />;
                   }
 
-                  const warnings = getPathMappingWarnings(
-                    pathMappings,
-                    existingMappings,
-                    seededById
-                  );
+                  const warnings = getPathMappingWarnings(pathMappings);
                   const addDisabledReason = hasDuplicateMappings(
                     pathMappings,
                     branchFallback

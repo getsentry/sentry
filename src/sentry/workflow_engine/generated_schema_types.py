@@ -472,11 +472,12 @@ class IssueTypeComparison(TypedDict):
         "issue_stream",
         "metric_issue",
         "error",
+        "sourcemap_configuration",
+        "low_value_span_configuration",
         "send-test-notification",
         "uptime_domain_failure",
         "monitor_check_in_failure",
-        "sourcemap_configuration",
-        "low_value_span_configuration",
+        "deprecated_ai_model",
         "preprod_size_analysis",
     ]
     include: NotRequired[bool]
@@ -743,6 +744,11 @@ ConditionComparisonResponse: TypeAlias = (
     | SeerActivityTriggerComparison
     | TaggedEventComparison
 )
+
+
+# config_schema of the add_to_inbox action handler
+class AddToInboxActionConfig(TypedDict):
+    pass
 
 
 # config_schema of the discord action handler
@@ -1034,6 +1040,11 @@ class WebhookActionConfigResponse(TypedDict):
     targetType: NotRequired[None]
 
 
+# data_schema of the add_to_inbox action handler
+class AddToInboxActionData(TypedDict):
+    pass
+
+
 # data_schema of the discord action handler
 class DiscordActionData(TypedDict):
     """Schema for Discord action data blob"""
@@ -1222,7 +1233,8 @@ WebhookActionData: TypeAlias = Any
 
 # Any action's config
 ActionConfig: TypeAlias = (
-    DiscordActionConfig
+    AddToInboxActionConfig
+    | DiscordActionConfig
     | EmailActionConfig
     | GithubActionConfig
     | GithubEnterpriseActionConfig
@@ -1243,7 +1255,8 @@ ActionConfig: TypeAlias = (
 
 # Any action's config, as the API returns it
 ActionConfigResponse: TypeAlias = (
-    DiscordActionConfigResponse
+    AddToInboxActionConfig
+    | DiscordActionConfigResponse
     | EmailActionConfigResponse
     | GithubActionConfigResponse
     | GithubEnterpriseActionConfigResponse
@@ -1264,7 +1277,8 @@ ActionConfigResponse: TypeAlias = (
 
 # Any action's data
 ActionData: TypeAlias = (
-    DiscordActionData
+    AddToInboxActionData
+    | DiscordActionData
     | EmailActionData
     | GithubActionData
     | GithubEnterpriseActionData
@@ -1285,7 +1299,8 @@ ActionData: TypeAlias = (
 
 # Any action's data, as the API returns it
 ActionDataResponse: TypeAlias = (
-    DiscordActionData
+    AddToInboxActionData
+    | DiscordActionData
     | EmailActionDataResponse
     | GithubActionDataResponse
     | GithubEnterpriseActionDataResponse
@@ -1302,6 +1317,16 @@ ActionDataResponse: TypeAlias = (
     | VstsActionDataResponse
     | WebhookActionData
 )
+
+
+# config_schema of the anomaly_detection detector
+class AnomalyDetectionDetectorConfig(TypedDict):
+    service_account_id: NotRequired[int]
+
+
+# config_schema of the anomaly_detection detector
+class AnomalyDetectionDetectorConfigResponse(TypedDict):
+    serviceAccountId: NotRequired[int]
 
 
 # config_schema of the error detector
@@ -1325,6 +1350,7 @@ class MetricIssueDetectorConfig(TypedDict):
 
     comparison_delta: NotRequired[Literal[300, 900, 3600, 86400, 604800, 2592000]]
     detection_type: Literal["static", "percent", "dynamic"]
+    classifier_id: NotRequired[int]
 
 
 # config_schema of the metric_issue detector
@@ -1333,6 +1359,17 @@ class MetricIssueDetectorConfigResponse(TypedDict):
 
     comparisonDelta: NotRequired[Literal[300, 900, 3600, 86400, 604800, 2592000]]
     detectionType: Literal["static", "percent", "dynamic"]
+    classifierId: NotRequired[int]
+
+
+# config_schema of the organization_activity detector
+class OrganizationActivityDetectorConfig(TypedDict):
+    organization_id: int
+
+
+# config_schema of the organization_activity detector
+class OrganizationActivityDetectorConfigResponse(TypedDict):
+    organizationId: int
 
 
 # config_schema of the preprod_size_analysis detector
@@ -1390,9 +1427,11 @@ ErrorDetectorProjectOptionsResponse = TypedDict(
 
 # Any detector's config
 DetectorConfig: TypeAlias = (
-    ErrorDetectorConfig
+    AnomalyDetectionDetectorConfig
+    | ErrorDetectorConfig
     | IssueStreamDetectorConfig
     | MetricIssueDetectorConfig
+    | OrganizationActivityDetectorConfig
     | PreprodSizeAnalysisDetectorConfig
     | UptimeDomainFailureDetectorConfig
 )
@@ -1402,13 +1441,15 @@ DetectorConfig: TypeAlias = (
 DetectorConfigResponse: TypeAlias = (
     EmptyDetectorConfig
     | ErrorDetectorProjectOptionsResponse
+    | AnomalyDetectionDetectorConfigResponse
     | IssueStreamDetectorConfigResponse
     | MetricIssueDetectorConfigResponse
+    | OrganizationActivityDetectorConfigResponse
     | PreprodSizeAnalysisDetectorConfigResponse
     | UptimeDomainFailureDetectorConfigResponse
 )
 
 
-# Workflow.config_schema
+# AlertWorkflowSettings.config_schema
 class WorkflowConfig(TypedDict):
     frequency: NotRequired[int]

@@ -84,10 +84,10 @@ class StringIndexerCache:
         """
         Takes in keys formatted like "use_case_id:org_id:string", and results that have the
         internally used hashed key such as:
-            {"indexer:org:str:transactions:b0a0e436f6fa42b9e33e73befbdbb9ba": 2}
+            {"indexer:org:str:sessions:b0a0e436f6fa42b9e33e73befbdbb9ba": 2}
         and returns results that replace the hashed internal key with the externally
         used key:
-            {"transactions:3:a": 2}
+            {"sessions:3:a": 2}
         """
         formatted: MutableMapping[str, int | None] = {}
         for key in keys:
@@ -104,10 +104,10 @@ class StringIndexerCache:
         """
         Takes in keys formatted like "use_case_id:org_id:string", and results that have the
         internally used hashed key such as:
-            {"indexer:org:str:transactions:b0a0e436f6fa42b9e33e73befbdbb9ba": 2}
+            {"indexer:org:str:sessions:b0a0e436f6fa42b9e33e73befbdbb9ba": 2}
         and returns results that replace the hashed internal key with the externally
         used key:
-            {"transactions:3:a": 2}
+            {"sessions:3:a": 2}
         """
         formatted: MutableMapping[str, int | None] = {}
         for key in keys:
@@ -295,6 +295,43 @@ class CachingIndexer(StringIndexer):
                 self.cache.set(RESOLVE_CACHE_NAMESPACE, key, id)
 
         return id
+
+    def bulk_resolve(
+        self, use_case_id: UseCaseID, org_id: int, strings: Collection[str]
+    ) -> Mapping[str, int]:
+        keys = {string: f"{use_case_id.value}:{org_id}:{string}" for string in strings}
+        cached = self.cache.get_many(RESOLVE_CACHE_NAMESPACE, keys.values())
+        hits = {string: id for string, key in keys.items() if (id := cached[key])}
+        metrics.incr(
+            _INDEXER_CACHE_RESOLVE_METRIC,
+            tags={"cache_hit": "true", "use_case": use_case_id.value},
+            amount=len(hits),
+        )
+
+        missing = keys.keys() - hits.keys()
+        if not missing:
+            return hits
+
+        found = self.indexer.bulk_resolve(use_case_id, org_id, missing)
+        if found:
+            metrics.incr(
+                _INDEXER_CACHE_RESOLVE_METRIC,
+                tags={"cache_hit": "false", "use_case": use_case_id.value},
+                amount=len(found),
+            )
+            if random.random() >= options.get(
+                "sentry-metrics.indexer.disable-memcache-replenish-rollout"
+            ):
+                metrics.incr(
+                    _INDEXER_CACHE_RESOLVE_CACHE_REPLENISHMENT_METRIC,
+                    tags={"use_case": use_case_id.value},
+                    amount=len(found),
+                )
+                self.cache.set_many(
+                    RESOLVE_CACHE_NAMESPACE, {keys[string]: id for string, id in found.items()}
+                )
+
+        return {**hits, **found}
 
     @metric_path_key_compatible_rev_resolve
     def reverse_resolve(self, use_case_id: UseCaseID, org_id: int, id: int) -> str | None:

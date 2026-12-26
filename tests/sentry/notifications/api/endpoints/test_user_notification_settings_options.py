@@ -109,9 +109,10 @@ class UserNotificationSettingsOptionsPutTest(UserNotificationSettingsOptionsBase
             NotificationSettingEnum.QUOTA_SIZE_ANALYSIS,
             NotificationSettingEnum.INBOX,
             NotificationSettingEnum.INBOX_ASSIGNMENTS,
+            NotificationSettingEnum.INBOX_TEAM_ASSIGNMENTS,
             NotificationSettingEnum.INBOX_MENTIONS,
             NotificationSettingEnum.INBOX_PULL_REQUESTS_READY,
-            NotificationSettingEnum.INBOX_COMPLETION_STATUS,
+            NotificationSettingEnum.INBOX_INVESTIGATIONS,
         ]
 
         # turn on notification settings
@@ -169,6 +170,40 @@ class UserNotificationSettingsOptionsPutTest(UserNotificationSettingsOptionsBase
                 "user_id": str(self.user.id),
                 "team_id": None,
             }
+
+    def _inbox_assignments(self) -> str | None:
+        return (
+            NotificationSettingOption.objects.filter(
+                user_id=self.user.id, type=NotificationSettingEnum.INBOX_ASSIGNMENTS.value
+            )
+            .values_list("value", flat=True)
+            .first()
+        )
+
+    def _save_workflow(self, value: str) -> None:
+        self.get_success_response(
+            "me",
+            user_id=self.user.id,
+            scope_type="user",
+            scope_identifier=self.user.id,
+            type=NotificationSettingEnum.WORKFLOW.value,
+            status_code=status.HTTP_201_CREATED,
+            value=value,
+        )
+
+    def test_workflow_save_copies_to_inbox_assignments(self) -> None:
+        self.create_organization(owner=self.user)
+        self._save_workflow("never")
+        assert self._inbox_assignments() == "never"
+
+        self._save_workflow("always")
+        assert self._inbox_assignments() is None
+
+    def test_workflow_save_leaves_inbox_alone_once_inbox_is_visible(self) -> None:
+        self.create_organization(owner=self.user)
+        with self.feature("organizations:universal-inbox"):
+            self._save_workflow("never")
+        assert self._inbox_assignments() is None
 
     def test_invalid_scope_type(self) -> None:
         response = self.get_error_response(

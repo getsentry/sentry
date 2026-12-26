@@ -138,7 +138,12 @@ function TagPreviewProgressBar({tag, groupId}: {groupId: string; tag: GroupTag})
   );
 
   return (
-    <Tooltip title={tooltipContent} skipWrapper maxWidth={420}>
+    <Tooltip
+      aria-label={t('Tag distribution')}
+      title={tooltipContent}
+      skipWrapper
+      maxWidth={420}
+    >
       <TagPreviewGrid
         replace
         to={makeDistributionsDrawerLocation({location, tagKey: tag.key})}
@@ -318,7 +323,7 @@ const TagBarPlaceholder = styled('div')`
   position: relative;
   height: 8px;
   width: 100%;
-  border-radius: 3px;
+  border-radius: ${p => p.theme.radius['2xs']};
   /* oxlint-disable-next-line @sentry/scraps/use-semantic-token */
   box-shadow: inset 0 0 0 1px ${p => p.theme.tokens.border.transparent.neutral.muted};
   background: ${p => color(p.theme.colors.gray400).alpha(0.1).toString()};

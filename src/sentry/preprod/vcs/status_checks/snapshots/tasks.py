@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Any
 
 from taskbroker_client.retry import Retry
@@ -9,13 +11,19 @@ from taskbroker_client.retry import Retry
 from sentry.integrations.github.status_check import GitHubCheckStatus
 from sentry.integrations.source_code_management.status_check import StatusCheckStatus
 from sentry.models.commitcomparison import CommitComparison
+from sentry.models.project import Project
+from sentry.preprod.approvals import approval_matches, snapshot_approval_result
 from sentry.preprod.models import (
     PreprodArtifact,
     PreprodComparisonApproval,
 )
+from sentry.preprod.size_analysis.webhooks import send_status_changed_webhook
 from sentry.preprod.snapshots.constants import MISSING_BASE_GRACE_PERIOD_SECONDS
 from sentry.preprod.snapshots.models import PreprodSnapshotComparison, PreprodSnapshotMetrics
-from sentry.preprod.snapshots.utils import evaluate_snapshot_changes_by_artifact_id
+from sentry.preprod.snapshots.utils import (
+    SnapshotChangeCriteria,
+    evaluate_snapshot_changes_by_artifact_id,
+)
 from sentry.preprod.url_utils import get_preprod_artifact_url
 from sentry.preprod.vcs.pr_comments.snapshot_templates import _selected_types_query
 from sentry.preprod.vcs.repo_utils import resolve_base_repo_url
@@ -48,6 +56,128 @@ logger = logging.getLogger(__name__)
 
 # Action identifier for the "Approve" button on snapshot GitHub check runs.
 APPROVE_SNAPSHOT_ACTION_IDENTIFIER = "approve_snapshots"
+
+
+class MissingBaseState(StrEnum):
+    FIRST_UPLOAD = "first_upload"
+    APPROVED = "approved"
+    WAITING = "waiting"
+    TIMED_OUT = "timed_out"
+    NO_BASE_SHA = "no_base_sha"
+
+
+@dataclass(frozen=True)
+class SnapshotStatusEvaluation:
+    status: StatusCheckStatus
+    missing_base: MissingBaseState | None
+    artifacts: list[PreprodArtifact]
+    snapshot_metrics_map: dict[int, PreprodSnapshotMetrics]
+    comparisons_map: dict[int, PreprodSnapshotComparison]
+    approvals_map: dict[int, PreprodComparisonApproval]
+    base_artifact_map: dict[int, PreprodArtifact]
+    changes_map: dict[int, bool]
+
+
+def evaluate_snapshot_status(
+    project: Project,
+    commit_comparison: CommitComparison,
+    artifacts: list[PreprodArtifact],
+    criteria: SnapshotChangeCriteria,
+    is_timeout_check: bool,
+) -> SnapshotStatusEvaluation | None:
+    artifact_ids = [a.id for a in artifacts]
+    snapshot_metrics_qs = PreprodSnapshotMetrics.objects.filter(
+        preprod_artifact_id__in=artifact_ids,
+    )
+    snapshot_metrics_map: dict[int, PreprodSnapshotMetrics] = {
+        m.preprod_artifact_id: m for m in snapshot_metrics_qs
+    }
+
+    artifacts = [a for a in artifacts if a.id in snapshot_metrics_map]
+    if not artifacts:
+        return None
+
+    metrics_ids = [m.id for m in snapshot_metrics_map.values()]
+    comparisons_qs = PreprodSnapshotComparison.objects.filter(
+        head_snapshot_metrics_id__in=metrics_ids,
+    ).order_by("id")
+    comparisons_map: dict[int, PreprodSnapshotComparison] = {
+        c.head_snapshot_metrics_id: c for c in comparisons_qs
+    }
+
+    approvals_map: dict[int, PreprodComparisonApproval] = {}
+    approval_qs = PreprodComparisonApproval.objects.filter(
+        preprod_artifact_id__in=artifact_ids,
+        preprod_feature_type=PreprodComparisonApproval.FeatureType.SNAPSHOTS,
+        approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
+    )
+    for approval in approval_qs:
+        metrics = snapshot_metrics_map.get(approval.preprod_artifact_id)
+        comparison = comparisons_map.get(metrics.id) if metrics else None
+        if approval_matches(approval, snapshot_approval_result(comparison)):
+            approvals_map[approval.preprod_artifact_id] = approval
+
+    base_artifact_map = PreprodArtifact.get_base_artifacts_for_commit(
+        artifacts, require_snapshot_metrics=True
+    )
+
+    changes_map: dict[int, bool] = {}
+    missing_base: MissingBaseState | None = None
+
+    if base_artifact_map:
+        changes_map = evaluate_snapshot_changes_by_artifact_id(
+            artifacts,
+            snapshot_metrics_map,
+            comparisons_map,
+            criteria,
+        )
+        status = _compute_snapshot_status(
+            artifacts,
+            snapshot_metrics_map,
+            comparisons_map,
+            approvals_map,
+            changes_map,
+        )
+    else:
+        app_ids = {a.app_id for a in artifacts if a.app_id}
+        has_previous_snapshots = (
+            PreprodSnapshotMetrics.objects.filter(
+                preprod_artifact__project_id=project.id,
+                preprod_artifact__app_id__in=app_ids,
+            )
+            .exclude(preprod_artifact__commit_comparison_id=commit_comparison.id)
+            .exists()
+            if app_ids
+            else False
+        )
+
+        if not has_previous_snapshots:
+            missing_base = MissingBaseState.FIRST_UPLOAD
+            status = StatusCheckStatus.SUCCESS
+        elif commit_comparison.base_sha:
+            if all(a.id in approvals_map for a in artifacts):
+                missing_base = MissingBaseState.APPROVED
+                status = StatusCheckStatus.SUCCESS
+            elif not is_timeout_check:
+                missing_base = MissingBaseState.WAITING
+                status = StatusCheckStatus.IN_PROGRESS
+            else:
+                missing_base = MissingBaseState.TIMED_OUT
+                status = StatusCheckStatus.FAILURE
+        else:
+            missing_base = MissingBaseState.NO_BASE_SHA
+            status = StatusCheckStatus.SUCCESS
+
+    return SnapshotStatusEvaluation(
+        status=status,
+        missing_base=missing_base,
+        artifacts=artifacts,
+        snapshot_metrics_map=snapshot_metrics_map,
+        comparisons_map=comparisons_map,
+        approvals_map=approvals_map,
+        base_artifact_map=base_artifact_map,
+        changes_map=changes_map,
+    )
 
 
 @instrumented_task(
@@ -118,44 +248,27 @@ def create_preprod_snapshot_status_check_task(
         )
         return
 
-    all_artifacts = list(preprod_artifact.get_sibling_artifacts_for_commit())
-
-    artifact_ids = [a.id for a in all_artifacts]
-    snapshot_metrics_qs = PreprodSnapshotMetrics.objects.filter(
-        preprod_artifact_id__in=artifact_ids,
+    evaluation = evaluate_snapshot_status(
+        preprod_artifact.project,
+        commit_comparison,
+        list(preprod_artifact.get_sibling_artifacts_for_commit()),
+        approval_policy.criteria,
+        is_timeout_check,
     )
-    snapshot_metrics_map: dict[int, PreprodSnapshotMetrics] = {
-        m.preprod_artifact_id: m for m in snapshot_metrics_qs
-    }
-
-    all_artifacts = [a for a in all_artifacts if a.id in snapshot_metrics_map]
-    if not all_artifacts:
+    if evaluation is None:
         logger.info(
             "preprod.snapshot_status_checks.create.no_snapshot_metrics",
             extra={"preprod_artifact_id": preprod_artifact.id},
         )
         return
 
-    metrics_ids = [m.id for m in snapshot_metrics_map.values()]
-    comparisons_qs = PreprodSnapshotComparison.objects.filter(
-        head_snapshot_metrics_id__in=metrics_ids,
-    )
-    comparisons_map: dict[int, PreprodSnapshotComparison] = {
-        c.head_snapshot_metrics_id: c for c in comparisons_qs
-    }
-
-    approvals_map: dict[int, PreprodComparisonApproval] = {}
-    approval_qs = PreprodComparisonApproval.objects.filter(
-        preprod_artifact_id__in=artifact_ids,
-        preprod_feature_type=PreprodComparisonApproval.FeatureType.SNAPSHOTS,
-        approval_status=PreprodComparisonApproval.ApprovalStatus.APPROVED,
-    )
-    for approval in approval_qs:
-        approvals_map[approval.preprod_artifact_id] = approval
-
-    base_artifact_map = PreprodArtifact.get_base_artifacts_for_commit(
-        all_artifacts, require_snapshot_metrics=True
-    )
+    all_artifacts = evaluation.artifacts
+    snapshot_metrics_map = evaluation.snapshot_metrics_map
+    comparisons_map = evaluation.comparisons_map
+    approvals_map = evaluation.approvals_map
+    base_artifact_map = evaluation.base_artifact_map
+    changes_map = evaluation.changes_map
+    status = evaluation.status
 
     has_base_artifacts = bool(base_artifact_map)
 
@@ -169,12 +282,6 @@ def create_preprod_snapshot_status_check_task(
         return
 
     if has_base_artifacts:
-        changes_map = evaluate_snapshot_changes_by_artifact_id(
-            all_artifacts,
-            snapshot_metrics_map,
-            comparisons_map,
-            approval_policy.criteria,
-        )
         for artifact in all_artifacts:
             if changes_map.get(artifact.id, False) and artifact.id not in approvals_map:
                 # exists()+create() instead of get_or_create: no unique constraint
@@ -191,6 +298,16 @@ def create_preprod_snapshot_status_check_task(
                         preprod_feature_type=PreprodComparisonApproval.FeatureType.SNAPSHOTS,
                         approval_status=PreprodComparisonApproval.ApprovalStatus.NEEDS_APPROVAL,
                     )
+
+    if evaluation.missing_base == MissingBaseState.WAITING:
+        update_preprod_snapshot_vcs(
+            preprod_artifact_id=preprod_artifact_id,
+            caller="missing_base_timeout",
+            is_timeout_check=True,
+            countdown=MISSING_BASE_GRACE_PERIOD_SECONDS,
+        )
+
+    send_status_changed_webhook(preprod_artifact, feature_type="snapshots")
 
     client, repository = get_status_check_client(preprod_artifact.project, commit_comparison)
     if not client or not repository:
@@ -212,32 +329,16 @@ def create_preprod_snapshot_status_check_task(
         return
 
     approve_action_identifier: str | None = None
-    waiting_for_base = False
 
     if not has_base_artifacts:
-        app_ids = {a.app_id for a in all_artifacts if a.app_id}
-        has_previous_snapshots = (
-            PreprodSnapshotMetrics.objects.filter(
-                preprod_artifact__project_id=preprod_artifact.project_id,
-                preprod_artifact__app_id__in=app_ids,
-            )
-            .exclude(preprod_artifact__commit_comparison_id=commit_comparison.id)
-            .exists()
-            if app_ids
-            else False
-        )
-        is_first_upload = not has_previous_snapshots
-
-        if is_first_upload:
-            status = StatusCheckStatus.SUCCESS
+        if evaluation.missing_base == MissingBaseState.FIRST_UPLOAD:
             title, subtitle, summary = format_first_snapshot_status_check_messages(
                 all_artifacts,
                 snapshot_metrics_map,
                 project=preprod_artifact.project,
             )
         elif commit_comparison.base_sha:
-            if all(a.id in approvals_map for a in all_artifacts):
-                status = StatusCheckStatus.SUCCESS
+            if evaluation.missing_base == MissingBaseState.APPROVED:
                 title, subtitle, summary = (
                     format_approved_without_base_snapshot_status_check_messages(
                         all_artifacts,
@@ -251,9 +352,7 @@ def create_preprod_snapshot_status_check_task(
                         ),
                     )
                 )
-            elif not is_timeout_check:
-                waiting_for_base = True
-                status = StatusCheckStatus.IN_PROGRESS
+            elif evaluation.missing_base == MissingBaseState.WAITING:
                 title, subtitle, summary = format_waiting_for_base_snapshot_status_check_messages(
                     all_artifacts,
                     snapshot_metrics_map,
@@ -267,7 +366,6 @@ def create_preprod_snapshot_status_check_task(
                     },
                 )
             else:
-                status = StatusCheckStatus.FAILURE
                 title, subtitle, summary = format_missing_base_snapshot_status_check_messages(
                     all_artifacts,
                     snapshot_metrics_map,
@@ -280,21 +378,12 @@ def create_preprod_snapshot_status_check_task(
                     ),
                 )
         else:
-            status = StatusCheckStatus.SUCCESS
             title, subtitle, summary = format_generated_snapshot_status_check_messages(
                 all_artifacts,
                 snapshot_metrics_map,
                 project=preprod_artifact.project,
             )
     else:
-        status = _compute_snapshot_status(
-            all_artifacts,
-            snapshot_metrics_map,
-            comparisons_map,
-            approvals_map,
-            changes_map,
-        )
-
         title, subtitle, summary = format_snapshot_status_check_messages(
             all_artifacts,
             snapshot_metrics_map,
@@ -342,14 +431,6 @@ def create_preprod_snapshot_status_check_task(
         target_url=target_url,
         approve_action_identifier=approve_action_identifier,
     )
-
-    if waiting_for_base:
-        update_preprod_snapshot_vcs(
-            preprod_artifact_id=preprod_artifact_id,
-            caller="missing_base_timeout",
-            is_timeout_check=True,
-            countdown=MISSING_BASE_GRACE_PERIOD_SECONDS,
-        )
 
 
 def _compute_snapshot_status(
