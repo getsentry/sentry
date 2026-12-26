@@ -306,7 +306,9 @@ def send_and_save_webhook_request(
         ) from e
 
     with SentryAppInteractionEvent(
-        operation_type=SentryAppInteractionType.SEND_WEBHOOK, event_type=event
+        operation_type=SentryAppInteractionType.SEND_WEBHOOK,
+        event_type=event,
+        sentry_app=sentry_app,
     ).capture() as lifecycle:
         if sentry_app.slug in options.get("sentry-apps.webhook.restricted-webhook-sending"):
             return Response()

@@ -43,6 +43,7 @@ class GrantExchanger:
         with SentryAppInteractionEvent(
             operation_type=SentryAppInteractionType.AUTHORIZATIONS,
             event_type=SentryAppEventType.GRANT_EXCHANGER,
+            sentry_app=self.install.sentry_app,
         ).capture() as lifecycle:
             token: ApiToken | None = None
             try:
