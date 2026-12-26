@@ -1,4 +1,5 @@
-name: security-looks-up-object-without-org-scope
+# Lint rule: security.looksUpObjectWithoutOrgScope
+name: security-has-object-lookup-without-org-scope
 severity: warning
 tags: [security, idor, permissions, decision-lint]
 

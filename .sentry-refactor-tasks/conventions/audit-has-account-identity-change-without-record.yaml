@@ -1,4 +1,5 @@
-name: audit-changes-account-identity-without-record
+# Lint rule: audit.changesAccountIdentityWithoutRecord
+name: audit-has-account-identity-change-without-record
 severity: warning
 tags: [audit-log, auth, decision-lint]
 

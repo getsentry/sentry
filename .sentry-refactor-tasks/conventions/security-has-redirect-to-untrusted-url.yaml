@@ -1,4 +1,5 @@
-name: security-redirects-to-untrusted-url
+# Lint rule: security.redirectsToUntrustedUrl
+name: security-has-redirect-to-untrusted-url
 severity: warning
 tags: [security, open-redirect, decision-lint]
 

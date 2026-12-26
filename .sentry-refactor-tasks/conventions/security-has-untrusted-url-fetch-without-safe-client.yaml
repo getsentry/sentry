@@ -1,4 +1,5 @@
-name: security-fetches-untrusted-url-without-safe-client
+# Lint rule: security.fetchesUntrustedUrlWithoutSafeClient
+name: security-has-untrusted-url-fetch-without-safe-client
 severity: warning
 tags: [security, ssrf, http, decision-lint]
 

@@ -1,4 +1,5 @@
-name: security-allows-writes-without-write-access
+# Lint rule: security.allowsWritesWithoutWriteAccess
+name: security-has-writes-without-write-access
 severity: warning
 tags: [security, permissions, scopes, decision-lint]
 

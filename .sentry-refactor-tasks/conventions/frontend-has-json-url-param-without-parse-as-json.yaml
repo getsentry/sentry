@@ -1,4 +1,5 @@
-name: frontend-parses-json-url-param-without-parse-as-json
+# Lint rule: frontend.parsesJsonUrlParamWithoutParseAsJson
+name: frontend-has-json-url-param-without-parse-as-json
 severity: warning
 tags: [react, routing, nuqs, decision-lint]
 

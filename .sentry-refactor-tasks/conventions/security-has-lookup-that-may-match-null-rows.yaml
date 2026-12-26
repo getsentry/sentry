@@ -1,4 +1,5 @@
-name: security-lookup-may-match-null-rows
+# Lint rule: security.lookupMayMatchNullRows
+name: security-has-lookup-that-may-match-null-rows
 severity: warning
 tags: [security, django, orm, decision-lint]
 

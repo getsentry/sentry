@@ -1,4 +1,5 @@
-name: api-returns-numeric-id-as-integer
+# Lint rule: api.returnsNumericIdAsInteger
+name: api-has-numeric-id-as-integer
 severity: info
 tags: [api, decision-lint]
 

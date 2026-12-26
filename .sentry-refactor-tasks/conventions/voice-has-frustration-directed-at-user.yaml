@@ -1,4 +1,5 @@
-name: voice-directs-frustration-at-user
+# Lint rule: voice.directsFrustrationAtUser
+name: voice-has-frustration-directed-at-user
 severity: warning
 tags: [copy, i18n, decision-lint]
 

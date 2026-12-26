@@ -1,4 +1,5 @@
-name: audit-issues-or-revokes-token-without-record
+# Lint rule: audit.issuesOrRevokesTokenWithoutRecord
+name: audit-has-token-change-without-record
 severity: warning
 tags: [audit-log, auth, decision-lint]
 

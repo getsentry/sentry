@@ -1,4 +1,5 @@
-name: api-reuses-broad-scope-for-new-feature
+# Lint rule: api.reusesBroadScopeForNewFeature
+name: api-has-broad-scope-for-feature
 severity: info
 tags: [api, permissions, scopes, decision-lint]
 

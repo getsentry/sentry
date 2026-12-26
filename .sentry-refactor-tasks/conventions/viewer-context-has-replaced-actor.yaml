@@ -1,4 +1,5 @@
-name: viewer-context-replaces-viewer-context-actor
+# Lint rule: viewerContext.replacesViewerContextActor
+name: viewer-context-has-replaced-actor
 severity: warning
 tags: [viewer-context, attribution, decision-lint]
 

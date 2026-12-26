@@ -1,4 +1,5 @@
-name: api-deletes-in-put
+# Lint rule: api.deletesInPut
+name: api-has-delete-in-put
 severity: info
 tags: [api, decision-lint]
 

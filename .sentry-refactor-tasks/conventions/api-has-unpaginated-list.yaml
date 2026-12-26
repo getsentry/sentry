@@ -1,4 +1,5 @@
-name: api-returns-unpaginated-list
+# Lint rule: api.returnsUnpaginatedList
+name: api-has-unpaginated-list
 severity: info
 tags: [api, pagination, decision-lint]
 

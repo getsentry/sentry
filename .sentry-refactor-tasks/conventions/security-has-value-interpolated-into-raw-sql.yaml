@@ -1,4 +1,5 @@
-name: security-interpolates-into-raw-sql
+# Lint rule: security.interpolatesIntoRawSql
+name: security-has-value-interpolated-into-raw-sql
 severity: warning
 tags: [security, sql, decision-lint]
 

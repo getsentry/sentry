@@ -1,4 +1,5 @@
-name: api-adds-new-omitted-fields
+# Lint rule: api.addsNewOmittedFields
+name: api-has-omitted-fields
 severity: info
 tags: [api, api-docs, decision-lint]
 

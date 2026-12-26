@@ -1,4 +1,5 @@
-name: voice-miscapitalizes-product-name
+# Lint rule: voice.miscapitalizesProductName
+name: voice-has-miscapitalized-product-name
 severity: warning
 tags: [copy, i18n, decision-lint]
 

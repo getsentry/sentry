@@ -1,4 +1,5 @@
-name: frontend-uses-url-query-param-without-nuqs
+# Lint rule: frontend.usesUrlQueryParamWithoutNuqs
+name: frontend-has-url-query-param-without-nuqs
 severity: warning
 tags: [react, routing, nuqs, migration, decision-lint]
 

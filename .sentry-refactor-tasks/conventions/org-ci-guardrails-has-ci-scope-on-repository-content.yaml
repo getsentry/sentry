@@ -1,4 +1,5 @@
-name: org-ci-guardrails-grants-ci-scope-to-repository-content
+# Lint rule: orgCiGuardrails.grantsCiScopeToRepositoryContent
+name: org-ci-guardrails-has-ci-scope-on-repository-content
 severity: warning
 tags: [security, permissions, scopes, org-ci, decision-lint]
 

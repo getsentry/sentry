@@ -1,4 +1,5 @@
-name: security-marks-untrusted-html-safe
+# Lint rule: security.marksUntrustedHtmlSafe
+name: security-has-untrusted-html-marked-safe
 severity: warning
 tags: [security, xss, django, decision-lint]
 

@@ -1,4 +1,5 @@
-name: audit-changes-privilege-without-record
+# Lint rule: audit.changesPrivilegeWithoutRecord
+name: audit-has-privilege-change-without-record
 severity: warning
 tags: [audit-log, auth, decision-lint]
 

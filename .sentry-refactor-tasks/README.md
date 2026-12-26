@@ -36,9 +36,13 @@ several-fold. Leave it out for a rule that needs the whole file to judge.
 
 [`decisionModelLinter.config.ts`](../decisionModelLinter.config.ts) checks what a
 PR changes. The conventions tagged `decision-lint` ask the same questions about
-the code that is already here, so they list the existing violations. Each one is
-named `<suite>-<rule>` after its rule: `api.returnsUnpaginatedList` is
-`api-returns-unpaginated-list`. When you change a rule, change its convention too.
+the code that is already here, so they list the existing violations. When you
+change a rule, change its convention too.
+
+A lint rule is named for what a change does (`api.addsNewOmittedFields`). A
+convention is named `<suite>-has-<violation>` for what the code has
+(`api-has-omitted-fields`). The comment on the first line of each file names its
+lint rule.
 
 Two rules have no convention:
 
@@ -57,11 +61,11 @@ response in place.
 This repository is public, and the scheduled scan prints each finding to its log
 and saves it in the Actions cache. The workflow deletes `security-*.yaml` and
 `org-ci-guardrails-*.yaml` before it scans, so that it never publishes a list of
-possible vulnerabilities. Name a new security convention `security-<rule>`, and
+possible vulnerabilities. Name a new security convention `security-has-<violation>`, and
 run them locally:
 
 ```bash
-pnpm dlx '@sentry/refactor-tasks@>=0.3.0' scan security-redirects-to-untrusted-url
+pnpm dlx '@sentry/refactor-tasks@>=0.3.0' scan security-has-redirect-to-untrusted-url
 ```
 
 Report real findings to the security team, not in a public PR or issue.

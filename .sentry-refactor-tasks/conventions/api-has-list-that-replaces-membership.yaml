@@ -1,4 +1,5 @@
-name: api-replaces-membership-with-list
+# Lint rule: api.replacesMembershipWithList
+name: api-has-list-that-replaces-membership
 severity: info
 tags: [api, concurrency, decision-lint]
 

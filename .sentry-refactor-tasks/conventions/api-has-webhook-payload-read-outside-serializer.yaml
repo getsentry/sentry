@@ -1,4 +1,5 @@
-name: api-reads-webhook-payload-outside-serializer
+# Lint rule: api.readsWebhookPayloadOutsideSerializer
+name: api-has-webhook-payload-read-outside-serializer
 severity: warning
 tags: [api, webhooks, integrations, validation, decision-lint]
 
