@@ -4,6 +4,7 @@ import {GroupFixture} from 'sentry-fixture/group';
 import {screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 
 import {Issue} from './issue';
 import {
@@ -11,6 +12,8 @@ import {
   renderEmbed,
   renderEmbedMarkdown,
 } from './resourceEmbedTestUtils';
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('issue embed', () => {
   it('collapses the issue row behind the short id', async () => {

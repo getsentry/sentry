@@ -19,6 +19,7 @@ import type {
   useExplorerAutofix,
 } from 'sentry/components/events/autofix/useExplorerAutofix';
 import {seerCreditCheckApiOptions} from 'sentry/utils/seer/useSeerCreditCheck';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 import type {
   ExplorerCodingAgentState,
   ExplorerFilePatch,
@@ -187,6 +188,8 @@ function makeRootCauseArtifact(data: RootCauseArtifact | null) {
 function makeSolutionArtifact(data: SolutionArtifact | null) {
   return {key: 'solution', reason: 'Found solution', data};
 }
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('ArtifactCard', () => {
   beforeEach(() => {

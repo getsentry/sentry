@@ -24,6 +24,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {SeerMarkdown} from 'sentry/views/seer/markdown';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 import type {Artifact} from 'sentry/views/seerExplorer/types';
 
 import {AutofixRef} from './autofix';
@@ -290,6 +291,8 @@ const FORWARD_ACTIONS = [
     started: () => makeRunThrough('code_changes', {pullRequest: 'completed'}),
   },
 ] as const;
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('AutofixRef embed', () => {
   let issuesMock: jest.Mock;

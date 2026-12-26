@@ -3,6 +3,7 @@ import {ProjectFixture} from 'sentry-fixture/project';
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import {ProjectsStore} from 'sentry/stores/projectsStore';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 import {BlockComponent} from 'sentry/views/seerExplorer/components/chat';
 import type {
   AgentWriteApproval,
@@ -70,6 +71,8 @@ function createAgentApprovalBlock(
     ],
   });
 }
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('ToolUseBlock', () => {
   it('renders tool call display text', () => {

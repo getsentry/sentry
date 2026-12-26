@@ -8,9 +8,12 @@ import {screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Config} from 'sentry/types/system';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
+import {preloadSeerEmbeds} from 'sentry/views/seer/markdown/embeds';
 
 import {Dashboard} from './dashboard';
 import {renderEmbed, renderEmbedMarkdown} from './resourceEmbedTestUtils';
+
+beforeAll(() => preloadSeerEmbeds());
 
 describe('dashboard embed', () => {
   let initialConfig: Config;
