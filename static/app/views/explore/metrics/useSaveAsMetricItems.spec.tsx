@@ -1,10 +1,12 @@
 import type {ReactNode} from 'react';
 import {OrganizationFixture} from 'sentry-fixture/organization';
+import {PageFiltersFixture} from 'sentry-fixture/pageFilters';
 import {ProjectFixture} from 'sentry-fixture/project';
 
 import {renderHookWithProviders, waitFor} from 'sentry-test/reactTestingLibrary';
 
 import * as modal from 'sentry/actionCreators/modal';
+import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {ProjectsStore} from 'sentry/stores/projectsStore';
 import * as discoverUtils from 'sentry/views/discover/utils';
 import {Mode} from 'sentry/views/explore/contexts/pageParamsContext/mode';
@@ -338,5 +340,152 @@ describe('useSaveAsMetricItems', () => {
     const url = new URL(createAlertItem?.to!, 'http://example.com');
     const queryParams = new URLSearchParams(url.search);
     expect(queryParams.get('aggregate')).toBe(equation);
+  });
+
+  describe('monitor project', () => {
+    const otherProject = ProjectFixture({id: '2', slug: 'other-project'});
+    const yAxis = 'sum(value,metric.a,counter,none)';
+    const encodedMetricQuery = encodeMetricQueryParams({
+      metric: {name: 'metric.a', type: 'counter'},
+      queryParams: new ReadableQueryParams({
+        extrapolate: true,
+        mode: Mode.AGGREGATE,
+        query: 'release:1.2.3',
+        aggregateCursor: '',
+        aggregateFields: [new VisualizeFunction(yAxis)],
+        aggregateSortBys: [{field: yAxis, kind: 'desc'}],
+        cursor: '',
+        fields: [],
+        sortBys: [],
+      }),
+    });
+    const metricRouterConfig = {
+      ...initialRouterConfig,
+      location: {
+        ...initialRouterConfig.location,
+        query: {...initialRouterConfig.location.query, metric: [encodedMetricQuery]},
+      },
+    };
+
+    function getCreateAlertProject(items: ReturnType<typeof useSaveAsMetricItems>) {
+      const createAlertItems = items.find(item => item.key === 'create-alert') as
+        | {children: Array<{to: string}>}
+        | undefined;
+      const url = new URL(createAlertItems?.children[0]?.to!, 'http://example.com');
+      return url.searchParams.get('project');
+    }
+
+    beforeEach(() => {
+      ProjectsStore.loadInitialData([project, otherProject]);
+    });
+
+    it.each([
+      ['all projects are selected', [-1]],
+      ['my projects are selected', []],
+      ['several projects are selected', [1, 2]],
+    ])(
+      'uses the project that sends the metric most when %s',
+      async (_, selectedProjects) => {
+        PageFiltersStore.onInitializeUrlState(
+          PageFiltersFixture({projects: selectedProjects})
+        );
+        const topProjectRequest = MockApiClient.addMockResponse({
+          url: `/organizations/${organization.slug}/events/`,
+          body: {data: [{'project.id': 2, 'count(metric.name)': 10}]},
+          match: [MockApiClient.matchQuery({dataset: 'tracemetrics'})],
+        });
+
+        const {result} = renderHookWithProviders(useSaveAsMetricItems, {
+          organization,
+          additionalWrapper: Wrapper,
+          initialProps: {interval: '5m'},
+          initialRouterConfig: metricRouterConfig,
+        });
+
+        await waitFor(() => expect(getCreateAlertProject(result.current)).toBe('2'));
+        expect(topProjectRequest).toHaveBeenCalledWith(
+          `/organizations/${organization.slug}/events/`,
+          expect.objectContaining({
+            query: expect.objectContaining({
+              field: ['project.id', 'count(metric.name)'],
+              project: selectedProjects.map(String),
+              query:
+                '(( metric.name:metric.a metric.type:counter ( !has:metric.unit OR metric.unit:none ) )) (release:1.2.3)',
+              sort: '-count(metric.name)',
+            }),
+          })
+        );
+      }
+    );
+
+    it('links every query to the project when several queries use the same metric', async () => {
+      PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [-1]}));
+      const topProjectRequest = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/`,
+        body: {data: [{'project.id': 2, 'count(metric.name)': 10}]},
+      });
+
+      const {result} = renderHookWithProviders(useSaveAsMetricItems, {
+        organization,
+        additionalWrapper: Wrapper,
+        initialProps: {interval: '5m'},
+        initialRouterConfig: {
+          ...metricRouterConfig,
+          location: {
+            ...metricRouterConfig.location,
+            query: {
+              ...metricRouterConfig.location.query,
+              metric: [encodedMetricQuery, encodedMetricQuery],
+            },
+          },
+        },
+      });
+
+      await waitFor(() => expect(getCreateAlertProject(result.current)).toBe('2'));
+      const createAlertItems = result.current.find(
+        item => item.key === 'create-alert'
+      ) as {children: Array<{to: string}>} | undefined;
+      expect(createAlertItems?.children.map(child => child.to)).toEqual([
+        expect.stringContaining('project=2'),
+        expect.stringContaining('project=2'),
+      ]);
+      expect(topProjectRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('falls back to no project when the lookup finds no data', async () => {
+      PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [-1]}));
+      const topProjectRequest = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/`,
+        body: {data: []},
+      });
+
+      const {result} = renderHookWithProviders(useSaveAsMetricItems, {
+        organization,
+        additionalWrapper: Wrapper,
+        initialProps: {interval: '5m'},
+        initialRouterConfig: metricRouterConfig,
+      });
+
+      await waitFor(() => expect(topProjectRequest).toHaveBeenCalled());
+      expect(getCreateAlertProject(result.current)).toBeNull();
+    });
+
+    it('uses the selected project without a lookup when one project is selected', () => {
+      PageFiltersStore.onInitializeUrlState(PageFiltersFixture({projects: [1]}));
+      const topProjectRequest = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/events/`,
+        body: {data: [{'project.id': 2, 'count(metric.name)': 10}]},
+      });
+
+      const {result} = renderHookWithProviders(useSaveAsMetricItems, {
+        organization,
+        additionalWrapper: Wrapper,
+        initialProps: {interval: '5m'},
+        initialRouterConfig: metricRouterConfig,
+      });
+
+      expect(getCreateAlertProject(result.current)).toBe('1');
+      expect(topProjectRequest).not.toHaveBeenCalled();
+    });
   });
 });
