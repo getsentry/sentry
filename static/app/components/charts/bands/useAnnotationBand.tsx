@@ -1,7 +1,6 @@
 import {useMemo} from 'react';
 import type {Theme} from '@emotion/react';
 import type {CustomSeriesRenderItem} from 'echarts';
-import sortedLastIndex from 'lodash/sortedLastIndex';
 
 import {Stack} from '@sentry/scraps/layout';
 import {useResolvedTheme} from '@sentry/scraps/theme';
@@ -29,7 +28,7 @@ import {
   type BandBucket,
   type BandElement,
 } from './bandShapes';
-import {bucketAnnotations} from './bucketAnnotations';
+import {bucketAnnotations, findBucket} from './bucketAnnotations';
 import {ChartBandTooltipHeading} from './chartBandTooltip';
 import type {ChartBand} from './mergeChartBands';
 
@@ -117,8 +116,8 @@ function countsInRange(
   starts: number[],
   hovered: BandBucket
 ): AnnotationCount[] | null {
-  const bucket = countBuckets[sortedLastIndex(starts, hovered.start) - 1];
-  if (!bucket || hovered.start >= bucket.end) {
+  const bucket = findBucket(countBuckets, starts, hovered.start);
+  if (!bucket) {
     return null;
   }
 

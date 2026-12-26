@@ -116,7 +116,7 @@ function TraceViewImplInner({traceSlug}: {traceSlug: string}) {
     queryParams,
     traceSlug,
   });
-  const tree = useTraceTree({trace, replay: null, webVitalMetrics});
+  const tree = useTraceTree({trace, traceSlug, replay: null, webVitalMetrics});
   const overview = useTraceOverviewData({
     logsEnabled,
     meta: meta.data,

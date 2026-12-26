@@ -8,6 +8,7 @@ from sentry.telemetry_classifiers.processors import (
 from sentry.telemetry_classifiers.types import (
     Dataset,
     PrebuiltClassifier,
+    PrebuiltClassifierAvailability,
     TelemetryClassifierOutputType,
 )
 
@@ -23,6 +24,7 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         result_attribute="agent_not_helpful",
         binary_threshold=0.8,
         processor=user_and_assistant_messages,
+        availability=PrebuiltClassifierAvailability.RELEASED,
     ),
     PrebuiltClassifier(
         key="conversation_refusal",
@@ -33,6 +35,7 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         result_attribute="agent_refused",
         binary_threshold=0.8,
         processor=user_and_assistant_messages,
+        availability=PrebuiltClassifierAvailability.RELEASED,
     ),
     PrebuiltClassifier(
         key="conversation_jailbreak",
@@ -43,6 +46,7 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         result_attribute="jailbreak_attempt",
         binary_threshold=0.8,
         processor=messages,
+        availability=PrebuiltClassifierAvailability.RELEASED,
     ),
     PrebuiltClassifier(
         key="conversation_user_praise",
@@ -53,6 +57,7 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         result_attribute="user_praised_agent",
         binary_threshold=0.8,
         processor=user_and_assistant_messages,
+        availability=PrebuiltClassifierAvailability.RELEASED,
     ),
     PrebuiltClassifier(
         key="conversation_frustrated_user",
@@ -63,6 +68,7 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         result_attribute="user_frustrated",
         binary_threshold=0.8,
         processor=user_and_assistant_messages,
+        availability=PrebuiltClassifierAvailability.RELEASED,
     ),
     PrebuiltClassifier(
         key="conversation_tool_failures",
@@ -74,6 +80,7 @@ ALL_PREBUILT_CLASSIFIERS: tuple[PrebuiltClassifier, ...] = (
         # Higher thresholds miss too many matches on Seer's eval.
         binary_threshold=0.5,
         processor=tool_calls,
+        availability=PrebuiltClassifierAvailability.RELEASED,
     ),
 )
 

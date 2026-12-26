@@ -141,6 +141,38 @@ class ResumableMergeTest(TestCase):
         assert operation.historical_cutoff == cutoff
         assert operation.status == OperationStatus.WAITING_FOR_SNUBA
 
+    def test_release_batches_follow_destination_key_order(self) -> None:
+        survivor = self.create_group()
+        first, second = self.create_release(), self.create_release()
+        production = self.create_environment(name="production")
+        staging = self.create_environment(name="staging")
+        keys = [(first, production), (first, staging), (second, production)]
+        seen = before_now()
+
+        for order in (keys, keys[::-1]):
+            source = self.create_group()
+            rows = [
+                GroupRelease.get_or_create(source, release, environment, seen)
+                for release, environment in order
+            ]
+
+            batch = next_merge_object_batch(source, survivor, limit=2)
+            assert batch is not None
+            expected = sorted(rows, key=lambda row: (row.release_id, row.environment))
+            assert batch.objects == expected[:2]
+
+    def test_environment_batches_follow_destination_key_order(self) -> None:
+        survivor = self.create_group()
+        environments = [self.create_environment(), self.create_environment()]
+
+        for order in (environments, environments[::-1]):
+            source = self.create_group()
+            rows = [GroupEnvironment.get_or_create(source.id, env.id)[0] for env in order]
+
+            batch = next_merge_object_batch(source, survivor)
+            assert batch is not None
+            assert batch.objects == sorted(rows, key=lambda row: row.environment_id)
+
     def test_merge_moves_release_and_refreshes_last_release(self) -> None:
         source, survivor = self.create_group(), self.create_group()
         older, newer = self.create_release(), self.create_release()

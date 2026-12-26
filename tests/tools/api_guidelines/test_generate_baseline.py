@@ -11,12 +11,10 @@ from unittest import mock
 
 import pytest
 
-from tools.api_guidelines import generate_baseline
-from tools.api_guidelines.generate_baseline import (
-    build_entries,
-    main,
-    write_exceptions,
-)
+from tools.api_guidelines import check_new, generate_baseline, openapi_response
+from tools.api_guidelines.baseline import ApiEnforcementBaselineFinding, build_baseline_entries
+from tools.api_guidelines.check_new import baseline_finding
+from tools.api_guidelines.generate_baseline import main, write_exceptions
 from tools.api_guidelines.rules import ApiRule
 from tools.flake8_plugin import INPUT_LINT_ALL_ENV, ApiInputViolation, PublishStatus
 
@@ -46,6 +44,16 @@ def _build(request):
 """
 
 
+def _baseline_findings(
+    findings: list[tuple[str, ApiInputViolation]], owner_map: dict[str, dict[str, str]]
+) -> list[ApiEnforcementBaselineFinding]:
+    """(path, violation) pairs as the findings the flake8 baseline tool returns"""
+    baseline_findings: list[ApiEnforcementBaselineFinding] = []
+    for path, finding in findings:
+        baseline_findings.append(baseline_finding(path, finding, owner_map))
+    return baseline_findings
+
+
 def _violation(
     rule: str, scope: str, key: str, line: int = 1, caller: str | None = None, path: str = PATH
 ) -> tuple[str, ApiInputViolation]:
@@ -67,12 +75,14 @@ def _violation(
 
 
 def test_findings_with_the_same_signature_become_one_counted_entry() -> None:
-    entries = build_entries(
-        [
-            _violation("S026", "ExampleEndpoint.get", "query:id", line=5),
-            _violation("S026", "ExampleEndpoint.get", "query:id", line=9),
-        ],
-        OWNER_MAP,
+    entries = build_baseline_entries(
+        _baseline_findings(
+            [
+                _violation("S026", "ExampleEndpoint.get", "query:id", line=5),
+                _violation("S026", "ExampleEndpoint.get", "query:id", line=9),
+            ],
+            OWNER_MAP,
+        ),
         TODAY,
     )
     assert len(entries) == 1
@@ -80,12 +90,14 @@ def test_findings_with_the_same_signature_become_one_counted_entry() -> None:
 
 
 def test_same_key_in_different_scopes_stays_separate() -> None:
-    entries = build_entries(
-        [
-            _violation("S026", "ExampleEndpoint.get", "query:id"),
-            _violation("S026", "ExampleEndpoint.put", "query:id"),
-        ],
-        OWNER_MAP,
+    entries = build_baseline_entries(
+        _baseline_findings(
+            [
+                _violation("S026", "ExampleEndpoint.get", "query:id"),
+                _violation("S026", "ExampleEndpoint.put", "query:id"),
+            ],
+            OWNER_MAP,
+        ),
         TODAY,
     )
     assert len(entries) == 2
@@ -94,8 +106,9 @@ def test_same_key_in_different_scopes_stays_separate() -> None:
 
 
 def test_entry_has_the_imported_defaults_and_field_order() -> None:
-    entries = build_entries(
-        [_violation("S028", "ExampleEndpoint.get", "body:helper")], OWNER_MAP, TODAY
+    entries = build_baseline_entries(
+        _baseline_findings([_violation("S028", "ExampleEndpoint.get", "body:helper")], OWNER_MAP),
+        TODAY,
     )
     assert entries == [
         {
@@ -127,9 +140,10 @@ def test_entry_has_the_imported_defaults_and_field_order() -> None:
 
 
 def test_module_level_helper_gets_its_owner_through_the_caller() -> None:
-    entries = build_entries(
-        [_violation("S026", "build_query", "query:id", caller="ExampleEndpoint.get")],
-        OWNER_MAP,
+    entries = build_baseline_entries(
+        _baseline_findings(
+            [_violation("S026", "build_query", "query:id", caller="ExampleEndpoint.get")], OWNER_MAP
+        ),
         TODAY,
     )
     assert entries[0]["owner"] == "issues-feed"
@@ -137,12 +151,14 @@ def test_module_level_helper_gets_its_owner_through_the_caller() -> None:
 
 def test_caller_comes_from_the_first_finding_of_a_signature() -> None:
     owner_map = {PATH: {"ExampleEndpoint": "issues-feed", "OtherEndpoint": "ingest"}}
-    entries = build_entries(
-        [
-            _violation("S026", "build_query", "query:id", line=5, caller="OtherEndpoint.get"),
-            _violation("S026", "build_query", "query:id", line=9, caller="ExampleEndpoint.get"),
-        ],
-        owner_map,
+    entries = build_baseline_entries(
+        _baseline_findings(
+            [
+                _violation("S026", "build_query", "query:id", line=5, caller="OtherEndpoint.get"),
+                _violation("S026", "build_query", "query:id", line=9, caller="ExampleEndpoint.get"),
+            ],
+            owner_map,
+        ),
         TODAY,
     )
     assert entries[0]["count"] == 2
@@ -150,18 +166,21 @@ def test_caller_comes_from_the_first_finding_of_a_signature() -> None:
 
 
 def test_file_missing_from_the_owner_map_is_unowned() -> None:
-    entries = build_entries(
-        [_violation("S026", "OtherEndpoint.get", "query:id", path="src/sentry/other.py")],
-        OWNER_MAP,
+    entries = build_baseline_entries(
+        _baseline_findings(
+            [_violation("S026", "OtherEndpoint.get", "query:id", path="src/sentry/other.py")],
+            OWNER_MAP,
+        ),
         TODAY,
     )
     assert entries[0]["owner"] == "unowned"
 
 
 def test_path_is_normalized() -> None:
-    entries = build_entries(
-        [_violation("S026", "ExampleEndpoint.get", "query:id", path=f"./{PATH}")],
-        OWNER_MAP,
+    entries = build_baseline_entries(
+        _baseline_findings(
+            [_violation("S026", "ExampleEndpoint.get", "query:id", path=f"./{PATH}")], OWNER_MAP
+        ),
         TODAY,
     )
     assert entries[0]["path"] == PATH
@@ -171,15 +190,17 @@ def test_path_is_normalized() -> None:
 
 def test_entries_are_sorted_by_path_scope_rule_then_key() -> None:
     other_path = "src/sentry/api/endpoints/aaa.py"
-    entries = build_entries(
-        [
-            _violation("S026", "ExampleEndpoint.put", "query:b"),
-            _violation("S028", "ExampleEndpoint.get", "query:a"),
-            _violation("S026", "ExampleEndpoint.get", "query:b"),
-            _violation("S026", "ExampleEndpoint.get", "query:a"),
-            _violation("S026", "OtherEndpoint.get", "query:a", path=other_path),
-        ],
-        OWNER_MAP,
+    entries = build_baseline_entries(
+        _baseline_findings(
+            [
+                _violation("S026", "ExampleEndpoint.put", "query:b"),
+                _violation("S028", "ExampleEndpoint.get", "query:a"),
+                _violation("S026", "ExampleEndpoint.get", "query:b"),
+                _violation("S026", "ExampleEndpoint.get", "query:a"),
+                _violation("S026", "OtherEndpoint.get", "query:a", path=other_path),
+            ],
+            OWNER_MAP,
+        ),
         TODAY,
     )
     order = []
@@ -195,7 +216,7 @@ def test_entries_are_sorted_by_path_scope_rule_then_key() -> None:
 
 
 def test_no_findings_gives_no_entries() -> None:
-    assert build_entries([], OWNER_MAP, TODAY) == []
+    assert build_baseline_entries(_baseline_findings([], OWNER_MAP), TODAY) == []
 
 
 @pytest.fixture
@@ -236,7 +257,7 @@ def test_main_keeps_only_baselined_rules(fake_repo: Path) -> None:
     s026 = _violation("S026", "ExampleEndpoint.get", "query:id")
     s034 = _violation("S034", "ExampleEndpoint.get", "status:404")
 
-    with mock.patch.object(generate_baseline, "collect_findings", return_value=[s026, s034]):
+    with mock.patch.object(check_new, "collect_findings", return_value=[s026, s034]):
         assert _run_main(fake_repo) == 0
 
     entries = json.loads((fake_repo / "out.json").read_text())["entries"]
@@ -284,13 +305,11 @@ def test_main_replaces_an_existing_file_with_force(fake_repo: Path) -> None:
 
 def test_main_stops_before_writing_when_the_counts_dont_add_up(fake_repo: Path) -> None:
     def drop_last_entry(
-        findings: list[tuple[str, ApiInputViolation]],
-        owner_map: dict[str, dict[str, str]],
-        today: str,
+        findings: list[ApiEnforcementBaselineFinding], today: str
     ) -> list[dict[str, object]]:
-        return build_entries(findings, owner_map, today)[:-1]
+        return build_baseline_entries(findings, today)[:-1]
 
-    with mock.patch.object(generate_baseline, "build_entries", drop_last_entry):
+    with mock.patch.object(generate_baseline, "build_baseline_entries", drop_last_entry):
         assert _run_main(fake_repo) == 1
     assert not (fake_repo / "out.json").exists()
 
@@ -765,3 +784,177 @@ def test_update_records_the_new_commit(fake_repo: Path) -> None:
 
     assert _run_main(fake_repo, "--update") == 0
     assert json.loads((fake_repo / "out.json").read_text())["commit"] == head
+
+
+# an entry from the OpenAPI response check which the flake scan can't find
+RESPONSE_CHECK_ENTRY: dict[str, object] = {
+    "rule": "S036",
+    "path": PATH,
+    "scope": "ExampleEndpoint.get",
+    "key": "status:404",
+    "count": 1,
+    "owner": "issues-feed",
+    "publish_status": "public",
+    "status": "debt-breaking",
+    "reason": "legacy: predates S036",
+    "first_seen": "2026-11-02",
+}
+
+
+def _add_response_check_entry(output: Path) -> None:
+    """Adds RESPONSE_CHECK_ENTRY to a generated file, as if the response check had written it"""
+    entries = _entries(output)
+    entries.append(RESPONSE_CHECK_ENTRY)
+    write_exceptions(entries, output, generated=TODAY)
+
+
+@pytest.mark.parametrize("args", [["--update"], ["--files", PATH]])
+def test_rescan_keeps_other_sources_entries(
+    fake_repo: Path, capsys: pytest.CaptureFixture[str], args: list[str]
+) -> None:
+    assert _run_main(fake_repo) == 0
+    _add_response_check_entry(fake_repo / "out.json")
+
+    assert _run_main(fake_repo, *args) == 0
+
+    entry = _find(_entries(fake_repo / "out.json"), "ExampleEndpoint.get", "status:404")
+    assert entry == RESPONSE_CHECK_ENTRY
+    assert "0 new, 0 fixed, 0 with a changed count" in capsys.readouterr().out
+
+
+def _write_report(repo: Path, exercised: list[str], findings: list[dict[str, object]]) -> None:
+    """Writes a response check report to `repo`, as if a test run had"""
+    report_dir = repo / openapi_response.REPORT_DIR
+    report_dir.mkdir(parents=True, exist_ok=True)
+    methods: list[list[str]] = []
+    for scope in exercised:
+        methods.append([PATH, scope])
+    report = {
+        "version": openapi_response.REPORT_VERSION,
+        "exercised": methods,
+        "findings": findings,
+    }
+    (report_dir / "report-gw0.json").write_text(json.dumps(report))
+
+
+def _response_keys(output: Path) -> list[object]:
+    """The keys of a generated file's S036 entries, in the file's order"""
+    keys: list[object] = []
+    for entry in _entries(output):
+        if entry["rule"] == "S036":
+            keys.append(entry["key"])
+    return keys
+
+
+def _response_finding(scope: str, key: str) -> dict[str, object]:
+    return {
+        "rule": "S036",
+        "path": PATH,
+        "scope": scope,
+        "key": key,
+        "owner": "issues-feed",
+        "publish_status": "public",
+    }
+
+
+def test_update_records_the_response_check_reports(
+    fake_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run_main(fake_repo) == 0
+    _write_report(
+        fake_repo, ["ExampleEndpoint.get"], [_response_finding("ExampleEndpoint.get", "status:402")]
+    )
+
+    assert _run_main(fake_repo, "--update") == 0
+
+    entry = _find(_entries(fake_repo / "out.json"), "ExampleEndpoint.get", "status:402")
+    assert entry is not None
+    assert (entry["publish_status"], entry["reason"]) == ("public", "new since the baseline")
+    # a report left from an earlier run would be recorded too, so the output names each one
+    assert "report-gw0.json" in capsys.readouterr().out
+
+
+def test_update_only_replaces_the_response_entries_of_exercised_endpoint_methods(
+    fake_repo: Path,
+) -> None:
+    assert _run_main(fake_repo) == 0
+    output = fake_repo / "out.json"
+    reviewed = RESPONSE_CHECK_ENTRY | {"key": "status:402", "status": "accepted"}
+    fixed = RESPONSE_CHECK_ENTRY | {"key": "status:409"}
+    untouched = RESPONSE_CHECK_ENTRY | {"scope": "ExampleEndpoint.put", "key": "status:400"}
+    entries = _entries(output)
+    entries += [reviewed, fixed, untouched]
+    write_exceptions(entries, output, generated=TODAY)
+    _write_report(
+        fake_repo, ["ExampleEndpoint.get"], [_response_finding("ExampleEndpoint.get", "status:402")]
+    )
+
+    assert _run_main(fake_repo, "--update") == 0
+
+    # the 409 is fixed, since the run called ExampleEndpoint.get and didn't get it
+    assert _response_keys(output) == ["status:402", "status:400"]
+    assert _find(_entries(output), "ExampleEndpoint.get", "status:402") == reviewed
+
+
+def test_update_records_every_shards_reports(
+    fake_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run_main(fake_repo) == 0
+    # CI downloads each shard's reports into its own folder, and every shard names them the same
+    for shard, key in (("0", "status:402"), ("1", "status:409")):
+        shard_dir = fake_repo / openapi_response.REPORT_DIR / f"openapi-response-check-v2-1-{shard}"
+        shard_dir.mkdir(parents=True)
+        report = {
+            "version": openapi_response.REPORT_VERSION,
+            "exercised": [[PATH, "ExampleEndpoint.get"]],
+            "findings": [_response_finding("ExampleEndpoint.get", key)],
+        }
+        (shard_dir / "report-gw0.json").write_text(json.dumps(report))
+
+    assert _run_main(fake_repo, "--update") == 0
+
+    assert _response_keys(fake_repo / "out.json") == ["status:402", "status:409"]
+    assert "openapi-response-check-v2-1-1/report-gw0.json" in capsys.readouterr().out
+
+
+def test_update_records_only_flake8_when_the_check_couldnt_run(
+    fake_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run_main(fake_repo) == 0
+    _write_report(
+        fake_repo, ["ExampleEndpoint.get"], [_response_finding("ExampleEndpoint.get", "status:402")]
+    )
+    # another shard's schema didn't build, so the run's reports don't cover every response
+    (fake_repo / openapi_response.REPORT_DIR / "report-gw1.json").write_text(
+        json.dumps({"version": openapi_response.REPORT_VERSION, "error": "spectacular failed"})
+    )
+
+    assert _run_main(fake_repo, "--update") == 0
+
+    assert _response_keys(fake_repo / "out.json") == []
+    assert "Only the flake8 rules were recorded" in capsys.readouterr().out
+
+
+def test_files_leaves_the_response_check_reports_alone(fake_repo: Path) -> None:
+    assert _run_main(fake_repo) == 0
+    _write_report(
+        fake_repo, ["ExampleEndpoint.get"], [_response_finding("ExampleEndpoint.get", "status:402")]
+    )
+
+    assert _run_main(fake_repo, "--files", PATH) == 0
+
+    assert _response_keys(fake_repo / "out.json") == []
+
+
+def test_update_stops_on_a_report_from_an_older_check(
+    fake_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert _run_main(fake_repo) == 0
+    report_dir = fake_repo / openapi_response.REPORT_DIR
+    report_dir.mkdir(parents=True)
+    (report_dir / "report-gw0.json").write_text(json.dumps({"exercised": [], "findings": []}))
+
+    assert _run_main(fake_repo, "--update") == 1
+    assert (
+        "Run the tests with SENTRY_OPENAPI_RESPONSE_CHECK=report again" in capsys.readouterr().err
+    )

@@ -251,7 +251,7 @@ export function InvoiceDetails() {
             : invoice.isClosed
               ? 'Invoice is already closed'
               : 'Requires billing admin permission',
-          onAction: handleClose,
+          onConfirm: handleClose,
         },
 
         {
@@ -264,7 +264,7 @@ export function InvoiceDetails() {
             : invoice.isPaid
               ? 'Invoice is paid'
               : 'Requires billing admin permission',
-          onAction: handleRetry,
+          onConfirm: handleRetry,
         },
 
         {
@@ -273,7 +273,6 @@ export function InvoiceDetails() {
           help: 'Download the invoice receipt as a PDF.',
           // Deliberately available for deleted organizations: the receipt is
           // rendered from billing records, which outlive the organization.
-          skipConfirmModal: true,
           onAction: handleDownloadPdf,
         },
       ]}

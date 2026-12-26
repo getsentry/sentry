@@ -8,9 +8,6 @@ import {
   type RefObject,
 } from 'react';
 import {useMatches} from 'react-router';
-import {useTheme} from '@emotion/react';
-
-import {useMedia} from '@sentry/scraps/useMedia';
 
 import type {UseFeedbackOptions} from 'sentry/components/feedbackButton/useFeedbackSDKIntegration';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -26,7 +23,6 @@ import type {
   Block,
   SeerExplorerRunId,
   SeerExplorerResponse,
-  SeerExplorerSidebarPosition,
   ToolLink,
 } from './types';
 
@@ -729,32 +725,6 @@ export function getSeerExplorerAnalyticsBrowserSize(): {
     browser_width: roundSeerExplorerAnalyticsPixels(window.innerWidth),
     browser_height: roundSeerExplorerAnalyticsPixels(window.innerHeight),
   };
-}
-
-type SeerExplorerSidebarOrientation = 'right' | 'bottom';
-
-/**
- * Resolves the dock preference to a concrete orientation. `auto` docks right
- * whenever the split container is wide enough to fit both panes side by side
- * (`fitsSideBySide`), and on short landscape viewports (e.g. phones in
- * landscape) where a bottom dock has no room; bottom otherwise.
- *
- * `fitsSideBySide` is measured on the container that wraps *both* the app and
- * Seer, not on the app pane (`#main`): the app pane shrinks when Seer docks
- * right, so gating on its width would flip the dock back and forth.
- */
-export function useSeerExplorerSidebarOrientation(
-  sidebarPosition: SeerExplorerSidebarPosition,
-  fitsSideBySide: boolean
-): SeerExplorerSidebarOrientation {
-  const theme = useTheme();
-  const isShortLandscape = useMedia(
-    `(orientation: landscape) and (max-height: ${theme.breakpoints.xs})`
-  );
-  if (sidebarPosition === 'auto') {
-    return fitsSideBySide || isShortLandscape ? 'right' : 'bottom';
-  }
-  return sidebarPosition;
 }
 
 /**

@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import Any
 from unittest.mock import patch
 
@@ -7,6 +8,7 @@ from sentry.telemetry_classifiers.processors import messages
 from sentry.telemetry_classifiers.types import (
     Dataset,
     PrebuiltClassifier,
+    PrebuiltClassifierAvailability,
     TelemetryClassifierOutputType,
     TelemetryClassifierStatus,
 )
@@ -54,6 +56,8 @@ class OrganizationTelemetryClassifiersTest(APITestCase):
             "filterQuery": "gen_ai.agent.name:support",
             "status": "enabled",
             "prebuiltClassifierKey": "conversation_user_frustration",
+            "prebuiltClassifierName": "Agent not helpful",
+            "prebuiltClassifierDescription": "When your agent fails to give users what they asked for.",
             "naturalLanguagePrompt": None,
             "outputType": "binary",
             "binaryThreshold": 0.8,
@@ -347,6 +351,8 @@ class OrganizationTelemetryClassifiersCreateTest(APITestCase):
             "filterQuery": "gen_ai.agent.name:support",
             "status": "enabled",
             "prebuiltClassifierKey": "conversation_user_frustration",
+            "prebuiltClassifierName": "Agent not helpful",
+            "prebuiltClassifierDescription": "When your agent fails to give users what they asked for.",
             "naturalLanguagePrompt": None,
             "outputType": "binary",
             "binaryThreshold": 0.8,
@@ -388,6 +394,36 @@ class OrganizationTelemetryClassifiersCreateTest(APITestCase):
 
         assert "prebuiltClassifierKey" in response.data
         assert not TelemetryClassifier.objects.exists()
+
+    def test_experimental_prebuilt_classifier_requires_its_feature(self) -> None:
+        key = "conversation_refusal"
+        experimental = replace(
+            PREBUILT_CLASSIFIERS[key], availability=PrebuiltClassifierAvailability.EXPERIMENTAL
+        )
+        payload = self.payload(prebuiltClassifierKey=key)
+
+        with patch.dict(PREBUILT_CLASSIFIERS, {key: experimental}), self.feature(self.features):
+            response = self.get_error_response(self.organization.slug, **payload, status_code=400)
+            assert response.data["prebuiltClassifierKey"] == [f'"{key}" is not a valid choice.']
+
+            with self.feature("organizations:classifier-conversation-refusal-visible"):
+                self.get_success_response(self.organization.slug, **payload, status_code=201)
+
+    def test_deprecated_prebuilt_classifier_only_keeps_existing(self) -> None:
+        key = "conversation_refusal"
+        deprecated = replace(
+            PREBUILT_CLASSIFIERS[key], availability=PrebuiltClassifierAvailability.DEPRECATED
+        )
+        existing = self.create_telemetry_classifier(prebuilt_classifier_key=key)
+
+        with patch.dict(PREBUILT_CLASSIFIERS, {key: deprecated}), self.feature(self.features):
+            self.get_error_response(
+                self.organization.slug, **self.payload(prebuiltClassifierKey=key), status_code=400
+            )
+            response = self.get_success_response(self.organization.slug, method="get")
+
+        assert [c["id"] for c in response.data] == [str(existing.id)]
+        assert response.data[0]["prebuiltClassifierName"] == "Agent refused"
 
     def test_rejects_prebuilt_classifier_for_other_dataset(self) -> None:
         with self.feature(self.features):

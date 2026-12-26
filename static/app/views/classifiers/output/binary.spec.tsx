@@ -67,17 +67,6 @@ describe('binaryOutput', () => {
     expect(binaryOutput.getResultQuery(classifier, filter)).toBe(query);
   });
 
-  it.each([
-    {value: 0.9, label: 'True'},
-    {value: 0.8, label: 'True'},
-    {value: 0.25, label: 'False'},
-  ])('shows $value as $label', ({value, label}) => {
-    render(<binaryOutput.ResultCell classifier={classifier} value={value} />);
-
-    expect(screen.getByText(label)).toBeInTheDocument();
-    expect(screen.queryByText(String(value))).not.toBeInTheDocument();
-  });
-
   it('charts matches and non-matches from one request when showing all', async () => {
     const request = mockTimeSeries();
 

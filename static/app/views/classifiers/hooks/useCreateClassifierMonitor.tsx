@@ -60,8 +60,7 @@ export function getDefaultMonitorSettings(
 export function useCreateClassifierMonitor() {
   const {mutateAsync: createDetector} = useCreateDetector();
   const {mutateAsync: createAutomation} = useCreateAutomation();
-  const {getIntegrationAction, notificationProps} = useScmNotificationAction();
-  const integrationAction = getIntegrationAction({shouldCreateRule: true});
+  const {integrationAction, notificationProps} = useScmNotificationAction();
 
   const createMonitor = async (
     classifier: TelemetryClassifier,

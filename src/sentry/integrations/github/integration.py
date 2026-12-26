@@ -932,16 +932,7 @@ def _build_github_oauth_url(pipeline: IntegrationPipeline) -> str:
     )
 
 
-def exchange_github_oauth(
-    code: str,
-    fetch_installations: bool = True,
-) -> GitHubOAuthLoginResult:
-    """
-    Exchange an OAuth code for a GitHub access token, fetch the authenticated
-    user's info, and optionally determine eligible installations.
-
-    Raises GitHubPipelineError on failure.
-    """
+def _exchange_code_for_client(code: str) -> GithubSetupApiClient:
     ghip = GitHubIdentityProvider()
     data = {
         "code": code,
@@ -959,7 +950,20 @@ def exchange_github_oauth(
     if "access_token" not in payload:
         raise GitHubPipelineError(GitHubInstallationError.MISSING_TOKEN)
 
-    client = GithubSetupApiClient(access_token=payload["access_token"])
+    return GithubSetupApiClient(access_token=payload["access_token"])
+
+
+def exchange_github_oauth(
+    code: str,
+    fetch_installations: bool = True,
+) -> GitHubOAuthLoginResult:
+    """
+    Exchange an OAuth code for a GitHub access token, fetch the authenticated
+    user's info, and optionally determine eligible installations.
+
+    Raises GitHubPipelineError on failure.
+    """
+    client = _exchange_code_for_client(code)
     authenticated_user_info = client.get_user_info()
 
     installation_info: list[GithubInstallationInfo] = []
@@ -973,6 +977,65 @@ def exchange_github_oauth(
     return GitHubOAuthLoginResult(
         authenticated_user=authenticated_user_info["login"],
         installation_info=installation_info,
+    )
+
+
+@dataclass(frozen=True)
+class GitHubAccountAccess:
+    """What a GitHub user has to do with an account, as far as their own token can see."""
+
+    authenticated_user: str
+    is_controlled: bool
+    """Whether it's the user's own account, or an organization where they're an active admin."""
+    account_id: int | None
+    installation_id: str | None
+    is_suspended: bool
+
+
+def _installation_login(installation: Mapping[str, Any]) -> str:
+    # GitHub can omit the account, and accounts that aren't users or organizations
+    # have no login.
+    account: Mapping[str, Any] | None = installation.get("account")
+    return ((account or {}).get("login") or "").lower()
+
+
+def look_up_github_account(code: str, account: str) -> GitHubAccountAccess:
+    """
+    Exchange an OAuth code, and use the resulting token to look up the account with
+    the login `account`.
+
+    Raises GitHubPipelineError if the exchange fails.
+    """
+    client = _exchange_code_for_client(code)
+    user = client.get_user_info()
+    if "login" not in user:
+        raise GitHubPipelineError(GitHubInstallationError.MISSING_LOGIN)
+
+    wanted = account.lower()
+    is_controlled = False
+    account_id: int | None = None
+    if user["login"].lower() == wanted:
+        is_controlled = True
+        account_id = user["id"]
+    for membership in client.get_organization_memberships_for_user():
+        if membership["organization"]["login"].lower() == wanted:
+            is_controlled = membership["role"] == "admin" and membership["state"] == "active"
+            account_id = membership["organization"]["id"]
+
+    installation = next(
+        (
+            installation
+            for installation in client.get_user_info_installations()["installations"]
+            if _installation_login(installation) == wanted
+        ),
+        None,
+    )
+    return GitHubAccountAccess(
+        authenticated_user=user["login"],
+        is_controlled=is_controlled,
+        account_id=account_id,
+        installation_id=str(installation["id"]) if installation is not None else None,
+        is_suspended=installation is not None and bool(installation.get("suspended_at")),
     )
 
 
@@ -1028,26 +1091,31 @@ def validate_org_installation_choice(
     pipeline.bind_state("chosen_installation", chosen_installation_id)
 
 
-def _user_controls_installation(pipeline: IntegrationPipeline, installation_id: str) -> bool:
+def user_controls_installation(github_login: str | None, installation_id: str) -> bool:
     """
-    Asks GitHub whether the user who completed OAuth in this pipeline controls the
-    installation: it's on their own personal account, or on an organization where
-    they're an active admin.
+    Asks GitHub whether the user controls the installation: it's on their own
+    personal account, or on an organization where they're an active admin.
+    `github_login` must come from a completed OAuth exchange.
 
-    Only the app's own credentials are used, so no user token is kept between
-    pipeline steps. Used when the installation.created webhook hasn't created the
-    Integration yet, so there's no recorded installer to compare the user against.
+    Only the app's own credentials are used, so no user token has to be kept after
+    OAuth. Anything other than a clear yes from GitHub, including errors and
+    suspended installations, counts as no.
     """
-    authenticated_user = pipeline.fetch_state("github_authenticated_user")
     # The installation_id comes from the browser; only real ids reach GitHub.
-    if not authenticated_user or not installation_id.isdigit():
+    if not github_login or not (installation_id.isascii() and installation_id.isdigit()):
         return False
 
-    app_client = GithubSetupApiClient()
     try:
-        account = app_client.get_installation_info(installation_id)["account"]
+        app_client = GithubSetupApiClient()
+        installation = app_client.get_installation_info(installation_id)
+        if installation.get("suspended_at"):
+            return False
+
+        account = installation["account"]
         if account["type"] == "User":
-            return account["login"] == authenticated_user
+            return account["login"].lower() == github_login.lower()
+        if account["type"] != "Organization":
+            return False
 
         # The app is installed on the organization now, so a token for this
         # installation can read its members. Limit the token to that, and don't
@@ -1056,12 +1124,28 @@ def _user_controls_installation(pipeline: IntegrationPipeline, installation_id: 
             installation_id, permissions={"members": "read"}
         )
         membership = GithubSetupApiClient(access_token=members_token).get_organization_membership(
-            account["login"], authenticated_user
+            account["login"], github_login
         )
+        return membership["role"] == "admin" and membership["state"] == "active"
     except ApiError:
         return False
+    except Exception as e:
+        # No traceback: its local variables would include the members token.
+        logger.warning(
+            "github.installation.control_check_failed",
+            extra={"installation_id": installation_id, "error_type": type(e).__name__},
+        )
+        return False
 
-    return membership.get("role") == "admin" and membership.get("state") == "active"
+
+def _user_controls_installation(pipeline: IntegrationPipeline, installation_id: str) -> bool:
+    """
+    Used when the installation.created webhook hasn't created the Integration yet,
+    so there's no recorded installer to compare the user against.
+    """
+    return user_controls_installation(
+        pipeline.fetch_state("github_authenticated_user"), installation_id
+    )
 
 
 def validate_github_installation(

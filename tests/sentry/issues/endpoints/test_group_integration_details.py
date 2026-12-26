@@ -6,6 +6,7 @@ import responses
 
 from fixtures.vsts import WORK_ITEM_RESPONSE
 from sentry.integrations.example.integration import ExampleIntegration
+from sentry.integrations.gitlab.client import GitLabApiClient
 from sentry.integrations.models import Integration
 from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.services.integration import integration_service
@@ -20,6 +21,7 @@ from sentry.shared_integrations.exceptions import (
     IntegrationConfigurationError,
     IntegrationError,
     IntegrationFormError,
+    ProxiedApiHostError,
 )
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.factories import EventType
@@ -912,6 +914,62 @@ class GroupIntegrationDetailsTest(APITestCase):
                 IntegrationConfigurationError,
                 "Repository has no issue tracker.",
             )
+
+    def _post_gitlab_issue_with_error(self, error: ApiError) -> None:
+        self.login_as(self.user)
+        integration, _, _, _ = self.create_identity_integration(
+            user=self.user,
+            organization=self.organization,
+            integration_params={
+                "provider": "gitlab",
+                "external_id": "gitlab.example.com:group",
+                "metadata": {
+                    "base_url": "https://gitlab.example.com",
+                    "domain_name": "gitlab.example.com/group",
+                    "verify_ssl": True,
+                },
+            },
+            identity_params={
+                "external_id": "gitlab123",
+                "data": {"access_token": "access-token"},
+            },
+        )
+        path = f"/api/0/organizations/{self.organization.slug}/issues/{self.group.id}/integrations/{integration.id}/"
+        with (
+            self.feature("organizations:integrations-issue-basic"),
+            mock.patch.object(GitLabApiClient, "create_issue", side_effect=error),
+        ):
+            response = self.client.post(
+                path, data={"project": "1", "title": "title", "description": "description"}
+            )
+        assert response.status_code == 400, response.content
+
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_post_gitlab_host_unreachable_halts(
+        self, mock_record_failure: mock.MagicMock, mock_record_halt: mock.MagicMock
+    ) -> None:
+        self._post_gitlab_issue_with_error(
+            ProxiedApiHostError(
+                "Unable to reach host: gitlab.example.com",
+                url="https://gitlab.example.com/api/v4/projects/1/issues",
+            )
+        )
+
+        mock_record_failure.assert_not_called()
+        mock_record_halt.assert_called_once_with(
+            mock.ANY, extra={"broken_integration_reason": "host_unreachable"}
+        )
+
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_halt")
+    @mock.patch("sentry.integrations.utils.metrics.EventLifecycle.record_failure")
+    def test_post_gitlab_server_error_fails(
+        self, mock_record_failure: mock.MagicMock, mock_record_halt: mock.MagicMock
+    ) -> None:
+        self._post_gitlab_issue_with_error(ApiError("Internal Server Error", code=500))
+
+        mock_record_halt.assert_not_called()
+        self.assert_metric_recorded(mock_record_failure, IntegrationError)
 
     def test_post_feature_disabled(self) -> None:
         self.login_as(user=self.user)

@@ -23,6 +23,17 @@ export default Storybook.story('Investigations — Summary Card', story => {
     </Fragment>
   ));
 
+  story('Labeled facts', () => (
+    <InvestigationSummaryCard
+      summary="A 4-minute dsyms upload slowdown was noise; no requests failed"
+      summaryDescription={[
+        'Status: Peaked at 920 ms, about 8x normal, then recovered on its own.',
+        'Cause unconfirmed: A database load spike lines up; the deploy was ruled out.',
+        'Key evidence: Traffic held flat and no new issues appeared.',
+      ].join('\n')}
+    />
+  ));
+
   story('Missing fields render nothing', () => (
     <Stack gap="md">
       <Text size="sm" variant="muted">

@@ -6,7 +6,7 @@ import {Select} from '@sentry/scraps/select';
 import {t} from 'sentry/locale';
 import {
   type IssueAlertNotificationProps,
-  providerDetails,
+  getProviderDetails,
 } from 'sentry/utils/integrations/messagingIntegrationTypes';
 import {
   ChannelField,
@@ -58,7 +58,7 @@ export function ScmMessagingIntegrationAlertRule({analyticsFlow, ...props}: Prop
 
   return (
     <Stack gap="md">
-      {providerDetails[provider as keyof typeof providerDetails]?.makeSentence({
+      {getProviderDetails(provider)?.makeSentence({
         providerName: (
           <FullWidthSelect
             aria-label={t('provider')}

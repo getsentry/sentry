@@ -30,7 +30,12 @@ const contextWrapper = () => {
 describe('useTraceTree', () => {
   it('returns tree for error case', async () => {
     const {result} = renderHookWithProviders(
-      () => useTraceTree({trace: getMockedTraceResults('error'), replay: null}),
+      () =>
+        useTraceTree({
+          traceSlug: 'test-trace',
+          trace: getMockedTraceResults('error'),
+          replay: null,
+        }),
       {additionalWrapper: contextWrapper()}
     );
 
@@ -41,7 +46,12 @@ describe('useTraceTree', () => {
 
   it('returns tree for loading case', async () => {
     const {result} = renderHookWithProviders(
-      () => useTraceTree({trace: getMockedTraceResults('pending'), replay: null}),
+      () =>
+        useTraceTree({
+          traceSlug: 'test-trace',
+          trace: getMockedTraceResults('pending'),
+          replay: null,
+        }),
       {additionalWrapper: contextWrapper()}
     );
 
@@ -52,7 +62,12 @@ describe('useTraceTree', () => {
 
   it('returns tree for empty success case', async () => {
     const {result} = renderHookWithProviders(
-      () => useTraceTree({trace: getMockedTraceResults('success', []), replay: null}),
+      () =>
+        useTraceTree({
+          traceSlug: 'test-trace',
+          trace: getMockedTraceResults('success', []),
+          replay: null,
+        }),
       {additionalWrapper: contextWrapper()}
     );
 
@@ -76,6 +91,7 @@ describe('useTraceTree', () => {
     const {result} = renderHookWithProviders(
       () =>
         useTraceTree({
+          traceSlug: 'test-trace',
           trace: getMockedTraceResults('success', mockedTrace),
           replay: null,
         }),
@@ -96,6 +112,7 @@ describe('useTraceTree', () => {
     const {result, rerender} = renderHookWithProviders(
       ({isPending}: {isPending: boolean}) =>
         useTraceTree({
+          traceSlug: 'test-trace',
           trace: getMockedTraceResults('success', mockedTrace),
           replay: null,
           webVitalMetrics: {data: undefined, isPending},

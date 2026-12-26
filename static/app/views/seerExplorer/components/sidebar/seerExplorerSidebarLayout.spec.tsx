@@ -29,8 +29,9 @@ const seerFeatures = ['seer-explorer'];
 
 const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer> = {
   sessionData: null,
+  hasLoadedSession: true,
   featureId: null,
-  billingFeature: null,
+  billingFeature: 1,
   ownerOnly: true,
   isBusy: false,
   isError: false,
@@ -55,6 +56,9 @@ const CONTAINER_SIZE = {width: 1200, height: 800};
 const NARROW_CONTAINER_SIZE = {width: 700, height: 800};
 // Narrower than the app's minimum width, like a phone in portrait.
 const PHONE_CONTAINER_SIZE = {width: 393, height: 615};
+// Wider than the app's minimum, but too narrow for both panes and too short to
+// stack them, like a folded phone in landscape.
+const SMALL_LANDSCAPE_CONTAINER_SIZE = {width: 590, height: 400};
 
 function mockContainerSize(size: {height: number; width: number}) {
   return jest
@@ -275,10 +279,9 @@ describe('SeerExplorerSidebarLayout', () => {
     expect(splitOrientation()).toBe('vertical');
   });
 
-  it('docks Seer to the right on a short landscape viewport (auto)', async () => {
-    // Too narrow for side by side, but landscape and short — e.g. a phone held
-    // sideways, where a bottom dock has no room. Auto docks right instead.
+  it('docks Seer to the right on a short landscape viewport that fits both panes (auto)', async () => {
     mockMatchMedia(query => query.includes('orientation: landscape'));
+    mockContainerSize({width: 750, height: 400});
     renderSidebar(orgWithSidebar);
 
     await userEvent.click(screen.getByText('open-seer'));
@@ -286,6 +289,22 @@ describe('SeerExplorerSidebarLayout', () => {
     expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
     expect(splitOrientation()).toBe('horizontal');
   });
+
+  it.each(['auto', 'right', 'bottom'])(
+    'opens Seer over the whole pane on a short landscape viewport that cannot fit both panes (%s)',
+    async position => {
+      localStorage.setItem(POSITION_KEY, JSON.stringify(position));
+      mockMatchMedia(query => query.includes('orientation: landscape'));
+      mockContainerSize(SMALL_LANDSCAPE_CONTAINER_SIZE);
+
+      renderSidebar(orgWithSidebar);
+      await userEvent.click(screen.getByText('open-seer'));
+
+      expect(await screen.findByTestId('seer-explorer-input')).toBeInTheDocument();
+      expect(splitOrientation()).toBe('vertical');
+      expect(Number(screen.getByRole('separator').getAttribute('aria-valuenow'))).toBe(0);
+    }
+  );
 
   it('lets a persisted position override the viewport default', async () => {
     // Force "right" even on a narrow viewport (auto would be bottom).
