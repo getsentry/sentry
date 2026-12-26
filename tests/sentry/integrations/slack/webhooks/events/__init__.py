@@ -46,7 +46,7 @@ def build_test_block(link: str) -> dict[str, object]:
                 "type": "section",
                 "text": {
                     "type": "mrkdwn",
-                    "text": f"<{link}/1|*wow an issue very cool*> \n",
+                    "text": f"<{link}/1|wow an issue very cool> \n",
                 },
                 "block_id": orjson.dumps({"issue": 1}).decode(),
             }
