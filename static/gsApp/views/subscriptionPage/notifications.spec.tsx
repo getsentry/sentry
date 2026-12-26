@@ -34,7 +34,6 @@ describe('Subscription > Notifications', () => {
     });
 
     organization.access = ['org:billing'];
-    organization.features = ['spend-visibility-notifications'];
     subscription.planDetails.allowOnDemand = false;
     SubscriptionStore.set(organization.slug, subscription);
   });
@@ -47,18 +46,6 @@ describe('Subscription > Notifications', () => {
         "Receive notifications when your organization's usage exceeds a threshold"
       )
     ).toBeInTheDocument();
-  });
-
-  it('redirects without flag', () => {
-    organization.features = [];
-    const {router} = render(<Notifications />, {organization});
-
-    expect(router.location).toEqual(
-      expect.objectContaining({
-        pathname: '/settings/chum-bucket/billing/overview/',
-        query: {},
-      })
-    );
   });
 
   it('renders an error for non-billing users', async () => {

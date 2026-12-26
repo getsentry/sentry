@@ -9,7 +9,6 @@ import {toast} from '@sentry/scraps/toast';
 
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {Redirect} from 'sentry/components/redirect';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
@@ -24,7 +23,6 @@ import type {Subscription} from 'getsentry/types';
 import {displayBudgetName} from 'getsentry/utils/billing';
 import {ContactBillingMembers} from 'getsentry/views/contactBillingMembers';
 import {SubscriptionPageContainer} from 'getsentry/views/subscriptionPage/components/subscriptionPageContainer';
-import {hasSpendVisibilityNotificationsFeature} from 'getsentry/views/subscriptionPage/utils';
 
 type ThresholdsType = {perProductOndemandPercent: number[]; reservedPercent: number[]};
 
@@ -63,10 +61,6 @@ export default function SubscriptionNotifications() {
 
   if (!subscription) {
     return <SubscriptionLoadingFallback />;
-  }
-
-  if (!hasSpendVisibilityNotificationsFeature(organization)) {
-    return <Redirect to={`/settings/${organization.slug}/billing/overview/`} />;
   }
 
   return (
