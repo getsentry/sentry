@@ -79,7 +79,9 @@ def process_artifact(
     name="sentry.preprod.tasks.assemble_preprod_artifact",
     retry=Retry(times=3),
     namespace=preprod_size_tasks,
-    processing_deadline_duration=30,
+    # Assembly downloads and concatenates every chunk of a mobile build, which can be
+    # hundreds of MB; match the deadline of the other assemble tasks.
+    processing_deadline_duration=60 * 5,
     silo_mode=SiloMode.CELL,
 )
 def assemble_preprod_artifact(
