@@ -1,10 +1,12 @@
 from collections.abc import Mapping
 from typing import Any
+from unittest.mock import patch
 
 from sentry.notifications.models.notificationthread import NotificationThread
 from sentry.seer.entrypoints.slack.investigation import (
     announce_investigation,
     build_investigation_thread_context,
+    record_investigation_reaction,
     update_investigation_work_object,
 )
 from sentry.shared_integrations.exceptions import IntegrationError
@@ -216,3 +218,45 @@ class BuildInvestigationThreadContextTest(AnnouncementTestBase):
         self.announce()
 
         assert self.context(organization_id=self.create_organization().id) is None
+
+
+class RecordInvestigationReactionTest(AnnouncementTestBase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.mock_traces = self.enterContext(
+            patch("sentry.seer.entrypoints.slack.investigation.traces")
+        )
+
+    def react(
+        self, *, organization_id: int | None = None, message_ts: str = ANNOUNCEMENT_TS
+    ) -> bool:
+        return record_investigation_reaction(
+            organization_id=organization_id or self.organization.id,
+            integration_id=self.integration.id,
+            channel_id=CHANNEL_ID,
+            message_ts=message_ts,
+            feedback_type="negative",
+        )
+
+    def test_reaction_on_an_alert_joins_its_runs_conversation(self) -> None:
+        self.announce()
+
+        assert self.react()
+
+        span = self.mock_traces.start_span.call_args.kwargs
+        assert span["name"] == "slack_reaction negative"
+        assert span["attributes"]["sentry.op"] == "gen_ai.feedback"
+        assert span["attributes"]["gen_ai.conversation.id"] == WORKFLOW_RUN_ID
+        self.mock_traces.start_span.return_value.end.assert_called_once_with()
+
+    def test_reaction_on_another_message_is_not_recorded(self) -> None:
+        self.announce()
+
+        assert not self.react(message_ts="1712345678.999999")
+        self.mock_traces.start_span.assert_not_called()
+
+    def test_reaction_for_another_organization_is_not_recorded(self) -> None:
+        self.announce()
+
+        assert not self.react(organization_id=self.create_organization().id)
+        self.mock_traces.start_span.assert_not_called()
