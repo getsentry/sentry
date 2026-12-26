@@ -13,6 +13,10 @@ import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {BarChart, type BarChartProps, type BarChartSeries} from './barChart';
 import type {BaseChartProps} from './baseChart';
 
+// Room beside the plot for a mark line label of up to four characters, such as
+// `999k`. A chart that passes its own grid uses this too, so the label fits there.
+export const MARK_LINE_LABEL_GUTTER = 35;
+
 function makeBaseChartOptions({
   animateBars,
   height,
@@ -42,6 +46,7 @@ function makeBaseChartOptions({
   yAxisMax?: number;
   yAxisOptions?: BarChartProps['yAxis'];
 }): Omit<BarChartProps, 'series' | 'barOpacity'> {
+  const sideGutter = showMarkLineLabel ? MARK_LINE_LABEL_GUTTER : 4;
   return {
     tooltip:
       tooltip === null
@@ -64,8 +69,8 @@ function makeBaseChartOptions({
       // default size.
       top: labelYAxisExtents || showMarkLineLabel ? 6 : 0,
       bottom: labelYAxisExtents || showMarkLineLabel ? 4 : 0,
-      left: markLineLabelSide === 'left' ? (showMarkLineLabel ? 35 : 4) : 0,
-      right: markLineLabelSide === 'right' ? (showMarkLineLabel ? 35 : 4) : 0,
+      left: markLineLabelSide === 'left' ? sideGutter : 0,
+      right: markLineLabelSide === 'right' ? sideGutter : 0,
     },
     xAxis: {
       axisLine: showXAxisLine
