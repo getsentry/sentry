@@ -212,11 +212,18 @@ describe('InvestigationEntityHeader', () => {
       expect(screen.getByText('Manual investigation')).toBeInTheDocument();
     });
 
-    it('shows the last update', () => {
-      render(<InvestigationEntityHeader {...commonProps} />);
+    it('shows the last update as relative time', () => {
+      render(
+        <InvestigationEntityHeader
+          {...commonProps}
+          investigation={InvestigationDetailFixture({
+            dateUpdated: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
+          })}
+        />
+      );
       const metadata = screen.getByRole('list', {name: 'Investigation properties'});
       expect(within(metadata).getByText('Last update')).toBeInTheDocument();
-      expect(within(metadata).getByText(/Aug 13, 2026/)).toBeInTheDocument();
+      expect(within(metadata).getByText('5min ago')).toBeInTheDocument();
     });
 
     it('lists two participants with avatars and collapses the rest', async () => {
