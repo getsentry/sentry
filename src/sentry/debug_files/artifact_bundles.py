@@ -282,7 +282,10 @@ def renew_artifact_bundle(artifact_bundle_id: int, threshold_date: datetime, now
         )
     ):
         # Assembly and other renewals refresh date_added, so recheck the age on update.
-        updated_rows_count = query.update(date_added=now)
+        # Currently, only an active storage migration can change storage_path without
+        # refreshing date_added. If that happened since the read, leave the bundle
+        # eligible for renewal on the next lookup.
+        updated_rows_count = query.filter(storage_path=bundle.storage_path).update(date_added=now)
         # We want to make cascading queries only if there were actual changes in the db. Nothing reads `date_added`
         # from the rows linked to the bundle, so with `date-only-on-bundle` they aren't renewed, which spares
         # rewriting every URL index and debug-ID row of the bundle.
