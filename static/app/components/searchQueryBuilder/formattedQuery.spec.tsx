@@ -54,6 +54,14 @@ describe('FormattedQuery', () => {
     ).toBeInTheDocument();
   });
 
+  it('skips empty values in a list filter with a trailing comma', () => {
+    render(<FormattedQuery {...defaultProps} query="device.name:[26340364,]" />);
+
+    expect(
+      screen.getByText(textWithMarkupMatcher('device.name is 26340364'))
+    ).toBeInTheDocument();
+  });
+
   it('renders negated filters with multiple values using and', () => {
     render(<FormattedQuery {...defaultProps} query="!browser.name:[Firefox,Chrome]" />);
 
