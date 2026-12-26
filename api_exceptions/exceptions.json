@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "generated": "2026-12-21",
-  "commit": "f6d690ea5200030e8a8c05b8915d6e9286251c9c",
+  "generated": "2026-12-26",
+  "commit": "118ddbaa1857aefd9f9e5b0f42c70a47b938fb8d",
   "entries": [
     {
       "rule": "S026",
@@ -1458,170 +1458,110 @@
     {
       "rule": "S026",
       "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_new",
-      "key": "query:flatten",
-      "count": 1,
-      "owner": "app-backend",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_new",
-      "key": "query:query",
-      "count": 1,
-      "owner": "app-backend",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_new",
-      "key": "query:sort",
-      "count": 1,
-      "owner": "app-backend",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_new",
-      "key": "query:status",
-      "count": 1,
-      "owner": "app-backend",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_new",
-      "key": "query:summaryStatsPeriod",
-      "count": 1,
-      "owner": "app-backend",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
-    },
-    {
-      "rule": "S026",
-      "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_old",
+      "scope": "OrganizationReleasesEndpoint.get",
       "key": "query:adoptionStages",
       "count": 1,
       "owner": "app-backend",
       "publish_status": "public",
       "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
     },
     {
       "rule": "S026",
       "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_old",
+      "scope": "OrganizationReleasesEndpoint.get",
       "key": "query:flatten",
       "count": 1,
       "owner": "app-backend",
       "publish_status": "public",
       "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
     },
     {
       "rule": "S026",
       "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_old",
+      "scope": "OrganizationReleasesEndpoint.get",
       "key": "query:health",
       "count": 1,
       "owner": "app-backend",
       "publish_status": "public",
       "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
     },
     {
       "rule": "S026",
       "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_old",
+      "scope": "OrganizationReleasesEndpoint.get",
       "key": "query:healthStat",
       "count": 1,
       "owner": "app-backend",
       "publish_status": "public",
       "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
     },
     {
       "rule": "S026",
       "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_old",
+      "scope": "OrganizationReleasesEndpoint.get",
       "key": "query:healthStatsPeriod",
       "count": 1,
       "owner": "app-backend",
       "publish_status": "public",
       "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
     },
     {
       "rule": "S026",
       "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_old",
+      "scope": "OrganizationReleasesEndpoint.get",
       "key": "query:query",
       "count": 1,
       "owner": "app-backend",
       "publish_status": "public",
       "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
     },
     {
       "rule": "S026",
       "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_old",
+      "scope": "OrganizationReleasesEndpoint.get",
       "key": "query:sort",
       "count": 1,
       "owner": "app-backend",
       "publish_status": "public",
       "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
     },
     {
       "rule": "S026",
       "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_old",
+      "scope": "OrganizationReleasesEndpoint.get",
       "key": "query:status",
       "count": 1,
       "owner": "app-backend",
       "publish_status": "public",
       "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
     },
     {
       "rule": "S026",
       "path": "src/sentry/api/endpoints/organization_releases.py",
-      "scope": "OrganizationReleasesEndpoint.__get_old",
+      "scope": "OrganizationReleasesEndpoint.get",
       "key": "query:summaryStatsPeriod",
       "count": 1,
       "owner": "app-backend",
       "publish_status": "public",
       "status": "debt-breaking",
-      "reason": "legacy: predates S026",
-      "first_seen": "2026-11-19"
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
     },
     {
       "rule": "S036",
@@ -2069,18 +2009,6 @@
     },
     {
       "rule": "S025",
-      "path": "src/sentry/api/endpoints/organization_trace_item_attribute_details.py",
-      "scope": "OrganizationTraceItemAttributeDetailsEndpoint.get",
-      "key": "query:OrganizationTraceItemAttributeDetailsEndpointSerializer",
-      "count": 1,
-      "owner": "data-browsing",
-      "publish_status": "private",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S025",
-      "first_seen": "2026-11-26"
-    },
-    {
-      "rule": "S025",
       "path": "src/sentry/api/endpoints/organization_trace_item_attributes.py",
       "scope": "OrganizationTraceItemAttributeValidateEndpoint.post",
       "key": "query:OrganizationTraceItemAttributeValidateQuerySerializer",
@@ -2354,6 +2282,54 @@
       "status": "debt-breaking",
       "reason": "legacy: predates S026",
       "first_seen": "2026-11-26"
+    },
+    {
+      "rule": "S037",
+      "path": "src/sentry/api/endpoints/project_custom_inbound_filters.py",
+      "scope": "CustomInboundFilterDetailsEndpoint.get",
+      "key": "status:200",
+      "count": 1,
+      "owner": "telemetry-experience",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
+    },
+    {
+      "rule": "S037",
+      "path": "src/sentry/api/endpoints/project_custom_inbound_filters.py",
+      "scope": "CustomInboundFilterDetailsEndpoint.put",
+      "key": "status:200",
+      "count": 1,
+      "owner": "telemetry-experience",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
+    },
+    {
+      "rule": "S037",
+      "path": "src/sentry/api/endpoints/project_custom_inbound_filters.py",
+      "scope": "CustomInboundFiltersEndpoint.get",
+      "key": "status:200",
+      "count": 1,
+      "owner": "telemetry-experience",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
+    },
+    {
+      "rule": "S037",
+      "path": "src/sentry/api/endpoints/project_custom_inbound_filters.py",
+      "scope": "CustomInboundFiltersEndpoint.post",
+      "key": "status:201",
+      "count": 1,
+      "owner": "telemetry-experience",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
     },
     {
       "rule": "S028",
@@ -4105,18 +4081,6 @@
       "publish_status": "private",
       "status": "debt-breaking",
       "reason": "legacy: predates S026",
-      "first_seen": "2026-11-26"
-    },
-    {
-      "rule": "S028",
-      "path": "src/sentry/data_export/endpoints/data_export.py",
-      "scope": "DataExportEndpoint._get_project_id",
-      "key": "body:hasattr",
-      "count": 1,
-      "owner": "unowned",
-      "publish_status": "private",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S028",
       "first_seen": "2026-11-26"
     },
     {
@@ -6232,18 +6196,6 @@
       "first_seen": "2026-11-19"
     },
     {
-      "rule": "S037",
-      "path": "src/sentry/issues/endpoints/organization_group_index.py",
-      "scope": "OrganizationGroupIndexEndpoint.get",
-      "key": "status:200",
-      "count": 1,
-      "owner": "issues-feed",
-      "publish_status": "public",
-      "status": "debt-breaking",
-      "reason": "legacy: predates S037",
-      "first_seen": "2026-11-25"
-    },
-    {
       "rule": "S026",
       "path": "src/sentry/issues/endpoints/organization_group_index.py",
       "scope": "OrganizationGroupIndexEndpoint.put",
@@ -8296,6 +8248,18 @@
       "first_seen": "2026-11-26"
     },
     {
+      "rule": "S025",
+      "path": "src/sentry/seer/endpoints/organization_seer_workflow_configs.py",
+      "scope": "OrganizationSeerWorkflowConfigsEndpoint.post",
+      "key": "body:StrategySerializer",
+      "count": 1,
+      "owner": "machine-learning-ai",
+      "publish_status": "private",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
+    },
+    {
       "rule": "S026",
       "path": "src/sentry/seer/endpoints/organization_seer_workflow_runs.py",
       "scope": "OrganizationSeerWorkflowRunsEndpoint.get",
@@ -9040,6 +9004,18 @@
       "first_seen": "2026-12-14"
     },
     {
+      "rule": "S037",
+      "path": "src/sentry/timeseries_annotations/endpoints/organization_timeseries_annotation_endpoint.py",
+      "scope": "OrganizationTimeseriesAnnotationEndpoint.get",
+      "key": "status:200",
+      "count": 1,
+      "owner": "data-browsing",
+      "publish_status": "public_experimental",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
+    },
+    {
       "rule": "S026",
       "path": "src/sentry/timeseries_annotations/endpoints/organization_timeseries_annotation_endpoint.py",
       "scope": "_keyset_page",
@@ -9638,6 +9614,18 @@
       "status": "debt-breaking",
       "reason": "legacy: predates S037",
       "first_seen": "2026-11-25"
+    },
+    {
+      "rule": "S037",
+      "path": "src/sentry/workflow_engine/endpoints/organization_workflow_details.py",
+      "scope": "OrganizationWorkflowDetailsEndpoint.put",
+      "key": "status:200",
+      "count": 1,
+      "owner": "alerts-monitors",
+      "publish_status": "public",
+      "status": "debt-breaking",
+      "reason": "new since the baseline",
+      "first_seen": "2026-12-26"
     },
     {
       "rule": "S026",
