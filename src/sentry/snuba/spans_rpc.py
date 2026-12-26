@@ -176,6 +176,22 @@ class Spans(rpc_dataset_common.RPCBase):
                     }
                     for attribute in span_item.attributes:
                         resolved_column = columns_by_name[attribute.key.name]
+                        if resolved_column.public_alias in additional_attributes and (
+                            attribute.value.is_null
+                            # GetTrace reports a missing attribute as an
+                            # AttributeValue with no oneof variant set (and
+                            # is_null unset), so reading val_str/val_int/etc.
+                            # would surface the protobuf default (0 / False /
+                            # "") instead of absence. anyvalue_to_python
+                            # already treats an unset oneof as None.
+                            or attribute.value.WhichOneof("value") in (None, "val_null")
+                        ):
+                            # A missing additional attribute must stay absent
+                            # from the response: a default is indistinguishable
+                            # from a real zero value. Core trace attributes
+                            # keep their defaults because the serializer reads
+                            # them unconditionally.
+                            continue
                         if resolved_column.proto_definition.type == STRING:
                             span[resolved_column.public_alias] = attribute.value.val_str
                         elif resolved_column.proto_definition.type == DOUBLE:
