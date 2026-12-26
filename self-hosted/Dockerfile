@@ -79,6 +79,7 @@ COPY ./self-hosted/docker_entrypoint.py /
 
 RUN : double-check some built files are available \
     && test -f /usr/src/sentry/src/sentry/loader/_registry.json \
+    && test -f /usr/src/sentry/src/sentry/loader/_bundles.json \
     && test -f /usr/src/sentry/src/sentry/integration-docs/python.json \
     && test -f /usr/src/sentry/src/sentry/static/sentry/dist/entrypoints/app.js \
     && sentry help
