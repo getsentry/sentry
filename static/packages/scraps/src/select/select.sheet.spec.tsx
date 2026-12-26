@@ -317,3 +317,20 @@ it('closes the sheet when the handle blurs', async () => {
   act(() => ref.current?.blur());
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
+
+it('closes the sheet when disabled and keeps it closed when enabled again', async () => {
+  const props = {'aria-label': 'Fruit', options, value: null, onChange: () => {}};
+  const {rerender} = render(<Select {...props} />, {wrapper: ThemeWrapper});
+
+  await userEvent.pointer({
+    keys: '[TouchA]',
+    target: screen.getByRole('button', {name: 'Fruit'}),
+  });
+  expect(screen.getByRole('dialog', {name: 'Fruit'})).toBeInTheDocument();
+
+  rerender(<Select {...props} disabled />);
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  rerender(<Select {...props} />);
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});

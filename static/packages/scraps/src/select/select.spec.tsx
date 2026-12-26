@@ -336,6 +336,22 @@ it('renders option details without exposing the option data as attributes', asyn
   expect(onChange).toHaveBeenCalledWith(choice);
 });
 
+it('closes when disabled and stays closed when enabled again', async () => {
+  const warn = jest.spyOn(console, 'warn');
+  const props = {'aria-label': 'Fruit', options, value: null, onChange: () => {}};
+  const {rerender} = render(<Select {...props} />, {wrapper: ThemeWrapper});
+
+  await userEvent.click(screen.getByRole('combobox', {name: 'Fruit'}));
+  expect(screen.getByRole('listbox')).toBeInTheDocument();
+
+  rerender(<Select {...props} disabled />);
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+
+  rerender(<Select {...props} />);
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('controlled'));
+});
+
 it('renders disabled selections without an onChange handler', async () => {
   render(
     <Fragment>
