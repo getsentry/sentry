@@ -9,6 +9,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {safeParseQueryKey} from 'sentry/utils/api/apiQueryKey';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {dashboardsApiOptions} from 'sentry/utils/dashboards/dashboardsApiOptions';
+import {parseLinkHeader} from 'sentry/utils/parseLinkHeader';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -16,7 +17,11 @@ import {reorderFavoriteDashboards} from 'sentry/views/dashboards/manage/utils/re
 import type {DashboardListItem} from 'sentry/views/dashboards/types';
 import {flattenErrors} from 'sentry/views/dashboards/utils';
 
-import {getStarredDashboardsQueryKey} from './useGetStarredDashboards';
+import {
+  getStarredDashboardsQueryKey,
+  replaceStarredDashboards,
+  selectStarredDashboards,
+} from './useGetStarredDashboards';
 
 type ToggleFavoriteVariables = {dashboard: DashboardListItem; shouldFavorite: boolean};
 
@@ -77,11 +82,18 @@ export function useToggleDashboardFavorite() {
         if (!prev) {
           return prev;
         }
-        const withoutCurrent = prev.json.filter(item => item.id !== dashboardId);
-        const json = shouldFavorite
-          ? [...withoutCurrent, {...dashboard, isFavorited: true}]
-          : withoutCurrent;
-        return {...prev, json};
+        const withoutCurrent = selectStarredDashboards(prev).filter(
+          item => item.id !== dashboardId
+        );
+        // New stars go to the end of the list, which may not be loaded yet.
+        const lastPageLinks = parseLinkHeader(prev.pages.at(-1)?.headers.Link ?? null);
+        const isEndLoaded = !lastPageLinks.next?.results;
+        return replaceStarredDashboards(
+          prev,
+          shouldFavorite && isEndLoaded
+            ? [...withoutCurrent, {...dashboard, isFavorited: true}]
+            : withoutCurrent
+        );
       });
 
       return {tableSnapshot, starredSnapshot};

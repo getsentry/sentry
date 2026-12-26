@@ -3,14 +3,14 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {QueryValue} from 'sentry/utils/queryString';
 import type {DashboardDetails, DashboardListItem} from 'sentry/views/dashboards/types';
 
-const MAX_STARRED_DASHBOARDS_IN_NAV = 20;
+const STARRED_DASHBOARDS_PER_PAGE = 20;
 
 export function starredDashboardsApiOptions(organization: Organization) {
-  return apiOptions.as<DashboardListItem[]>()(
+  return apiOptions.asInfinite<DashboardListItem[]>()(
     '/organizations/$organizationIdOrSlug/dashboards/starred/',
     {
       path: {organizationIdOrSlug: organization.slug},
-      query: {per_page: MAX_STARRED_DASHBOARDS_IN_NAV},
+      query: {per_page: STARRED_DASHBOARDS_PER_PAGE},
       staleTime: Infinity,
     }
   );

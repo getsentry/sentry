@@ -2284,6 +2284,8 @@ describe('desktop navigation', () => {
         features: [...ALL_AVAILABLE_FEATURES, 'nav-peek', 'universal-inbox'],
       };
 
+      afterEach(() => jest.restoreAllMocks());
+
       describe('hover', () => {
         beforeEach(() => {
           jest.useFakeTimers();
@@ -2665,6 +2667,8 @@ describe('desktop navigation', () => {
       });
 
       it('adds a late tab without moving focus from the keyboard-opened preview', async () => {
+        // jsdom does no layout, so the virtualized list would render no rows.
+        jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
         let loadDashboards!: () => void;
         MockApiClient.addMockResponse({
           url: '/organizations/org-slug/dashboards/starred/',
@@ -2804,6 +2808,8 @@ describe('desktop navigation', () => {
         });
 
         it('tracks a modifier click on a reorderable link in the peek', async () => {
+          // jsdom does no layout, so the virtualized list would render no rows.
+          jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
           MockApiClient.addMockResponse({
             url: '/organizations/org-slug/dashboards/starred/',
             body: [
