@@ -3,9 +3,12 @@ from datetime import datetime, timedelta
 
 from snuba_sdk import Column, Condition, Limit, Op
 
+from sentry.discover.arithmetic import is_equation
 from sentry.exceptions import InvalidSearchQuery
 from sentry.incidents.utils.types import QuerySubscriptionUpdate
+from sentry.search.eap.spans.definitions import SPAN_DEFINITIONS
 from sentry.search.eap.utils import add_start_end_conditions
+from sentry.search.events.fields import is_function
 from sentry.search.exceptions import InvalidIssueSearchQuery
 from sentry.snuba.dataset import Dataset
 from sentry.snuba.entity_subscription import (
@@ -98,13 +101,28 @@ def coerce_aggregation_value(value: object, *, none_defaults_to_zero: bool = Fal
     return None
 
 
-def get_aggregation_value_helper(subscription_update: QuerySubscriptionUpdate) -> float | None:
+def _is_ratio_aggregate(snuba_query: SnubaQuery) -> bool:
+    if is_equation(snuba_query.aggregate):
+        return True
+    if snuba_query.dataset != Dataset.EventsAnalyticsPlatform.value:
+        return False
+    match = is_function(snuba_query.aggregate)
+    if match is None:
+        return False
+    formula = SPAN_DEFINITIONS.formulas.get(match.group("function"))
+    return formula is not None and formula.default_search_type == "percentage"
+
+
+def get_aggregation_value_helper(
+    subscription_update: QuerySubscriptionUpdate, snuba_query: SnubaQuery
+) -> float | None:
     aggregation_value = list(subscription_update["values"]["data"][0].values())[0]
-    # In some cases Snuba can return a None value for an aggregation. This means
-    # there were no rows present when we made the query for certain types of aggregations
-    # like avg. Defaulting this to 0 for now. It might turn out that we'd prefer to skip
-    # the update in the future.
-    return coerce_aggregation_value(aggregation_value, none_defaults_to_zero=True)
+    # Snuba returns None when the window has no rows. A count of nothing is 0, so that
+    # stays the default. A ratio of nothing has no value, and reading it as 0 would fire
+    # "below" monitors whenever traffic stops, so those updates are skipped.
+    return coerce_aggregation_value(
+        aggregation_value, none_defaults_to_zero=not _is_ratio_aggregate(snuba_query)
+    )
 
 
 def get_eap_aggregation_value(
@@ -229,7 +247,7 @@ def get_comparison_aggregation_value(
     alert_rule_id: int | None = None,
 ) -> float | None:
     # NOTE (mifu67): we create this helper because we also use it in the new detector processing flow
-    aggregation_value = get_aggregation_value_helper(subscription_update)
+    aggregation_value = get_aggregation_value_helper(subscription_update, snuba_query)
     if aggregation_value is None:
         return None
     if comparison_delta is None:
