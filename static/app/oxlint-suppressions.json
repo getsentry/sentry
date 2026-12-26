@@ -4226,9 +4226,6 @@
   "views/settings/organizationDeveloperSettings/index.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },
-  "views/settings/organizationDeveloperSettings/permissionSelection.tsx": {
-    "@sentry/scraps/no-direct-tooltip": {"count": 1}
-  },
   "views/settings/organizationDeveloperSettings/permissionsObserver.tsx": {
     "@sentry/scraps/prefer-primitives": {"count": 1}
   },

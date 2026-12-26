@@ -98,6 +98,28 @@ function getPermissionsPreview(scopes: string[]): string {
 
 type FormValues = z.infer<typeof schema>;
 
+function getSchema(features: Features) {
+  return schema.superRefine((values, ctx) => {
+    if (getScopes(values, features).length > 0) {
+      return;
+    }
+    if (usesCustomPermissions(values.permissionSelection, features)) {
+      ctx.addIssue({
+        code: 'custom',
+        message: t('Select at least one permission'),
+        // The first permission row; the list has no field of its own.
+        path: ['permissions', 'Project'],
+      });
+      return;
+    }
+    ctx.addIssue({
+      code: 'custom',
+      message: t('Choose a permission bundle or custom permissions'),
+      path: ['permissionSelection'],
+    });
+  });
+}
+
 type Features = {hasPermissionBundles: boolean};
 
 function usesCustomPermissions(
@@ -160,7 +182,7 @@ export default function ApiNewToken() {
       permissionSelection: '',
       permissions: {...INITIAL_PERMISSIONS},
     },
-    validators: {onDynamic: schema},
+    validators: {onDynamic: getSchema(features)},
     onSubmit: ({value}) => {
       toast.loading(t('Saving changes...'));
       return mutation
@@ -234,27 +256,11 @@ export default function ApiNewToken() {
               >
                 {showCustomPermissions =>
                   showCustomPermissions && (
-                    <form.AppField name="permissions">
-                      {field => (
-                        <field.Base>
-                          {() => (
-                            // BaseField lays out its children in a row, and
-                            // PermissionSelection renders one row per permission.
-                            <Stack flexGrow={1}>
-                              <PermissionSelection
-                                appPublished={false}
-                                displaySpecialPermissions={false}
-                                permissions={field.state.value}
-                                onChange={nextPermissions =>
-                                  field.handleChange({...nextPermissions})
-                                }
-                                displayedPermissions={DISPLAYED_PERMISSIONS}
-                              />
-                            </Stack>
-                          )}
-                        </field.Base>
-                      )}
-                    </form.AppField>
+                    <PermissionSelection
+                      form={form}
+                      fields={{permissions: 'permissions'}}
+                      displayedPermissions={DISPLAYED_PERMISSIONS}
+                    />
                   )
                 }
               </form.Subscribe>
@@ -275,15 +281,7 @@ export default function ApiNewToken() {
           </Panel>
           <Flex justify="end" gap="md" padding="md">
             <Button onClick={handleGoBack}>{t('Cancel')}</Button>
-            <form.Subscribe
-              selector={state => getScopes(state.values, features).length === 0}
-            >
-              {hasNoScopes => (
-                <form.SubmitButton disabled={mutation.isSuccess || hasNoScopes}>
-                  {t('Create Token')}
-                </form.SubmitButton>
-              )}
-            </form.Subscribe>
+            <form.SubmitButton>{t('Create Token')}</form.SubmitButton>
           </Flex>
         </form.AppForm>
       </div>

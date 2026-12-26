@@ -30,7 +30,6 @@ import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {InputCopyButton, TextCopyInput} from 'sentry/components/textCopyInput';
 import {
-  ALLOWED_SCOPES,
   CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION,
   SENTRY_APP_PERMISSIONS,
 } from 'sentry/constants';
@@ -38,6 +37,7 @@ import {t, tct} from 'sentry/locale';
 import type {Avatar, Scope} from 'sentry/types/core';
 import type {
   PermissionResource,
+  Permissions,
   SentryApp,
   SentryAppAvatar,
 } from 'sentry/types/integrations';
@@ -45,6 +45,7 @@ import type {InternalAppApiToken, NewInternalAppApiToken} from 'sentry/types/use
 import {convertMultilineFieldValue, extractMultilineFields} from 'sentry/utils';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
+import {toResourcePermissions} from 'sentry/utils/consolidatedScopes';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
@@ -61,6 +62,7 @@ import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcru
 import type {WebhookSubscription} from './constants';
 import {granularWebhookEvents, WEBHOOK_SUBSCRIPTION_CHOICES} from './constants';
 import {getSentryAppTemplates, type SentryAppTemplate} from './creationTemplates';
+import {permissionStateToList} from './permissionSelection';
 import {PermissionsObserver} from './permissionsObserver';
 import {
   AllowedOriginsField,
@@ -136,7 +138,8 @@ const sentryAppBaseSchema = z.object({
   allowedOrigins: z.string(),
   organization: z.string(),
   isInternal: z.boolean(),
-  scopes: z.array(z.enum(ALLOWED_SCOPES)),
+  permissions: z.custom<Permissions>(),
+  continuousIntegration: z.boolean(),
   events: z.array(z.enum(WEBHOOK_SUBSCRIPTION_CHOICES)),
 });
 
@@ -194,19 +197,18 @@ function getResourceFromScope(scope: string): PermissionResource | undefined {
   return undefined;
 }
 
-type ScopeErrors = {
-  permissions: Partial<Record<PermissionResource, string>>;
-  continuousIntegration?: string;
-};
+type ScopeFieldErrors = Partial<
+  Record<`permissions.${PermissionResource}` | 'continuousIntegration', {message: string}>
+>;
 
 /**
  * Backend rejects oversized scope requests with messages like
  * `"Requested permission of member:write exceeds…"`. Map each one onto its
- * permission resource (or the CI checkbox) so the error can render under
- * the matching control, matching the legacy form's behavior.
+ * permission resource (or the CI checkbox) so the error renders on the
+ * matching field.
  */
-function mapScopeErrors(scopeErrors: unknown): ScopeErrors {
-  const result: ScopeErrors = {permissions: {}};
+function mapScopeErrors(scopeErrors: unknown): ScopeFieldErrors {
+  const result: ScopeFieldErrors = {};
   if (!Array.isArray(scopeErrors)) {
     return result;
   }
@@ -220,15 +222,30 @@ function mapScopeErrors(scopeErrors: unknown): ScopeErrors {
     }
     const scope = match[1]!;
     if (scope === CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION.scope) {
-      result.continuousIntegration ??= message;
+      result.continuousIntegration ??= {message};
       continue;
     }
     const resource = getResourceFromScope(scope);
-    if (resource && !result.permissions[resource]) {
-      result.permissions[resource] = message;
+    if (resource) {
+      result[`permissions.${resource}`] ??= {message};
     }
   }
   return result;
+}
+
+const PERMISSIONS_OBSERVER_FIELDS = {
+  permissions: 'permissions',
+  continuousIntegration: 'continuousIntegration',
+  events: 'events',
+} as const;
+
+function scopesToFormValues(scopes: string[]) {
+  return {
+    permissions: toResourcePermissions(scopes),
+    continuousIntegration: scopes.includes(
+      CONTINUOUS_INTEGRATION_SENTRY_APP_PERMISSION.scope
+    ),
+  };
 }
 
 type SaveSentryAppPayload = {
@@ -268,7 +285,7 @@ function buildSentryAppPayload(value: SentryAppFormValues): SaveSentryAppPayload
     isAlertable: value.isAlertable,
     isInternal: value.isInternal,
     verifyInstall: value.verifyInstall,
-    scopes: value.scopes,
+    scopes: permissionStateToList(value.permissions, value.continuousIntegration),
     events: value.events,
     allowedOrigins: extractMultilineFields(value.allowedOrigins),
     webhookHeaders: extractMultilineFields(value.webhookHeaders),
@@ -296,7 +313,7 @@ function emptySentryAppValues(
     allowedOrigins: '',
     organization: organizationSlug,
     isInternal,
-    scopes: [],
+    ...scopesToFormValues([]),
     events: [],
   };
 }
@@ -312,8 +329,6 @@ function useSaveSentryApp({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [scopeErrors, setScopeErrors] = useState<ScopeErrors>({permissions: {}});
-
   const handleSaveError = (
     error: unknown,
     formApi: Parameters<typeof setFieldErrors>[0]
@@ -324,18 +339,15 @@ function useSaveSentryApp({
     }
     const responseJSON = error.responseJSON ?? {};
 
-    const mappedScopeErrors = mapScopeErrors(responseJSON.scopes);
-    setScopeErrors(mappedScopeErrors);
-    const hadScopeErrors =
-      Object.keys(mappedScopeErrors.permissions).length > 0 ||
-      mappedScopeErrors.continuousIntegration !== undefined;
+    const scopeFieldErrors = mapScopeErrors(responseJSON.scopes);
+    const hadScopeErrors = Object.keys(scopeFieldErrors).length > 0;
 
-    // setFieldErrors targets the scopes/events fields too, but nothing renders
-    // them inline — the toasts below cover what the form can't show.
-    const fieldErrorsApplied = setFieldErrors(
-      formApi,
-      requestErrorToFieldErrors(error, formApi.state.values)
-    );
+    // setFieldErrors targets the events field too, but nothing renders it
+    // inline — the toasts below cover what the form can't show.
+    const fieldErrorsApplied = setFieldErrors(formApi, {
+      ...requestErrorToFieldErrors(error, formApi.state.values),
+      ...scopeFieldErrors,
+    });
 
     if (
       Array.isArray(responseJSON.events) &&
@@ -375,7 +387,6 @@ function useSaveSentryApp({
         method: app ? 'PUT' : 'POST',
         data,
       }),
-    onMutate: () => setScopeErrors({permissions: {}}),
     onSuccess: data => {
       const type = isInternal ? 'internal' : 'public';
       const baseUrl = `/settings/${organization.slug}/developer-settings/`;
@@ -408,7 +419,7 @@ function useSaveSentryApp({
     },
   });
 
-  return {handleSaveError, saveSentryAppMutation, scopeErrors};
+  return {handleSaveError, saveSentryAppMutation};
 }
 
 const CLAUDE_ROUTINE_STARTER_PROMPT = `Triage the Sentry issue passed in this run's context. The message includes
@@ -450,7 +461,7 @@ const claudeRoutineSchema = sentryAppBaseSchema
 
 function ClaudeRoutineTemplateForm() {
   const organization = useOrganization();
-  const {handleSaveError, saveSentryAppMutation, scopeErrors} = useSaveSentryApp({
+  const {handleSaveError, saveSentryAppMutation} = useSaveSentryApp({
     app: undefined,
     isInternal: true,
   });
@@ -461,7 +472,7 @@ function ClaudeRoutineTemplateForm() {
       ...emptySentryAppValues(organization.slug, true),
       name: 'Claude Routine',
       token: '',
-      scopes: CLAUDE_ROUTINE_SCOPES,
+      ...scopesToFormValues(CLAUDE_ROUTINE_SCOPES),
       events: CLAUDE_ROUTINE_EVENTS,
       isAlertable: true,
     },
@@ -527,14 +538,9 @@ function ClaudeRoutineTemplateForm() {
       </form.FieldGroup>
 
       <PermissionsObserver
-        scopes={CLAUDE_ROUTINE_SCOPES}
-        events={CLAUDE_ROUTINE_EVENTS}
-        newApp
+        form={form}
+        fields={PERMISSIONS_OBSERVER_FIELDS}
         collapsePanels
-        permissionErrors={scopeErrors.permissions}
-        continuousIntegrationError={scopeErrors.continuousIntegration}
-        onScopesChange={scopes => form.setFieldValue('scopes', scopes)}
-        onEventsChange={events => form.setFieldValue('events', events)}
       />
 
       <Flex justify="end" paddingTop="xl">
@@ -659,7 +665,7 @@ function TemplateHeader({template}: {template: SentryAppTemplate}) {
 
 function InternalSentryAppCreationForm() {
   const organization = useOrganization();
-  const {handleSaveError, saveSentryAppMutation, scopeErrors} = useSaveSentryApp({
+  const {handleSaveError, saveSentryAppMutation} = useSaveSentryApp({
     app: undefined,
     isInternal: true,
   });
@@ -704,15 +710,7 @@ function InternalSentryAppCreationForm() {
         <AllowedOriginsField form={form} fields={{allowedOrigins: 'allowedOrigins'}} />
       </form.FieldGroup>
 
-      <PermissionsObserver
-        scopes={[]}
-        events={[]}
-        newApp
-        permissionErrors={scopeErrors.permissions}
-        continuousIntegrationError={scopeErrors.continuousIntegration}
-        onScopesChange={scopes => form.setFieldValue('scopes', scopes)}
-        onEventsChange={events => form.setFieldValue('events', events)}
-      />
+      <PermissionsObserver form={form} fields={PERMISSIONS_OBSERVER_FIELDS} />
 
       <Flex justify="end" paddingTop="xl">
         <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
@@ -723,7 +721,7 @@ function InternalSentryAppCreationForm() {
 
 function PublicSentryAppCreationForm() {
   const organization = useOrganization();
-  const {handleSaveError, saveSentryAppMutation, scopeErrors} = useSaveSentryApp({
+  const {handleSaveError, saveSentryAppMutation} = useSaveSentryApp({
     app: undefined,
     isInternal: false,
   });
@@ -765,15 +763,7 @@ function PublicSentryAppCreationForm() {
         <AllowedOriginsField form={form} fields={{allowedOrigins: 'allowedOrigins'}} />
       </form.FieldGroup>
 
-      <PermissionsObserver
-        scopes={[]}
-        events={[]}
-        newApp
-        permissionErrors={scopeErrors.permissions}
-        continuousIntegrationError={scopeErrors.continuousIntegration}
-        onScopesChange={scopes => form.setFieldValue('scopes', scopes)}
-        onEventsChange={events => form.setFieldValue('events', events)}
-      />
+      <PermissionsObserver form={form} fields={PERMISSIONS_OBSERVER_FIELDS} />
 
       <Flex justify="end" paddingTop="xl">
         <form.SubmitButton>{t('Save Changes')}</form.SubmitButton>
@@ -799,10 +789,7 @@ function SentryAppEditForm({
   const sentryAppTokensQueryOptions = sentryAppTokensApiOptions({appSlug: app.slug});
 
   const [newTokens, setNewTokens] = useState<NewInternalAppApiToken[]>([]);
-  const {handleSaveError, saveSentryAppMutation, scopeErrors} = useSaveSentryApp({
-    app,
-    isInternal,
-  });
+  const {handleSaveError, saveSentryAppMutation} = useSaveSentryApp({app, isInternal});
 
   const addTokenMutation = useMutation({
     mutationFn: (sentryAppSlug: string) =>
@@ -999,7 +986,7 @@ function SentryAppEditForm({
     webhookHeaders: convertMultilineFieldValue(app.webhookHeaders ?? []),
     organization: organization.slug,
     isInternal,
-    scopes: [...app.scopes],
+    ...scopesToFormValues(app.scopes),
     events: initialEvents,
   };
 
@@ -1077,14 +1064,10 @@ function SentryAppEditForm({
       />
 
       <PermissionsObserver
+        form={form}
+        fields={PERMISSIONS_OBSERVER_FIELDS}
         appPublished={app.status === 'published'}
-        scopes={[...app.scopes]}
-        events={initialEvents}
-        newApp={false}
-        permissionErrors={scopeErrors.permissions}
-        continuousIntegrationError={scopeErrors.continuousIntegration}
-        onScopesChange={scopes => form.setFieldValue('scopes', scopes)}
-        onEventsChange={events => form.setFieldValue('events', events)}
+        savedScopes={app.scopes}
       />
 
       <Stack gap="xl">
