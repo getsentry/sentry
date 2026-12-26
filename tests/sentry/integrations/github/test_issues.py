@@ -398,6 +398,31 @@ class GitHubIssueBasicTest(TestCase, PerformanceIssueTestCase, IntegratedApiTest
             "repo": "Given repository, different-org/different-repo does not belong to this installation"
         }
 
+    def test_create_issue_with_invalid_repo_name(self) -> None:
+        repo = "x/../../hooks/sync-record#"
+        with assume_test_silo_mode(SiloMode.CELL):
+            Repository.objects.create(
+                name=repo,
+                provider="integrations:github",
+                organization_id=self.organization.id,
+                integration_id=self.integration.id,
+            )
+
+        form_data = {"repo": repo, "title": "hello", "description": "This is the description"}
+
+        with pytest.raises(IntegrationFormError) as exc_info:
+            self.install.create_issue(form_data)
+
+        assert exc_info.value.field_errors == {
+            "repo": f"Given repository, {repo} is not a valid name"
+        }
+
+    def test_get_issue_url_with_hash_in_repo(self) -> None:
+        assert (
+            self.install.get_issue_url("getsentry/sen#try#321")
+            == "https://github.com/getsentry/sen#try/issues/321"
+        )
+
     @responses.activate
     def test_create_issue_with_valid_repo_ownership(self) -> None:
         with assume_test_silo_mode(SiloMode.CELL):
