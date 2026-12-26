@@ -684,7 +684,7 @@ class TestGroupActionLogOutboxRecovery(TestCase):
 
         with (
             patch(
-                "sentry.hybridcloud.models.outbox.process_cell_outbox.send",
+                "sentry.hybridcloud.outbox.signals.process_cell_outbox.send",
                 side_effect=ValueError("receiver failed"),
             ),
             self.tasks(),

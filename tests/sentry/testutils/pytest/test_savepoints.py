@@ -3,6 +3,7 @@ from collections import Counter
 import pytest
 from django.db import connections, router, transaction
 
+from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.models.project import Project
 from sentry.testutils.cases import TestCase
 from sentry.testutils.pytest.savepoints import (
@@ -131,6 +132,22 @@ class SavepointCountTest(TestCase):
         txn = self.savepoint_usage.transactions[-1]
         assert txn.held_ids == 0
         assert txn.peak_held_ids == written_savepoints
+
+        self.savepoint_usage.clear()
+
+    def test_attributes_outbox_context_savepoints_to_its_caller(self) -> None:
+        project_id = self.project.id
+        using = router.db_for_write(Project)
+
+        with transaction.atomic(using=using):
+            with outbox_context(transaction.atomic(using=using), flush=False):
+                Project.objects.filter(id=project_id).update(name="through-outbox-context")
+
+        top = self.savepoint_usage.transactions[-1].top_opener()
+        assert top.opened_in == (
+            "tests/sentry/testutils/pytest/test_savepoints.py:"
+            "test_attributes_outbox_context_savepoints_to_its_caller"
+        )
 
         self.savepoint_usage.clear()
 
