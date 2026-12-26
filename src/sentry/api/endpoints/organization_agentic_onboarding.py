@@ -32,6 +32,7 @@ from sentry.auth.principal import require_user
 from sentry.models.organization import Organization
 from sentry.onboarding.agentic_progress.model import (
     MAX_EVENT_NOTE_LENGTH,
+    STAGE_ALIASES,
     STAGE_INDEX,
     ConnectionMethod,
     InvalidProgressUpdate,
@@ -45,6 +46,7 @@ from sentry.onboarding.agentic_progress.model import (
     StageExtra,
     StageStatus,
     get_stage_definition,
+    parse_stage,
     validate_update,
 )
 from sentry.onboarding.agentic_progress.service import (
@@ -69,8 +71,6 @@ StageValue = Literal[
     "check_stack_trace_quality",
 ]
 StageStatusValue = Literal["active", "waiting", "completed", "skipped", "failed"]
-
-STAGE_INPUT_ALIASES: dict[str, Stage] = {"connect_agent": Stage.CONNECT_MCP}
 
 
 class AgenticOnboardingRunRequest(TypedDict):
@@ -121,7 +121,7 @@ class VerificationErrorExtraSerializer(CamelSnakeSerializer[dict[str, Any]]):
 
 
 EXTRA_SERIALIZER_BY_STAGE = {
-    Stage.CONNECT_MCP: ConnectExtraSerializer,
+    Stage.CONNECT_AGENT: ConnectExtraSerializer,
     Stage.CREATE_PROJECT: CreateProjectExtraSerializer,
     Stage.RECEIVE_VERIFICATION_ERROR: VerificationErrorExtraSerializer,
 }
@@ -145,9 +145,7 @@ def deserialize_stage_extra(stage: Stage, value: dict[str, Any]) -> StageExtra:
 class AgenticOnboardingStatusRequestSerializer(CamelSnakeSerializer[AgenticOnboardingStatusData]):
     schema_version = serializers.IntegerField(min_value=1, max_value=1)
     run_token = serializers.RegexField(r"^[A-Za-z0-9]{10}$")
-    stage = serializers.ChoiceField(
-        choices=[*(stage.value for stage in Stage), *STAGE_INPUT_ALIASES]
-    )
+    stage = serializers.ChoiceField(choices=[*(stage.value for stage in Stage), *STAGE_ALIASES])
     status = serializers.ChoiceField(
         choices=[
             stage_status.value
@@ -165,7 +163,7 @@ class AgenticOnboardingStatusRequestSerializer(CamelSnakeSerializer[AgenticOnboa
 
     def validate(self, attrs: AgenticOnboardingStatusRequest) -> AgenticOnboardingStatusData:
         stage_input = attrs["stage"]
-        stage = STAGE_INPUT_ALIASES.get(stage_input) or Stage(stage_input)
+        stage = parse_stage(stage_input)
         update = ProgressUpdate(
             stage=stage,
             status=StageStatus(attrs["status"]),
@@ -182,8 +180,8 @@ class AgenticOnboardingStatusRequestSerializer(CamelSnakeSerializer[AgenticOnboa
 
 
 def _connection_method(run: OnboardingRun) -> str | None:
-    extra = get_stage_definition(Stage.CONNECT_MCP).extra_from(
-        run.stages[STAGE_INDEX[Stage.CONNECT_MCP]]
+    extra = get_stage_definition(Stage.CONNECT_AGENT).extra_from(
+        run.stages[STAGE_INDEX[Stage.CONNECT_AGENT]]
     )
     return extra.method if extra is not None else None
 
@@ -315,7 +313,7 @@ class OrganizationAgenticOnboardingStatusEndpoint(OrganizationEndpoint):
         values = serializer.validated_data
         user_id = require_user(request).id
 
-        if values["update"].stage is Stage.CONNECT_MCP:
+        if values["update"].stage is Stage.CONNECT_AGENT:
             metrics.incr(
                 "agentic_onboarding.connect_stage_input",
                 tags={"input": values["stage_input"]},
