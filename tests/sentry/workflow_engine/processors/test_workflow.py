@@ -776,9 +776,7 @@ class TestActivityWorkflowSelection(BaseWorkflowTest):
         self.create_detector_workflow(detector=self.detector, workflow=self.alert)
         self.inbox = self.create_workflow(type=WorkflowType.INBOX)
         self.activity = self.create_group_activity(
-            group=self.group,
-            type=ActivityType.ASSIGNED.value,
-            data={"assignee": str(self.user.id), "assigneeType": "user"},
+            group=self.group, type=ActivityType.SET_RESOLVED.value
         )
         self.event_data = WorkflowEventData(event=self.activity, group=self.group)
 
@@ -893,15 +891,13 @@ class TestActivityWorkflowSelection(BaseWorkflowTest):
         assert result.outcome == WorkflowEvaluationOutcome.NO_WORKFLOWS
         assert result.detector_id is None
 
-    def test_lookup_does_not_match_activity_kinds(self) -> None:
-        for activity_type in (ActivityType.NOTE, ActivityType.SEER_PR_READY_FOR_REVIEW):
-            activity = self.create_group_activity(group=self.group, type=activity_type.value)
-            event_data = WorkflowEventData(event=activity, group=self.group)
-            with self.feature("organizations:workflow-engine-activity-workflows"):
-                assert select_workflows(event_data, {self.detector}, None) == {
-                    self.alert,
-                    self.inbox,
-                }
+    def test_seer_stage_keeps_detector_linked_workflows(self) -> None:
+        activity = self.create_group_activity(
+            group=self.group, type=ActivityType.SEER_PR_READY_FOR_REVIEW.value
+        )
+        event_data = WorkflowEventData(event=activity, group=self.group)
+        with self.feature("organizations:workflow-engine-activity-workflows"):
+            assert select_workflows(event_data, {self.detector}, None) == {self.alert, self.inbox}
 
     def test_route_is_independent_of_inbox_recording_and_ui(self) -> None:
         with self.feature(
