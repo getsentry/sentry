@@ -65,6 +65,16 @@ class GetSequentialBaseArtifactTest(TestCase):
         assert result.id == middle.id
         assert result.id != oldest.id
 
+    def test_excludes_artifacts_added_after_head(self) -> None:
+        now = timezone.now()
+        prior = self._create_artifact_with_metrics(date_added=now - timedelta(hours=3))
+        head = self._create_artifact_with_metrics(date_added=now - timedelta(hours=2))
+        self._create_artifact_with_metrics(date_added=now - timedelta(hours=1))
+
+        result = get_sequential_base_artifact(head, "", self.organization)
+        assert result is not None
+        assert result.id == prior.id
+
     def test_returns_none_when_no_prior_artifact(self) -> None:
         head = self._create_artifact_with_metrics()
 
