@@ -16,7 +16,6 @@ describe('Widget Builder > ThresholdsStep', () => {
         thresholdsConfig={configWithoutMaxValues}
         onThresholdChange={onChange}
         onUnitChange={onChange}
-        errors={{}}
       />
     );
 
@@ -35,7 +34,6 @@ describe('Widget Builder > ThresholdsStep', () => {
         thresholdsConfig={exampleThresholdsConfig}
         onThresholdChange={onChange}
         onUnitChange={onChange}
-        errors={{max1: 'error'}}
       />
     );
 

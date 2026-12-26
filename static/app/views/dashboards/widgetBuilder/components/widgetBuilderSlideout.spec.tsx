@@ -7,10 +7,12 @@ import {
   screen,
   userEvent,
   waitFor,
+  within,
 } from 'sentry-test/reactTestingLibrary';
 
 import {toast} from '@sentry/scraps/toast';
 
+import {DatasetSource} from 'sentry/utils/discover/types';
 import {useCustomMeasurements} from 'sentry/utils/useCustomMeasurements';
 import {DisplayType, WidgetType} from 'sentry/views/dashboards/types';
 import {WidgetBuilderProvider} from 'sentry/views/dashboards/widgetBuilder/contexts/widgetBuilderContext';
@@ -229,7 +231,42 @@ describe('WidgetBuilderSlideout', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows an error on the name field and does not save without a title', async () => {
+    const onSave = jest.fn();
+    const validateRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/dashboards/widgets/',
+      method: 'POST',
+      statusCode: 200,
+    });
+
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={onSave}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {organization}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
+
+    expect(await screen.findByRole('textbox', {name: 'Name'})).toBeInvalid();
+    expect(validateRequest).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByRole('textbox', {name: 'Name'}), 'My widget');
+    expect(screen.getByRole('textbox', {name: 'Name'})).toBeValid();
+  });
+
   it('should not save and close the widget builder if the widget is invalid', async () => {
+    const onSave = jest.fn();
     MockApiClient.addMockResponse({
       url: '/organizations/org-slug/dashboards/widgets/',
       method: 'POST',
@@ -244,7 +281,7 @@ describe('WidgetBuilderSlideout', () => {
           dashboardFilters={{release: undefined}}
           onClose={jest.fn()}
           onQueryConditionChange={jest.fn()}
-          onSave={jest.fn()}
+          onSave={onSave}
           setIsPreviewDraggable={jest.fn()}
           openWidgetTemplates={false}
           setOpenWidgetTemplates={jest.fn()}
@@ -256,6 +293,7 @@ describe('WidgetBuilderSlideout', () => {
           location: {
             pathname: '/dashboards/',
             query: {
+              title: 'My widget',
               field: [],
               yAxis: ['count()'],
               dataset: WidgetType.ERRORS,
@@ -266,13 +304,301 @@ describe('WidgetBuilderSlideout', () => {
       }
     );
 
-    await userEvent.click(await screen.findByText('Add Widget'));
+    await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith('Title is required during creation');
     });
-
+    expect(screen.getByRole('textbox', {name: 'Name'})).toBeInvalid();
+    expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByText('Custom Widget Builder')).toBeInTheDocument();
+  });
+
+  describe('inline save errors', () => {
+    // The toast repeats the message, so silence it to assert on the inline error.
+    beforeEach(() => {
+      jest.spyOn(toast, 'error').mockImplementation(() => '');
+    });
+    afterEach(() => {
+      jest.mocked(toast.error).mockRestore();
+    });
+
+    function renderRejectedWidget(
+      responseJSON: Record<string, unknown>,
+      query: Record<string, string | string[]>
+    ) {
+      MockApiClient.addMockResponse({
+        url: '/organizations/org-slug/dashboards/widgets/',
+        method: 'POST',
+        statusCode: 400,
+        body: responseJSON,
+      });
+      const onSave = jest.fn();
+      render(
+        <WidgetBuilderProvider>
+          <WidgetBuilderSlideout
+            dashboard={DashboardFixture([])}
+            dashboardFilters={{release: undefined}}
+            onClose={jest.fn()}
+            onQueryConditionChange={jest.fn()}
+            onSave={onSave}
+            setIsPreviewDraggable={jest.fn()}
+            openWidgetTemplates={false}
+            setOpenWidgetTemplates={jest.fn()}
+          />
+        </WidgetBuilderProvider>,
+        {
+          organization,
+          initialRouterConfig: {
+            location: {
+              pathname: '/dashboards/',
+              query: {title: 'My widget', dataset: WidgetType.ERRORS, ...query},
+            },
+          },
+        }
+      );
+      return onSave;
+    }
+
+    it('shows a threshold error until the thresholds change', async () => {
+      const message = 'Maximum value must be greater than minimum.';
+      const onSave = renderRejectedWidget(
+        {thresholds: {max2: message}},
+        {
+          displayType: DisplayType.BIG_NUMBER,
+          field: ['count()'],
+          thresholds: '{"max_values":{"max1":200,"max2":100},"unit":null}',
+        }
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(screen.getByLabelText('First Maximum')).toBeValid();
+      expect(screen.getByLabelText('Second Maximum')).toBeInvalid();
+      expect(onSave).not.toHaveBeenCalled();
+
+      await userEvent.type(screen.getByLabelText('Second Maximum'), '0');
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      expect(screen.getByLabelText('Second Maximum')).toBeValid();
+    });
+
+    it('shows a query field error until the fields change', async () => {
+      const message = 'Invalid fields: count() is not valid';
+      const onSave = renderRejectedWidget(
+        {queries: [{}, {fields: message}]},
+        {displayType: DisplayType.LINE, yAxis: ['count()', 'count_unique(user)']}
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(onSave).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getAllByRole('button', {name: 'Remove field'})[0]!);
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    });
+
+    it('shows a display type error until the type changes', async () => {
+      const message = "Display type 'line' is not supported for this dataset.";
+      const onSave = renderRejectedWidget(
+        {displayType: [message]},
+        {displayType: DisplayType.LINE, yAxis: ['count()']}
+      );
+
+      await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(onSave).not.toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Line'}));
+      await userEvent.click(await screen.findByRole('option', {name: 'Area'}));
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+    });
+  });
+
+  it('saves the widget when pressing Enter in the name field', async () => {
+    const onSave = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={onSave}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {organization}
+    );
+
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Name'}),
+      'My widget{Enter}'
+    );
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({index: undefined, widget: expect.any(Object)})
+    );
+  });
+
+  it('saves the widget when pressing Enter in a threshold field', async () => {
+    const onSave = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={onSave}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {
+            pathname: '/dashboards/',
+            query: {
+              title: 'My widget',
+              dataset: WidgetType.ERRORS,
+              displayType: DisplayType.BIG_NUMBER,
+              field: ['count()'],
+            },
+          },
+        },
+      }
+    );
+
+    await userEvent.type(await screen.findByLabelText('First Maximum'), '100{Enter}');
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        index: undefined,
+        widget: expect.objectContaining({
+          thresholds: expect.objectContaining({max_values: {max1: 100}}),
+        }),
+      })
+    );
+  });
+
+  it('does not save when removing a token from an equation', async () => {
+    const onSave = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={onSave}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {
+        organization: OrganizationFixture({features: ['visibility-explore-view']}),
+        initialRouterConfig: {
+          location: {
+            pathname: '/dashboards/',
+            query: {
+              title: 'My widget',
+              yAxis: ['count(span.duration)', 'equation|count(span.duration) * 2'],
+              dataset: WidgetType.SPANS,
+              displayType: DisplayType.LINE,
+            },
+          },
+        },
+      }
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Remove literal 2'}));
+
+    expect(
+      screen.queryByRole('button', {name: 'Remove literal 2'})
+    ).not.toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('does not save when removing a paren from the query filter', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/recent-searches/',
+      method: 'POST',
+      body: {},
+    });
+    const onSave = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={onSave}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {
+        organization,
+        initialRouterConfig: {
+          location: {
+            pathname: '/dashboards/',
+            query: {
+              title: 'My widget',
+              dataset: WidgetType.ERRORS,
+              displayType: DisplayType.TABLE,
+              field: ['count()'],
+              query: ['(browser.name:Chrome)'],
+            },
+          },
+        },
+      }
+    );
+
+    await userEvent.click(await screen.findByRole('gridcell', {name: 'Delete ('}));
+
+    expect(screen.queryByRole('gridcell', {name: 'Delete ('})).not.toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('edits the name and description', async () => {
+    const {router} = render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={jest.fn()}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {organization}
+    );
+
+    await userEvent.type(await screen.findByRole('textbox', {name: 'Name'}), 'some name');
+    // trigger blur
+    await userEvent.tab();
+    expect(router.location.query).toEqual(expect.objectContaining({title: 'some name'}));
+
+    await userEvent.click(screen.getByRole('button', {name: 'Add Description'}));
+    await userEvent.type(
+      await screen.findByRole('textbox', {name: 'Description'}),
+      'some description'
+    );
+    // trigger blur
+    await userEvent.tab();
+    expect(router.location.query).toEqual(
+      expect.objectContaining({description: 'some description'})
+    );
   });
 
   it('clears the alias when dataset changes', async () => {
@@ -409,7 +735,7 @@ describe('WidgetBuilderSlideout', () => {
         organization,
         initialRouterConfig: {
           route: '/dashboards/:widgetIndex/',
-          location: {pathname: '/dashboards/1/'},
+          location: {pathname: '/dashboards/1/', query: {title: 'My widget'}},
         },
       }
     );
@@ -441,6 +767,7 @@ describe('WidgetBuilderSlideout', () => {
           location: {
             pathname: '/dashboards/1/',
             query: {
+              title: 'My widget',
               dataset: WidgetType.ERRORS,
               displayType: DisplayType.LINE,
               yAxis: ['count()'],
@@ -487,6 +814,7 @@ describe('WidgetBuilderSlideout', () => {
           location: {
             pathname: '/dashboards/1/',
             query: {
+              title: 'My widget',
               dataset: WidgetType.ERRORS,
               displayType: DisplayType.LINE,
               yAxis: ['count()'],
@@ -526,9 +854,56 @@ describe('WidgetBuilderSlideout', () => {
       {organization}
     );
 
-    await userEvent.click(await screen.findByText('Add Widget'));
+    await userEvent.type(await screen.findByRole('textbox', {name: 'Name'}), 'My widget');
+    await userEvent.click(screen.getByRole('button', {name: 'Add Widget'}));
 
-    expect(onSave).toHaveBeenCalledWith({index: undefined, widget: expect.any(Object)});
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({index: undefined, widget: expect.any(Object)})
+    );
+  });
+
+  it('saves spans widgets with a user dataset source', async () => {
+    const onSave = jest.fn();
+    render(
+      <WidgetBuilderProvider>
+        <WidgetBuilderSlideout
+          dashboard={DashboardFixture([])}
+          dashboardFilters={{release: undefined}}
+          onClose={jest.fn()}
+          onQueryConditionChange={jest.fn()}
+          onSave={onSave}
+          setIsPreviewDraggable={jest.fn()}
+          openWidgetTemplates={false}
+          setOpenWidgetTemplates={jest.fn()}
+        />
+      </WidgetBuilderProvider>,
+      {
+        organization: OrganizationFixture({features: ['visibility-explore-view']}),
+        initialRouterConfig: {
+          location: {
+            pathname: '/dashboards/',
+            query: {
+              title: 'My widget',
+              dataset: WidgetType.SPANS,
+              displayType: DisplayType.LINE,
+              yAxis: ['count(span.duration)'],
+            },
+          },
+        },
+      }
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Add Widget'}));
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith({
+        index: undefined,
+        widget: expect.objectContaining({
+          widgetType: WidgetType.SPANS,
+          datasetSource: DatasetSource.USER,
+        }),
+      })
+    );
   });
 
   it('should render the widget template title if templates selected', () => {
@@ -825,6 +1200,9 @@ describe('WidgetBuilderSlideout', () => {
     expect(
       await screen.findByPlaceholderText('Write your markdown here...')
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: 'Add Description'})
+    ).not.toBeInTheDocument();
   });
 
   it('should not show the dataset selector for text widgets', async () => {
@@ -881,6 +1259,133 @@ describe('WidgetBuilderSlideout', () => {
       await screen.findByPlaceholderText('Write your markdown here...')
     ).toBeInTheDocument();
     expect(screen.queryByText('Sort by')).not.toBeInTheDocument();
+  });
+
+  it('changes the dataset', async () => {
+    const onSave = jest.fn();
+    MockApiClient.addMockResponse({url: '/organizations/org-slug/members/', body: []});
+    const {router} = render(
+      <WidgetBuilderSlideout
+        dashboard={DashboardFixture([])}
+        dashboardFilters={{release: undefined}}
+        onClose={jest.fn()}
+        onQueryConditionChange={jest.fn()}
+        onSave={onSave}
+        setIsPreviewDraggable={jest.fn()}
+        openWidgetTemplates={false}
+        setOpenWidgetTemplates={jest.fn()}
+      />,
+      {organization, additionalWrapper: WidgetBuilderProvider}
+    );
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Errors'}));
+    expect(screen.queryByRole('option', {name: 'Transactions'})).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('option', {name: 'Issues'}));
+
+    await waitFor(() => {
+      expect(router.location.query).toEqual(expect.objectContaining({dataset: 'issue'}));
+    });
+  });
+
+  it('does not restore a Trace Metrics table when the feature is disabled', async () => {
+    const onSave = jest.fn();
+    const {router} = render(
+      <WidgetBuilderSlideout
+        dashboard={DashboardFixture([])}
+        dashboardFilters={{release: undefined}}
+        onClose={jest.fn()}
+        onQueryConditionChange={jest.fn()}
+        onSave={onSave}
+        setIsPreviewDraggable={jest.fn()}
+        openWidgetTemplates={false}
+        setOpenWidgetTemplates={jest.fn()}
+      />,
+      {
+        organization: OrganizationFixture({features: ['tracemetrics-enabled']}),
+        additionalWrapper: WidgetBuilderProvider,
+        initialRouterConfig: {
+          location: {
+            pathname: '/organizations/org-slug/dashboard/1/',
+            query: {
+              dataset: WidgetType.TRACEMETRICS,
+              displayType: DisplayType.TABLE,
+              field: ['sum(value,alpha_metric,counter,none)'],
+            },
+          },
+        },
+      }
+    );
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Application Metrics'})
+    );
+    await userEvent.click(await screen.findByRole('option', {name: 'Errors'}));
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Errors'}));
+    await userEvent.click(
+      await screen.findByRole('option', {name: 'Application Metrics'})
+    );
+
+    await waitFor(() => {
+      expect(router.location.query).toEqual(
+        expect.objectContaining({displayType: DisplayType.LINE})
+      );
+    });
+  });
+
+  it('shows an error on the dataset and does not save a transaction widget', async () => {
+    const onSave = jest.fn();
+    const validateRequest = MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/dashboards/widgets/',
+      method: 'POST',
+      statusCode: 200,
+    });
+
+    render(
+      <WidgetBuilderSlideout
+        dashboard={DashboardFixture([])}
+        dashboardFilters={{release: undefined}}
+        onClose={jest.fn()}
+        onQueryConditionChange={jest.fn()}
+        onSave={onSave}
+        setIsPreviewDraggable={jest.fn()}
+        openWidgetTemplates={false}
+        setOpenWidgetTemplates={jest.fn()}
+      />,
+      {
+        organization,
+        additionalWrapper: WidgetBuilderProvider,
+        initialRouterConfig: {
+          location: {
+            pathname: '/dashboards/',
+            query: {
+              dataset: WidgetType.TRANSACTIONS,
+              displayType: DisplayType.LINE,
+              title: 'Transactions widget',
+            },
+          },
+        },
+      }
+    );
+
+    const addWidget = await screen.findByRole('button', {name: 'Add Widget'});
+    expect(addWidget).toBeEnabled();
+    await userEvent.click(addWidget);
+
+    const datasetPicker = await screen.findByRole('button', {name: 'Transactions'});
+    expect(datasetPicker).toBeInvalid();
+    expect(validateRequest).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
+
+    await userEvent.click(datasetPicker);
+    const transactionsOption = await screen.findByRole('option', {name: 'Transactions'});
+    expect(transactionsOption).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.hover(within(transactionsOption).getByText('Transactions'));
+    expect(
+      await screen.findByText(
+        'The transactions dataset is deprecated. Use the Spans dataset instead.'
+      )
+    ).toBeInTheDocument();
   });
 
   it('stays in series mode after a dataset round-trip', async () => {

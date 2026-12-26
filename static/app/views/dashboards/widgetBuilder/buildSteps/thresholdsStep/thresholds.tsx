@@ -3,7 +3,7 @@ import styled from '@emotion/styled';
 import {parseAsJson} from 'nuqs';
 import {z} from 'zod';
 
-import {Flex} from '@sentry/scraps/layout';
+import {Flex, Stack} from '@sentry/scraps/layout';
 
 import {CircleIndicator} from 'sentry/components/circleIndicator';
 import {RadioGroup} from 'sentry/components/forms/controls/radioGroup';
@@ -15,10 +15,9 @@ import {SelectField} from 'sentry/components/forms/fields/selectField';
 import type {Polarity} from 'sentry/components/percentChange';
 import {t} from 'sentry/locale';
 import {getThresholdUnitSelectOptions} from 'sentry/views/dashboards/utils';
+import {SectionError} from 'sentry/views/dashboards/widgetBuilder/components/common/sectionError';
 
 import {NEGATIVE_POLARITY_COLOR_ORDER, POSITIVE_POLARITY_COLOR_ORDER} from './constants';
-
-type ThresholdErrors = Partial<Record<ThresholdMaxKeys, string>>;
 
 type ThresholdsStepProps = {
   onThresholdChange: (maxKey: ThresholdMaxKeys, value: string) => void;
@@ -26,7 +25,7 @@ type ThresholdsStepProps = {
   thresholdsConfig: ThresholdsConfig | null;
   dataType?: string;
   dataUnit?: string;
-  errors?: ThresholdErrors;
+  errors?: Partial<Record<ThresholdMaxKeys, string>>;
   onPolarityChange?: (polarity: Polarity) => void;
   onThresholdTimeWindowChange?: (timeWindow: string | undefined) => void;
   preferredPolarity?: Polarity;
@@ -40,6 +39,7 @@ type ThresholdRowProp = {
   minInputProps: NumberFieldProps;
   unitOptions: Array<{label: string; value: string}>;
   unitSelectProps: SelectFieldProps<any>;
+  error?: string;
   maxKey?: ThresholdMaxKeys;
   onThresholdChange?: (maxKey: ThresholdMaxKeys, value: string) => void;
   onUnitChange?: (maxKey: ThresholdMaxKeys, value: string) => void;
@@ -96,6 +96,7 @@ const THRESHOLD_TIME_WINDOW_OPTIONS = [
 ];
 
 function ThresholdRow({
+  error,
   color,
   minInputProps,
   maxInputProps,
@@ -112,20 +113,23 @@ function ThresholdRow({
   };
 
   return (
-    <Flex align="center" gap="xl">
-      <CircleIndicator color={color} size={WIDGET_INDICATOR_SIZE} />
-      <StyledNumberField {...minInputProps} inline={false} disabled />
-      {t('to')}
-      <StyledNumberField onChange={handleChange} {...maxInputProps} inline={false} />
-      {unitOptions.length > 0 && (
-        <StyledSelectField
-          {...unitSelectProps}
-          onChange={onUnitChange}
-          options={unitOptions}
-          inline={false}
-        />
-      )}
-    </Flex>
+    <Stack gap="sm">
+      <Flex align="center" gap="xl">
+        <CircleIndicator color={color} size={WIDGET_INDICATOR_SIZE} />
+        <StyledNumberField {...minInputProps} inline={false} disabled />
+        {t('to')}
+        <StyledNumberField onChange={handleChange} {...maxInputProps} inline={false} />
+        {unitOptions.length > 0 && (
+          <StyledSelectField
+            {...unitSelectProps}
+            onChange={onUnitChange}
+            options={unitOptions}
+            inline={false}
+          />
+        )}
+      </Flex>
+      <SectionError message={error} />
+    </Stack>
   );
 }
 
@@ -175,8 +179,9 @@ export function Thresholds({
         name: 'firstMaximum',
         value: maxOneValue,
         'aria-label': 'First Maximum',
-        error: errors?.max1,
+        'aria-invalid': Boolean(errors?.max1),
       },
+      error: errors?.max1,
       color: bottomColor,
       unitOptions,
       unitSelectProps: {name: 'First unit select', value: unit},
@@ -192,8 +197,9 @@ export function Thresholds({
         name: 'secondMaximum',
         value: maxTwoValue,
         'aria-label': 'Second Maximum',
-        error: errors?.max2,
+        'aria-invalid': Boolean(errors?.max2),
       },
+      error: errors?.max2,
       color: middleColor,
       unitOptions,
       unitSelectProps: {name: 'Second unit select', value: unit, disabled: true},

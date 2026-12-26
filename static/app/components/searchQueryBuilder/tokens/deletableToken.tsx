@@ -65,6 +65,7 @@ export function DeletableToken({
       <InvalidTokenTooltip token={token} state={state} item={item}>
         <HoverFocusBorder>
           <FloatingCloseButton
+            type="button"
             {...gridCellProps}
             tabIndex={-1}
             aria-label={t('Delete %s', label)}

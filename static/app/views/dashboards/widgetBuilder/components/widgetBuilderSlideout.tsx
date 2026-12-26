@@ -67,11 +67,11 @@ import {LegendTypeSelector} from './legendTypeSelector';
 import {WidgetBuilderNameAndDescription} from './nameAndDescFields';
 import {type ThresholdMetaState} from './newWidgetBuilder';
 import {WidgetBuilderQueryFilterBuilder} from './queryFilterBuilder';
-import {SaveButtonGroup} from './saveButtonGroup';
 import {WidgetBuilderSortBySelector} from './sortBySelector';
 import {ThresholdsSection} from './thresholds';
 import {WidgetBuilderTypeSelector} from './typeSelector';
 import {Visualize} from './visualize';
+import {WidgetBuilderForm} from './widgetBuilderForm';
 import {WidgetPreviewContainer} from './widgetPreviewContainer';
 import {WidgetTemplatesList} from './widgetTemplatesList';
 import {WidgetBuilderXAxisSelector} from './xAxisSelector';
@@ -114,7 +114,6 @@ function WidgetBuilderSlideoutInner({
   const {state, dispatch} = useWidgetBuilderContext();
   const [initialState] = useState(state);
   const [customizeFromLibrary, setCustomizeFromLibrary] = useState(false);
-  const [error, setError] = useState<Record<string, any>>({});
   const theme = useTheme();
   const isEditing = useIsEditingWidget();
 
@@ -431,107 +430,108 @@ function WidgetBuilderSlideoutInner({
                   />
                 </Fragment>
               ) : (
-                <Fragment>
-                  <DisableTransactionWidget>
-                    <Section>
-                      <WidgetBuilderNameAndDescription
-                        error={error}
-                        setError={setError}
-                      />
-                    </Section>
-                  </DisableTransactionWidget>
-                  {showDatasetSelector && (
-                    <Section>
-                      <WidgetBuilderDatasetSelector />
-                    </Section>
-                  )}
-                  <DisableTransactionWidget>
-                    <Section>
-                      <WidgetBuilderTypeSelector error={error} setError={setError} />
-                      {isTimeSeriesWidget && <AxisRangeSection />}
-                      {isTimeSeriesWidget && <LegendTypeSelector />}
-                    </Section>
-                    {isTextWidget && (
-                      <Section>
-                        <WidgetBuilderDescriptionField
-                          rows={12}
-                          placeholder={t('Write your markdown here...')}
-                          autosize={false}
-                        />
-                      </Section>
-                    )}
-                    <div ref={observeForDraggablePreview}>
-                      {isSmallScreen && (
+                <WidgetBuilderForm isEditing={isEditing} onSave={onSave}>
+                  {(form, saveErrors) => (
+                    <Fragment>
+                      <DisableTransactionWidget>
                         <Section>
-                          <WidgetPreviewContainer
-                            dashboard={dashboard}
-                            dashboardFilters={dashboardFilters}
-                            widgetInterval={widgetInterval}
-                            isQueryConditionInvalid={isQueryConditionInvalid}
-                            onDataFetched={onDataFetched}
-                            openWidgetTemplates={openWidgetTemplates}
-                          />
+                          <WidgetBuilderNameAndDescription form={form} />
+                        </Section>
+                      </DisableTransactionWidget>
+                      {showDatasetSelector && (
+                        <Section>
+                          <WidgetBuilderDatasetSelector form={form} />
                         </Section>
                       )}
-                    </div>
-                    {isSmallScreen && (
-                      <Section>
-                        <WidgetBuilderFilterBar
-                          releases={dashboard.filters?.release ?? []}
-                        />
-                      </Section>
-                    )}
-                    {showXAxisSelector && (
-                      <Section>
-                        <WidgetBuilderXAxisSelector />
-                      </Section>
-                    )}
-                    {showVisualizeSection && (
-                      <Section>
-                        <Visualize
-                          error={error}
-                          setError={setError}
-                          traceMetricsVisualizeMode={traceMetricsVisualizeMode}
-                        />
-                      </Section>
-                    )}
-                    {showQueryFilterBuilder && (
-                      <Section>
-                        <WidgetBuilderQueryFilterBuilder
-                          onQueryConditionChange={onQueryConditionChange}
-                        />
-                      </Section>
-                    )}
-                    {doesDisplayTypeSupportThresholds(state.displayType) && (
-                      <Section>
-                        <ThresholdsSection
-                          dataType={thresholdMetaState?.dataType}
-                          dataUnit={thresholdMetaState?.dataUnit}
-                          error={error}
-                          setError={setError}
-                        />
-                      </Section>
-                    )}
-                    {showGroupBySelector && (
-                      <Section>
-                        <WidgetBuilderGroupBySelector
-                          preserveAggregateFields={isTraceMetricsEquationTable}
-                        />
-                      </Section>
-                    )}
-                    {showSortByStep && (
-                      <Section>
-                        <WidgetBuilderSortBySelector />
-                      </Section>
-                    )}
-                  </DisableTransactionWidget>
-                  <SaveButtonGroup
-                    isEditing={isEditing}
-                    onSave={onSave}
-                    setError={setError}
-                    onClose={onCloseWithModal}
-                  />
-                </Fragment>
+                      <DisableTransactionWidget>
+                        <Section>
+                          <WidgetBuilderTypeSelector error={saveErrors.displayType} />
+                          {isTimeSeriesWidget && <AxisRangeSection />}
+                          {isTimeSeriesWidget && <LegendTypeSelector />}
+                        </Section>
+                        {isTextWidget && (
+                          <Section>
+                            <WidgetBuilderDescriptionField
+                              rows={12}
+                              placeholder={t('Write your markdown here...')}
+                              autosize={false}
+                            />
+                          </Section>
+                        )}
+                        <div ref={observeForDraggablePreview}>
+                          {isSmallScreen && (
+                            <Section>
+                              <WidgetPreviewContainer
+                                dashboard={dashboard}
+                                dashboardFilters={dashboardFilters}
+                                widgetInterval={widgetInterval}
+                                isQueryConditionInvalid={isQueryConditionInvalid}
+                                onDataFetched={onDataFetched}
+                                openWidgetTemplates={openWidgetTemplates}
+                              />
+                            </Section>
+                          )}
+                        </div>
+                        {isSmallScreen && (
+                          <Section>
+                            <WidgetBuilderFilterBar
+                              releases={dashboard.filters?.release ?? []}
+                            />
+                          </Section>
+                        )}
+                        {showXAxisSelector && (
+                          <Section>
+                            <WidgetBuilderXAxisSelector />
+                          </Section>
+                        )}
+                        {showVisualizeSection && (
+                          <Section>
+                            <Visualize
+                              error={saveErrors.visualize}
+                              traceMetricsVisualizeMode={traceMetricsVisualizeMode}
+                            />
+                          </Section>
+                        )}
+                        {showQueryFilterBuilder && (
+                          <Section>
+                            <WidgetBuilderQueryFilterBuilder
+                              onQueryConditionChange={onQueryConditionChange}
+                            />
+                          </Section>
+                        )}
+                        {doesDisplayTypeSupportThresholds(state.displayType) && (
+                          <Section>
+                            <ThresholdsSection
+                              errors={saveErrors.thresholds}
+                              dataType={thresholdMetaState?.dataType}
+                              dataUnit={thresholdMetaState?.dataUnit}
+                            />
+                          </Section>
+                        )}
+                        {showGroupBySelector && (
+                          <Section>
+                            <WidgetBuilderGroupBySelector
+                              preserveAggregateFields={isTraceMetricsEquationTable}
+                            />
+                          </Section>
+                        )}
+                        {showSortByStep && (
+                          <Section>
+                            <WidgetBuilderSortBySelector />
+                          </Section>
+                        )}
+                      </DisableTransactionWidget>
+                      <Flex gap="lg">
+                        <Button onClick={onCloseWithModal} variant="secondary">
+                          {t('Cancel')}
+                        </Button>
+                        <form.SubmitButton>
+                          {isEditing ? t('Update Widget') : t('Add Widget')}
+                        </form.SubmitButton>
+                      </Flex>
+                    </Fragment>
+                  )}
+                </WidgetBuilderForm>
               )}
             </Container>
           </Fragment>
