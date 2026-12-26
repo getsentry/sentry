@@ -519,22 +519,6 @@
       }
     },
     {
-      "crumbs": "Settings → Organization → Projects → <project> → Processing → Logs",
-      "path": "/settings/projects/{project_slug}/logs/",
-      "when": {
-        "all": [
-          {
-            "flag": "explore-automatic-json-expansion-ui"
-          },
-          {
-            "not": {
-              "deployment": "self_hosted_errors_only"
-            }
-          }
-        ]
-      }
-    },
-    {
       "crumbs": "Settings → Organization → Projects → <project> → Processing → PlayStation",
       "path": "/settings/projects/{project_slug}/playstation/",
       "when": {

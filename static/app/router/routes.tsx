@@ -794,14 +794,6 @@ export function buildRoutes(): RouteObject[] {
     },
     {
       handle: {
-        settingsProjectSwitch: {switchTo: '/settings/:orgId/projects/:projectId/logs/'},
-      },
-      path: 'logs/',
-      name: t('Logs'),
-      component: make(() => import('sentry/views/settings/project/projectLogs')),
-    },
-    {
-      handle: {
         settingsProjectSwitch: {
           switchTo: '/settings/:orgId/projects/:projectId/playstation/',
         },
