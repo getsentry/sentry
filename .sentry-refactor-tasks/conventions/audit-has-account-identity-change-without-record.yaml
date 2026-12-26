@@ -39,12 +39,15 @@ fix: |
         type="email-changed",
         actor=request.user,
         ip_address=request.META["REMOTE_ADDR"],
+        send_email=False,
     )
 
     1. First check whether a function that the code calls already records it.
-    2. It emails the user with the template `sentry/emails/<type>.html` and `.txt`.
-       Email changes and identity unlinks have no template yet, so add one, or
-       pass `send_email=False` to only log the change.
+    2. `send_email=False` only logs the change. Without it,
+       `generate_security_email` raises `ValueError` for a `type` it does not
+       know, and it knows none for email changes or identity unlinks. To also
+       notify the user, first add the type there with its `.html` and `.txt`
+       templates.
     3. The email goes to `account.email`. When the primary email changes, the
        notice has to reach the OLD address, so do not call it with an account that
        already has the new one.
@@ -62,7 +65,7 @@ examples:
   good:
     - |
       user.update(email=new_email)
-      capture_security_activity(account=user, type="email-changed", actor=request.user, ip_address=ip)
+      capture_security_activity(account=user, type="email-changed", actor=request.user, ip_address=ip, send_email=False)
     - 'user = User.objects.create(username=email, email=email)'
 
 search:
