@@ -60,10 +60,42 @@ describe('getPollInterval', () => {
     'org/repo': {pr_creation_status: 'completed'} as any,
   };
 
+  const updatedAt = Date.parse('2026-01-01T00:00:00Z');
+  const minutes = (n: number) => n * 60_000;
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   it('polls slowly when pollPR is set and a PR has been created, even when idle', () => {
     const state = makeState({status: 'completed', repo_pr_states: completedPr});
+    jest.spyOn(Date, 'now').mockReturnValue(updatedAt + minutes(1));
     expect(getPollInterval({autofixState: state, runStarted: false, pollPR: true})).toBe(
       10000
+    );
+  });
+
+  it('backs off PR polling once the run has been quiet for 10 minutes', () => {
+    const state = makeState({status: 'completed', repo_pr_states: completedPr});
+    jest.spyOn(Date, 'now').mockReturnValue(updatedAt + minutes(10));
+    expect(getPollInterval({autofixState: state, runStarted: false, pollPR: true})).toBe(
+      60_000
+    );
+  });
+
+  it('stops PR polling once the run has been quiet for an hour', () => {
+    const state = makeState({status: 'completed', repo_pr_states: completedPr});
+    jest.spyOn(Date, 'now').mockReturnValue(updatedAt + minutes(60));
+    expect(getPollInterval({autofixState: state, runStarted: false, pollPR: true})).toBe(
+      false
+    );
+  });
+
+  it('keeps polling while processing even when the run looks quiet', () => {
+    const state = makeState({status: 'processing', repo_pr_states: completedPr});
+    jest.spyOn(Date, 'now').mockReturnValue(updatedAt + minutes(120));
+    expect(getPollInterval({autofixState: state, runStarted: false, pollPR: true})).toBe(
+      1000
     );
   });
 
