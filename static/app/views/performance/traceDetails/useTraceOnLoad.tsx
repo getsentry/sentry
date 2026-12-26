@@ -1,4 +1,4 @@
-import {useLayoutEffect, useState} from 'react';
+import {useEffectEvent, useLayoutEffect, useState} from 'react';
 
 import type {Event} from 'sentry/types/event';
 
@@ -41,7 +41,8 @@ type UseTraceScrollToEventOnLoadOptions = {
 export function useTraceOnLoad(
   options: UseTraceScrollToEventOnLoadOptions
 ): 'success' | 'error' | 'pending' | 'idle' {
-  const {tree, pathToNodeOrEventId, onTraceLoad} = options;
+  const {tree, pathToNodeOrEventId} = options;
+  const onTraceLoad = useEffectEvent(options.onTraceLoad);
 
   const [status, setStatus] = useState<'success' | 'error' | 'pending' | 'idle'>('idle');
 
@@ -89,7 +90,7 @@ export function useTraceOnLoad(
     return () => {
       cancel = true;
     };
-  }, [tree, onTraceLoad, pathToNodeOrEventId]);
+  }, [tree, pathToNodeOrEventId]);
 
   return status;
 }
@@ -103,7 +104,8 @@ type UseTraceIssuesOnLoadOptions = {
 export function useTraceIssuesOnLoad(
   options: UseTraceIssuesOnLoadOptions
 ): 'success' | 'error' | 'pending' | 'idle' {
-  const {tree, onTraceLoad} = options;
+  const {tree} = options;
+  const onTraceLoad = useEffectEvent(options.onTraceLoad);
 
   const [status, setStatus] = useState<'success' | 'error' | 'pending' | 'idle'>('idle');
 
@@ -139,7 +141,7 @@ export function useTraceIssuesOnLoad(
     return () => {
       cancel = true;
     };
-  }, [tree, onTraceLoad, options.event]);
+  }, [tree, options.event]);
 
   return status;
 }
