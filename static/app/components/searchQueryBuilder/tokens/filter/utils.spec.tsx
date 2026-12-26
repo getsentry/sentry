@@ -7,6 +7,9 @@ import {
   escapeTagValueForSearch,
   formatFilterValue,
   getValidOpsForFilter,
+  OP_LABELS,
+  regexPatternToSearchValue,
+  searchValueToRegexPattern,
   unescapeAsteriskSearchValue,
   unescapeTagValue,
 } from './utils';
@@ -354,5 +357,204 @@ describe('formatFilterValue', () => {
         } as any,
       })
     ).toBe('foo\\\\*bar');
+  });
+});
+
+function withLabels<T extends {operator: TermOperator}>(rows: T[]) {
+  return rows.map(row => ({...row, label: OP_LABELS[row.operator]}));
+}
+
+describe('searchValueToRegexPattern', () => {
+  it.each(
+    withLabels([
+      {
+        value: 'abc.123(hello)',
+        operator: TermOperator.CONTAINS,
+        expected: 'abc\\.123\\(hello\\)',
+      },
+      {value: 'abc.', operator: TermOperator.STARTS_WITH, expected: '^abc\\.'},
+      {value: '.log', operator: TermOperator.ENDS_WITH, expected: '\\.log$'},
+      {value: 'firefox', operator: TermOperator.DEFAULT, expected: '^firefox$'},
+      {
+        value: 'a+b?c|d[e]{f}^$',
+        operator: TermOperator.CONTAINS,
+        expected: 'a\\+b\\?c\\|d\\[e\\]\\{f\\}\\^\\$',
+      },
+    ])
+  )(
+    'escapes and anchors $value as $expected when the operator is $label',
+    ({value, operator, expected}) => {
+      expect(searchValueToRegexPattern(value, operator)).toBe(expected);
+    }
+  );
+
+  it.each(['foo*bar', 'foo\\*bar'])(
+    'treats asterisks in %s as literal when the operator is contains',
+    value => {
+      expect(searchValueToRegexPattern(value, TermOperator.CONTAINS)).toBe('foo\\*bar');
+    }
+  );
+
+  it.each([
+    {value: '*foo*bar*', expected: 'foo.*bar'},
+    {value: 'foo**bar', expected: '^foo.*bar$'},
+    {value: 'foo*', expected: '^foo'},
+    {value: '*', expected: '.*'},
+    {value: '**', expected: '.*'},
+  ])(
+    'turns wildcards in $value into $expected when the operator is is',
+    ({value, expected}) => {
+      expect(searchValueToRegexPattern(value, TermOperator.DEFAULT)).toBe(expected);
+    }
+  );
+
+  it.each(
+    withLabels([{operator: TermOperator.CONTAINS}, {operator: TermOperator.DEFAULT}])
+  )('returns null when the value is empty and the operator is $label', ({operator}) => {
+    expect(searchValueToRegexPattern('', operator)).toBeNull();
+  });
+
+  it('unescapes quotes when the value has escaped quotes', () => {
+    expect(searchValueToRegexPattern('say \\"hi\\"', TermOperator.DEFAULT)).toBe(
+      '^say "hi"$'
+    );
+  });
+
+  it.each(
+    withLabels([
+      {value: 'foo\\nbar', operator: TermOperator.CONTAINS, expected: 'foo\\\\nbar'},
+      {
+        value: 'C:\\Users\\x.txt',
+        operator: TermOperator.CONTAINS,
+        expected: 'C:\\\\Users\\\\x\\.txt',
+      },
+      {value: 'a\\*b', operator: TermOperator.DEFAULT, expected: '^a\\*b$'},
+      {value: 'C:\\Users', operator: TermOperator.DEFAULT, expected: '^C:\\\\Users$'},
+    ])
+  )(
+    'escapes backslashes in $value as $expected when the operator is $label',
+    ({value, operator, expected}) => {
+      expect(searchValueToRegexPattern(value, operator)).toBe(expected);
+    }
+  );
+
+  it.each(
+    withLabels([
+      {value: 'a\\\\b', operator: TermOperator.CONTAINS},
+      {value: 'a\\%', operator: TermOperator.STARTS_WITH},
+      {value: 'a\\_', operator: TermOperator.ENDS_WITH},
+      {value: 'a\\', operator: TermOperator.CONTAINS},
+      {value: '*a\\b*', operator: TermOperator.DEFAULT},
+    ])
+  )(
+    'returns null when the backend gives the backslash in $value no single meaning under $label',
+    ({value, operator}) => {
+      expect(searchValueToRegexPattern(value, operator)).toBeNull();
+    }
+  );
+
+  it('returns null when the operator is not a text operator', () => {
+    expect(searchValueToRegexPattern('5', TermOperator.GREATER_THAN)).toBeNull();
+  });
+});
+
+describe('regexPatternToSearchValue', () => {
+  it.each(
+    withLabels([
+      {value: 'abc.123(hello)', operator: TermOperator.CONTAINS},
+      {value: 'abc.', operator: TermOperator.STARTS_WITH},
+      {value: '.log', operator: TermOperator.ENDS_WITH},
+      {value: 'firefox', operator: TermOperator.DEFAULT},
+      {value: 'foo\\*bar', operator: TermOperator.CONTAINS},
+      {value: 'foo\\nbar', operator: TermOperator.CONTAINS},
+      {value: '*foo*bar*', operator: TermOperator.DEFAULT},
+      {value: 'foo*', operator: TermOperator.DEFAULT},
+      {value: '*', operator: TermOperator.DEFAULT},
+      {value: 'a\\*b', operator: TermOperator.DEFAULT},
+      {value: 'C:\\Users', operator: TermOperator.DEFAULT},
+    ])
+  )('converts $value back when the operator is $label', ({value, operator}) => {
+    const pattern = searchValueToRegexPattern(value, operator);
+
+    expect(pattern).not.toBeNull();
+    expect(regexPatternToSearchValue(pattern!, operator)).toBe(value);
+  });
+
+  it('escapes the asterisk when converting a contains value with a literal asterisk back', () => {
+    const pattern = searchValueToRegexPattern('foo*bar', TermOperator.CONTAINS);
+
+    expect(regexPatternToSearchValue(pattern!, TermOperator.CONTAINS)).toBe('foo\\*bar');
+  });
+
+  it.each(
+    withLabels([
+      {pattern: '^abc\\.', operator: TermOperator.STARTS_WITH, expected: 'abc.'},
+      {pattern: '^abcd', operator: TermOperator.STARTS_WITH, expected: 'abcd'},
+      {pattern: '^firefox$', operator: TermOperator.DEFAULT, expected: 'firefox'},
+    ])
+  )(
+    'strips anchors from $pattern when the operator is $label',
+    ({pattern, operator, expected}) => {
+      expect(regexPatternToSearchValue(pattern, operator)).toBe(expected);
+    }
+  );
+
+  it.each([
+    {pattern: 'a\\.b', expected: 'a.b'},
+    {pattern: 'a', expected: 'a'},
+  ])(
+    'unescapes $pattern as $expected when the operator is contains',
+    ({pattern, expected}) => {
+      expect(regexPatternToSearchValue(pattern, TermOperator.CONTAINS)).toBe(expected);
+    }
+  );
+
+  it.each([
+    {pattern: 'a', expected: '*a*'},
+    {pattern: '^a.*b', expected: 'a*b*'},
+    {pattern: '.*', expected: '*'},
+  ])(
+    'adds wildcards for missing anchors in $pattern when the operator is is',
+    ({pattern, expected}) => {
+      expect(regexPatternToSearchValue(pattern, TermOperator.DEFAULT)).toBe(expected);
+    }
+  );
+
+  it.each(
+    withLabels([
+      {pattern: 'abc$', operator: TermOperator.STARTS_WITH},
+      {pattern: '^abc', operator: TermOperator.ENDS_WITH},
+      {pattern: '^abc$', operator: TermOperator.CONTAINS},
+      {pattern: '^abc$', operator: TermOperator.STARTS_WITH},
+    ])
+  )(
+    'drops the anchors in $pattern when the operator is $label and cannot express them',
+    ({pattern, operator}) => {
+      expect(regexPatternToSearchValue(pattern, operator)).toBe('abc');
+    }
+  );
+
+  it.each(
+    withLabels([
+      {pattern: 'a.*b', operator: TermOperator.CONTAINS},
+      {pattern: '^a.*b', operator: TermOperator.STARTS_WITH},
+      {pattern: 'a.*.*b', operator: TermOperator.DEFAULT},
+    ])
+  )(
+    'returns null when the operator is $label and cannot express the wildcards in $pattern',
+    ({pattern, operator}) => {
+      expect(regexPatternToSearchValue(pattern, operator)).toBeNull();
+    }
+  );
+
+  it.each(['\\d+', '[0-9]', 'a|b'])(
+    'returns null when %s uses regex syntax beyond escapes and wildcards',
+    pattern => {
+      expect(regexPatternToSearchValue(pattern, TermOperator.DEFAULT)).toBeNull();
+    }
+  );
+
+  it('returns null when the value would end in a backslash', () => {
+    expect(regexPatternToSearchValue('^a b\\\\$', TermOperator.DEFAULT)).toBeNull();
   });
 });
