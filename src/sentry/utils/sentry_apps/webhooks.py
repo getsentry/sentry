@@ -287,6 +287,7 @@ def send_and_save_webhook_request(
     sentry_app: SentryApp | RpcSentryApp,
     app_platform_event: AppPlatformEvent[T],
     url: str | None = None,
+    subject: tuple[str, str] | None = None,
 ) -> Response:
     """
     Notify a SentryApp's webhook about an incident and log response on redis.
@@ -294,6 +295,7 @@ def send_and_save_webhook_request(
     :param sentry_app: The SentryApp to notify via a webhook.
     :param app_platform_event: Incident data. See AppPlatformEvent.
     :param url: The URL to hit for this webhook if it is different from `sentry_app.webhook_url`.
+    :param subject: The (subject_id, subject_type) to log, when the payload doesn't carry it.
     :return: Webhook response
     """
     from sentry.sentry_apps.metrics import SentryAppInteractionEvent, SentryAppInteractionType
@@ -328,7 +330,7 @@ def send_and_save_webhook_request(
         if not url:
             return Response()
 
-        subject_id, subject_type = extract_webhook_subject(
+        subject_id, subject_type = subject or extract_webhook_subject(
             app_platform_event.resource, event, app_platform_event.data
         )
 
