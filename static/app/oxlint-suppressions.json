@@ -2328,7 +2328,6 @@
     "@sentry/scraps/no-dom-coupling": {"count": 2}
   },
   "views/dashboards/widgetBuilder/buildSteps/thresholdsStep/thresholds.tsx": {
-    "@sentry/scraps/no-dom-coupling": {"count": 1},
     "@sentry/scraps/no-legacy-colors": {"count": 4}
   },
   "views/dashboards/widgetBuilder/buildSteps/thresholdsStep/thresholdsHoverWrapper.tsx": {
