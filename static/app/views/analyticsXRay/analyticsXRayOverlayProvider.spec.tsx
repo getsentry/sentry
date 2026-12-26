@@ -4,7 +4,10 @@ import {UserFixture} from 'sentry-fixture/user';
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 
 import {ConfigStore} from 'sentry/stores/configStore';
-import {setAnalyticsXRayEnabled} from 'sentry/utils/analytics/analyticsXRay';
+import {
+  isAnalyticsXRayCapturing,
+  setAnalyticsXRayEnabled,
+} from 'sentry/utils/analytics/analyticsXRay';
 
 import {AnalyticsXRayOverlayProvider} from './analyticsXRayOverlayProvider';
 
@@ -30,6 +33,7 @@ describe('AnalyticsXRayOverlayProvider', () => {
     );
 
     expect(await screen.findByTestId('analytics-xray-overlay')).toBeInTheDocument();
+    expect(isAnalyticsXRayCapturing()).toBe(true);
   });
 
   it('hides the overlay from users who are not Sentry employees', () => {
@@ -41,5 +45,6 @@ describe('AnalyticsXRayOverlayProvider', () => {
     );
 
     expect(screen.queryByTestId('analytics-xray-overlay')).not.toBeInTheDocument();
+    expect(isAnalyticsXRayCapturing()).toBe(false);
   });
 });
