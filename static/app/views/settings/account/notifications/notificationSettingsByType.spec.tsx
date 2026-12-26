@@ -62,6 +62,7 @@ function renderComponent({
   notificationProviders = [],
   identities = [],
   organizationIntegrations = [],
+  organization,
   organizations = [],
   notificationType = 'alerts',
 }: {
@@ -69,6 +70,7 @@ function renderComponent({
   notificationOptions?: NotificationOptionsObject[];
   notificationProviders?: NotificationProvidersObject[];
   notificationType?: string;
+  organization?: Organization;
   organizationIntegrations?: OrganizationIntegration[];
   organizations?: Organization[];
 }) {
@@ -83,7 +85,9 @@ function renderComponent({
 
   OrganizationsStore.load(organizations);
 
-  return render(<NotificationSettingsByType notificationType={notificationType} />);
+  return render(<NotificationSettingsByType notificationType={notificationType} />, {
+    organization,
+  });
 }
 
 describe('NotificationSettingsByType', () => {
@@ -351,6 +355,113 @@ describe('NotificationSettingsByType', () => {
         })
       )
     );
+  });
+
+  it('turns inbox push notifications off', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      organization: OrganizationFixture({features: ['inbox-push-notifications']}),
+    });
+    const changeProvidersMock = MockApiClient.addMockResponse({
+      url: '/users/me/notification-providers/',
+      method: 'PUT',
+      body: [],
+    });
+
+    // Push is on by default, even though there are no saved settings.
+    const trigger = await screen.findByRole('button', {name: 'Send notifications to'});
+    expect(trigger).toHaveTextContent('Email, Push');
+
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole('option', {name: 'Push'}));
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(changeProvidersMock).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: expect.objectContaining({
+            providers: ['email'],
+            disabledProviders: ['push'],
+          }),
+        })
+      )
+    );
+  });
+
+  it('turns inbox push notifications back on', async () => {
+    renderComponent({
+      notificationType: 'inbox',
+      organization: OrganizationFixture({features: ['inbox-push-notifications']}),
+      notificationProviders: [
+        {
+          id: '1',
+          type: 'inbox',
+          scopeType: 'user',
+          scopeIdentifier: '1',
+          provider: 'push',
+          value: 'never',
+        },
+      ],
+    });
+    const changeProvidersMock = MockApiClient.addMockResponse({
+      url: '/users/me/notification-providers/',
+      method: 'PUT',
+      body: [],
+    });
+
+    const trigger = await screen.findByRole('button', {name: 'Send notifications to'});
+    expect(trigger).not.toHaveTextContent('Push');
+
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole('option', {name: 'Push'}));
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() =>
+      expect(changeProvidersMock).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: expect.objectContaining({
+            providers: ['email', 'push'],
+            disabledProviders: undefined,
+          }),
+        })
+      )
+    );
+  });
+
+  it('hides push without the feature and does not change it on save', async () => {
+    renderComponent({notificationType: 'inbox'});
+    const changeProvidersMock = MockApiClient.addMockResponse({
+      url: '/users/me/notification-providers/',
+      method: 'PUT',
+      body: [],
+    });
+
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Send notifications to'})
+    );
+    expect(screen.queryByRole('option', {name: 'Push'})).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('option', {name: 'Email'}));
+    await userEvent.keyboard('{Escape}');
+
+    await waitFor(() =>
+      expect(changeProvidersMock).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: expect.objectContaining({providers: [], disabledProviders: undefined}),
+        })
+      )
+    );
+  });
+
+  it('only offers push for inbox notifications', async () => {
+    renderComponent({
+      organization: OrganizationFixture({features: ['inbox-push-notifications']}),
+    });
+
+    await selectEvent.openMenu(
+      await screen.findByRole('combobox', {name: 'Delivery Method'})
+    );
+    expect(screen.queryByText('Push')).not.toBeInTheDocument();
   });
 
   it('saves an inbox category toggle as a user setting', async () => {

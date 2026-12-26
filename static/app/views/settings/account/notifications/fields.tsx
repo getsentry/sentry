@@ -170,6 +170,7 @@ export const NOTIFICATION_SETTING_FIELDS = {
       ['slack', t('Slack')],
       ['slack_staging', t('Slack (Staging)')],
       ['msteams', t('Microsoft Teams')],
+      ['push', t('Push')],
     ],
     help: t('Where personal notifications will be sent.'),
     multiple: true,
