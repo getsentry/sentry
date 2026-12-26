@@ -635,6 +635,32 @@ def cache_miss_rate(_: ResolvedArguments, settings: ResolverSettings) -> Column.
     )
 
 
+def gen_ai_cache_hit_rate(_: ResolvedArguments, settings: ResolverSettings) -> Column.BinaryFormula:
+    extrapolation_mode = settings["extrapolation_mode"]
+
+    # Input tokens already include cached tokens, so the ratio is the share of prompt tokens
+    # read from the cache.
+    return Column.BinaryFormula(
+        left=Column(
+            aggregation=AttributeAggregation(
+                aggregate=Function.FUNCTION_SUM,
+                key=AttributeKey(
+                    name="gen_ai.usage.cache_read.input_tokens", type=AttributeKey.TYPE_INT
+                ),
+                extrapolation_mode=extrapolation_mode,
+            )
+        ),
+        op=Column.BinaryFormula.OP_DIVIDE,
+        right=Column(
+            aggregation=AttributeAggregation(
+                aggregate=Function.FUNCTION_SUM,
+                key=AttributeKey(name="gen_ai.usage.input_tokens", type=AttributeKey.TYPE_INT),
+                extrapolation_mode=extrapolation_mode,
+            )
+        ),
+    )
+
+
 def ttfd_contribution_rate(
     _: ResolvedArguments, settings: ResolverSettings
 ) -> Column.BinaryFormula:
@@ -1087,6 +1113,13 @@ SPAN_FORMULA_DEFINITIONS = {
         formula_resolver=cache_miss_rate,
         is_aggregate=True,
     ),
+    "gen_ai_cache_hit_rate": FormulaDefinition(
+        default_search_type="percentage",
+        arguments=[],
+        formula_resolver=gen_ai_cache_hit_rate,
+        is_aggregate=True,
+        valid_arithmetic=True,
+    ),
     "trace_status_rate": FormulaDefinition(
         default_search_type="percentage",
         is_aggregate=True,
@@ -1225,6 +1258,7 @@ SPAN_FORMULA_DEFINITIONS = {
             AttributeArgumentDefinition(
                 attribute_types={
                     "duration",
+                    "integer",
                     "number",
                     "percentage",
                     *constants.SIZE_TYPE,
@@ -1234,6 +1268,7 @@ SPAN_FORMULA_DEFINITIONS = {
             AttributeArgumentDefinition(
                 attribute_types={
                     "duration",
+                    "integer",
                     "number",
                     "percentage",
                     *constants.SIZE_TYPE,

@@ -161,6 +161,8 @@ EAP_FUNCTIONS = [
     "user_misery",
     "performance_score",
     "opportunity_score",
+    "division",
+    "gen_ai_cache_hit_rate",
 ]
 
 

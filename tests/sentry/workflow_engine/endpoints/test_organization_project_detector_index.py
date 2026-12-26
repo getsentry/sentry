@@ -691,6 +691,25 @@ class OrganizationProjectDetectorIndexPostTest(OrganizationProjectDetectorIndexB
         assert query_sub.snuba_query.aggregate == equation
         assert query_sub.snuba_query.event_types == [SnubaQueryEventType.EventType.TRACE_ITEM_SPAN]
 
+    def test_use_spans_ratio_function_as_aggregate(self) -> None:
+        for aggregate in [
+            "gen_ai_cache_hit_rate()",
+            "division(gen_ai.usage.cache_read.input_tokens,gen_ai.usage.input_tokens)",
+        ]:
+            with self.subTest(aggregate=aggregate), self.tasks():
+                response = self.get_success_response(
+                    self.organization.slug,
+                    self.project.slug,
+                    **self._spans_equation_data(aggregate),
+                    status_code=201,
+                )
+
+                data_source = DataSource.objects.get(detector=response.data["id"])
+                query_sub = QuerySubscription.objects.get(id=int(data_source.source_id))
+                assert query_sub.status == QuerySubscription.Status.ACTIVE.value
+                assert query_sub.subscription_id is not None
+                assert query_sub.snuba_query.aggregate == aggregate
+
     def test_use_spans_equation_as_aggregate_without_feature(self) -> None:
         response = self.get_error_response(
             self.organization.slug,
