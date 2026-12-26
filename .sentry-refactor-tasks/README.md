@@ -40,8 +40,13 @@ the code that is already here, so they list the existing violations. Each one is
 named `<suite>-<rule>` after its rule: `api.returnsUnpaginatedList` is
 `api-returns-unpaginated-list`. When you change a rule, change its convention too.
 
-`api.makesExistingInputStricter` has no convention. It compares the code before
-and after a PR, so it cannot have existing violations.
+Two rules have no convention:
+
+- `api.makesExistingInputStricter` compares the code before and after a PR, so it
+  cannot have existing violations.
+- `api.readsRequestBodyOutsideSerializer` is covered by the S026 API lint, which
+  scans all of `src/` and keeps the existing violations in
+  `api_exceptions/exceptions.json`.
 
 `api-*` conventions with `severity: info` find API shapes that callers already
 depend on. Their `fix` text says how to move callers over, not to change the
