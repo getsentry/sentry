@@ -20,6 +20,7 @@ from sentry.lang.native.flamegraphs import (
     Flamegraphs,
     FlamegraphSymbolicationInput,
     Stacktrace,
+    apply_stack_trace_rules,
     expand_inline_frames,
 )
 from sentry.lang.native.symbolicator import FrameOrder, Symbolicator, SymbolicatorFunction
@@ -603,6 +604,14 @@ def _process_flamegraphs(symbolicator: Symbolicator, data: Any) -> bool:
                     continue
                 reason = "merge_error"
                 output = merge_frames(payload, symbolication_input.frame_ids, resolved_stacktraces)
+                # JavaScript frames get their `in_app` from the source map heuristic instead.
+                if payload["platform"] not in JAVASCRIPT_PLATFORMS:
+                    try:
+                        apply_stack_trace_rules(symbolicator.project, data, output)
+                    except Exception as error:
+                        # The frames stay symbolicated, with the SDK's `in_app`.
+                        sentry_sdk.capture_exception(error)
+                        metrics.incr("process.native.flamegraph.stack_trace_rules_error")
                 reason = "save_error"
                 if flamegraphs.save(attachment_index, output):
                     attachments_changed = True
