@@ -1123,17 +1123,16 @@ class AuthLoginEndpointTest(APITestCase):
 
         assert response.status_code == 204
 
-    def test_cancel_mfa_login_clears_webauthn_challenge(self) -> None:
+    def test_cancel_mfa_login_keeps_other_webauthn_challenges(self) -> None:
         session = self.client.session
-        session["webauthn_authentication_state"] = "state"
+        session["webauthn_authentication_states"] = {"challenge": "sudo state"}
         session.save()
         self.client.cookies[settings.SESSION_COOKIE_NAME] = session.session_key or ""
-        assert self.client.session["webauthn_authentication_state"] == "state"
 
         response = self.client.delete(reverse("sentry-api-0-auth-2fa"))
 
         assert response.status_code == 204
-        assert "webauthn_authentication_state" not in self.client.session
+        assert self.client.session["webauthn_authentication_states"] == {"challenge": "sudo state"}
 
     @patch("sentry.auth.authenticators.U2fInterface.is_available", return_value=True)
     @patch(
@@ -1211,7 +1210,7 @@ class AuthLoginEndpointTest(APITestCase):
         U2fInterface().enroll(self.user)
         self.get_response(username=self.user.username, password="admin")
         session = self.client.session
-        session["webauthn_authentication_state"] = "state"
+        session["webauthn_authentication_states"] = {"challenge": "state"}
         session.save()
 
         response = self.client.post(
