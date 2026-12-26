@@ -130,7 +130,8 @@ class ProjectArtifactLookupEndpoint(ProjectEndpoint):
                     artifact.get_objectstore_session(),
                     artifact.organization_id,
                     artifact.storage_path,
-                    presigned=options.get("sourcemaps.artifact-bundles.presigned-urls"),
+                    presigned=options.get("objectstore.presigned-urls")
+                    or options.get("sourcemaps.artifact-bundles.presigned-urls"),
                 )
             )
         file = artifact.file

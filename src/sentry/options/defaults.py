@@ -4614,6 +4614,14 @@ register(
 # Fraction of attachments that are being stored exclusively in the new objectstore.
 register("objectstore.enable_for.attachments", default=0.0, flags=FLAG_AUTOMATOR_MODIFIABLE)
 
+# Use presigned GET URLs for Objectstore download redirects and internal downloads.
+register(
+    "objectstore.presigned-urls",
+    type=Bool,
+    default=False,
+    flags=FLAG_MODIFIABLE_BOOL | FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 # Fraction of expiring pending attachments that are checked for a matching event before
 # being deleted. Each check costs one nodestore read.
 register(

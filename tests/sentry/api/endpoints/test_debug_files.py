@@ -26,6 +26,7 @@ from sentry.models.release import Release
 from sentry.models.releasefile import ReleaseFile
 from sentry.tasks.assemble import assemble_dif
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.helpers.response import close_streaming_response
 from sentry.testutils.objectstore import debug_files_test_both_backends
 from sentry.testutils.skips import requires_objectstore
@@ -624,6 +625,7 @@ class DebugFileObjectstoreRedirectTest(DebugFilesTestCases):
             raise TypeError("Debug file download has no id")
         return download_id
 
+    @override_options({"objectstore.presigned-urls": True})
     def test_internal_request_redirects_to_objectstore(self) -> None:
         download_id = self._upload_and_get_download_id()
 
@@ -633,6 +635,8 @@ class DebugFileObjectstoreRedirectTest(DebugFilesTestCases):
         assert response.status_code == 302
         # Internal callers are redirected straight to Objectstore, not through the cell proxy.
         assert "/organizations/" not in response["Location"]
+        assert "os_sig=" in response["Location"]
+        assert "os_auth=" not in response["Location"]
         self._assert_successful_download(response, PROGUARD_SOURCE)
 
     def test_external_request_redirects_to_cell_proxy(self) -> None:

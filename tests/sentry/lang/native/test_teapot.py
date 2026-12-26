@@ -24,6 +24,7 @@ from sentry.lang.native.teapot import (
     _uid_from_nvdbg_filename,
     submit_to_teapot,
 )
+from sentry.testutils.helpers.options import override_options
 
 
 class _FakeProject:
@@ -105,8 +106,11 @@ def _skip_retry_backoff() -> Iterator[None]:
 @pytest.fixture(autouse=True)
 def mock_objectstore() -> Iterator[mock.Mock]:
     # teapot presigns each attachment via objectstore.get_internal_download_url.
-    get_url = mock.Mock(side_effect=lambda _session, key: f"http://objectstore/{key}?sig=abc")
+    get_url = mock.Mock(
+        side_effect=lambda _session, key, presigned: f"http://objectstore/{key}?sig=abc"
+    )
     with (
+        override_options({"objectstore.presigned-urls": True}),
         mock.patch("sentry.lang.native.teapot.get_session", return_value=mock.Mock()),
         mock.patch("sentry.lang.native.teapot.get_internal_download_url", get_url),
     ):
@@ -535,6 +539,7 @@ def test_client_sends_presigned_urls(mock_objectstore: mock.Mock) -> None:
     # Both attachments (dump + shader) are presigned via the shared internal
     # objectstore helper, keyed by their stored_id.
     assert mock_objectstore.call_count == 2
+    assert all(call.kwargs["presigned"] for call in mock_objectstore.call_args_list)
     assert {call.args[1] for call in mock_objectstore.call_args_list} == {
         "dump-obj-id",
         "nvdbg-obj-id",
