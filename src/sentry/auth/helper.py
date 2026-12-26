@@ -24,7 +24,12 @@ from django.utils.translation import gettext_lazy as _
 from sentry import audit_log, features, options
 from sentry.api.invite_helper import ApiInviteHelper, remove_invite_details_from_session
 from sentry.audit_log.services.log import AuditLogEvent, log_service
-from sentry.auth.email import AmbiguousUserFromEmail, emails_match, resolve_email_to_user
+from sentry.auth.email import (
+    AmbiguousUserFromEmail,
+    emails_match,
+    filter_matching_emails,
+    resolve_email_to_user,
+)
 from sentry.auth.email_verification import (
     hash_email,
     is_email_verified_by_trusted_provider,
@@ -308,6 +313,18 @@ class AuthIdentityHandler:
         invite_helper = ApiInviteHelper.from_session_or_email(
             request=request, organization_id=organization.id, email=user.email, logger=logger
         )
+        if invite_helper and not self._can_claim_invite(user, invite_helper):
+            logger.info(
+                "sso.login-pipeline.invite-claim-skipped",
+                extra={
+                    "organization_id": organization.id,
+                    "user_id": user.id,
+                    "organization_member_id": invite_helper.invite_context.member.id
+                    if invite_helper.invite_context.member
+                    else None,
+                },
+            )
+            invite_helper = None
 
         # If we are able to accept an existing invite for the user for this
         # organization, do so, otherwise handle new membership
@@ -338,6 +355,38 @@ class AuthIdentityHandler:
             flags=flags,
         )
         return user, om
+
+    def _can_claim_invite(self, user: User, invite_helper: ApiInviteHelper) -> bool:
+        """
+        Decide whether the pending invite found for this SSO join can be linked to
+        ``user``. Requires one of:
+        - a valid invite token in the session (the user followed the emailed link),
+        - the identity provider asserted the invited address, or
+        - the invited address is a verified email on the user's account.
+        """
+        member = invite_helper.invite_context.member
+        if member is None:
+            return False
+
+        if member.user_id is not None:
+            # Not a pending invite: only the user it already belongs to may use it.
+            return member.user_id == user.id
+
+        if invite_helper.valid_token:
+            return True
+
+        if not member.email:
+            return False
+
+        idp_email = self.identity.get("email")
+        if idp_email and emails_match(member.email, idp_email):
+            return True
+
+        return bool(
+            filter_matching_emails(
+                UserEmail.objects.filter(user_id=user.id, is_verified=True), member.email
+            )
+        )
 
     def _handle_new_membership(self, auth_identity: AuthIdentity) -> RpcOrganizationMember:
         user, om = self._handle_membership(
