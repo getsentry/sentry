@@ -1108,9 +1108,14 @@ class DeobfuscationViaSymbolicator(TransactionTestCase):
             },
             {"function": "memcpy", "platform": "native"},
         ]
-        # frame index 1 expanded into new indices [1, 2, 3]; the native frame
-        # (old index 2) shifts to new index 4.
-        assert profile["profile"]["stacks"] == [[0, 1, 2, 3, 4]]
+        (stack,) = profile["profile"]["stacks"]
+        assert [profile["profile"]["frames"][i]["function"] for i in stack] == [
+            "onClick",
+            "bar",
+            "foo",
+            "onClickHandler",
+            "memcpy",
+        ]
 
     @requires_symbolicator
     def test_process_profile_task_deobfuscates_sample_v2(self) -> None:
