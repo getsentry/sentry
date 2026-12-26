@@ -227,8 +227,10 @@ class DatabaseBackedUserService(UserService):
         email: str,
         ident: str | None = None,
     ) -> RpcUser | None:
+        # Inactive users are closed accounts the owner can reactivate, so they are matched
+        # (after active ones) rather than duplicated. Suspended users are never matched.
         candidates = filter_matching_emails(
-            User.objects.filter(is_active=True).order_by("id"), email
+            User.objects.filter(is_suspended=False).order_by("-is_active", "id"), email
         )
         if candidates:
             # Users are not supposed to have the same email but right now our auth pipeline let this happen

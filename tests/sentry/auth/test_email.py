@@ -5,6 +5,7 @@ import pytest
 from sentry.auth.email import AmbiguousUserFromEmail, resolve_email_to_user
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import control_silo_test
+from sentry.users.models.useremail import UserEmail
 
 
 @control_silo_test
@@ -24,6 +25,46 @@ class EmailResolverTest(TestCase):
     def test_matches_case_insensitively(self) -> None:
         user = self.create_user(email="admin@example.com")
         assert resolve_email_to_user("ADMIN@Example.com") == user
+
+    def test_matches_closed_account_when_no_active_account_has_the_email(self) -> None:
+        closed = self.create_user(email="closed@example.com", is_active=False)
+        assert resolve_email_to_user("closed@example.com") == closed
+
+    def test_prefers_active_account_over_closed_one(self) -> None:
+        self.create_user(email="shared@example.com", username="closed", is_active=False)
+        active = self.create_user(email="shared@example.com")
+        assert resolve_email_to_user("shared@example.com") == active
+
+    def test_closed_accounts_verified_address_beats_active_accounts_unverified_copy(
+        self,
+    ) -> None:
+        closed = self.create_user(email="owner@example.com", username="closed", is_active=False)
+        active = self.create_user(email="active@example.com")
+        self.create_useremail(user=active, email="owner@example.com", is_verified=False)
+        assert resolve_email_to_user("owner@example.com") == closed
+
+    def test_unverified_copies_on_active_and_closed_accounts_resolve_to_the_primary_owner(
+        self,
+    ) -> None:
+        closed = self.create_user(email="owner@example.com", username="closed", is_active=False)
+        UserEmail.objects.filter(user=closed).update(is_verified=False)
+        active = self.create_user(email="active@example.com")
+        self.create_useremail(user=active, email="owner@example.com", is_verified=False)
+        assert resolve_email_to_user("owner@example.com") == closed
+
+    def test_ambiguous_unverified_copies_list_the_active_account_first(self) -> None:
+        closed = self.create_user(email="closed@example.com", is_active=False)
+        active = self.create_user(email="active@example.com")
+        self.create_useremail(user=closed, email="shared@example.com", is_verified=False)
+        self.create_useremail(user=active, email="shared@example.com", is_verified=False)
+
+        with pytest.raises(AmbiguousUserFromEmail) as excinfo:
+            resolve_email_to_user("shared@example.com")
+        assert excinfo.value.users == (active, closed)
+
+    def test_does_not_match_suspended_account(self) -> None:
+        self.create_user(email="suspended@example.com", is_suspended=True)
+        assert resolve_email_to_user("suspended@example.com") is None
 
     def test_does_not_match_unicode_lookalikes(self) -> None:
         self.create_user(email="admin@example.com")

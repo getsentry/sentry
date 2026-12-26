@@ -1,3 +1,6 @@
+import pytest
+from django.db import IntegrityError
+
 from sentry.auth.providers.fly.provider import FlyOAuth2Provider
 from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
@@ -43,6 +46,17 @@ class DatabaseBackedUserService(TestCase):
         assert active_user.id == result.user.id
         assert inactive_user.id != result.user.id
         assert result.created is False
+
+    def test_get_or_create_by_email_returns_inactive_user(self) -> None:
+        inactive_user = self.create_user(email="test@email.com", is_active=False)
+        result = user_service.get_or_create_by_email(email="test@email.com")
+        assert result.user.id == inactive_user.id
+        assert result.created is False
+
+    def test_get_or_create_by_email_refuses_email_of_suspended_user(self) -> None:
+        self.create_user(email="test@email.com", is_suspended=True, is_test_user=False)
+        with pytest.raises(IntegrityError):
+            user_service.get_or_create_by_email(email="test@email.com")
 
     def test_get_user_ci(self) -> None:
         user = self.create_user(email="tESt@email.com")

@@ -577,6 +577,8 @@ class AuthIdentityHandler:
 
     def _post_login_redirect(self, is_new_user: bool | None = None) -> HttpResponseRedirect:
         url = auth.get_login_redirect(self.request)
+        if self.request.user.is_authenticated and not self.request.user.is_active:
+            url = reverse("sentry-reactivate-account")
         if is_new_user is None:
             is_new_user = self.request.POST.get("op") == "newuser"
         if is_new_user:
