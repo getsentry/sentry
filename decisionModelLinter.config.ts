@@ -71,77 +71,6 @@ async function diff({path}: {path: string}): Promise<string> {
   }
 }
 
-type OxlintReport = {
-  diagnostics: Array<{
-    filename: string;
-    labels: Array<{span: {line: number}}>;
-    message: string;
-    code?: string;
-  }>;
-};
-
-type DeprecatedUse = {line: number; message: string};
-
-const FRONTEND_CODE = ['static/**/*.ts', 'static/**/*.tsx'];
-
-// uses of deprecated symbols by file, which is loaded once per run and shared by every file:
-// type-aware oxlint takes as long for one file as for all of a PR's files
-let deprecations: Promise<Map<string, DeprecatedUse[]>> | undefined;
-
-async function loadDeprecations(): Promise<Map<string, DeprecatedUse[]>> {
-  let targets = ['static'];
-  if (diffBase) {
-    const gitArgs = ['diff', '--name-only', '--diff-filter=ACMR', '-z', diffBase, '--'];
-    const {stdout} = await execFileAsync('git', gitArgs.concat(FRONTEND_CODE));
-    targets = stdout.split('\0').filter(Boolean);
-  }
-
-  const {stdout} = await execFileAsync(
-    'node_modules/.bin/oxlint',
-    ['-A', 'all', '-D', 'typescript/no-deprecated', '--format', 'json'].concat(targets),
-    {maxBuffer: 64 * 1024 * 1024}
-  ).catch((error: any) => {
-    // exit code 1 means oxlint finished and found problems
-    if (error.code === 1) {
-      return error as {stdout: string};
-    }
-    throw error;
-  });
-
-  const report: OxlintReport = JSON.parse(stdout);
-  const uses = new Map<string, DeprecatedUse[]>();
-  for (const {code, filename, labels, message} of report.diagnostics) {
-    // a note with no text after "is deprecated." gives the caller nothing to act on, and
-    // addsDeprecationWithoutReplacement covers it at the declaration
-    if (code !== 'typescript(no-deprecated)' || !/is deprecated\.\s*\S/.test(message)) {
-      continue;
-    }
-    const use = {line: labels[0]!.span.line, message: message.replaceAll(/\s+/g, ' ')};
-    uses.set(filename, (uses.get(filename) ?? []).concat(use));
-  }
-  return uses;
-}
-
-// a symbol's @deprecated tag is usually in another file, which the model never sees, so the
-// TypeScript checker finds the uses. A failure is not caught here: the engine then reports the
-// file as unchecked instead of clean
-async function deprecatedUses({path}: {path: string}): Promise<string> {
-  deprecations ??= loadDeprecations();
-  let uses = (await deprecations).get(path) ?? [];
-
-  const fileDiff = await diff({path});
-  if (fileDiff !== NO_DIFF) {
-    const hunks = Array.from(
-      fileDiff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm),
-      ([, start, count = '1']) => ({start: Number(start), count: Number(count)})
-    );
-    uses = uses.filter(({line}) =>
-      hunks.some(({start, count}) => line >= start && line < start + count)
-    );
-  }
-  return uses.map(({line, message}) => `line ${line}: ${message}`).join('\n') || 'None.';
-}
-
 // added to the prompts of rules that should only report problems the change itself adds
 const CAUSED_BY_THIS_CHANGE =
   'Use diff to tell whether this change caused it: compare its - (removed) and + (added) lines. A line that only moved or was reformatted appears as both - and +, so it already existed. If diff says No diff available., treat the whole file as under review and answer INTRODUCED for any problem.';
@@ -457,14 +386,6 @@ const audit = {
   },
 } satisfies Suite;
 
-// for the rules that match .sentry-refactor-tasks/conventions, which scan the same files for the
-// violations that are already there
-const conventionScope = {
-  files: FRONTEND_CODE,
-  ignores: ['**/__fixtures__/**', '**/__mocks__/**', '**/*.test.*', '**/test/**'],
-  context: {diff},
-};
-
 const frontend = {
   files: [
     'static/app/**/*.ts',
@@ -523,58 +444,6 @@ const frontend = {
         },
       ],
     },
-    addsCallbackApiRequest: {
-      ...conventionScope,
-      prompt:
-        'Does the code call api.request(...) or api.requestPromise(...), on any API client such as this.api, with a success, error, or complete callback in the request options? Calls to requestPromise that are awaited or chained with .then() and pass none of those options do not count. Neither do the definitions of request and requestPromise themselves, TanStack Query options such as onSuccess, onError, onSettled, and onMutate on useMutation, form callbacks such as onSubmitSuccess and onSubmitError, or comments. ' +
-        CAUSED_BY_THIS_CHANGE,
-      values: [
-        {
-          value: 'INTRODUCED',
-          description:
-            'This change adds a request or requestPromise call with a success, error, or complete callback, or adds such a callback to an existing call. When diff says No diff available., this is the answer for any such call.',
-          severity: 'warn',
-          report:
-            "API requests shouldn't take `success`, `error`, or `complete` callbacks. In React, use `useQuery` with `apiOptions`, or `useMutation` with `fetchMutation`. Elsewhere, await `api.requestPromise` in `try`/`catch`/`finally`.",
-        },
-        {
-          value: 'PREEXISTING',
-          description:
-            'The call already passed the callback before this change, which only moves it, reformats it, or edits other parts of it. Never the answer when diff says No diff available.',
-        },
-        {
-          value: 'NONE',
-          description:
-            'No request or requestPromise call passes a success, error, or complete callback.',
-        },
-      ],
-    },
-    addsClassComponent: {
-      ...conventionScope,
-      prompt:
-        'Does the code declare a React class component: a class that extends Component, PureComponent, React.Component, or React.PureComponent, with or without type arguments? Error boundaries, which define componentDidCatch or getDerivedStateFromError, do not count, because React has no hook for them. Neither do classes that extend something else, function components, uses of those names only as types, or comments. ' +
-        CAUSED_BY_THIS_CHANGE,
-      values: [
-        {
-          value: 'INTRODUCED',
-          description:
-            'This change adds a class component that is not an error boundary, and diff shows no removed class declaration for it. When diff says No diff available., this is the answer for any such class.',
-          severity: 'warn',
-          report:
-            'New React components should be functions with hooks. This change adds a class component.',
-        },
-        {
-          value: 'PREEXISTING',
-          description:
-            'The class component already existed: its class line is not added in diff, or appears as both removed and added. This includes changes to its body, props, or name. Never the answer when diff says No diff available.',
-        },
-        {
-          value: 'NONE',
-          description:
-            'The code declares no React class component, or only an error boundary.',
-        },
-      ],
-    },
     addsCustomRenderHelper: {
       files: ['static/**/*.spec.ts', 'static/**/*.spec.tsx'],
       // the suite ignores specs, so this includes them again
@@ -604,31 +473,10 @@ const frontend = {
         },
       ],
     },
-    addsDeprecatedCallsite: {
-      ...conventionScope,
-      context: {diff, deprecatedUses},
-      prompt:
-        'Does the code use a deprecated symbol? The TypeScript checker already found every such use on the lines under review: deprecatedUses lists each line number and the deprecation note, or says None. Rely on that list, and do not judge from names or comments whether anything else is deprecated. ' +
-        CAUSED_BY_THIS_CHANGE,
-      values: [
-        {
-          value: 'INTRODUCED',
-          description:
-            'deprecatedUses lists a use that this change adds: diff has no removed line with the same use. When diff says No diff available., this is the answer whenever deprecatedUses lists any use.',
-          severity: 'warn',
-          report:
-            'This change uses a symbol marked `@deprecated`. Move to the replacement named in its deprecation note. To list every use in this file, run `pnpm exec oxlint -D typescript/no-deprecated <file>`.',
-        },
-        {
-          value: 'PREEXISTING',
-          description:
-            'Every use in deprecatedUses was already there: diff also removes a line with the same use, because the line moved, was reformatted, or changed in another way. Never the answer when diff says No diff available.',
-        },
-        {value: 'NONE', description: 'deprecatedUses says None.'},
-      ],
-    },
     addsDeprecationWithoutReplacement: {
-      ...conventionScope,
+      files: ['static/**/*.ts', 'static/**/*.tsx'],
+      ignores: ['**/__fixtures__/**', '**/__mocks__/**', '**/*.test.*', '**/test/**'],
+      context: {diff},
       prompt:
         'Does an @deprecated JSDoc tag on a declaration fail to tell callers what to do next? A tag is fine if it names a specific replacement (a symbol, hook, component, import path, or option), or if it says that the symbol is going away and what callers should do, for example "delete usages; there is no replacement" or "remove once the API returns corrected timestamps". A tag fails if it has no text, only forbids use ("Do not use this"), only announces removal ("will be removed in new UI"), or gives a direction without a specific target ("use a hook instead"). Comments about the tag itself, @deprecated inside strings, and re-exports or type aliases that forward a deprecation documented elsewhere do not count. ' +
         CAUSED_BY_THIS_CHANGE,
