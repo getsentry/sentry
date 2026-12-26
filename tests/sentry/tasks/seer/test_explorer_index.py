@@ -295,6 +295,17 @@ class TestGetSeerAgentEnabledProjects(TestCase):
         if project.id % 23 == 12:
             assert project.id in project_ids
 
+    def test_includes_projects_with_token_billed_seer(self) -> None:
+        org = self.create_organization()
+        project = self.create_project(organization=org)
+        project.flags.has_transactions = True
+        project.save()
+
+        with freeze_time(datetime(2024, 1, 15, project.id % 23, tzinfo=UTC)):
+            assert list(get_seer_explorer_enabled_projects()) == []
+            with self.feature({"organizations:token-billed-seer-enabled": [org.slug]}):
+                assert list(get_seer_explorer_enabled_projects()) == [(project.id, org.id)]
+
 
 @override_settings(SENTRY_SELF_HOSTED=False)
 @django_db_all
