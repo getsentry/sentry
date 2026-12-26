@@ -179,6 +179,18 @@ describe('ProjectSeer', () => {
     expect(await screen.findByText('Scan Issues')).toBeInTheDocument();
   });
 
+  it('shows settings when the Seer setup check fails', async () => {
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/seer/setup-check/`,
+      method: 'GET',
+      statusCode: 500,
+    });
+
+    render(<ProjectSeer />, {organization, outletContext: {project}});
+
+    expect(await screen.findByText('Scan Issues')).toBeInTheDocument();
+  });
+
   it('can add a repository', async () => {
     const seerReposPostRequest = MockApiClient.addMockResponse({
       url: `/projects/${organization.slug}/${project.slug}/seer/repos/`,
