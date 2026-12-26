@@ -8,6 +8,16 @@ from tools.api_guidelines.findings import ApiEnforcementFinding, ApiEnforcementT
 from tools.api_guidelines.rules import ApiRule
 
 
+def escape_workflow_data(value: str) -> str:
+    """A workflow command's message, escaped the way GitHub expects"""
+    return value.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def escape_workflow_property(value: str) -> str:
+    """A workflow command's property (i.e file or title), escaped the way GitHub expects"""
+    return escape_workflow_data(value).replace(":", "%3A").replace(",", "%2C")
+
+
 class ApiEnforcementTool(ABC):
     """The base class every checker whose findings the PR comment posts inherits from. Each tool
     takes its inputs in its constructor, since what it can read depends on the job it runs in. A
