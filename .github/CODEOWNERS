@@ -106,7 +106,6 @@
 /tests/sentry/sentry_metrics/test_*indexer*.py           @getsentry/owners-snuba
 /src/sentry/snuba/metrics/                               @getsentry/owners-snuba
 /src/sentry/snuba/metrics/query.py                       @getsentry/owners-snuba @getsentry/telemetry-experience
-/src/sentry/snuba/metrics/extraction.py                  @getsentry/owners-snuba @getsentry/telemetry-experience
 /src/sentry/snuba/metrics_layer/                         @getsentry/owners-snuba
 /tests/snuba/test_snql_snuba.py                          @getsentry/owners-snuba
 /tests/snuba/test_snuba.py                               @getsentry/owners-snuba
@@ -157,9 +156,16 @@
 /src/sentry/web/frontend/openidtoken.py                  @getsentry/security
 /src/sentry/security/exposed_token*                      @getsentry/security
 /src/sentry/security/models/exposedtokenrevocation.py    @getsentry/security
+/src/sentry/security/models/exposedtokenpartnerfinding.py @getsentry/security
+/src/sentry/security/secret_scanning/                    @getsentry/security
+/src/sentry/api/endpoints/secret_scanning/partner.py     @getsentry/security
 /src/sentry/management/commands/revoke_exposed_tokens.py @getsentry/security
+/src/sentry/management/commands/resolve_partner_findings.py @getsentry/security
 /src/sentry/templates/sentry/emails/exposed-tokens/      @getsentry/security
 /tests/sentry/security/test_exposed_token*               @getsentry/security
+/tests/sentry/security/secret_scanning/                  @getsentry/security
+/src/sentry/testutils/helpers/secret_scanning.py         @getsentry/security
+/tests/sentry/api/endpoints/secret_scanning/test_partner.py @getsentry/security
 /tests/sentry/management/commands/test_revoke_exposed_tokens.py @getsentry/security
 /.agents/skills/sentry-security/                         @getsentry/security
 
@@ -172,6 +178,7 @@
 /scripts/                                                @getsentry/owners-sentry-dev
 /tools/                                                  @getsentry/owners-sentry-dev
 Makefile                                                 @getsentry/owners-sentry-dev @getsentry/dev-infra
+.env.defaults                                            @getsentry/owners-sentry-dev @getsentry/dev-infra
 .envrc                                                   @getsentry/owners-sentry-dev @getsentry/dev-infra
 .pre-commit-config.yaml                                  @getsentry/owners-sentry-dev @getsentry/dev-infra
 .git-blame-ignore-revs                                   @getsentry/owners-sentry-dev
@@ -279,7 +286,6 @@ pnpm-lock.yaml                                           @getsentry/owners-js-de
 /src/sentry/organizations/                               @getsentry/hybrid-cloud
 /tests/sentry/hybridcloud/                               @getsentry/hybrid-cloud
 /tests/sentry/silo/                                      @getsentry/hybrid-cloud
-/tests/sentry/models/test_projectkeymapping.py           @getsentry/hybrid-cloud
 /.agents/skills/hybrid-cloud-*                           @getsentry/hybrid-cloud
 /src/apigw/                                              @getsentry/hybrid-cloud @gi0baro
 /tests/apigw/                                            @getsentry/hybrid-cloud @gi0baro
@@ -374,6 +380,8 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 
 /src/sentry/issue_detection/                                             @getsentry/issue-detection-backend
 /tests/sentry/issue_detection/                                           @getsentry/issue-detection-backend
+/src/sentry/anomaly_detection/                                           @getsentry/issue-detection-backend
+/tests/sentry/anomaly_detection/                                         @getsentry/issue-detection-backend
 
 /static/app/components/events/eventStatisticalDetector/                     @getsentry/data-browsing @getsentry/profiling
 
@@ -421,7 +429,6 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /static/app/views/explore/spans/spansTabSeerComboBox.tsx                  @getsentry/explore @getsentry/machine-learning-ai
 /static/app/views/traces/                                                 @getsentry/explore
 /static/app/components/quickTrace/                                        @getsentry/explore
-/static/app/components/dnd/                                               @getsentry/explore
 /src/sentry/insights/                                                     @getsentry/data-browsing
 /static/app/views/performance/                                            @getsentry/data-browsing
 /static/app/components/performance/                                       @getsentry/data-browsing
@@ -545,11 +552,11 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/identity/                                                @getsentry/foundations
 
 /src/sentry/integrations/                                            @getsentry/integration-platform
-/src/sentry/integrations/api/endpoints/organization_code_mapping*.py                            @getsentry/agent-interfaces-sentry-backend
+/src/sentry/integrations/api/endpoints/organization_code_mapping*.py                            @getsentry/scm
 /src/sentry/integrations/api/endpoints/organization_coding_agents.py                            @getsentry/machine-learning-ai
 /src/sentry/integrations/coding_agent/                                      @getsentry/machine-learning-ai
 /src/sentry/integrations/claude_code/                                     @getsentry/machine-learning-ai
-/src/sentry/integrations/utils/stacktrace_link.py                            @getsentry/agent-interfaces-sentry-backend
+/src/sentry/integrations/utils/stacktrace_link.py                            @getsentry/scm
 
 /src/sentry/mail/                                                    @getsentry/notifications
 /src/sentry/notifications/                                           @getsentry/notifications
@@ -620,7 +627,6 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/models/release_threshold/                                   @getsentry/replay
 /src/sentry/scim/                                                       @getsentry/foundations
 /src/sentry/integrations/github/                                        @getsentry/foundations @getsentry/scm
-/src/sentry/web/frontend/auth_login.py                                  @getsentry/foundations @getsentry/owners-auth
 /static/app/components/superuserStaffAccessForm.tsx                     @getsentry/foundations
 /static/app/constants/superuserAccessErrors.tsx                         @getsentry/foundations
 /static/app/views/organizationStats/                                    @getsentry/foundations
@@ -646,6 +652,10 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /static/packages/api/                                       @getsentry/owners-api @getsentry/ocpo
 /.github/workflows/openapi.yml                              @getsentry/owners-api
 /.github/workflows/openapi-diff.yml                         @getsentry/owners-api
+/.github/workflows/api-findings-comment.yml                 @getsentry/owners-api
+/.github/workflows/scripts/new-api-findings-comment.ts      @getsentry/owners-api
+/.github/workflows/scripts/new-api-findings-comment.test.ts @getsentry/owners-api
+/.github/workflows/scripts/openapi-diff.sh                  @getsentry/owners-api
 /src/sentry/conf/api_pagination_allowlist_do_not_modify.py  @getsentry/owners-api
 /tests/sentry/api/test_path_params.py                       @getsentry/owners-api
 /src/sentry/api/api_publish_status.py                       @getsentry/owners-api
@@ -671,6 +681,11 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/auth/deprecated_scope_translation.py            @getsentry/owners-api @getsentry/security @getsentry/foundations @getsentry/owners-auth
 /tests/sentry/auth/test_deprecated_scope_translation.py     @getsentry/owners-api @getsentry/security @getsentry/foundations @getsentry/owners-auth
 /static/app/views/settings/account/granularPermissionSelection.tsx  @getsentry/owners-api
+
+# Service accounts
+/src/sentry/service_accounts/                               @getsentry/owners-api
+/tests/sentry/service_accounts/                             @getsentry/owners-api
+/static/app/views/settings/organizationServiceAccounts/     @getsentry/owners-api
 ## End of APIs
 
 
@@ -817,7 +832,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/event_manager.py                                @getsentry/issue-detection-backend
 /src/sentry/eventstore/models.py                            @getsentry/issue-detection-backend
 /src/sentry/grouping/                                       @getsentry/issue-detection-backend
-/src/sentry/issues/auto_source_code_config/                 @getsentry/agent-interfaces-sentry-backend
+/src/sentry/issues/auto_source_code_config/                 @getsentry/scm
 /src/sentry/issues/ingest.py                                @getsentry/issue-detection-backend
 /src/sentry/issues/issue_occurrence.py                      @getsentry/issue-detection-backend
 /src/sentry/issues/merge.py                                 @getsentry/issue-detection-backend
@@ -831,16 +846,16 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/search/events/builder/errors.py                 @getsentry/issues-feed
 /src/sentry/search/snuba/                                   @getsentry/issues-feed
 /src/sentry/seer/similarity/                                @getsentry/issue-detection-backend
-/src/sentry/seer/supergroups/                               @getsentry/supergroups @getsentry/issue-detection-backend
+/src/sentry/seer/supergroups/                               @getsentry/issue-detection-backend
 /src/sentry/similarity/                                     @getsentry/issue-detection-backend
 /src/sentry/tasks/auto_ongoing_issues.py                    @getsentry/issue-detection-backend
 /src/sentry/tasks/auto_resolve_issues.py                    @getsentry/issue-detection-backend
-/src/sentry/tasks/auto_source_code_config.py                @getsentry/agent-interfaces-sentry-backend
+/src/sentry/tasks/auto_source_code_config.py                @getsentry/scm
 /src/sentry/tasks/clear_expired_resolutions.py              @getsentry/issue-detection-backend
 /src/sentry/tasks/clear_expired_snoozes.py                  @getsentry/issue-detection-backend
-/src/sentry/tasks/codeowners/                               @getsentry/agent-interfaces-sentry-backend
-/src/sentry/tasks/commits.py                                @getsentry/agent-interfaces-sentry-backend
-/src/sentry/tasks/commit_context.py                         @getsentry/agent-interfaces-sentry-backend
+/src/sentry/tasks/codeowners/                               @getsentry/scm
+/src/sentry/tasks/commits.py                                @getsentry/scm
+/src/sentry/tasks/commit_context.py                         @getsentry/scm
 /src/sentry/tasks/seer/delete_seer_grouping_records.py      @getsentry/issue-detection-backend
 /src/sentry/tasks/embeddings_grouping/                      @getsentry/issue-detection-backend
 /src/sentry/tasks/groupowner.py                             @getsentry/agent-interfaces-sentry-backend
@@ -857,7 +872,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /tests/sentry/deletions/test_group.py                       @getsentry/issue-detection-backend
 /tests/sentry/event_manager/                                @getsentry/issue-detection-backend
 /tests/sentry/grouping/                                     @getsentry/issue-detection-backend
-/tests/sentry/issues/auto_source_code_config/               @getsentry/agent-interfaces-sentry-backend
+/tests/sentry/issues/auto_source_code_config/               @getsentry/scm
 /tests/sentry/issues/endpoints/                             @getsentry/issue-details @getsentry/issues-feed
 /tests/sentry/issues/endpoints/test_related_issues.py       @getsentry/issue-detection-backend
 /tests/sentry/issues/test_ingest.py                         @getsentry/issue-detection-backend
@@ -869,7 +884,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /tests/sentry/processing_errors/                            @getsentry/issue-detection-backend
 /tests/sentry/search/                                       @getsentry/issues-feed
 /tests/sentry/seer/similarity/                              @getsentry/issue-detection-backend
-/tests/sentry/seer/supergroups/                             @getsentry/supergroups @getsentry/issue-detection-backend
+/tests/sentry/seer/supergroups/                             @getsentry/issue-detection-backend
 /tests/sentry/similarity/                                   @getsentry/issue-detection-backend
 /tests/sentry/tasks/test_auto_ongoing_issues.py             @getsentry/issue-detection-backend
 /tests/sentry/tasks/test_auto_resolve_issues.py             @getsentry/issue-detection-backend
@@ -877,8 +892,8 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /tests/sentry/tasks/test_console_platform_cleanup.py        @getsentry/gdx
 /tests/sentry/tasks/test_clear_expired_resolutions.py       @getsentry/issue-detection-backend
 /tests/sentry/tasks/test_clear_expired_snoozes.py           @getsentry/issue-detection-backend
-/tests/sentry/tasks/test_code_owners.py                     @getsentry/agent-interfaces-sentry-backend
-/tests/sentry/tasks/test_commit_context.py                  @getsentry/agent-interfaces-sentry-backend
+/tests/sentry/tasks/test_code_owners.py                     @getsentry/scm
+/tests/sentry/tasks/test_commit_context.py                  @getsentry/scm
 /tests/sentry/tasks/test_groupowner.py                      @getsentry/agent-interfaces-sentry-backend
 /tests/sentry/tasks/test_merge.py                           @getsentry/issue-detection-backend
 /tests/sentry/tasks/test_post_process.py                    @getsentry/issue-detection-backend
@@ -990,7 +1005,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/models/commitcomparison.py                 @getsentry/emerge-tools
 /static/app/views/preprod/                             @getsentry/emerge-tools
 /tests/sentry/preprod/                                 @getsentry/emerge-tools
-/static/app/components/events/eventInsightDiff.tsx     @getsentry/emerge-tools
+/static/app/views/issueDetails/groupEventDetails/eventInsightDiff.tsx @getsentry/emerge-tools
 /bin/preprod/                                          @getsentry/emerge-tools
 # End of preprod
 
@@ -1056,7 +1071,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 
 ## SCM
 /src/sentry/scm/                                                        @getsentry/scm
-/src/sentry/integrations/source_code_management/                        @getsentry/agent-interfaces-sentry-backend @getsentry/scm
+/src/sentry/integrations/source_code_management/                        @getsentry/scm
 /src/sentry/integrations/repository/                                    @getsentry/scm
 /src/sentry/integrations/cursor_origin/                                 @getsentry/scm
 /src/sentry/middleware/integrations/parsers/cursor_origin.py            @getsentry/scm
@@ -1067,7 +1082,7 @@ tests/sentry/api/endpoints/test_organization_attribute_mappings.py          @get
 /src/sentry/integrations/vsts/                                          @getsentry/scm
 /src/sentry/integrations/vsts_extension/                                @getsentry/scm
 /src/sentry/integrations/perforce/                                      @getsentry/scm @getsentry/gdx
-/tests/sentry/integrations/source_code_management/                      @getsentry/agent-interfaces-sentry-backend @getsentry/scm
+/tests/sentry/integrations/source_code_management/                      @getsentry/scm
 /tests/sentry/integrations/repository/                                  @getsentry/scm
 /tests/sentry/integrations/cursor_origin/                               @getsentry/scm
 /tests/sentry/middleware/integrations/parsers/test_cursor_origin.py     @getsentry/scm

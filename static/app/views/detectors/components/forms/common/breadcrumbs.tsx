@@ -1,6 +1,10 @@
 import {useContext} from 'react';
+import {IconEdit} from '@sentry/icons/edit';
 import {observer} from 'mobx-react-lite';
 
+import {Button} from '@sentry/scraps/button';
+
+import {ControlState} from 'sentry/components/forms/fieldGroup/controlState';
 import {FormContext} from 'sentry/components/forms/formContext';
 import {useFormField} from 'sentry/components/workflowEngine/form/useFormField';
 import {t} from 'sentry/locale';
@@ -13,25 +17,52 @@ import {
 import {getDetectorTypeLabel} from 'sentry/views/detectors/utils/detectorTypeConfig';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
-export const DetectorFormBreadcrumbs = observer(function DetectorFormBreadcrumbs() {
+import {useOpenRenameDetectorModal} from './renameDetectorModal';
+
+/**
+ * Breadcrumbs with the monitor's name, renamed from a modal. Shared by both
+ * form systems.
+ */
+function DetectorNameBreadcrumbs({
+  value,
+  error,
+  onChange,
+}: {
+  onChange: (name: string) => void;
+  value: string;
+  error?: string;
+}) {
   const organization = useOrganization();
-  const {form} = useContext(FormContext);
-  const value = useFormField<string>('name');
   const {detectorType, setHasSetDetectorName} = useDetectorFormContext();
+  const openRenameModal = useOpenRenameDetectorModal(name => {
+    setHasSetDetectorName(true);
+    onChange(name);
+  });
+
   return (
     <TopBar.Slot
       name="breadcrumbs"
       title={{
-        type: 'editable-title',
-        allowEmpty: true,
-        error: form?.getError('name'),
-        value: value || '',
-        onChange: newValue => {
-          setHasSetDetectorName(true);
-          form?.setValue('name', newValue);
-        },
-        placeholder: t('New Monitor'),
-        'aria-label': t('Monitor Name'),
+        type: 'page-title',
+        label: value || t('New Monitor'),
+        trailingActions: [
+          {
+            type: 'button',
+            element: (
+              <Button
+                size="zero"
+                variant="transparent"
+                aria-label={t('Rename monitor')}
+                tooltipProps={{title: t('Rename monitor')}}
+                icon={<IconEdit />}
+                onClick={() => openRenameModal(value)}
+              />
+            ),
+          },
+          // Name errors come back from the server on submit. The title is
+          // read-only, so they show beside it, as the inline field did.
+          error ? {type: 'badge', element: <ControlState error={error} />} : null,
+        ],
       }}
       items={[
         {
@@ -45,6 +76,21 @@ export const DetectorFormBreadcrumbs = observer(function DetectorFormBreadcrumbs
           to: makeMonitorTypePathname(organization.slug, detectorType),
         },
       ]}
+    />
+  );
+}
+
+/**
+ * Remove once all detector forms have migrated to the new form system.
+ */
+export const DetectorFormBreadcrumbs = observer(function DetectorFormBreadcrumbs() {
+  const {form} = useContext(FormContext);
+  const value = useFormField<string>('name');
+  return (
+    <DetectorNameBreadcrumbs
+      value={value || ''}
+      error={form?.getError('name')}
+      onChange={newValue => form?.setValue('name', newValue)}
     />
   );
 });

@@ -5,10 +5,10 @@ import moment from 'moment-timezone';
 
 import {Button} from '@sentry/scraps/button';
 import {Confirm} from '@sentry/scraps/confirm';
+import {Table} from '@sentry/scraps/table';
 import {toast} from '@sentry/scraps/toast';
 
 import {ResultGrid, type ResultGridColumn} from 'sentry/components/resultGrid';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {t} from 'sentry/locale';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
@@ -50,17 +50,17 @@ export default function AdminRelays() {
 
   const getRow = (row: RelayRow) => {
     return [
-      <SimpleTable.RowCell key="id">
+      <Table.RowCell key="id">
         <strong>{row.relayId}</strong>
-      </SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="key">{row.publicKey}</SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="firstSeen" justify="end">
+      </Table.RowCell>,
+      <Table.RowCell key="key">{row.publicKey}</Table.RowCell>,
+      <Table.RowCell key="firstSeen" justify="end">
         {prettyDate(row.firstSeen)}
-      </SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="lastSeen" justify="end">
+      </Table.RowCell>,
+      <Table.RowCell key="lastSeen" justify="end">
         {prettyDate(row.lastSeen)}
-      </SimpleTable.RowCell>,
-      <SimpleTable.RowCell key="tools" justify="end">
+      </Table.RowCell>,
+      <Table.RowCell key="tools" justify="end">
         <span className="editor-tools">
           <Confirm
             message={t('Are you sure you wish to delete this relay?')}
@@ -71,7 +71,7 @@ export default function AdminRelays() {
             </Button>
           </Confirm>
         </span>
-      </SimpleTable.RowCell>,
+      </Table.RowCell>,
     ];
   };
 

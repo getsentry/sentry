@@ -4,7 +4,7 @@ import {UserFixture} from 'sentry-fixture/user';
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import SelectMembers from 'sentry/components/selectMembers';
+import {SelectMembers} from 'sentry/components/selectMembers';
 
 describe('SelectMembers', () => {
   const organization = OrganizationFixture();

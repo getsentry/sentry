@@ -1,7 +1,8 @@
 import {useCallback, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {IconProject} from '@sentry/icons/project';
-import {LayoutGroup, motion} from 'framer-motion';
-import {parseAsString, useQueryStates} from 'nuqs';
+import {LayoutGroup, motion} from 'motion/react';
+import {createSerializer, parseAsString, useQueryStates} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
 import {Button} from '@sentry/scraps/button';
@@ -33,12 +34,12 @@ import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import {useReplayForCriticalFlow} from 'sentry/utils/replays/useReplayForCriticalFlow';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
+import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
+import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
 import {useCanCreateProject} from 'sentry/utils/useCanCreateProject';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSessionStorage, writeStorageValue} from 'sentry/utils/useSessionStorage';
 import {TopBar} from 'sentry/views/navigation/topBar';
-import {makeProjectsPathname} from 'sentry/views/projects/pathname';
 
 import {AgenticCreateProject} from './agenticCreateProject';
 import {FROM_PROJECT_CREATION_STATE} from './gettingStartedLocationState';
@@ -56,6 +57,11 @@ const INITIAL_STATE: WizardState = {
   selectedPlatform: undefined,
   selectedRepository: undefined,
 };
+
+const serializeGettingStarted = createSerializer({
+  projectCreationVariant: parseAsString,
+  product: parseAsStringArray,
+});
 
 const autoFillParsers = {referrer: parseAsString, project: parseAsString};
 
@@ -255,12 +261,10 @@ function ScmCreateProjectWizard({
           // Carry both the creating flow and upfront product selection into the
           // setup-docs and getting-started analytics to the SCM variant; the
           // product query seeds the selected instructions.
-          query: {
+          search: serializeGettingStarted({
             projectCreationVariant: 'scm',
-            ...(wizardState.selectedFeatures
-              ? {product: wizardState.selectedFeatures}
-              : {}),
-          },
+            product: wizardState.selectedFeatures,
+          }),
         },
         {state: FROM_PROJECT_CREATION_STATE}
       );
@@ -289,7 +293,7 @@ function ScmCreateProjectWizard({
     <SentryDocumentTitle title={t('Create a project')}>
       <Access access={canUserCreateProject ? ['project:read'] : ['project:admin']}>
         <form onSubmit={handleSubmit}>
-          <Stack padding="3xl" gap="2xl" align="center">
+          <Stack padding={{zero: 'xl', md: '3xl'}} gap="2xl" align="center">
             <LayoutGroup>
               {/* Keep spacing inside each animated section so it collapses with it. */}
               <MotionStack

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 from django.conf import settings
 from django.urls import reverse
 from sentry_redis_tools.clients import RedisCluster, StrictRedis

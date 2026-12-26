@@ -17,7 +17,7 @@ from sentry.users.models.user import User
 
 
 class OnboardingTaskPermission(OrganizationPermission):
-    scope_map = {"POST": ["org:read"], "GET": ["org:read"]}
+    scope_map = {"POST": ["org:read"], "GET": ["org:read", "organization_meta:read"]}
 
 
 @cell_silo_endpoint

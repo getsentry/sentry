@@ -1,7 +1,5 @@
 import {PlatformizedMobileVitalsOverview} from './platformizedOverview';
 
-function ScreensLandingPageWithPlatformization() {
+export default function ScreensLandingPageWithPlatformization() {
   return <PlatformizedMobileVitalsOverview />;
 }
-
-export default ScreensLandingPageWithPlatformization;

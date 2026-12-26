@@ -59,12 +59,12 @@ export function AnchoredActionRequests({
 
 export function groupActionRequestsByPlacement(
   actionRequests: InvestigationActionRequest[],
-  getPlacement: (anchor: InvestigationActionRequestAnchor | null) => string | null
+  getPlacement: (anchor: InvestigationActionRequestAnchor | null) => string
 ) {
   const groups = new Map<string, InvestigationActionRequest[]>();
   for (const actionRequest of actionRequests) {
-    const placement = actionRequest.primary ? null : getPlacement(actionRequest.anchor);
-    if (placement !== null) {
+    if (!actionRequest.primary) {
+      const placement = getPlacement(actionRequest.anchor);
       groups.set(placement, [...(groups.get(placement) ?? []), actionRequest]);
     }
   }

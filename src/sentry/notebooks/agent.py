@@ -8,6 +8,7 @@ from typing import Any
 
 from django.db import router, transaction
 from django.utils import timezone
+from sentry_protos.billing.v1.common.v1 import seer_billing_feature_pb2 as billing
 from urllib3.exceptions import HTTPError
 
 from sentry.models.organization import Organization
@@ -159,7 +160,8 @@ def start_execution_run(
     client.category_key = SEER_CATEGORY_KEY
     client.category_value = str(execution.block.notebook_id)
     client.is_interactive = is_query
-    client.enable_code_mode_tools = "only" if is_query else "off"
+    client.enable_code_mode_tools = "only"
+    client.code_mode_read_only = not is_query
     client.enable_coding = False
     client.enable_embeds = is_query
     client.enable_streaming = True
@@ -180,6 +182,7 @@ def start_execution_run(
         },
         record_in_history=False,
         on_run_created=mark_dispatched,
+        billing_feature=billing.SEER_BILLING_FEATURE_INVESTIGATIONS,
     )
     if dispatch_won is True:
         record_execution_started(execution)

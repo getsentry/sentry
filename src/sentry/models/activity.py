@@ -153,10 +153,16 @@ class ActivityManager(BaseManager["Activity"]):
                 group_id = group.id
 
         if group_id is not None:
+            # These callers commit the activity and its audit record together.
+            # Propagate publishing errors so the enclosing transaction rolls back.
+            require_action = activity.type in (
+                ActivityType.NOTE.value,
+                ActivityType.SET_RESOLVED_BY_AGE.value,
+            )
             try:
                 group_action = activity_to_action(activity)
-                if group_action is None and activity.type == ActivityType.NOTE.value:
-                    raise ValueError("Could not translate comment audit event")
+                if group_action is None and require_action:
+                    raise ValueError("Could not translate activity to an audit event")
                 if group_action is not None:
                     publish_action_from_context(
                         group_action,
@@ -166,7 +172,7 @@ class ActivityManager(BaseManager["Activity"]):
                     )
             except Exception:
                 _default_logger.info("Failed to translate activity %d to GALE", activity.id)
-                if activity.type == ActivityType.NOTE.value or in_test_environment():
+                if require_action or in_test_environment():
                     raise
 
         return activity

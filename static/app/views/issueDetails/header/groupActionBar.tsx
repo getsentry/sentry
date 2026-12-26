@@ -6,6 +6,7 @@ import {Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 import {resolveTheme} from '@sentry/scraps/theme';
 
+import {AnalyticsArea} from 'sentry/components/analyticsArea';
 import {ImpactBadge} from 'sentry/components/issues/impact/impactBadge';
 import {useAssessedImpact} from 'sentry/components/issues/impact/utils';
 import {TourElement} from 'sentry/components/tours/components';
@@ -55,7 +56,7 @@ export function GroupActionBar({event, group, project}: GroupActionBarProps) {
             background={isComplete ? undefined : 'primary'}
             role="banner"
           >
-            <GroupActions group={group} project={project} event={event} />
+            <GroupActions group={group} project={project} event={event} showMerge />
             <Flex justify={{zero: 'start', '4xl': 'end'}} gap="0 xl" wrap="wrap">
               <Flex align="center" gap="xs">
                 <Text variant="muted">{t('Priority')}</Text>
@@ -69,11 +70,13 @@ export function GroupActionBar({event, group, project}: GroupActionBarProps) {
               )}
               <Flex align="center" gap="xs">
                 <Text variant="muted">{t('Assignee')}</Text>
-                <GroupHeaderAssigneeSelector
-                  group={group}
-                  project={project}
-                  event={event}
-                />
+                <AnalyticsArea name="issue_details">
+                  <GroupHeaderAssigneeSelector
+                    group={group}
+                    project={project}
+                    event={event}
+                  />
+                </AnalyticsArea>
               </Flex>
             </Flex>
           </ActionBar>
@@ -84,7 +87,16 @@ export function GroupActionBar({event, group, project}: GroupActionBarProps) {
 }
 
 const ActionBar = styled(Flex)`
-  padding-inline: var(--issue-details-inset, ${p => p.theme.space['2xl']});
+  /* Run under the notch, like the EntityHeader above. */
+  margin-left: calc(-1 * var(--page-inset-left, 0px));
+  margin-right: calc(-1 * var(--page-inset-right, 0px));
+  padding-left: calc(
+    var(--issue-details-inset, ${p => p.theme.space['2xl']}) + var(--page-inset-left, 0px)
+  );
+  padding-right: calc(
+    var(--issue-details-inset, ${p => p.theme.space['2xl']}) +
+      var(--page-inset-right, 0px)
+  );
   transition: background 0.3s ease-in-out;
 
   &:before {

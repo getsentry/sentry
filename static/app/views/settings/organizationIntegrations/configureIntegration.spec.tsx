@@ -61,6 +61,23 @@ describe('ConfigureIntegration settings tab', () => {
     features: ['integrations-codeowners'],
   });
 
+  it('renders the AWS connection settings for the AWS integration', async () => {
+    mockRequests(
+      OrganizationIntegrationsFixture({
+        provider: {...githubProvider, key: 'aws'},
+        configData: {connection_status: 'connected'},
+        configOrganization: [],
+      }),
+      GitHubIntegrationProviderFixture({key: 'aws'})
+    );
+
+    renderConfigure('aws');
+
+    expect(
+      await screen.findByRole('button', {name: 'Verify connection'})
+    ).toBeInTheDocument();
+  });
+
   it('shows the external domain as a settings row without a tab list for a stacktrace-link-only provider', async () => {
     const integration = OrganizationIntegrationsFixture({
       name: 'sentry-demos',
@@ -200,15 +217,28 @@ describe('ConfigureIntegration settings tab', () => {
       key: 'linear',
       name: 'Linear',
       oauthUrl: 'https://linear.app/oauth/authorize?actor=app',
+      acknowledge: async () => {},
     },
     {
       key: 'supabase',
       name: 'Supabase',
       oauthUrl: 'https://api.supabase.com/v1/oauth/authorize',
+      acknowledge: async () => {},
+    },
+    {
+      key: 'planetscale',
+      name: 'PlanetScale',
+      oauthUrl: 'https://app.planetscale.com/oauth/authorize',
+      // Installs require acknowledging that a service account is recommended.
+      acknowledge: async () => {
+        await userEvent.click(
+          await screen.findByRole('checkbox', {name: /PlanetScale service account/})
+        );
+      },
     },
   ])(
     'reconnects a disabled $name integration through OAuth',
-    async ({key, name, oauthUrl}) => {
+    async ({key, name, oauthUrl, acknowledge}) => {
       const provider = IntegrationProviderFixture({
         key,
         slug: key,
@@ -252,6 +282,7 @@ describe('ConfigureIntegration settings tab', () => {
       await userEvent.click(
         await screen.findByRole('button', {name: `Reconnect ${name}`})
       );
+      await acknowledge();
 
       expect(
         await screen.findByRole('button', {name: `Authorize ${name}`})

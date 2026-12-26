@@ -11,7 +11,7 @@ import type {MessagingIntegrationAnalyticsView} from './setupMessagingIntegratio
 
 type Props = ModalRenderProps & {
   analyticsView: MessagingIntegrationAnalyticsView;
-  headerContent: React.ReactNode;
+  headerContent: string;
   providers: IntegrationProvider[];
   bodyContent?: React.ReactNode;
   onAddIntegration?: () => void;
@@ -33,9 +33,7 @@ export function MessagingIntegrationModal({
 }: Props) {
   return (
     <Fragment>
-      <Header closeButton>
-        <h1>{headerContent}</h1>
-      </Header>
+      <Header title={headerContent} />
       <Body>
         <p>{bodyContent}</p>
         <Stack gap="xl">

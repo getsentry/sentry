@@ -23,6 +23,7 @@ INBOX_ITEM = {
         "title": "TypeError: Cannot read properties of undefined",
         "metadata": {
             "shortId": "WEB-1A",
+            "status": "unresolved",
             "project": {"id": "12", "slug": "web"},
         },
     },
@@ -32,6 +33,7 @@ INBOX_ITEM = {
     "eventCount": 1,
     "unreadEventCount": 1,
     "latestEvent": INBOX_EVENT,
+    "isArchived": False,
     "isUnread": True,
     "lastActivityAt": "2024-01-15T12:00:00Z",
     "lastReadAt": None,

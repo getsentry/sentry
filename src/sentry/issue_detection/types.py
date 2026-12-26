@@ -57,6 +57,7 @@ SentryTags = TypedDict(
     {
         "description": str,
         "environment": str,
+        "group": str,
         "platform": str,
         "release": str,
         "sdk.name": str,

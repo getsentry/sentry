@@ -6,10 +6,10 @@ from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypedDict, cast, overload
 
-import orjson
+import meteorjson as orjson
 from django.contrib.postgres.fields.array import ArrayField
 from django.db import IntegrityError, models, router
-from django.db.models import Case, Exists, F, Func, OuterRef, Q, QuerySet, Sum, When
+from django.db.models import Case, Exists, F, Func, OuterRef, Q, Sum, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from django.utils.functional import cached_property
@@ -103,7 +103,7 @@ class ReleaseStatus:
             raise ValueError(repr(value))
 
 
-def _get_cache_key(project_id: int, group_id: int, first: bool) -> str:
+def get_group_release_cache_key(project_id: int, group_id: int, first: bool) -> str:
     return f"g-r:{group_id}-{project_id}-{first}"
 
 
@@ -216,7 +216,7 @@ class ReleaseModelManager(BaseManager["Release"]):
     ) -> str | None:
         use_cache = use_cache and not environment_names
 
-        cache_key = _get_cache_key(project_id, group_id, first)
+        cache_key = get_group_release_cache_key(project_id, group_id, first)
         release_version: Literal[False] | str | None = cache.get(cache_key) if use_cache else None
         if release_version is False:
             # We've cached the fact that no rows exist.
@@ -1086,43 +1086,4 @@ def get_previous_release(release: Release) -> Release | None:
         .exclude(version=release.version)
         .order_by("-sort")
         .first()
-    )
-
-
-def filter_releases_by_projects(
-    queryset: QuerySet[Release], project_ids: Sequence[int]
-) -> QuerySet[Release]:
-    """Return releases belonging to a project."""
-    if not project_ids:
-        return queryset
-
-    return queryset.filter(
-        Exists(
-            ReleaseProject.objects.filter(
-                release=OuterRef("pk"),
-                project_id__in=project_ids,
-            )
-        )
-    )
-
-
-def filter_releases_by_environments(
-    queryset: QuerySet[Release],
-    project_ids: Sequence[int],
-    environment_ids: Sequence[int],
-) -> QuerySet[Release]:
-    """Return a release queryset filtered by environments."""
-    from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment
-
-    if not environment_ids:
-        return queryset
-
-    return queryset.filter(
-        Exists(
-            ReleaseProjectEnvironment.objects.filter(
-                release=OuterRef("pk"),
-                environment_id__in=environment_ids,
-                project_id__in=project_ids,
-            )
-        )
     )

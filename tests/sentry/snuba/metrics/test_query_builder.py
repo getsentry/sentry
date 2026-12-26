@@ -1486,6 +1486,34 @@ class ResolveTagsTestCase(TestCase):
         self.org_id = ORG_ID
         self.use_case_id = UseCaseID.SESSIONS
 
+    def test_resolve_tags_with_list_of_values(self) -> None:
+        for release in ["1.0", "2.0"]:
+            indexer.record(use_case_id=self.use_case_id, org_id=self.org_id, string=release)
+        ids = [
+            resolve_tag_value(self.use_case_id, self.org_id, release)
+            for release in ["2.0", "1.0", "2.0"]
+        ]
+
+        with mock.patch.object(indexer, "bulk_resolve", wraps=indexer.bulk_resolve) as bulk_resolve:
+            resolved = resolve_tags(
+                self.use_case_id,
+                self.org_id,
+                Condition(
+                    lhs=Column(name="tags[release]"),
+                    op=Op.IN,
+                    rhs=["2.0", "1.0", "not-indexed", "2.0"],
+                ),
+                [],
+            )
+
+        # order and duplicates stay, strings that are not indexed go
+        assert resolved == Condition(
+            lhs=Column(name=resolve_tag_key(self.use_case_id, self.org_id, "release")),
+            op=Op.IN,
+            rhs=ids,
+        )
+        bulk_resolve.assert_called_once()
+
     def test_resolve_tags_with_unary_tuple(self) -> None:
         releases = ["1.0", "2.0"]
 

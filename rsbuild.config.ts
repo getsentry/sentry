@@ -326,6 +326,15 @@ const appConfig: Configuration = {
         type: 'javascript/dynamic',
       },
       {
+        // The full data covers 1844-2499 and is ~720KB in the initial load
+        test: /[\\/]moment-timezone[\\/]data[\\/]packed[\\/]latest\.json$/,
+        loader: path.resolve(
+          import.meta.dirname,
+          './build-utils/moment-timezone-data-loader.ts'
+        ),
+        options: {startYear: 2008, endYear: 2040},
+      },
+      {
         test: /\.pegjs$/,
         use: [
           {loader: path.resolve(import.meta.dirname, './build-utils/peggy-loader.ts')},
@@ -878,7 +887,7 @@ if (IS_PRODUCTION) {
     sentryWebpackPlugin({
       applicationKey: 'sentry-spa',
       telemetry: false,
-      sourcemaps: {disable: true},
+      sourcemaps: {injectDebugIds: false},
       release: {
         create: false,
         // The SDK sets `release` itself. Injecting it puts the commit SHA in

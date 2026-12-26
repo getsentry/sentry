@@ -4,7 +4,6 @@ import {IconClock} from '@sentry/icons/clock';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconPlay} from '@sentry/icons/play';
 import {IconSiren} from '@sentry/icons/siren';
-import upperFirst from 'lodash/upperFirst';
 import {useQueryState} from 'nuqs';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -14,7 +13,7 @@ import {InfoText} from '@sentry/scraps/info';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
-import type {TableColumnConfig} from '@sentry/scraps/table';
+import {Table, type TableColumnConfig} from '@sentry/scraps/table';
 import {Text} from '@sentry/scraps/text';
 
 import {Hovercard} from 'sentry/components/hovercard';
@@ -22,16 +21,17 @@ import ProjectBadge from 'sentry/components/idBadge/projectBadge';
 import {UserBadge} from 'sentry/components/idBadge/userBadge';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {SimpleTable} from 'sentry/components/tables/simpleTable';
 import {TimeSince} from 'sentry/components/timeSince';
 import {t, tct, tn} from 'sentry/locale';
 import {getPaginationProps} from 'sentry/utils/pagination';
+import {upperFirst} from 'sentry/utils/string/upperFirst';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjectFromId} from 'sentry/utils/useProjectFromId';
 import {useUserFromId} from 'sentry/utils/useUserFromId';
 import {makeMonitorDetailsPathname} from 'sentry/views/detectors/pathnames';
 import {getInvestigationPath} from 'sentry/views/investigations/utils';
 import {useAutomationRuns} from 'sentry/views/seerWorkflows/automations/hooks/useAutomationRuns';
+import {ISSUE_TRIGGER_LABELS} from 'sentry/views/seerWorkflows/automations/issueTriggers';
 import {getStrategyLabel} from 'sentry/views/seerWorkflows/strategies';
 import type {
   SeerAutomationRun,
@@ -49,6 +49,11 @@ type RunOutput = SeerAutomationRun['executions'][number]['outputs'][number];
 type MonitorTrigger = Extract<
   NonNullable<SeerAutomationRun['trigger']>,
   {type: 'monitor'}
+>;
+
+type IssueRunTrigger = Extract<
+  NonNullable<SeerAutomationRun['trigger']>,
+  {type: 'issue'}
 >;
 
 type ManualTrigger = Extract<NonNullable<SeerAutomationRun['trigger']>, {type: 'manual'}>;
@@ -89,26 +94,24 @@ export function RunsTable({
 
   return (
     <Fragment>
-      <SimpleTable
+      <Table
         columns={getColumns(showStrategy)}
         header={
-          <SimpleTable.HeaderRow>
-            <SimpleTable.HeaderCell>{t('Status')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Result')}</SimpleTable.HeaderCell>
-            {showStrategy && (
-              <SimpleTable.HeaderCell>{t('Automation')}</SimpleTable.HeaderCell>
-            )}
-            <SimpleTable.HeaderCell>{t('Triggered by')}</SimpleTable.HeaderCell>
-            <SimpleTable.HeaderCell>{t('Started')}</SimpleTable.HeaderCell>
-          </SimpleTable.HeaderRow>
+          <Table.HeaderRow>
+            <Table.HeaderCell>{t('Status')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Result')}</Table.HeaderCell>
+            {showStrategy && <Table.HeaderCell>{t('Automation')}</Table.HeaderCell>}
+            <Table.HeaderCell>{t('Triggered by')}</Table.HeaderCell>
+            <Table.HeaderCell>{t('Started')}</Table.HeaderCell>
+          </Table.HeaderRow>
         }
       >
         {isPending ? (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <LoadingIndicator />
-          </SimpleTable.Empty>
+          </Table.Empty>
         ) : runs.length === 0 ? (
-          <SimpleTable.Empty>
+          <Table.Empty>
             <Stack gap="xs" align="center">
               <Text bold>{t('No runs yet')}</Text>
               <Text variant="muted">
@@ -117,11 +120,11 @@ export function RunsTable({
                 )}
               </Text>
             </Stack>
-          </SimpleTable.Empty>
+          </Table.Empty>
         ) : (
           runs.map(run => <RunRow key={run.id} run={run} showAutomation={showStrategy} />)
         )}
-      </SimpleTable>
+      </Table>
       <Pagination {...getPaginationProps(pageLinks)} />
     </Fragment>
   );
@@ -168,7 +171,7 @@ function RunRow({
 
   return (
     <RunTableRow>
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         <Stack gap="xs">
           <Flex gap="sm" align="center">
             {status ? (
@@ -188,8 +191,8 @@ function RunRow({
           </Flex>
           <Text variant="muted">{`#${run.id}`}</Text>
         </Stack>
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <Stack gap="xs" minWidth="0">
           <RunOutputs outputs={outputs} />
           {errorMessage ? (
@@ -202,19 +205,21 @@ function RunRow({
             </Text>
           ) : null}
         </Stack>
-      </SimpleTable.RowCell>
+      </Table.RowCell>
       {showAutomation && (
-        <SimpleTable.RowCell>
+        <Table.RowCell>
           <InfoText title={automationName} mode="overflowOnly">
             <UnderlineLink to={getAutomationDetailPath(organization.slug, run.configId)}>
               {automationName}
             </UnderlineLink>
           </InfoText>
-        </SimpleTable.RowCell>
+        </Table.RowCell>
       )}
-      <SimpleTable.RowCell>
+      <Table.RowCell>
         {run.trigger?.type === 'monitor' ? (
           <MonitorTriggerCell trigger={run.trigger} />
+        ) : run.trigger?.type === 'issue' ? (
+          <IssueTriggerCell trigger={run.trigger} />
         ) : run.trigger?.type === 'cron' ? (
           <Flex gap="xs" align="center">
             <IconClock size="xs" variant="muted" />
@@ -227,15 +232,15 @@ function RunRow({
         ) : (
           <Text variant="muted">{'—'}</Text>
         )}
-      </SimpleTable.RowCell>
-      <SimpleTable.RowCell>
+      </Table.RowCell>
+      <Table.RowCell>
         <RunTiming run={run} />
-      </SimpleTable.RowCell>
+      </Table.RowCell>
     </RunTableRow>
   );
 }
 
-const RunTableRow = styled(SimpleTable.Row)`
+const RunTableRow = styled(Table.Row)`
   &:hover {
     background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
   }
@@ -334,6 +339,35 @@ function MonitorTriggerCell({trigger}: {trigger: MonitorTrigger}) {
           </Text>
         </Flex>
         {trigger.environment && <Tag variant="muted">{trigger.environment}</Tag>}
+      </Flex>
+    </Stack>
+  );
+}
+
+function IssueTriggerCell({trigger}: {trigger: IssueRunTrigger}) {
+  const organization = useOrganization();
+  const project = useProjectFromId({project_id: trigger.projectId});
+  const issueLabel = trigger.groupShortId ?? `issue:${trigger.groupId}`;
+
+  return (
+    <Stack gap="xs" minWidth="0">
+      <Text>{ISSUE_TRIGGER_LABELS[trigger.trigger] ?? trigger.trigger}</Text>
+      <Flex gap="sm" align="center">
+        {project && (
+          <ProjectBadge project={project} avatarSize={14} hideName disableLink />
+        )}
+        <Flex gap="xs" align="center">
+          <IconIssues size="xs" variant="muted" />
+          {trigger.groupExists ? (
+            <UnderlineLink
+              to={`/organizations/${organization.slug}/issues/${trigger.groupId}/`}
+            >
+              {issueLabel}
+            </UnderlineLink>
+          ) : (
+            <Text cursor="not-allowed">{issueLabel}</Text>
+          )}
+        </Flex>
       </Flex>
     </Stack>
   );

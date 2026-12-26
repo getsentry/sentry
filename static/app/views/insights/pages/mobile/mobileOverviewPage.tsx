@@ -21,7 +21,7 @@ import {getSelectedProjectList} from 'sentry/utils/project/useSelectedProjectsHa
 import {decodeSorts} from 'sentry/utils/queryString';
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {parseAsStringArray} from 'sentry/utils/url/parseAsStringArray';
-import {loadQueryParamsFromLocation} from 'sentry/utils/url/queryParamsFromLocation';
+import {loadQueryParams} from 'sentry/utils/url/queryParamsFromLocation';
 import {useDatePageFilterProps} from 'sentry/utils/useDatePageFilterProps';
 import {useLocation} from 'sentry/utils/useLocation';
 import {useMaxPickableDays} from 'sentry/utils/useMaxPickableDays';
@@ -112,10 +112,7 @@ function EAPMobileOverviewPage({datePageFilterProps}: EAPMobileOverviewPageProps
   const [{query: searchBarQuery}, setQueryParams] = useQueryStates(
     mobileOverviewQueryParsers
   );
-  const {pagesCursor, sort} = loadQueryParamsFromLocation(
-    mobileOverviewQueryParsers,
-    location
-  );
+  const {pagesCursor, sort} = loadQueryParams(mobileOverviewQueryParsers, location.query);
 
   useDefaultToAllProjects();
 
@@ -280,7 +277,7 @@ function EAPMobileOverviewPage({datePageFilterProps}: EAPMobileOverviewPageProps
   );
 }
 
-function MobileOverviewPageWithProviders() {
+export default function MobileOverviewPageWithProviders() {
   const maxPickableDays = useMaxPickableDays({dataCategories: [DataCategory.SPANS]});
   const datePageFilterProps = useDatePageFilterProps(maxPickableDays);
   const useEap = useInsightsEap();
@@ -298,5 +295,3 @@ function MobileOverviewPageWithProviders() {
 const StyledTransactionNameSearchBar = styled(TransactionNameSearchBar)`
   flex: 2;
 `;
-
-export default MobileOverviewPageWithProviders;

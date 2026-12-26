@@ -10,7 +10,6 @@ import {Heading, Text} from '@sentry/scraps/text';
 import {LoadingError} from 'sentry/components/loadingError';
 import {SearchQueryBuilder} from 'sentry/components/searchQueryBuilder';
 import type {GetTagValues} from 'sentry/components/searchQueryBuilder';
-import {SeerMarkdown} from 'sentry/components/seer/markdown';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {DataGrid, type GridColumnOrder} from 'sentry/components/tables/dataGrid';
 import {TimeSince} from 'sentry/components/timeSince';
@@ -19,6 +18,7 @@ import type {TagCollection} from 'sentry/types/group';
 import {apiOptions, selectJsonWithHeaders} from 'sentry/utils/api/apiOptions';
 import {getPaginationProps} from 'sentry/utils/pagination';
 import {useOrganization} from 'sentry/utils/useOrganization';
+import {SeerMarkdown} from 'sentry/views/seer/markdown';
 
 // Default search applied when the URL has no ?query, scoping the demo to
 // explorer runs from autofix.

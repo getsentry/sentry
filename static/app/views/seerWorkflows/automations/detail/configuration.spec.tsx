@@ -11,9 +11,7 @@ import type {SeerWorkflowConfigResponse} from 'sentry/views/seerWorkflows/types'
 import AutomationConfiguration from './configuration';
 
 describe('AutomationConfiguration', () => {
-  const organization = OrganizationFixture({
-    features: ['seer-automations', 'service-accounts'],
-  });
+  const organization = OrganizationFixture({features: ['seer-automations']});
   const detailRouterConfig = {
     location: {pathname: '/organizations/org-slug/seer/automations/42/'},
     route: '/organizations/:orgId/seer/automations/:automationId/',

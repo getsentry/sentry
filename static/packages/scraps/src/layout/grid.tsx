@@ -93,14 +93,14 @@ interface GridLayoutProps {
 export type GridProps<T extends ContainerElement = 'div'> = ContainerProps<T> &
   GridLayoutProps;
 
-export type GridPropsWithRenderFunction<T extends ContainerElement = 'div'> =
-  ContainerPropsWithRenderFunction<T> & GridLayoutProps;
+export type GridPropsWithRenderFunction = ContainerPropsWithRenderFunction &
+  GridLayoutProps;
 
 export const Grid = styled(Container, {
   shouldForwardProp: prop => {
     return !omitGridProps.has(prop as keyof GridLayoutProps | 'as');
   },
-})<GridProps<any> | GridPropsWithRenderFunction<any>>`
+})<GridLayoutProps>`
   ${p => rc('display', p.display ?? 'grid', p.theme)}
 
   ${p => rc('gap', p.gap, p.theme, getSpacing)};
@@ -158,11 +158,6 @@ export const Grid = styled(Container, {
 
   ${p => rc('align-items', p.align, p.theme)};
   ${p => rc('justify-items', p.justifyItems, p.theme)};
-  /**
-   * This cast is required because styled-components does not preserve the generic signature of the wrapped component.
-   * By default, the generic type parameter <T> is lost, so we use 'as unknown as' to restore the correct typing.
-   * https://github.com/styled-components/styled-components/issues/1803
-   */
-` as unknown as <T extends ContainerElement = 'div'>(
-  props: GridProps<T> | GridPropsWithRenderFunction<T>
+` as <T extends ContainerElement = 'div'>(
+  props: GridProps<T> | GridPropsWithRenderFunction
 ) => React.ReactElement;

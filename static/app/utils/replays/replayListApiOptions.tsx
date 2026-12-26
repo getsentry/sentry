@@ -1,12 +1,12 @@
 import {ALL_ACCESS_PROJECTS} from 'sentry/components/pageFilters/constants';
 import type {Organization} from 'sentry/types/organization';
-import {apiOptions} from 'sentry/utils/api/apiOptions';
-import {uniq} from 'sentry/utils/array/uniq';
 import {
   REPLAY_LIST_FIELDS,
   type ReplayListQueryReferrer,
   type ReplayListRecord,
-} from 'sentry/views/explore/replays/types';
+} from 'sentry/types/replay';
+import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {uniq} from 'sentry/utils/array/uniq';
 
 interface QueryOptions {
   cursor?: string;

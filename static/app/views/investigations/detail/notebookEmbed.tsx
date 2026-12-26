@@ -1,10 +1,10 @@
 import {Text} from '@sentry/scraps/text';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {SeerEmbed} from 'sentry/components/seer/markdown';
-import type {SeerEmbedBlockHostActions} from 'sentry/components/seer/markdown/embeds/components/seerEmbedBlock';
 import {t} from 'sentry/locale';
 import type {InvestigationBlock} from 'sentry/views/investigations/types';
+import {SeerEmbed} from 'sentry/views/seer/markdown';
+import type {SeerEmbedBlockHostActions} from 'sentry/views/seer/markdown/embeds/components/seerEmbedBlock';
 
 export function NotebookEmbed({
   block,

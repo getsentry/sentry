@@ -17,10 +17,12 @@ from sentry.ai_monitoring.conversation_aggregates import (
     AIConversationAggregates,
     parse_conversation_aggregates,
 )
-from sentry.ai_monitoring.conversation_titles import fetch_conversation_title
+from sentry.ai_monitoring.conversation_titles import fetch_conversation_titles
 from sentry.ai_monitoring.utils import (
     MAX_RETENTION_DAYS,
+    ConversationClassifier,
     ConversationProject,
+    fetch_conversation_classifiers,
     get_conversation_url,
     get_time_range_error,
     serialize_conversation_project,
@@ -29,6 +31,7 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.api.utils import handle_query_errors
 from sentry.apidocs.constants import (
@@ -40,6 +43,7 @@ from sentry.apidocs.constants import (
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.examples.ai_conversation_examples import AIConversationExamples
 from sentry.apidocs.formats import Url, absolute_url
+from sentry.apidocs.omissions import sentry_schema_serializer
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams, OrganizationParams
 from sentry.apidocs.response_types import DetailResponse
 from sentry.apidocs.utils import inline_sentry_response_serializer
@@ -63,9 +67,6 @@ type SpanKey = tuple[str, str]
 
 MAX_PARENT_REPAIR_DEPTH = 5
 MAX_MODEL_USAGE_ROWS = 100
-# One long-running trace can carry unrelated conversations, so cap both lookups.
-MAX_RELATED_TRACES = 100
-MAX_RELATED_CONVERSATIONS = 20
 
 MODEL_USAGE_COLUMNS = [
     "gen_ai.request.model",
@@ -258,10 +259,11 @@ class AIConversationQueryResult(TypedDict):
     # GenericOffsetPaginator requires the paginated list under this key.
     data: list[SpanRow]
     stats: AIConversationStats | None
-    # Only set on the first page when related conversations are requested.
-    traceIds: list[str] | None
 
 
+@sentry_schema_serializer(
+    omit_from_public_schema={"classifiers": "Only returned with the classifiers-ui feature."}
+)
 class AIConversationDetailsResponse(TypedDict):
     """Span page plus conversation-level metadata."""
 
@@ -281,15 +283,7 @@ class AIConversationDetailsResponse(TypedDict):
         AIConversationStats | None,
         ApiDescription("Aggregate stats for the conversation. Only returned on the first page"),
     ]
-    relatedConversationIds: NotRequired[
-        Annotated[
-            list[str],
-            ApiDescription(
-                "IDs of other conversations recorded in the same traces, such as sub-agents. "
-                "Only returned on the first page"
-            ),
-        ]
-    ]
+    classifiers: NotRequired[list[ConversationClassifier]]
 
 
 def _parse_grouped_stats(rows: Sequence[Mapping[str, Any]]) -> AIConversationStats:
@@ -383,6 +377,7 @@ def _parse_grouped_stats(rows: Sequence[Mapping[str, Any]]) -> AIConversationSta
 @extend_schema(tags=["Explore"])
 @cell_silo_endpoint
 class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {"GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL}
     owner = ApiOwner.AGENT_TRACING
 
@@ -437,10 +432,6 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             return Response(DetailResponse(detail=time_range_error), status=400)
         has_explicit_range = request.GET.get("start") or request.GET.get("end")
 
-        include_related = features.has(
-            "organizations:gen-ai-related-conversations", organization, actor=request.user
-        )
-
         with handle_query_errors():
             if has_explicit_range:
                 resolved_params = snuba_params
@@ -451,7 +442,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
 
             def data_fn(offset: int, limit: int) -> AIConversationQueryResult:
                 return self._fetch_spans_and_aggregates(
-                    resolved_params, conversation_id, offset, limit, include_related
+                    resolved_params, conversation_id, offset, limit
                 )
 
             def on_results(
@@ -460,17 +451,20 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 spans = query_result["data"]
                 self._repair_parent_links(spans, resolved_params, conversation_id)
                 self._annotate_issues(spans, resolved_params, organization)
+                project_ids = [
+                    value for span in spans if isinstance(value := span.get("project.id"), int)
+                ]
+                titles = fetch_conversation_titles(
+                    [(conversation_id, value) for value in project_ids]
+                )
                 # Treat conversations as single-project for now. Multi-project conversations are
                 # an edge case, so this response exposes only one of their projects.
-                project_id = next(
-                    (value for span in spans if isinstance(value := span.get("project.id"), int)),
-                    None,
-                )
+                project_id = next(iter(project_ids), None)
                 projects_by_id = {project.id: project for project in resolved_params.projects}
                 project = projects_by_id.get(project_id) if project_id is not None else None
                 response: AIConversationDetailsResponse = {
                     "conversationId": conversation_id,
-                    "title": self._resolve_title(conversation_id, spans, organization),
+                    "title": titles.get(conversation_id),
                     "projects": [serialize_conversation_project(project)] if project else [],
                     "webUrl": absolute_url(
                         get_conversation_url(organization, conversation_id, project_id)
@@ -478,11 +472,10 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                     "spans": spans,
                     "stats": query_result["stats"],
                 }
-                trace_ids = query_result["traceIds"]
-                if trace_ids is not None:
-                    response["relatedConversationIds"] = self._fetch_related_conversation_ids(
-                        resolved_params, conversation_id, trace_ids, organization
-                    )
+                if features.has("organizations:classifiers-ui", organization, actor=request.user):
+                    response["classifiers"] = fetch_conversation_classifiers(
+                        resolved_params, [conversation_id]
+                    ).get(conversation_id, [])
                 return response
 
             return self.paginate(
@@ -527,37 +520,6 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                 steps.append(step)
 
         return [replace(base_params, start=now - delta, end=now) for delta in steps]
-
-    @traces.trace
-    def _resolve_title(
-        self,
-        conversation_id: str,
-        spans: Sequence[Mapping[str, Any]],
-        organization: Organization,
-    ) -> str | None:
-        """Stored title for this conversation, or None when there is none yet.
-
-        Titles are keyed per project, so they are looked up against the projects of the
-        spans on this page; a conversation id titled in several projects can therefore
-        report a different title on a later page. Best-effort: a failed lookup must not
-        break listing the spans.
-        """
-        project_ids = {
-            project_id for span in spans if isinstance(project_id := span.get("project.id"), int)
-        }
-        if not project_ids:
-            return None
-
-        try:
-            stored_title = fetch_conversation_title(conversation_id, project_ids)
-        except Exception:
-            logger.exception(
-                "Failed to resolve title for AI conversation",
-                extra={"organization_id": organization.id},
-            )
-            return None
-
-        return stored_title.title if stored_title else None
 
     @traces.trace
     def _annotate_issues(
@@ -741,105 +703,12 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             pending = next_pending
 
     @traces.trace
-    def _fetch_related_conversation_ids(
-        self,
-        snuba_params: SnubaParams,
-        conversation_id: str,
-        trace_ids: Sequence[str],
-        organization: Organization,
-    ) -> list[str]:
-        """IDs of other conversations with spans in the conversation's traces.
-
-        Best-effort: a failed lookup must not break listing the conversation spans.
-
-        Records the lookup's inputs and outcome on its span, so its duration can be
-        broken down by how many traces it scanned and over what time window.
-        """
-        span = traces.get_current_span()
-        if span:
-            span.set_attributes(
-                {
-                    "ai_conversations.related.trace_count": len(trace_ids),
-                    "ai_conversations.related.traces_capped": len(trace_ids) >= MAX_RELATED_TRACES,
-                    "ai_conversations.related.window_days": snuba_params.date_range.total_seconds()
-                    / 86400,
-                }
-            )
-        metrics.distribution(
-            "ai_monitoring.conversation_details.related_traces_scanned", len(trace_ids)
-        )
-        related_ids = (
-            self._query_related_conversation_ids(
-                snuba_params, conversation_id, trace_ids, organization
-            )
-            if trace_ids
-            else []
-        )
-        if span:
-            span.set_attribute("ai_conversations.related.lookup_failed", related_ids is None)
-        if related_ids is None:
-            return []
-        if span:
-            span.set_attributes(
-                {
-                    "ai_conversations.related.conversation_count": len(related_ids),
-                    "ai_conversations.related.conversations_capped": len(related_ids)
-                    >= MAX_RELATED_CONVERSATIONS,
-                }
-            )
-        metrics.distribution(
-            "ai_monitoring.conversation_details.related_conversations_returned",
-            len(related_ids),
-        )
-        return related_ids
-
-    def _query_related_conversation_ids(
-        self,
-        snuba_params: SnubaParams,
-        conversation_id: str,
-        trace_ids: Sequence[str],
-        organization: Organization,
-    ) -> list[str] | None:
-        """Returns None when the lookup fails."""
-        query_string = (
-            f"{build_escaped_term_filter('trace', trace_ids)} "
-            f"!{build_escaped_term_filter('gen_ai.conversation.id', [conversation_id])} "
-            "has:gen_ai.conversation.id has:gen_ai.operation.type"
-        )
-        try:
-            with metrics.timer("ai_monitoring.conversation_details.related_lookup"):
-                result = Spans.run_table_query(
-                    params=snuba_params,
-                    query_string=query_string,
-                    selected_columns=["gen_ai.conversation.id", "min(timestamp)"],
-                    orderby=["min(timestamp)", "gen_ai.conversation.id"],
-                    offset=0,
-                    limit=MAX_RELATED_CONVERSATIONS,
-                    referrer=Referrer.API_AI_CONVERSATION_DETAILS_RELATED.value,
-                    config=SearchResolverConfig(auto_fields=False),
-                    sampling_mode="HIGHEST_ACCURACY",
-                )
-        except Exception:
-            logger.exception(
-                "Failed to resolve related AI conversations",
-                extra={"organization_id": organization.id},
-            )
-            return None
-
-        return [
-            related_id
-            for row in result.get("data", [])
-            if (related_id := row.get("gen_ai.conversation.id"))
-        ]
-
-    @traces.trace
     def _fetch_spans_and_aggregates(
         self,
         snuba_params: SnubaParams,
         conversation_id: str,
         offset: int,
         limit: int,
-        include_related: bool = False,
     ) -> AIConversationQueryResult:
         query_string = _build_conversation_query(conversation_id)
         resolver = Spans.get_resolver(
@@ -883,21 +752,6 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
                     resolver=resolver,
                 )
             )
-        if offset == 0 and include_related:
-            # Runs alongside the page so the related lookup only adds one query.
-            queries.append(
-                TableQuery(
-                    name="traces",
-                    query_string=query_string,
-                    selected_columns=["trace", "min(timestamp)"],
-                    orderby=["min(timestamp)", "trace"],
-                    offset=0,
-                    limit=MAX_RELATED_TRACES,
-                    referrer=Referrer.API_AI_CONVERSATION_DETAILS_RELATED.value,
-                    sampling_mode="HIGHEST_ACCURACY",
-                    resolver=resolver,
-                )
-            )
 
         results = Spans.run_bulk_table_queries(queries, snuba_params.debug)
         aggregate_result = results.get("aggregates")
@@ -906,10 +760,7 @@ class OrganizationAIConversationDetailsEndpoint(OrganizationEventsEndpointBase):
             stats = _parse_grouped_stats(aggregate_result.get("data", []))
         spans = results["spans"].get("data", [])
         _move_meta_columns(spans)
-        trace_ids: list[str] | None = None
-        if (trace_result := results.get("traces")) is not None:
-            trace_ids = [row["trace"] for row in trace_result.get("data", []) if row.get("trace")]
-        return {"data": spans, "stats": stats, "traceIds": trace_ids}
+        return {"data": spans, "stats": stats}
 
     @traces.trace
     def _conversation_exists(self, snuba_params: SnubaParams, conversation_id: str) -> bool:

@@ -3,7 +3,7 @@ from typing import Any
 from unittest import mock
 from unittest.mock import MagicMock, patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 from django.utils import timezone
 from rest_framework.exceptions import ErrorDetail, ValidationError
@@ -371,13 +371,8 @@ class TestMetricAlertsDetectorValidator(BaseValidatorTest):
 
 
 class TestMetricAlertsCreateDetectorValidator(TestMetricAlertsDetectorValidator):
-    @mock.patch("sentry.incidents.metric_issue_detector.schedule_update_project_config")
     @mock.patch("sentry.workflow_engine.endpoints.validators.base.detector.create_audit_entry")
-    def test_create_with_valid_data(
-        self,
-        mock_audit: mock.MagicMock,
-        mock_schedule_update_project_config: mock.MagicMock,
-    ) -> None:
+    def test_create_with_valid_data(self, mock_audit: mock.MagicMock) -> None:
         detector = self.create_static_detector()
 
         # Verify audit log
@@ -388,7 +383,6 @@ class TestMetricAlertsCreateDetectorValidator(TestMetricAlertsDetectorValidator)
             event=audit_log.get_event_id("DETECTOR_ADD"),
             data=detector.get_audit_log_data(),
         )
-        mock_schedule_update_project_config.assert_called_once_with(detector)
 
     @mock.patch("sentry.seer.anomaly_detection.store_data_workflow_engine.make_store_data_request")
     @mock.patch("sentry.workflow_engine.endpoints.validators.base.detector.create_audit_entry")
@@ -925,11 +919,10 @@ class TestMetricAlertsTraceMetricsValidator(TestMetricAlertsDetectorValidator):
         )
 
 
-# No-op Seer and relay interactions — these tests only verify resolution values.
+# No-op Seer interactions because these tests only verify resolution values.
 @mock.patch("sentry.incidents.metric_issue_detector.delete_data_in_seer_for_detector")
 @mock.patch("sentry.incidents.metric_issue_detector.send_new_detector_data")
 @mock.patch("sentry.incidents.metric_issue_detector.update_detector_data")
-@mock.patch("sentry.incidents.metric_issue_detector.schedule_update_project_config")
 class TestMetricAlertsResolution(TestMetricAlertsDetectorValidator):
     def _make_data_source(self, **overrides: Any) -> dict[str, Any]:
         return {
@@ -1081,6 +1074,18 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
         assert update_validator.is_valid(), update_validator.errors
         updated_detector = update_validator.save()
         assert updated_detector.name == new_name
+
+    def test_update_with_empty_data_sources(self) -> None:
+        detector = self.create_static_detector()
+
+        update_validator = MetricIssueDetectorValidator(
+            instance=detector, data={"dataSources": []}, context=self.context, partial=True
+        )
+
+        assert not update_validator.is_valid()
+        assert update_validator.errors == {
+            "dataSources": [ErrorDetail(string="This list may not be empty.", code="empty")]
+        }
 
     def test_update_enabled_ignores_subscription_outside_detector_project(self) -> None:
         detector = self.create_static_detector()
@@ -2210,3 +2215,69 @@ class TestMetricAlertsUpdateDetectorValidator(TestMetricAlertsDetectorValidator)
         detector.refresh_from_db()
         # Only the valid key is kept
         assert detector.config == {"detection_type": AlertRuleDetectionType.STATIC.value}
+
+
+@with_feature("organizations:classifiers-ui")
+class TestMetricAlertsClassifierValidator(TestMetricAlertsDetectorValidator):
+    def setUp(self) -> None:
+        super().setUp()
+        self.classifier = self.create_telemetry_classifier(project=self.project)
+        self.classifier_data: dict[str, Any] = {
+            **self.valid_data,
+            "dataSources": [
+                {
+                    "queryType": SnubaQuery.Type.PERFORMANCE.value,
+                    "dataset": Dataset.EventsAnalyticsPlatform.value,
+                    "query": "",
+                    "aggregate": "count()",
+                    "timeWindow": 3600,
+                    "environment": None,
+                    "eventTypes": ["trace_item_enrichment"],
+                }
+            ],
+            "config": {"detectionType": "static", "classifierId": self.classifier.id},
+        }
+
+    def _validate(self, data: dict[str, Any], instance: Detector | None = None) -> Any:
+        return MetricIssueDetectorValidator(
+            data=data, context=self.context, instance=instance, partial=instance is not None
+        )
+
+    def test_create_requires_classifier(self) -> None:
+        validator = self._validate({**self.classifier_data, "config": {"detectionType": "static"}})
+        assert not validator.is_valid()
+        assert validator.errors == {"config": ["`classifierId` is required."]}
+
+    def test_rejects_classifier_outside_project(self) -> None:
+        other = self.create_telemetry_classifier(project=self.create_project())
+        unlinked = self.create_detector(project=self.project, type=MetricIssue.slug)
+
+        for classifier_id in (other.id, 2**70, None):
+            config = {"detectionType": "static", "classifierId": classifier_id}
+            for instance in (None, unlinked):
+                validator = self._validate({**self.classifier_data, "config": config}, instance)
+                assert not validator.is_valid()
+                assert list(validator.errors) == ["config"]
+
+    def test_create_rejects_non_object_config(self) -> None:
+        validator = self._validate({**self.classifier_data, "config": 5})
+        assert not validator.is_valid()
+        assert validator.errors == {"config": ["`config` must be an object."]}
+
+    def test_create_links_and_update_keeps_classifier(self) -> None:
+        validator = self._validate(self.classifier_data)
+        assert validator.is_valid(), validator.errors
+        detector = validator.save()
+        assert detector.config["classifier_id"] == self.classifier.id
+
+        update = self._validate({"config": {"detectionType": "static"}}, instance=detector)
+        assert update.is_valid(), update.errors
+        assert update.save().config["classifier_id"] == self.classifier.id
+
+    def test_create_stores_string_classifier_id_as_integer(self) -> None:
+        config = {"detectionType": "static", "classifierId": str(self.classifier.id)}
+        validator = self._validate({**self.classifier_data, "config": config})
+        assert validator.is_valid(), validator.errors
+
+        detector = validator.save()
+        assert detector.config["classifier_id"] == self.classifier.id

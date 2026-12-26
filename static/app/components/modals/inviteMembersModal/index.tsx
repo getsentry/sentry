@@ -10,7 +10,9 @@ import {InviteModalHook} from 'sentry/components/modals/memberInviteModalCustomi
 import {ORG_ROLES} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import {getOverride} from 'sentry/overrideRegistry';
+import type {InviteModalSource} from 'sentry/utils/analytics/growthAnalyticsEvents';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
+import {RequestError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 import {ErrorAlert, InviteMessage} from './inviteHeaderMessages';
@@ -22,13 +24,18 @@ import {useInviteModal} from './useInviteModal';
 
 interface InviteMembersModalProps extends ModalRenderProps {
   initialData?: Array<Partial<InviteRow>>;
-  source?: string;
+  /**
+   * Called after a send in which at least one invite or invite request went through.
+   */
+  onInvitesSent?: () => void;
+  source?: InviteModalSource;
 }
 
-function InviteMembersModal({
+export function InviteMembersModal({
   Header,
   Body,
   initialData,
+  onInvitesSent,
   source,
   Footer,
 }: InviteMembersModalProps) {
@@ -49,13 +56,23 @@ function InviteMembersModal({
     pendingInvites,
     sendingInvites,
     error,
-  } = useInviteModal({initialData, organization, source});
+  } = useInviteModal({initialData, onInvitesSent, organization, source});
 
   if (memberResult.isPending) {
     return <LoadingIndicator />;
   }
 
   if (memberResult.isError && !isActiveSuperuser()) {
+    if (memberResult.error instanceof RequestError && memberResult.error.status === 403) {
+      return (
+        <LoadingError
+          message={t(
+            'You do not have permission to view or invite members in this organization.'
+          )}
+        />
+      );
+    }
+
     return (
       <LoadingError
         message={t('Failed to load members')}
@@ -99,11 +116,9 @@ function InviteMembersModal({
                 isOverMemberLimit,
               }}
             >
-              <Header closeButton>
-                <ErrorAlert />
-                <Heading>{t('Invite New Members')}</Heading>
-              </Header>
+              <Header title={t('Invite New Members')} />
               <Body>
+                <ErrorAlert />
                 <InviteMessage />
                 {headerInfo}
                 <StyledInviteRow
@@ -128,15 +143,6 @@ export const modalCss = css`
   margin: 50px auto;
 `;
 
-const Heading = styled('h1')`
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  font-size: ${p => p.theme.font.size.xl};
-  margin-top: 0;
-  margin-bottom: ${p => p.theme.space.sm};
-`;
-
 const StyledInviteRow = styled(InviteRowControl)`
   margin-bottom: ${p => p.theme.space.lg};
 `;
-
-export default InviteMembersModal;

@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, NamedTuple
 
 from django.db.models import F
+from sentry_sdk import traces
 from snuba_sdk import (
     And,
     BooleanCondition,
@@ -49,6 +50,7 @@ from sentry.anomaly_detection.contracts import (
     SeriesKey,
     Service,
     Signal,
+    as_minute,
 )
 from sentry.anomaly_detection.inputs.measurements import ERROR_USER, MAX_ENVIRONMENTS
 from sentry.anomaly_detection.inputs.query import (
@@ -219,6 +221,7 @@ def new_failure_thresholds(shapes: DailyShapes) -> NewFailureThresholds:
     return NewFailureThresholds(shapes.users)
 
 
+@traces.trace
 def collect_new_failure_modes(
     organization: Organization,
     projects: Sequence[Project],
@@ -286,9 +289,13 @@ def collect_new_failure_modes(
             _collect_title_crossings(organization, candidate, threshold_windows, users_needed)
         )
     if unevaluated:
-        metrics.incr("anomaly_detection.new_failures.query_budget_exhausted", amount=unevaluated)
+        metrics.incr(
+            "anomaly_detection.new_failures.query_budget_exhausted",
+            amount=unevaluated,
+            sample_rate=1.0,
+        )
     return sorted(
-        new_episodes, key=lambda episode: (episode.detected_at or episode.start, episode.key)
+        new_episodes, key=lambda episode: (episode.detected_at or episode.start, episode.series_key)
     )
 
 
@@ -443,7 +450,7 @@ def _new_groups(
         or len(found) > _MAX_NEW_GROUPS
     ):
         # Prefer volume, so a burst of one-event groups cannot crowd out an incident.
-        metrics.incr("anomaly_detection.new_failures.group_limit")
+        metrics.incr("anomaly_detection.new_failures.group_limit", sample_rate=1.0)
     return [group for _, group in found[:_MAX_NEW_GROUPS]]
 
 
@@ -498,6 +505,12 @@ def _regressed_rows(
         return []
     # Snuba stores event timestamps to the second.
     since = {group_id: utc(at).replace(microsecond=0) for group_id, at in regressions.items()}
+    scan_start, scan_end = min(since.values()), end + _MAX_FUTURE_SKEW
+    if scan_start >= scan_end:
+        # A run ends minutes behind the clock, so every group here regressed
+        # after the last event time it scans. No scanned event can start their
+        # episodes, and Snuba rejects a time range that starts after it ends.
+        return []
     episodes = [
         And(
             [
@@ -515,7 +528,7 @@ def _regressed_rows(
             select=[onset, events, first_title],
             groupby=[Column("group_id")],
             where=[
-                *error_where(project, min(since.values()), end + _MAX_FUTURE_SKEW),
+                *error_where(project, scan_start, scan_end),
                 Condition(Column("received"), Op.LT, end),
                 Condition(Column("group_id"), Op.IN, sorted(since)),
                 _any_of(episodes),
@@ -685,7 +698,7 @@ def _collect_title_crossings(
         if not scope.start < detected_at <= scope.end:
             continue
         yield Episode(
-            key=SeriesKey(
+            series_key=SeriesKey(
                 scope.project.id,
                 scope.environment,
                 Signal.NEW_ISSUE,
@@ -693,11 +706,11 @@ def _collect_title_crossings(
                 str(window.lead.id),
             ),
             change_type=ChangeType.NEW_FAILURE_MODE,
-            start=first_minute,
+            start=as_minute(first_minute),
             actual=users,
             expected=threshold,
             confidence=0.9 if users >= threshold else 0.5,
-            detected_at=detected_at,
+            detected_at=as_minute(detected_at),
             peak_ratio=users / threshold,
             issue_ids=issue_ids,
         )

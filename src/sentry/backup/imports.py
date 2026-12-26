@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import IO, Any
 from uuid import UUID, uuid4
 
-import orjson
+import meteorjson as orjson
 from django.apps import apps
 from django.core.exceptions import FieldDoesNotExist
 from django.db import DatabaseError, connections, router, transaction
@@ -21,6 +21,7 @@ from sentry.backup.dependencies import (
     dependencies,
     get_model_name,
     reversed_dependencies,
+    skip_global_option,
     sorted_dependencies,
 )
 from sentry.backup.helpers import Filter, ImportFlags, Printer
@@ -73,6 +74,8 @@ def _clear_model_tables_before_import() -> None:
     # Outbox models are cleared last: some models (e.g. ProjectKey) use pre_delete signals
     # that write outbox entries even during queryset-level deletes.
     for model in reversed + [CellOutbox, ControlOutbox]:
+        if skip_global_option(get_model_name(model)):
+            continue
         using = router.db_for_write(model)
         manager = model.with_deleted if issubclass(model, ParanoidModel) else model.objects
         manager.all().delete()
@@ -433,6 +436,10 @@ def _import(
     # db) basis.
     def do_writes(pk_map: PrimaryKeyMap) -> None:
         for model_name, json_data, offset in yield_json_models(content):
+            if skip_global_option(model_name):
+                if offset == 0:
+                    printer.echo(f"Skipping self-hosted configuration model {model_name}", err=True)
+                continue
             if model_name == org_auth_token_model_name:
                 deferred_org_auth_tokens.append(json_data)
                 continue

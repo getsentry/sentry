@@ -3,7 +3,6 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
 from enum import IntEnum, StrEnum
 from types import MappingProxyType
 from typing import (
@@ -24,6 +23,7 @@ from django.db.models import Q
 from sentry.types.group import PriorityLevel
 
 if TYPE_CHECKING:
+    from sentry.anomaly_detection.evaluation.organization import AnomalyDecision
     from sentry.deletions.base import ModelRelation
     from sentry.eventstream.base import GroupState
     from sentry.issues.issue_occurrence import IssueOccurrence
@@ -73,6 +73,7 @@ class DetectorType(StrEnum):
 
     ERROR = "error"
     ISSUE_STREAM = "issue_stream"
+    ORGANIZATION_ACTIVITY = "organization_activity"
     METRIC_ISSUE = "metric_issue"
     MONITOR_CHECK_IN_FAILURE = "monitor_check_in_failure"
     UPTIME_DOMAIN_FAILURE = "uptime_domain_failure"
@@ -88,7 +89,7 @@ class WorkflowType(StrEnum):
     # A user-configured alert
     ALERT = "alert"
 
-    # A hidden workflow to support inbox notifications
+    # A workflow to support inbox notifications
     INBOX = "inbox"
 
     # A Seer automation's workflow, managed through the Seer automations API instead of Alerts
@@ -126,23 +127,10 @@ class ConditionError:
 
 @dataclass(frozen=True, kw_only=True)
 class DetectorInvestigation:
-    """
-    A detector finding to investigate with Seer instead of opening an issue.
-
-    `id` identifies the trigger and keys the investigation: each trigger gets its own, and
-    results with the same `id` (task retries) reuse it. Set it with the detector handler's
-    `get_occurrence_id`, the id the platform gives an occurrence. `evidence_display` holds
-    the name and value pairs shown in the investigation prompt; `evidence_data` is passed to
-    the investigation as structured seed data.
-    """
+    """A detector finding keyed by the trigger's occurrence UUID."""
 
     id: str
-    title: str
-    subtitle: str
-    detection_time: datetime
-    environment: str | None = None
-    evidence_display: Sequence[tuple[str, str]] = ()
-    evidence_data: Mapping[str, Any] = field(default_factory=dict)
+    decision: AnomalyDecision
 
 
 type DetectorResult = IssueOccurrence | StatusChangeMessage | DetectorInvestigation | None
@@ -511,8 +499,34 @@ class DetectorSettings(BaseWorkflowEngineSettings):
     filter: ClassVar[Q | None] = None
 
 
-class WorkflowSettings(BaseWorkflowEngineSettings):
+DEFAULT_WORKFLOW_TYPE_LIMIT = 100
+
+
+class NoWorkflowCreationLimit:
     pass
+
+
+WorkflowCreationLimit: TypeAlias = int | NoWorkflowCreationLimit
+
+
+class WorkflowSettings(BaseWorkflowEngineSettings):
+    config_schema: ClassVar[dict[str, Any]] = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "Workflow Schema",
+        "type": "object",
+        "properties": {
+            "frequency": {
+                "description": "How often the workflow should fire for a Group (minutes)",
+                "type": "integer",
+                "minimum": 0,
+            },
+        },
+        "additionalProperties": False,
+    }
+
+    @classmethod
+    def get_creation_limit(cls, organization: Organization) -> WorkflowCreationLimit:
+        return DEFAULT_WORKFLOW_TYPE_LIMIT
 
 
 WorkflowActivityHandler: TypeAlias = Callable[["Group", "Activity", DetectorId | None], None]

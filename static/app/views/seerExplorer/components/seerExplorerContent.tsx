@@ -8,18 +8,18 @@ import {
   useRef,
   type ReactNode,
 } from 'react';
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {mergeRefs} from '@react-aria/utils';
 import {IconClose} from '@sentry/icons/close';
-import {skipToken, useQuery, useQueryClient} from '@tanstack/react-query';
+import {skipToken, useQuery} from '@tanstack/react-query';
 
 import {Button} from '@sentry/scraps/button';
 import type {ComposerValue} from '@sentry/scraps/composer';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {usePictureInPicture} from '@sentry/scraps/pictureInPicture';
 import {toast} from '@sentry/scraps/toast';
 
-import {useAutofixCreditCheck} from 'sentry/components/events/autofix/autofixCredits';
 import {SINGLE_RUN_FEATURE_ID} from 'sentry/components/events/autofix/useExplorerAutofix';
 import {
   AutofixChatProvider,
@@ -35,11 +35,7 @@ import {
   canManageIntegrations,
   integrationRequiresUpgrade,
 } from 'sentry/utils/integrationUtil';
-import {
-  seerCreditCheckApiOptions,
-  useSeerCreditCheck,
-  type SeerCreditDenialReason,
-} from 'sentry/utils/seer/useSeerCreditCheck';
+import type {SeerCreditDenialReason} from 'sentry/utils/seer/useSeerCreditCheck';
 import {useDeferredSessionStorage} from 'sentry/utils/useDeferredSessionStorage';
 import {useDimensions} from 'sentry/utils/useDimensions';
 import {useFeedbackForm} from 'sentry/utils/useFeedbackForm';
@@ -50,10 +46,12 @@ import {useUser} from 'sentry/utils/useUser';
 import {getConversationsUrlForExternalUse} from 'sentry/views/explore/conversations/utils/urlParams';
 import {PRIMARY_HEADER_HEIGHT} from 'sentry/views/navigation/constants';
 import {getBlockChatPrompt} from 'sentry/views/seerExplorer/chatPrompt';
+import {useChatCreditCheck} from 'sentry/views/seerExplorer/hooks/useChatCreditCheck';
 import {useChatSuggestions} from 'sentry/views/seerExplorer/hooks/useChatSuggestions';
 import {useCopySessionDataToClipboard} from 'sentry/views/seerExplorer/hooks/useCopySessionDataToClipboard';
 import {usePendingUserInput} from 'sentry/views/seerExplorer/hooks/usePendingUserInput';
 import {useSeerExplorer} from 'sentry/views/seerExplorer/hooks/useSeerExplorer';
+import {useSeerHarnessV2Chat} from 'sentry/views/seerExplorer/hooks/useSeerHarnessV2Chat';
 import {useStartInvestigation} from 'sentry/views/seerExplorer/hooks/useStartInvestigation';
 import {
   useSeerExplorerChatDispatch,
@@ -69,6 +67,7 @@ import type {
 import {
   getExplorerFeedbackOptions,
   getExplorerUrl,
+  isHarnessConversationId,
   useSeerExplorerDeepLink,
   useSeerExplorerResumeDeepLink,
 } from 'sentry/views/seerExplorer/utils';
@@ -77,6 +76,7 @@ import {ChatPromptMessage} from './chat/chatPrompt';
 import {groupTranscript, ResponseGroup} from './chat/responseGroup';
 import {findLatestTodos} from './chat/toolUse';
 import {BlockComponent} from './chat';
+import {ChatModelPicker} from './chatModelPicker';
 import {ComposerAlertSlot, getComposerAlert} from './composerAlertSlot';
 import {EmptyState, getSuggestionsExitDelay} from './emptyState';
 import {useExplorerMenu} from './explorerMenu';
@@ -89,6 +89,9 @@ import {SeerSelectionToggle} from './seerSelectionToggle';
 export const INPUT_STORAGE_KEY_PREFIX = 'seer-explorer-draft';
 
 const EMPTY_INPUT: ComposerValue = {text: '', mentions: []};
+
+// Pressing only these, or Enter, doesn't show that the user is working in the composer.
+const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift']);
 
 /**
  * Wraps the shared header content with the surface's chrome. The drawer passes
@@ -109,6 +112,7 @@ function SidebarHeaderShell({
   children: ReactNode;
   onClose: () => void;
 }) {
+  const theme = useTheme();
   return (
     <Flex
       as="header"
@@ -119,6 +123,13 @@ function SidebarHeaderShell({
       background="primary"
       borderBottomColor="primary"
       flexShrink={0}
+      // Run the divider to the screen edge while the controls stay inset.
+      style={{
+        marginLeft: 'calc(-1 * var(--safe-area-left, 0px))',
+        marginRight: 'calc(-1 * var(--safe-area-right, 0px))',
+        paddingLeft: `calc(${theme.space.lg} + var(--safe-area-left, 0px))`,
+        paddingRight: `calc(${theme.space.lg} + var(--safe-area-right, 0px))`,
+      }}
     >
       <Button
         icon={<IconClose />}
@@ -140,6 +151,7 @@ export function SeerExplorerContent({
   autoFocusComposer = true,
   onClose,
   onPopOut,
+  onUse,
   renderHeader,
   sidebarPosition,
   onSidebarPositionChange,
@@ -158,12 +170,17 @@ export function SeerExplorerContent({
    */
   onPopOut?: () => void;
   onSidebarPositionChange?: (position: SeerExplorerSidebarPosition) => void;
+  /**
+   * Called when the user types in the composer, sends a message (before Seer
+   * responds), starts a new chat, or opens a session from the chat history or
+   * a link.
+   */
+  onUse?: () => void;
   /** Surface chrome for the header. Defaults to the sidebar shell. */
   renderHeader?: RenderHeader;
   sidebarPosition?: SeerExplorerSidebarPosition;
 }) {
   const organization = useOrganization({allowNull: true});
-  const queryClient = useQueryClient();
   const {projects} = useProjects();
   const user = useUser();
   const {
@@ -218,24 +235,48 @@ export function SeerExplorerContent({
   }, []);
 
   // - Session data and mutators ----------------------------------------------
+  const explorerChat = useSeerExplorer();
+  const harnessV2Chat = useSeerHarnessV2Chat();
+  // New chats start on harness v2; earlier Explorer chats stay on Explorer.
+  const isHarnessV2Enabled = !!organization?.features.includes(
+    'use-harness-v2-for-ask-seer'
+  );
+  const isHarnessV2Chat =
+    isHarnessV2Enabled &&
+    (explorerChat.runId === null || isHarnessConversationId(explorerChat.runId));
   const {
     runId,
     sessionData,
+    hasLoadedSession,
     featureId,
+    billingFeature,
     ownerOnly,
-    isPolling,
+    isBusy,
     isError,
     hasSessionLoadError,
     errorStatusCode,
     isTimedOut,
-    sendMessage,
+    sendMessage: sendToOpenChat,
     requestError,
     startNewSession,
     switchToRun,
     respondToUserInput,
     interruptRun,
     hasSentInterrupt,
-  } = useSeerExplorer();
+    chatModelSelection,
+  } = isHarnessV2Chat ? harnessV2Chat : explorerChat;
+  const sendHarnessV2Message = harnessV2Chat.sendMessage;
+  // An explicit `null` run id starts a new chat. If `use-harness-v2-for-ask-seer` is
+  // enabled, that chat goes to harness v2 even from an Explorer chat.
+  const sendMessage = useCallback(
+    (...args: Parameters<typeof sendToOpenChat>) => {
+      onUse?.();
+      return args[2] === null && isHarnessV2Enabled
+        ? sendHarnessV2Message(...args)
+        : sendToOpenChat(...args);
+    },
+    [isHarnessV2Enabled, onUse, sendHarnessV2Message, sendToOpenChat]
+  );
 
   // Persist the input draft per-run so drawer closes / run switches
   // don't lose the user's in-progress text.
@@ -271,8 +312,28 @@ export function SeerExplorerContent({
     }
   }, [requestError, setInputValue]);
 
-  const {chatPrompt, pendingRestart} = useSeerExplorerChatState();
+  const {chatPrompt, draftQuery, linkPromptChatId, newChatId, pendingRestart} =
+    useSeerExplorerChatState();
+  // Whether the user has engaged with the link prompt now in the composer. Reset for each
+  // prompt a link fills in, since a new chat can take more than one.
+  const isLinkPromptTouchedRef = useRef(false);
   const chatDispatch = useSeerExplorerChatDispatch();
+
+  // Show forwarded text in the new chat's composer for the user to review and send. It goes
+  // above anything they already typed, so it stays in view while they review it.
+  useEffect(() => {
+    if (draftQuery === null || runId !== null) {
+      return;
+    }
+    setInputValue(current => {
+      // Backwards compatibility for drafts saved as a string in sessionStorage.
+      const typed = (typeof current === 'string' ? current : current.text).trim();
+      return {text: typed ? `${draftQuery}\n\n${typed}` : draftQuery, mentions: []};
+    });
+    isLinkPromptTouchedRef.current = false;
+    chatDispatch({type: 'set draft query', payload: null});
+    focusInput();
+  }, [draftQuery, runId, setInputValue, chatDispatch, focusInput]);
 
   // Put back the question a failed reply answered, on every failure. The error only exists
   // for the run on screen, and this panel only exists while Explorer is showing.
@@ -286,7 +347,15 @@ export function SeerExplorerContent({
     sessionData?.owner_user_id !== undefined &&
     sessionData.owner_user_id !== null &&
     sessionData.owner_user_id.toString() !== user.id;
-  const readOnly = ownedByOther && ownerOnly;
+  const isLegacyBillingRun =
+    !isHarnessV2Chat && runId !== null && hasLoadedSession && !billingFeature;
+  // An existing run stays locked until its billing attribution loads. While that
+  // state is unloaded, non-null session data is the optimistic session from a run
+  // this client just created, so a failed first GET must not lock its composer.
+  const isBillingStatePending =
+    !isHarnessV2Chat && runId !== null && !hasLoadedSession && sessionData === null;
+  const readOnly =
+    (ownedByOther && ownerOnly) || isBillingStatePending || isLegacyBillingRun;
 
   const blocks = useMemo(() => sessionData?.blocks || [], [sessionData?.blocks]);
   const canRetry =
@@ -359,46 +428,30 @@ export function SeerExplorerContent({
   // waits on an answer to a message it already has.
   const isComposerShown =
     !readOnly && !showLoadError && !showFileApprovalBar && !showQuestionBar;
-  // Chat state does not expose attribution. The send endpoint checks replies
-  // against the single run's saved feature.
-  const isSingleRunReply = featureId === SINGLE_RUN_FEATURE_ID && !pendingRestart;
-  const chatCreditCheck = useSeerCreditCheck('agent_chat_message', {
-    enabled: isComposerShown && !isSingleRunReply && !pendingRestart,
+  const {
+    hasEnoughCredits,
+    hasCheckedSinceMount,
+    showOutOfCreditsNotice,
+    chatDenialReason,
+  } = useChatCreditCheck({
+    billingFeature,
+    enabled: isComposerShown,
+    featureId,
+    isRestartPending: !!pendingRestart,
+    requestError,
+    sessionData,
   });
-  const restartCreditCheck = useAutofixCreditCheck('root_cause', {
-    enabled: isComposerShown && !!pendingRestart,
-  });
-  const {hasEnoughCredits, denialReason, hasCheckedSinceMount} = pendingRestart
-    ? restartCreditCheck
-    : chatCreditCheck;
-  const isOutOfCredits = !hasEnoughCredits;
-  // Each forward remounts the panel, so an answer cached by an earlier panel can
-  // be out of date: a billing member may have topped up since. Only this
-  // panel's own check counts.
-  const isCheckingCredits = !hasCheckedSinceMount;
-  // Seer stopped a reply, or the backend refused a send, for credits. Recheck so the
-  // notice shows and sending is disabled. Every refused send rechecks, since an
-  // earlier recheck may have failed open or the balance may have moved since.
-  const refusedForCredits = requestError?.isOutOfCredits ? requestError : null;
-  const isRunOutOfCredits = sessionData?.failure_reason === 'out_of_credits';
-  const showSingleRunCreditError =
-    isSingleRunReply && (refusedForCredits !== null || isRunOutOfCredits);
-  useEffect(() => {
-    if (!isSingleRunReply && organization && (refusedForCredits || isRunOutOfCredits)) {
-      queryClient.invalidateQueries({
-        queryKey: seerCreditCheckApiOptions(organization, 'agent_chat_message').queryKey,
-      });
-    }
-  }, [refusedForCredits, isRunOutOfCredits, isSingleRunReply, organization, queryClient]);
   // A question forwarded from elsewhere waits for that check (see the
   // auto-submit below) and goes first. Until it does, the user's own sends wait
   // too, or one would land ahead of it and the forwarded question would be
   // dropped, or sent after it.
   const isForwardedQueryWaiting =
-    isCheckingCredits && !!initialQuery?.trim() && (isEmptyState || !!appendInitialQuery);
+    !hasCheckedSinceMount &&
+    !!initialQuery?.trim() &&
+    (isEmptyState || !!appendInitialQuery);
   // Gates every way this panel starts a message: the composer, suggestions, retry,
   // `/investigate`, and the autofix embeds.
-  const isSendBlocked = isOutOfCredits || isForwardedQueryWaiting;
+  const isSendBlocked = !hasEnoughCredits || isForwardedQueryWaiting;
   // An autofix card that can't afford its next step keeps its buttons, disabled,
   // and leaves the notice to the composer, where it stays in view. The chat's
   // own notice wins, so the card's waits for the chat's check to answer. While
@@ -406,16 +459,9 @@ export function SeerExplorerContent({
   // put it, so cards show their own.
   const {isAutofixOutOfCredits, autofixDenialReason, reportOutOfCredits} =
     useAutofixOutOfCreditsEmbeds();
-  const isChatOutOfCredits = isOutOfCredits || showSingleRunCreditError;
-  // Single runs skip the credit check, so the reason comes from the stop itself.
-  const chatDenialReason = isSingleRunReply
-    ? refusedForCredits
-      ? (refusedForCredits.creditDenialReason ?? null)
-      : (sessionData?.credit_denial_reason ?? null)
-    : denialReason;
 
   const suggestions = useChatSuggestions({
-    enabled: isEmptyState && !chatPrompt && !showLoadError && !isPolling && !readOnly,
+    enabled: isEmptyState && !chatPrompt && !showLoadError && !isBusy && !readOnly,
     allowStructuredContext: true,
   });
   const handleSuggestionClick = useCallback(
@@ -438,11 +484,11 @@ export function SeerExplorerContent({
   // A question can't be answered in a run that won't take a reply (someone else's, or one
   // that failed to load), so it moves to a new chat instead of being lost.
   useEffect(() => {
-    if (chatPrompt && (ownedByOther || showLoadError)) {
+    if (chatPrompt && (ownedByOther || isLegacyBillingRun || showLoadError)) {
       chatDispatch({type: 'set run id', payload: null});
       chatDispatch({type: 'set chat prompt', payload: chatPrompt});
     }
-  }, [chatPrompt, ownedByOther, showLoadError, chatDispatch]);
+  }, [chatPrompt, ownedByOther, isLegacyBillingRun, showLoadError, chatDispatch]);
 
   // Whether the org has an active Slack integration installed. Slack is an
   // org-level integration, so this reflects the organization, not the user.
@@ -484,12 +530,18 @@ export function SeerExplorerContent({
     if (!isEmptyState && !appendInitialQuery) {
       return;
     }
+    // Do not decide where to send an appended query until the existing run's
+    // billing attribution has loaded. A failed load is handled below by
+    // starting a fresh run.
+    if (isBillingStatePending && !showLoadError) {
+      return;
+    }
     // The panel opens with the check in flight; sending before it answers would skip it.
-    if (isCheckingCredits) {
+    if (!hasCheckedSinceMount) {
       return;
     }
     lastAutoSubmittedQueryRef.current = query;
-    if (isOutOfCredits) {
+    if (!hasEnoughCredits) {
       // Keep the question for after an auto-reload, unless the user has a draft there already.
       setInputValue(current =>
         (typeof current === 'string' ? current : current.text).trim()
@@ -498,9 +550,9 @@ export function SeerExplorerContent({
       );
       return;
     }
-    if (showLoadError) {
-      // The open run failed to load, so appending to it would post into a dead run.
-      // A forwarded query still deserves an answer: start it in a fresh one.
+    if (readOnly || showLoadError) {
+      // A read-only or failed run cannot accept the forwarded query. Start a
+      // fresh run rather than bypassing the same gate used by the composer.
       sendMessage(query, undefined, null);
       return;
     }
@@ -509,8 +561,10 @@ export function SeerExplorerContent({
     initialQuery,
     appendInitialQuery,
     isEmptyState,
-    isCheckingCredits,
-    isOutOfCredits,
+    isBillingStatePending,
+    hasCheckedSinceMount,
+    hasEnoughCredits,
+    readOnly,
     showLoadError,
     sendMessage,
     setInputValue,
@@ -628,6 +682,11 @@ export function SeerExplorerContent({
     [sessionData?.repo_pr_states]
   );
 
+  const startNewChat = useCallback(() => {
+    onUse?.();
+    startNewSession();
+  }, [onUse, startNewSession]);
+
   // Menu component
   const {menu, toolbarMenu, closeMenu} = useExplorerMenu({
     clearInput,
@@ -637,7 +696,7 @@ export function SeerExplorerContent({
     composerRef,
     panelSize: 'max',
     slashCommandHandlers: {
-      onNew: startNewSession,
+      onNew: startNewChat,
       canInvestigate: startInvestigation !== undefined,
       onFeedback: openFeedbackForm ? handleFeedback : undefined,
       onConversations: conversationsUrl ? handleOpenConversations : undefined,
@@ -653,7 +712,8 @@ export function SeerExplorerContent({
   const canSendMessage =
     !readOnly &&
     !showLoadError &&
-    !isPolling &&
+    // Harness v2 queues messages sent mid-run, once the conversation exists.
+    (!isBusy || (isHarnessV2Chat && runId !== null)) &&
     !isSendBlocked &&
     !!inputValue.text.trim();
   const restartInFlightRef = useRef(false);
@@ -681,6 +741,7 @@ export function SeerExplorerContent({
     if (pendingRestart) {
       if (!restartInFlightRef.current) {
         restartInFlightRef.current = true;
+        onUse?.();
         pendingRestart
           .onSubmit(text)
           .then(clearInput, () => {})
@@ -701,33 +762,54 @@ export function SeerExplorerContent({
     startInvestigation,
     sendMessage,
     clearInput,
+    onUse,
   ]);
 
+  // Until the prompt is sent or cleared: the user needs to read all of it first. Hidden
+  // while a send is underway, since a follow-up typed then is the user's own.
+  const isLinkPrompt =
+    runId === null &&
+    !isBusy &&
+    linkPromptChatId === newChatId &&
+    !!inputValue.text.trim();
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.defaultPrevented || e.nativeEvent.isComposing) {
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      // Enter only sends a link prompt once the user has clicked in the composer or
+      // pressed another key, so it can't go out before they've engaged with it.
+      if (!isLinkPrompt || isLinkPromptTouchedRef.current) {
+        handleSend();
+      }
     } else if (e.key === 'Escape') {
       e.preventDefault();
       handleClose();
+    } else if (e.key !== 'Enter' && !MODIFIER_KEYS.has(e.key)) {
+      isLinkPromptTouchedRef.current = true;
     }
   };
 
   const handleInputChange = (value: ComposerValue) => {
+    if (value.text.trim()) {
+      onUse?.();
+    }
     setInputValue(value);
+    if (linkPromptChatId !== null && !value.text.trim()) {
+      chatDispatch({type: 'clear link prompt'});
+    }
     composerRef.current?.focus();
   };
 
   const handleInputClick = () => {
+    isLinkPromptTouchedRef.current = true;
     focusInput();
     closeMenu();
   };
 
   const handleStartNewChat = useCallback(() => {
-    startNewSession();
+    startNewChat();
     if (readOnly || showLoadError) {
       // Exactly when `InputSection` renders its disabled branch - a different
       // textarea that never takes `composerRef` - so focusing now would be a
@@ -737,7 +819,7 @@ export function SeerExplorerContent({
       return;
     }
     focusInput();
-  }, [startNewSession, focusInput, readOnly, showLoadError]);
+  }, [startNewChat, focusInput, readOnly, showLoadError]);
 
   const handleRetry = useCallback(() => {
     if (!retryTarget || readOnly || isSendBlocked) {
@@ -837,8 +919,15 @@ export function SeerExplorerContent({
     return;
   }, []);
 
-  // Deep link effect
-  useSeerExplorerDeepLink({callback: switchToRun});
+  // Opening a session from the chat history or a link.
+  const openRun = useCallback(
+    (openRunId: SeerExplorerRunId) => {
+      onUse?.();
+      switchToRun(openRunId);
+    },
+    [onUse, switchToRun]
+  );
+  useSeerExplorerDeepLink({callback: openRun});
 
   // Resume the run after we return from an OAuth reconnect.
   useSeerExplorerResumeDeepLink({
@@ -857,9 +946,9 @@ export function SeerExplorerContent({
 
   // Interrupt button and placeholder state
   const interruptState =
-    isPolling && hasSentInterrupt
+    isBusy && hasSentInterrupt
       ? 'requested'
-      : isPolling
+      : isBusy
         ? 'can-interrupt'
         : hasSentInterrupt
           ? 'completed'
@@ -879,8 +968,9 @@ export function SeerExplorerContent({
           readOnly,
         }),
     isComposerShown,
-    isOutOfCredits: isChatOutOfCredits,
-    isAutofixOutOfCredits: isAutofixOutOfCredits && !isCheckingCredits,
+    isLinkPrompt,
+    isOutOfCredits: showOutOfCreditsNotice,
+    isAutofixOutOfCredits: isAutofixOutOfCredits && hasCheckedSinceMount,
     isRestartPending: !!pendingRestart,
     // A send refused for credits shows no error of its own. The recheck brings up the
     // credits notice instead.
@@ -889,7 +979,7 @@ export function SeerExplorerContent({
     showSlackUpgrade: showSlackUpgradeAlert,
     showSlackReminder:
       showEmptyState &&
-      !isPolling &&
+      !isBusy &&
       !showLoadError &&
       hasSlackIntegration &&
       !needsSlackUpgrade,
@@ -899,7 +989,7 @@ export function SeerExplorerContent({
     <SeerExplorerHeader
       disableNewChatButton={runId === null}
       onNewChatClick={handleStartNewChat}
-      onChangeSession={switchToRun}
+      onChangeSession={openRun}
       onCopySessionClick={copySessionEnabled ? copySessionToClipboard : undefined}
       onCopyLinkClick={runId === null ? undefined : handleCopyLink}
       isPipSupported={isPipSupported}
@@ -911,7 +1001,7 @@ export function SeerExplorerContent({
 
   return (
     <AutofixChatProvider
-      isBusy={isPolling}
+      isBusy={isBusy}
       reportOutOfCredits={isComposerShown ? reportOutOfCredits : undefined}
       sendMessage={readOnly || isSendBlocked ? undefined : postMessage}
     >
@@ -924,6 +1014,9 @@ export function SeerExplorerContent({
         background="primary"
         overflow="hidden"
         containerType="inline-size"
+        // Other surfaces that pass `renderHeader` handle their own insets.
+        edgeGutter={renderHeader ? undefined : '0'}
+        style={renderHeader ? undefined : {paddingBottom: 'var(--safe-area-bottom, 0px)'}}
       >
         {renderHeader ? (
           renderHeader({children: headerContent, isPoppedOut, onClose: handleClose})
@@ -936,7 +1029,7 @@ export function SeerExplorerContent({
             <EmptyState
               composerRef={composerRef}
               hasDraft={inputValue.text.length > 0}
-              isLoading={isPolling}
+              isLoading={isBusy}
               isError={showLoadError}
               errorStatusCode={errorStatusCode}
               onStartNewChat={showLoadError ? handleStartNewChat : undefined}
@@ -949,6 +1042,8 @@ export function SeerExplorerContent({
           ) : (
             <Fragment>
               <SeerExplorerTranscript
+                // Responses keep state such as their start time, so each chat needs its own.
+                key={newChatId}
                 blocks={blocks}
                 runId={runId}
                 getPageReferrer={getPageReferrer}
@@ -959,7 +1054,7 @@ export function SeerExplorerContent({
                   showReauth ||
                   (isAwaitingUserInput && pendingInput?.input_type === 'connect_scm')
                 }
-                outOfCredits={isRunOutOfCredits}
+                outOfCredits={sessionData?.failure_reason === 'out_of_credits'}
                 creditDenialReason={sessionData?.credit_denial_reason ?? null}
                 pendingInput={pendingInput}
                 readOnly={readOnly}
@@ -978,6 +1073,7 @@ export function SeerExplorerContent({
           }
           pendingUserInput={{
             ownedByOther,
+            readOnly,
             pendingUserInputState,
             respondToUserInput,
             runId,
@@ -993,10 +1089,28 @@ export function SeerExplorerContent({
         <InputSection
           enabled={!readOnly && !showLoadError}
           disabledPlaceholder={
-            showLoadError ? t('Start a new chat to keep talking to Seer') : undefined
+            showLoadError || isLegacyBillingRun
+              ? t('Start a new chat to keep talking to Seer')
+              : isBillingStatePending
+                ? t('Loading conversation…')
+                : undefined
           }
           inputValue={inputValue}
           canSendMessage={canSendMessage}
+          toolbarItems={
+            chatModelSelection?.selection ? (
+              <Container paddingRight="xs">
+                <ChatModelPicker
+                  selection={chatModelSelection.selection}
+                  defaultSelection={chatModelSelection.defaultSelection}
+                  followsDefault={chatModelSelection.followsDefault}
+                  models={chatModelSelection.models}
+                  onChange={chatModelSelection.setSelection}
+                  readOnly={chatModelSelection.readOnly}
+                />
+              </Container>
+            ) : null
+          }
           leadingToolbarItems={
             <Flex align="center">
               {toolbarMenu}

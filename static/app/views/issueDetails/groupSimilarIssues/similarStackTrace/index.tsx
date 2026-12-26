@@ -1,4 +1,5 @@
 import {useCallback, useState} from 'react';
+import {useNavigate} from 'react-router';
 import {skipToken, useMutation, useQuery} from '@tanstack/react-query';
 
 import {Stack} from '@sentry/scraps/layout';
@@ -12,7 +13,6 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
 import {useApi} from 'sentry/utils/useApi';
 import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useGroupId} from 'sentry/views/issueDetails/groupIdContext';
 import {relatedIssuesApiOptions} from 'sentry/views/issueDetails/groupRelatedIssues/relatedIssuesApiOptions';

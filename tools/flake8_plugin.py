@@ -662,8 +662,8 @@ def extend_schema_kwarg(decorators: list[ast.expr], name: str) -> Generator[ast.
 
 _QUERY_ATTRS = frozenset(("GET", "query_params"))
 _READ_METHODS = frozenset(("get", "getlist", "pop"))
-# Counting or iterating the dict does not read a parameter out of it, so these
-# are not hand-offs. Anything else receiving the whole dict might read anything.
+# Counting or iterating the dict, or checking its type, does not read a parameter out of it,
+# so these are not hand-offs. Anything else receiving the whole dict might read anything.
 _CONTAINER_OPS = frozenset(
     (
         "len",
@@ -681,6 +681,7 @@ _CONTAINER_OPS = frozenset(
         "update",
         "dumps",
         "isinstance",
+        "hasattr",
     )
 )
 _COPY_METHODS = frozenset(("copy", "dict"))
@@ -696,14 +697,33 @@ _DATE_RANGE_PARAMS = frozenset(
 _UNRESOLVED: Literal["UNRESOLVED"] = "UNRESOLVED"
 
 
+def _is_picked_from_a_serializer_dict(func: ast.expr) -> bool:
+    """Callee is a serializer class looked up in a dict of them, like
+    UPDATE_SERIALIZERS[config.strategy], so the class is only known at runtime
+    `func` the callee
+    Returns whether it's a subscript of a name whose last part ends in `serializers` or
+    `validators`, in any case
+    """
+    if not isinstance(func, ast.Subscript):
+        return False
+    name = _name_of(func.value).rsplit(".", 1)[-1].lower()
+    return name.endswith(("serializers", "validators"))
+
+
 def _looks_like_a_class(func: ast.expr) -> bool:
     """Callee named like a class, which is how a serializer is spelled."""
+    # an uppercase dict of serializers names no class the schema could declare
+    if _is_picked_from_a_serializer_dict(func):
+        return False
     return _name_of(func).rsplit(".", 1)[-1][:1].isupper()
 
 
 def _looks_like_a_class_variable(func: ast.expr) -> bool:
     """Callee is a serializer class held in a variable or attribute, like serializer_cls,
     settings.validator or self.get_serializer, which is another way how a serializer is defined."""
+    # X[config.kind] would read as the name `kind]`
+    if _is_picked_from_a_serializer_dict(func):
+        return True
     name = _name_of(func).rsplit(".", 1)[-1].lower()
     return name.endswith(("_cls", "serializer", "validator"))
 
@@ -1305,6 +1325,10 @@ class _InputCtx:
         self.body_validators: list[tuple[_StartEnd, str]] = []
         # (start_end, key, source) reads with a literal key
         self.literal_reads: list[tuple[_StartEnd, str, str]] = []
+        # (start_end, key, source) for each `source.pop("key")` whose result is thrown away
+        self.discarded_pops: list[tuple[_StartEnd, str, str]] = []
+        # (source, serializer) for each serializer built from a source with data=
+        self.validated_sources: list[tuple[str, str]] = []
         # (start_end, rendered key, source) reads whose key is computed
         self.computed_reads: list[tuple[_StartEnd, str, str]] = []
         # loop variable names currently marked safe (i.e, keys that are known/fixed)
@@ -1722,6 +1746,8 @@ class SentryVisitor(ast.NodeVisitor):
         # Module-level classes, indexed as encountered. A base is always defined
         # before its subclass at module level, so in-order indexing suffices.
         self._module_classes: dict[str, ast.ClassDef] = {}
+        # calls written as a statement of their own, whose result nothing uses
+        self._discarded_calls: set[ast.Call] = set()
         # {name : count of how many times `name` is bound at the module level} filled before the walk
         self._module_bindings: dict[str, int] = {}
         # { class name : its body's binding counts} filled when a lookup first needs them
@@ -2407,6 +2433,9 @@ class SentryVisitor(ast.NodeVisitor):
                     (dec.lineno, dec.col_offset, S023_bad_path_msg.format(kw.arg, path))
                 )
                 continue
+            if kw.arg == "deprecate" and isinstance(v, ast.Call) and v.args:
+                # DeprecatedField(reason, date, replacement field) takes the reason first
+                v = v.args[0]
             reason = _joined_str(v)
             if reason is not None and not reason.strip():
                 self.errors.append((dec.lineno, dec.col_offset, S023_blank_reason_msg.format(path)))
@@ -2511,12 +2540,22 @@ class SentryVisitor(ast.NodeVisitor):
             source = ctx.source_of(func.value)
             if source is not None and node.args:
                 ctx.record_read(node.args[0], source, node)
+                key = node.args[0]
+                if (
+                    func.attr == "pop"
+                    and node in self._discarded_calls
+                    and isinstance(key, ast.Constant)
+                    and isinstance(key.value, str)
+                ):
+                    ctx.discarded_pops.append((_start_and_end(node), key.value, source))
             # On anything but the request this is an ordinary lookup, and
             # `options.get("k", request.GET)` passes a default, not the dict.
             return
         # Only a serializer's data= is the target shape. This includes uppercase class
-        # names, and lowercase names or attributes whose last part ends in `_cls`,
-        # `serializer` or `validator` (serializer_cls, self.get_serializer, settings.validator).
+        # names, lowercase names or attributes whose last part ends in `_cls`,
+        # `serializer` or `validator` (serializer_cls, self.get_serializer, settings.validator),
+        # and a class looked up in a dict whose name ends in `serializers` or `validators`
+        # (UPDATE_SERIALIZERS[config.strategy]).
         # `my_func(data=...)` hands the dict over exactly as a positional argument would.
         # Known limit: a plain function that happens to end in one of those suffixes, like
         # run_validator(data=...), is exempt too. The variable check is kept separate from
@@ -2555,6 +2594,9 @@ class SentryVisitor(ast.NodeVisitor):
             if not _looks_like_a_class(node.func):
                 continue
             name = _name_of(node.func).rsplit(".", 1)[-1]
+            source = ctx.source_of(keyword.value)
+            if source is not None:
+                ctx.validated_sources.append((source, name))
             if ctx.is_query(keyword.value):
                 ctx.query_validators.append((_start_and_end(node), name))
             elif ctx.is_body(keyword.value):
@@ -2625,10 +2667,31 @@ class SentryVisitor(ast.NodeVisitor):
                     names.add(cls)
         return names
 
+    def _drop_validated_discarded_pops(self, ctx: _InputCtx) -> None:
+        """Stops counting a thrown-away `.pop("key")` as a read when a serializer with that field
+        validates the same data, since the value never gets read raw
+        `ctx` one function's facts, changed in place before any merging
+        """
+        dropped: set[_StartEnd] = set()
+        for start_end, key, source in ctx.discarded_pops:
+            for validated, serializer in ctx.validated_sources:
+                cls = self._module_classes.get(serializer)
+                # a serializer from another file can't be checked for the field so the pop stays
+                if validated != source or cls is None:
+                    continue
+                if key in _class_field_names(cls, self._module_classes):
+                    dropped.add(start_end)
+        kept = []
+        for read in ctx.literal_reads:
+            if read[0] not in dropped:
+                kept.append(read)
+        ctx.literal_reads = kept
+
     def _report_checked_inputs(self) -> None:
         """Report input reads and hand-offs for each checked endpoint method after traversing through the complete file"""
         checked: list[_InputCtx] = []
         for ctx in self._function_ctxs:
+            self._drop_validated_discarded_pops(ctx)
             if ctx.publish_status is not None:
                 checked.append(ctx)
         # most public first, so a helper shared by a public and a private method is reported with the
@@ -3030,6 +3093,11 @@ class SentryVisitor(ast.NodeVisitor):
             self._merge_ctx_into(
                 new_ctx=new_ctx, ctx=helper_ctx, seen=seen, bindings=helper_bindings
             )
+
+    def visit_Expr(self, node: ast.Expr) -> None:
+        if isinstance(node.value, ast.Call):
+            self._discarded_calls.add(node.value)
+        self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
         if (

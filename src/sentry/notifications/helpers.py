@@ -5,21 +5,27 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, MutableMapping
 from typing import TYPE_CHECKING, Annotated, Any, TypedDict, TypeGuard
 
+from sentry import features
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.integrations.types import ExternalProviderEnum
+from sentry.integrations.types import PERSONAL_NOTIFICATION_PROVIDERS, ExternalProviderEnum
 from sentry.notifications.defaults import (
     DEFAULT_ENABLED_PROVIDERS_VALUES,
     NOTIFICATION_SETTINGS_TYPE_DEFAULTS,
 )
+from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
+from sentry.notifications.models.notificationsettingprovider import NotificationSettingProvider
 from sentry.notifications.types import (
+    INBOX_NOTIFICATION_SETTINGS,
     SUBSCRIPTION_REASON_MAP,
     VALID_VALUES_FOR_KEY,
     GroupSubscriptionReason,
+    NotificationScopeEnum,
     NotificationSettingEnum,
     NotificationSettingsOptionEnum,
 )
 from sentry.types.actor import Actor
 from sentry.users.services.user.model import RpcUser
+from sentry.users.services.user.service import user_service
 
 if TYPE_CHECKING:
     from sentry.models.group import Group
@@ -43,6 +49,12 @@ def get_default_for_provider(
     # TODO(Steve): Make sure that all keys are present in NOTIFICATION_SETTINGS_TYPE_DEFAULTS
     if type not in NOTIFICATION_SETTINGS_TYPE_DEFAULTS:
         return NotificationSettingsOptionEnum.NEVER
+
+    # An Inbox category only decides whether to notify. Email vs. Slack is chosen once for all of
+    # Inbox, on the `inbox` setting, so a category's own email and Slack are always on. Otherwise a
+    # category that starts off, like team assignments, would still send nothing once turned on.
+    if type in INBOX_NOTIFICATION_SETTINGS and type != NotificationSettingEnum.INBOX:
+        return NotificationSettingsOptionEnum.ALWAYS
 
     # special case to disable reports for non-email providers
     if (
@@ -132,3 +144,68 @@ def recipient_is_team(recipient: Actor | Team | RpcUser | User) -> TypeGuard[Act
     if isinstance(recipient, Actor) and recipient.is_team:
         return True
     return isinstance(recipient, Team)
+
+
+def _can_see_inbox_settings(user: User) -> bool:
+    # Inbox settings are per user but the flag is per organization, so a user sees them as soon
+    # as any of their organizations has Inbox.
+    return any(
+        features.has("organizations:universal-inbox", organization, actor=user)
+        for organization in user_service.get_organizations(user_id=user.id)
+    )
+
+
+def copy_workflow_settings_to_inbox(user: User, *, type: str, scope_type: str) -> None:
+    """
+    After a save of user-level issue workflow settings, copies them to the user's Inbox settings
+    if the user can't see Inbox settings yet: the email/Slack choices become their Inbox delivery
+    methods, and turning issue workflow off turns Inbox assignments off. This keeps up to date what
+    the notifications migrations 0022_backfill_inbox_delivery_methods and
+    0023_backfill_inbox_assignments_from_workflow copied once. Once a user can see their Inbox
+    settings, issue workflow saves stop changing them.
+    """
+    if (
+        type != NotificationSettingEnum.WORKFLOW.value
+        or scope_type != NotificationScopeEnum.USER.value
+        or _can_see_inbox_settings(user)
+    ):
+        return
+
+    user_scope = {
+        "user_id": user.id,
+        "scope_type": NotificationScopeEnum.USER.value,
+        "scope_identifier": user.id,
+    }
+    workflow_providers = dict(
+        NotificationSettingProvider.objects.filter(
+            **user_scope, type=NotificationSettingEnum.WORKFLOW.value
+        ).values_list("provider", "value")
+    )
+    for provider in PERSONAL_NOTIFICATION_PROVIDERS:
+        if provider in workflow_providers:
+            NotificationSettingProvider.objects.update_or_create(
+                **user_scope,
+                type=NotificationSettingEnum.INBOX.value,
+                provider=provider,
+                defaults={"value": workflow_providers[provider]},
+            )
+        else:
+            NotificationSettingProvider.objects.filter(
+                **user_scope, type=NotificationSettingEnum.INBOX.value, provider=provider
+            ).delete()
+
+    workflow_off = NotificationSettingOption.objects.filter(
+        **user_scope,
+        type=NotificationSettingEnum.WORKFLOW.value,
+        value=NotificationSettingsOptionEnum.NEVER.value,
+    ).exists()
+    if workflow_off:
+        NotificationSettingOption.objects.update_or_create(
+            **user_scope,
+            type=NotificationSettingEnum.INBOX_ASSIGNMENTS.value,
+            defaults={"value": NotificationSettingsOptionEnum.NEVER.value},
+        )
+    else:
+        NotificationSettingOption.objects.filter(
+            **user_scope, type=NotificationSettingEnum.INBOX_ASSIGNMENTS.value
+        ).delete()

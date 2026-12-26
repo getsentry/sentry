@@ -329,14 +329,13 @@ class CreateAsServiceAccountTest(OrganizationMemberTeamTestBase):
             key=SERVICE_ACCOUNT_SECRET,
         )
 
-        with self.feature("organizations:service-accounts"):
-            self.get_error_response(
-                self.org.slug,
-                self.member.id,
-                self.team.slug,
-                status_code=403,
-                extra_headers={"HTTP_X_VIEWER_CONTEXT": viewer_context},
-            )
+        self.get_error_response(
+            self.org.slug,
+            self.member.id,
+            self.team.slug,
+            status_code=403,
+            extra_headers={"HTTP_X_VIEWER_CONTEXT": viewer_context},
+        )
 
         assert not OrganizationMemberTeam.objects.filter(
             team=self.team, organizationmember=self.member

@@ -1,14 +1,19 @@
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
+from unittest import mock
 
 import pytest
 
 from sentry.anomaly_detection.contracts import (
     ChangeType,
+    Episode,
     EpisodeAction,
     Metric,
+    Minute,
+    Promotion,
     SeriesKey,
     SeriesRow,
     Signal,
+    utc_minute,
 )
 from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.deviations import (
@@ -16,30 +21,31 @@ from sentry.anomaly_detection.evaluation.deviations import (
     DeviationTrackerConfig,
     DeviationTrackerState,
 )
+from sentry.anomaly_detection.evaluation.novelty import Novelty
 from sentry.anomaly_detection.evaluation.organization import OrgEvaluator
 from sentry.anomaly_detection.evaluation.rate_shifts import RateShiftTracker
-from sentry.anomaly_detection.evaluation.series import Series, samples_key
+from sentry.anomaly_detection.evaluation.series import MinuteSeries, samples_key
 from tests.sentry.anomaly_detection.test_helpers import NoFootprints
 
-START = datetime(2024, 1, 8, 12, tzinfo=UTC)
+START = utc_minute(2024, 1, 8, 12)
 REQUESTS = SeriesKey(1, "prod", Signal.REQUESTS, Metric.COUNT)
 ERRORS = SeriesKey(1, "prod", Signal.ERRORS, Metric.COUNT)
 LATENCY = SeriesKey(1, "prod", Signal.OUTBOUND_DB, Metric.P95_DURATION, "catalog-db")
 FAILURES = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.FAILURE_RATE, "/api/task")
 
 
-def minute(i: int) -> datetime:
+def minute(i: int) -> Minute:
     return START + timedelta(minutes=i)
 
 
-def points(start: int, end: int, value: float | None) -> Series:
+def points(start: int, end: int, value: float | None) -> MinuteSeries:
     return dict.fromkeys((minute(i) for i in range(start, end)), value)
 
 
 class MeasurementStream:
     def __init__(
         self,
-        series: dict[SeriesKey, Series],
+        series: dict[SeriesKey, MinuteSeries],
         baseline: Baseline,
         config: DeviationTrackerConfig | None = None,
     ) -> None:
@@ -56,7 +62,7 @@ class MeasurementStream:
         self.deviations = self.evaluator.deviations
         self.change_points = self.evaluator.rate_shifts
 
-    def step(self, ts: datetime) -> list[EpisodeAction]:
+    def step(self, ts: Minute) -> list[EpisodeAction]:
         rows = [
             SeriesRow(
                 ts,
@@ -352,3 +358,22 @@ def test_raw_error_episode_can_close_after_requests_arrive() -> None:
     assert opened == "open"
     series[REQUESTS] = points(63, 100, 1000.0)
     assert step(detector, 63, 100) == [("close", episode)]
+
+
+def test_unusual_escalation_promotes_routine_episode() -> None:
+    key = SeriesKey(1, "prod", Signal.ENDPOINTS, Metric.P95_DURATION, "/checkout")
+    episode = Episode(
+        key, ChangeType.SLOWDOWN, minute(0), 40, 10, 0.9, detected_at=minute(0), open_ratio=4
+    )
+    evaluator = OrgEvaluator(NoFootprints(), projects=(1,))
+    evaluator.state.admission.routine[episode.key] = episode
+    episode.escalations.append((minute(5), 12.0))
+
+    with mock.patch.object(Novelty, "judge", return_value=mock.Mock(unusual=True)):
+        actions, promotions = evaluator.admission.judge(minute(6), [("escalate", episode)])
+
+    assert actions == [("open", episode)]
+    assert promotions == {episode.key: Promotion(minute(6), 12.0, minute(5))}
+    assert not evaluator.state.admission.routine
+    # The episode keeps what its detector reported.
+    assert (episode.open_ratio, episode.detected_at) == (4, minute(0))

@@ -8,10 +8,13 @@ import {
   INCOMPLETE_BAR_OPACITY,
   LOW_CONFIDENCE_OPACITY,
 } from 'sentry/views/dashboards/widgets/timeSeriesWidget/settings';
+import {hatchLinesDecal} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/hatchLinesDecal';
+import {markLineColor} from 'sentry/views/dashboards/widgets/timeSeriesWidget/visualTreatments/markLineColor';
 
 import {
   ContinuousTimeSeries,
   DEFAULT_SEGMENT_BY,
+  isMarkedLowConfidence,
   type ContinuousTimeSeriesConfig,
   type ContinuousTimeSeriesPlottingOptions,
 } from './continuousTimeSeries';
@@ -20,6 +23,8 @@ import type {Plottable} from './plottable';
 interface BarsConfig extends ContinuousTimeSeriesConfig {
   barWidth?: BarSeriesOption['barWidth'];
   onClick?: (item: TimeSeriesItem) => void;
+  onDownplay?: (item: TimeSeriesItem) => void;
+  onHighlight?: (item: TimeSeriesItem) => void;
   /**
    * Stack name. If provided, bar plottables with the same stack will be stacked visually.
    */
@@ -34,6 +39,20 @@ export class Bars extends ContinuousTimeSeries<BarsConfig> implements Plottable 
     }
   }
 
+  onHighlight(dataIndex: number): void {
+    const item = this.timeSeries.values[dataIndex];
+    if (item) {
+      this.config?.onHighlight?.(item);
+    }
+  }
+
+  onDownplay(dataIndex: number): void {
+    const item = this.timeSeries.values[dataIndex];
+    if (item) {
+      this.config?.onDownplay?.(item);
+    }
+  }
+
   toSeries(
     plottingOptions: ContinuousTimeSeriesPlottingOptions
   ): Array<BarSeriesOption | LineSeriesOption> {
@@ -43,6 +62,12 @@ export class Bars extends ContinuousTimeSeries<BarsConfig> implements Plottable 
     const colorValue = plottingOptions.color ?? config.color ?? undefined;
     const colorObject = color(colorValue);
     const scaledTimeSeries = this.scaleToUnit(plottingOptions.unit);
+
+    const {lowConfidenceStripes} = plottingOptions;
+    const stripesDecal =
+      lowConfidenceStripes && colorValue
+        ? hatchLinesDecal(markLineColor(colorValue))
+        : null;
 
     return [
       createBarSeries({
@@ -76,7 +101,16 @@ export class Bars extends ContinuousTimeSeries<BarsConfig> implements Plottable 
           },
           opacity: 1,
         },
-        data: scaledTimeSeries.values.map(datum => this.toDataPoint(datum, segmentBy)),
+        data: scaledTimeSeries.values.map(datum => {
+          const dataPoint = this.toDataPoint(datum, segmentBy);
+
+          // ECharts takes a decal in `itemStyle`. A data item's own `itemStyle`
+          // overrides the series' for that bar only, so only low confidence bars
+          // get stripes
+          return stripesDecal && isMarkedLowConfidence(datum)
+            ? {...dataPoint, itemStyle: {decal: stripesDecal}}
+            : dataPoint;
+        }),
       }),
     ];
   }

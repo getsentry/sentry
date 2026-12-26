@@ -1,4 +1,5 @@
 import {Fragment, useState} from 'react';
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 
 import {Tag} from '@sentry/scraps/badge';
@@ -9,7 +10,6 @@ import * as Storybook from 'sentry/stories';
 import type {MetaType} from 'sentry/utils/discover/eventView';
 import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
 import type {Sort} from 'sentry/utils/discover/fields';
-import {useLocation} from 'sentry/utils/useLocation';
 import type {
   TabularColumn,
   TabularData,
@@ -107,7 +107,9 @@ ${JSON.stringify(aliases)}
   });
 
   story('Sorting', () => {
-    const location = useLocation();
+    const {search, hash} = useLocation();
+    const params = new URLSearchParams(search);
+    params.delete('sort');
     const [data, setData] = useState(sampleHTTPRequestTableData);
     const [sort, setSort] = useState<Sort>();
     function onChangeSort(newSort: Sort) {
@@ -180,7 +182,7 @@ columns={[{
           parameter in the URL. Use the button to reset the parameter.
         </p>
         <ButtonContainer>
-          <LinkButton to={{...location, query: {...location.query, sort: undefined}}}>
+          <LinkButton to={{search: params.toString(), hash}}>
             Clear sort parameter
           </LinkButton>
         </ButtonContainer>
@@ -253,7 +255,9 @@ function onChangeSort(newSort: Sort) {
   });
 
   story('Column Widths and Resizing', () => {
-    const location = useLocation();
+    const {search, hash} = useLocation();
+    const params = new URLSearchParams(search);
+    params.delete('width');
     const noWidthColumns = customColumns.map(column => ({...column, width: undefined}));
     const customWidthsColumns = customColumns.map(column => ({...column, width: 200}));
     const [columns, setColumns] = useState<TabularColumn[]>(noWidthColumns);
@@ -300,7 +304,7 @@ function onChangeSort(newSort: Sort) {
           button to clear the width parameters.
         </p>
         <ButtonContainer>
-          <LinkButton to={{...location, query: {...location.query, width: undefined}}}>
+          <LinkButton to={{search: params.toString(), hash}}>
             Clear width parameters
           </LinkButton>
         </ButtonContainer>

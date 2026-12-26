@@ -30,7 +30,7 @@ from sentry.apidocs.constants import (
     RESPONSE_UNAUTHORIZED,
 )
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.apidocs.omissions import sentry_schema_serializer
+from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
 from sentry.apidocs.parameters import CursorQueryParam, GlobalParams
 from sentry.apidocs.response_types import (
     DetailResponse,
@@ -242,6 +242,16 @@ def _validate_branch_overrides(
     return value
 
 
+BRANCH_OVERRIDES_DEPRECATION = DeprecatedField(
+    "Tag-based branch overrides are deprecated.",
+    replacement=None,
+    no_replacement_reason=(
+        "Tag-based branch overrides don't work with agent-based autofix, so the feature is "
+        "being removed."
+    ),
+)
+
+
 class BranchOverrideSerializer(CamelSnakeSerializer[dict[str, Any]]):
     tag_name = serializers.CharField(required=True, help_text="Event tag key to match.")
     tag_value = serializers.CharField(required=True, help_text="Event tag value to match.")
@@ -251,9 +261,7 @@ class BranchOverrideSerializer(CamelSnakeSerializer[dict[str, Any]]):
     )
 
 
-@sentry_schema_serializer(
-    deprecate={"branch_overrides": "Tag-based branch overrides are deprecated."}
-)
+@sentry_schema_serializer(deprecate={"branch_overrides": BRANCH_OVERRIDES_DEPRECATION})
 class SeerProjectRepoUpdateSerializer(CamelSnakeSerializer[dict[str, Any]]):
     branch_name = serializers.CharField(
         required=False,
@@ -285,9 +293,7 @@ class SeerProjectRepoUpdateSerializer(CamelSnakeSerializer[dict[str, Any]]):
         return data
 
 
-@sentry_schema_serializer(
-    deprecate={"branch_overrides": "Tag-based branch overrides are deprecated."}
-)
+@sentry_schema_serializer(deprecate={"branch_overrides": BRANCH_OVERRIDES_DEPRECATION})
 class SeerProjectRepoCreateSerializer(CamelSnakeSerializer[dict[str, Any]]):
     repository_id = serializers.IntegerField(
         required=True, help_text="The ID of an active, supported repository in the organization."

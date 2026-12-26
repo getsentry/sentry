@@ -29,7 +29,6 @@ from sentry.web.frontend import csrf_failure, generic
 from sentry.web.frontend.auth_channel_login import AuthChannelLoginView
 from sentry.web.frontend.auth_close import AuthCloseView
 from sentry.web.frontend.auth_login import AuthPageView
-from sentry.web.frontend.auth_logout import AuthLogoutView
 from sentry.web.frontend.auth_organization_login import AuthOrganizationLoginView
 from sentry.web.frontend.auth_provider_login import AuthProviderLoginView
 from sentry.web.frontend.cli import get_cli, get_cli_download_url
@@ -42,6 +41,7 @@ from sentry.web.frontend.home import HomeView
 from sentry.web.frontend.idp_email_verification import AccountConfirmationView
 from sentry.web.frontend.js_sdk_loader import JavaScriptSdkLoader
 from sentry.web.frontend.mailgun_inbound_webhook import MailgunInboundWebhookView
+from sentry.web.frontend.oauth_authorize import OAuthAuthorizePageView
 from sentry.web.frontend.oauth_device_authorization import OAuthDeviceAuthorizationView
 from sentry.web.frontend.oauth_token import OAuthTokenView
 from sentry.web.frontend.organization_auth_settings import OrganizationAuthSettingsView
@@ -64,7 +64,7 @@ from social_auth.views import complete
 
 # Only create one instance of the ReactPageView since it's duplicated everywhere
 generic_react_page_view = GenericReactPageView.as_view()
-public_oauth_react_page_view = never_cache(
+public_react_page_view = never_cache(
     require_safe(GenericReactPageView.as_view(auth_required=False))
 )
 react_page_view = ReactPageView.as_view()
@@ -210,7 +210,7 @@ urlpatterns += [
             [
                 re_path(
                     r"^authorize/$",
-                    public_oauth_react_page_view,
+                    never_cache(require_safe(OAuthAuthorizePageView.as_view())),
                     name="sentry-oauth-authorize",
                 ),
                 re_path(
@@ -231,7 +231,7 @@ urlpatterns += [
                 ),
                 re_path(
                     r"^device/$",
-                    public_oauth_react_page_view,
+                    public_react_page_view,
                     name="sentry-oauth-device",
                 ),
             ]
@@ -302,7 +302,7 @@ urlpatterns += [
                 ),  # OAuth Pipeline for SSO redirect URI
                 re_path(
                     r"^logout/$",
-                    AuthLogoutView.as_view(),
+                    public_react_page_view,
                     name="sentry-logout",
                 ),
                 re_path(
@@ -734,6 +734,11 @@ urlpatterns += [
                     r"^auth-tokens/",
                     react_page_view,
                     name="sentry-customer-domain-auth-token-settings",
+                ),
+                re_path(
+                    r"^service-accounts/",
+                    react_page_view,
+                    name="sentry-customer-domain-service-accounts-settings",
                 ),
                 re_path(
                     r"^document-integrations/",
