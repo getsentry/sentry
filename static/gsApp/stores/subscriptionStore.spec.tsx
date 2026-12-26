@@ -97,12 +97,16 @@ describe('SubscriptionStore', () => {
   });
 
   it('does not store an empty response as a subscription', async () => {
-    jest.spyOn(Sentry, 'captureException').mockImplementation(() => '');
+    const captureException = jest
+      .spyOn(Sentry, 'captureException')
+      .mockImplementation(() => '');
     MockApiClient.addMockResponse({url: `/customers/${organization.slug}/`, body: ''});
 
     await SubscriptionStore.loadData(organization.slug);
     expect(SubscriptionStore.errors[organization.slug]).toBeDefined();
     expect(SubscriptionStore.getState()[organization.slug]).toBeUndefined();
+    // The backend already reports the serializer failure behind an empty body.
+    expect(captureException).not.toHaveBeenCalled();
   });
 
   it('only updates a subscription that has loaded', () => {
