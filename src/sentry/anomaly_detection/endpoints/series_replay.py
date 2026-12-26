@@ -8,8 +8,8 @@ from typing import Any, Literal, NotRequired, TypedDict
 import sentry_sdk
 from rest_framework.exceptions import APIException
 
-from sentry.anomaly_detection.contracts import ExpectedValue, Minute, SeriesKey, hour_of
-from sentry.anomaly_detection.evaluation.baseline import MINUTE, Baseline
+from sentry.anomaly_detection.contracts import MINUTE, ExpectedValue, Minute, SeriesKey, hour_of
+from sentry.anomaly_detection.evaluation.baseline import Baseline
 from sentry.anomaly_detection.evaluation.deviations import DeviationTracker, SeriesState
 from sentry.anomaly_detection.evaluation.series import build
 from sentry.anomaly_detection.inputs.measurements import IncompleteCollection, collect

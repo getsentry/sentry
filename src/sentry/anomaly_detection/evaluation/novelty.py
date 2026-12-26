@@ -21,6 +21,7 @@ from datetime import UTC, datetime, timedelta
 from typing import NamedTuple
 
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     Episode,
     Hour,
     Metric,
@@ -34,7 +35,6 @@ from sentry.anomaly_detection.contracts import (
 from sentry.anomaly_detection.evaluation.distributions import gamma_sf
 
 DAY = 86400.0
-_MINUTE = timedelta(minutes=1)
 _NEVER = Minute(datetime.min.replace(tzinfo=UTC))
 
 # One bit per minute keeps a full hour of observations in a single JSON-safe integer.
@@ -258,7 +258,7 @@ class Novelty:
         if hours := self.state.coverage.get(key):
             latest_hour = max(hours)
             latest_observation = Minute(
-                latest_hour + (hours[latest_hour].bit_length() - 1) * _MINUTE
+                latest_hour + (hours[latest_hour].bit_length() - 1) * MINUTE
             )
         latest_episode = max(
             (record.start for record in self.state.history.get(key, ())), default=_NEVER
@@ -387,14 +387,14 @@ def coverage_between(
     if start >= end:
         return
     first_hour = hour_of(start)
-    last_hour = hour_of(end - _MINUTE)
+    last_hour = hour_of(end - MINUTE)
     for hour, mask in hours.items():
         if not first_hour <= hour <= last_hour:
             continue
         if hour == first_hour:
             mask &= ~((1 << start.minute) - 1)
         if hour == last_hour:
-            minute_count = int((end - first_minute(hour)) / _MINUTE)
+            minute_count = int((end - first_minute(hour)) / MINUTE)
             mask &= (1 << minute_count) - 1
         if mask:
             yield hour, mask

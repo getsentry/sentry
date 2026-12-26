@@ -9,6 +9,7 @@ import pytest
 from sentry.anomaly_detection.checkpoint import codec
 from sentry.anomaly_detection.checkpoint.replay import advance_org, snapshot
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     AnomalyKey,
     ChangeType,
     Episode,
@@ -35,7 +36,6 @@ from sentry.anomaly_detection.inputs.shapes import SeriesShape
 from tests.sentry.anomaly_detection.test_helpers import NoFootprints
 
 T0 = utc_minute(2020, 11, 2, 12)
-MINUTE = timedelta(minutes=1)
 PROJECT = 42
 
 

@@ -16,6 +16,7 @@ from math import isfinite
 from typing import NotRequired, TypedDict
 
 from sentry.anomaly_detection.contracts import (
+    MINUTE,
     AnomalyKey,
     ChangeType,
     Episode,
@@ -50,7 +51,6 @@ from sentry.anomaly_detection.evaluation.series import MinuteSeries, build
 from sentry.anomaly_detection.inputs.measurements import SeriesQuery, series_query
 from sentry.anomaly_detection.inputs.shapes import SeriesShape
 
-_MINUTE = timedelta(minutes=1)
 # A failure in the same service starting this long before a routine dependency change, or
 # while it lasts, promotes the change.
 _HARM_WINDOW = timedelta(minutes=10)
@@ -311,7 +311,7 @@ class Admission:
         )
         if (
             episode.change_type == ChangeType.CHANGE_POINT
-            or minute - episode.start < next_check_minutes * _MINUTE
+            or minute - episode.start < next_check_minutes * MINUTE
             or not self.deviations.has_anomalous_observation(episode, minute)
         ):
             return False
@@ -471,7 +471,7 @@ class OrgEvaluator:
         )
         while minute < first_publish_minute and minute < end:
             self._step(minute, rows_by_minute.pop(minute, ()))
-            minute += _MINUTE
+            minute += MINUTE
 
         decisions: list[AnomalyDecision] = []
         if cold_start and minute < end:
@@ -479,10 +479,10 @@ class OrgEvaluator:
             # incident that resolves on the boundary or an intermediate severity.
             self._step(minute, rows_by_minute.pop(minute, ()))
             decisions.extend(self.decision_log.restate_active(minute))
-            minute += _MINUTE
+            minute += MINUTE
         while minute < end:
             decisions.extend(self._step(minute, rows_by_minute.pop(minute, ())))
-            minute += _MINUTE
+            minute += MINUTE
         self.state.next_minute = minute
         return decisions
 
@@ -745,7 +745,7 @@ _PUBLIC_TITLES = {
 
 def _minute_ceiling(t: datetime) -> Minute:
     minute = Minute(t.replace(second=0, microsecond=0))
-    return minute if minute == t else minute + _MINUTE
+    return minute if minute == t else minute + MINUTE
 
 
 def _available_at(episode: Episode) -> Minute:
