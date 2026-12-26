@@ -1500,6 +1500,54 @@ def test_flamegraph_oversized_rewrite_preserves_original(
     assert next(get_attachments_for_event(data)).load_data(symbolicator.project) == raw
 
 
+@pytest.mark.parametrize(
+    ("samples", "children", "adjust_caller"),
+    [
+        pytest.param((100, 1), [1], True, id="single-child"),
+        pytest.param((80, 1), [1], False, id="single-child-with-sampled-parent"),
+        pytest.param((50, 50), [1, 2], True, id="all-samples-continue"),
+        pytest.param((80, 20), [1, 2], True, id="uneven-split"),
+        pytest.param((40, 40), [1, 2], False, id="some-samples-end-at-caller"),
+        pytest.param((50, 50), [1, 1], False, id="repeated-child"),
+    ],
+)
+def test_flamegraph_caller_address_adjustment(
+    flamegraph_payload: FlamegraphPayload,
+    samples: tuple[int, int],
+    children: list[int],
+    adjust_caller: bool,
+) -> None:
+    flamegraph_payload["frames"] = [
+        {"instruction_addr": "0x20"},
+        {"instruction_addr": "0x30"},
+        {"instruction_addr": "0x40"},
+    ]
+    flamegraph_payload["nodes"] = [
+        {"frame_id": 0, "sample_count": 100, "children": children},
+        {"frame_id": 1, "sample_count": samples[0]},
+        {"frame_id": 2, "sample_count": samples[1]},
+    ]
+
+    request = _get_flamegraph_stacktraces(flamegraph_payload)
+
+    assert [stack["frames"][0]["adjust_instruction_addr"] for stack in request.stacktraces] == [
+        adjust_caller,
+        False,
+        False,
+    ]
+
+
+def test_flamegraph_frame_shared_by_caller_and_leaf(flamegraph_payload: FlamegraphPayload) -> None:
+    flamegraph_payload["nodes"] = [
+        {"frame_id": 0, "sample_count": 10, "children": [1]},
+        {"frame_id": 0, "sample_count": 10},
+    ]
+
+    request = _get_flamegraph_stacktraces(flamegraph_payload)
+
+    assert request.stacktraces[0]["frames"][0]["adjust_instruction_addr"] is False
+
+
 @pytest.mark.parametrize("addr_mode", ["rel:1", "rel:84a04d24-0e60-3810-a8c0-90a65e2df61a"])
 def test_flamegraph_relative_address_uses_filtered_module_index(
     flamegraph_payload: FlamegraphPayload, addr_mode: str
