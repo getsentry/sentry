@@ -6,9 +6,9 @@ import {Composer, type ComposerValue} from '@sentry/scraps/composer';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
+import {useOrgMentionPlugins} from 'sentry/components/mentions/useOrgMentionPlugins';
 import {t} from 'sentry/locale';
 import {serializeMentions} from 'sentry/utils/mentions/serializeMentions';
-import {useOrgMentionPlugins} from 'sentry/utils/mentions/useOrgMentionPlugins';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   useCreateInvestigationCommentMutation,

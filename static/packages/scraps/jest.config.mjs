@@ -2,6 +2,7 @@ import {runOnFirstShard} from '../../../scripts/jestSingleShard.js';
 
 const config = {
   testEnvironment: '<rootDir>/test/env/environment.mjs',
+  setupFiles: ['<rootDir>/test/env/setupContentEditable.ts'],
   setupFilesAfterEnv: ['<rootDir>/test/env/setup.ts'],
   testMatch: ['<rootDir>/src/**/*.spec.{ts,tsx}'],
   moduleNameMapper: {'^@sentry/scraps/(.*)$': '<rootDir>/src/$1'},
@@ -17,9 +18,9 @@ const config = {
       },
     ],
   },
-  // TanStack Hotkeys and marked publish ESM only; compile them for the CommonJS test runtime.
+  // Compile ESM dependencies for the CommonJS test runtime.
   transformIgnorePatterns: [
-    '/node_modules/.pnpm/(?!@tanstack\\+(?:react-)?hotkeys@|marked@)',
+    '/node_modules/.pnpm/(?!@tanstack\\+(?:react-)?hotkeys@|lexical@|@lexical\\+|@preact\\+signals-core|marked@)',
   ],
   clearMocks: true,
 };
