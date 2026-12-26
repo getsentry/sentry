@@ -25,6 +25,9 @@ from sentry.utils import metrics
 from sentry.utils.safe import safe_execute
 
 if TYPE_CHECKING:
+    from django.db.models import Model, QuerySet
+    from rest_framework.request import Request
+
     from sentry.inbox.response_types import InboxSubjectResponse
     from sentry.models.project import Project
     from sentry.notifications.platform.threading import ThreadKey
@@ -103,6 +106,12 @@ class InboxItemType[SubjectT](ABC):
         self, *, organization: Organization, subject_ids: Sequence[str]
     ) -> Mapping[str, InboxSubject]:
         """Subjects keyed by subject ID, scoped to organization. Omit missing subjects."""
+
+    @abstractmethod
+    def get_visible_subjects(
+        self, *, request: Request, organization: Organization
+    ) -> QuerySet[Model]:
+        """Subjects the viewer can access, matched to inbox items by primary key."""
 
     @abstractmethod
     def get_url(self, *, organization: Organization, subject_id: str) -> str:
