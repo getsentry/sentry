@@ -90,13 +90,16 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
             notification.send()
 
         blocks = orjson.loads(self.mock_post.call_args.kwargs["blocks"])
-        fallback_text = self.mock_post.call_args.kwargs["text"]
+        header_text = blocks[0]["text"]["text"]
         assert (
-            fallback_text
+            header_text
             == f"Alert triggered <http://testserver/organizations/{event.organization.slug}/monitors/alerts/{self.workflow.id}/|ja rule>"
         )
-        assert blocks[0]["text"]["text"] == fallback_text
         assert event.group
+        assert (
+            self.mock_post.call_args.kwargs["text"]
+            == f"{event.group.qualified_short_id} - Hello world"
+        )
         assert (
             blocks[1]["text"]["text"]
             == f":red_circle: <http://testserver/organizations/{event.organization.slug}/issues/{event.group.id}/?referrer=issue_alert-slack&notification_uuid={notification_uuid}&workflow_id={self.workflow.id}&alert_type=issue|*Hello world*>"
@@ -104,6 +107,26 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
         assert (
             blocks[4]["elements"][0]["text"]
             == f"{event.project.slug} | <http://testserver/settings/account/notifications/alerts/?referrer=issue_alert-slack-user&notification_uuid={notification_uuid}&organizationId={event.organization.id}|Notification Settings>"
+        )
+
+    def test_issue_alert_user_preview_text_is_escaped(self) -> None:
+        event = self.store_event(
+            data={"message": "<!channel> & <http://example.com|click>", "level": "error"},
+            project_id=self.project.id,
+        )
+        assert event.group
+        notification = AlertRuleNotification(
+            Notification(event=event, rule=self.create_workflow_origin(self.workflow)),
+            ActionTargetType.MEMBER,
+            self.user.id,
+        )
+
+        with self.tasks():
+            notification.send()
+
+        assert (
+            self.mock_post.call_args.kwargs["text"]
+            == f"{event.group.qualified_short_id} - &lt;!channel&gt; &amp; &lt;http://example.com|click&gt;"
         )
 
     @responses.activate
@@ -131,12 +154,11 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
             notification.send()
 
         blocks = orjson.loads(self.mock_post.call_args.kwargs["blocks"])
-        fallback_text = self.mock_post.call_args.kwargs["text"]
+        header_text = blocks[0]["text"]["text"]
         assert (
-            fallback_text
+            header_text
             == f"Alert triggered <http://testserver/organizations/{event.organization.slug}/monitors/alerts/{self.workflow.id}/|ja rule>"
         )
-        assert blocks[0]["text"]["text"] == fallback_text
         self.assert_performance_issue_blocks_with_culprit_blocks(
             blocks,
             event.organization,
@@ -186,9 +208,9 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
             notification.send()
 
         blocks = orjson.loads(self.mock_post.call_args.kwargs["blocks"])
-        fallback_text = self.mock_post.call_args.kwargs["text"]
+        header_text = blocks[0]["text"]["text"]
         assert (
-            fallback_text
+            header_text
             == f"Alert triggered <http://testserver/organizations/{event.organization.slug}/monitors/alerts/{self.workflow.id}/|ja rule>"
         )
         assert len(blocks) == 4
@@ -218,12 +240,15 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
             notification.send()
 
         blocks = orjson.loads(self.mock_post.call_args.kwargs["blocks"])
-        fallback_text = self.mock_post.call_args.kwargs["text"]
+        header_text = blocks[0]["text"]["text"]
         assert (
-            fallback_text
+            header_text
             == f"Alert triggered <http://testserver/organizations/{event.organization.slug}/monitors/alerts/{self.workflow.id}/|ja rule>"
         )
-        assert blocks[0]["text"]["text"] == fallback_text
+        assert (
+            self.mock_post.call_args.kwargs["text"]
+            == f"{event.group.qualified_short_id} - {TEST_ISSUE_OCCURRENCE.issue_title}"
+        )
 
         self.assert_generic_issue_blocks(
             blocks,
@@ -267,13 +292,12 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
             notification.send()
 
         blocks = orjson.loads(self.mock_post.call_args.kwargs["blocks"])
-        fallback_text = self.mock_post.call_args.kwargs["text"]
+        header_text = blocks[0]["text"]["text"]
         # Assert we are using the workflow id and created a link to the workflow
         assert (
-            fallback_text
+            header_text
             == f"Alert triggered <http://testserver/organizations/{event.organization.slug}/monitors/alerts/{workflow_id}/|ja rule>"
         )
-        assert blocks[0]["text"]["text"] == fallback_text
 
         self.assert_generic_issue_blocks(
             blocks,
@@ -329,13 +353,12 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
             notification.send()
 
         blocks = orjson.loads(self.mock_post.call_args.kwargs["blocks"])
-        fallback_text = self.mock_post.call_args.kwargs["text"]
+        header_text = blocks[0]["text"]["text"]
         notification_uuid = notification.notification_uuid
         assert (
-            fallback_text
+            header_text
             == f"Alert triggered <http://testserver/organizations/{event.organization.slug}/monitors/alerts/{workflow.id}/|ja rule>"
         )
-        assert blocks[0]["text"]["text"] == fallback_text
         assert event.group
         assert (
             blocks[1]["text"]["text"]
@@ -367,13 +390,12 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
             notification.send()
 
         blocks = orjson.loads(self.mock_post.call_args.kwargs["blocks"])
-        fallback_text = self.mock_post.call_args.kwargs["text"]
+        header_text = blocks[0]["text"]["text"]
         notification_uuid = notification.notification_uuid
         assert (
-            fallback_text
+            header_text
             == f"Alert triggered <http://testserver/organizations/{event.organization.slug}/monitors/alerts/{workflow_id}/|ja rule>"
         )
-        assert blocks[0]["text"]["text"] == fallback_text
         assert event.group
         assert (
             blocks[1]["text"]["text"]
@@ -464,16 +486,15 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
 
         # check that the team got a notification
         blocks = orjson.loads(self.mock_post.call_args.kwargs["blocks"])
-        fallback_text = self.mock_post.call_args.kwargs["text"]
+        header_text = blocks[0]["text"]["text"]
         channel = self.mock_post.call_args.kwargs["channel"]
         assert channel == "CXXXXXXX2"
         notification_uuid = notification.notification_uuid
 
         assert (
-            fallback_text
+            header_text
             == f"Alert triggered <http://testserver/organizations/{event.organization.slug}/monitors/alerts/{workflow.id}/|ja rule>"
         )
-        assert blocks[0]["text"]["text"] == fallback_text
         assert event.group
         assert (
             blocks[1]["text"]["text"]
@@ -685,16 +706,19 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
         # check that the team got a notification
         assert self.mock_post.call_args.kwargs["channel"] == "CXXXXXXX2"
         blocks = orjson.loads(self.mock_post.call_args.kwargs["blocks"])
-        fallback_text = self.mock_post.call_args.kwargs["text"]
+        header_text = blocks[0]["text"]["text"]
 
         notification_uuid = self.get_notification_uuid(blocks[1]["text"]["text"])
 
         assert (
-            fallback_text
+            header_text
             == f"Alert triggered <http://example.com/organizations/{event.organization.slug}/monitors/alerts/{workflow.id}/|ja rule>"
         )
-        assert blocks[0]["text"]["text"] == fallback_text
         assert event.group
+        assert (
+            self.mock_post.call_args.kwargs["text"]
+            == f"{event.group.qualified_short_id} - Hello world"
+        )
         assert (
             blocks[1]["text"]["text"]
             == f":red_circle: <http://example.com/organizations/{event.organization.slug}/issues/{event.group.id}/?referrer=issue_alert-slack&notification_uuid={notification_uuid}&workflow_id={workflow.id}&alert_type=issue|*Hello world*>"
@@ -892,14 +916,13 @@ class SlackIssueAlertNotificationTest(SlackActivityNotificationTest, Performance
             deliver_digest(key)
 
         blocks = orjson.loads(self.mock_post.call_args.kwargs["blocks"])
-        fallback_text = self.mock_post.call_args.kwargs["text"]
+        header_text = blocks[0]["text"]["text"]
 
         notification_uuid = self.get_notification_uuid(blocks[1]["text"]["text"])
         assert (
-            fallback_text
+            header_text
             == f"Alert triggered <http://testserver/organizations/{event.organization.slug}/monitors/alerts/{workflow_id}/|Test Alert>"
         )
-        assert blocks[0]["text"]["text"] == fallback_text
         assert event.group
         assert (
             blocks[1]["text"]["text"]
