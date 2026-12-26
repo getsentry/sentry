@@ -705,6 +705,11 @@ export type BillingMetricHistory = {
   usage: number;
   usageExceeded: boolean;
   isDisabled?: boolean;
+  /**
+   * The API doesn't know the reservation: a migrated org's period on a package
+   * that was deleted. `reserved` is then null, which otherwise means no quota.
+   */
+  reservedUnknown?: boolean;
   retention?: {downsampled: number | null; standard: number | null};
   /**
    * Tags on the billing platform line item. Empty on legacy plans.

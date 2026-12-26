@@ -519,9 +519,10 @@ function setUpMocks(
     url: `/organizations/${organization.slug}/projects/`,
     body: [{...ProjectFixture({}), stats: []}],
   });
+  // The Usage panel starts with the open period.
   MockApiClient.addMockResponse({
-    url: `/customers/${organization.slug}/history/`,
-    body: [BillingHistoryFixture()],
+    url: `/customers/${organization.slug}/history/current/`,
+    body: BillingHistoryFixture(),
   });
   MockApiClient.addMockResponse({
     url: `/customers/${organization.slug}/policies/`,
@@ -534,6 +535,12 @@ function setUpMocks(
   MockApiClient.addMockResponse({
     url: `/customers/${organization.slug}/invoices/`,
     body: [InvoiceFixture()],
+  });
+  // The Usage panel reads the receipts that bill usage.
+  MockApiClient.addMockResponse({
+    url: `/customers/${organization.slug}/invoices/`,
+    match: [MockApiClient.matchData({usage: '1'})],
+    body: [],
   });
   MockApiClient.addMockResponse({
     url: `/customers/${organization.slug}/charges/`,
