@@ -165,7 +165,6 @@ describe('ProjectSeer', () => {
   });
 
   it('shows settings with free Autofix access and no quota', async () => {
-    organization = OrganizationFixture({features: ['seer-billing']});
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/seer/setup-check/`,
       method: 'GET',

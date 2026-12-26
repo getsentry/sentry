@@ -35,7 +35,6 @@ describe('UsageOverviewTable', () => {
   const usageData = CustomerUsageFixture();
 
   beforeEach(() => {
-    organization.features = ['seer-billing'];
     organization.access = ['org:billing'];
     SubscriptionStore.set(organization.slug, subscription);
   });

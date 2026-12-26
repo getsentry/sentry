@@ -49,7 +49,6 @@ export default function GroupAutofix() {
 }
 
 function GroupAutofixContent({group, project}: {group: Group; project: Project}) {
-  const organization = useOrganization();
   // The provider is mounted by the layout for this tab, so this is always set.
   const panel = useAutofixPanel();
   const {
@@ -64,10 +63,7 @@ function GroupAutofixContent({group, project}: {group: Group; project: Project})
   // false, which reads the same as a genuine "no quota" answer, so only a
   // successful response is allowed to withhold the start card.
   const needsSeerSubscription =
-    !isSeerSetupError &&
-    !hasFreeAutofixAccess &&
-    !billing.hasAutofixQuota &&
-    organization.features.includes('seer-billing');
+    !isSeerSetupError && !hasFreeAutofixAccess && !billing.hasAutofixQuota;
 
   const setupStep = useAutofixSetupStep({
     seerReposLinked: panel?.aiConfig.seerReposLinked ?? false,

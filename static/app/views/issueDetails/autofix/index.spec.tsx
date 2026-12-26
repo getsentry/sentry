@@ -110,12 +110,7 @@ describe('GroupAutofix', () => {
       },
     });
 
-    renderPage(
-      OrganizationFixture({
-        hideAiFeatures: false,
-        features: ['autofix-page', 'seer-billing'],
-      })
-    );
+    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['autofix-page']}));
 
     // Starting a run would only fail without a subscription, so the upgrade
     // region replaces the start card.
@@ -138,12 +133,7 @@ describe('GroupAutofix', () => {
       body: ExplorerAutofixResponseFixture(),
     });
 
-    renderPage(
-      OrganizationFixture({
-        hideAiFeatures: false,
-        features: ['autofix-page', 'seer-billing'],
-      })
-    );
+    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['autofix-page']}));
 
     // The CTA replaces the start card, not the analysis an org already paid for.
     expect(
@@ -158,12 +148,7 @@ describe('GroupAutofix', () => {
       statusCode: 500,
     });
 
-    renderPage(
-      OrganizationFixture({
-        hideAiFeatures: false,
-        features: ['autofix-page', 'seer-billing'],
-      })
-    );
+    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['autofix-page']}));
 
     // A failed check reports no quota, which must not be read as "unsubscribed".
     expect(
@@ -173,12 +158,7 @@ describe('GroupAutofix', () => {
   });
 
   it('shows the start card when the org still has Autofix quota', async () => {
-    renderPage(
-      OrganizationFixture({
-        hideAiFeatures: false,
-        features: ['autofix-page', 'seer-billing'],
-      })
-    );
+    renderPage(OrganizationFixture({hideAiFeatures: false, features: ['autofix-page']}));
 
     expect(
       await screen.findByRole('button', {name: 'Start Analysis'})

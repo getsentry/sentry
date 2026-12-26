@@ -185,12 +185,10 @@ export const BILLED_DATA_CATEGORY_INFO = {
   // Seer categories have product trials through ReservedBudgetCategoryType.SEER, not as individual categories
   [DataCategoryExact.SEER_AUTOFIX]: {
     ...DEFAULT_BILLED_DATA_CATEGORY_INFO[DataCategoryExact.SEER_AUTOFIX],
-    feature: 'seer-billing',
     shortenedUnitName: t('fix'),
   },
   [DataCategoryExact.SEER_SCANNER]: {
     ...DEFAULT_BILLED_DATA_CATEGORY_INFO[DataCategoryExact.SEER_SCANNER],
-    feature: 'seer-billing',
     shortenedUnitName: t('scan'),
   },
   [DataCategoryExact.LOG_BYTE]: {

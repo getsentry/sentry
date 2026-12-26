@@ -467,9 +467,7 @@ describe('OrganizationStats', () => {
   });
 
   it('shows Seer categories for old usage-based Seer plan (seer-added)', async () => {
-    const newOrg = OrganizationFixture({
-      features: ['team-insights', 'seer-billing', 'seer-added'],
-    });
+    const newOrg = OrganizationFixture({features: ['team-insights', 'seer-added']});
 
     render(<OrganizationStats />, {organization: newOrg});
 
@@ -478,7 +476,7 @@ describe('OrganizationStats', () => {
     expect(screen.getByRole('option', {name: 'Issue Scans'})).toBeInTheDocument();
   });
 
-  it('does not show Seer categories when seer-billing feature flag is disabled', async () => {
+  it('does not show Seer categories without a Seer plan', async () => {
     const newOrg = OrganizationFixture({features: ['team-insights']});
 
     render(<OrganizationStats />, {organization: newOrg});
@@ -490,7 +488,7 @@ describe('OrganizationStats', () => {
 
   it('does not show Seer categories for seat-based Seer plan', async () => {
     const newOrg = OrganizationFixture({
-      features: ['team-insights', 'seer-billing', 'seat-based-seer-enabled'],
+      features: ['team-insights', 'seat-based-seer-enabled'],
     });
 
     render(<OrganizationStats />, {organization: newOrg});

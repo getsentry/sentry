@@ -530,10 +530,7 @@ function ProjectSeer({
 }) {
   const {billing, hasFreeAutofixAccess, isLoading} = useOrganizationSeerSetup();
 
-  const needsSetup =
-    !hasFreeAutofixAccess &&
-    !billing.hasAutofixQuota &&
-    organization.features.includes('seer-billing');
+  const needsSetup = !hasFreeAutofixAccess && !billing.hasAutofixQuota;
 
   if (organization.hideAiFeatures) {
     return <NoAccess />;
