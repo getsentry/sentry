@@ -46,6 +46,7 @@ from sentry.auth.idpmigration import (
 from sentry.auth.partnership_configs import ChannelName
 from sentry.auth.provider import MigratingIdentityId, Provider
 from sentry.auth.providers.fly.provider import FlyOAuth2Provider
+from sentry.auth.sign_in_verification import is_verification_required
 from sentry.auth.store import FLOW_LOGIN, FLOW_SETUP_PROVIDER, AuthHelperSessionStore
 from sentry.auth.superuser import is_active_superuser
 from sentry.auth.view import AuthView
@@ -117,6 +118,11 @@ ERR_USER_SUSPENDED = _("Your account has been suspended.")
 
 ERR_MERGE_FAILED = _(
     "Unable to merge accounts. Please verify your email address to link your SSO identity."
+)
+
+ERR_LOGIN_BEFORE_LINKING = _(
+    "To link this account, first log in to Sentry with your password in this browser,"
+    " then sign in with your SSO provider again."
 )
 
 
@@ -825,6 +831,12 @@ class AuthIdentityHandler:
             elif op == "login" and not self._logged_in_user:
                 # confirm authentication, login
                 if self._login_form.is_valid():
+                    login_user = self._login_form.get_user()
+                    # This page has no step to enter an emailed code.
+                    if login_user and is_verification_required(self.request, login_user):
+                        messages.add_message(self.request, messages.ERROR, ERR_LOGIN_BEFORE_LINKING)
+                        return self._build_confirmation_response(is_new_account)
+
                     # This flow is special.  If we are going through a 2FA
                     # flow here (login returns False) we want to instruct the
                     # system to return upon completion of the 2fa flow to the
@@ -833,7 +845,7 @@ class AuthIdentityHandler:
                     # If there is no 2fa we don't need to do this and can just
                     # go on.
                     try:
-                        self._login(self._login_form.get_user())
+                        self._login(login_user)
                     except self._NotCompletedSecurityChecks:
                         return self._post_login_redirect()
                 else:

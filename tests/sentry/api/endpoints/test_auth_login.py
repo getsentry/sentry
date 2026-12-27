@@ -5,6 +5,7 @@ from unittest.mock import ANY, MagicMock, patch
 from urllib.parse import urlparse
 
 from django.conf import settings
+from django.core import mail
 from django.db import IntegrityError
 from django.test import override_settings
 from django.urls import reverse
@@ -12,7 +13,7 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 
-from sentry import newsletter
+from sentry import newsletter, ratelimits
 from sentry.api.endpoints.auth_register import (
     INVITE_EMAIL_MISMATCH,
     INVITE_NO_LONGER_VALID,
@@ -36,6 +37,7 @@ from sentry.users.models.user_option import UserOption
 from sentry.users.models.useremail import UserEmail
 from sentry.utils.auth import SsoSession
 from sentry.web.forms.accounts import AuthenticationForm
+from sentry.utils.hashlib import md5_text
 
 
 @control_silo_test
@@ -1387,6 +1389,223 @@ class AuthLoginEndpointTest(APITestCase):
         assert [str(s) for s in response.data["errors"]["__all__"]] == [
             "You have made too many failed authentication attempts. Please try again later."
         ]
+
+
+@control_silo_test
+@freeze_time("2000-01-01")
+@override_options({"auth.sign-in-verification.rollout-rate": 1.0})
+class SignInVerificationTest(APITestCase):
+    endpoint = "sentry-api-0-auth-login"
+    method = "post"
+
+    def setUp(self) -> None:
+        self.client.get(reverse("sentry-api-0-auth-config"))
+
+    def sign_in(self, **kwargs: Any) -> Response:
+        with self.tasks():
+            return self.get_response(
+                **{"username": self.user.username, "password": "admin", **kwargs}
+            )
+
+    def verify(self, code: str) -> Response:
+        return self.client.post(reverse("sentry-api-0-auth-login-verify"), data={"code": code})
+
+    def emailed_code(self) -> str:
+        match = re.search(r"^\d{8}$", str(mail.outbox[-1].body), re.MULTILINE)
+        assert match is not None
+        return match.group()
+
+    def wrong_code(self) -> str:
+        return f"{(int(self.emailed_code()) + 1) % 10**8:08}"
+
+    def test_unknown_browser_needs_emailed_code(self) -> None:
+        organization = self.create_organization(owner=self.user)
+
+        response = self.sign_in()
+
+        assert response.status_code == 202
+        assert response.data == {"emailVerificationRequired": True}
+        assert "_auth_user_id" not in self.client.session
+        assert "activeorg" not in self.client.session
+        assert [message.to for message in mail.outbox] == [[self.user.email]]
+        assert self.emailed_code() not in str(dict(self.client.session))
+
+        response = self.verify(self.emailed_code())
+
+        assert response.status_code == 200
+        assert response.data["nextUri"] == f"/organizations/{organization.slug}/issues/"
+        assert self.client.session["_auth_user_id"] == str(self.user.id)
+
+    def test_requested_organization_is_kept(self) -> None:
+        self.create_organization(owner=self.user, slug="org-a")
+        self.create_organization(owner=self.user, slug="org-b")
+
+        self.sign_in(orgSlug="org-b")
+        response = self.verify(self.emailed_code())
+
+        assert response.data["nextUri"] == "/organizations/org-b/issues/"
+
+    def test_known_browser_is_not_asked_again(self) -> None:
+        self.sign_in()
+        self.verify(self.emailed_code())
+        self.client.logout()
+
+        assert self.sign_in(username=self.user.username).status_code == 200
+        assert len(mail.outbox) == 1
+
+    def test_browser_known_for_another_account_is_asked(self) -> None:
+        other_user = self.create_user("other@example.com")
+        self.sign_in()
+        self.verify(self.emailed_code())
+        name = f"sentry-known-browser-{self.user.id}"
+        other_name = f"sentry-known-browser-{other_user.id}"
+        self.client.cookies[other_name] = self.client.cookies[name].value
+
+        assert self.sign_in(username=other_user.username).status_code == 202
+
+    def test_password_change_forgets_browser(self) -> None:
+        self.sign_in()
+        self.verify(self.emailed_code())
+        self.client.logout()
+        self.user.set_password("new-password")
+        self.user.save()
+
+        assert self.sign_in(password="new-password").status_code == 202
+
+    def test_password_change_cancels_code(self) -> None:
+        self.sign_in()
+        self.user.set_password("new-password")
+        self.user.save()
+
+        assert self.verify(self.emailed_code()).status_code == 400
+        assert "_auth_user_id" not in self.client.session
+
+    def test_wrong_code_can_be_retried(self) -> None:
+        self.sign_in()
+
+        assert self.verify(self.wrong_code()).status_code == 400
+        assert "_auth_user_id" not in self.client.session
+        assert self.verify(self.emailed_code()).status_code == 200
+
+    def test_attempts_are_limited_when_session_is_replayed(self) -> None:
+        self.sign_in()
+        session_cookie = self.client.cookies[settings.SESSION_COOKIE_NAME].value
+
+        for _ in range(5):
+            self.client.cookies[settings.SESSION_COOKIE_NAME] = session_cookie
+            assert self.verify(self.wrong_code()).status_code == 400
+
+        self.client.cookies[settings.SESSION_COOKIE_NAME] = session_cookie
+        assert self.verify(self.emailed_code()).status_code == 429
+        assert "_auth_user_id" not in self.client.session
+
+    def test_new_code_replaces_old_code(self) -> None:
+        self.sign_in()
+        first_code = self.emailed_code()
+        self.sign_in()
+
+        assert self.verify(first_code).status_code == 400
+        assert self.verify(self.emailed_code()).status_code == 200
+
+    def test_code_from_another_session_is_rejected(self) -> None:
+        self.sign_in()
+        victim_code = self.emailed_code()
+        self.client = APIClient()
+        self.client.get(reverse("sentry-api-0-auth-config"))
+        self.sign_in()
+
+        assert self.verify(victim_code).status_code == 400
+
+    def test_code_expires(self) -> None:
+        with freeze_time("2000-01-01") as frozen:
+            self.sign_in()
+            frozen.shift(15 * 60 + 1)
+            response = self.verify(self.emailed_code())
+
+        assert response.status_code == 400
+        assert "_auth_user_id" not in self.client.session
+
+    def test_suspended_after_code_was_sent(self) -> None:
+        self.sign_in()
+        self.user.update(is_suspended=True)
+
+        assert self.verify(self.emailed_code()).status_code == 400
+        assert "_auth_user_id" not in self.client.session
+
+    def test_code_without_sign_in(self) -> None:
+        assert self.verify("12345678").status_code == 400
+
+    def test_sent_codes_are_limited(self) -> None:
+        for _ in range(10):
+            assert self.sign_in().status_code == 202
+            # The login endpoint has its own shorter limit per username
+            ratelimits.backend.reset(
+                f"auth:login:username:{md5_text(self.user.username).hexdigest()}", window=60
+            )
+
+        response = self.sign_in()
+
+        assert response.status_code == 400
+        assert response.data["errors"]["__all__"] == [
+            "Too many sign-in codes were sent. Try again in an hour, or reset your password."
+        ]
+        assert len(mail.outbox) == 10
+
+    def test_wrong_password_sends_nothing(self) -> None:
+        assert self.sign_in(password="wrong").status_code == 400
+        assert len(mail.outbox) == 0
+
+    def test_second_factor_replaces_emailed_code(self) -> None:
+        TotpInterface().enroll(self.user)
+
+        response = self.sign_in()
+
+        assert response.status_code == 202
+        assert response.data["mfaRequired"] is True
+        assert len(mail.outbox) == 0
+
+    def test_second_factor_enrolled_after_code_was_sent(self) -> None:
+        self.sign_in()
+        TotpInterface().enroll(self.user)
+
+        response = self.verify(self.emailed_code())
+
+        assert response.status_code == 202
+        assert response.data["mfaRequired"] is True
+        assert "_auth_user_id" not in self.client.session
+
+    def test_unverified_primary_email_gets_code(self) -> None:
+        UserEmail.objects.filter(user=self.user).update(is_verified=False)
+
+        assert self.sign_in().status_code == 202
+        assert self.verify(self.emailed_code()).status_code == 200
+
+    def test_account_without_email_can_sign_in(self) -> None:
+        self.user.update(email="")
+
+        assert self.sign_in().status_code == 200
+
+    def test_account_outside_rollout_is_not_asked(self) -> None:
+        with override_options({"auth.sign-in-verification.rollout-rate": 0.0}):
+            assert self.sign_in().status_code == 200
+
+    @patch("sentry.auth.sign_in_verification.geo_by_addr", side_effect=KeyError("country"))
+    def test_missing_location_does_not_block_code(self, geo_by_addr: MagicMock) -> None:
+        assert self.sign_in().status_code == 202
+        assert "Location" not in str(mail.outbox[-1].body)
+
+    def test_password_recovery_makes_browser_known(self) -> None:
+        password_hash = LostPasswordHash.for_user(self.user)
+        self.client.post(
+            reverse("sentry-api-0-auth-recovery-confirm"),
+            data={
+                "userId": str(self.user.id),
+                "token": password_hash.hash,
+                "password": "a-new-secure-password",
+            },
+        )
+
+        assert self.sign_in(password="a-new-secure-password").status_code == 200
 
 
 @control_silo_test

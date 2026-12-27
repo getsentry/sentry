@@ -22,6 +22,7 @@ from sentry.auth.email_verification import hash_email
 from sentry.auth.exceptions import AuthIdentityUserMismatch
 from sentry.auth.helper import (
     ERR_IDENTITY_CONFLICT,
+    ERR_LOGIN_BEFORE_LINKING,
     ERR_MERGE_FAILED,
     ERR_NEW_USER_SETUP_FAILED,
     ERR_USER_SUSPENDED,
@@ -1000,6 +1001,30 @@ class HandleUnknownIdentityTest(AuthIdentityHandlerTest):
 
         assert response is mock_render.return_value
         mock_auth.login.assert_called_once()
+
+    @mock.patch("sentry.auth.helper.messages")
+    @mock.patch("sentry.auth.helper.auth")
+    @mock.patch("sentry.auth.helper.render_to_response")
+    @override_options({"auth.sign-in-verification.rollout-rate": 1.0})
+    def test_login_from_unknown_browser_is_not_logged_in(
+        self,
+        mock_render: mock.MagicMock,
+        mock_auth: mock.MagicMock,
+        mock_messages: mock.MagicMock,
+    ) -> None:
+        user = self.create_user(email=self.email)
+        self.request.session.set_test_cookie()
+
+        self.request.POST = _post_data(
+            {"op": "login", "username": user.username, "password": "admin"}
+        )
+        response = self.handler.handle_unknown_identity(self.state)
+
+        assert response is mock_render.return_value
+        mock_auth.login.assert_not_called()
+        mock_messages.add_message.assert_called_once_with(
+            self.request, mock_messages.ERROR, ERR_LOGIN_BEFORE_LINKING
+        )
 
     @mock.patch("sentry.auth.helper.auth")
     @mock.patch("sentry.auth.helper.render_to_response")

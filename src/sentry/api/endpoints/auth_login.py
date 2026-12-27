@@ -20,6 +20,8 @@ from sentry.api.serializers.models.auth import (
     serialize_auth_mfa_required,
 )
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
+from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_TOO_MANY_REQUESTS
+from sentry.auth import sign_in_verification
 from sentry.auth.services.access.service import access_service
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
@@ -44,6 +46,10 @@ class AuthLoginRequestSerializer(CamelSnakeSerializer[AuthLoginRequest]):
     username = serializers.CharField(allow_blank=True)
     password = serializers.CharField(allow_blank=True, trim_whitespace=False)
     org_slug = serializers.CharField(allow_null=True, default=None, required=False)
+
+
+class AuthLoginVerifyRequestSerializer(serializers.Serializer[None, dict[str, str]]):
+    code = serializers.CharField(max_length=20)
 
 
 @extend_schema(tags=["Users"])
@@ -114,6 +120,10 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
         """
         Process a login request via username/password. SSO login is handled
         elsewhere.
+
+        Responds with 202 when the sign-in needs another step: a second factor, or
+        `emailVerificationRequired` when a code was emailed and must be sent to
+        `/auth/login/verify/`.
         """
         serializer = AuthLoginRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -153,6 +163,22 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
             return self.respond_with_error({"__all__": ["Your account has been suspended."]})
 
         org_slug = serializer.validated_data["org_slug"]
+        if sign_in_verification.is_verification_required(request, user):
+            try:
+                sign_in_verification.start_verification(request, user, org_slug)
+            except sign_in_verification.TooManyCodesSent:
+                return self.respond_with_error(
+                    {
+                        "__all__": [
+                            "Too many sign-in codes were sent. Try again in an hour, or reset your password."
+                        ]
+                    }
+                )
+            return Response({"emailVerificationRequired": True}, status=202)
+
+        return self.complete_login(request, user, org_slug)
+
+    def complete_login(self, request: Request, user: User, org_slug: str | None) -> Response:
         organizations = user_service.get_organizations(user_id=user.id, only_visible=True)
         organization = self.get_password_organization(user, org_slug, organizations)
         if organization:
@@ -195,3 +221,46 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
 
     def respond_with_error(self, errors: Mapping[str, object]) -> Response:
         return Response({"detail": "Login attempt failed", "errors": errors}, status=400)
+
+
+@extend_schema(tags=["Users"])
+@control_silo_endpoint
+class AuthLoginVerifyEndpoint(AuthLoginEndpoint):
+    publish_status = {
+        "POST": ApiPublishStatus.PRIVATE,
+    }
+
+    @extend_schema(
+        operation_id="Finish a password login with an emailed code",
+        request=AuthLoginVerifyRequestSerializer,
+        responses={
+            200: AuthSuccessSerializer,
+            202: AuthMfaRequiredSerializer,
+            400: RESPONSE_BAD_REQUEST,
+            429: RESPONSE_TOO_MANY_REQUESTS,
+        },
+    )
+    def post(self, request: Request, *args: object, **kwargs: object) -> Response:
+        """
+        Finish the login that this session started with a correct password.
+        """
+        serializer = AuthLoginVerifyRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        pending_sign_in = sign_in_verification.get_pending_sign_in(request)
+        if pending_sign_in is None:
+            return Response({"detail": "This code has expired. Request a new one."}, status=400)
+        user, pending = pending_sign_in
+
+        try:
+            is_correct = sign_in_verification.check_code(
+                request, user, pending, serializer.validated_data["code"]
+            )
+        except sign_in_verification.TooManyAttempts:
+            return Response({"detail": "Too many incorrect codes. Request a new one."}, status=429)
+        if not is_correct:
+            return Response({"detail": "That code is incorrect."}, status=400)
+
+        response = self.complete_login(request, user, pending["org_slug"])
+        sign_in_verification.remember_browser(response, user)
+        return response
