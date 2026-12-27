@@ -5,18 +5,13 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import type {useGetStarredDashboards} from 'sentry/views/dashboards/hooks/useGetStarredDashboards';
 import {useReorderStarredDashboards} from 'sentry/views/dashboards/hooks/useReorderStarredDashboards';
-import type {DashboardListItem} from 'sentry/views/dashboards/types';
 import {SecondaryNavigation} from 'sentry/views/navigation/secondary/components';
 
 type DashboardsNavigationItemsProps = {
-  dashboards: DashboardListItem[];
   queryResult: ReturnType<typeof useGetStarredDashboards>;
 };
 
-export function DashboardsNavigationItems({
-  dashboards,
-  queryResult,
-}: DashboardsNavigationItemsProps) {
+export function DashboardsNavigationItems({queryResult}: DashboardsNavigationItemsProps) {
   const organization = useOrganization();
   const {projects} = useProjects();
 
@@ -24,7 +19,7 @@ export function DashboardsNavigationItems({
 
   return (
     <SecondaryNavigation.InfiniteReorderableList
-      items={dashboards}
+      items={queryResult.data ?? []}
       queryResult={queryResult}
       onDragEnd={newDashboards => {
         reorderStarredDashboards(newDashboards);

@@ -118,10 +118,7 @@ function DashboardsSecondaryNavigationImpl() {
           title={t('Starred Dashboards')}
         >
           <ErrorBoundary mini>
-            <DashboardsNavigationItems
-              dashboards={starredDashboards}
-              queryResult={starredDashboardsQuery}
-            />
+            <DashboardsNavigationItems queryResult={starredDashboardsQuery} />
           </ErrorBoundary>
         </SecondaryNavigation.Section>
       ),
