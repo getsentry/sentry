@@ -96,6 +96,19 @@ class GetSentryAppDetailsTest(SentryAppDetailsTest):
         response = self.get_success_response(self.published_app.slug, status_code=200)
         assert response.data["uuid"] == self.published_app.uuid
 
+    def test_only_published_app_is_readable_without_sso(self) -> None:
+        auth_provider = self.create_auth_provider(
+            organization_id=self.organization.id, provider="dummy"
+        )
+        self.create_auth_identity(auth_provider=auth_provider, user=self.user, ident="foo")
+
+        response = self.get_success_response(self.published_app.slug, status_code=200)
+        assert response.data["uuid"] == self.published_app.uuid
+
+        for app in (self.unpublished_app, self.internal_integration):
+            response = self.get_error_response(app.slug, status_code=401)
+            assert response.data["detail"]["code"] == "sso-required"
+
     @override_options({"staff.ga-rollout": True})
     def test_users_see_unpublished_apps_owned_by_their_org(self) -> None:
         self.get_success_response(self.unpublished_app.slug, status_code=200)
