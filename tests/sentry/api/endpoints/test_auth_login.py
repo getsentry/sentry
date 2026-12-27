@@ -1,9 +1,11 @@
 import re
+from collections.abc import Generator
 from datetime import timedelta
 from typing import Any
 from unittest.mock import ANY, MagicMock, patch
 from urllib.parse import urlparse
 
+import pytest
 from django.conf import settings
 from django.core import mail
 from django.db import IntegrityError
@@ -36,8 +38,8 @@ from sentry.users.models.user import User
 from sentry.users.models.user_option import UserOption
 from sentry.users.models.useremail import UserEmail
 from sentry.utils.auth import SsoSession
-from sentry.web.forms.accounts import AuthenticationForm
 from sentry.utils.hashlib import md5_text
+from sentry.web.forms.accounts import AuthenticationForm
 
 
 @control_silo_test
@@ -1393,10 +1395,14 @@ class AuthLoginEndpointTest(APITestCase):
 
 @control_silo_test
 @freeze_time("2000-01-01")
-@override_options({"auth.sign-in-verification.rollout-rate": 1.0})
 class SignInVerificationTest(APITestCase):
     endpoint = "sentry-api-0-auth-login"
     method = "post"
+
+    @pytest.fixture(autouse=True)
+    def enable_sign_in_verification(self) -> Generator[None]:
+        with override_options({"auth.sign-in-verification.rollout-rate": 1.0}):
+            yield
 
     def setUp(self) -> None:
         self.client.get(reverse("sentry-api-0-auth-config"))
@@ -1406,6 +1412,11 @@ class SignInVerificationTest(APITestCase):
             return self.get_response(
                 **{"username": self.user.username, "password": "admin", **kwargs}
             )
+
+    def sign_out(self) -> None:
+        # client.logout() would also drop the cookie that remembers the browser.
+        del self.client.cookies[settings.SESSION_COOKIE_NAME]
+        self.client.get(reverse("sentry-api-0-auth-config"))
 
     def verify(self, code: str) -> Response:
         return self.client.post(reverse("sentry-api-0-auth-login-verify"), data={"code": code})
@@ -1448,9 +1459,9 @@ class SignInVerificationTest(APITestCase):
     def test_known_browser_is_not_asked_again(self) -> None:
         self.sign_in()
         self.verify(self.emailed_code())
-        self.client.logout()
+        self.sign_out()
 
-        assert self.sign_in(username=self.user.username).status_code == 200
+        assert self.sign_in().status_code == 200
         assert len(mail.outbox) == 1
 
     def test_browser_known_for_another_account_is_asked(self) -> None:
@@ -1466,7 +1477,7 @@ class SignInVerificationTest(APITestCase):
     def test_password_change_forgets_browser(self) -> None:
         self.sign_in()
         self.verify(self.emailed_code())
-        self.client.logout()
+        self.sign_out()
         self.user.set_password("new-password")
         self.user.save()
 
@@ -1530,6 +1541,18 @@ class SignInVerificationTest(APITestCase):
         self.user.update(is_suspended=True)
 
         assert self.verify(self.emailed_code()).status_code == 400
+        assert "_auth_user_id" not in self.client.session
+
+    def test_password_expired_after_code_was_sent(self) -> None:
+        self.sign_in()
+        self.user.update(is_password_expired=True)
+
+        response = self.verify(self.emailed_code())
+
+        assert response.status_code == 403
+        assert response.data == {
+            "detail": "Your password has expired. Reset your password to sign in."
+        }
         assert "_auth_user_id" not in self.client.session
 
     def test_code_without_sign_in(self) -> None:

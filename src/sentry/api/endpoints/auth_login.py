@@ -20,7 +20,11 @@ from sentry.api.serializers.models.auth import (
     serialize_auth_mfa_required,
 )
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
-from sentry.apidocs.constants import RESPONSE_BAD_REQUEST, RESPONSE_TOO_MANY_REQUESTS
+from sentry.apidocs.constants import (
+    RESPONSE_BAD_REQUEST,
+    RESPONSE_FORBIDDEN,
+    RESPONSE_TOO_MANY_REQUESTS,
+)
 from sentry.auth import sign_in_verification
 from sentry.auth.services.access.service import access_service
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
@@ -237,6 +241,7 @@ class AuthLoginVerifyEndpoint(AuthLoginEndpoint):
             200: AuthSuccessSerializer,
             202: AuthMfaRequiredSerializer,
             400: RESPONSE_BAD_REQUEST,
+            403: RESPONSE_FORBIDDEN,
             429: RESPONSE_TOO_MANY_REQUESTS,
         },
     )
@@ -261,6 +266,11 @@ class AuthLoginVerifyEndpoint(AuthLoginEndpoint):
         if not is_correct:
             return Response({"detail": "That code is incorrect."}, status=400)
 
-        response = self.complete_login(request, user, pending["org_slug"])
+        try:
+            response = self.complete_login(request, user, pending["org_slug"])
+        except auth.AuthUserPasswordExpired:
+            return Response(
+                {"detail": "Your password has expired. Reset your password to sign in."}, status=403
+            )
         sign_in_verification.remember_browser(response, user)
         return response
