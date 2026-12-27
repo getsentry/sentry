@@ -94,20 +94,15 @@ def remember_browser(response: HttpResponseBase, user: User) -> None:
     )
 
 
-def is_unknown_browser(request: HttpRequest | Request, user: User) -> bool:
-    """Whether the account is in the rollout and has not been verified in this browser."""
+def is_verification_required(request: HttpRequest | Request, user: User) -> bool:
+    """Whether a correct password must be followed by an emailed code."""
     if not in_rollout_group(ROLLOUT_RATE_OPTION, user.id) or is_demo_user(user):
         return False
 
     remembered = request.get_signed_cookie(
         _known_browser_cookie(user), default=None, max_age=KNOWN_BROWSER_MAX_AGE
     )
-    return remembered is None or not constant_time_compare(remembered, user.get_session_auth_hash())
-
-
-def is_verification_required(request: HttpRequest | Request, user: User) -> bool:
-    """Whether a correct password must be followed by an emailed code."""
-    if not is_unknown_browser(request, user):
+    if remembered and constant_time_compare(remembered, user.get_session_auth_hash()):
         return False
     if user.has_2fa():
         return False
