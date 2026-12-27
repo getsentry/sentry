@@ -25,7 +25,6 @@ import {
   FieldValueType,
   prettifyTagKey,
 } from 'sentry/utils/fields';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {buildAttributeOptions} from 'sentry/views/explore/components/attributeOption';
 import {
   DASHBOARD_ONLY_SPAN_ATTRIBUTES,
@@ -213,11 +212,6 @@ function ColumnEditorRow({
   const [debouncedSearch] = useDebouncedValue(search, {wait: 250});
   const hasSearch = debouncedSearch.length > 0;
 
-  // Array attributes are gated behind the array feature flag. When it's off the
-  // array search is disabled, matching the empty base options the modal receives.
-  const organization = useOrganization();
-  const supportsArrays = organization.features.includes('trace-item-array-query-support');
-
   // The parent's tag collections come pre-filtered: useSpanItemAttributes folds in
   // DASHBOARD_ONLY_SPAN_ATTRIBUTES, and log callers pass HiddenColumnEditorLogFields
   // via hiddenKeys. The bare useTraceItemDatasetAttributes does neither, so merge
@@ -268,7 +262,7 @@ function ColumnEditorRow({
       traceItemType,
       {
         search: debouncedSearch,
-        enabled: hasSearch && supportsArrays,
+        enabled: hasSearch,
         staleTime: EXPLORE_FIVE_MIN_STALE_TIME,
       },
       'array',

@@ -61,7 +61,7 @@ describe('traceItemAttributeKeysOptions', () => {
       body,
       match: [
         MockApiClient.matchQuery({
-          attributeType: ['string', 'number', 'boolean'],
+          attributeType: ['string', 'number', 'boolean', 'array'],
           itemType: TraceItemDataset.LOGS,
           project: ['1'],
           statsPeriod: '7d',
