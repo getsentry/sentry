@@ -12,6 +12,7 @@ from django.conf import settings
 from django.db import OperationalError
 from django.http import HttpRequest
 from django.test import override_settings
+from django.urls import reverse_lazy
 from rest_framework.request import Request
 from sentry_sdk import Scope
 from sentry_sdk.types import Event, Log, SpanJSON
@@ -1040,6 +1041,65 @@ def test_before_send_does_not_search_for_short_values() -> None:
     assert event
     assert event["request"]["query_string"] == "state=%5BFiltered%5D"
     assert event["message"] == "a banana"
+
+
+@pytest.mark.parametrize("sent_token", ["0a1b2c3d" * 8, "0A1B2C3D" * 8, "0a1b2c3d" * 20])
+@pytest.mark.parametrize(
+    "path",
+    [
+        reverse_lazy("sentry-api-0-user-push-devices", kwargs={"user_id": "me"}),
+        reverse_lazy(
+            "sentry-api-0-rpc-service",
+            kwargs={"service_name": "notifications", "method_name": "get_push_device"},
+        ),
+    ],
+)
+def test_before_send_filters_push_device_token(path: str, sent_token: str) -> None:
+    stored_token = sent_token.lower()
+    trace_id = "0a1b2c3d" * 4
+    event: Event = {
+        "request": {
+            "url": f"https://sentry.io{path}",
+            "method": "POST",
+            "data": {"platform": "ios", "token": sent_token},
+        },
+        "contexts": {"trace": {"trace_id": trace_id}},
+        "exception": {
+            "values": [
+                {
+                    "value": f"Key (token)=({stored_token}) already exists.",
+                    "stacktrace": {
+                        "frames": [
+                            {"vars": {"data": {"token": f"'{stored_token}'"}, "body": sent_token}}
+                        ]
+                    },
+                }
+            ]
+        },
+        "breadcrumbs": {
+            "values": [{"category": "query", "data": {"db.params": ["ios", stored_token]}}]
+        },
+    }
+    filtered = sdk.before_send(event, {})
+    assert filtered
+    assert stored_token not in repr(filtered).lower()
+    assert "Key (token)=([Filtered]) already exists." in repr(filtered)
+    assert filtered["request"] == {"url": f"https://sentry.io{path}", "method": "POST"}
+    assert filtered["contexts"]["trace"]["trace_id"] == trace_id
+
+
+def test_before_send_keeps_long_hex_values_elsewhere() -> None:
+    checksum = "0a1b2c3d" * 8
+    event = sdk.before_send(
+        {
+            "request": {"url": "https://sentry.io/api/0/users/me/", "data": {"checksum": checksum}},
+            "message": checksum,
+        },
+        {},
+    )
+    assert event
+    assert event["request"]["data"] == {"checksum": checksum}
+    assert event["message"] == checksum
 
 
 def make_request_span(path: str, *, is_segment: bool = True) -> SpanJSON:

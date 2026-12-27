@@ -135,6 +135,8 @@ export const controlsiloUrlPatterns: RegExp[] = [
   new RegExp('^api/0/users/[^/]+/notification-options/$'),
   new RegExp('^api/0/users/[^/]+/notification-options/[^/]+/$'),
   new RegExp('^api/0/users/[^/]+/notification-providers/$'),
+  new RegExp('^api/0/users/[^/]+/push-devices/$'),
+  new RegExp('^api/0/users/[^/]+/push-devices/[^/]+/$'),
   new RegExp('^api/0/users/[^/]+/password/$'),
   new RegExp('^api/0/users/[^/]+/permissions/$'),
   new RegExp('^api/0/users/[^/]+/permissions/config/$'),

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping
+from datetime import datetime
 from typing import Any
 
 from django.db import router, transaction
@@ -8,9 +9,18 @@ from django.db import router, transaction
 from sentry.integrations.types import EXTERNAL_PROVIDERS, ExternalProviderEnum, ExternalProviders
 from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
 from sentry.notifications.models.notificationsettingprovider import NotificationSettingProvider
+from sentry.notifications.models.pushdevice import PushDevice
 from sentry.notifications.notificationcontroller import NotificationController
 from sentry.notifications.services import NotificationsService
-from sentry.notifications.services.model import RpcSubscriptionStatus
+from sentry.notifications.services.model import (
+    RpcPushDevice,
+    RpcPushDeviceWithToken,
+    RpcSubscriptionStatus,
+)
+from sentry.notifications.services.serial import (
+    serialize_push_device,
+    serialize_push_device_with_token,
+)
 from sentry.notifications.types import (
     NotificationScopeEnum,
     NotificationSettingEnum,
@@ -193,3 +203,19 @@ class DatabaseBackedNotificationsService(NotificationsService):
         )
         raw_output = controller.get_notification_recipients(type=type, actor_type=actor_type)
         return {str(provider.name): actors for provider, actors in raw_output.items()}
+
+    def get_push_devices(self, *, user_ids: list[int]) -> list[RpcPushDevice]:
+        devices = PushDevice.objects.filter(user_id__in=user_ids).order_by("id")
+        return [serialize_push_device(device) for device in devices]
+
+    def get_push_device(self, *, device_id: int, user_id: int) -> RpcPushDeviceWithToken | None:
+        device = PushDevice.objects.get_or_none(id=device_id, user_id=user_id)
+        return serialize_push_device_with_token(device) if device else None
+
+    def delete_dead_push_device(
+        self, *, device_id: int, user_id: int, dead_since: datetime
+    ) -> bool:
+        deleted, _ = PushDevice.objects.filter(
+            id=device_id, user_id=user_id, date_updated__lte=dead_since
+        ).delete()
+        return deleted > 0
