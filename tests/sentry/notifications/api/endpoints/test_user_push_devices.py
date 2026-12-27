@@ -181,6 +181,7 @@ class UserPushDevicesTest(PushDeviceTestCase):
             ("token", "../../not-hex"),
             ("token", "a" * 1025),
             ("bundleId", ""),
+            ("bundleId", "com.example.app"),
             ("environment", "development"),
         ]:
             response = self.get_error_response(

@@ -730,6 +730,16 @@ SUPABASE_FOR_SEER_CLIENT_SECRET = ""
 PLANETSCALE_FOR_SEER_CLIENT_ID = ""
 PLANETSCALE_FOR_SEER_CLIENT_SECRET = ""
 
+# Token-based credentials for Apple Push Notification service (APNs). iOS push notifications are
+# unavailable unless all three are set.
+# https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns
+SENTRY_APNS_KEY_ID = ""
+SENTRY_APNS_TEAM_ID = ""
+# The contents of the .p8 file from Apple.
+SENTRY_APNS_PRIVATE_KEY = ""
+# The apps that can receive push notifications.
+SENTRY_APNS_BUNDLE_IDS = ["io.sentry.mobile.app"]
+
 SOCIAL_AUTH_PIPELINE = (
     "social_auth.backends.pipeline.user.get_username",
     "social_auth.backends.pipeline.social.social_auth_user",
@@ -1531,6 +1541,9 @@ LOGGING: LoggingConfig = {
         "boto3": {"level": "WARNING", "handlers": ["console"], "propagate": False},
         "botocore": {"level": "WARNING", "handlers": ["console"], "propagate": False},
         "rediscluster": {"level": "WARNING", "handlers": ["console"], "propagate": False},
+        # At DEBUG level, these log the headers of requests to APNs, which contain secrets.
+        "httpcore": {"level": "WARNING", "handlers": ["console"], "propagate": False},
+        "hpack": {"level": "WARNING", "handlers": ["console"], "propagate": False},
     },
 }
 

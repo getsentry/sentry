@@ -7,6 +7,7 @@ from sentry.notifications.platform.provider import (
     SendFailureStatus,
     SendSuccessResult,
 )
+from sentry.notifications.platform.push.apns import ApnsDeadToken, ApnsFailure, ApnsSuccess
 from sentry.runner.commands.notifications import notifications
 from sentry.testutils.cases import CliTestCase
 from sentry.testutils.silo import no_silo_test
@@ -279,3 +280,55 @@ class NotificationsSendEmailTest(NotificationsCliTestCase):
             "Warning: the django.core.mail.backends.dummy.EmailBackend mail backend doesn't send email."
             in rv.output
         )
+
+
+@no_silo_test
+class NotificationsSendPushTest(NotificationsCliTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.device = self.create_push_device(token="abc123")
+        self.push_args = ["send", "push", "--user-id", self.user.id, "--device-id", self.device.id]
+        client_patcher = mock.patch(
+            "sentry.notifications.platform.push.apns.get_apns_client", autospec=True
+        )
+        self.mock_get_client = client_patcher.start()
+        self.mock_send = self.mock_get_client.return_value.send
+        self.addCleanup(client_patcher.stop)
+
+    def test_success(self) -> None:
+        self.mock_send.return_value = ApnsSuccess(apns_id="apns-id-1")
+
+        rv = self.invoke(*self.push_args)
+
+        assert rv.exit_code == 0, rv.output
+        assert self.mock_send.call_args.kwargs["device"].token == "abc123"
+        assert "apns-id-1" in rv.output
+        assert "abc123" not in rv.output
+
+    def test_errors(self) -> None:
+        for result, expected in [
+            (ApnsFailure(reason="BadDeviceToken", status_code=400), "BadDeviceToken"),
+            (ApnsDeadToken(dead_since=self.device.date_updated), "stopped working"),
+        ]:
+            self.mock_send.return_value = result
+            rv = self.invoke(*self.push_args)
+            assert rv.exit_code == 1
+            assert expected in rv.output
+            assert "abc123" not in rv.output
+
+    def test_device_of_another_user(self) -> None:
+        rv = self.invoke(
+            "send", "push", "--user-id", self.create_user().id, "--device-id", self.device.id
+        )
+
+        assert rv.exit_code == 1
+        assert "has no device" in rv.output
+        assert not self.mock_send.called
+
+    def test_without_credentials(self) -> None:
+        self.mock_get_client.return_value = None
+
+        rv = self.invoke(*self.push_args)
+
+        assert rv.exit_code == 1
+        assert "SENTRY_APNS_KEY_ID" in rv.output

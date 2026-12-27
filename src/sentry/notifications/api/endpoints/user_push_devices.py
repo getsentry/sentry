@@ -17,6 +17,7 @@ from sentry.api.serializers.rest_framework.base import CamelSnakeSerializer
 from sentry.api.utils import to_valid_int_id
 from sentry.auth.principal import is_acting_user
 from sentry.notifications.models.pushdevice import PushDevice, PushEnvironment, PushPlatform
+from sentry.notifications.platform.push.apns import is_allowed_bundle_id
 from sentry.notifications.serializers import PushDeviceSerializer
 from sentry.users.api.bases.user import UserEndpoint, UserPermission
 from sentry.users.models.user import User
@@ -69,6 +70,11 @@ class PushDeviceValidator(CamelSnakeSerializer[PushDeviceData]):
             raise serializers.ValidationError("Must be the hex-encoded APNs device token.")
         # One token must not register twice under different casing.
         return value.lower()
+
+    def validate_bundle_id(self, value: str) -> str:
+        if not is_allowed_bundle_id(value):
+            raise serializers.ValidationError("This app can't receive push notifications.")
+        return value
 
 
 @control_silo_endpoint
