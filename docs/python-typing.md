@@ -35,7 +35,7 @@ Treat input with an unknown shape as `object`. Check the input and return a type
 
 ## Verify the contract
 
-- Run mypy in the project virtualenv. Check callers when you change a shared signature. See the [backend linting commands](../AGENTS.md#linting).
+- Run mypy in the project virtualenv. Check callers when you change a shared signature. See the [backend linting commands](../src/AGENTS.md#linting).
 - Reuse existing tests for behavior the change preserves. For a behavior fix, add a focused test that fails before the fix. For a new parser or narrowing predicate, cover accepted values and malformed values the check must reject.
 - Pass supported values such as `None` directly in tests. If the annotation rejects a supported value, correct the contract where that value is accepted.
 - Use `assert_type` when a specific regression could erase a precise type to `Any` and ordinary use would still type-check.

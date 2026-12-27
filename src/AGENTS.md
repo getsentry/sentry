@@ -1,6 +1,23 @@
 # Backend Development Guide
 
-> For setup, lint, and test commands, see the "Command Execution Guide" section in `/AGENTS.md` in the repository root.
+## Commands
+
+Run Python tools from the virtualenv: prefix them with `.venv/bin/`, or run `source .venv/bin/activate` first. For test commands, see the [testing guide](../tests/AGENTS.md#commands). For environment setup, use the **`setup-dev`** skill.
+
+### Linting
+
+Before you finish, run prek on the files you changed and fix what it reports. Without `--files`, prek checks only staged files and skips the rest.
+
+```bash
+.venv/bin/prek run -q --files src/sentry/foo/bar.py
+.venv/bin/prek run -q ruff-check --files src/sentry/foo/bar.py  # one hook
+```
+
+mypy is not part of that run. Run it separately:
+
+```bash
+SENTRY_MYPY_PRE_PUSH=1 .venv/bin/prek run -q mypy --files src/sentry/foo/bar.py --stage pre-push
+```
 
 ## Security Guidelines
 

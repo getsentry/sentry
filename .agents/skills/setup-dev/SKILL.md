@@ -279,6 +279,16 @@ After pulling new code:
 devenv sync              # update dependencies + migrations (2-5 min)
 ```
 
+To refresh dependencies without running migrations, which is enough for `pytest`, run `SENTRY_DEVENV_FRONTEND_ONLY=1 devenv sync`.
+
+### Frontend-only dev server
+
+`pnpm run dev-ui` serves the UI with hot reload and proxies the API to production sentry.io. Open `https://<org-slug>.dev.getsentry.net:<port>/`. The port defaults to 7999, but if that is taken the server tries the next ones and prints the one it used.
+
+### Dev server logs
+
+The devserver copies its console output to `.artifacts/dev.log`, without ANSI codes, and truncates the file on each start. Set `SENTRY_DEV_LOG_FILE` to change the path. Agents can't see the devserver terminal, so search this file for startup errors, reloads, request logs, and tracebacks.
+
 ### Reset the database
 
 ```bash
