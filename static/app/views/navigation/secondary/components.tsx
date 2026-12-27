@@ -950,10 +950,7 @@ function SecondaryNavigationReorderableList<T extends {id: string | number}>(
 interface SecondaryNavigationInfiniteReorderableListProps<
   T extends {id: string | number},
 > extends SecondaryNavigationReorderableListProps<T> {
-  queryResult: Pick<
-    UseInfiniteQueryResult,
-    'fetchNextPage' | 'hasNextPage' | 'isFetchNextPageError' | 'isFetching'
-  >;
+  queryResult: UseInfiniteQueryResult;
 }
 
 /**
