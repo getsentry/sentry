@@ -18,9 +18,12 @@ import {Tooltip} from '@sentry/scraps/tooltip';
 import {t, tct} from 'sentry/locale';
 import {
   useEmailAuth,
+  type EmailAuthCredentials,
   type EmailAuthResult,
 } from 'sentry/views/authV2/authLogin/hooks/useEmailAuth';
 import {usePasswordReset} from 'sentry/views/authV2/authLogin/hooks/usePasswordReset';
+
+import {EmailVerification} from './emailVerification';
 
 interface EmailAuthProps {
   onAuthResult: (result: EmailAuthResult) => void;
@@ -39,6 +42,7 @@ export function EmailAuth({onAuthResult, organizationSlug}: EmailAuthProps) {
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [verificationCodesSent, setVerificationCodesSent] = useState(0);
   const emailAuth = useEmailAuth(organizationSlug);
   const passwordReset = usePasswordReset();
   const passwordVisibilityLabel = isPasswordVisible
@@ -66,11 +70,38 @@ export function EmailAuth({onAuthResult, organizationSlug}: EmailAuthProps) {
     setIsPasswordRecovery(enabled);
   }
 
+  function authenticate(credentials: EmailAuthCredentials) {
+    emailAuth.authenticate(credentials, {
+      onSuccess: result => {
+        if (result.status === 'email-verification-required') {
+          setVerificationCodesSent(count => count + 1);
+        }
+      },
+    });
+  }
+
   useEffect(() => {
-    if (emailAuth.result) {
+    if (emailAuth.result && emailAuth.result.status !== 'email-verification-required') {
       onAuthResult(emailAuth.result);
     }
   }, [emailAuth.result, onAuthResult]);
+
+  if (verificationCodesSent > 0) {
+    return (
+      <EmailVerification
+        hasResent={verificationCodesSent > 1}
+        isResending={emailAuth.isPending}
+        resendError={authError}
+        onAuthResult={onAuthResult}
+        onBack={() => {
+          emailAuth.reset();
+          setVerificationCodesSent(0);
+        }}
+        // Submitting the credentials again sends a new code
+        onResend={() => authenticate({email, password})}
+      />
+    );
+  }
 
   return (
     <form
@@ -91,7 +122,7 @@ export function EmailAuth({onAuthResult, organizationSlug}: EmailAuthProps) {
           passwordReset.requestPasswordReset(submittedEmail);
         } else if (typeof submittedPassword === 'string') {
           setPassword(submittedPassword);
-          emailAuth.authenticate({email: submittedEmail, password: submittedPassword});
+          authenticate({email: submittedEmail, password: submittedPassword});
         }
       }}
     >

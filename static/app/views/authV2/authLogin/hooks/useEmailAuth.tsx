@@ -20,6 +20,14 @@ type EmailAuthResponse =
   | {mfaMethods: MfaMethod[]; mfaRequired: true}
   | AuthenticatedResult;
 
+function getEmailAuthResult(response: EmailAuthResponse): EmailAuthResult {
+  if ('mfaRequired' in response) {
+    return {status: 'mfa-required', methods: response.mfaMethods};
+  }
+
+  return {status: 'authenticated', nextUri: response.nextUri, user: response.user};
+}
+
 /**
  * Authenticate with an email address and password. The organization slug is a hint
  * for the post-authentication destination; organization SSO requirements may send
@@ -28,24 +36,19 @@ type EmailAuthResponse =
 export function useEmailAuth(organizationSlug?: string) {
   const mutation = useMutation({
     mutationFn: async ({email, password}: EmailAuthCredentials) => {
-      const response = await fetchMutation<EmailAuthResponse>({
+      const response = await fetchMutation<
+        EmailAuthResponse | {emailVerificationRequired: true}
+      >({
         url: getApiUrl('/auth/login/'),
         method: 'POST',
         data: {username: email, password, orgSlug: organizationSlug ?? null},
       });
 
-      if ('mfaRequired' in response) {
-        return {
-          status: 'mfa-required',
-          methods: response.mfaMethods,
-        } satisfies EmailAuthResult;
+      if ('emailVerificationRequired' in response) {
+        return {status: 'email-verification-required' as const};
       }
 
-      return {
-        status: 'authenticated',
-        nextUri: response.nextUri,
-        user: response.user,
-      } satisfies EmailAuthResult;
+      return getEmailAuthResult(response);
     },
   });
 
@@ -55,6 +58,35 @@ export function useEmailAuth(organizationSlug?: string) {
     isPending: mutation.isPending,
     reset: mutation.reset,
     result: mutation.isSuccess ? mutation.data : null,
+  };
+}
+
+/**
+ * Finish a login that needs the code that was emailed when the password was accepted.
+ */
+export function useEmailVerification() {
+  const mutation = useMutation({
+    mutationFn: async (code: string) =>
+      getEmailAuthResult(
+        await fetchMutation<EmailAuthResponse>({
+          url: getApiUrl('/auth/login/verify/'),
+          method: 'POST',
+          data: {code},
+        })
+      ),
+  });
+
+  return {
+    errorMessage: mutation.error
+      ? getRequestErrorUserMessage(
+          mutation.error,
+          t('Unable to verify the code. Please try again.')
+        )
+      : null,
+    isPending: mutation.isPending,
+    reset: mutation.reset,
+    result: mutation.data ?? null,
+    verify: mutation.mutate,
   };
 }
 
