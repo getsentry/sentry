@@ -82,9 +82,11 @@ describe('EmailVerification', () => {
     render(<EmailAuth onAuthResult={jest.fn()} />);
 
     await submitPassword();
-    await userEvent.click(await screen.findByRole('button', {name: 'Send a new code'}));
+    await userEvent.type(await findCodeInput(), '1234');
+    await userEvent.click(screen.getByRole('button', {name: 'Send a new code'}));
 
     expect(await screen.findByRole('status')).toHaveTextContent('We sent a new code.');
+    expect(await findCodeInput()).toHaveValue('');
     expect(login).toHaveBeenCalledTimes(2);
     expect(login).toHaveBeenLastCalledWith(
       '/auth/login/',
@@ -111,7 +113,17 @@ describe('EmailVerification', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Too many sign-in codes were sent.'
     );
-    expect(await findCodeInput()).toBeInTheDocument();
+
+    MockApiClient.addMockResponse({
+      url: '/auth/login/verify/',
+      method: 'POST',
+      statusCode: 400,
+      body: {detail: 'That code is incorrect.'},
+    });
+    await userEvent.type(await findCodeInput(), '12345678');
+
+    expect(await screen.findByText('That code is incorrect.')).toBeInTheDocument();
+    expect(await findCodeInput()).toHaveValue('');
   });
 
   it('returns to the password form', async () => {

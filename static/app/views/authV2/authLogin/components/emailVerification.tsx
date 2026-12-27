@@ -15,7 +15,7 @@ import {
 } from 'sentry/views/authV2/authLogin/hooks/useEmailAuth';
 
 interface EmailVerificationProps {
-  hasResent: boolean;
+  codesSent: number;
   isResending: boolean;
   onAuthResult: (result: EmailAuthResult) => void;
   onBack: () => void;
@@ -24,7 +24,7 @@ interface EmailVerificationProps {
 }
 
 export function EmailVerification({
-  hasResent,
+  codesSent,
   isResending,
   onAuthResult,
   onBack,
@@ -34,7 +34,7 @@ export function EmailVerification({
   const verification = useEmailVerification();
   const isVerifying = verification.isPending || Boolean(verification.result);
   const isProcessing = isVerifying || isResending;
-  const errorMessage = resendError ?? verification.errorMessage;
+  const errorMessage = verification.errorMessage ?? resendError;
 
   useEffect(() => {
     if (verification.result) {
@@ -57,8 +57,8 @@ export function EmailVerification({
           {t('Enter the code we sent to your account’s primary email address')}
         </Text>
         <OTPInput
-          // Clear the rejected code so the next one can be typed right away
-          key={errorMessage}
+          // Start empty after a rejected code or a new one
+          key={`${codesSent}-${errorMessage}`}
           disabled={isProcessing}
           format="00000000"
           onComplete={verification.verify}
@@ -68,7 +68,7 @@ export function EmailVerification({
             'We ask for this the first time you sign in with your password in a browser.'
           )}
         </Text>
-        {hasResent && !isProcessing && !errorMessage && (
+        {codesSent > 1 && !isProcessing && !errorMessage && (
           <Text as="p" role="status" align="center" size="sm">
             {t('We sent a new code. Earlier codes no longer work.')}
           </Text>

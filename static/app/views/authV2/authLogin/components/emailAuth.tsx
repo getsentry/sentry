@@ -89,7 +89,7 @@ export function EmailAuth({onAuthResult, organizationSlug}: EmailAuthProps) {
   if (verificationCodesSent > 0) {
     return (
       <EmailVerification
-        hasResent={verificationCodesSent > 1}
+        codesSent={verificationCodesSent}
         isResending={emailAuth.isPending}
         resendError={authError}
         onAuthResult={onAuthResult}
