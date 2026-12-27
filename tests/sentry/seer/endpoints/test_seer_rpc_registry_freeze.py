@@ -19,7 +19,6 @@ SEER_METHODS = frozenset(
         "call_on_completion_hook",
         "create_issue_occurrence",
         "deliver_feature_result",
-        "deliver_investigation_event",
         "execute_issues_query",
         "execute_table_query",
         "execute_timeseries_query",
