@@ -72,6 +72,7 @@ class ExternalProviders(ValueEqualityEnum):
     PAGERDUTY = 130
     DISCORD = 140
     OPSGENIE = 150
+    PUSH = 160
     GITHUB = 200
     GITHUB_ENTERPRISE = 201
     GITLAB = 210
@@ -141,6 +142,7 @@ class DataForwarderProviderSlug(StrEnum):
 
 class ExternalProviderEnum(StrEnum):
     EMAIL = "email"
+    PUSH = "push"
     CUSTOM = "custom_scm"
     SLACK = IntegrationProviderSlug.SLACK
     SLACK_STAGING = IntegrationProviderSlug.SLACK_STAGING
@@ -158,6 +160,7 @@ class ExternalProviderEnum(StrEnum):
 
 EXTERNAL_PROVIDERS_REVERSE = {
     ExternalProviderEnum.EMAIL: ExternalProviders.EMAIL,
+    ExternalProviderEnum.PUSH: ExternalProviders.PUSH,
     ExternalProviderEnum.SLACK: ExternalProviders.SLACK,
     ExternalProviderEnum.SLACK_STAGING: ExternalProviders.SLACK_STAGING,
     ExternalProviderEnum.MSTEAMS: ExternalProviders.MSTEAMS,
@@ -176,6 +179,7 @@ EXTERNAL_PROVIDERS_REVERSE_VALUES = {k.value: v for k, v in EXTERNAL_PROVIDERS_R
 
 EXTERNAL_PROVIDERS = {
     ExternalProviders.EMAIL: ExternalProviderEnum.EMAIL.value,
+    ExternalProviders.PUSH: ExternalProviderEnum.PUSH.value,
     ExternalProviders.SLACK: ExternalProviderEnum.SLACK.value,
     ExternalProviders.SLACK_STAGING: ExternalProviderEnum.SLACK_STAGING.value,
     ExternalProviders.MSTEAMS: ExternalProviderEnum.MSTEAMS.value,

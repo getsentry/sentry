@@ -199,7 +199,7 @@ class NotificationService[T: NotificationData]:
         link_decorator = NotificationLinkDecorator(data=data, provider=provider.key)
         rendered_template = template.render(data=data)
         renderer = provider.get_renderer(data=data)
-        if renderer is provider.default_renderer:
+        if renderer is provider.default_renderer and not renderer.decorates_links:
             # We aren't using a custom renderer (which decorates its own links), so we need to decorate the default renderer.
             rendered_template = link_decorator.decorate_rendered_template(rendered_template)
         renderable = renderer.render(

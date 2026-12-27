@@ -20,6 +20,7 @@ from sentry.notifications.platform.types import (
     LinkTextBlock,
     NotificationData,
     NotificationProviderKey,
+    NotificationRenderedPush,
     NotificationSection,
     NotificationSource,
     NotificationTarget,
@@ -82,6 +83,7 @@ EXAMPLE_ISSUE_URL = "https://sentry.io/organizations/acme/issues/1/"
 EXAMPLE_ALERT_URL = "https://sentry.io/organizations/acme/monitors/alerts/1/"
 EXAMPLE_USER_SETTINGS_URL = "https://sentry.io/settings/account/notifications/alerts/"
 FOOTER_DELIMITER = " · "
+ENHANCED_PRIVACY_PUSH_BODY = "Details are hidden because your organization uses enhanced privacy."
 
 
 class ActivityNotificationData(NotificationData):
@@ -196,6 +198,17 @@ def build_footer(data: ActivityNotificationData) -> list[NotificationTextBlock]:
 def build_issue_link(issue_short_id: str | None, issue_url: str) -> LinkTextBlock:
     label = issue_short_id or "This issue"
     return LinkTextBlock(text=label, url=issue_url)
+
+
+def build_push(
+    data: ActivityNotificationData, *, title: str, body: str
+) -> NotificationRenderedPush:
+    """The title is shown even with enhanced privacy, so it must not contain issue details."""
+    return NotificationRenderedPush(
+        title=title,
+        body=ENHANCED_PRIVACY_PUSH_BODY if data.enhanced_privacy else body,
+        url=data.issue_url,
+    )
 
 
 def get_issue_description(data: ActivityNotificationData) -> list[NotificationSection]:

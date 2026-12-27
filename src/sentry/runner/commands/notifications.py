@@ -56,7 +56,7 @@ def example(source: str) -> None:
 
 
 @notifications.command("render")
-@click.argument("provider", type=click.Choice(["email", "slack", "discord", "msteams"]))
+@click.argument("provider", type=click.Choice(["email", "slack", "discord", "msteams", "push"]))
 @click.option(
     "-s",
     "--source",
@@ -549,45 +549,42 @@ def send_discord(
 
 
 @send_cmd.command("push")
+@click.option(
+    "-s",
+    "--source",
+    help="Registered template source (see `sentry notifications list registry`)",
+    default="error-alert-service",
+)
+@data_option
 @click.option("--user-id", type=int, required=True, help="ID of the user who owns the device")
 @click.option(
     "--device-id", type=int, required=True, help="ID of the device, returned when it registered"
 )
-def send_push(user_id: int, device_id: int) -> None:
+def send_push(source: str, data_path: str | None, user_id: int, device_id: int) -> None:
     """
-    Send a test push notification to one registered iOS device.
-    Needs the SENTRY_APNS_* settings.
+    Send a push notification to one registered iOS device.
+    Needs the SENTRY_APNS_* Django settings. Like any push, this deletes the device if its token
+    is dead.
     """
     _configure()
 
-    from sentry.notifications.platform.push.apns import (
-        ApnsDeadToken,
-        ApnsFailure,
-        ApnsSuccess,
-        get_apns_client,
+    from sentry.notifications.platform.target import GenericNotificationTarget
+    from sentry.notifications.platform.types import (
+        NotificationProviderKey,
+        NotificationTargetResourceType,
     )
-    from sentry.notifications.services import notifications_service
 
-    client = get_apns_client()
-    if client is None:
-        raise click.ClickException(
-            "Push notifications need SENTRY_APNS_KEY_ID, SENTRY_APNS_TEAM_ID and "
-            "SENTRY_APNS_PRIVATE_KEY in the Django settings."
-        )
-    device = notifications_service.get_push_device(device_id=device_id, user_id=user_id)
-    if device is None:
-        raise click.ClickException(f"User {user_id} has no device with ID {device_id}.")
-
-    alert = {"title": "Test notification", "body": "Push notifications from Sentry work."}
-    match client.send(device=device, payload={"aps": {"alert": alert, "sound": "default"}}):
-        case ApnsSuccess(apns_id=apns_id):
-            click.echo(f"Push notification sent to device {device_id}. APNs ID: {apns_id}")
-        case ApnsDeadToken(dead_since=dead_since):
-            raise click.ClickException(f"The device's token stopped working on {dead_since}.")
-        case ApnsFailure(reason=reason, status_code=status_code):
-            raise click.ClickException(
-                f"Failed to send notification (status: {status_code}, reason: {reason})"
-            )
+    push_target = GenericNotificationTarget(
+        provider_key=NotificationProviderKey.PUSH,
+        resource_type=NotificationTargetResourceType.DEVICE,
+        resource_id=str(device_id),
+        specific_data={"user_id": user_id},
+    )
+    _send(
+        data=_load_data(source, data_path),
+        target=push_target,
+        sent_message=f"'{source}' push notification sent to device {device_id}.",
+    )
 
 
 @notifications.group("list")

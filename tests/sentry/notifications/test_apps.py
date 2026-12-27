@@ -24,10 +24,11 @@ class NotificationsDjangoAppTest(TestCase):
     def test_registers_platform_providers(self) -> None:
         from sentry.notifications.platform.registry import provider_registry
 
-        assert len(provider_registry.registrations) == 5
+        assert len(provider_registry.registrations) == 6
         assert provider_registry.get(NotificationProviderKey.DISCORD) is not None
         assert provider_registry.get(NotificationProviderKey.EMAIL) is not None
         assert provider_registry.get(NotificationProviderKey.MSTEAMS) is not None
+        assert provider_registry.get(NotificationProviderKey.PUSH) is not None
         assert provider_registry.get(NotificationProviderKey.SLACK) is not None
         assert provider_registry.get(NotificationProviderKey.SLACK_STAGING) is not None
 

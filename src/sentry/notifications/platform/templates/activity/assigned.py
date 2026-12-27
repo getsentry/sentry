@@ -3,6 +3,7 @@ from sentry.notifications.platform.templates.activity.base import (
     AssignedNotificationData,
     build_footer,
     build_issue_link,
+    build_push,
     build_subject_prefix,
     create_activity_notification_example,
     get_issue_description,
@@ -92,5 +93,10 @@ class AssignedActivityTemplate(NotificationTemplate[AssignedNotificationData]):
                 ParagraphSection(blocks=get_assigned_body_blocks(data=data)),
                 *get_issue_description(data=data),
             ],
+            push=build_push(
+                data,
+                title=f"{data.issue_short_id or 'Issue'} assigned to {get_assignee_label(data)}",
+                body=data.issue_title,
+            ),
             footer=build_footer(data=data),
         )

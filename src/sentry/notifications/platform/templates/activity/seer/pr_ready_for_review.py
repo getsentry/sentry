@@ -1,6 +1,7 @@
 from sentry.notifications.platform.registry import template_registry
 from sentry.notifications.platform.templates.activity.base import (
     ActivityNotificationData,
+    build_push,
     create_activity_notification_example,
     get_issue_description,
 )
@@ -58,4 +59,9 @@ class SeerPrReadyForReviewTemplate(NotificationTemplate[ActivityNotificationData
             data=data,
             subject=get_subject("Pull Request Ready for Review", data),
             body=body,
+            push=build_push(
+                data,
+                title=f"Pull request ready for {data.issue_short_id or 'an issue'}",
+                body=data.issue_title,
+            ),
         )

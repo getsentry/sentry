@@ -77,6 +77,9 @@ class RenderTemplateLinkTrackingTest(TestCase):
             for provider in provider_registry.get_all():
                 if provider.get_renderer(data=data) is not provider.default_renderer:
                     continue
+                if provider.key == NotificationProviderKey.PUSH:
+                    # A push only contains one of the template's links.
+                    continue
 
                 with (
                     self.subTest(source=str(source), provider=str(provider.key)),

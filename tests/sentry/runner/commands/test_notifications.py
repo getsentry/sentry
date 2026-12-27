@@ -7,7 +7,7 @@ from sentry.notifications.platform.provider import (
     SendFailureStatus,
     SendSuccessResult,
 )
-from sentry.notifications.platform.push.apns import ApnsDeadToken, ApnsFailure, ApnsSuccess
+from sentry.notifications.platform.push.apns import ApnsFailure, ApnsSuccess
 from sentry.runner.commands.notifications import notifications
 from sentry.testutils.cases import CliTestCase
 from sentry.testutils.silo import no_silo_test
@@ -207,7 +207,7 @@ class NotificationsRenderTest(NotificationsCliTestCase):
         rv = self.invoke("render", "pager", "-s", "deploy-release")
 
         assert rv.exit_code == 2
-        assert "Invalid value for '{email|slack|discord|msteams}'" in rv.output
+        assert "Invalid value for '{email|slack|discord|msteams|push}'" in rv.output
 
 
 @no_silo_test
@@ -288,47 +288,36 @@ class NotificationsSendPushTest(NotificationsCliTestCase):
         super().setUp()
         self.device = self.create_push_device(token="abc123")
         self.push_args = ["send", "push", "--user-id", self.user.id, "--device-id", self.device.id]
-        client_patcher = mock.patch(
-            "sentry.notifications.platform.push.apns.get_apns_client", autospec=True
-        )
-        self.mock_get_client = client_patcher.start()
-        self.mock_send = self.mock_get_client.return_value.send
-        self.addCleanup(client_patcher.stop)
 
-    def test_success(self) -> None:
-        self.mock_send.return_value = ApnsSuccess(apns_id="apns-id-1")
+    @mock.patch("sentry.notifications.platform.push.provider.get_apns_client")
+    def test_success(self, mock_get_client: mock.MagicMock) -> None:
+        mock_send = mock_get_client.return_value.send
+        mock_send.return_value = ApnsSuccess(apns_id="apns-id-1")
 
         rv = self.invoke(*self.push_args)
 
         assert rv.exit_code == 0, rv.output
-        assert self.mock_send.call_args.kwargs["device"].token == "abc123"
-        assert "apns-id-1" in rv.output
+        assert mock_send.call_args.kwargs["device"].token == "abc123"
+        assert rv.output.endswith(
+            f"'error-alert-service' push notification sent to device {self.device.id}.\n"
+            "Message ID: apns-id-1\n"
+        )
         assert "abc123" not in rv.output
 
-    def test_errors(self) -> None:
-        for result, expected in [
-            (ApnsFailure(reason="BadDeviceToken", status_code=400), "BadDeviceToken"),
-            (ApnsDeadToken(dead_since=self.device.date_updated), "stopped working"),
-        ]:
-            self.mock_send.return_value = result
-            rv = self.invoke(*self.push_args)
-            assert rv.exit_code == 1
-            assert expected in rv.output
-            assert "abc123" not in rv.output
-
-    def test_device_of_another_user(self) -> None:
-        rv = self.invoke(
-            "send", "push", "--user-id", self.create_user().id, "--device-id", self.device.id
+    @mock.patch("sentry.notifications.platform.push.provider.get_apns_client")
+    def test_failure(self, mock_get_client: mock.MagicMock) -> None:
+        mock_get_client.return_value.send.return_value = ApnsFailure(
+            reason="BadDeviceToken", status_code=400
         )
-
-        assert rv.exit_code == 1
-        assert "has no device" in rv.output
-        assert not self.mock_send.called
-
-    def test_without_credentials(self) -> None:
-        self.mock_get_client.return_value = None
 
         rv = self.invoke(*self.push_args)
 
         assert rv.exit_code == 1
-        assert "SENTRY_APNS_KEY_ID" in rv.output
+        assert "BadDeviceToken" in rv.output
+        assert "abc123" not in rv.output
+
+    def test_without_credentials(self) -> None:
+        rv = self.invoke(*self.push_args)
+
+        assert rv.exit_code == 1
+        assert "credentials aren't configured" in rv.output
