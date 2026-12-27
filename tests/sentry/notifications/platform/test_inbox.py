@@ -22,14 +22,19 @@ from sentry.models.groupowner import GroupOwnerType
 from sentry.models.organizationmemberteam import OrganizationMemberTeam
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
 from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
-from sentry.notifications.models.notificationthread import NotificationThreadObjectType
+from sentry.notifications.models.notificationthread import (
+    NotificationThread,
+    NotificationThreadObjectType,
+)
 from sentry.notifications.platform.inbox import (
     create_inbox_items,
     create_pr_ready_inbox_items,
     get_inbox_notified_user_ids,
     send_inbox_notifications,
 )
+from sentry.notifications.platform.push.apns import ApnsFailure, ApnsSuccess
 from sentry.notifications.platform.service import NotificationService
+from sentry.notifications.platform.templates.activity.base import ENHANCED_PRIVACY_PUSH_BODY
 from sentry.notifications.platform.threading import ThreadingOptions, ThreadKey
 from sentry.notifications.platform.types import NotificationProviderKey, NotificationSource
 from sentry.notifications.types import (
@@ -447,6 +452,117 @@ class InboxNotificationsTest(TestCase):
 
         assert InboxItemEvent.objects.filter(inbox_item__user_id=self.recipient.id).exists()
         assert _sent(notify_async) == []
+
+
+@patch("sentry.notifications.platform.email.provider.send_messages")
+@patch("sentry.notifications.platform.push.provider.get_apns_client")
+class InboxPushNotificationsTest(TestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.recipients = [self.create_user(), self.create_user()]
+        for recipient in self.recipients:
+            self.create_member(organization=self.organization, user=recipient)
+        self.devices = [
+            self.create_push_device(user=self.recipients[0]),
+            self.create_push_device(user=self.recipients[0]),
+            self.create_push_device(user=self.recipients[1]),
+        ]
+
+    def _mention(self, group: Group | None = None) -> None:
+        group = group or self.group
+        note = self.create_group_activity(
+            group=group,
+            type=ActivityType.NOTE.value,
+            user_id=self.user.id,
+            data={"text": "**@You** please look", "mentions": []},
+        )
+        with self.tasks():
+            create_inbox_items(
+                event_type=ISSUE_USER_MENTIONED,
+                subject=group,
+                data=IssueMentionedData(comment_id=note.id),
+                user_ids=[recipient.id for recipient in self.recipients],
+                actor=InboxActor.user(self.user.id),
+            )
+
+    @with_feature([*INBOX_FEATURES, "organizations:inbox-push-notifications"])
+    def test_pushes_to_each_device_with_its_users_item(
+        self, mock_get_client: MagicMock, send_messages: MagicMock
+    ) -> None:
+        mock_send = mock_get_client.return_value.send
+        mock_send.side_effect = [
+            ApnsFailure(reason="InternalServerError", status_code=500),
+            ApnsSuccess(apns_id="1"),
+            ApnsSuccess(apns_id="2"),
+        ]
+
+        self._mention()
+
+        item_ids = dict(InboxItemEvent.objects.values_list("inbox_item__user_id", "inbox_item_id"))
+        assert len(set(item_ids.values())) == 2
+        calls = [call.kwargs for call in mock_send.call_args_list]
+        assert [
+            (call["device"].id, call["payload"]["inboxItemId"], call["payload"]["organizationSlug"])
+            for call in calls
+        ] == [
+            (device.id, str(item_ids[device.user_id]), self.organization.slug)
+            for device in self.devices
+        ]
+        payload = calls[0]["payload"]
+        assert "@You please look" in payload["aps"]["alert"]["body"]
+        assert "/inbox/" in payload["url"]
+        # Pushing doesn't replace the emails, and doesn't store a thread for later replies.
+        assert send_messages.call_count == 2
+        assert not NotificationThread.objects.filter(provider_key="push").exists()
+
+    @with_feature(INBOX_FEATURES)
+    def test_user_in_several_organizations(
+        self, mock_get_client: MagicMock, send_messages: MagicMock
+    ) -> None:
+        mock_send = mock_get_client.return_value.send
+        mock_send.return_value = ApnsSuccess(apns_id="1")
+        user = self.recipients[1]
+        private = self.create_organization()
+        private.flags.enhanced_privacy = True
+        private.save()
+        without_push = self.create_organization()
+        groups = {self.organization.slug: self.group}
+        for organization in (private, without_push):
+            self.create_member(organization=organization, user=user)
+            groups[organization.slug] = self.create_group(
+                project=self.create_project(organization=organization)
+            )
+        self.recipients = [user]
+
+        with self.feature(
+            {"organizations:inbox-push-notifications": [self.organization.slug, private.slug]}
+        ):
+            for group in groups.values():
+                self._mention(group)
+
+        # The device is registered once, and each organization's own rules apply to its pushes.
+        payloads = {}
+        for call in mock_send.call_args_list:
+            assert call.kwargs["device"].id == self.devices[2].id
+            payloads[call.kwargs["payload"]["organizationSlug"]] = call.kwargs["payload"]
+        assert mock_send.call_count == 2
+        assert payloads.keys() == {self.organization.slug, private.slug}
+        for slug, payload in payloads.items():
+            item = InboxItemEvent.objects.get(
+                inbox_item__organization_id=groups[slug].organization.id
+            ).inbox_item
+            assert payload["inboxItemId"] == str(item.id)
+            assert slug in payload["url"]
+            assert f"/inbox/issue/{groups[slug].id}/" in payload["url"]
+        assert "please look" in payloads[self.organization.slug]["aps"]["alert"]["body"]
+        assert payloads[private.slug]["aps"]["alert"]["body"] == ENHANCED_PRIVACY_PUSH_BODY
+
+    @with_feature(INBOX_FEATURES)
+    def test_flag_off(self, mock_get_client: MagicMock, send_messages: MagicMock) -> None:
+        self._mention()
+
+        assert send_messages.call_count == 2
+        assert not mock_get_client.return_value.send.called
 
 
 @patch("sentry.notifications.platform.email.provider.send_messages")

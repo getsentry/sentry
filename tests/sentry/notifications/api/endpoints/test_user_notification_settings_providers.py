@@ -177,6 +177,71 @@ class UserNotificationSettingsProvidersPutTest(UserNotificationSettingsProviders
             values[ExternalProviderEnum.SLACK.value] == NotificationSettingsOptionEnum.NEVER.value
         )
 
+    def _save_inbox_providers(self, **data: list[str]) -> None:
+        self.get_success_response(
+            "me",
+            scope_type="user",
+            scope_identifier=self.user.id,
+            type=NotificationSettingEnum.INBOX.value,
+            status_code=status.HTTP_201_CREATED,
+            **data,
+        )
+
+    def test_client_that_does_not_know_push_leaves_it_unchanged(self) -> None:
+        self._save_inbox_providers(providers=["email"])
+        assert "push" not in self._inbox_providers()
+
+        self._save_inbox_providers(providers=["push"])
+        assert self._inbox_providers()["push"] == "always"
+        self._save_inbox_providers(providers=["email"])
+        assert self._inbox_providers()["push"] == "always"
+
+        self._save_inbox_providers(providers=["email"], disabledProviders=["push"])
+        assert self._inbox_providers()["push"] == "never"
+        self._save_inbox_providers(providers=["email", "slack"])
+        assert self._inbox_providers() == {
+            "email": "always",
+            "slack": "always",
+            "slack_staging": "never",
+            "msteams": "never",
+            "push": "never",
+        }
+
+    def test_workflow_save_leaves_inbox_push_alone(self) -> None:
+        self._save_inbox_providers(providers=[], disabledProviders=["push"])
+
+        self._save_workflow_providers(["email"])
+
+        assert self._inbox_providers()["email"] == "always"
+        assert self._inbox_providers()["push"] == "never"
+
+    def test_push_is_only_for_inbox(self) -> None:
+        for setting in NotificationSettingEnum:
+            if setting == NotificationSettingEnum.INBOX:
+                continue
+            for data in ({"providers": ["push"]}, {"providers": [], "disabledProviders": ["push"]}):
+                self.get_error_response(
+                    "me",
+                    scope_type="user",
+                    scope_identifier=self.user.id,
+                    type=setting.value,
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    **data,
+                )
+        assert not NotificationSettingProvider.objects.exists()
+
+    def test_invalid_disabled_providers(self) -> None:
+        for disabled_providers in (["email"], ["github"]):
+            self.get_error_response(
+                "me",
+                scope_type="user",
+                scope_identifier=self.user.id,
+                type=NotificationSettingEnum.INBOX.value,
+                status_code=status.HTTP_400_BAD_REQUEST,
+                providers=["email"],
+                disabledProviders=disabled_providers,
+            )
+
     def _inbox_providers(self) -> dict[str, str]:
         return dict(
             NotificationSettingProvider.objects.filter(

@@ -21,6 +21,7 @@ from sentry.models.organizationmember import OrganizationMember
 from sentry.notifications.models.inboxitemevent import InboxItemEvent
 from sentry.notifications.platform.strategies.issue_owners import IssueOwnersActivityAlertStrategy
 from sentry.notifications.platform.threading import ThreadingOptions
+from sentry.notifications.platform.types import NotificationProviderKey
 from sentry.silo.base import SiloMode
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import notifications_tasks
@@ -240,7 +241,19 @@ def _send_notifications[SubjectT, DataT: InboxEventData](
     )
     thread_key = event_type.item_type.get_thread_key(subject=subject)
     threading_options = ThreadingOptions(thread_key=thread_key) if thread_key is not None else None
+    inbox_item_ids = {event.inbox_item.user_id: event.inbox_item_id for event in events}
     for target in strategy.get_targets():
+        if target.provider_key == NotificationProviderKey.PUSH and target.specific_data:
+            # Lets the app mark the recipient's inbox item as read.
+            target = target.copy(
+                update={
+                    "specific_data": {
+                        **target.specific_data,
+                        "inbox_item_id": inbox_item_ids[target.specific_data["user_id"]],
+                        "organization_slug": organization.slug,
+                    }
+                }
+            )
         notification = notifier.get_notification_data(
             subject=subject, data=data, url=url, target=target
         )

@@ -200,6 +200,7 @@ PERSONAL_NOTIFICATION_PROVIDERS = [
     ExternalProviderEnum.SLACK.value,
     ExternalProviderEnum.SLACK_STAGING.value,
     ExternalProviderEnum.MSTEAMS.value,
+    ExternalProviderEnum.PUSH.value,
 ]
 
 

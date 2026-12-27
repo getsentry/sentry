@@ -701,6 +701,7 @@ class NotificationControllerTest(TestCase):
             Actor.from_object(self.user): {
                 ExternalProviders.EMAIL: NotificationSettingsOptionEnum.ALWAYS,
                 ExternalProviders.SLACK: NotificationSettingsOptionEnum.ALWAYS,
+                ExternalProviders.PUSH: NotificationSettingsOptionEnum.ALWAYS,
             }
         }
 

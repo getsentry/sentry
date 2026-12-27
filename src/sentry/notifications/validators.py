@@ -11,6 +11,7 @@ from sentry.notifications.api.parsers.notifications import (
     validate_type,
     validate_value,
 )
+from sentry.notifications.helpers import get_providers_for_type
 from sentry.notifications.types import (
     INBOX_NOTIFICATION_SETTINGS,
     NOTIFICATION_SETTING_CHOICES,
@@ -25,6 +26,7 @@ class UserNotificationSettingData(TypedDict, total=False):
     scope_identifier: int
     value: str
     providers: list[str]
+    disabled_providers: list[str]
 
 
 class UserNotificationSettingsOptionsDetailsSerializer(
@@ -82,12 +84,26 @@ class UserNotificationSettingsProvidersDetailsSerializer(
     UserNotificationSettingsOptionsDetailsSerializer
 ):
     providers = serializers.ListField(child=serializers.CharField())
+    disabled_providers = serializers.ListField(child=serializers.CharField(), required=False)
 
     def validate_providers(self, value: list[str]) -> list[str]:
         for provider in value:
             if provider not in PERSONAL_NOTIFICATION_PROVIDERS:
                 raise serializers.ValidationError("Invalid provider")
         return value
+
+    def validate_disabled_providers(self, value: list[str]) -> list[str]:
+        return self.validate_providers(value)
+
+    def validate(self, data: UserNotificationSettingData) -> UserNotificationSettingData:
+        data = super().validate(data)
+        disabled_providers = data.get("disabled_providers", [])
+        if set(data["providers"]) & set(disabled_providers):
+            raise serializers.ValidationError("A provider can't be both enabled and disabled")
+        supported_providers = get_providers_for_type(NotificationSettingEnum(data["type"]))
+        if not set(data["providers"] + disabled_providers).issubset(supported_providers):
+            raise serializers.ValidationError("Provider doesn't support this type")
+        return data
 
     def validate_scope_type(self, value: str) -> str:
         # for now, we limit the scopes for provider settings
