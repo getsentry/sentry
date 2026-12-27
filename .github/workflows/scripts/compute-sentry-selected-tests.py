@@ -151,6 +151,11 @@ FEATURE_FLAGS_FILE = "src/sentry/features/temporary.py"
 FEATURE_REGISTRY_TESTS = "tests/sentry/features/"
 # temporary.py keeps every registration on one line under `# fmt: off`.
 FLAG_REGISTRATION_RE = re.compile(r'^\s*manager\.add\("([^"]+)",.*\)\s*(?:#.*)?$')
+# Code also builds these names at runtime, from an integration's key or a group
+# type's slug, so no search finds every test that depends on the flag.
+RUNTIME_FLAG_NAME_RE = re.compile(
+    r"^organizations:(integrations-|issue-.+-(visible|ingest|post-process-group)$)"
+)
 
 # Seer public-API matrix discovers published mutations at collection time, so
 # endpoint module edits (including publish_status flips) need an explicit include.
@@ -188,8 +193,8 @@ def changed_flag_names(base_rev: str) -> set[str] | None:
     """Flags that the change adds to or removes from FEATURE_FLAGS_FILE since base_rev.
 
     None when it changes anything else there, such as a flag's arguments, a
-    flag that's on by default, or code, because those can affect tests that
-    never name the flag.
+    flag that's on by default or named at runtime, or code, because those can
+    affect tests that never name the flag.
     """
     try:
         old = subprocess.run(
@@ -211,20 +216,23 @@ def changed_flag_names(base_rev: str) -> set[str] | None:
             if not stripped or stripped.startswith("#"):
                 continue
             match = FLAG_REGISTRATION_RE.match(line)
-            if match is None or "default=True" in line:
+            if match is None or "default=True" in line or RUNTIME_FLAG_NAME_RE.match(match[1]):
                 return None
-            names[kind].add(match.group(1))
+            names[kind].add(match[1])
     if names["added"] & names["removed"]:
         return None
     return names["added"] | names["removed"]
 
 
-def _files_mentioning(roots: list[str], names: set[str], pattern: str = "*.py") -> set[str]:
+def _files_naming_flags(roots: list[str], names: set[str], pattern: str = "*.py") -> set[str]:
+    # Some code keeps the name without its scope, such as "similarity-embeddings",
+    # and adds "projects:" later.
+    terms = names | {f'"{name.partition(":")[2]}"' for name in names}
     found: set[str] = set()
     for root in roots:
         for path in Path(root).rglob(pattern):
             text = path.read_text(encoding="utf-8", errors="ignore")
-            if any(name in text for name in names):
+            if any(term in text for term in terms):
                 found.add(path.as_posix())
     return found
 
@@ -315,7 +323,7 @@ def main() -> int:
         flag_sources: list[str] = []
         if flag_names:
             print(f"Flags added or removed: {', '.join(sorted(flag_names))}")
-            flag_sources = sorted(_files_mentioning(["src"], flag_names) - set(changed))
+            flag_sources = sorted(_files_naming_flags(["src"], flag_names) - set(changed))
 
         all_paths = changed + previous_filenames + flag_sources
         triggered_by = [
@@ -332,7 +340,7 @@ def main() -> int:
 
             flag_tests: set[str] = set()
             if flag_names:
-                flag_tests = _files_mentioning(list(TEST_DIRS), flag_names, "test_*.py")
+                flag_tests = _files_naming_flags(list(TEST_DIRS), flag_names, "test_*.py")
                 flag_tests.update(
                     p.as_posix() for p in Path(FEATURE_REGISTRY_TESTS).rglob("test_*.py")
                 )
