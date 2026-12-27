@@ -1,6 +1,12 @@
+import {stringMatchesSomePattern} from '@sentry/core';
+
 import {renderHookWithProviders} from 'sentry-test/reactTestingLibrary';
 
-import {replayMaskFn, useReplayReady} from 'getsentry/utils/useReplayInit';
+import {
+  NETWORK_DETAIL_DENY_URLS,
+  replayMaskFn,
+  useReplayReady,
+} from 'getsentry/utils/useReplayInit';
 
 describe('useReplayReady', () => {
   it('returns false before the replay integration is registered', () => {
@@ -41,4 +47,38 @@ describe('replayMaskFn', () => {
   it('returns empty string for an object without throwing', () => {
     expect(replayMaskFn({textContent: 'foo'})).toBe('');
   });
+});
+
+describe('NETWORK_DETAIL_DENY_URLS', () => {
+  it.each([
+    '/auth/',
+    '/auth/login/',
+    '/staff-auth/',
+    '/users/me/password/',
+    '/users/me/authenticators/totp/enroll/',
+    '/api-tokens/',
+    '/api-applications/1/rotate-secret/',
+    '/sentry-apps/my-app/api-tokens/',
+    '/organizations/org-slug/org-auth-tokens/',
+    '/organizations/org-slug/service-accounts/1/tokens/',
+  ])('excludes bodies of %s', path => {
+    expect(
+      stringMatchesSomePattern(
+        `https://us.sentry.io/api/0${path}`,
+        NETWORK_DETAIL_DENY_URLS
+      )
+    ).toBe(true);
+  });
+
+  it.each(['/users/me/', '/organizations/org-slug/issues/', '/authors/'])(
+    'keeps bodies of %s',
+    path => {
+      expect(
+        stringMatchesSomePattern(
+          `https://us.sentry.io/api/0${path}`,
+          NETWORK_DETAIL_DENY_URLS
+        )
+      ).toBe(false);
+    }
+  );
 });
