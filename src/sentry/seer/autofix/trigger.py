@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, Literal, Union
 
 if TYPE_CHECKING:
     from sentry.models.group import Group
+    from sentry.models.project import Project
     from sentry.utils.locking.manager import LockManager
 
 SeerAutomationIneligibilityReason = Literal[
@@ -92,3 +93,33 @@ def get_default_seer_automation_skip_reason(
         return "rate_limited"
 
     return None
+
+
+def get_agentic_triage_project_skip_reasons(
+    project: Project, *, has_repos: bool, is_scheduled: bool
+) -> list[str]:
+    """Return the reasons Agentic Triage skips a project, or an empty list if it is eligible.
+
+    Callers look up `has_repos` themselves, because the cron bulk-loads repos while
+    post-process checks one project per issue.
+    """
+    from sentry.seer.autofix.constants import AutofixAutomationTuningSettings
+    from sentry.seer.autofix.open_prs import get_open_prs
+    from sentry.seer.autofix.utils import AutofixStoppingPoint
+    from sentry.tasks.seer.agentic_triage.tweaks import get_agentic_triage_tweaks
+
+    tuning = project.get_option("sentry:autofix_automation_tuning")
+    stopping_point = project.get_option("sentry:seer_automated_run_stopping_point")
+
+    reasons: list[str] = []
+    if not has_repos:
+        reasons.append("no_connected_repos")
+    if tuning == AutofixAutomationTuningSettings.OFF:
+        reasons.append("automation_tuning_off")
+    if is_scheduled and not get_agentic_triage_tweaks(project).enabled:
+        reasons.append("tweaks_disabled")
+    if stopping_point != AutofixStoppingPoint.OPEN_PR or not get_open_prs(project.get_option):
+        # Agentic triage's only output is a PR, so a project that stops
+        # short of open_pr can never produce a usable result.
+        reasons.append("not_pr_producing")
+    return reasons
