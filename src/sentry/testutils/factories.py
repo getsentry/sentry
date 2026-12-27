@@ -175,6 +175,7 @@ from sentry.notifications.models.notificationaction import (
 )
 from sentry.notifications.models.notificationsettingoption import NotificationSettingOption
 from sentry.notifications.models.notificationsettingprovider import NotificationSettingProvider
+from sentry.notifications.models.pushdevice import PushDevice, PushEnvironment, PushPlatform
 from sentry.organizations.services.organization import RpcOrganization, RpcUserOrganizationContext
 from sentry.preprod.models import (
     InstallablePreprodArtifact,
@@ -2716,6 +2717,15 @@ class Factories:
         *args: Any, **kwargs: Any
     ) -> NotificationSettingProvider:
         return NotificationSettingProvider.objects.create(*args, **kwargs)
+
+    @staticmethod
+    @assume_test_silo_mode(SiloMode.CONTROL)
+    def create_push_device(user: User | RpcUser, **kwargs: Any) -> PushDevice:
+        kwargs.setdefault("platform", PushPlatform.IOS)
+        kwargs.setdefault("token", uuid4().hex)
+        kwargs.setdefault("bundle_id", "io.sentry.mobile.app")
+        kwargs.setdefault("environment", PushEnvironment.PRODUCTION)
+        return PushDevice.objects.create(user_id=user.id, **kwargs)
 
     @staticmethod
     @assume_test_silo_mode(SiloMode.CELL)
