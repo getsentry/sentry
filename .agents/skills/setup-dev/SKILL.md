@@ -251,7 +251,7 @@ These settle down after 30-60 seconds as Kafka auto-creates topics. Don't panic.
 
 ### Access the Dev Server
 
-- **URL**: http://dev.sentry.localhost:8000
+- **URL**: http://dev.getsentry.net:8000
 - **Login**: admin@sentry.io / admin
 
 ### Required: Sentry Cookie Sync Extension
@@ -260,7 +260,7 @@ These settle down after 30-60 seconds as Kafka auto-creates topics. Don't panic.
 
 https://chromewebstore.google.com/detail/sentry-cookie-sync/kchlmkcdfohlmobgojmipoppgpedhijh
 
-This syncs auth cookies between sentry.io and dev.sentry.localhost. It's not optional.
+This syncs auth cookies between sentry.io and dev.getsentry.net. It's not optional.
 
 ## Day-to-Day Commands
 
@@ -270,7 +270,7 @@ After initial setup, the daily workflow is:
 cd ~/Projects/sentry    # (or wherever the repo lives)
 devservices up           # start background services (~30s)
 devservices serve        # start dev server
-# → http://dev.sentry.localhost:8000
+# → http://dev.getsentry.net:8000
 ```
 
 After pulling new code:
