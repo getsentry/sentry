@@ -139,7 +139,8 @@ def summarize_issue(group_id: int, source: str) -> None:
     namespace=ingest_errors_tasks,
     processing_deadline_duration=35,
     retry=Retry(times=3, delay=3, on=(Exception,)),
-    # Read timeouts to Seer are common, and a retry often gets the score.
+    # Read timeouts to Seer are common. Retries save some scores, so keep them but don't report
+    # the last failure.
     silenced_exceptions=(ReadTimeoutError,),
 )
 def generate_issue_summary_only(group_id: int) -> None:

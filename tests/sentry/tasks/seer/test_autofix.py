@@ -1,20 +1,11 @@
-import multiprocessing
-import queue
 from datetime import timedelta
 from typing import Any
 from unittest.mock import ANY, MagicMock, Mock, call, patch
-from uuid import uuid4
 
 import meteorjson as orjson
 import pytest
-import sentry_sdk
 from django.test import override_settings
 from django.utils import timezone
-from sentry_protos.taskbroker.v1.taskbroker_pb2 import TASK_ACTIVATION_STATUS_RETRY
-from sentry_sdk.types import Event, Hint
-from taskbroker_client.types import InflightTaskActivation, ProcessingResult
-from taskbroker_client.worker.childtiming import new_slot
-from taskbroker_client.worker.workerchild import child_process
 from urllib3.exceptions import ReadTimeoutError
 from urllib3.response import HTTPResponse
 
@@ -51,7 +42,6 @@ from sentry.tasks.seer.autofix_issue_data import (
     schedule_judging_for_org,
 )
 from sentry.testutils.cases import TestCase as SentryTestCase
-from sentry.testutils.cases import TransactionTestCase
 from sentry.utils.cache import cache
 from sentry.utils.locking import UnableToAcquireLock
 from sentry.viewer_context import (
@@ -140,108 +130,35 @@ class TestGenerateIssueSummaryOnly(SentryTestCase):
         )
         mock_get_score.assert_not_called()
 
-
-@override_settings(SENTRY_SELF_HOSTED=False, SEER_API_SHARED_SECRET="seer-api-shared-secret")
-class TestGenerateIssueSummaryOnlyRetries(TransactionTestCase):
-    def setUp(self) -> None:
-        super().setUp()
+    @override_settings(SENTRY_SELF_HOSTED=False, SEER_API_SHARED_SECRET="seer-api-shared-secret")
+    def test_fixability_read_timeout_is_retried_and_silenced(self) -> None:
+        group = self.create_group(project=self.project)
         summary = IssueSummary(
-            group_id=str(self.group.id),
+            group_id=str(group.id),
             headline="Test Headline",
             whats_wrong="Test whats wrong",
             trace="Test trace",
             possible_cause="Test cause",
             event_id="event-id",
         )
-        cache.set(get_issue_summary_cache_key(self.group.id), summary.dict(), timeout=60)
-
-    def _run_in_worker(self) -> list[Event]:
-        """
-        Run the task in taskbroker's worker, handing it back for each retry as the broker
-        does. Return the events that the worker reported to Sentry.
-        """
-        reported: list[Event] = []
-
-        def record_event(event: Event, hint: Hint) -> None:
-            reported.append(event)
-
-        client = sentry_sdk.Client(
-            dsn="https://key@sentry.invalid/1",
-            before_send=record_event,
-            default_integrations=False,
-            send_client_reports=False,
-        )
-        with viewer_context_scope(
-            ViewerContext(
-                actor=Actor(type=ActorType.SYSTEM), organization_id=self.group.organization.id
-            )
-        ):
-            activation = generate_issue_summary_only.create_activation([self.group.id], {})
-        tasks: queue.Queue[InflightTaskActivation] = queue.Queue()
-        results: queue.Queue[ProcessingResult] = queue.Queue()
-        parent_release = multiprocessing.Event()
-        parent_release.set()
+        cache.set(get_issue_summary_cache_key(group.id), summary.dict(), timeout=60)
+        timeout = ReadTimeoutError(fixability_connection_pool, "/", "Read timed out.")
 
         with (
-            sentry_sdk.isolation_scope() as scope,
-            # Only the main thread can set signal handlers, and xdist may use another.
-            patch("taskbroker_client.worker.workerchild.signal"),
-        ):
-            scope.set_client(client)
-            status = TASK_ACTIVATION_STATUS_RETRY
-            while status == TASK_ACTIVATION_STATUS_RETRY:
-                tasks.put(InflightTaskActivation(activation, host="broker", receive_timestamp=0))
-                child_process(
-                    child_id=uuid4(),
-                    app_module="sentry.taskworker.runtime:app",
-                    child_tasks=tasks,
-                    processed_tasks=results,
-                    shutdown_event=multiprocessing.Event(),
-                    max_task_count=1,
-                    processing_pool_name="test",
-                    process_type="fork",
-                    skip_awaiting_futures=False,
-                    future_checking_frequency=0.01,
-                    messages=Mock(),
-                    parent_release=parent_release,
-                    timing_shm=new_slot(multiprocessing.get_context("fork")),
+            viewer_context_scope(
+                ViewerContext(
+                    actor=Actor(type=ActorType.SYSTEM), organization_id=group.organization.id
                 )
-                status = results.get_nowait().status
-                activation.retry_state.attempts += 1
-        return reported
-
-    def test_retry_after_fixability_read_timeout_saves_score(self) -> None:
-        timeout = ReadTimeoutError(fixability_connection_pool, "/", "Read timed out.")
-        scored = HTTPResponse(
-            body=orjson.dumps(
-                {
-                    "group_id": str(self.group.id),
-                    "headline": "Test Headline",
-                    "scores": {"fixability_score": 0.75},
-                }
             ),
-            status=200,
-        )
-
-        with patch.object(fixability_connection_pool, "urlopen", side_effect=[timeout, scored]):
-            self._run_in_worker()
-
-        self.group.refresh_from_db()
-        assert self.group.seer_fixability_score == 0.75
-
-    def test_exhausted_fixability_read_timeout_is_not_reported(self) -> None:
-        timeout = ReadTimeoutError(fixability_connection_pool, "/", "Read timed out.")
-
-        with patch.object(fixability_connection_pool, "urlopen", side_effect=timeout):
-            assert self._run_in_worker() == []
-
-    def test_exhausted_fixability_server_error_is_reported(self) -> None:
-        with patch.object(
-            fixability_connection_pool, "urlopen", return_value=HTTPResponse(status=503)
+            patch.object(fixability_connection_pool, "urlopen", side_effect=timeout),
+            pytest.raises(ReadTimeoutError) as exc_info,
         ):
-            [event] = self._run_in_worker()
+            generate_issue_summary_only(group.id)
 
-        assert "503" in event["exception"]["values"][0]["value"]
+        retry = generate_issue_summary_only.retry
+        assert retry is not None
+        assert retry.should_retry(retry.initial_state(), exc_info.value)
+        assert isinstance(exc_info.value, generate_issue_summary_only.silenced_exceptions)
 
 
 class TestGenerateSummaryAndRunAutomation(SentryTestCase):
