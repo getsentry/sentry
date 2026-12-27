@@ -149,6 +149,7 @@ class TestAccounts(TestCase):
         assert user_email.is_verified
 
     @override_options({"auth.sign-in-verification.rollout-rate": 1.0})
+    @override_settings(SENTRY_SMTP_DISABLED_BACKENDS=frozenset())
     def test_set_password_remembers_browser(self) -> None:
         user = self.create_user()
         lost_password = LostPasswordHash.objects.create(user=user)

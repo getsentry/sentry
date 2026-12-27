@@ -2,13 +2,12 @@ Enter this code to finish signing in to your Sentry account ({{ email }}):
 
 {{ code }}
 
-It works for {{ minutes_valid }} minutes, in the browser where you started signing in. We ask for it the first time you sign in with your password in a browser.
+It works for {{ minutes_valid }} minutes, in the browser where you started signing in. If you have several codes, use the newest one. We ask once in each browser, and again after your password changes.
 
 The sign-in came from:
 
 IP address: {{ ip_address }}
-{% if geo %}Location: {% if geo.city %}{{ geo.city }}, {% endif %}{{ geo.country_code }}
-{% endif %}Date: {{ datetime|date:"N j, Y, P e" }}
+Date: {{ datetime|date:"N j, Y, P e" }}
 
 If this wasn't you, someone else knows your password. Don't share this code, and reset your password now:
 {{ recover_url }}

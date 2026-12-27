@@ -7,12 +7,15 @@ from unittest.mock import MagicMock
 from urllib.parse import urlencode
 
 import pytest
+from django.contrib import messages
 from django.contrib.auth.models import AnonymousUser
+from django.contrib.messages.storage.base import Message
 from django.core import mail
 from django.db import IntegrityError, models, router, transaction
 from django.http import HttpRequest, HttpResponseRedirect, QueryDict
 from django.http.response import HttpResponseBase
-from django.test import Client, RequestFactory
+from django.template.loader import render_to_string
+from django.test import Client, RequestFactory, override_settings
 from django.urls import reverse
 
 from sentry import audit_log
@@ -22,7 +25,6 @@ from sentry.auth.email_verification import hash_email
 from sentry.auth.exceptions import AuthIdentityUserMismatch
 from sentry.auth.helper import (
     ERR_IDENTITY_CONFLICT,
-    ERR_LOGIN_BEFORE_LINKING,
     ERR_MERGE_FAILED,
     ERR_NEW_USER_SETUP_FAILED,
     ERR_USER_SUSPENDED,
@@ -1006,6 +1008,7 @@ class HandleUnknownIdentityTest(AuthIdentityHandlerTest):
     @mock.patch("sentry.auth.helper.auth")
     @mock.patch("sentry.auth.helper.render_to_response")
     @override_options({"auth.sign-in-verification.rollout-rate": 1.0})
+    @override_settings(SENTRY_SMTP_DISABLED_BACKENDS=frozenset())
     def test_login_from_unknown_browser_is_not_logged_in(
         self,
         mock_render: mock.MagicMock,
@@ -1022,9 +1025,11 @@ class HandleUnknownIdentityTest(AuthIdentityHandlerTest):
 
         assert response is mock_render.return_value
         mock_auth.login.assert_not_called()
-        mock_messages.add_message.assert_called_once_with(
-            self.request, mock_messages.ERROR, ERR_LOGIN_BEFORE_LINKING
-        )
+        mock_messages.add_message.assert_called_once()
+        message = Message(messages.ERROR, mock_messages.add_message.call_args.args[2])
+        alerts = render_to_string("sentry/partial/alerts.html", {"messages": [message]})
+        assert '<a href="/auth/login/">' in alerts
+        assert '<a href="/account/recover/">' in alerts
 
     @mock.patch("sentry.auth.helper.auth")
     @mock.patch("sentry.auth.helper.render_to_response")

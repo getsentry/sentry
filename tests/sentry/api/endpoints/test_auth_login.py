@@ -1,5 +1,6 @@
 import re
 from collections.abc import Generator
+from concurrent.futures import Future
 from datetime import timedelta
 from typing import Any
 from unittest.mock import ANY, MagicMock, patch
@@ -12,6 +13,7 @@ from django.db import IntegrityError
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
+from redis.exceptions import RedisError
 from rest_framework.response import Response
 from rest_framework.test import APIClient
 
@@ -1401,7 +1403,11 @@ class SignInVerificationTest(APITestCase):
 
     @pytest.fixture(autouse=True)
     def enable_sign_in_verification(self) -> Generator[None]:
-        with override_options({"auth.sign-in-verification.rollout-rate": 1.0}):
+        with (
+            override_options({"auth.sign-in-verification.rollout-rate": 1.0}),
+            # Tests keep emails in memory, which counts as having no outgoing email.
+            override_settings(SENTRY_SMTP_DISABLED_BACKENDS=frozenset()),
+        ):
             yield
 
     def setUp(self) -> None:
@@ -1435,7 +1441,10 @@ class SignInVerificationTest(APITestCase):
         response = self.sign_in()
 
         assert response.status_code == 202
-        assert response.data == {"emailVerificationRequired": True}
+        assert response.data == {
+            "emailVerificationRequired": True,
+            "maskedEmail": "a***@localhost",
+        }
         assert "_auth_user_id" not in self.client.session
         assert "activeorg" not in self.client.session
         assert [message.to for message in mail.outbox] == [[self.user.email]]
@@ -1478,10 +1487,33 @@ class SignInVerificationTest(APITestCase):
         self.sign_in()
         self.verify(self.emailed_code())
         self.sign_out()
-        self.user.set_password("new-password")
-        self.user.save()
+        with freeze_time("2000-01-02"):
+            self.user.set_password("new-password")
+            self.user.save()
 
         assert self.sign_in(password="new-password").status_code == 202
+
+    def test_password_hash_upgrade_keeps_browser(self) -> None:
+        self.sign_in()
+        self.verify(self.emailed_code())
+        self.sign_out()
+        old_hash = self.user.password
+
+        with (
+            freeze_time("2000-01-02"),
+            override_settings(
+                PASSWORD_HASHERS=[
+                    "django.contrib.auth.hashers.PBKDF2PasswordHasher",
+                    "django.contrib.auth.hashers.MD5PasswordHasher",
+                ]
+            ),
+        ):
+            assert self.sign_in().status_code == 200
+            self.sign_out()
+            assert self.sign_in().status_code == 200
+
+        self.user.refresh_from_db()
+        assert self.user.password != old_hash
 
     def test_password_change_cancels_code(self) -> None:
         self.sign_in()
@@ -1509,6 +1541,81 @@ class SignInVerificationTest(APITestCase):
         self.client.cookies[settings.SESSION_COOKIE_NAME] = session_cookie
         assert self.verify(self.emailed_code()).status_code == 429
         assert "_auth_user_id" not in self.client.session
+
+    def test_code_works_once_when_session_is_replayed(self) -> None:
+        self.sign_in()
+        session_cookie = self.client.cookies[settings.SESSION_COOKIE_NAME].value
+        assert self.verify(self.emailed_code()).status_code == 200
+
+        self.client.cookies[settings.SESSION_COOKIE_NAME] = session_cookie
+        assert self.verify(self.emailed_code()).status_code == 400
+        assert "_auth_user_id" not in self.client.session
+
+    def test_codes_are_refused_when_attempts_cannot_be_counted(self) -> None:
+        self.sign_in()
+
+        with patch("sentry.auth.sign_in_verification._redis_client", side_effect=RedisError):
+            assert self.verify(self.emailed_code()).status_code == 503
+
+        assert "_auth_user_id" not in self.client.session
+        assert self.verify(self.emailed_code()).status_code == 200
+
+    def test_no_code_is_sent_when_codes_cannot_be_counted(self) -> None:
+        with patch("sentry.auth.sign_in_verification._redis_client", side_effect=RedisError):
+            response = self.sign_in()
+
+        assert response.status_code == 400
+        assert response.data["errors"]["__all__"] == [
+            "We couldn't send a sign-in code. Try again in a few minutes."
+        ]
+        assert len(mail.outbox) == 0
+
+    def test_email_that_cannot_be_queued(self) -> None:
+        self.sign_in()
+        first_code = self.emailed_code()
+        delivery: Future[None] = Future()
+        delivery.set_exception(RuntimeError("queue is down"))
+
+        with (
+            patch(
+                "sentry.tasks.email.send_email_control.apply_async_with_future",
+                return_value=delivery,
+            ) as send_email,
+            patch("sentry.auth.sign_in_verification.logger") as logger,
+        ):
+            response = self.sign_in()
+
+        assert response.status_code == 400
+        assert response.data["errors"]["__all__"] == [
+            "We couldn't send a sign-in code. Try again in a few minutes."
+        ]
+        body = send_email.call_args.kwargs["kwargs"]["message"]["body"]
+        lost_code = re.search(r"^\d{8}$", body, re.MULTILINE)
+        assert lost_code is not None
+        assert lost_code.group() not in str(logger.mock_calls)
+        logger.info.assert_called_once_with(
+            "sign-in-verification.result",
+            extra={
+                "result": "send_failed",
+                "user_id": self.user.id,
+                "ip_address": "127.0.0.1",
+                "error": "RuntimeError",
+            },
+        )
+        assert self.verify(first_code).status_code == 200
+
+    @patch("sentry.auth.sign_in_verification.logger")
+    def test_results_are_logged_without_the_code(self, logger: MagicMock) -> None:
+        self.sign_in()
+        self.verify(self.wrong_code())
+        self.verify(self.emailed_code())
+
+        extras = [call.kwargs["extra"] for call in logger.info.call_args_list]
+        assert [extra["result"] for extra in extras] == ["sent", "incorrect", "verified"]
+        assert {extra["user_id"] for extra in extras} == {self.user.id}
+        assert {extra["ip_address"] for extra in extras} == {"127.0.0.1"}
+        assert self.emailed_code() not in str(logger.mock_calls)
+        assert self.wrong_code() not in str(logger.mock_calls)
 
     def test_new_code_replaces_old_code(self) -> None:
         self.sign_in()
@@ -1574,6 +1681,20 @@ class SignInVerificationTest(APITestCase):
         ]
         assert len(mail.outbox) == 10
 
+        # Resetting the password in another browser lifts the limit
+        APIClient().post(
+            reverse("sentry-api-0-auth-recovery-confirm"),
+            data={
+                "userId": str(self.user.id),
+                "token": LostPasswordHash.for_user(self.user).hash,
+                "password": "a-new-secure-password",
+            },
+        )
+        ratelimits.backend.reset(
+            f"auth:login:username:{md5_text(self.user.username).hexdigest()}", window=60
+        )
+        assert self.sign_in(password="a-new-secure-password").status_code == 202
+
     def test_wrong_password_sends_nothing(self) -> None:
         assert self.sign_in(password="wrong").status_code == 400
         assert len(mail.outbox) == 0
@@ -1608,14 +1729,13 @@ class SignInVerificationTest(APITestCase):
 
         assert self.sign_in().status_code == 200
 
+    def test_install_without_outgoing_email_is_not_asked(self) -> None:
+        with override_settings(SENTRY_SMTP_DISABLED_BACKENDS=frozenset([settings.EMAIL_BACKEND])):
+            assert self.sign_in().status_code == 200
+
     def test_account_outside_rollout_is_not_asked(self) -> None:
         with override_options({"auth.sign-in-verification.rollout-rate": 0.0}):
             assert self.sign_in().status_code == 200
-
-    @patch("sentry.auth.sign_in_verification.geo_by_addr", side_effect=KeyError("country"))
-    def test_missing_location_does_not_block_code(self, geo_by_addr: MagicMock) -> None:
-        assert self.sign_in().status_code == 202
-        assert "Location" not in str(mail.outbox[-1].body)
 
     def test_password_recovery_makes_browser_known(self) -> None:
         password_hash = LostPasswordHash.for_user(self.user)

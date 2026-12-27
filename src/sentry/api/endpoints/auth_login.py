@@ -178,7 +178,17 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
                         ]
                     }
                 )
-            return Response({"emailVerificationRequired": True}, status=202)
+            except sign_in_verification.VerificationUnavailable:
+                return self.respond_with_error(
+                    {"__all__": ["We couldn't send a sign-in code. Try again in a few minutes."]}
+                )
+            return Response(
+                {
+                    "emailVerificationRequired": True,
+                    "maskedEmail": sign_in_verification.masked_email(user),
+                },
+                status=202,
+            )
 
         return self.complete_login(request, user, org_slug)
 
@@ -263,8 +273,14 @@ class AuthLoginVerifyEndpoint(AuthLoginEndpoint):
             )
         except sign_in_verification.TooManyAttempts:
             return Response({"detail": "Too many incorrect codes. Request a new one."}, status=429)
+        except sign_in_verification.VerificationUnavailable:
+            return Response(
+                {"detail": "We couldn't check the code. Try again in a few minutes."}, status=503
+            )
         if not is_correct:
-            return Response({"detail": "That code is incorrect."}, status=400)
+            return Response(
+                {"detail": "That code is incorrect. Use the code in our newest email."}, status=400
+            )
 
         try:
             response = self.complete_login(request, user, pending["org_slug"])

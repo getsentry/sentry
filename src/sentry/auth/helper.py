@@ -19,6 +19,7 @@ from django.http.request import HttpRequest
 from django.http.response import HttpResponse, HttpResponseBase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html
 from django.utils.translation import gettext_lazy as _
 
 from sentry import audit_log, features, options
@@ -120,9 +121,12 @@ ERR_MERGE_FAILED = _(
     "Unable to merge accounts. Please verify your email address to link your SSO identity."
 )
 
+# The login page of an install with one organization can offer only SSO, so it needs the reset.
 ERR_LOGIN_BEFORE_LINKING = _(
-    "To link this account, first log in to Sentry with your password in this browser,"
-    " then sign in with your SSO provider again."
+    "This browser is new to your account. "
+    '<a href="{login_url}">Log in with your password</a> first, or '
+    '<a href="{recover_url}">reset your password</a> if the login page only offers SSO. '
+    "Then sign in with your SSO provider again."
 )
 
 
@@ -834,7 +838,12 @@ class AuthIdentityHandler:
                     login_user = self._login_form.get_user()
                     # This page has no step to enter an emailed code.
                     if login_user and is_verification_required(self.request, login_user):
-                        messages.add_message(self.request, messages.ERROR, ERR_LOGIN_BEFORE_LINKING)
+                        message = format_html(
+                            str(ERR_LOGIN_BEFORE_LINKING),
+                            login_url=reverse("sentry-login"),
+                            recover_url=reverse("sentry-account-recover"),
+                        )
+                        messages.add_message(self.request, messages.ERROR, message)
                         return self._build_confirmation_response(is_new_account)
 
                     # This flow is special.  If we are going through a 2FA
