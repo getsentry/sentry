@@ -22,7 +22,10 @@ export const NETWORK_DETAIL_DENY_URLS = [
   '/api/0/sentry-apps/',
   /* eslint-enable @sentry/no-relative-api-url */
   /\/api\/0\/users\/[^/]*\/(authenticators|password)\//,
-  /\/api\/0\/organizations\/[^/]*\/(org-auth-tokens|sentry-apps|service-accounts)\//,
+  /\/api\/0\/organizations\/[^/]*\/(agent\/token|api-keys|auth-provider|flags\/signing-secrets|org-auth-tokens|sentry-apps|service-accounts)\//,
+  /\/api\/0\/organizations\/[^/]*\/seer\/monitoring-[^/]*\/[^/]*\/token\//,
+  /\/api\/0\/projects\/[^/]*\/[^/]*\/(keys|releases\/token|tempest-credentials)\//,
+  /\/api\/0\/sentry-app-installations\/[^/]*\/authorizations\//,
   /\/api\/0\/projects\/[^/]*\/[^/]*\/replays\/[^/]*\/recording-segments\//,
 ];
 

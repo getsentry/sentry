@@ -61,6 +61,18 @@ describe('NETWORK_DETAIL_DENY_URLS', () => {
     '/sentry-apps/my-app/api-tokens/',
     '/organizations/org-slug/org-auth-tokens/',
     '/organizations/org-slug/service-accounts/1/tokens/',
+    '/organizations/org-slug/api-keys/',
+    '/organizations/org-slug/api-keys/1/',
+    '/organizations/org-slug/flags/signing-secrets/',
+    '/organizations/org-slug/auth-provider/',
+    '/organizations/org-slug/agent/token/',
+    '/organizations/org-slug/seer/monitoring-identities/1/token/',
+    '/organizations/org-slug/seer/monitoring-integrations/1/token/',
+    '/projects/org-slug/project-slug/tempest-credentials/',
+    '/projects/org-slug/project-slug/keys/',
+    '/projects/org-slug/project-slug/keys/abc123/',
+    '/projects/org-slug/project-slug/releases/token/',
+    '/sentry-app-installations/uuid/authorizations/',
   ])('excludes bodies of %s', path => {
     expect(
       stringMatchesSomePattern(
@@ -70,15 +82,20 @@ describe('NETWORK_DETAIL_DENY_URLS', () => {
     ).toBe(true);
   });
 
-  it.each(['/users/me/', '/organizations/org-slug/issues/', '/authors/'])(
-    'keeps bodies of %s',
-    path => {
-      expect(
-        stringMatchesSomePattern(
-          `https://us.sentry.io/api/0${path}`,
-          NETWORK_DETAIL_DENY_URLS
-        )
-      ).toBe(false);
-    }
-  );
+  it.each([
+    '/users/me/',
+    '/organizations/org-slug/issues/',
+    '/organizations/org-slug/auth-providers/',
+    '/organizations/org-slug/project-keys/',
+    '/projects/org-slug/project-slug/releases/',
+    '/sentry-app-installations/uuid/external-requests/',
+    '/authors/',
+  ])('keeps bodies of %s', path => {
+    expect(
+      stringMatchesSomePattern(
+        `https://us.sentry.io/api/0${path}`,
+        NETWORK_DETAIL_DENY_URLS
+      )
+    ).toBe(false);
+  });
 });
