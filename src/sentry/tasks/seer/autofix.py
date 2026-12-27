@@ -139,6 +139,8 @@ def summarize_issue(group_id: int, source: str) -> None:
     namespace=ingest_errors_tasks,
     processing_deadline_duration=35,
     retry=Retry(times=3, delay=3, on=(Exception,)),
+    # Read timeouts to Seer are common, and a retry often gets the score.
+    silenced_exceptions=(ReadTimeoutError,),
 )
 def generate_issue_summary_only(group_id: int) -> None:
     """
@@ -168,17 +170,7 @@ def generate_issue_summary_only(group_id: int) -> None:
     except IssueSummaryUnavailable:
         return
 
-    try:
-        get_and_update_group_fixability_score(group, force_generate=True)
-    except ReadTimeoutError:
-        # Retries hit the same short read timeout and fail again. Callers that need the
-        # score generate it when it is missing, so give up instead of retrying.
-        metrics.incr(
-            "sentry.tasks.autofix.generate_issue_summary_only.fixability_timeout", sample_rate=1.0
-        )
-        logger.warning(
-            "generate_issue_summary_only.fixability_timeout", extra={"group_id": group.id}
-        )
+    get_and_update_group_fixability_score(group, force_generate=True)
 
 
 @instrumented_task(
