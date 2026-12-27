@@ -35,6 +35,7 @@ from sentry.users.models.user import User
 from sentry.users.models.user_option import UserOption
 from sentry.users.models.useremail import UserEmail
 from sentry.utils.auth import SsoSession
+from sentry.web.forms.accounts import AuthenticationForm
 
 
 @control_silo_test
@@ -861,6 +862,16 @@ class AuthLoginEndpointTest(APITestCase):
         assert response.data["errors"]["__all__"] == [
             "Please enter a correct username and password. Note that both fields may be case-sensitive."
         ]
+
+    def test_login_without_cookies(self) -> None:
+        self.client.cookies.clear()
+        errors = [
+            self.get_error_response(
+                username=self.user.username, password=password, status_code=400
+            ).data["errors"]["__all__"]
+            for password in ("admin", "bizbar")
+        ]
+        assert errors == [[AuthenticationForm.error_messages["no_cookies"]]] * 2
 
     def test_login_valid_credentials(self) -> None:
         response = self.get_success_response(username=self.user.username, password="admin")
