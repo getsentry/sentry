@@ -1,12 +1,15 @@
 import {useLayoutEffect, useState, type RefObject} from 'react';
 import {getScrollParent} from '@react-aria/utils';
 
-import {getOffsetRect} from 'sentry/utils/getOffsetRect';
+import {getOffsetRect} from './getOffsetRect';
 
 /**
  * Finds the element that scrolls `ref`, and how far `ref` sits below the top of
- * its scrolled content. The sidebar and the preview card scroll in different
- * elements, so the scroller is looked up instead of passed down.
+ * its scrolled content. Use it to virtualize a list that shares its scroller with
+ * other content, or that doesn't know which element scrolls it.
+ *
+ * `useElementOffset` compares two known elements by their position on screen, so
+ * its result depends on how far the content is scrolled. This one's does not.
  */
 export function useScrollParentOffset(ref: RefObject<HTMLElement | null>) {
   const [state, setState] = useState<{offset: number; scrollElement: HTMLElement | null}>(

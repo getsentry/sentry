@@ -60,7 +60,6 @@ describe('DashboardsSecondaryNavigation', () => {
 
   afterEach(() => {
     document.documentElement.scrollTop = 0;
-    jest.restoreAllMocks();
   });
 
   it('should render dashboards in order of response', async () => {

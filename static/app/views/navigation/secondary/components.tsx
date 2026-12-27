@@ -56,6 +56,7 @@ import type {NavigationItemClicked} from 'sentry/utils/analytics/navigationAnaly
 import {useLocalStorageState} from 'sentry/utils/useLocalStorageState';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useResizable} from 'sentry/utils/useResizable';
+import {useScrollParentOffset} from 'sentry/utils/useScrollParentOffset';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
 import {
   NAVIGATION_SECONDARY_SIDEBAR_DATA_ATTRIBUTE,
@@ -86,7 +87,6 @@ import {
   type SecondaryNavigationTab,
   useSecondaryNavigationPreview,
 } from './preview';
-import {useScrollParentOffset} from './useScrollParentOffset';
 import {useSecondaryNavigationToggle} from './useSecondaryNavigationToggle';
 
 const MotionContainer = motion.create(Container);
@@ -947,22 +947,13 @@ function SecondaryNavigationReorderableList<T extends {id: string | number}>(
   );
 }
 
-type InfiniteListQueryResult = Pick<
-  UseInfiniteQueryResult,
-  'fetchNextPage' | 'hasNextPage' | 'isFetchNextPageError' | 'isFetching'
->;
-
 interface SecondaryNavigationInfiniteReorderableListProps<
   T extends {id: string | number},
 > extends SecondaryNavigationReorderableListProps<T> {
-  queryResult: InfiniteListQueryResult;
-}
-
-interface VirtualRowsProps<T extends {id: string | number}> {
-  children: (item: T) => ReactNode;
-  items: T[];
-  loadedCount: number;
-  queryResult: InfiniteListQueryResult;
+  queryResult: Pick<
+    UseInfiniteQueryResult,
+    'fetchNextPage' | 'hasNextPage' | 'isFetchNextPageError' | 'isFetching'
+  >;
 }
 
 /**
@@ -976,24 +967,26 @@ function SecondaryNavigationInfiniteReorderableList<T extends {id: string | numb
   return (
     <ReorderableContext items={props.items} onDragEnd={props.onDragEnd}>
       {items => (
-        <VirtualRows
+        <InfiniteReorderableListItems
           items={items}
           loadedCount={props.items.length}
           queryResult={props.queryResult}
         >
           {props.children}
-        </VirtualRows>
+        </InfiniteReorderableListItems>
       )}
     </ReorderableContext>
   );
 }
 
-function VirtualRows<T extends {id: string | number}>({
+function InfiniteReorderableListItems<T extends {id: string | number}>({
   children,
   items,
   loadedCount,
   queryResult,
-}: VirtualRowsProps<T>) {
+}: Omit<SecondaryNavigationInfiniteReorderableListProps<T>, 'onDragEnd'> & {
+  loadedCount: number;
+}) {
   const theme = useTheme();
   const listRef = useRef<HTMLUListElement>(null);
   const {offset, scrollElement} = useScrollParentOffset(listRef);
