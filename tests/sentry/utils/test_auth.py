@@ -65,6 +65,23 @@ class EmailAuthBackendTest(TestCase):
         result = self.backend.authenticate(HttpRequest(), username="foo", password="pizza")
         self.assertEqual(result, None)
 
+    def test_hashes_password_without_a_password_to_check(self) -> None:
+        self.create_user(username="sso-only", email="sso@example.com").update(password="!")
+        for username in ("nobody", "nobody@example.com", "sso-only"):
+            with mock.patch("sentry.utils.auth.make_password") as make_password:
+                assert (
+                    self.backend.authenticate(HttpRequest(), username=username, password="pizza")
+                    is None
+                )
+            make_password.assert_called_once_with("pizza")
+
+    def test_does_not_hash_again_after_a_failed_check(self) -> None:
+        with mock.patch("sentry.utils.auth.make_password") as make_password:
+            assert (
+                self.backend.authenticate(HttpRequest(), username="foo", password="pizza") is None
+            )
+        make_password.assert_not_called()
+
     def test_suspended_user_can_authenticate_but_login_blocked(self) -> None:
         self.user.update(is_suspended=True)
         result = self.backend.authenticate(HttpRequest(), username="foo", password="bar")
