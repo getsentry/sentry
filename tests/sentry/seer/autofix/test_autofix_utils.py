@@ -32,7 +32,6 @@ from sentry.seer.autofix.utils import (
     add_seer_project_repos,
     bulk_read_preferences_from_sentry_db,
     clear_preference_automation_handoff,
-    deduplicate_repositories,
     extract_api_error_message,
     get_agentic_triage_cohort,
     get_event_matched_project_repo_ids,
@@ -495,102 +494,6 @@ class TestHasProjectConnectedReposTokenBasedBilling(HasProjectConnectedReposBase
         self.project.update(status=ObjectStatus.PENDING_DELETION)
 
         assert has_project_connected_repos(self.organization, self.project) is False
-
-
-class TestDeduplicateRepositories(TestCase):
-    def test_keys_by_provider_and_external_id(self) -> None:
-        repositories: list[dict[str, Any]] = [
-            {
-                "provider": "github",
-                "owner": "test-org",
-                "name": "test-repo",
-                "external_id": "ext123",
-                "organization_id": None,
-            },
-            {
-                "provider": "github",
-                "owner": "test-org",
-                "name": "test-repo",
-                "external_id": "ext123",
-                "organization_id": 42,
-            },
-        ]
-
-        result = deduplicate_repositories(repositories)
-
-        assert result == [
-            {
-                "provider": "github",
-                "owner": "test-org",
-                "name": "test-repo",
-                "external_id": "ext123",
-                "organization_id": None,
-            }
-        ]
-
-    def test_also_keys_by_org_id(self) -> None:
-        repositories: list[dict[str, Any]] = [
-            {
-                "provider": "github",
-                "owner": "test-org",
-                "name": "test-repo",
-                "external_id": "ext123",
-                "organization_id": None,
-            },
-            {
-                "provider": "github",
-                "owner": "test-org",
-                "name": "test-repo",
-                "external_id": "ext123",
-                "organization_id": 42,
-            },
-        ]
-
-        result = deduplicate_repositories(repositories, key_by_org_id=True)
-
-        assert result == [
-            {
-                "provider": "github",
-                "owner": "test-org",
-                "name": "test-repo",
-                "external_id": "ext123",
-                "organization_id": None,
-            },
-            {
-                "provider": "github",
-                "owner": "test-org",
-                "name": "test-repo",
-                "external_id": "ext123",
-                "organization_id": 42,
-            },
-        ]
-
-    def test_normalizes_provider_alias_in_key(self) -> None:
-        repositories: list[dict[str, Any]] = [
-            {
-                "provider": "github",
-                "owner": "test-org",
-                "name": "test-repo",
-                "external_id": "ext123",
-            },
-            {
-                "provider": "integrations:github",
-                "owner": "test-org",
-                "name": "test-repo",
-                "external_id": "ext123",
-            },
-        ]
-
-        result = deduplicate_repositories(repositories)
-
-        assert result == [
-            {
-                "provider": "github",
-                "owner": "test-org",
-                "name": "test-repo",
-                "external_id": "ext123",
-            }
-        ]
 
 
 class TestWritePreferencesToSentryDb(TestCase):

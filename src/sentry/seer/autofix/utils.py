@@ -1,6 +1,6 @@
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any, Literal, NotRequired, TypedDict, assert_never
@@ -325,28 +325,6 @@ def get_org_default_seer_automation_handoff(
         stopping_point = "code_changes"
 
     return stopping_point, automation_handoff
-
-
-def deduplicate_repositories(
-    repositories: Iterable[dict[str, Any]], *, key_by_org_id: bool = False
-) -> list[dict[str, Any]]:
-    """Deduplicate repositories by provider/external_id, optionally scoped by org_id."""
-
-    deduplicated = []
-    seen_keys = set()
-    for repo in repositories:
-        unique_repo_key = (
-            repo.get("organization_id") if key_by_org_id else None,
-            str(repo.get("provider", "")).removeprefix("integrations:"),
-            repo.get("external_id"),
-        )
-        if unique_repo_key in seen_keys:
-            continue
-
-        deduplicated.append(repo)
-        seen_keys.add(unique_repo_key)
-
-    return deduplicated
 
 
 def write_preference_to_sentry_db(preference: SeerProjectPreference) -> None:
