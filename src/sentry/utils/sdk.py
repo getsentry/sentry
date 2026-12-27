@@ -250,7 +250,7 @@ URL_PATH = re.compile(r"(?:[a-zA-Z][a-zA-Z0-9+.-]*:)?(?://[^/?#]*)?([^?#]*)")
 # Pages at a setup URL send it on to the next request on the same site.
 REFERER_SPAN_ATTRIBUTE = "http.request.header.referer"
 # Replacing every occurrence of a shorter value could garble the rest of an error report.
-MIN_SETUP_CALLBACK_SECRET_LENGTH = 8
+MIN_SECRET_LENGTH = 8
 
 
 def _filter_setup_callback_query(query: str) -> str:
@@ -296,6 +296,12 @@ def _replace_in_strings(value: Any, pattern: re.Pattern[str]) -> Any:
     return value
 
 
+def _match_any(spellings: set[str]) -> re.Pattern[str]:
+    longest_first = sorted(spellings, key=len, reverse=True)
+    # The empty lookahead never matches.
+    return re.compile("|".join(map(re.escape, longest_first)) or r"(?!)")
+
+
 def _filter_setup_callback_event(event: Event) -> Event:
     """
     The SDK copies the query string when a request starts, so it also knows the values to remove
@@ -314,13 +320,30 @@ def _filter_setup_callback_event(event: Event) -> Event:
     spellings = {
         spelling
         for key, value in parse_qsl(query)
-        if key in SETUP_CALLBACK_SECRETS and len(value) >= MIN_SETUP_CALLBACK_SECRET_LENGTH
+        if key in SETUP_CALLBACK_SECRETS and len(value) >= MIN_SECRET_LENGTH
         for spelling in (value, quote(value), quote(value, safe=""), quote_plus(value))
     }
-    longest_first = sorted(spellings, key=len, reverse=True)
-    # The empty lookahead never matches.
-    pattern = re.compile("|".join(map(re.escape, longest_first)) or r"(?!)")
-    return _replace_in_strings(event, pattern)
+    return _replace_in_strings(event, _match_any(spellings))
+
+
+def _filter_submitted_passwords(event: Event) -> Event:
+    """
+    Local variables hold a submitted password under many names, such as the `value` of a
+    serializer field, so remove the value itself and not only the fields named after it.
+    """
+    data = (event.get("request") or {}).get("data")
+    if not isinstance(data, dict):
+        return event
+    spellings: set[str] = set()
+    for key, value in data.items():
+        if "password" in key.lower() and isinstance(value, str):
+            data[key] = "[Filtered]"
+            if len(value) >= MIN_SECRET_LENGTH:
+                # The SDK sends the repr of a local variable.
+                spellings.update((value, repr(value)[1:-1]))
+    if not spellings:
+        return event
+    return _replace_in_strings(event, _match_any(spellings))
 
 
 def before_send_span(span: SpanJSON, _: Hint) -> SpanJSON | None:
@@ -362,7 +385,7 @@ def before_send(event: Event, hint: Hint) -> Event | None:
         event["level"] = "warning"
 
     try:
-        return _filter_setup_callback_event(event)
+        return _filter_submitted_passwords(_filter_setup_callback_event(event))
     except Exception:
         # A bug in the filter must not drop the report, nor send what it was meant to remove.
         event.pop("request", None)
