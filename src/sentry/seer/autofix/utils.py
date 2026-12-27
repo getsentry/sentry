@@ -1314,6 +1314,11 @@ def get_agentic_triage_cohort(organization: Organization) -> AgenticTriageCohort
             assert_never(cohort)
 
 
+def is_missing_agentic_triage_cohort(organization: Organization, *, is_token_billed: bool) -> bool:
+    """Token-billed orgs only get scheduled Agentic Triage if they have a cohort."""
+    return is_token_billed and get_agentic_triage_cohort(organization) is None
+
+
 SEER_ELIGIBLE_ISSUE_CATEGORIES = frozenset(
     {
         GroupCategory.ERROR,

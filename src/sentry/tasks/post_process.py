@@ -1644,7 +1644,7 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
     )
     from sentry.seer.autofix.trigger import get_default_seer_automation_skip_reason
     from sentry.seer.autofix.utils import (
-        get_agentic_triage_cohort,
+        is_missing_agentic_triage_cohort,
         is_seer_seat_based_tier_enabled,
     )
     from sentry.tasks.seer.autofix import (
@@ -1667,11 +1667,9 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
             return
         # Token-billed orgs only get Agentic Triage with a cohort, so skip the
         # summary and fixability it would use.
-        if (
-            is_token_billed
-            and features.has("organizations:seer-agentic-triage-cohort-gating", organization)
-            and get_agentic_triage_cohort(organization) is None
-        ):
+        if is_missing_agentic_triage_cohort(
+            organization, is_token_billed=is_token_billed
+        ) and features.has("organizations:seer-agentic-triage-cohort-gating", organization):
             return
         # Generate issue summary and fixability score if not cached.
         # Agentic Triage handles automations for seat-based and token-billed orgs but still needs these.

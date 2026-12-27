@@ -42,6 +42,7 @@ from sentry.seer.autofix.utils import (
     bulk_read_preferences_from_sentry_db,
     get_agentic_triage_cohort,
     is_free_cohort_org,
+    is_missing_agentic_triage_cohort,
     is_seer_autotriggered_autofix_rate_limited,
     is_seer_seat_or_token_billed_enabled,
 )
@@ -371,7 +372,9 @@ def run_agentic_triage_for_org(
         # After the move to token billing, only orgs in a pre-migration cohort keep
         # scheduled runs; the quota check passes for every token-billed org.
         passes_quota_check = cohort is not None or has_autofix_quota()
-        scheduled_run_allowed = not scheduled_token_billed or cohort is not None
+        scheduled_run_allowed = not is_missing_agentic_triage_cohort(
+            organization, is_token_billed=scheduled_token_billed
+        )
     else:
         # Free-cohort orgs receive Agentic triage without a subscription.
         passes_quota_check = is_free_cohort_org(organization) or has_autofix_quota()
@@ -726,10 +729,11 @@ def _get_eligible_orgs_from_batch(
 def _is_eligible_with_cohort_gating(
     organization: Organization, *, legacy_orgs_enabled: bool
 ) -> bool:
+    is_token_billed = features.has("organizations:token-billed-seer-enabled", organization)
+    if is_missing_agentic_triage_cohort(organization, is_token_billed=is_token_billed):
+        return False
     if get_agentic_triage_cohort(organization) is not None:
         return True
-    if features.has("organizations:token-billed-seer-enabled", organization):
-        return False
     return legacy_orgs_enabled or all(features.has(f, organization) for f in PER_ORG_FEATURE_NAMES)
 
 
