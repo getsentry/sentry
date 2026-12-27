@@ -12,11 +12,13 @@ from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.models.apitoken import ApiToken
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
+from sentry.testutils.helpers.datetime import freeze_time
 from sentry.testutils.helpers.features import with_feature
 from sentry.testutils.helpers.impersonation import simulate_impersonation
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.outbox import outbox_runner
 from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
+from sentry.users.models.user import User
 
 
 @control_silo_test
@@ -206,6 +208,82 @@ class ApiTokensCreateTest(APITestCase):
             response = self.client.post(url, data={"scopes": ["event:read"]})
 
         assert response.status_code == 500
+
+
+@control_silo_test
+@freeze_time("2025-01-01 12:00:00")
+@patch.multiple(
+    "sentry.api.endpoints.api_tokens",
+    CREATE_RATE_LIMIT_PER_USER=2,
+    CREATE_RATE_LIMIT_PER_IP=3,
+    CREATE_RATE_LIMIT_PER_ORGANIZATION=4,
+)
+class ApiTokensCreateRateLimitTest(APITestCase):
+    def create_token(self, user: User, ip_address: str, scope: str = "event:read") -> int:
+        self.login_as(user)
+        response = self.client.post(
+            reverse("sentry-api-0-api-tokens"), data={"scopes": [scope]}, REMOTE_ADDR=ip_address
+        )
+        return response.status_code
+
+    def test_user_limit(self) -> None:
+        user = self.create_user()
+
+        assert self.create_token(user, "192.0.2.1") == 201
+        assert self.create_token(user, "192.0.2.2") == 201
+        assert self.create_token(user, "192.0.2.3") == 429
+        assert ApiToken.objects.filter(user=user).count() == 2
+
+        assert self.create_token(self.create_user(), "192.0.2.3") == 201
+
+    def test_limit_resets_after_window(self) -> None:
+        user = self.create_user()
+        for _ in range(2):
+            assert self.create_token(user, "192.0.2.1") == 201
+        assert self.create_token(user, "192.0.2.1") == 429
+
+        with freeze_time("2025-01-01 13:00:00"):
+            assert self.create_token(user, "192.0.2.1") == 201
+
+    def test_ip_limit(self) -> None:
+        for _ in range(3):
+            assert self.create_token(self.create_user(), "192.0.2.1") == 201
+
+        user = self.create_user()
+        assert self.create_token(user, "192.0.2.1") == 429
+        assert self.create_token(user, "192.0.2.2") == 201
+
+    def test_organization_limit(self) -> None:
+        organization = self.create_organization()
+        members = [self.create_user() for _ in range(5)]
+        for member in members:
+            self.create_member(organization=organization, user=member)
+
+        for index, member in enumerate(members[:4]):
+            assert self.create_token(member, f"192.0.2.{index}") == 201
+        assert self.create_token(members[4], "192.0.2.4") == 429
+
+        assert self.create_token(self.create_user(), "192.0.2.5") == 201
+
+    def test_user_over_limit_does_not_use_up_organization_limit(self) -> None:
+        organization = self.create_organization()
+        user, other = self.create_user(), self.create_user()
+        self.create_member(organization=organization, user=user)
+        self.create_member(organization=organization, user=other)
+
+        for _ in range(2):
+            assert self.create_token(user, "192.0.2.1") == 201
+        for _ in range(3):
+            assert self.create_token(user, "192.0.2.1") == 429
+
+        assert self.create_token(other, "192.0.2.2") == 201
+
+    def test_invalid_request_is_not_counted(self) -> None:
+        user = self.create_user()
+        for _ in range(3):
+            assert self.create_token(user, "192.0.2.1", scope="invalid") == 400
+
+        assert self.create_token(user, "192.0.2.1") == 201
 
 
 @control_silo_test

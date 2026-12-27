@@ -9,7 +9,7 @@ from rest_framework.fields import CharField
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import analytics, features
+from sentry import analytics, features, ratelimits
 from sentry.analytics.events.api_token_created import ApiTokenCreated
 from sentry.analytics.events.api_token_deleted import ApiTokenDeleted
 from sentry.api.api_owners import ApiOwner
@@ -36,6 +36,11 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_FIELDS = ["name", "tokenId"]
 
+CREATE_RATE_LIMIT_WINDOW = 3600
+CREATE_RATE_LIMIT_PER_USER = 10
+CREATE_RATE_LIMIT_PER_IP = 20
+CREATE_RATE_LIMIT_PER_ORGANIZATION = 50
+
 
 def can_use_scope_bundles(user: User) -> bool:
     # Personal tokens aren't tied to an organization, so bundles are allowed once any
@@ -44,6 +49,27 @@ def can_use_scope_bundles(user: User) -> bool:
     return any(
         features.has("organizations:permission-bundles", organization, actor=user)
         for organization in user_service.get_organizations(user_id=user.id)
+    )
+
+
+def is_creation_rate_limited(user_id: int, ip_address: str) -> bool:
+    limits = [
+        (f"user:{user_id}", CREATE_RATE_LIMIT_PER_USER),
+        (f"ip:{ip_address}", CREATE_RATE_LIMIT_PER_IP),
+    ]
+    # A personal token works in every organization its owner belongs to, so it counts
+    # against each of them.
+    limits.extend(
+        (f"org:{organization.id}", CREATE_RATE_LIMIT_PER_ORGANIZATION)
+        for organization in user_service.get_organizations(user_id=user_id)
+    )
+    # Stops at the first limit reached, so a user over their own limit can't use up
+    # their organization's.
+    return any(
+        ratelimits.backend.is_limited(
+            f"api-token-create:{key}", limit=limit, window=CREATE_RATE_LIMIT_WINDOW
+        )
+        for key, limit in limits
     )
 
 
@@ -114,6 +140,12 @@ class ApiTokensEndpoint(Endpoint):
 
         if serializer.is_valid():
             result = serializer.validated_data
+
+            if is_creation_rate_limited(user.id, request.META["REMOTE_ADDR"]):
+                return Response(
+                    {"detail": "You are creating tokens too quickly. Please try again later."},
+                    status=429,
+                )
 
             token: ApiToken | None = None
             try:
