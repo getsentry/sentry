@@ -57,7 +57,7 @@ class OrganizationSelection:
     added: Mapping[int, int | None]
 
 
-class InvalidOrganizationSelection(Exception):
+class InvalidTokenOrganizations(Exception):
     """The user chose an organization they aren't a member of."""
 
 
@@ -87,7 +87,7 @@ def _get_required_sso(
     return required
 
 
-def get_organization_options(request: Request) -> list[OrganizationOption]:
+def get_token_organization_options(request: Request) -> list[OrganizationOption]:
     user_id = require_user(request).id
     organizations = user_service.get_organizations(user_id=user_id, only_visible=True)
     required_sso = _get_required_sso(request, user_id, {org.id for org in organizations})
@@ -121,7 +121,7 @@ def check_organization_selection(
         org.id for org in user_service.get_organizations(user_id=user_id, only_visible=True)
     }
     if not chosen <= member_of:
-        raise InvalidOrganizationSelection
+        raise InvalidTokenOrganizations
 
     kept = chosen & {grant.organization_id for grant in get_current_grants(current_grants)}
     new = sorted(chosen - kept)

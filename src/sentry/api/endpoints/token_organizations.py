@@ -13,7 +13,7 @@ from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.token_organization_grants import (
     OrganizationOption,
     are_token_organizations_enabled,
-    get_organization_options,
+    get_token_organization_options,
 )
 from sentry.api.permissions import DisallowAgentToken, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
@@ -58,7 +58,9 @@ class TokenOrganizationsEndpoint(Endpoint):
         return Response(
             {
                 "organizations": serialize(
-                    get_organization_options(request), request.user, OrganizationOptionSerializer()
+                    get_token_organization_options(request),
+                    request.user,
+                    OrganizationOptionSerializer(),
                 )
             }
         )

@@ -21,7 +21,7 @@ from sentry.api.base import Endpoint, control_silo_endpoint
 from sentry.api.decorators import require_sudo
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.token_organization_grants import (
-    InvalidOrganizationSelection,
+    InvalidTokenOrganizations,
     OrganizationSelection,
     are_token_organizations_enabled,
     check_organization_selection,
@@ -84,7 +84,7 @@ def check_token_organizations(
 ) -> OrganizationSelection:
     try:
         return check_organization_selection(request, organization_ids, current_grants)
-    except InvalidOrganizationSelection:
+    except InvalidTokenOrganizations:
         raise serializers.ValidationError(
             {"organizationIds": ["You aren't a member of one of these organizations."]}
         )
