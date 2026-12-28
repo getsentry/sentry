@@ -291,7 +291,8 @@ def needs_token_replacement(auth: object, organization_id: int) -> bool:
     Until `TOKEN_REPLACEMENT_FLOW` is enforced, this only records the tokens it would
     reject and returns False.
     """
-    if not is_api_token_auth(auth):
+    # Building the token can query the database, so skip it when no range is configured.
+    if not options.get("auth.token-sso.replace-max-id") or not is_api_token_auth(auth):
         return False
 
     token = AuthenticatedToken.from_token(auth)
