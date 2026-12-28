@@ -27,24 +27,36 @@ const SPLIT_LAYOUT_STORAGE_KEY = 'conversation-split-layout-size';
 export function ConversationSplitLayout({
   left,
   right,
+  isDetailOpen,
+  onCloseDetail,
   sizeStorageKey = DEFAULT_STORAGE_KEY,
 }: {
+  isDetailOpen: boolean;
   left: React.ReactNode;
-  right: React.ReactNode;
+  onCloseDetail: () => void;
+  right: (isSheet: boolean) => React.ReactNode;
   sizeStorageKey?: string;
 }) {
   const {ref: measureRef, width} = useDimensions();
+  const isSheet = width < LEFT_PANEL_MIN + DIVIDER_WIDTH + RIGHT_PANEL_MIN;
 
   // Wait for the container to be measured before mounting the SplitPanel.
   // useLocalStorageState captures its default on first mount, so we need
   // width > 0 to compute a sensible half-width default for fresh visits.
   return (
     <Flex ref={measureRef} flex="1" minHeight="0" overflow="hidden">
-      {width > 0 ? (
+      {width === 0 ? null : isSheet ? (
+        <Fragment>
+          {left}
+          <SpanDetailSheet isOpen={isDetailOpen} onClose={onCloseDetail}>
+            {right(isSheet)}
+          </SpanDetailSheet>
+        </Fragment>
+      ) : (
         <MeasuredSplitPanel width={width} sizeStorageKey={sizeStorageKey}>
-          {{left, right}}
+          {{left, right: right(isSheet)}}
         </MeasuredSplitPanel>
-      ) : null}
+      )}
     </Flex>
   );
 }
@@ -82,6 +94,30 @@ export function ConversationLeftPanel({children}: {children: React.ReactNode}) {
     <Stack flex={1} minWidth="0" minHeight="0" overflow="hidden">
       {children}
     </Stack>
+  );
+}
+
+function SpanDetailSheet({
+  children,
+  isOpen,
+  onClose,
+}: {
+  children: React.ReactNode;
+  isOpen: boolean;
+  onClose: () => void;
+}) {
+  return (
+    <BottomSheet
+      aria-label={t('Span details')}
+      isOpen={isOpen}
+      onOpenChange={open => {
+        if (!open) {
+          onClose();
+        }
+      }}
+    >
+      {children}
+    </BottomSheet>
   );
 }
 
@@ -215,31 +251,12 @@ function MeasuredContentSplit({
           ) : undefined
         }
       />
-      <BottomSheet
-        aria-label={t('Span details')}
+      <SpanDetailSheet
         isOpen={isMeasured && isSheet && Boolean(detail)}
-        onOpenChange={isOpen => {
-          if (!isOpen) {
-            onCloseDetail();
-          }
-        }}
+        onClose={onCloseDetail}
       >
         {detail}
-      </BottomSheet>
+      </SpanDetailSheet>
     </Fragment>
-  );
-}
-
-export function ConversationDetailPanel({children}: {children: React.ReactNode}) {
-  return (
-    <Stack
-      flex={1}
-      minHeight="0"
-      background="primary"
-      overflowY="auto"
-      overflowX="hidden"
-    >
-      {children}
-    </Stack>
   );
 }
