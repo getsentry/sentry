@@ -1,13 +1,5 @@
 import type {RefObject, CSSProperties} from 'react';
-import {
-  useContext,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import {useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import type {AriaTabListOptions} from '@react-aria/tabs';
@@ -110,79 +102,85 @@ function useOverflowTabs({
   // know when they would fit again as space grows.
   const tabWidthsRef = useRef(new Map<string | number, number>());
 
+  const recomputeRef = useRef<() => void>(() => {});
+
   // Measures the list against the available space and updates the overflow set.
-  const recompute = useEffectEvent(() => {
-    if (disabled) {
-      setOverflowTabs(prev => (prev.length === 0 ? prev : []));
-      return;
-    }
-
-    const outerWrap = outerWrapRef.current;
-    const tabList = tabListRef.current;
-    if (!outerWrap || !tabList) {
-      return;
-    }
-
-    const elements = tabItemsRef.current ?? {};
-    const gap = parseFloat(getComputedStyle(tabList).columnGap) || 0;
-
-    // Tabs that participate in the layout, in render (visual) order. Tabs with
-    // the `hidden` prop render with `display: none` and take up no space.
-    const keys = tabItems.filter(item => !item.hidden).map(item => item.key);
-
-    // Refresh the cached width of every measurable (currently visible) tab.
-    // Overflowing tabs measure 0; their last known width is kept.
-    for (const key of keys) {
-      const measured = elements[key]?.getBoundingClientRect().width ?? 0;
-      if (measured > 0) {
-        tabWidthsRef.current.set(key, measured);
+  // Not a useEffectEvent: it is called from ResizeObserver/rAF callbacks, which
+  // Firefox can run while React is rendering, and useEffectEvent throws there.
+  useLayoutEffect(() => {
+    recomputeRef.current = () => {
+      if (disabled) {
+        setOverflowTabs(prev => (prev.length === 0 ? prev : []));
+        return;
       }
-    }
 
-    const available = outerWrap.getBoundingClientRect().width;
+      const outerWrap = outerWrapRef.current;
+      const tabList = tabListRef.current;
+      if (!outerWrap || !tabList) {
+        return;
+      }
 
-    // Width required to render every tab, without reserving the trigger.
-    const fullWidth = keys.reduce(
-      (sum: number, key, index) =>
-        sum + (tabWidthsRef.current.get(key) ?? 0) + (index === 0 ? 0 : gap),
-      0
-    );
+      const elements = tabItemsRef.current ?? {};
+      const gap = parseFloat(getComputedStyle(tabList).columnGap) || 0;
 
-    let nextOverflow: Array<string | number>;
-    if (fullWidth <= available) {
-      nextOverflow = [];
-    } else {
-      // Overflow is needed, so leave room for the trigger button.
-      const budget = available - RESERVED_OVERFLOW_TRIGGER_WIDTH;
-      nextOverflow = [];
-      let used = 0;
-      let isOverflowing = false;
-      keys.forEach((key, index) => {
-        if (isOverflowing) {
-          nextOverflow.push(key);
-          return;
+      // Tabs that participate in the layout, in render (visual) order. Tabs with
+      // the `hidden` prop render with `display: none` and take up no space.
+      const keys = tabItems.filter(item => !item.hidden).map(item => item.key);
+
+      // Refresh the cached width of every measurable (currently visible) tab.
+      // Overflowing tabs measure 0; their last known width is kept.
+      for (const key of keys) {
+        const measured = elements[key]?.getBoundingClientRect().width ?? 0;
+        if (measured > 0) {
+          tabWidthsRef.current.set(key, measured);
         }
-        const nextUsed =
-          used + (tabWidthsRef.current.get(key) ?? 0) + (index === 0 ? 0 : gap);
-        // Always keep the first tab visible so the tab bar never collapses to
-        // only the overflow trigger.
-        if (index === 0 || nextUsed <= budget) {
-          used = nextUsed;
-        } else {
-          isOverflowing = true;
-          nextOverflow.push(key);
-        }
-      });
-    }
+      }
 
-    // Bail out when the result is unchanged to avoid re-render churn (and any
-    // observer feedback from hiding/showing tabs).
-    setOverflowTabs(prev =>
-      prev.length === nextOverflow.length &&
-      prev.every((key, index) => key === nextOverflow[index])
-        ? prev
-        : nextOverflow
-    );
+      const available = outerWrap.getBoundingClientRect().width;
+
+      // Width required to render every tab, without reserving the trigger.
+      const fullWidth = keys.reduce(
+        (sum: number, key, index) =>
+          sum + (tabWidthsRef.current.get(key) ?? 0) + (index === 0 ? 0 : gap),
+        0
+      );
+
+      let nextOverflow: Array<string | number>;
+      if (fullWidth <= available) {
+        nextOverflow = [];
+      } else {
+        // Overflow is needed, so leave room for the trigger button.
+        const budget = available - RESERVED_OVERFLOW_TRIGGER_WIDTH;
+        nextOverflow = [];
+        let used = 0;
+        let isOverflowing = false;
+        keys.forEach((key, index) => {
+          if (isOverflowing) {
+            nextOverflow.push(key);
+            return;
+          }
+          const nextUsed =
+            used + (tabWidthsRef.current.get(key) ?? 0) + (index === 0 ? 0 : gap);
+          // Always keep the first tab visible so the tab bar never collapses to
+          // only the overflow trigger.
+          if (index === 0 || nextUsed <= budget) {
+            used = nextUsed;
+          } else {
+            isOverflowing = true;
+            nextOverflow.push(key);
+          }
+        });
+      }
+
+      // Bail out when the result is unchanged to avoid re-render churn (and any
+      // observer feedback from hiding/showing tabs).
+      setOverflowTabs(prev =>
+        prev.length === nextOverflow.length &&
+        prev.every((key, index) => key === nextOverflow[index])
+          ? prev
+          : nextOverflow
+      );
+    };
   });
 
   // Recompute whenever an input that affects the overflow result changes: the
@@ -195,8 +193,7 @@ function useOverflowTabs({
   ].join('|');
 
   useLayoutEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect
-    recompute();
+    recomputeRef.current();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
   }, [recomputeSignature]);
 
@@ -216,9 +213,11 @@ function useOverflowTabs({
 
     const resizeObserver = new ResizeObserver(() => {
       // Defer recompute to outside the render/layout phase. In Firefox,
-      // ResizeObserver callbacks can fire synchronously during rendering,
-      // which throws when calling a useEffectEvent-wrapped function.
-      rafRef.current = requestAnimationFrame(() => recompute());
+      // ResizeObserver callbacks can fire synchronously during rendering.
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+      }
+      rafRef.current = requestAnimationFrame(() => recomputeRef.current());
     });
     resizeObserver.observe(outerWrap);
     resizeObserver.observe(tabList);
