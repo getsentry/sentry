@@ -10,6 +10,7 @@ from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 
+from sentry.api.helpers.token_organizations import get_token_organization_ids
 from sentry.api.serializers import Serializer, register
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.formats import HexId, NumericId, hex_id, numeric_id
@@ -259,6 +260,10 @@ class UserSerializer(Serializer):
         ).select_related(
             "auth_provider",
         )
+
+        organization_ids = get_token_organization_ids(getattr(env.request, "auth", None))
+        if organization_ids is not None:
+            queryset = queryset.filter(auth_provider__organization_id__in=organization_ids)
 
         results: dict[int, list[AuthIdentity]] = {i.id: [] for i in item_list}
         for item in queryset:
