@@ -1645,6 +1645,7 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
     from sentry.seer.autofix.trigger import get_default_seer_automation_skip_reason
     from sentry.seer.autofix.utils import (
         get_agentic_triage_cohort,
+        is_seer_scanner_rate_limited,
         is_seer_seat_based_tier_enabled,
     )
     from sentry.tasks.seer.autofix import (
@@ -1680,6 +1681,14 @@ def kick_off_seer_automation(job: PostProcessJob) -> None:
             lock_key, lock_name = get_issue_summary_lock_key(group.id)
             lock = locks.get(lock_key, duration=1, name=lock_name)
             if not lock.locked():
+                # Seer serves every org from the same pods, so one project's flood of new issues
+                # times out everyone's requests. Checking the limit also counts against it.
+                if is_seer_scanner_rate_limited(group.project, organization):
+                    metrics.incr(
+                        "seer.automation.filtered",
+                        tags={"reason": "rate_limited", "tier": "summary_only"},
+                    )
+                    return
                 generate_issue_summary_only.delay(group.id)
         return
 
