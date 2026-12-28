@@ -27,11 +27,22 @@ from sentry.api.helpers.oauth_device import (
     get_prepared_device_request,
     prepare_device_consent,
 )
+from sentry.api.helpers.oauth_organizations import (
+    ApplicationOrganizationOptions,
+    ApplicationOrganizations,
+    check_application_organizations,
+    get_application_organization_options,
+    notify_organizations_added,
+)
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.organization import (
     ControlSiloOrganizationSerializer,
     ControlSiloOrganizationSerializerResponse,
+)
+from sentry.api.serializers.models.token_organization import (
+    ApplicationOrganizationsResponse,
+    ApplicationOrganizationsSerializer,
 )
 from sentry.api.serializers.rest_framework.oauth_consent import (
     ConsentDecision,
@@ -60,12 +71,15 @@ class OAuthDeviceConsentResponse(TypedDict):
     stage: Literal["consent"]
     userCode: str
     organizationOptions: list[ControlSiloOrganizationSerializerResponse]
+    # Null while people can't choose organizations.
+    tokenOrganizations: ApplicationOrganizationsResponse | None
 
 
 @dataclass(frozen=True, eq=False)
 class OAuthDeviceConsent:
     user_code: str
     organizations: Sequence[RpcOrganizationMapping]
+    token_organizations: ApplicationOrganizationOptions | None
 
 
 class OAuthDeviceConsentSerializer(Serializer[OAuthDeviceConsentResponse]):
@@ -81,6 +95,9 @@ class OAuthDeviceConsentSerializer(Serializer[OAuthDeviceConsentResponse]):
             "userCode": obj.user_code,
             "organizationOptions": serialize(
                 obj.organizations, serializer=ControlSiloOrganizationSerializer()
+            ),
+            "tokenOrganizations": serialize(
+                obj.token_organizations, user, ApplicationOrganizationsSerializer()
             ),
         }
 
@@ -180,7 +197,12 @@ class OAuthDeviceEndpoint(Endpoint):
         )
         return Response(
             serialize(
-                OAuthDeviceConsent(device.user_code, organizations),
+                OAuthDeviceConsent(
+                    device.user_code,
+                    organizations,
+                    get_application_organization_options(request, device.application),
+                ),
+                user,
                 serializer=OAuthDeviceConsentSerializer(),
             )
         )
@@ -198,12 +220,17 @@ class OAuthDeviceEndpoint(Endpoint):
         decision = serializer.validated_data
         device = get_prepared_device_request(request.session, decision["user_code"], user.id)
         ensure_expected_account(device, user)
-        try:
-            status = complete_device_request(
-                device.id, user.id, decision["op"], decision["selected_organization_id"]
-            )
-        except InvalidOrganizationSelection as exc:
-            raise ValidationError({"selectedOrganizationId": exc.public_message}) from exc
+        organizations: ApplicationOrganizations | None = None
+        if decision["op"] == "approve":
+            try:
+                organizations = check_application_organizations(
+                    request, device.application, decision
+                )
+            except InvalidOrganizationSelection as exc:
+                raise ValidationError({"selectedOrganizationId": exc.public_message}) from exc
+        status = complete_device_request(device.id, user.id, decision["op"], organizations)
+        if organizations is not None:
+            notify_organizations_added(request, device.application, organizations.selection)
 
         analytics.record(
             OAuthConsentEvent(

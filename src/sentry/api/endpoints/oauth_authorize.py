@@ -15,7 +15,10 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
-from sentry.api.helpers.oauth_authorize.approval import approve_authorization
+from sentry.api.helpers.oauth_authorize.approval import (
+    approve_authorization,
+    organization_selection_error,
+)
 from sentry.api.helpers.oauth_authorize.prompt import (
     prompt_error,
     requires_explicit_consent,
@@ -28,11 +31,23 @@ from sentry.api.helpers.oauth_authorize.response import (
     authorization_error,
 )
 from sentry.api.helpers.oauth_authorize.transactions import (
-    consume_authorization_transaction,
+    discard_authorization_transaction,
+    get_authorization_transaction,
     prune_authorization_transactions,
     save_authorization_transaction,
 )
-from sentry.api.helpers.oauth_consent import get_organization_options, has_existing_consent
+from sentry.api.helpers.oauth_consent import (
+    InvalidOrganizationSelection,
+    get_organization_options,
+    has_existing_consent,
+)
+from sentry.api.helpers.oauth_organizations import (
+    ApplicationOrganizationOptions,
+    ApplicationOrganizations,
+    check_application_organizations,
+    get_application_organization_options,
+    notify_organizations_added,
+)
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import Serializer, serialize
 from sentry.api.serializers.models.oauth_consent import (
@@ -43,6 +58,10 @@ from sentry.api.serializers.models.oauth_consent import (
 from sentry.api.serializers.models.organization import (
     ControlSiloOrganizationSerializer,
     ControlSiloOrganizationSerializerResponse,
+)
+from sentry.api.serializers.models.token_organization import (
+    ApplicationOrganizationsResponse,
+    ApplicationOrganizationsSerializer,
 )
 from sentry.api.serializers.rest_framework.oauth_authorize import (
     OAuthAuthorizeQuerySerializer,
@@ -67,6 +86,8 @@ class OAuthAuthorizeConsentResponse(TypedDict):
     # decision POST, which validates the bound transaction and current access.
     hasExistingConsent: bool
     organizationOptions: list[ControlSiloOrganizationSerializerResponse]
+    # Null while people can't choose organizations.
+    tokenOrganizations: ApplicationOrganizationsResponse | None
 
 
 class OAuthAuthorizeReauthenticateResponse(TypedDict):
@@ -79,6 +100,7 @@ class OAuthAuthorizeConsent:
     transaction_id: str = field(repr=False)
     organizations: Sequence[RpcOrganizationMapping]
     has_existing_consent: bool
+    token_organizations: ApplicationOrganizationOptions | None
 
 
 class OAuthAuthorizeConsentSerializer(Serializer[OAuthAuthorizeConsentResponse]):
@@ -95,6 +117,9 @@ class OAuthAuthorizeConsentSerializer(Serializer[OAuthAuthorizeConsentResponse])
             "hasExistingConsent": obj.has_existing_consent,
             "organizationOptions": serialize(
                 obj.organizations, serializer=ControlSiloOrganizationSerializer()
+            ),
+            "tokenOrganizations": serialize(
+                obj.token_organizations, user, ApplicationOrganizationsSerializer()
             ),
         }
 
@@ -183,6 +208,7 @@ class OAuthAuthorizeEndpoint(Endpoint):
             ),
             organizations=organizations,
             has_existing_consent=existing_consent,
+            token_organizations=get_application_organization_options(request, application),
         )
         analytics.record(
             OAuthConsentEvent(
@@ -192,7 +218,9 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 outcome="viewed",
             )
         )
-        return Response(serialize(consent, serializer=OAuthAuthorizeConsentSerializer()))
+        return Response(
+            serialize(consent, request.user, serializer=OAuthAuthorizeConsentSerializer())
+        )
 
     @extend_schema(
         operation_id="Submit OAuth authorization consent",
@@ -204,18 +232,28 @@ class OAuthAuthorizeEndpoint(Endpoint):
         serializer = OAuthAuthorizeDecisionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         decision = serializer.validated_data
-        authorization = consume_authorization_transaction(
+        authorization = get_authorization_transaction(
             request.session, decision["transaction_id"], request.user.id
         )
+        organizations: ApplicationOrganizations | None = None
+        if decision["op"] == "approve":
+            try:
+                organizations = check_application_organizations(
+                    request, authorization.application, decision
+                )
+            except InvalidOrganizationSelection as exc:
+                discard_authorization_transaction(request.session, decision["transaction_id"])
+                raise organization_selection_error(authorization, exc) from exc
+        discard_authorization_transaction(request.session, decision["transaction_id"])
         analytics.record(
             OAuthConsentEvent(
                 user_id=request.user.id,
                 application_id=authorization.application.id,
                 response_type=authorization.response_type,
-                outcome="approved" if decision["op"] == "approve" else "denied",
+                outcome="denied" if organizations is None else "approved",
             )
         )
-        if decision["op"] == "deny":
+        if organizations is None:
             raise authorization_error(
                 response_type=authorization.response_type,
                 redirect_uri=authorization.redirect_uri,
@@ -224,8 +262,6 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 client_id=authorization.application.client_id,
             )
 
-        return self.redirect_response(
-            approve_authorization(
-                authorization, request.user.id, decision["selected_organization_id"]
-            )
-        )
+        redirect_url = approve_authorization(authorization, request.user.id, organizations)
+        notify_organizations_added(request, authorization.application, organizations.selection)
+        return self.redirect_response(redirect_url)

@@ -12,11 +12,14 @@ from sentry.api.helpers.oauth_device import (
     get_prepared_device_request,
     prepare_device_consent,
 )
+from sentry.api.helpers.oauth_organizations import ApplicationOrganizations
 from sentry.models.apiapplication import ApiApplicationStatus
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apidevicecode import DeviceCodeStatus
 from sentry.testutils.cases import TestCase
 from sentry.testutils.silo import control_silo_test
+
+ALL_ORGANIZATIONS = ApplicationOrganizations(organization_id=None, selection=None)
 
 
 @control_silo_test
@@ -69,7 +72,7 @@ class DeviceRequestTest(TestCase):
     def test_decision_is_terminal(self) -> None:
         assert complete_device_request(self.device.id, self.user.id, "deny") == "denied"
         with pytest.raises(InvalidDeviceRequest):
-            complete_device_request(self.device.id, self.user.id, "approve")
+            complete_device_request(self.device.id, self.user.id, "approve", ALL_ORGANIZATIONS)
         self.device.refresh_from_db()
         assert self.device.status == DeviceCodeStatus.DENIED
 
@@ -78,13 +81,16 @@ class DeviceRequestTest(TestCase):
             "sentry.api.helpers.oauth_device.persist_authorization", side_effect=RuntimeError
         ):
             with pytest.raises(RuntimeError):
-                complete_device_request(self.device.id, self.user.id, "approve")
+                complete_device_request(self.device.id, self.user.id, "approve", ALL_ORGANIZATIONS)
         self.device.refresh_from_db()
         assert self.device.status == DeviceCodeStatus.PENDING
 
     def test_saves_authorization_with_approval(self) -> None:
         self.device.update(scope_list=["project:read"])
-        assert complete_device_request(self.device.id, self.user.id, "approve") == "approved"
+        assert (
+            complete_device_request(self.device.id, self.user.id, "approve", ALL_ORGANIZATIONS)
+            == "approved"
+        )
         self.device.refresh_from_db()
         assert self.device.user_id == self.user.id
         assert ApiAuthorization.objects.get(

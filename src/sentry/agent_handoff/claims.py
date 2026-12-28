@@ -21,7 +21,9 @@ from sentry.api.helpers.oauth_consent import (
     persist_authorization,
     resolve_organization,
 )
+from sentry.api.helpers.token_organization_grants import are_token_organizations_enabled
 from sentry.models.apiapplication import ApiApplication
+from sentry.models.apiorganizationgrant import get_authorization_grants, get_current_grants
 from sentry.models.apisetupcode import ApiSetupCode
 from sentry.models.organization import OrganizationStatus
 from sentry.organizations.services.organization.service import organization_service
@@ -97,7 +99,9 @@ def claim_handoff_context(code: str, *, ip_address: str | None) -> ClaimedHandof
         # An unexpected error says nothing about the code, so the agent can retry it.
         restore_handoff(code, handoff)
         raise
-    _record_claim(ClaimOutcome.ACCEPTED if same_ip else ClaimOutcome.DEVICE_AUTH_REQUIRED, handoff)
+    _record_claim(
+        ClaimOutcome.ACCEPTED if claim.setup_code else ClaimOutcome.DEVICE_AUTH_REQUIRED, handoff
+    )
     return claim
 
 
@@ -138,7 +142,7 @@ def _claim(handoff: AgentHandoff, *, same_ip: bool) -> ClaimedHandoff:
         raise HandoffClaimFailed(ClaimFailureReason.SETUP_UNAVAILABLE)
 
     setup_code = None
-    if same_ip:
+    if same_ip and _is_organization_granted(handoff, organization_id):
         setup_code = _mint_setup_code(
             handoff, application=application, organization_id=organization_id
         )
@@ -151,6 +155,19 @@ def _claim(handoff: AgentHandoff, *, same_ip: bool) -> ClaimedHandoff:
         client_id=application.client_id,
         setup_code=setup_code,
         flow_instructions=flow_instructions,
+    )
+
+
+def _is_organization_granted(handoff: AgentHandoff, organization_id: int | None) -> bool:
+    """
+    Whether the user already gave the application the organization. Giving it takes a sign-in and
+    possibly SSO, which the CLI's request can't do, so the CLI uses device login the first time.
+    """
+    if not are_token_organizations_enabled():
+        return True
+    grants = get_authorization_grants(handoff.application_id, handoff.user_id, organization_id)
+    return any(
+        grant.organization_id == handoff.organization_id for grant in get_current_grants(grants)
     )
 
 

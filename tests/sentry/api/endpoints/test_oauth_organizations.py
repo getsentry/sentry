@@ -1,0 +1,403 @@
+from threading import Event
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from django.core import mail
+from django.db import close_old_connections, router, transaction
+
+from sentry.agent_handoff.codes import HandoffFlow, ProjectSetupContext, issue_handoff
+from sentry.api.helpers.oauth_consent import has_existing_consent, persist_authorization
+from sentry.api.helpers.token_organization_grants import OrganizationSelection
+from sentry.hybridcloud.models import ApiTokenReplica
+from sentry.models.apiapplication import ApiApplication
+from sentry.models.apiauthorization import ApiAuthorization
+from sentry.models.apidevicecode import DeviceCodeStatus
+from sentry.models.apigrant import ApiGrant, InvalidGrantError
+from sentry.models.apiorganizationgrant import ApiOrganizationGrant
+from sentry.models.apitoken import ApiToken
+from sentry.models.organization import Organization
+from sentry.onboarding.agentic_progress.service import get_onboarding_progress_service
+from sentry.silo.base import SiloMode
+from sentry.testutils.cases import TransactionTestCase
+from sentry.testutils.helpers.options import override_options
+from sentry.testutils.outbox import outbox_runner
+from sentry.testutils.silo import assume_test_silo_mode, control_silo_test
+from sentry.utils.concurrent import ContextPropagatingThreadPoolExecutor
+from tests.sentry.api.endpoints.test_token_organizations import TokenOrganizationsTestCase
+
+
+class ApplicationOrganizationsTestCase(TokenOrganizationsTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.application = self.create_api_application(owner=self.create_user())
+
+    def authorize(self, *organizations: Organization) -> ApiAuthorization:
+        persist_authorization(
+            self.application,
+            self.member.id,
+            ["org:read"],
+            None,
+            OrganizationSelection(kept=frozenset(), added={org.id: None for org in organizations}),
+        )
+        return ApiAuthorization.objects.get(application=self.application, user=self.member)
+
+    def assert_application_organizations(self, *organizations: Organization) -> None:
+        authorization = ApiAuthorization.objects.get(application=self.application, user=self.member)
+        assert authorization.all_organizations is False
+        grants = ApiOrganizationGrant.objects.filter(api_authorization=authorization)
+        assert {grant.organization_id for grant in grants} == {org.id for org in organizations}
+
+    def assert_token_reaches(self, token: ApiToken, *organizations: Organization) -> None:
+        with assume_test_silo_mode(SiloMode.CELL):
+            replica = ApiTokenReplica.objects.get(apitoken_id=token.id)
+        assert replica.organization_ids is not None
+        assert set(replica.organization_ids) == {org.id for org in organizations}
+
+
+@control_silo_test
+class AuthorizeOrganizationsTest(ApplicationOrganizationsTestCase):
+    endpoint = "sentry-api-0-oauth-authorize"
+
+    def prepare(self, **query: str) -> dict[str, Any]:
+        return self.get_success_response(
+            method="get",
+            client_id=self.application.client_id,
+            response_type="code",
+            scope="org:read",
+            **query,
+        ).data
+
+    def exchange(self, redirect_url: str) -> ApiToken:
+        [code] = parse_qs(urlsplit(redirect_url).query)["code"]
+        with outbox_runner():
+            return ApiToken.from_grant(ApiGrant.objects.get(code=code))
+
+    def test_lists_organizations_and_the_earlier_choice(self) -> None:
+        consent = self.prepare()
+        assert consent["tokenOrganizations"]["selectedIds"] is None
+        assert [org["slug"] for org in consent["tokenOrganizations"]["options"]] == [
+            self.first.slug,
+            self.second.slug,
+        ]
+
+        self.authorize(self.second)
+        consent = self.prepare()
+        assert consent["tokenOrganizations"]["selectedIds"] == [str(self.second.id)]
+        assert consent["hasExistingConsent"] is True
+
+    def test_tokens_get_the_chosen_organizations(self) -> None:
+        with self.tasks():
+            response = self.get_success_response(
+                method="post",
+                op="approve",
+                transactionId=self.prepare()["transactionId"],
+                organizationIds=[str(self.first.id)],
+            )
+
+        self.assert_application_organizations(self.first)
+        token = self.exchange(response.data["redirectUrl"])
+        assert token.all_organizations is False
+        self.assert_token_reaches(token, self.first)
+        [email] = mail.outbox
+        assert "The application Example App can now access" in email.body
+        assert "- First" in email.body
+
+    def test_errors_that_the_user_can_fix_keep_the_request(self) -> None:
+        transaction_id = self.prepare()["transactionId"]
+        self.require_sso(self.first)
+
+        response = self.get_error_response(
+            method="post", op="approve", transactionId=transaction_id, status_code=400
+        )
+        assert "organizationIds" in response.data
+
+        response = self.get_error_response(
+            method="post",
+            op="approve",
+            transactionId=transaction_id,
+            organizationIds=[self.first.id],
+            status_code=401,
+        )
+        assert response.data["detail"]["code"] == "sso-required"
+
+        has_sudo = self.without_sudo()
+        response = self.get_error_response(
+            method="post",
+            op="approve",
+            transactionId=transaction_id,
+            organizationIds=[self.second.id],
+            status_code=401,
+        )
+        assert response.data["detail"]["code"] == "sudo-required"
+        assert not ApiAuthorization.objects.filter(user=self.member).exists()
+
+        has_sudo.return_value = True
+        self.get_success_response(
+            method="post",
+            op="approve",
+            transactionId=transaction_id,
+            organizationIds=[self.second.id],
+        )
+        self.assert_application_organizations(self.second)
+
+    def test_approving_the_same_organizations_needs_no_sudo(self) -> None:
+        self.authorize(self.first, self.second)
+        self.without_sudo()
+
+        with self.tasks():
+            self.get_success_response(
+                method="post",
+                op="approve",
+                transactionId=self.prepare()["transactionId"],
+                organizationIds=[self.first.id],
+            )
+
+        self.assert_application_organizations(self.first)
+        assert not mail.outbox
+
+    def test_approval_limits_earlier_tokens(self) -> None:
+        ApiAuthorization.objects.create(application=self.application, user=self.member)
+        with outbox_runner():
+            token = ApiToken.objects.create(application=self.application, user=self.member)
+
+        with outbox_runner():
+            self.get_success_response(
+                method="post",
+                op="approve",
+                transactionId=self.prepare()["transactionId"],
+                organizationIds=[self.first.id],
+            )
+
+        self.assert_token_reaches(token, self.first)
+
+    def test_asks_again_unless_the_earlier_choice_still_works(self) -> None:
+        def has_consent() -> bool:
+            return has_existing_consent(self.application, self.member.id, ["org:read"])
+
+        authorization = ApiAuthorization.objects.create(
+            application=self.application, user=self.member, scope_list=["org:read"]
+        )
+        assert not has_consent()
+
+        self.authorize(self.first, self.second)
+        assert has_consent()
+
+        self.require_sso(self.first)
+        assert not has_consent()
+
+        ApiOrganizationGrant.objects.filter(api_authorization=authorization).delete()
+        assert not has_consent()
+
+    def test_application_with_one_organization(self) -> None:
+        self.application.update(requires_org_level_access=True, scopes=["org:read"])
+        self.without_sudo().return_value = True
+
+        response = self.get_success_response(
+            method="post",
+            op="approve",
+            transactionId=self.prepare()["transactionId"],
+            selectedOrganizationId=str(self.first.id),
+        )
+
+        self.assert_application_organizations(self.first)
+        self.assert_token_reaches(self.exchange(response.data["redirectUrl"]), self.first)
+
+    def test_does_not_exchange_a_code_without_an_authorization(self) -> None:
+        response = self.get_success_response(
+            method="post",
+            op="approve",
+            transactionId=self.prepare()["transactionId"],
+            organizationIds=[self.first.id],
+        )
+        ApiAuthorization.objects.filter(user=self.member).delete()
+
+        with pytest.raises(InvalidGrantError):
+            self.exchange(response.data["redirectUrl"])
+        assert not ApiToken.objects.filter(user=self.member).exists()
+
+    def test_unavailable_when_off(self) -> None:
+        with override_options({"api.token-organizations.enabled": False}):
+            consent = self.prepare()
+            assert consent["tokenOrganizations"] is None
+            self.get_error_response(
+                method="post",
+                op="approve",
+                transactionId=consent["transactionId"],
+                organizationIds=[self.first.id],
+                status_code=400,
+            )
+            self.get_success_response(
+                method="post", op="approve", transactionId=consent["transactionId"]
+            )
+        authorization = ApiAuthorization.objects.get(user=self.member)
+        assert authorization.all_organizations is True
+
+
+@control_silo_test
+class DeviceOrganizationsTest(ApplicationOrganizationsTestCase):
+    endpoint = "sentry-api-0-oauth-device"
+
+    def test_approves_with_organizations(self) -> None:
+        device = self.create_api_device_code(self.application, scope_list=["org:read"])
+        consent = self.get_success_response(method="get", user_code=device.user_code).data
+        assert len(consent["tokenOrganizations"]["options"]) == 2
+
+        response = self.get_error_response(
+            method="post", op="approve", userCode=device.user_code, status_code=400
+        )
+        assert "organizationIds" in response.data
+        device.refresh_from_db()
+        assert device.status == DeviceCodeStatus.PENDING
+
+        self.get_success_response(
+            method="post", op="approve", userCode=device.user_code, organizationIds=[self.first.id]
+        )
+        device.refresh_from_db()
+        assert device.status == DeviceCodeStatus.APPROVED
+        self.assert_application_organizations(self.first)
+
+
+@control_silo_test
+class EditApplicationOrganizationsTest(ApplicationOrganizationsTestCase):
+    endpoint = "sentry-api-0-api-authorizations"
+    method = "put"
+
+    def test_changes_the_tokens_of_the_application(self) -> None:
+        authorization = self.authorize(self.first)
+        with outbox_runner():
+            token = ApiToken.objects.create(application=self.application, user=self.member)
+        self.assert_token_reaches(token, self.first)
+        [listed] = self.get_success_response(method="get").data
+        assert listed["organizationIds"] == [str(self.first.id)]
+
+        with self.tasks(), outbox_runner():
+            response = self.get_success_response(
+                authorization=authorization.id, organizationIds=[self.second.id]
+            )
+
+        assert response.data["organizationIds"] == [str(self.second.id)]
+        self.assert_token_reaches(token, self.second)
+        assert len(mail.outbox) == 1
+
+    def test_adding_requires_sudo_but_removing_does_not(self) -> None:
+        authorization = self.authorize(self.first)
+        self.without_sudo()
+
+        self.get_error_response(
+            authorization=authorization.id,
+            organizationIds=[self.first.id, self.second.id],
+            status_code=401,
+        )
+        self.assert_application_organizations(self.first)
+
+        self.get_success_response(authorization=authorization.id, organizationIds=[])
+        self.assert_application_organizations()
+
+    def test_rejects_an_application_with_one_organization(self) -> None:
+        authorization = ApiAuthorization.objects.create(
+            application=self.application, user=self.member, organization_id=self.first.id
+        )
+        self.get_error_response(
+            authorization=authorization.id, organizationIds=[self.second.id], status_code=400
+        )
+
+    def test_rejects_the_authorization_of_another_user(self) -> None:
+        authorization = ApiAuthorization.objects.create(
+            application=self.application, user=self.create_user()
+        )
+        self.get_error_response(authorization=authorization.id, organizationIds=[], status_code=404)
+
+
+@control_silo_test
+class AgentHandoffOrganizationsTest(ApplicationOrganizationsTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.application = self.create_api_application(client_secret=None)
+        self.enterContext(
+            self.options(
+                {
+                    "onboarding.agent-handoff.client-id": self.application.client_id,
+                    "oauth.setup-code.allowed-client-ids": [self.application.client_id],
+                }
+            )
+        )
+
+    def claim(self) -> dict[str, Any]:
+        run, _ = get_onboarding_progress_service().create_or_resume(
+            user_id=self.member.id, organization_id=self.first.id, client_run_id="browser"
+        )
+        issued = issue_handoff(
+            flow=HandoffFlow.ONBOARDING,
+            user_id=self.member.id,
+            organization_id=self.first.id,
+            application_id=self.application.id,
+            scope_list=["org:read"],
+            ip_address="127.0.0.1",
+            context=ProjectSetupContext(run_id=run.run_id),
+        )
+        response = self.client.post(
+            "/api/0/agent-handoff/",
+            {"handoff_code": issued.code},
+            content_type="application/json",
+            REMOTE_ADDR="127.0.0.1",
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    def test_uses_device_login_until_the_organization_is_granted(self) -> None:
+        assert self.claim().get("setupCode") is None
+        assert not ApiAuthorization.objects.filter(user=self.member).exists()
+
+        self.authorize(self.second)
+        assert self.claim().get("setupCode") is None
+
+        self.authorize(self.first)
+        assert self.claim().get("setupCode") is not None
+        self.assert_application_organizations(self.first)
+
+
+@control_silo_test
+class ConcurrentIssueTest(TransactionTestCase):
+    def test_removal_reaches_a_token_being_issued(self) -> None:
+        application: ApiApplication = self.create_api_application()
+        user_id = self.user.id
+        organization = self.create_organization(owner=self.user)
+        persist_authorization(
+            application,
+            user_id,
+            ["org:read"],
+            None,
+            OrganizationSelection(kept=frozenset(), added={organization.id: None}),
+        )
+        started = Event()
+
+        def remove() -> None:
+            close_old_connections()
+            try:
+                started.set()
+                persist_authorization(
+                    application,
+                    user_id,
+                    [],
+                    None,
+                    OrganizationSelection(kept=frozenset(), added={}),
+                )
+            finally:
+                close_old_connections()
+
+        with ContextPropagatingThreadPoolExecutor(max_workers=1) as executor:
+            with transaction.atomic(router.db_for_write(ApiToken)):
+                token = ApiToken.issue_to_application(
+                    application=application, user_id=user_id, scoping_organization_id=None
+                )
+                future = executor.submit(remove)
+                assert started.wait(timeout=10)
+                with pytest.raises(TimeoutError):
+                    future.result(timeout=1)
+            future.result(timeout=10)
+
+        with outbox_runner():
+            pass
+        with assume_test_silo_mode(SiloMode.CELL):
+            assert ApiTokenReplica.objects.get(apitoken_id=token.id).organization_ids == []

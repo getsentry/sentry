@@ -6,7 +6,8 @@ import time
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 
-from django.db.models import QuerySet
+from django.db.models import Q, QuerySet
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.request import Request
 
@@ -16,7 +17,12 @@ from sentry.api.exceptions import RecentSignInRequired, SsoRequired, get_sso_log
 from sentry.auth.principal import require_user
 from sentry.auth.services.access.service import access_service
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
-from sentry.models.apiorganizationgrant import ApiOrganizationGrant, get_current_grants
+from sentry.models.apiauthorization import ApiAuthorization
+from sentry.models.apiorganizationgrant import (
+    ApiOrganizationGrant,
+    get_current_grants,
+    replicate_tokens,
+)
 from sentry.models.apitoken import ApiToken
 from sentry.models.authprovider import AuthProvider
 from sentry.organizations.services.organization import RpcOrganization, organization_service
@@ -168,13 +174,46 @@ def save_token_organizations(token: ApiToken, selection: OrganizationSelection) 
     Limit a personal token to the selection. Call it in a transaction that created or locked
     the token.
     """
-    grants = ApiOrganizationGrant.objects.filter(api_token=token)
+    _save_grants(selection, api_token=token)
+    token.update(all_organizations=False)
+
+
+def save_authorization_organizations(
+    authorization: ApiAuthorization, selection: OrganizationSelection
+) -> None:
+    """
+    Limit an application to the selection, including the tokens it already has. Call it in a
+    transaction that created or locked the authorization.
+    """
+    _save_grants(selection, api_authorization=authorization)
+    authorization.update(all_organizations=False)
+    replicate_tokens(
+        ApiToken.objects.filter(
+            Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
+            user_id=authorization.user_id,
+            application_id=authorization.application_id,
+            scoping_organization_id=authorization.organization_id,
+        )
+    )
+
+
+def _save_grants(
+    selection: OrganizationSelection,
+    *,
+    api_token: ApiToken | None = None,
+    api_authorization: ApiAuthorization | None = None,
+) -> None:
+    grants = ApiOrganizationGrant.objects.filter(
+        api_token=api_token, api_authorization=api_authorization
+    )
     # An organization that another request removed since the check stays removed.
     grants.exclude(organization_id__in=selection.kept).delete()
     ApiOrganizationGrant.objects.bulk_create(
         ApiOrganizationGrant(
-            api_token=token, organization_id=organization_id, sso_identity_id=sso_identity_id
+            api_token=api_token,
+            api_authorization=api_authorization,
+            organization_id=organization_id,
+            sso_identity_id=sso_identity_id,
         )
         for organization_id, sso_identity_id in selection.added.items()
     )
-    token.update(all_organizations=False)

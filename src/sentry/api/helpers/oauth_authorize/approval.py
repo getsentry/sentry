@@ -4,15 +4,19 @@ from django.db import router, transaction
 from django.utils import timezone
 
 from sentry.api.helpers.oauth_authorize.request import AuthorizationRequest
-from sentry.api.helpers.oauth_authorize.response import authorization_error, build_redirect_url
+from sentry.api.helpers.oauth_authorize.response import (
+    OAuthRedirectError,
+    authorization_error,
+    build_redirect_url,
+)
 from sentry.api.helpers.oauth_consent import (
     InvalidOrganizationSelection,
     OrganizationSelectionError,
     persist_authorization,
-    resolve_organization,
 )
+from sentry.api.helpers.oauth_organizations import ApplicationOrganizations
 from sentry.hybridcloud.models.outbox import OutboxDatabaseError, OutboxFlushError, outbox_context
-from sentry.models.apigrant import ApiGrant
+from sentry.models.apigrant import ApiGrant, InvalidGrantError
 from sentry.models.apitoken import ApiToken
 from sentry.utils import metrics
 
@@ -25,24 +29,31 @@ ORGANIZATION_SELECTION_OAUTH_ERRORS = {
 }
 
 
+def organization_selection_error(
+    authorization: AuthorizationRequest, error: InvalidOrganizationSelection
+) -> OAuthRedirectError:
+    return authorization_error(
+        response_type=authorization.response_type,
+        redirect_uri=authorization.redirect_uri,
+        name=ORGANIZATION_SELECTION_OAUTH_ERRORS[error.reason],
+        state=authorization.state,
+        client_id=authorization.application.client_id,
+    )
+
+
 def approve_authorization(
     authorization: AuthorizationRequest,
     user_id: int,
-    selected_organization_id: str | None = None,
+    organizations: ApplicationOrganizations,
 ) -> str:
-    try:
-        organization_id = resolve_organization(
-            authorization.application, user_id, selected_organization_id
-        )
-    except InvalidOrganizationSelection as exc:
-        raise authorization_error(
-            response_type=authorization.response_type,
-            redirect_uri=authorization.redirect_uri,
-            name=ORGANIZATION_SELECTION_OAUTH_ERRORS[exc.reason],
-            state=authorization.state,
-            client_id=authorization.application.client_id,
-        ) from exc
-    persist_authorization(authorization.application, user_id, authorization.scopes, organization_id)
+    organization_id = organizations.organization_id
+    persist_authorization(
+        authorization.application,
+        user_id,
+        authorization.scopes,
+        organization_id,
+        organizations.selection,
+    )
     metrics.incr(
         "oauth_authorize.get.approve",
         sample_rate=1.0,
@@ -91,13 +102,22 @@ def issue_implicit_token(
         # when replication fails. The outbox_context is just to flag
         # that this is an outbox-producing operation.
         with outbox_context(transaction.atomic(router.db_for_write(ApiToken))):
-            token = ApiToken.objects.create(
+            token = ApiToken.issue_to_application(
                 application=authorization.application,
                 user_id=user_id,
                 refresh_token=None,
                 scope_list=authorization.scopes,
                 scoping_organization_id=organization_id,
             )
+    except InvalidGrantError as exc:
+        # The user revoked the application in another tab.
+        raise authorization_error(
+            response_type=authorization.response_type,
+            redirect_uri=authorization.redirect_uri,
+            name="access_denied",
+            state=authorization.state,
+            client_id=authorization.application.client_id,
+        ) from exc
     except (OutboxDatabaseError, OutboxFlushError):
         if token is None:
             raise

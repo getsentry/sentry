@@ -6,11 +6,18 @@ from typing import Literal, TypedDict
 from django.conf import settings
 from django.db import IntegrityError, router, transaction
 
+from sentry.api.helpers.token_organization_grants import (
+    OrganizationSelection,
+    are_token_organizations_enabled,
+    save_authorization_organizations,
+)
+from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apidevicecode import ApiDeviceCode
 from sentry.models.apigrant import ApiGrant
+from sentry.models.apiorganizationgrant import get_authorization_grants, get_current_grants
 from sentry.models.apisetupcode import ApiSetupCode
 from sentry.models.apitoken import ApiToken
 from sentry.users.services.user.service import user_service
@@ -460,6 +467,13 @@ def has_existing_consent(application: ApiApplication, user_id: int, scopes: Sequ
     except ApiAuthorization.DoesNotExist:
         return False
 
+    if are_token_organizations_enabled():
+        # The user has to choose again when nothing they chose is left, or when an
+        # organization's SSO changed since.
+        grants = get_authorization_grants(application.id, user_id, None)
+        if not grants or len(get_current_grants(grants)) < len(grants):
+            return False
+
     return all(authorization.has_scope(scope) for scope in scopes)
 
 
@@ -468,27 +482,30 @@ def persist_authorization(
     user_id: int,
     scopes: Sequence[str],
     organization_id: int | None,
+    selection: OrganizationSelection | None = None,
 ) -> None:
-    # Catch outside the savepoint so a conflicting insert doesn't prevent the update.
-    try:
-        with transaction.atomic(router.db_for_write(ApiAuthorization)):
-            ApiAuthorization.objects.create(
-                application=application,
-                user_id=user_id,
-                scope_list=list(scopes),
-                organization_id=organization_id,
-            )
-    except IntegrityError:
-        if not scopes:
-            return
-
-        with transaction.atomic(router.db_for_write(ApiAuthorization)):
+    using = router.db_for_write(ApiAuthorization)
+    with outbox_context(transaction.atomic(using), flush=False, drain_soon=True):
+        # Catch outside the savepoint so a conflicting insert doesn't prevent the update.
+        try:
+            with transaction.atomic(using):
+                authorization = ApiAuthorization.objects.create(
+                    application=application,
+                    user_id=user_id,
+                    scope_list=list(scopes),
+                    organization_id=organization_id,
+                )
+        except IntegrityError:
             # Serialize scope merges so concurrent approvals retain each other's scopes.
             authorization = ApiAuthorization.objects.select_for_update().get(
                 application=application, user_id=user_id, organization_id=organization_id
             )
-            authorization.scope_list = list(dict.fromkeys([*authorization.scope_list, *scopes]))
-            authorization.save(update_fields=["scope_list"])
+            if scopes:
+                authorization.scope_list = list(dict.fromkeys([*authorization.scope_list, *scopes]))
+                authorization.save(update_fields=["scope_list"])
+
+        if selection is not None:
+            save_authorization_organizations(authorization, selection)
 
 
 def revoke_authorization(

@@ -704,8 +704,17 @@ class OAuthTokenView(View):
                     # token creation succeeds. The outbox_context is just to flag
                     # that this is an outbox-producing operation.
                     with outbox_context(transaction.atomic(router.db_for_write(ApiToken))):
+                        # The user can revoke the application at any time, which deletes the
+                        # code.
+                        if not (
+                            ApiDeviceCode.objects.select_for_update()
+                            .filter(id=device_code.id)
+                            .exists()
+                        ):
+                            raise InvalidGrantError("invalid device_code")
+
                         # Create the access token for the device flow
-                        token = ApiToken.objects.create(
+                        token = ApiToken.issue_to_application(
                             application=application,
                             user_id=device_code.user.id,
                             scope_list=device_code.scope_list,
@@ -714,6 +723,8 @@ class OAuthTokenView(View):
 
                         # Delete the device code (one-time use)
                         device_code.delete()
+                except InvalidGrantError as e:
+                    return self.error(request=request, name="invalid_grant", reason=str(e))
                 except (OutboxDatabaseError, OutboxFlushError):
                     if token is None:
                         raise
@@ -849,12 +860,15 @@ class OAuthTokenView(View):
                     request=request, name="invalid_grant", reason="setup code expired"
                 )
 
-            token = ApiToken.objects.create(
-                application=application,
-                user_id=setup_code.user_id,
-                scope_list=setup_code.scope_list,
-                scoping_organization_id=setup_code.organization_id,
-            )
+            try:
+                token = ApiToken.issue_to_application(
+                    application=application,
+                    user_id=setup_code.user_id,
+                    scope_list=setup_code.scope_list,
+                    scoping_organization_id=setup_code.organization_id,
+                )
+            except InvalidGrantError as e:
+                return self.error(request=request, name="invalid_grant", reason=str(e))
 
         analytics.record(OAuthSetupCodeRedeemedEvent(**analytics_args, outcome="exchanged"))
         metrics.incr("oauth_setup_code.token_exchange", sample_rate=1.0)

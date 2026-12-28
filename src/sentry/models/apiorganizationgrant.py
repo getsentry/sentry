@@ -117,6 +117,16 @@ def get_organization_grants(token: ApiToken) -> list[ApiOrganizationGrant] | Non
     )
 
 
+def get_authorization_grants(
+    application_id: int, user_id: int, organization_id: int | None
+) -> QuerySet[ApiOrganizationGrant]:
+    return ApiOrganizationGrant.objects.filter(
+        api_authorization__application_id=application_id,
+        api_authorization__user_id=user_id,
+        api_authorization__organization_id=organization_id,
+    )
+
+
 def get_current_grants(grants: QuerySet[ApiOrganizationGrant]) -> list[ApiOrganizationGrant]:
     """
     Leave out grants that no longer count because the organization's SSO changed. The user has
@@ -146,9 +156,16 @@ def get_current_grants(grants: QuerySet[ApiOrganizationGrant]) -> list[ApiOrgani
 def delete_member_grants(user_id: int, organization_id: int) -> None:
     """Take the organization away from the user's tokens and applications."""
     from sentry.hybridcloud.models.outbox import outbox_context
+    from sentry.models.apiauthorization import ApiAuthorization
     from sentry.models.apitoken import ApiToken
 
     with outbox_context(transaction.atomic(router.db_for_write(ApiOrganizationGrant)), flush=False):
+        # Wait for tokens that are being issued, so that they are found below.
+        list(
+            ApiAuthorization.objects.select_for_update(of=("self",))
+            .filter(user_id=user_id, apiorganizationgrant__organization_id=organization_id)
+            .order_by("id")
+        )
         grants = ApiOrganizationGrant.objects.filter(
             Q(api_token__user_id=user_id) | Q(api_authorization__user_id=user_id),
             organization_id=organization_id,
