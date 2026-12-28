@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {parseTime} from '@internationalized/date';
 
 import {Button} from '@sentry/scraps/button';
 import {Input, type InputProps} from '@sentry/scraps/input';
@@ -8,6 +9,7 @@ import {NumberInput} from '@sentry/scraps/numberInput';
 import {Select} from '@sentry/scraps/select';
 import {Text} from '@sentry/scraps/text';
 
+import {TimePicker} from 'sentry/components/calendar/timePicker';
 import {t, tct} from 'sentry/locale';
 import {crontabAsText} from 'sentry/views/insights/crons/utils/crontabAsText';
 
@@ -95,17 +97,13 @@ export function ScheduleField({
         {(schedule.kind === 'daily' ||
           schedule.kind === 'weekly' ||
           schedule.kind === 'monthly') && (
-          <Input
+          <TimePicker
             aria-label={t('Time')}
-            type="time"
             value={toTimeInputValue(schedule)}
             disabled={disabled}
-            onChange={e => {
-              const [hour, minute] = e.target.value.split(':').map(Number);
-              // A cleared time input has no value
-              if (hour !== undefined && minute !== undefined) {
-                update({...schedule, hour, minute});
-              }
+            onChange={time => {
+              const {hour, minute} = parseTime(time);
+              update({...schedule, hour, minute});
             }}
           />
         )}

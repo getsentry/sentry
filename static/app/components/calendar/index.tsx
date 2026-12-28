@@ -1,7 +1,5 @@
 import {lazy, Suspense} from 'react';
 
-import {useMedia} from '@sentry/scraps/useMedia';
-
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
 
@@ -13,6 +11,7 @@ import type {
   DateRangePickerProps,
   TimeFieldProps,
 } from './types';
+import {useHasPlatformPicker} from './useHasPlatformPicker';
 
 export {TimezoneControl} from './timezoneControl';
 
@@ -23,14 +22,6 @@ const LazyDateRangePicker: React.FC<DateRangePickerProps> = lazy(
 );
 const LazyDateField: React.FC<DateFieldProps> = lazy(() => import('./dateField'));
 const LazyTimeField: React.FC<TimeFieldProps> = lazy(() => import('./timeField'));
-
-/**
- * Phones and tablets have date and time pickers that people already know and that are
- * easier to use by touch, so the inputs open those instead.
- */
-function useHasPlatformPicker() {
-  return useMedia('(pointer: coarse)');
-}
 
 function CalendarSuspenseWrapper({children}: {children: React.ReactNode}) {
   return (
