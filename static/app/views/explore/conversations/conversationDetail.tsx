@@ -25,12 +25,15 @@ import {
 import {ExpandAllButton} from './components/expandAllButton';
 import {ExportTranscriptButton} from './components/exportTranscriptButton';
 import {useConversation} from './hooks/useConversation';
+import {useSubConversations} from './hooks/useSubConversations';
 import {
+  attachSubConversations,
   extractMessagesFromNodes,
   hasCapturedMessageContent,
   MESSAGE_BUBBLES,
   type MessageBubble,
 } from './utils/conversationMessages';
+import {parseConversationTree} from './utils/conversationTree';
 
 function useConversationDetailQueryState() {
   return useQueryStates(
@@ -61,8 +64,31 @@ export default function ConversationDetailPage() {
     () => ({conversationId, startTimestamp, endTimestamp}),
     [conversationId, startTimestamp, endTimestamp]
   );
-  const {classifiers, stats, nodes, nodeTraceMap, isLoading, hasNextPage, title, user} =
-    useConversation({...conversation, autoFetchAll: false});
+  const {
+    classifiers,
+    conversationTree,
+    stats,
+    nodes,
+    nodeTraceMap,
+    isLoading,
+    hasNextPage,
+    title,
+    user,
+  } = useConversation({...conversation, autoFetchAll: false});
+  const tree = useMemo(
+    () => parseConversationTree(conversationTree, conversationId),
+    [conversationTree, conversationId]
+  );
+  const projectId = useMemo(
+    () => nodes.find(node => node.projectId !== undefined)?.projectId,
+    [nodes]
+  );
+  const subConversations = useSubConversations({
+    tree: tree?.tree,
+    projectId,
+    startTimestamp: stats?.startTimestamp,
+    endTimestamp: stats?.endTimestamp,
+  });
   const [expandAll, setExpandAll] = useState<CollapsibleExpandAll | null>(null);
   // The page stays mounted when moving to another conversation.
   const [expandAllConversationId, setExpandAllConversationId] = useState(conversationId);
@@ -73,7 +99,15 @@ export default function ConversationDetailPage() {
   const toggleExpandAll = () =>
     setExpandAll(previous => ({requestId: Symbol('expand-all'), open: !previous?.open}));
 
-  const messages = useMemo(() => extractMessagesFromNodes(nodes), [nodes]);
+  const messages = useMemo(
+    () =>
+      attachSubConversations(
+        extractMessagesFromNodes(nodes),
+        subConversations.subConversations,
+        nodes
+      ),
+    [nodes, subConversations.subConversations]
+  );
   const isInitialLoading = isLoading && nodes.length === 0;
 
   // Without an explicit tab, open the transcript only when the SDK captured

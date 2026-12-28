@@ -37,6 +37,7 @@ import {
   extractMessagesFromNodes,
   getConversationSystemPrompt,
   isSubAgentCall,
+  isSubConversationCall,
   type MessageBubble,
   messageContainsNode,
   NOT_REPORTED,
@@ -64,6 +65,7 @@ import {AIContentRenderer} from 'sentry/views/performance/traceDetails/traceDraw
 import {ConversationMissingMessagesAlert} from './conversationMissingMessagesAlert';
 import {MessageToolCalls} from './messageToolCalls';
 import {SubAgentRow, type RenderTranscriptMessages} from './subAgentRow';
+import {SubConversationRow} from './subConversationRow';
 import {ToolTag} from './toolTag';
 import {TranscriptSpanRow} from './transcriptSpanRow';
 
@@ -348,6 +350,17 @@ function TranscriptMessages({
             );
           }
 
+          if (message.subConversation) {
+            return (
+              <MessageRow key={key} from="assistant" density="line">
+                <SubConversationRow
+                  call={message.subConversation}
+                  renderMessages={renderNestedMessages}
+                />
+              </MessageRow>
+            );
+          }
+
           // Pass each turn only the selection state that concerns it, rather
           // than the shared `selectedNodeId`. A turn's props stay referentially
           // stable when the selection moves to an unrelated turn, so once these
@@ -595,6 +608,7 @@ function EventRunGroup({
 
   let tools = 0;
   let subAgents = 0;
+  let subConversations = 0;
   let thinking = 0;
   let spans = 0;
   let errors = 0;
@@ -603,10 +617,12 @@ function EventRunGroup({
   for (const {message} of items) {
     if (message.role !== 'assistant') {
       const node = nodeMap.get(message.nodeId);
-      errors += node && hasError(node) ? 1 : 0;
+      errors += (node && hasError(node)) || message.subConversation?.hasError ? 1 : 0;
       duration += message.duration ?? 0;
       if (message.subAgent) {
         subAgents++;
+      } else if (message.subConversation) {
+        subConversations++;
       } else {
         spans++;
       }
@@ -618,6 +634,8 @@ function EventRunGroup({
       duration += call.duration ?? 0;
       if (isSubAgentCall(call)) {
         subAgents++;
+      } else if (isSubConversationCall(call)) {
+        subConversations++;
       } else {
         tools++;
         const node = nodeMap.get(call.nodeId);
@@ -629,6 +647,8 @@ function EventRunGroup({
   const label = [
     tools && tn('%s tool call', '%s tool calls', tools),
     subAgents && tn('%s sub-agent', '%s sub-agents', subAgents),
+    subConversations &&
+      tn('%s sub-conversation', '%s sub-conversations', subConversations),
     thinking && tn('%s thinking step', '%s thinking steps', thinking),
     spans && tn('%s other span', '%s other spans', spans),
   ]

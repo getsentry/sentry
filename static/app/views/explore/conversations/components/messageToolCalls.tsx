@@ -7,6 +7,7 @@ import {formatBytesBase10} from 'sentry/utils/bytes/formatBytesBase10';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {
   isSubAgentCall,
+  isSubConversationCall,
   type ToolCall,
   type TurnCall,
 } from 'sentry/views/explore/conversations/utils/conversationMessages';
@@ -15,6 +16,7 @@ import {getToolOutputBytes} from 'sentry/views/insights/pages/agents/utils/getTo
 import type {AITraceSpanNode} from 'sentry/views/insights/pages/agents/utils/types';
 
 import {SubAgentRow, type RenderTranscriptMessages} from './subAgentRow';
+import {SubConversationRow} from './subConversationRow';
 import {ToolTag} from './toolTag';
 import {TranscriptSpanRow} from './transcriptSpanRow';
 
@@ -56,6 +58,15 @@ export function MessageToolCalls({
               call={call}
               nodeMap={nodeMap}
               selectedNodeId={selectedToolCallId}
+              renderMessages={renderMessages}
+            />
+          );
+        }
+        if (isSubConversationCall(call)) {
+          return (
+            <SubConversationRow
+              key={call.nodeId}
+              call={call}
               renderMessages={renderMessages}
             />
           );
