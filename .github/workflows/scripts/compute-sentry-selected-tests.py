@@ -23,7 +23,8 @@ import re
 import sqlite3
 import subprocess
 import sys
-from collections import Counter
+from difflib import SequenceMatcher
+from importlib.util import resolve_name
 from pathlib import Path
 
 from count_test_items import count_tests_in_file
@@ -146,16 +147,32 @@ ALWAYS_RUN_TESTS: set[str] = {
 # FULL_SUITE_TRIGGERS covers src/sentry/features/ because flags register at
 # import time, so coverage never maps a registration to a test. A change that
 # only adds or removes flags here can still be mapped: it can only break code
-# that names those flags.
+# that names those flags, or that loops over the whole registry.
 FEATURE_FLAGS_FILE = "src/sentry/features/temporary.py"
 FEATURE_REGISTRY_TESTS = "tests/sentry/features/"
-# temporary.py keeps every registration on one line under `# fmt: off`.
-FLAG_REGISTRATION_RE = re.compile(r'^\s*manager\.add\("([^"]+)",.*\)\s*(?:#.*)?$')
+# Tests of the code that calls features.all(). Listed because mapping that code
+# through coverage would add over 100 test files, most of which only serialize a
+# project.
+FEATURE_ENUMERATION_TESTS: set[str] = {
+    "tests/sentry/api/serializers/test_organization.py",
+    "tests/sentry/api/serializers/test_project.py",
+    "tests/sentry/seer/endpoints/test_organization_seer_rpc.py",
+    "tests/sentry/seer/endpoints/test_seer_rpc.py",
+}
+# temporary.py keeps every registration on one line under `# fmt: off`. A flag
+# that's on by default doesn't match, because it affects tests that never name it.
+FLAG_REGISTRATION_RE = re.compile(
+    r'^\s*manager\.add\("([^"]+)", \w+, [\w.]+'
+    r"(?:, (?:api_expose=(?:True|False)|default=False))*\)\s*(?:#.*)?$"
+)
 # Code also builds these names at runtime, from an integration's key or a group
 # type's slug, so no search finds every test that depends on the flag.
 RUNTIME_FLAG_NAME_RE = re.compile(
     r"^organizations:(integrations-|issue-.+-(visible|ingest|post-process-group)$)"
 )
+# Matches `from tests.a.test_b import C`, `from .test_b import C` and
+# `from ..a import test_b`.
+TEST_FILE_IMPORT_RE = re.compile(r"^\s*from (?=.*\btest_)([\w.]+) import (.*)$", re.MULTILINE)
 
 # Seer public-API matrix discovers published mutations at collection time, so
 # endpoint module edits (including publish_status flips) need an explicit include.
@@ -192,9 +209,9 @@ def _changed_files_match_public_api_matrix_paths(changed_files: list[str]) -> li
 def changed_flag_names(base_rev: str) -> set[str] | None:
     """Flags that the change adds to or removes from FEATURE_FLAGS_FILE since base_rev.
 
-    None when it changes anything else there, such as a flag's arguments, a
-    flag that's on by default or named at runtime, or code, because those can
-    affect tests that never name the flag.
+    None when it changes anything else there, such as a flag's arguments or
+    position, a flag that's on by default or named at runtime, or code, because
+    those can affect tests that never name the flag.
     """
     try:
         old = subprocess.run(
@@ -207,16 +224,21 @@ def changed_flag_names(base_rev: str) -> set[str] | None:
     except (OSError, subprocess.CalledProcessError):
         return None
 
-    old_lines = Counter(old.splitlines())
-    new_lines = Counter(new.splitlines())
+    old_lines = old.splitlines()
+    new_lines = new.splitlines()
     names: dict[str, set[str]] = {"added": set(), "removed": set()}
-    for kind, lines in (("added", new_lines - old_lines), ("removed", old_lines - new_lines)):
-        for line in lines:
+    matcher = SequenceMatcher(None, old_lines, new_lines, autojunk=False)
+    for tag, old_start, old_end, new_start, new_end in matcher.get_opcodes():
+        if tag == "equal":
+            continue
+        changed_lines = [("removed", line) for line in old_lines[old_start:old_end]]
+        changed_lines += [("added", line) for line in new_lines[new_start:new_end]]
+        for kind, line in changed_lines:
             stripped = line.strip()
             if not stripped or stripped.startswith("#"):
                 continue
             match = FLAG_REGISTRATION_RE.match(line)
-            if match is None or "default=True" in line or RUNTIME_FLAG_NAME_RE.match(match[1]):
+            if match is None or RUNTIME_FLAG_NAME_RE.match(match[1]):
                 return None
             names[kind].add(match[1])
     if names["added"] & names["removed"]:
@@ -224,16 +246,41 @@ def changed_flag_names(base_rev: str) -> set[str] | None:
     return names["added"] | names["removed"]
 
 
-def _files_naming_flags(roots: list[str], names: set[str], pattern: str = "*.py") -> set[str]:
+def _files_naming_flags(names: set[str]) -> set[str]:
     # Some code keeps the name without its scope, such as "similarity-embeddings",
-    # and adds "projects:" later.
-    terms = names | {f'"{name.partition(":")[2]}"' for name in names}
+    # and adds "projects:" later. The quotes keep a flag such as
+    # "organizations:create" from matching every file with the word "create".
+    unscoped = {name.partition(":")[2] for name in names}
+    terms = names | {f"{quote}{name}{quote}" for name in unscoped for quote in "\"'"}
     found: set[str] = set()
-    for root in roots:
-        for path in Path(root).rglob(pattern):
+    for root in ("src", "tests", "fixtures"):
+        for path in Path(root).rglob("*.py"):
             text = path.read_text(encoding="utf-8", errors="ignore")
             if any(term in text for term in terms):
                 found.add(path.as_posix())
+    return found
+
+
+def _with_importers(test_files: set[str]) -> set[str]:
+    """Add the files in tests/ that import test_files, directly or through each other.
+
+    Test files share base classes this way, and coverage only records src/.
+    """
+    importers: dict[str, set[str]] = {}
+    for path in Path("tests").rglob("*.py"):
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        for module, names in TEST_FILE_IMPORT_RE.findall(text):
+            module = resolve_name(module, ".".join(path.parent.parts))
+            for imported in (module, *(f"{module}.{name}" for name in re.findall(r"\w+", names))):
+                importers.setdefault(imported, set()).add(path.as_posix())
+
+    found = set(test_files)
+    pending = list(test_files)
+    while pending:
+        module = pending.pop().removesuffix(".py").replace("/", ".")
+        new = importers.get(module, set()) - found
+        found |= new
+        pending += new
     return found
 
 
@@ -319,11 +366,21 @@ def main() -> int:
         # Code that names an added or removed flag is mapped as if it changed,
         # so tests that reach it through a helper are selected too. Code that
         # coverage can't map, such as a default in conf/server.py, still runs
-        # the full suite.
+        # the full suite. So does a fixture or helper outside src/, because
+        # coverage only records src/ and pytest injects fixtures without an import.
         flag_sources: list[str] = []
+        flag_tests: set[str] = set()
+        flag_helpers: list[str] = []
         if flag_names:
             print(f"Flags added or removed: {', '.join(sorted(flag_names))}")
-            flag_sources = sorted(_files_naming_flags(["src"], flag_names) - set(changed))
+            naming_flags = _files_naming_flags(flag_names)
+            flag_sources = sorted(
+                f for f in naming_flags if f.startswith("src/") and f not in changed
+            )
+            flag_tests = _with_importers({f for f in naming_flags if not f.startswith("src/")})
+            flag_helpers = sorted(f for f in flag_tests if not Path(f).name.startswith("test_"))
+            flag_tests |= FEATURE_ENUMERATION_TESTS
+            flag_tests.update(p.as_posix() for p in Path(FEATURE_REGISTRY_TESTS).rglob("test_*.py"))
 
         all_paths = changed + previous_filenames + flag_sources
         triggered_by = [
@@ -331,19 +388,12 @@ def main() -> int:
             for f in all_paths
             if any(matches_trigger(f, t) for t in FULL_SUITE_TRIGGERS)
             and not (flag_names is not None and f == FEATURE_FLAGS_FILE)
-        ]
+        ] + flag_helpers
         if triggered_by:
             print(f"Full test suite triggered by: {', '.join(triggered_by)}")
             affected_test_files = set()
         else:
             selective_applied = True
-
-            flag_tests: set[str] = set()
-            if flag_names:
-                flag_tests = _files_naming_flags(list(TEST_DIRS), flag_names, "test_*.py")
-                flag_tests.update(
-                    p.as_posix() for p in Path(FEATURE_REGISTRY_TESTS).rglob("test_*.py")
-                )
 
             # Map repo-relative paths to DB format (add ../sentry/ prefix).
             # Include previous filenames for renames so the coverage DB
