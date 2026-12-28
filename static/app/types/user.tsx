@@ -73,11 +73,26 @@ interface BaseApiToken {
   state: string;
 }
 
+/**
+ * An organization the user belongs to that requires SSO, and whether a token can access it.
+ */
+export interface TokenSsoOrganization {
+  id: string;
+  name: string;
+  slug: string;
+  /**
+   * - `legacy`: it can for now, but it isn't authorized
+   * - `replace`: it can't, and only a new token can be authorized
+   */
+  status: 'authorized' | 'legacy' | 'unauthorized' | 'replace';
+}
+
 // API Tokens should not be using and storing the token values in the application, as the tokens are secrets.
 export interface InternalAppApiToken extends BaseApiToken {
   application: null;
   refreshToken: string;
   tokenLastCharacters: string;
+  ssoOrganizations?: TokenSsoOrganization[];
 }
 
 // We include the token for new API tokens

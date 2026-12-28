@@ -5,6 +5,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {EmptyMessage} from 'sentry/components/emptyMessage';
@@ -17,10 +18,12 @@ import {PanelItem} from 'sentry/components/panels/panelItem';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
-import type {ApiApplication} from 'sentry/types/user';
+import type {ApiApplication, TokenSsoOrganization} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {useApi} from 'sentry/utils/useApi';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
+
+import {TokenSsoOrganizations} from './tokenSsoOrganizations';
 
 type Authorization = {
   application: ApiApplication;
@@ -28,6 +31,7 @@ type Authorization = {
   id: string;
   organization: Organization | null;
   scopes: string[];
+  ssoOrganizations?: TokenSsoOrganization[];
 };
 
 const authorizationsOptions = apiOptions.as<Authorization[]>()('/api-authorizations/', {
@@ -111,6 +115,18 @@ export default function AccountAuthorizations() {
                         {t('scopes are limited to ')}
                         {authorization.organization.slug}
                       </DetailRow>
+                    )}
+                    {!!authorization.ssoOrganizations?.length && (
+                      <Stack gap="md" paddingTop="lg">
+                        <Text size="sm" variant="muted">
+                          {t(
+                            'These organizations require single sign-on. To give the app access to one, reconnect the app and authorize the organization.'
+                          )}
+                        </Text>
+                        <TokenSsoOrganizations
+                          organizations={authorization.ssoOrganizations}
+                        />
+                      </Stack>
                     )}
                   </Stack>
                   <Button

@@ -16,8 +16,10 @@ import {isDemoModeActive} from 'sentry/utils/demoMode';
 import {useApi} from 'sentry/utils/useApi';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';
 
-import {API_TOKEN_COLUMNS, ApiTokenRow} from './apiTokenRow';
+import {API_TOKEN_COLUMNS, API_TOKEN_SSO_COLUMNS, ApiTokenRow} from './apiTokenRow';
 import {apiTokensOptions} from './apiTokensOptions';
+import {TokenSsoOrganizations} from './tokenSsoOrganizations';
+import {useAuthorizeToken} from './useAuthorizeToken';
 
 const PAGE_TITLE = t('Personal Tokens');
 
@@ -31,6 +33,8 @@ export default function ApiTokens() {
     isError,
     refetch,
   } = useQuery({...apiTokensOptions, enabled: !isDemoModeActive()});
+
+  const {authorizeToken, isPending: isAuthorizing} = useAuthorizeToken();
 
   const {mutate: deleteToken} = useMutation({
     mutationFn: (token: InternalAppApiToken) => {
@@ -77,6 +81,8 @@ export default function ApiTokens() {
   }
 
   const isEmpty = !Array.isArray(tokenList) || tokenList.length === 0;
+  // Every token lists the same organizations.
+  const hasSsoOrganizations = !isEmpty && !!tokenList[0]?.ssoOrganizations?.length;
 
   const action = (
     <LinkButton
@@ -107,17 +113,27 @@ export default function ApiTokens() {
                 {link: <ExternalLink href="https://docs.sentry.io/api/" />}
               )}
             </div>
+            {hasSsoOrganizations && (
+              <div>
+                {t(
+                  'Some of your organizations require single sign-on. A token can only access them if you authorize it for each one.'
+                )}
+              </div>
+            )}
           </Stack>
         }
       />
       <Table
         scrollable
-        columns={API_TOKEN_COLUMNS}
+        columns={hasSsoOrganizations ? API_TOKEN_SSO_COLUMNS : API_TOKEN_COLUMNS}
         header={
           <Table.HeaderRow>
             <Table.HeaderCell>{t('Token')}</Table.HeaderCell>
             <Table.HeaderCell>{t('Created On')}</Table.HeaderCell>
             <Table.HeaderCell>{t('Scopes')}</Table.HeaderCell>
+            {hasSsoOrganizations && (
+              <Table.HeaderCell>{t('SSO Organizations')}</Table.HeaderCell>
+            )}
             <Table.HeaderCell />
           </Table.HeaderRow>
         }
@@ -128,7 +144,23 @@ export default function ApiTokens() {
           </Table.Empty>
         ) : (
           tokenList?.map(token => (
-            <ApiTokenRow key={token.id} token={token} onRemove={deleteToken} canEdit />
+            <ApiTokenRow
+              key={token.id}
+              token={token}
+              onRemove={deleteToken}
+              canEdit
+              ssoOrganizations={
+                hasSsoOrganizations && (
+                  <TokenSsoOrganizations
+                    organizations={token.ssoOrganizations ?? []}
+                    isAuthorizing={isAuthorizing}
+                    onAuthorize={organization =>
+                      authorizeToken({tokenId: token.id, organization})
+                    }
+                  />
+                )
+              }
+            />
           ))
         )}
       </Table>

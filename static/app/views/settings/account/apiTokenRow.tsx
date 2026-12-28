@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import styled from '@emotion/styled';
 import {IconDelete} from '@sentry/icons/delete';
 
@@ -18,11 +19,15 @@ export const API_TOKEN_COLUMNS: TableColumnConfig[] = [
   {key: 'actions', width: 'min-content'},
 ];
 
+/** The columns when the row has `ssoOrganizations`. */
+export const API_TOKEN_SSO_COLUMNS = API_TOKEN_COLUMNS.toSpliced(3, 0, {key: 'sso'});
+
 type Props = {
   onRemove: (token: InternalAppApiToken) => void;
   token: InternalAppApiToken;
   canEdit?: boolean;
   onRemoveConfirmMessage?: string;
+  ssoOrganizations?: ReactNode;
 };
 
 export function ApiTokenRow({
@@ -30,6 +35,7 @@ export function ApiTokenRow({
   onRemove,
   canEdit = false,
   onRemoveConfirmMessage,
+  ssoOrganizations,
 }: Props) {
   return (
     <Table.Row>
@@ -47,6 +53,7 @@ export function ApiTokenRow({
       <Table.RowCell>
         <ScopeList>{token.scopes.join(', ')}</ScopeList>
       </Table.RowCell>
+      {ssoOrganizations && <Table.RowCell>{ssoOrganizations}</Table.RowCell>}
       <Table.RowCell justify="end" gap="md">
         {canEdit && (
           <LinkButton size="sm" to={`/settings/account/api/auth-tokens/${token.id}/`}>

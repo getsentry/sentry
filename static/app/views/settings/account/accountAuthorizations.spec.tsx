@@ -18,6 +18,32 @@ describe('AccountAuthorizations', () => {
     ).toBeInTheDocument();
   });
 
+  it('lists organizations that require SSO, and how to authorize them', async () => {
+    MockApiClient.addMockResponse({
+      url: '/api-authorizations/',
+      body: [
+        {
+          application: ApiApplicationFixture(),
+          homepageUrl: 'test.com',
+          id: '1',
+          scopes: [],
+          ssoOrganizations: [
+            {id: '1', slug: 'acme', name: 'Acme', status: 'authorized'},
+            {id: '2', slug: 'globex', name: 'Globex', status: 'unauthorized'},
+          ],
+        },
+      ],
+    });
+
+    render(<AccountAuthorizations />);
+
+    expect(await screen.findByText('Acme')).toBeInTheDocument();
+    expect(screen.getByText('Globex')).toBeInTheDocument();
+    expect(screen.getByText('No access')).toBeInTheDocument();
+    expect(screen.getByText(/reconnect the app/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: /Authorize/})).not.toBeInTheDocument();
+  });
+
   it('revokes authorizations correctly', async () => {
     MockApiClient.addMockResponse({
       url: '/api-authorizations/',
