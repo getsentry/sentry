@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import Any
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -1153,31 +1154,32 @@ class AssembleDownloadExploreTest(
 
     @patch("sentry.data_export.models.ExportedData.email_success")
     def test_explore_logs_jsonl_format(self, emailer: MagicMock) -> None:
+        now = before_now()
         logs = [
             self.create_ourlog(
                 {"body": "jsonl log message", "severity_text": "INFO"},
-                timestamp=before_now(minutes=10),
+                timestamp=now - timedelta(minutes=10),
                 organization=self.org,
                 project=self.project,
                 attributes={"custom.field": "test_value 1"},
             ),
             self.create_ourlog(
                 {"body": "jsonl log message two", "severity_text": "INFO"},
-                timestamp=before_now(minutes=8),
+                timestamp=now - timedelta(minutes=8),
                 organization=self.org,
                 project=self.project,
                 attributes={"custom.field": "test_value 2"},
             ),
             self.create_ourlog(
                 {"body": "jsonl log message three", "severity_text": "INFO"},
-                timestamp=before_now(minutes=4),
+                timestamp=now - timedelta(minutes=4),
                 organization=self.org,
                 project=self.project,
                 attributes={"custom.field": "test_value 3"},
             ),
         ]
         self.store_eap_items(logs)
-        fields = ["log.body", "severity_text"]
+        fields = ["timestamp", "log.body", "severity_text"]
         de = ExportedData.objects.create(
             user_id=self.user.id,
             organization=self.org,
@@ -1185,10 +1187,12 @@ class AssembleDownloadExploreTest(
             query_info={
                 "project": [self.project.id],
                 "field": fields,
+                # Unsorted exports have no defined row order, and this one stops before the last row.
+                "sort": ["timestamp"],
                 "query": "",
                 "dataset": "logs",
-                "start": before_now(minutes=15).isoformat(),
-                "end": before_now(seconds=30).isoformat(),
+                "start": (now - timedelta(minutes=15)).isoformat(),
+                "end": (now - timedelta(seconds=30)).isoformat(),
             },
             export_format=OutputMode.JSONL.value,
         )
