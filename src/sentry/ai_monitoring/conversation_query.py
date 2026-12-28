@@ -72,17 +72,18 @@ _CONVERSATION_TREE_LOOKUP_RE = re.compile(
 )
 
 
-# Sorts that don't add up span values: the latest span and the conversation ID.
-_UNSUMMED_SORT_EXPRESSIONS = {"max(timestamp)", "gen_ai.conversation.id"}
+# The one sort that doesn't depend on which of a conversation's spans are counted.
+_SPAN_INDEPENDENT_SORT_EXPRESSIONS = {"gen_ai.conversation.id"}
 
 
 def _get_tree_lookup_span_filter(query: str, sorts: Sequence[str] | None) -> str | None:
     """Return the span filter of a sub-conversation lookup, or None for other queries.
 
     Only spans that carry the tree are grouped then, so sorting by a total such as
-    cost would leave out the conversation's other spans. Lookups sorted that way keep
-    grouping every span, and so do callers that don't say how they sort (`sorts` is
-    None), since they may filter or sort by totals themselves.
+    cost, or by the latest span, would leave out the conversation's other spans. Only
+    lookups sorted by conversation ID filter spans first. Callers that don't say how
+    they sort (`sorts` is None) keep grouping every span too, since they may filter or
+    sort by totals themselves.
     """
     if sorts is None:
         return None
@@ -91,7 +92,7 @@ def _get_tree_lookup_span_filter(query: str, sorts: Sequence[str] | None) -> str
         return None
     for sort in sorts:
         field = AI_CONVERSATIONS_FIELDS.get(sort.removeprefix("-"))
-        if field is None or field[0] not in _UNSUMMED_SORT_EXPRESSIONS:
+        if field is None or field[0] not in _SPAN_INDEPENDENT_SORT_EXPRESSIONS:
             return None
     return match["descendants"]
 
