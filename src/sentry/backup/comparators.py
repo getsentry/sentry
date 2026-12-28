@@ -846,7 +846,10 @@ def get_default_comparators() -> dict[str, list[JSONScrubbingComparator]]:
                 UnorderedListComparator("scope_list"),
             ],
             "sentry.apiapplication": [HashObfuscatingComparator("client_id", "client_secret")],
-            "sentry.apiorganizationgrant": [
+            "sentry.apiauthorizationorganization": [
+                DateUpdatedComparator("date_added", "date_updated"),
+            ],
+            "sentry.apitokenorganization": [
                 DateUpdatedComparator("date_added", "date_updated"),
             ],
             "sentry.authidentity": [HashObfuscatingComparator("ident", "token")],

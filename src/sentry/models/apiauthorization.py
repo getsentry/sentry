@@ -33,8 +33,8 @@ class ApiAuthorization(Model, HasApiScopes):
         on_delete="CASCADE",
     )
 
-    # Off when the user chose organizations. Its ApiOrganizationGrant rows are then the only ones
-    # the application's tokens may access.
+    # Off when the user chose organizations. The application's tokens can then only access its
+    # ApiAuthorizationOrganization rows.
     all_organizations = models.BooleanField(default=True, db_default=True)
 
     class Meta:

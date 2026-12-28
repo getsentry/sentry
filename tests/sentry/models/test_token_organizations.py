@@ -1,10 +1,9 @@
 from sentry.hybridcloud.models import ApiTokenReplica
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
-from sentry.models.apiorganizationgrant import ApiOrganizationGrant
+from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
 from sentry.models.apitoken import ApiToken
-from sentry.models.authidentity import AuthIdentity
-from sentry.models.authprovider import AuthProvider
+from sentry.models.apitokenorganization import ApiTokenOrganization
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import TestCase
 from sentry.testutils.outbox import outbox_runner
@@ -32,37 +31,28 @@ class TokenOrganizationReplicationTest(TestCase):
         assert self.replicate(personal).organization_ids is None
         assert self.replicate(app_token).organization_ids is None
 
-    def test_personal_token_uses_its_own_grants(self) -> None:
-        provider = AuthProvider.objects.create(
-            organization_id=self.organization.id, provider="dummy"
-        )
-        identity = AuthIdentity.objects.create(auth_provider=provider, user=self.user, ident="a")
+    def test_personal_token_uses_its_own_organizations(self) -> None:
+        self.create_organization(owner=self.user)
         token = self.create_user_auth_token(self.user, all_organizations=False)
-        ApiOrganizationGrant.objects.create(
-            api_token=token, organization_id=self.organization.id, sso_identity=identity
+        for organization in (self.organization, self.other_organization):
+            ApiTokenOrganization.objects.create(api_token=token, organization_id=organization.id)
+
+        assert self.replicate(token).organization_ids == sorted(
+            [self.organization.id, self.other_organization.id]
         )
-        ApiOrganizationGrant.objects.create(
-            api_token=token, organization_id=self.other_organization.id
-        )
 
-        replica = self.replicate(token)
-
-        assert replica.organization_ids is not None
-        assert set(replica.organization_ids) == {self.organization.id, self.other_organization.id}
-        assert replica.sso_identity_ids == [identity.id]
-
-    def test_limited_token_without_grants_reaches_nothing(self) -> None:
+    def test_limited_token_without_organizations_reaches_nothing(self) -> None:
         token = self.create_user_auth_token(self.user, all_organizations=False)
 
         assert self.replicate(token).organization_ids == []
 
-    def test_app_token_uses_the_grants_of_its_authorization(self) -> None:
+    def test_app_token_uses_the_organizations_of_its_authorization(self) -> None:
         # Created before the user limited the application.
         token = ApiToken.objects.create(user=self.user, application=self.application)
         authorization = ApiAuthorization.objects.create(
             user=self.user, application=self.application, all_organizations=False
         )
-        ApiOrganizationGrant.objects.create(
+        ApiAuthorizationOrganization.objects.create(
             api_authorization=authorization, organization_id=self.organization.id
         )
 
