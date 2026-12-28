@@ -202,6 +202,12 @@ class OrganizationTraceItemsAttributesRankedEndpoint(OrganizationEventsEndpointB
             logger.warning("total_baseline is <= 0 (%s). Returning empty response", total_baseline)
             return Response(ranked_distribution)
 
+        # Aggregate filters (e.g. count_unique(user):>100) can drop the suspect total to 0
+        # while its distributions are still populated, which Seer can't score.
+        if total_outliers <= 0:
+            logger.warning("total_outliers is <= 0 (%s). Returning empty response", total_outliers)
+            return Response(ranked_distribution)
+
         logger.info(
             "compare_distributions params: baseline=%s, outliers=%s, total_outliers=%s, total_baseline=%s, config=%s, meta=%s",
             cohort_2_distribution,
