@@ -55,6 +55,22 @@ class ApiAuthorization(Model, HasApiScopes):
 
     __repr__ = sane_repr("user_id", "application_id")
 
+    @property
+    def organization_ids(self) -> list[int] | None:
+        """
+        The organizations the application can access, or None when it can access all of the
+        user's.
+        """
+        from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
+
+        if self.all_organizations:
+            return None
+        return sorted(
+            ApiAuthorizationOrganization.objects.filter(api_authorization=self).values_list(
+                "organization_id", flat=True
+            )
+        )
+
     def get_relocation_scope(self) -> RelocationScope:
         if getattr(self, "application_id", None) is not None:
             # TODO(getsentry/team-ospo#188): this should be extension scope once that gets added.

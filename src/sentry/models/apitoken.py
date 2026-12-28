@@ -545,7 +545,6 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
         A limited token whose authorization is gone gets an empty list, never None.
         """
         from sentry.models.apiauthorization import ApiAuthorization
-        from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
         from sentry.models.apitokenorganization import ApiTokenOrganization
 
         if self.application_id is None:
@@ -562,17 +561,11 @@ class ApiToken(ReplicatedControlModel, HasApiScopes):
             application_id=self.application_id,
             organization_id=self.scoping_organization_id,
         )
-        # Either one can limit the token, since code from before `all_organizations` existed
-        # can issue a token without copying it.
-        if self.all_organizations and (authorization is None or authorization.all_organizations):
-            return None
-        if authorization is None:
-            return []
-        return sorted(
-            ApiAuthorizationOrganization.objects.filter(
-                api_authorization=authorization
-            ).values_list("organization_id", flat=True)
-        )
+        # The authorization decides even when the token isn't marked as limited, since code from
+        # before `all_organizations` existed can issue a token without copying it.
+        if authorization is not None and not authorization.all_organizations:
+            return authorization.organization_ids
+        return None if self.all_organizations else []
 
 
 def is_api_token_auth(auth: object) -> TypeGuard[AuthenticatedToken | ApiToken | ApiTokenReplica]:
