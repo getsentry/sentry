@@ -14,7 +14,7 @@ import {Button, LinkButton} from '@sentry/scraps/button';
 import {CopyToClipboardButton} from '@sentry/scraps/clipboard';
 import {DropdownMenu, type MenuItemProps} from '@sentry/scraps/dropdownMenu';
 import {getDuration} from '@sentry/scraps/duration';
-import {InfoTip} from '@sentry/scraps/info';
+import {InfoText, InfoTip} from '@sentry/scraps/info';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {
@@ -220,6 +220,18 @@ function Highlights({
                 <Tag variant={comparison.variant}>{comparison.deltaText}</Tag>
               ) : null}
               <ClockDriftTag offsetMs={node.clockDriftOffsetMs} />
+              {isEAPSpanNode(node) && node.isColdStart ? (
+                <Tag variant="muted">
+                  <InfoText
+                    variant="inherit"
+                    title={t(
+                      'This request was the first one handled by a new serverless instance. Its duration includes the instance start up time.'
+                    )}
+                  >
+                    {t('Cold start')}
+                  </InfoText>
+                </Tag>
+              ) : null}
             </Flex>
           </Stack>
           <Stack gap="lg">
