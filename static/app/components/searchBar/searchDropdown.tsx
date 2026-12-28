@@ -83,7 +83,17 @@ export function SearchDropdown({
         </SearchItemsList>
       )}
 
-      <DropdownFooter>
+      <Flex
+        align="center"
+        justify="end"
+        wrap="wrap"
+        gap="md"
+        width="100%"
+        minHeight="45px"
+        padding="md"
+        background="secondary"
+        borderTopColor="secondary"
+      >
         <LinkButton
           size="xs"
           href="https://docs.sentry.io/product/sentry-basics/search/"
@@ -92,7 +102,7 @@ export function SearchDropdown({
         >
           {t('Read the docs')}
         </LinkButton>
-      </DropdownFooter>
+      </Flex>
     </SearchDropdownOverlay>
   );
 }
@@ -532,20 +542,6 @@ const Documentation = styled('span')`
   font-family: ${p => p.theme.font.family.sans};
   color: ${p => p.theme.tokens.content.secondary};
   white-space: pre;
-`;
-
-const DropdownFooter = styled('div')`
-  width: 100%;
-  min-height: 45px;
-  background-color: ${p => p.theme.tokens.background.secondary};
-  border-top: 1px solid ${p => p.theme.tokens.border.secondary};
-  flex-direction: row;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding: ${p => p.theme.space.md};
-  flex-wrap: wrap;
-  gap: ${p => p.theme.space.md};
 `;
 
 const QueryItemWrapper = styled('span')`
