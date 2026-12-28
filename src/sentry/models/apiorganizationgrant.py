@@ -84,9 +84,12 @@ def get_organization_grants(token: ApiToken) -> list[ApiOrganizationGrant] | Non
     """
     from sentry.models.apiauthorization import ApiAuthorization
 
-    grants = ApiOrganizationGrant.objects.order_by("organization_id")
     if token.application_id is None:
-        return None if token.all_organizations else list(grants.filter(api_token=token))
+        if token.all_organizations:
+            return None
+        return list(
+            ApiOrganizationGrant.objects.filter(api_token=token).order_by("organization_id")
+        )
 
     authorization = ApiAuthorization.objects.get_or_none(
         user_id=token.user_id,
@@ -97,4 +100,8 @@ def get_organization_grants(token: ApiToken) -> list[ApiOrganizationGrant] | Non
         return None
     if authorization is None:
         return []
-    return list(grants.filter(api_authorization=authorization))
+    return list(
+        ApiOrganizationGrant.objects.filter(api_authorization=authorization).order_by(
+            "organization_id"
+        )
+    )
