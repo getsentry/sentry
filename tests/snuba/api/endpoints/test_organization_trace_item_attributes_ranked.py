@@ -434,13 +434,15 @@ class OrganizationTraceItemsAttributesRankedEndpointTest(
     def test_empty_suspect_cohort_returns_empty_response(
         self, mock_compare_distributions: MagicMock
     ) -> None:
-        for tag, duration in [({"browser": "chrome"}, 100), ({"browser": "firefox"}, 50)]:
-            self._store_span(tags=tag, duration=duration)
+        self._store_span(tags={"browser": "chrome", "user": "user1"}, duration=50)
+        self._store_span(tags={"browser": "firefox", "user": "user2"}, duration=200)
 
+        # The aggregate filter drops the suspect total to 0 while its distribution buckets
+        # are still populated.
         response = self.do_request(
             query={
-                "query_1": "span.duration:>100000",
-                "query_2": "",
+                "query_1": "span.duration:<=100 count_unique(user):>1",
+                "query_2": "count_unique(user):>1",
             }
         )
 
