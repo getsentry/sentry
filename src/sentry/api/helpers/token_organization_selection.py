@@ -12,9 +12,8 @@ from rest_framework.request import Request
 from sentry import options
 from sentry.api.decorators import require_sudo
 from sentry.api.exceptions import RecentSignInRequired, SsoRequired, get_sso_login_url
-from sentry.auth.principal import is_organization_allowed, require_user
+from sentry.auth.principal import require_user
 from sentry.auth.services.access.service import access_service
-from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.apitoken import ApiToken
 from sentry.models.apitokenorganization import ApiTokenOrganization
 from sentry.models.authprovider import AuthProvider
@@ -38,15 +37,6 @@ class RequiredSso:
     is_complete: bool
     # Whether the user can access the organization on the web without SSO, for now.
     is_exempt: bool
-
-
-@dataclass(frozen=True)
-class OrganizationOption:
-    """An organization the user can give a token access to."""
-
-    organization: RpcOrganizationMapping
-    # Where to complete SSO before choosing the organization. None when nothing is left to do.
-    sso_login_url: str | None
 
 
 @dataclass(frozen=True)
@@ -102,14 +92,11 @@ def _get_required_sso(
     return required
 
 
-def get_token_organization_options(request: Request) -> list[OrganizationOption]:
-    user_id = require_user(request).id
-    organizations = [
-        org
-        for org in user_service.get_organizations(user_id=user_id, only_visible=True)
-        if is_organization_allowed(request, org.id)
-    ]
-    required_sso = _get_required_sso(request, user_id, {org.id for org in organizations})
+def get_sso_login_urls(
+    request: Request, organization_ids: Collection[int]
+) -> dict[int, str | None]:
+    """Where the user completes SSO for each organization. None when nothing is left to do."""
+    required_sso = _get_required_sso(request, require_user(request).id, organization_ids)
 
     def get_login_url(organization_id: int) -> str | None:
         sso = required_sso.get(organization_id)
@@ -117,10 +104,7 @@ def get_token_organization_options(request: Request) -> list[OrganizationOption]
             return None
         return get_sso_login_url(sso.organization, request, link_identity=sso.is_exempt)
 
-    return [
-        OrganizationOption(organization=org, sso_login_url=get_login_url(org.id))
-        for org in sorted(organizations, key=lambda org: org.name.lower())
-    ]
+    return {organization_id: get_login_url(organization_id) for organization_id in organization_ids}
 
 
 def check_organization_selection(

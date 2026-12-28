@@ -660,7 +660,6 @@ export type KnownSentryApiUrls =
   | '/teams/$organizationIdOrSlug/$teamIdOrSlug/time-to-resolution/'
   | '/teams/$organizationIdOrSlug/$teamIdOrSlug/unresolved-issue-age/'
   | '/tempest-ips/'
-  | '/token-organizations/'
   | '/uptime-ips/'
   | '/users/'
   | '/users/$userId/'

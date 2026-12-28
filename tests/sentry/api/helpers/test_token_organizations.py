@@ -346,13 +346,6 @@ class ViewerContextUserDataTest(ViewerContextUserTestCase):
             self.granted.slug
         ]
 
-    @override_options({"api.token-organizations.enabled": True})
-    def test_offers_only_its_organization(self) -> None:
-        response = self.request_from_seer(
-            "sentry-api-0-token-organizations", organization=self.granted
-        )
-        assert [org["slug"] for org in response.data["organizations"]] == [self.granted.slug]
-
     def test_lists_every_identity_when_off(self) -> None:
         response = self.request_user("sentry-api-0-user-identity-config")
         assert len(response.data) == 2

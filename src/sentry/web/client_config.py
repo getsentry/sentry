@@ -272,6 +272,8 @@ class _ClientConfig:
             yield "relocation:enabled"
         if features.has("system:multi-region"):
             yield "system:multi-region"
+        if options.get("api.token-organizations.enabled"):
+            yield "api:token-organizations"
 
     @property
     def needs_upgrade(self) -> bool:
