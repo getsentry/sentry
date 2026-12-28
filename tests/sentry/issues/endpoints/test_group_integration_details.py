@@ -7,6 +7,7 @@ import responses
 from fixtures.vsts import WORK_ITEM_RESPONSE
 from sentry.integrations.example.integration import ExampleIntegration
 from sentry.integrations.gitlab.client import GitLabApiClient
+from sentry.integrations.mixins.issues import add_user_attribution
 from sentry.integrations.models import Integration
 from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.services.integration import integration_service
@@ -1008,6 +1009,12 @@ class GroupIntegrationDetailsTest(APITestCase):
         self.create_member(user=user, organization=self.organization, teams=[self.team])
 
         assert self._create_issue_description(user, "Something broke") == "Something broke"
+
+    def test_user_attribution_with_null_name(self) -> None:
+        # The test database rejects a null name, so set it only in memory.
+        user = self.create_user()
+        with mock.patch.object(user, "name", None):
+            assert add_user_attribution("Something broke", user) == "Something broke"
 
     def test_post_leaves_empty_description_for_provider_to_validate(self) -> None:
         user = self.create_user(name="Jane Doe")

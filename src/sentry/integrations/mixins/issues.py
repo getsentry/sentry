@@ -59,7 +59,8 @@ def add_user_attribution(text: str, principal: RequestPrincipal) -> str:
     store the email as the name, so a name with an "@" doesn't count. The text is unchanged
     when no name is available.
     """
-    name = " ".join(principal.name.split()) if has_user(principal) else ""
+    # The name can be null on some servers, despite the schema.
+    name = " ".join((principal.name or "").split()) if has_user(principal) else ""
     if not text or not name or "@" in name:
         return text
     # Underscores mean italics in both Markdown and Jira's wiki markup.
