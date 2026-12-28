@@ -166,6 +166,15 @@ class TokenOrganizationRequired(SentryAPIException):
         )
 
 
+class ViewerContextOrganizationMismatch(SentryAPIException):
+    """A service that works for a user in one organization asked for another one."""
+
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "viewer-context-organization-mismatch"
+    auth_challenge = False
+    message = "This request can only access the organization that it was made for."
+
+
 class MemberDisabledOverLimit(SentryAPIException):
     status_code = status.HTTP_401_UNAUTHORIZED
     code = "member-disabled-over-limit"

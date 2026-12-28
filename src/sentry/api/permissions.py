@@ -17,7 +17,10 @@ from sentry.api.exceptions import (
     SuperuserRequired,
     TwoFactorRequired,
 )
-from sentry.api.helpers.token_organizations import get_token_organization_error
+from sentry.api.helpers.token_organizations import (
+    check_viewer_context_organization,
+    get_token_organization_error,
+)
 from sentry.auth import access
 from sentry.auth.deprecated_scope_translation import record_deprecated_scope_translation
 from sentry.auth.principal import acting_user_id, has_user
@@ -289,6 +292,7 @@ class SentryPermission(ScopedPermission):
 
             return
 
+        check_viewer_context_organization(request, org_context)
         request.access = access.from_request_org_and_scopes(
             request=request,
             rpc_user_org_context=org_context,

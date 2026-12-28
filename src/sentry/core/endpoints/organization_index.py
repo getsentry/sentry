@@ -17,7 +17,7 @@ from sentry import ratelimits as ratelimiter
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import Endpoint, all_silo_endpoint
 from sentry.api.bases.organization import OrganizationPermission
-from sentry.api.helpers.token_organizations import get_token_organization_ids
+from sentry.api.helpers.token_organizations import get_request_organization_ids
 from sentry.api.paginator import DateTimePaginator, OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.organization import (
@@ -178,7 +178,7 @@ class OrganizationIndexEndpoint(Endpoint):
             if agent_organization_id is None:
                 raise PermissionDenied
 
-        token_organization_ids = get_token_organization_ids(request.auth)
+        token_organization_ids = get_request_organization_ids(request)
         queryset = Organization.objects.distinct()
 
         if owner_only and request.user.is_authenticated:
@@ -339,7 +339,7 @@ class OrganizationIndexEndpoint(Endpoint):
             if request.auth and request.auth.organization_id is not None and queryset.count() > 1:
                 # If a token is limited to one organization, this endpoint should only return that one organization
                 queryset = queryset.filter(organization_id=request.auth.organization_id)
-            token_organization_ids = get_token_organization_ids(request.auth)
+            token_organization_ids = get_request_organization_ids(request)
             if token_organization_ids is not None:
                 queryset = queryset.filter(organization_id__in=token_organization_ids)
 
@@ -442,7 +442,7 @@ class OrganizationIndexEndpoint(Endpoint):
         )
         if organization_id is not None:
             org_mappings_query = org_mappings_query.filter(organization_id=organization_id)
-        token_organization_ids = get_token_organization_ids(request.auth)
+        token_organization_ids = get_request_organization_ids(request)
         if token_organization_ids is not None:
             org_mappings_query = org_mappings_query.filter(
                 organization_id__in=token_organization_ids

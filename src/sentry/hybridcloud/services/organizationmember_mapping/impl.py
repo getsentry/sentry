@@ -31,6 +31,9 @@ class DatabaseBackedOrganizationMemberMappingService(OrganizationMemberMappingSe
     ) -> RpcOrganizationMemberMapping:
         def apply_update(orm_mapping: OrganizationMemberMapping) -> None:
             adding_user = not orm_mapping.user_id and mapping.user_id is not None
+            if orm_mapping.user_id is not None and orm_mapping.user_id != mapping.user_id:
+                # A member removed for missing 2FA stays as a pending invite without a user.
+                delete_member_grants(orm_mapping.user_id, organization_id)
             orm_mapping.role = mapping.role
             setattr(orm_mapping, "user_id", mapping.user_id)
             orm_mapping.email = mapping.email
