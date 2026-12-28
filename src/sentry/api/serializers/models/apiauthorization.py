@@ -38,12 +38,13 @@ class ApiAuthorizationSerializer(Serializer[ApiAuthorizationSerializerResponse])
         }
 
         organization_ids = defaultdict[int | None, list[str]](list)
-        for grant in get_current_grants(
-            ApiOrganizationGrant.objects.filter(
-                api_authorization__in=[item.id for item in item_list if not item.all_organizations]
-            )
-        ):
-            organization_ids[grant.api_authorization_id].append(str(grant.organization_id))
+        limited = [item.id for item in item_list if not item.all_organizations]
+        # Grants are only in the control silo, so don't query them without a reason.
+        if limited:
+            for grant in get_current_grants(
+                ApiOrganizationGrant.objects.filter(api_authorization__in=limited)
+            ):
+                organization_ids[grant.api_authorization_id].append(str(grant.organization_id))
 
         attrs: dict[ApiAuthorization, dict[str, object]] = {}
         for item in item_list:
