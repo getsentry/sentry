@@ -21,9 +21,9 @@ from sentry.api.helpers.oauth_consent import (
     persist_authorization,
     resolve_organization,
 )
-from sentry.api.helpers.token_organization_grants import are_token_organizations_enabled
+from sentry.api.helpers.token_organization_selection import are_token_organizations_enabled
 from sentry.models.apiapplication import ApiApplication
-from sentry.models.apiorganizationgrant import get_authorization_grants, get_current_grants
+from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apisetupcode import ApiSetupCode
 from sentry.models.organization import OrganizationStatus
 from sentry.organizations.services.organization.service import organization_service
@@ -165,9 +165,13 @@ def _is_organization_granted(handoff: AgentHandoff, organization_id: int | None)
     """
     if not are_token_organizations_enabled():
         return True
-    grants = get_authorization_grants(handoff.application_id, handoff.user_id, organization_id)
-    return any(
-        grant.organization_id == handoff.organization_id for grant in get_current_grants(grants)
+    authorization = ApiAuthorization.objects.get_or_none(
+        application_id=handoff.application_id,
+        user_id=handoff.user_id,
+        organization_id=organization_id,
+    )
+    return authorization is not None and handoff.organization_id in (
+        authorization.organization_ids or ()
     )
 
 

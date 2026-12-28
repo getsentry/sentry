@@ -2,18 +2,15 @@ from collections.abc import Iterable
 
 from django.test import override_settings
 from django.urls import reverse
-from django.utils import timezone
 from rest_framework.response import Response
 
-from sentry.deletions.tasks.hybrid_cloud import schedule_hybrid_cloud_foreign_key_jobs
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
-from sentry.models.apiorganizationgrant import ApiOrganizationGrant
+from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
 from sentry.models.apitoken import ApiToken
-from sentry.models.authidentity import AuthIdentity
+from sentry.models.apitokenorganization import ApiTokenOrganization
 from sentry.models.authprovider import AuthProvider
 from sentry.models.organization import Organization
-from sentry.models.organizationmember import OrganizationMember
 from sentry.silo.base import SiloMode
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.helpers.options import override_options
@@ -42,34 +39,17 @@ class TokenOrganizationsTestCase(APITestCase):
         self,
         *organizations: Organization,
         user: User | None = None,
-        identity: AuthIdentity | None = None,
     ) -> ApiToken:
         with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
             token = ApiToken.objects.create(
                 user=user or self.member, scope_list=SCOPES, all_organizations=False
             )
             for organization in organizations:
-                ApiOrganizationGrant.objects.create(
-                    api_token=token, organization_id=organization.id, sso_identity=identity
+                ApiTokenOrganization.objects.create(
+                    api_token=token, organization_id=organization.id
                 )
             token.save()
         return token
-
-    def require_sso(self, organization: Organization, user: User) -> AuthIdentity:
-        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
-            provider = AuthProvider.objects.create(
-                organization_id=organization.id, provider="dummy"
-            )
-            identity = AuthIdentity.objects.create(
-                auth_provider=provider, user=user, ident=str(user.id), last_verified=timezone.now()
-            )
-        with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
-            member = OrganizationMember.objects.get(
-                organization_id=organization.id, user_id=user.id
-            )
-            setattr(member.flags, "sso:linked", True)
-            member.save()
-        return identity
 
     def request_as(self, token: ApiToken, name: str, *args: object, **query: str) -> Response:
         return self.client.get(
@@ -113,7 +93,7 @@ class TokenOrganizationsTest(TokenOrganizationsTestCase):
             authorization = ApiAuthorization.objects.create(
                 user=self.member, application=application, all_organizations=False
             )
-            ApiOrganizationGrant.objects.create(
+            ApiAuthorizationOrganization.objects.create(
                 api_authorization=authorization, organization_id=self.granted.id
             )
             token = ApiToken.objects.create(
@@ -128,6 +108,13 @@ class TokenOrganizationsTest(TokenOrganizationsTestCase):
             self.request_organization(token, self.other), self.other, "authorizations"
         )
 
+    def test_keeps_an_organization_that_turns_on_sso(self) -> None:
+        token = self.create_limited_token(self.granted)
+        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
+            AuthProvider.objects.create(organization_id=self.granted.id, provider="dummy")
+
+        assert self.request_organization(token, self.granted).status_code == 200
+
     def test_does_not_name_an_organization_the_user_is_not_in(self) -> None:
         token = self.create_limited_token(self.granted)
         organization = self.create_organization()
@@ -136,41 +123,6 @@ class TokenOrganizationsTest(TokenOrganizationsTestCase):
 
         assert response.status_code == 403
         assert organization.slug not in str(response.data)
-
-
-@all_silo_test
-class TokenOrganizationsSsoTest(TokenOrganizationsTestCase):
-    def test_requires_a_grant_made_with_the_current_identity(self) -> None:
-        before_sso = self.create_limited_token(self.granted)
-        identity = self.require_sso(self.granted, self.member)
-        with_sso = self.create_limited_token(self.granted, identity=identity)
-
-        self.assert_refused(
-            self.request_organization(before_sso, self.granted), self.granted, "api/auth-tokens"
-        )
-        assert self.request_organization(with_sso, self.granted).status_code == 200
-
-    def test_ends_when_the_identity_is_removed(self) -> None:
-        identity = self.require_sso(self.granted, self.member)
-        token = self.create_limited_token(self.granted, identity=identity)
-
-        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
-            identity.delete()
-        # Cells remove their copy of the identity in this job.
-        with self.tasks(), assume_test_silo_mode(SiloMode.CELL):
-            schedule_hybrid_cloud_foreign_key_jobs()
-
-        assert self.request_organization(token, self.granted).status_code == 403
-
-    def test_ignores_sso_that_is_not_required(self) -> None:
-        self.require_sso(self.granted, self.member)
-        with assume_test_silo_mode(SiloMode.CONTROL), outbox_runner():
-            provider = AuthProvider.objects.get(organization_id=self.granted.id)
-            provider.flags.allow_unlinked = True
-            provider.save()
-        token = self.create_limited_token(self.granted)
-
-        assert self.request_organization(token, self.granted).status_code == 200
 
 
 @all_silo_test
@@ -207,16 +159,6 @@ class ProjectIndexTest(TokenOrganizationsTestCase):
 
         assert response.status_code == 200
         assert [p["organization"]["slug"] for p in response.data] == [self.granted.slug]
-
-    def test_requires_current_sso(self) -> None:
-        self.create_projects([self.granted])
-        token = self.create_limited_token(self.granted)
-        self.require_sso(self.granted, self.member)
-
-        response = self.request_as(token, "sentry-api-0-projects")
-
-        assert response.status_code == 200
-        assert response.data == []
 
 
 @control_silo_test

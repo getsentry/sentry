@@ -8,7 +8,7 @@ from django.contrib.auth.models import AnonymousUser
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.api.serializers.models.apiapplication import ApiApplicationSerializerResponse
 from sentry.models.apiauthorization import ApiAuthorization
-from sentry.models.apiorganizationgrant import ApiOrganizationGrant, get_current_grants
+from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
 from sentry.organizations.services.organization import organization_service
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -39,12 +39,12 @@ class ApiAuthorizationSerializer(Serializer[ApiAuthorizationSerializerResponse])
 
         organization_ids = defaultdict[int | None, list[str]](list)
         limited = [item.id for item in item_list if not item.all_organizations]
-        # Grants are only in the control silo, so don't query them without a reason.
+        # These are only in the control silo, so don't query them without a reason.
         if limited:
-            for grant in get_current_grants(
-                ApiOrganizationGrant.objects.filter(api_authorization__in=limited)
-            ):
-                organization_ids[grant.api_authorization_id].append(str(grant.organization_id))
+            for row in ApiAuthorizationOrganization.objects.filter(
+                api_authorization__in=limited
+            ).order_by("organization_id"):
+                organization_ids[row.api_authorization_id].append(str(row.organization_id))
 
         attrs: dict[ApiAuthorization, dict[str, object]] = {}
         for item in item_list:

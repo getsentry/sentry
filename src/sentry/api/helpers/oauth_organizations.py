@@ -9,7 +9,7 @@ from rest_framework import serializers
 from rest_framework.request import Request
 
 from sentry.api.helpers.oauth_consent import resolve_organization
-from sentry.api.helpers.token_organization_grants import (
+from sentry.api.helpers.token_organization_selection import (
     OrganizationOption,
     OrganizationSelection,
     are_token_organizations_enabled,
@@ -21,7 +21,6 @@ from sentry.api.serializers.rest_framework.oauth_consent import ConsentDecision
 from sentry.auth.principal import require_user
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
-from sentry.models.apiorganizationgrant import get_authorization_grants, get_current_grants
 from sentry.security.utils import capture_security_activity
 
 
@@ -51,13 +50,11 @@ def get_application_organization_options(
 
     selected_ids = None
     if not application.requires_org_level_access:
-        user_id = require_user(request).id
         authorization = ApiAuthorization.objects.get_or_none(
-            application=application, user_id=user_id, organization_id=None
+            application=application, user_id=require_user(request).id, organization_id=None
         )
-        if authorization is not None and not authorization.all_organizations:
-            grants = get_current_grants(get_authorization_grants(application.id, user_id, None))
-            selected_ids = [grant.organization_id for grant in grants]
+        if authorization is not None:
+            selected_ids = authorization.organization_ids
     return ApplicationOrganizationOptions(
         options=get_token_organization_options(request), selected_ids=selected_ids
     )
@@ -83,11 +80,13 @@ def check_application_organizations(
         raise serializers.ValidationError(
             {"organizationIds": ["Choose the organizations this application can access."]}
         )
+    authorization = ApiAuthorization.objects.get_or_none(
+        application=application, user_id=user_id, organization_id=organization_id
+    )
+    current_ids = authorization.organization_ids if authorization is not None else None
     return ApplicationOrganizations(
         organization_id=organization_id,
-        selection=check_organization_selection(
-            request, chosen, get_authorization_grants(application.id, user_id, organization_id)
-        ),
+        selection=check_organization_selection(request, chosen, current_ids or ()),
     )
 
 

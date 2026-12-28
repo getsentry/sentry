@@ -9,7 +9,7 @@ from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
 from sentry.api.helpers.oauth_consent import revoke_authorization
 from sentry.api.helpers.oauth_organizations import notify_organizations_added
-from sentry.api.helpers.token_organization_grants import (
+from sentry.api.helpers.token_organization_selection import (
     TokenOrganizationIdsField,
     check_organization_selection,
     save_authorization_organizations,
@@ -21,7 +21,6 @@ from sentry.auth.principal import is_owned_by_acting_user
 from sentry.hybridcloud.models.outbox import outbox_context
 from sentry.models.apiapplication import ApiApplicationStatus
 from sentry.models.apiauthorization import ApiAuthorization
-from sentry.models.apiorganizationgrant import get_authorization_grants
 from sentry.models.apitoken import ApiToken
 
 
@@ -83,7 +82,7 @@ class ApiAuthorizationsEndpoint(Endpoint):
         selection = check_organization_selection(
             request,
             result["organizationIds"],
-            get_authorization_grants(application.id, api_authorization.user_id, None),
+            api_authorization.organization_ids or (),
         )
         with outbox_context(
             transaction.atomic(using=router.db_for_write(ApiAuthorization)),

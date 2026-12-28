@@ -36,8 +36,6 @@ class ApiTokenReplica(Model, HasApiScopes):
     )
     # The organizations the token may access. Null means all of its user's, empty means none.
     organization_ids = ArrayField(BoundedBigIntegerField(), null=True)
-    # The SSO identities those organizations were granted with.
-    sso_identity_ids = ArrayField(BoundedBigIntegerField(), default=list, db_default=[])
 
     class Meta:
         app_label = "hybridcloud"

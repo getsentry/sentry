@@ -15,13 +15,13 @@ from sentry.api.helpers.oauth_consent import (
     persist_authorization,
     revoke_authorization,
 )
-from sentry.api.helpers.token_organization_grants import OrganizationSelection
+from sentry.api.helpers.token_organization_selection import OrganizationSelection
 from sentry.hybridcloud.models import ApiTokenReplica
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
+from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
 from sentry.models.apidevicecode import DeviceCodeStatus
 from sentry.models.apigrant import ApiGrant, InvalidGrantError
-from sentry.models.apiorganizationgrant import ApiOrganizationGrant
 from sentry.models.apitoken import ApiToken
 from sentry.models.organization import Organization
 from sentry.onboarding.agentic_progress.service import get_onboarding_progress_service
@@ -45,15 +45,16 @@ class ApplicationOrganizationsTestCase(TokenOrganizationsTestCase):
             self.member.id,
             ["org:read"],
             None,
-            OrganizationSelection(kept=frozenset(), added={org.id: None for org in organizations}),
+            OrganizationSelection(
+                kept=frozenset(), added=frozenset(org.id for org in organizations)
+            ),
         )
         return ApiAuthorization.objects.get(application=self.application, user=self.member)
 
     def assert_application_organizations(self, *organizations: Organization) -> None:
         authorization = ApiAuthorization.objects.get(application=self.application, user=self.member)
         assert authorization.all_organizations is False
-        grants = ApiOrganizationGrant.objects.filter(api_authorization=authorization)
-        assert {grant.organization_id for grant in grants} == {org.id for org in organizations}
+        assert authorization.organization_ids == sorted(org.id for org in organizations)
 
     def assert_token_reaches(self, token: ApiToken, *organizations: Organization) -> None:
         with assume_test_silo_mode(SiloMode.CELL):
@@ -178,7 +179,12 @@ class AuthorizeOrganizationsTest(ApplicationOrganizationsTestCase):
 
         self.assert_token_reaches(token, self.first)
 
-    def test_asks_again_unless_the_earlier_choice_still_works(self) -> None:
+        # Losing the authorization must not widen a token it limited.
+        ApiAuthorization.objects.filter(application=self.application).delete()
+        token.refresh_from_db()
+        assert token.organization_ids == []
+
+    def test_asks_again_when_nothing_chosen_is_left(self) -> None:
         def has_consent() -> bool:
             return has_existing_consent(self.application, self.member.id, ["org:read"])
 
@@ -190,10 +196,7 @@ class AuthorizeOrganizationsTest(ApplicationOrganizationsTestCase):
         self.authorize(self.first, self.second)
         assert has_consent()
 
-        self.require_sso(self.first)
-        assert not has_consent()
-
-        ApiOrganizationGrant.objects.filter(api_authorization=authorization).delete()
+        ApiAuthorizationOrganization.objects.filter(api_authorization=authorization).delete()
         assert not has_consent()
 
     def test_application_with_one_organization(self) -> None:
@@ -405,7 +408,7 @@ class ConcurrentIssueTest(TransactionTestCase):
             user_id,
             ["org:read"],
             None,
-            OrganizationSelection(kept=frozenset(), added={organization.id: None}),
+            OrganizationSelection(kept=frozenset(), added=frozenset({organization.id})),
         )
         started = Event()
 
@@ -418,7 +421,7 @@ class ConcurrentIssueTest(TransactionTestCase):
                     user_id,
                     [],
                     None,
-                    OrganizationSelection(kept=frozenset(), added={}),
+                    OrganizationSelection(kept=frozenset(), added=frozenset()),
                 )
             finally:
                 close_old_connections()

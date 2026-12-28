@@ -3,7 +3,7 @@ from typing import TypedDict, TypeVar
 from rest_framework import serializers
 
 from sentry.api.helpers.oauth_consent import OAuthDecision
-from sentry.api.helpers.token_organization_grants import TokenOrganizationIdsField
+from sentry.api.helpers.token_organization_selection import TokenOrganizationIdsField
 from sentry.api.serializers.rest_framework import CamelSnakeSerializer
 
 

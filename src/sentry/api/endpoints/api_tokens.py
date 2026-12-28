@@ -18,7 +18,7 @@ from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
 from sentry.api.decorators import require_sudo
 from sentry.api.exceptions import ResourceDoesNotExist
-from sentry.api.helpers.token_organization_grants import (
+from sentry.api.helpers.token_organization_selection import (
     OrganizationSelection,
     TokenOrganizationIdsField,
     are_token_organizations_enabled,
@@ -35,7 +35,6 @@ from sentry.hybridcloud.models.outbox import (
     OutboxFlushError,
     outbox_context,
 )
-from sentry.models.apiorganizationgrant import ApiOrganizationGrant
 from sentry.models.apitoken import ApiToken
 from sentry.security.utils import capture_security_activity
 from sentry.types.token import AuthTokenType
@@ -145,7 +144,7 @@ class ApiTokensEndpoint(Endpoint):
             selection: OrganizationSelection | None = None
             if "organizationIds" in result:
                 selection = check_organization_selection(
-                    request, result["organizationIds"], ApiOrganizationGrant.objects.none()
+                    request, result["organizationIds"], current_ids=()
                 )
                 require_recent_sign_in(request)
             else:

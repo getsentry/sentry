@@ -17,7 +17,7 @@ from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
 from sentry.api.endpoints.api_tokens import get_appropriate_user_id
 from sentry.api.exceptions import ResourceDoesNotExist
-from sentry.api.helpers.token_organization_grants import (
+from sentry.api.helpers.token_organization_selection import (
     OrganizationSelection,
     TokenOrganizationIdsField,
     check_organization_selection,
@@ -33,7 +33,6 @@ from sentry.api.serializers import serialize
 from sentry.api.utils import to_valid_int_id
 from sentry.auth.principal import is_acting_user, require_user
 from sentry.hybridcloud.models.outbox import OutboxFlushError, outbox_context
-from sentry.models.apiorganizationgrant import ApiOrganizationGrant
 from sentry.models.apitoken import ApiToken
 from sentry.security.utils import capture_security_activity
 
@@ -112,7 +111,7 @@ class ApiTokenDetailsEndpoint(Endpoint):
             selection = check_organization_selection(
                 request,
                 result["organizationIds"],
-                ApiOrganizationGrant.objects.filter(api_token=instance),
+                instance.organization_ids or (),
             )
 
         try:

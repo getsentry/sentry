@@ -6,7 +6,7 @@ from typing import Literal, TypedDict
 from django.conf import settings
 from django.db import IntegrityError, router, transaction
 
-from sentry.api.helpers.token_organization_grants import (
+from sentry.api.helpers.token_organization_selection import (
     OrganizationSelection,
     are_token_organizations_enabled,
     save_authorization_organizations,
@@ -17,7 +17,6 @@ from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apidevicecode import ApiDeviceCode
 from sentry.models.apigrant import ApiGrant
-from sentry.models.apiorganizationgrant import get_authorization_grants, get_current_grants
 from sentry.models.apisetupcode import ApiSetupCode
 from sentry.models.apitoken import ApiToken
 from sentry.users.services.user.service import user_service
@@ -467,12 +466,9 @@ def has_existing_consent(application: ApiApplication, user_id: int, scopes: Sequ
     except ApiAuthorization.DoesNotExist:
         return False
 
-    if are_token_organizations_enabled():
-        # The user has to choose again when nothing they chose is left, or when an
-        # organization's SSO changed since.
-        grants = get_authorization_grants(application.id, user_id, None)
-        if not grants or len(get_current_grants(grants)) < len(grants):
-            return False
+    # The user has to choose when they never did, or when nothing they chose is left.
+    if are_token_organizations_enabled() and not authorization.organization_ids:
+        return False
 
     return all(authorization.has_scope(scope) for scope in scopes)
 
