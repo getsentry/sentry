@@ -607,7 +607,7 @@ class BaseView(View, OrganizationMixin):
         return self.redirect(redirect_uri)
 
 
-def _uses_token(request: HttpRequest) -> bool:
+def uses_token(request: HttpRequest) -> bool:
     # These pages are for signed-in people. Tokens belong on the API, which applies their scopes.
     return getattr(request, "auth", None) is not None
 
@@ -663,7 +663,7 @@ class AbstractOrganizationView(BaseView, abc.ABC):
     def is_auth_required(
         self, request: HttpRequest, organization_slug: str | None = None, *args: Any, **kwargs: Any
     ) -> bool:
-        if _uses_token(request):
+        if uses_token(request):
             return True
 
         result = super().is_auth_required(request, *args, **kwargs)
@@ -692,7 +692,7 @@ class AbstractOrganizationView(BaseView, abc.ABC):
         return False
 
     def handle_auth_required(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        if _uses_token(request):
+        if uses_token(request):
             return HttpResponse(
                 "This page requires a signed-in browser session. Use the API with a token instead.",
                 status=403,
