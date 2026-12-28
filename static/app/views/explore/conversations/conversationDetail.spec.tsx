@@ -137,7 +137,6 @@ describe('ConversationDetailPage span default selection', () => {
   let clientWidth: jest.SpyInstance;
 
   beforeEach(() => {
-    // jsdom has no layout, so give the page room for two columns.
     clientWidth = jest
       .spyOn(Element.prototype, 'clientWidth', 'get')
       .mockReturnValue(1200);

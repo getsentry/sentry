@@ -106,7 +106,6 @@ describe('ConversationViewContent', () => {
   let clientWidth: jest.SpyInstance;
 
   beforeEach(() => {
-    // jsdom has no layout, so give the view room for two columns.
     clientWidth = jest
       .spyOn(Element.prototype, 'clientWidth', 'get')
       .mockReturnValue(1200);
@@ -699,7 +698,6 @@ describe('ConversationViewContent', () => {
       );
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-      // The selected span comes from the URL, which updates after the search does.
       await userEvent.click(screen.getByRole('button', {name: 'Next match'}));
       await waitFor(() =>
         expect(onSelectSpan).toHaveBeenLastCalledWith('span-b', 'assistant')

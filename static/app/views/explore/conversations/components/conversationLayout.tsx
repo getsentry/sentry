@@ -114,23 +114,16 @@ export function SpanDetailCard({
   );
 }
 
-type RenderDetail = (props: {isSheet: boolean}) => React.ReactNode;
-
-/**
- * Shows the detail beside the content, or in a bottom sheet when there is no
- * room for two columns.
- */
 export function ConversationContentLayout({
   left,
-  renderDetail,
+  right,
   onCloseDetail,
   leftPadding = 'md',
   contentRef,
 }: {
   left: React.ReactNode;
   onCloseDetail: () => void;
-  /** Returns null when there is no detail to show. */
-  renderDetail: RenderDetail;
+  right: (isSheet: boolean) => React.ReactNode;
   contentRef?: React.Ref<HTMLDivElement>;
   leftPadding?: React.ComponentProps<typeof Container>['padding'];
 }) {
@@ -146,7 +139,7 @@ export function ConversationContentLayout({
         >
           <Flex height="100%" width="100%" minHeight="0" minWidth="0">
             <MeasuredContentSplit
-              renderDetail={renderDetail}
+              renderDetail={right}
               onCloseDetail={onCloseDetail}
               content={
                 <Container
@@ -180,21 +173,19 @@ function MeasuredContentSplit({
 }: {
   content: React.ReactNode;
   onCloseDetail: () => void;
-  renderDetail: RenderDetail;
+  renderDetail: (isSheet: boolean) => React.ReactNode;
 }) {
   const [storedSize, setStoredSize] = useLocalStorageState(
     SPLIT_LAYOUT_STORAGE_KEY,
     MAX_CONTENT_WIDTH
   );
   const isSheet = useResponsivePropValue({zero: true, '2xl': false});
-  // The breakpoint is `zero` until the container is measured on mount. Opening
-  // the sheet before then would flash it on desktop when a link selects a span.
   const [isMeasured, setIsMeasured] = useState(false);
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect
     setIsMeasured(true);
   }, []);
-  const detail = renderDetail({isSheet});
+  const detail = renderDetail(isSheet);
 
   return (
     <Fragment>

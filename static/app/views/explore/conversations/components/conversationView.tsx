@@ -179,8 +179,6 @@ export function ConversationViewContent({
     }
   }, [canAutoFetchNextPage, isLoading, loadNextPage, needsMoreSelectionData]);
 
-  // Search selects each match as the user steps through them. A sheet would
-  // cover the search bar, so it stays closed until the user taps the match.
   const [isSearchSelection, setIsSearchSelection] = useState(false);
   const sheetNode = isSearchSelection ? undefined : selectedNode;
 
@@ -292,11 +290,10 @@ export function ConversationViewContent({
           </Fragment>
         }
         onCloseDetail={handleCloseDetail}
-        renderDetail={({isSheet}) => {
-          // Show the detail once a span is resolved: a deep link or manual
-          // selection (either tab), or the timeline's default span. A sheet
-          // covers the timeline, so it skips the default. While loading, only
-          // the deep-linked skeleton is known.
+        right={isSheet => {
+          // Show the detail pane once a span is resolved: a deep link or manual
+          // selection (either tab), or the timeline's default span. While
+          // loading, only the deep-linked skeleton is known.
           const node = isSheet ? sheetNode : displayedNode;
           return isDetailLoading || node ? (
             <ConversationSpanDetail
