@@ -79,6 +79,43 @@ def is_owned_by_acting_user(principal: RequestPrincipal, field: str = "user_id")
     return Q(**{field: user_id}) if user_id is not None else Q(pk__in=[])
 
 
+def get_allowed_organization_ids(request: HttpRequest | Request) -> list[int] | None:
+    """
+    The organizations the credential is limited to, or None when it isn't limited.
+
+    This doesn't check that the user behind it is a member.
+    """
+    # circular: models import this module
+    from sentry import options
+    from sentry.models.apitoken import is_api_token_auth
+
+    # A service, such as Seer, works for the user in one organization. Its request doesn't say
+    # which token started the work, but that token had access to this organization.
+    organization_id = getattr(request, "viewer_context_organization_id", None)
+    if organization_id is not None and options.get("api.token-organizations.enabled"):
+        return [organization_id]
+
+    auth = getattr(request, "auth", None)
+    return auth.organization_ids if is_api_token_auth(auth) else None
+
+
+def is_organization_allowed(request: HttpRequest | Request, organization_id: int) -> bool:
+    """Whether the credential can reach the organization. True when it isn't limited."""
+    organization_ids = get_allowed_organization_ids(request)
+    return organization_ids is None or organization_id in organization_ids
+
+
+def is_in_allowed_organization(request: HttpRequest | Request, field: str = "organization_id") -> Q:
+    """
+    Rows in the organizations that the credential can reach: every row when it isn't limited.
+
+    ``filter()`` with it when a query covers all of a user's organizations. For a single
+    organization, ``request.access`` already checks it.
+    """
+    organization_ids = get_allowed_organization_ids(request)
+    return Q() if organization_ids is None else Q(**{f"{field}__in": organization_ids})
+
+
 def get_request_auth_kind(request: HttpRequest | Request) -> str:
     """Returns the authentication method (api_token, session, etc) for use in
     telemetry."""
