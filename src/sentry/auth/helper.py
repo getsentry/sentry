@@ -123,10 +123,10 @@ ERR_MERGE_FAILED = _(
 
 # The login page of an install with one organization can offer only SSO, so it needs the reset.
 ERR_LOGIN_BEFORE_LINKING = _(
-    "This browser is new to your account. "
-    '<a href="{login_url}">Log in with your password</a> first, or '
-    '<a href="{recover_url}">reset your password</a> if the login page only offers SSO. '
-    "Then sign in with your SSO provider again."
+    # The line break keeps the text clear of the alert's close button.
+    "This browser is new to your account.\n"
+    '<a href="{login_url}">Log in with your password</a> or '
+    '<a href="{recover_url}">reset your password</a>, then sign in with SSO again.'
 )
 
 
