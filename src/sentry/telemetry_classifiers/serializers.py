@@ -255,7 +255,7 @@ class TelemetryClassifierRequestSerializer(CamelSnakeSerializer[TelemetryClassif
         has_access, detail = has_seer_access_with_detail(organization)
         if not has_access:
             raise PermissionDenied(detail)
-        if attrs["dataset"] != Dataset.CONVERSATION:
+        if attrs["dataset"] not in CUSTOM_CLASSIFIER_DATASETS:
             raise serializers.ValidationError(
                 {"dataset": "Custom classifiers don't support this dataset."}
             )
