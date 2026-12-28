@@ -182,13 +182,13 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
                 return self.respond_with_error(
                     {
                         "__all__": [
-                            "Too many sign-in codes were sent. Try again in an hour, or reset your password."
+                            "Too many codes requested. Try again in an hour or reset your password."
                         ]
                     }
                 )
             except sign_in_verification.VerificationUnavailable:
                 return self.respond_with_error(
-                    {"__all__": ["We couldn't send a sign-in code. Try again in a few minutes."]}
+                    {"__all__": ["Couldn't send your code. Try again in a few minutes."]}
                 )
             return Response(
                 {
@@ -272,7 +272,7 @@ class AuthLoginVerifyEndpoint(AuthLoginEndpoint):
 
         pending_sign_in = sign_in_verification.get_pending_sign_in(request)
         if pending_sign_in is None:
-            return Response({"detail": "This code has expired. Request a new one."}, status=400)
+            return Response({"detail": "That code expired. Request a new one."}, status=400)
         user, pending = pending_sign_in
 
         try:
@@ -280,14 +280,15 @@ class AuthLoginVerifyEndpoint(AuthLoginEndpoint):
                 request, user, pending, serializer.validated_data["code"]
             )
         except sign_in_verification.TooManyAttempts:
-            return Response({"detail": "Too many incorrect codes. Request a new one."}, status=429)
+            return Response({"detail": "Too many tries. Request a new code."}, status=429)
         except sign_in_verification.VerificationUnavailable:
             return Response(
-                {"detail": "We couldn't check the code. Try again in a few minutes."}, status=503
+                {"detail": "Couldn't check your code. Try again in a few minutes."}, status=503
             )
         if not is_correct:
             return Response(
-                {"detail": "That code is incorrect. Use the code in our newest email."}, status=400
+                {"detail": "That code didn't work. Check your latest email and try again."},
+                status=400,
             )
 
         try:
