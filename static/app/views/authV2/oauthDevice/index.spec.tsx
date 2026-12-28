@@ -225,7 +225,7 @@ describe('OAuthDevice', () => {
     expect(testableWindowLocation.assign).not.toHaveBeenCalled();
   });
 
-  it('keeps a typed code when an organization requires SSO', async () => {
+  it('keeps a typed code when signing in to an organization that requires SSO', async () => {
     MockApiClient.addMockResponse({
       url: '/auth/oauth/device/context/',
       body: {stage: 'codeEntry'},
@@ -233,17 +233,19 @@ describe('OAuthDevice', () => {
     });
     MockApiClient.addMockResponse({
       url: '/auth/oauth/device/',
-      method: 'POST',
-      statusCode: 401,
       body: {
-        detail: {
-          code: 'sso-required',
-          message: 'Must login via SSO',
-          extra: {
-            loginUrl: 'https://org-slug.sentry.example.com/auth/login/org-slug/',
-            organizationSlug: 'org-slug',
+        stage: 'consent',
+        userCode: 'ABCD-EFGH',
+        organizationOptions: [],
+        organizationSso: [
+          {
+            id: '1',
+            name: 'First',
+            slug: 'first',
+            loginUrl: 'https://first.sentry.example.com/auth/login/first/',
+            isComplete: false,
           },
-        },
+        ],
       },
     });
     render(<OAuthDevice />, {
@@ -251,13 +253,13 @@ describe('OAuthDevice', () => {
     });
     await userEvent.click(await screen.findByRole('textbox', {name: 'Device code'}));
     await userEvent.paste('ABCD-EFGH');
-    await userEvent.click(await waitForAuthorization());
 
-    const link = await screen.findByRole('button', {name: 'Sign in with SSO'});
+    const link = await screen.findByRole('button', {name: 'Authorize First with SSO'});
     const loginUrl = new URL(link.getAttribute('href')!);
-    expect(loginUrl.origin).toBe('https://org-slug.sentry.example.com');
+    expect(loginUrl.origin).toBe('https://first.sentry.example.com');
     expect(loginUrl.searchParams.get('next')).toBe(
       `${window.location.origin}/oauth/device/?user_code=ABCDEFGH`
     );
+    expect(screen.getByRole('button', {name: 'Authorize'})).toBeDisabled();
   });
 });

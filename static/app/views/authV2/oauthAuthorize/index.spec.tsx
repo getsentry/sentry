@@ -433,31 +433,84 @@ describe('OAuthAuthorize', () => {
     expect(screen.getByRole('button', {name: 'Switch account'})).toBeEnabled();
   });
 
-  it('sends the user through SSO and back when an organization requires it', async () => {
-    MockApiClient.addMockResponse({
-      url: '/auth/oauth/authorize/',
-      method: 'POST',
-      statusCode: 401,
-      body: {
-        detail: {
-          code: 'sso-required',
-          message: 'Must login via SSO',
-          extra: {loginUrl: '/auth/login/org-slug/', organizationSlug: 'org-slug'},
-        },
-      },
-    });
-    const {router} = render(<OAuthAuthorize />, {initialRouterConfig: {location}});
-    await userEvent.click(await waitForAuthorization());
+  describe('organizations that require SSO', () => {
+    const organizations = [
+      {id: '1', name: 'First', slug: 'first'},
+      {id: '2', name: 'Second', slug: 'second'},
+    ];
+    const organizationSso = organizations.map(organization => ({
+      ...organization,
+      loginUrl: `/auth/login/${organization.slug}/`,
+      isComplete: false,
+    }));
 
-    const link = await screen.findByRole('button', {name: 'Sign in with SSO'});
-    const loginUrl = new URL(link.getAttribute('href')!);
-    expect(loginUrl.pathname).toBe('/auth/login/org-slug/');
-    expect(loginUrl.searchParams.get('next')).toBe(
-      `${window.location.origin}${router.location.pathname}${router.location.search}`
-    );
-    expect(
-      screen.getByText('org-slug requires single sign-on. Sign in with SSO to continue.')
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Start over'})).toBeEnabled();
+    it('lists each one and waits for all of them', async () => {
+      MockApiClient.addMockResponse({
+        url: '/auth/oauth/authorize/',
+        body: OAuthConsentFixture({
+          organizationSso: [
+            organizationSso[0]!,
+            {...organizationSso[1]!, isComplete: true},
+          ],
+        }),
+      });
+      const {router} = render(<OAuthAuthorize />, {initialRouterConfig: {location}});
+
+      const link = await screen.findByRole('button', {name: 'Authorize First with SSO'});
+      const loginUrl = new URL(link.getAttribute('href')!);
+      expect(loginUrl.pathname).toBe('/auth/login/first/');
+      expect(loginUrl.searchParams.get('next')).toBe(
+        `${window.location.origin}${router.location.pathname}${router.location.search}`
+      );
+      expect(screen.getByText('Authorized')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', {name: 'Authorize Second with SSO'})
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Authorize'})).toBeDisabled();
+    });
+
+    it('allows approval once every one is complete', async () => {
+      MockApiClient.addMockResponse({
+        url: '/auth/oauth/authorize/',
+        body: OAuthConsentFixture({
+          organizationSso: organizationSso.map(sso => ({...sso, isComplete: true})),
+        }),
+      });
+      render(<OAuthAuthorize />, {initialRouterConfig: {location}});
+
+      expect(await waitForAuthorization()).toBeEnabled();
+    });
+
+    it('only asks for the selected one when access is limited to it', async () => {
+      const context = OAuthContextFixture();
+      MockApiClient.addMockResponse({
+        url: '/auth/oauth/authorize/context/',
+        body: {
+          ...context,
+          application: {...context.application, requiresOrgLevelAccess: true},
+        },
+      });
+      MockApiClient.addMockResponse({
+        url: '/auth/oauth/authorize/',
+        body: OAuthConsentFixture({
+          organizationOptions: organizations,
+          organizationSso: [
+            organizationSso[0]!,
+            {...organizationSso[1]!, isComplete: true},
+          ],
+        }),
+      });
+      render(<OAuthAuthorize />, {initialRouterConfig: {location}});
+
+      expect(
+        await screen.findByRole('button', {name: 'Authorize First with SSO'})
+      ).toBeInTheDocument();
+      expect(screen.queryByText('Authorized')).not.toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', {name: 'Change'}));
+      await userEvent.click(await screen.findByRole('option', {name: /Second/}));
+      expect(screen.getByText('Authorized')).toBeInTheDocument();
+      expect(await waitForAuthorization()).toBeEnabled();
+    });
   });
 });

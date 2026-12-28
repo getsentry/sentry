@@ -1,4 +1,5 @@
 import {Alert} from '@sentry/scraps/alert';
+import {Button} from '@sentry/scraps/button';
 import {Stack} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
@@ -7,11 +8,11 @@ import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestEr
 import {AccountBadge} from 'sentry/views/authV2/components/accountBadge';
 import {ApplicationSummary} from 'sentry/views/authV2/oauth/applicationSummary';
 import {ConsentActions} from 'sentry/views/authV2/oauth/consentActions';
-import {ConsentError} from 'sentry/views/authV2/oauth/consentError';
 import {OAuthAccountFlow} from 'sentry/views/authV2/oauth/oauthAccountFlow';
 import {OAuthFlowTransition} from 'sentry/views/authV2/oauth/oauthFlowTransition';
 import {OAuthLayout} from 'sentry/views/authV2/oauth/oauthLayout';
 import {OrganizationConsentCard} from 'sentry/views/authV2/oauth/organizationConsentCard';
+import {OrganizationSsoCard} from 'sentry/views/authV2/oauth/organizationSsoCard';
 import {useOAuthOrganization} from 'sentry/views/authV2/oauth/useOAuthOrganization';
 import {useAuthPageLoading} from 'sentry/views/authV2/useAuthPageLoading';
 
@@ -23,6 +24,14 @@ export default function OAuthAuthorize() {
     state.status === 'consent' ? state.consent.organizationOptions : [],
     state.status === 'consent' ? state.consent.transactionId : undefined
   );
+  // An application limited to one organization only needs SSO for the selected one.
+  const ssoOrganizations =
+    state.status === 'consent'
+      ? (state.consent.organizationSso ?? []).filter(
+          ({id}) =>
+            !state.context.application.requiresOrgLevelAccess || id === organization?.id
+        )
+      : [];
   const isLoading = state.status === 'loading' || state.status === 'submitting';
   useAuthPageLoading(isLoading);
 
@@ -88,25 +97,33 @@ export default function OAuthAuthorize() {
                   />
                 </Stack>
               )}
+              {ssoOrganizations.length > 0 && (
+                <Stack gap="sm">
+                  <Text as="p" size="sm" variant="muted" align="left">
+                    {t('Authorize each organization that requires single sign-on…')}
+                  </Text>
+                  <OrganizationSsoCard
+                    organizations={ssoOrganizations}
+                    returnTo={state.returnTo}
+                  />
+                </Stack>
+              )}
               <ConsentActions
                 application={state.context.application}
                 busy={state.isSubmitting}
                 disabled={state.busy}
                 canApprove={
-                  !state.context.application.requiresOrgLevelAccess || !!organization
+                  (!state.context.application.requiresOrgLevelAccess || !!organization) &&
+                  ssoOrganizations.every(({isComplete}) => isComplete)
                 }
                 onDeny={() => actions.decide('deny')}
               />
             </Stack>
           </form>
         )}
-        {state.status === 'error' && (
-          <ConsentError
-            canRetry={state.canRetry}
-            message={state.message}
-            onRetry={actions.retry}
-            sso={state.sso}
-          />
+        {state.status === 'error' && <Alert variant="danger">{state.message}</Alert>}
+        {state.status === 'error' && state.canRetry && (
+          <Button onClick={actions.retry}>{t('Start over')}</Button>
         )}
       </OAuthFlowTransition>
     </OAuthLayout>

@@ -4,7 +4,6 @@ import {useMutation, useQuery} from '@tanstack/react-query';
 import {parseAsString, useQueryState} from 'nuqs';
 
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
-import {getSsoRequirement} from 'sentry/utils/requestError/getSsoRequirement';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {canRetryOAuthRequest} from 'sentry/views/authV2/oauth/errors';
 import {deviceDecisionMutationOptions} from 'sentry/views/authV2/oauth/mutations';
@@ -130,7 +129,6 @@ export function useOAuthDeviceFlow() {
     isSubmitting: decision.isPending || decision.isSuccess,
     switchError: session.switchAccount.error,
     returnTo,
-    sso: getSsoRequirement(decision.error, returnTo),
   };
 
   // Initial preparation stays on code entry until every section of the next

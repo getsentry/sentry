@@ -38,17 +38,25 @@ export interface OAuthOrganization {
   slug: string;
 }
 
+/** An organization that requires SSO before an application can be approved for it. */
+export interface OAuthOrganizationSso extends OAuthOrganization {
+  isComplete: boolean;
+  loginUrl: string;
+}
+
 export interface AuthorizationConsent {
   hasExistingConsent: boolean;
   organizationOptions: OAuthOrganization[];
   stage: 'consent';
   transactionId: string;
+  organizationSso?: OAuthOrganizationSso[];
 }
 
 export interface DeviceConsent {
   organizationOptions: OAuthOrganization[];
   stage: 'consent';
   userCode: string;
+  organizationSso?: OAuthOrganizationSso[];
 }
 
 export type DeviceContext = (OAuthContext & {userCode: string}) | {stage: 'codeEntry'};
