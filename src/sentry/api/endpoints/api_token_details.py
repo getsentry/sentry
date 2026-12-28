@@ -34,7 +34,11 @@ from sentry.api.permissions import (
 from sentry.api.serializers import serialize
 from sentry.api.utils import to_valid_int_id
 from sentry.auth.principal import is_acting_user, require_user
-from sentry.hybridcloud.models.outbox import OutboxFlushError, outbox_context
+from sentry.hybridcloud.models.outbox import (
+    OutboxDatabaseError,
+    OutboxFlushError,
+    outbox_context,
+)
 from sentry.models.apitoken import ApiToken
 from sentry.security.utils import capture_security_activity
 
@@ -129,7 +133,7 @@ class ApiTokenDetailsEndpoint(Endpoint):
                     save_token_organizations(instance, selection)
         except ApiToken.DoesNotExist:
             raise ResourceDoesNotExist(detail="Invalid token ID")
-        except OutboxFlushError:
+        except (OutboxDatabaseError, OutboxFlushError):
             # The change is saved, and its outbox reaches the cells on a later run.
             logger.warning(
                 "api_tokens.outbox-flush-failure", extra={"token_id": instance.id}, exc_info=True

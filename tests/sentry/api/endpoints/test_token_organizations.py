@@ -16,7 +16,7 @@ from sentry.api.helpers.token_organization_selection import (
     save_token_organizations,
 )
 from sentry.hybridcloud.models import ApiTokenReplica
-from sentry.hybridcloud.models.outbox import outbox_context
+from sentry.hybridcloud.models.outbox import ControlOutbox, OutboxDatabaseError, outbox_context
 from sentry.hybridcloud.services.organizationmember_mapping import (
     organizationmember_mapping_service,
 )
@@ -239,6 +239,26 @@ class EditTokenOrganizationsTest(TokenOrganizationsTestCase):
         assert email.to == [self.member.email]
         assert "Your personal token my token can now access" in email.body
         assert "- Second" in email.body
+
+    def test_succeeds_when_the_outbox_fails_after_the_commit(self) -> None:
+        token = self.create_token(self.first)
+
+        with (
+            self.tasks(),
+            patch.object(
+                ControlOutbox, "drain_shard", side_effect=OutboxDatabaseError("timeout")
+            ) as drain_shard,
+        ):
+            response = self.get_success_response(token.id, organizationIds=[self.second.id])
+
+        drain_shard.assert_called()
+        assert response.data["organizationIds"] == [str(self.second.id)]
+        [email] = mail.outbox
+        assert "- Second" in email.body
+
+        with outbox_runner():
+            pass
+        self.assert_organizations(token, self.second)
 
     def test_adding_requires_sudo_but_removing_does_not(self) -> None:
         token = self.create_token(self.first, self.second)
