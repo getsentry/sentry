@@ -138,7 +138,15 @@ class AuthLoginEndpoint(Endpoint, OrganizationMixin):
 
             return self.respond_with_error(errors)
 
-        if not login_form.is_valid():
+        try:
+            is_valid = login_form.is_valid()
+        except auth.AuthUserPasswordExpired:
+            metrics.incr("login.attempt", instance="failure", skip_internal=True, sample_rate=1.0)
+            return self.respond_with_error(
+                {"__all__": ["Your password has expired. Reset your password to log in."]}
+            )
+
+        if not is_valid:
             metrics.incr("login.attempt", instance="failure", skip_internal=True, sample_rate=1.0)
             return self.respond_with_error(login_form.errors)
 
