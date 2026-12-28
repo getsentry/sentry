@@ -6,7 +6,12 @@ source: sentry/components/calendar
 
 import {Fragment, useState} from 'react';
 
-import {DatePicker, DateRangePicker, TimeField} from 'sentry/components/calendar';
+import {
+  DatePicker,
+  DateRangePicker,
+  TimeField,
+  TimezoneControl,
+} from 'sentry/components/calendar';
 import * as Storybook from 'sentry/stories';
 
 export function DatePickerDemo() {
@@ -39,6 +44,11 @@ export function TimeFieldDemo(
 ) {
   const [time, setTime] = useState(props.value);
   return <TimeField {...props} aria-label="Time" value={time} onChange={setTime} />;
+}
+
+export function TimezoneControlDemo() {
+  const [utc, setUtc] = useState(false);
+  return <TimezoneControl date={new Date()} utc={utc} onChange={setUtc} />;
 }
 
 These pickers use plain `Date` objects and 24-hour time strings. On devices whose main input is touch, they render native `date` and `time` inputs that open the platform's own picker.
@@ -93,4 +103,15 @@ Use `TimeField` to enter a time. It follows the user's 24-hour clock preference,
 ```jsx
 <TimeField aria-label="Time" value="21:30" onChange={setTime} />
 <TimeField aria-label="Time" value="21:30:15" withSeconds onChange={setTime} />
+```
+
+## TimezoneControl
+
+Use `TimezoneControl` next to a time to switch it between the user's timezone and UTC. When it changes, convert the value so that it stays the same moment. Users whose timezone is UTC have nothing to switch, so they only see its name.
+
+<Storybook.Demo>
+  <TimezoneControlDemo />
+</Storybook.Demo>
+```jsx
+<TimezoneControl date={date} utc={utc} onChange={setUtc} />
 ```

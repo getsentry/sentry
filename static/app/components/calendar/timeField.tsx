@@ -117,8 +117,8 @@ const SegmentText = styled('span')`
   /* The field shows the focus ring, the segment only shows what typing will replace */
   &:focus {
     outline: none;
-    background: ${p => p.theme.tokens.background.accent.vibrant};
-    color: ${p => p.theme.tokens.content.onVibrant.light};
+    background: ${p => p.theme.tokens.interactive.transparent.accent.selected.background.active};
+    color: ${p => p.theme.tokens.content.accent};
   }
 
   &[data-placeholder]:not(:focus) {

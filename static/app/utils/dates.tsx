@@ -107,41 +107,12 @@ export function setDateToTime(dateObj: string | Date, timeStr: string): Date {
  * e.g. given: system is -0700 (PST),
  * 1/1/2001 @ 22:00 UTC, return:  1/1/2001 @ 22:00 -0700 (PST)
  */
-export function getUtcToSystem(dateObj: moment.MomentInput): Date {
+function getUtcToSystem(dateObj: moment.MomentInput): Date {
   // This is required because if your system timezone !== user configured timezone
   // then there will be a mismatch of dates with `react-date-picker`
   //
   // We purposely strip the timezone when formatting from the utc timezone
   return new Date(moment.utc(dateObj).format(DATE_FORMAT_NO_TIMEZONE));
-}
-
-/**
- * Given a timestamp, format to user preference timezone, and strip timezone to
- * return a system date object with the same date
- *
- * e.g. given: system is -0700 (PST) and user preference is -0400 (EST),
- * 1/1/2001 @ 22:00 UTC --> 1/1/2001 @ 18:00 -0400 (EST) -->
- * return:  1/1/2001 @ 18:00 -0700 (PST)
- */
-export function getLocalToSystem(dateObj: moment.MomentInput): Date {
-  // This is required because if your system timezone !== user configured timezone
-  // then there will be a mismatch of dates with `react-date-picker`
-  //
-  // We purposely strip the timezone when formatting from the utc timezone
-  return new Date(moment(dateObj).format(DATE_FORMAT_NO_TIMEZONE));
-}
-
-/**
- * Get the beginning of day (e.g. midnight)
- */
-function getStartOfDay(date: moment.MomentInput): Date {
-  return moment(date)
-    .startOf('day')
-    .startOf('hour')
-    .startOf('minute')
-    .startOf('second')
-    .local()
-    .toDate();
 }
 
 /**
@@ -163,18 +134,6 @@ export function getPeriodAgo(
   unit: number
 ): moment.Moment {
   return moment().local().subtract(unit, period);
-}
-
-/**
- * Get the start of the day (midnight) for a period ago
- *
- * e.g. 2 weeks ago at midnight
- */
-export function getStartOfPeriodAgo(
-  period: moment.unitOfTime.DurationConstructor,
-  unit: number
-): Date {
-  return getStartOfDay(getPeriodAgo(period, unit));
 }
 
 /**

@@ -19,10 +19,8 @@ import {trackAnalytics} from 'sentry/utils/analytics';
 import {
   getDateWithTimezoneInUtc,
   getInternalDate,
-  getLocalToSystem,
   getPeriodAgo,
   getUserTimezone,
-  getUtcToSystem,
 } from 'sentry/utils/dates';
 import {parsePeriodToHours} from 'sentry/utils/duration/parsePeriodToHours';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
@@ -286,8 +284,8 @@ export function TimeRangeSelector({
         return {
           ...current,
           // Update default values for absolute selector
-          start: start ? getInternalDate(start, utc) : defaultStart,
-          end: end ? getInternalDate(end, utc) : defaultEnd,
+          start: getInternalDate(start ?? defaultStart, current.utc),
+          end: getInternalDate(end ?? defaultEnd, current.utc),
         };
       });
       setShowAbsoluteSelector(true);
@@ -402,32 +400,27 @@ export function TimeRangeSelector({
                         }));
                         setHasChanges(true);
                       }}
-                      onChangeUtc={() => {
-                        setHasChanges(true);
-                        setInternalValue(current => {
-                          const newUtc = !current.utc;
-                          const newStart =
-                            start ?? getDateWithTimezoneInUtc(current.start, current.utc);
-                          const newEnd =
-                            end ?? getDateWithTimezoneInUtc(current.end, current.utc);
-
-                          trackAnalytics('dateselector.utc_changed', {
-                            utc: newUtc,
-                            path: getRouteStringFromRoutes({matches}),
-                            organization,
-                          });
-
-                          return {
-                            relative: null,
-                            start: newUtc
-                              ? getLocalToSystem(newStart)
-                              : getUtcToSystem(newStart),
-                            end: newUtc
-                              ? getLocalToSystem(newEnd)
-                              : getUtcToSystem(newEnd),
-                            utc: newUtc,
-                          };
+                      onChangeUtc={newUtc => {
+                        trackAnalytics('dateselector.utc_changed', {
+                          utc: newUtc,
+                          path: getRouteStringFromRoutes({matches}),
+                          organization,
                         });
+
+                        // Show the same moments in the other timezone
+                        const convert = (date?: Date) =>
+                          date &&
+                          getInternalDate(
+                            getDateWithTimezoneInUtc(date, internalValue.utc),
+                            newUtc
+                          );
+                        setInternalValue({
+                          relative: null,
+                          start: convert(internalValue.start),
+                          end: convert(internalValue.end),
+                          utc: newUtc,
+                        });
+                        setHasChanges(true);
                       }}
                       maxPickableDays={maxPickableDays}
                       maxDateRange={maxDateRange}
@@ -502,7 +495,6 @@ const AbsoluteSummary = styled('span')`
 
 const StyledDateRangeHook = styled(DateRangeHook)`
   border: none;
-  width: max-content;
 `;
 
 const FooterMessage = styled('p')`

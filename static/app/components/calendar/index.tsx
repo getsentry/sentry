@@ -8,6 +8,8 @@ import {Placeholder} from 'sentry/components/placeholder';
 import {NativeDatePicker, NativeDateRangePicker, NativeTimeField} from './nativePickers';
 import type {DatePickerProps, DateRangePickerProps, TimeFieldProps} from './types';
 
+export {TimezoneControl} from './timezoneControl';
+
 // Explicity set component type to avoid complex React.lazy type
 const LazyDatePicker: React.FC<DatePickerProps> = lazy(() => import('./datePicker'));
 const LazyDateRangePicker: React.FC<DateRangePickerProps> = lazy(
@@ -27,7 +29,7 @@ function CalendarSuspenseWrapper({children}: {children: React.ReactNode}) {
   return (
     <Suspense
       fallback={
-        <Placeholder width="332px" height="300px">
+        <Placeholder width="304px" height="292px">
           <LoadingIndicator />
         </Placeholder>
       }

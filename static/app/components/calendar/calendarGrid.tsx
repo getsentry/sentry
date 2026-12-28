@@ -8,16 +8,19 @@ import type {CalendarState, RangeCalendarState} from '@react-stately/calendar';
 import {IconChevron} from '@sentry/icons/chevron';
 
 import {Button} from '@sentry/scraps/button';
+import {CompactSelect, type SelectOption} from '@sentry/scraps/compactSelect';
 import {Flex, Grid, Stack} from '@sentry/scraps/layout';
+import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
 
-// Bounds for the year select when the calendar has no min or max date
-const YEARS_BEFORE_TODAY = 100;
-const YEARS_AFTER_TODAY = 20;
+// Years to offer when the calendar has no min or max date
+const YEARS_BEFORE_TODAY = 10;
+const YEARS_AFTER_TODAY = 1;
 
 const WEEK_COLUMNS = 'repeat(7, 1fr)';
+const MENU_HEIGHT = 240;
 
 type AnyCalendarState = CalendarState | RangeCalendarState;
 
@@ -45,19 +48,21 @@ export function CalendarGrid({
   );
 
   return (
-    <Stack {...calendarProps} ref={ref} minWidth="332px" padding="xl" gap="md">
+    <Stack {...calendarProps} ref={ref} minWidth="304px" padding="lg" gap="md">
       <Flex align="center" justify="between">
-        <PageButton {...prevButtonProps} direction="left" />
-        <Flex align="center" gap="xs">
+        <Flex align="center">
           <MonthSelect state={state} />
           <YearSelect state={state} />
         </Flex>
-        <PageButton {...nextButtonProps} direction="right" />
+        <Flex align="center">
+          <PageButton {...prevButtonProps} direction="left" />
+          <PageButton {...nextButtonProps} direction="right" />
+        </Flex>
       </Flex>
-      <Stack {...gridProps} gap="sm">
-        <Grid {...headerProps} columns={WEEK_COLUMNS}>
+      <Stack {...gridProps} gap="2xs">
+        <Grid {...headerProps} columns={WEEK_COLUMNS} paddingBottom="xs">
           {weekDays.map(day => (
-            <Text key={day} size="sm" variant="muted" align="center">
+            <Text key={day} size="xs" variant="muted" align="center">
               {day}
             </Text>
           ))}
@@ -95,7 +100,7 @@ function PageButton({
     <Button
       {...buttonProps}
       ref={ref}
-      size="sm"
+      size="xs"
       variant="transparent"
       aria-label={buttonProps['aria-label'] ?? ''}
       icon={<IconChevron direction={direction} />}
@@ -109,49 +114,70 @@ function MonthSelect({state}: {state: AnyCalendarState}) {
 
   return (
     <HeaderSelect
-      aria-label={t('Month')}
+      label={t('Month')}
       value={focusedMonth}
-      onChange={e =>
-        state.setFocusedDate(state.focusedDate.set({month: Number(e.target.value)}))
-      }
-    >
-      {Array.from({length: 12}, (_, i) => {
+      onChange={month => state.setFocusedDate(state.focusedDate.set({month}))}
+      options={Array.from({length: 12}, (_, i) => {
         const start = new CalendarDate(year, i + 1, 1);
         const end = start.add({months: 1}).subtract({days: 1});
-        return (
-          <option
-            key={i}
-            value={i + 1}
-            disabled={
-              (!!state.minValue && end.compare(state.minValue) < 0) ||
-              (!!state.maxValue && start.compare(state.maxValue) > 0)
-            }
-          >
-            {formatter.format(start.toDate(state.timeZone))}
-          </option>
-        );
+        return {
+          value: i + 1,
+          label: formatter.format(start.toDate(state.timeZone)),
+          disabled:
+            (!!state.minValue && end.compare(state.minValue) < 0) ||
+            (!!state.maxValue && start.compare(state.maxValue) > 0),
+        };
       })}
-    </HeaderSelect>
+    />
   );
 }
 
 function YearSelect({state}: {state: AnyCalendarState}) {
   const [currentYear] = useState(() => new Date().getFullYear());
-  const firstYear = state.minValue?.year ?? currentYear - YEARS_BEFORE_TODAY;
-  const lastYear = state.maxValue?.year ?? currentYear + YEARS_AFTER_TODAY;
+  const {year: focusedYear} = state.focusedDate;
+  // Paging or typing a date can go past the default years
+  const firstYear =
+    state.minValue?.year ?? Math.min(currentYear - YEARS_BEFORE_TODAY, focusedYear);
+  const lastYear =
+    state.maxValue?.year ?? Math.max(currentYear + YEARS_AFTER_TODAY, focusedYear);
 
   return (
     <HeaderSelect
-      aria-label={t('Year')}
-      value={state.focusedDate.year}
-      onChange={e =>
-        state.setFocusedDate(state.focusedDate.set({year: Number(e.target.value)}))
-      }
-    >
-      {Array.from({length: lastYear - firstYear + 1}, (_, i) => (
-        <option key={i}>{firstYear + i}</option>
-      ))}
-    </HeaderSelect>
+      label={t('Year')}
+      value={focusedYear}
+      onChange={year => state.setFocusedDate(state.focusedDate.set({year}))}
+      options={Array.from({length: lastYear - firstYear + 1}, (_, i) => ({
+        value: firstYear + i,
+        label: String(firstYear + i),
+      }))}
+    />
+  );
+}
+
+interface HeaderSelectProps {
+  label: string;
+  onChange: (value: number) => void;
+  options: Array<SelectOption<number> & {label: string}>;
+  value: number;
+}
+
+function HeaderSelect({label, value, onChange, options}: HeaderSelectProps) {
+  return (
+    <CompactSelect
+      size="xs"
+      value={value}
+      options={options}
+      onChange={option => onChange(option.value)}
+      // Keep the menu inside of the calendar, whose container can clip it
+      maxMenuHeight={MENU_HEIGHT}
+      trigger={triggerProps => (
+        <OverlayTrigger.Button
+          {...triggerProps}
+          variant="transparent"
+          aria-label={`${label}: ${options.find(option => option.value === value)?.label}`}
+        />
+      )}
+    />
   );
 }
 
@@ -168,35 +194,63 @@ function CalendarCell({date, state, column}: CalendarCellProps) {
 
   const range = 'highlightedRange' in state ? state.highlightedRange : null;
 
+  const isInRange = !!range && isSelected;
+  const isRangeStart = !!range && isSameDay(date, range.start);
+  const isRangeEnd = !!range && isSameDay(date, range.end);
+
   return (
-    <div {...cellProps}>
+    <Cell
+      {...cellProps}
+      data-in-range={isInRange || undefined}
+      data-round-start={isRangeStart || column === 0 || undefined}
+      data-round-end={isRangeEnd || column === 6 || undefined}
+    >
       <Day
         {...buttonProps}
         ref={ref}
         hidden={isOutsideVisibleRange}
         data-today={isToday(date, state.timeZone) || undefined}
-        data-selected={isSelected || undefined}
-        data-week-start={column === 0 || undefined}
-        data-week-end={column === 6 || undefined}
-        data-range-start={!range || isSameDay(date, range.start) || undefined}
-        data-range-end={!range || isSameDay(date, range.end) || undefined}
+        data-in-range={isInRange || undefined}
+        data-selected={
+          (isSelected && (!range || isRangeStart || isRangeEnd)) || undefined
+        }
       >
         {formattedDate}
       </Day>
-    </div>
+    </Cell>
   );
 }
 
+/**
+ * Draws the band behind a range, so that it stays connected between days.
+ */
+const Cell = styled('div')`
+  &[data-in-range] {
+    background: ${p => p.theme.tokens.background.transparent.accent.muted};
+  }
+
+  &[data-round-start] {
+    border-top-left-radius: ${p => p.theme.radius.md};
+    border-bottom-left-radius: ${p => p.theme.radius.md};
+  }
+
+  &[data-round-end] {
+    border-top-right-radius: ${p => p.theme.radius.md};
+    border-bottom-right-radius: ${p => p.theme.radius.md};
+  }
+`;
+
 const Day = styled('div')`
+  position: relative;
   display: grid;
   place-items: center;
-  height: 30px;
+  height: 32px;
   color: ${p => p.theme.tokens.content.primary};
   font-size: ${p => p.theme.font.size.md};
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   user-select: none;
-  border-radius: ${p => p.theme.radius.full};
+  border-radius: ${p => p.theme.radius.md};
 
   &[hidden] {
     visibility: hidden;
@@ -206,40 +260,38 @@ const Day = styled('div')`
     background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
   }
 
+  &[data-in-range] {
+    color: ${p => p.theme.tokens.content.accent};
+
+    &:hover {
+      background: ${p => p.theme.tokens.interactive.transparent.accent.selected.background.hover};
+    }
+  }
+
   &[data-today] {
-    color: ${p => p.theme.tokens.interactive.link.accent.rest};
+    color: ${p => p.theme.tokens.content.accent};
     font-weight: ${p => p.theme.font.weight.sans.medium};
-    border: 1px solid ${p => p.theme.tokens.border.accent.vibrant};
+
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: ${p => p.theme.space.xs};
+      width: ${p => p.theme.space.xs};
+      height: ${p => p.theme.space.xs};
+      border-radius: ${p => p.theme.radius.full};
+      background: currentColor;
+    }
   }
 
-  &[data-selected] {
-    background: ${p => p.theme.tokens.background.accent.vibrant};
-    color: ${p => p.theme.tokens.content.onVibrant.light};
-    border-radius: 0;
+  &[data-selected],
+  &[data-selected]:hover {
+    background: ${p => p.theme.tokens.interactive.chonky.embossed.accent.background};
+    color: ${p => p.theme.tokens.interactive.chonky.embossed.accent.content};
+    font-weight: ${p => p.theme.font.weight.sans.medium};
   }
 
-  /* The first and last day are fully rounded, weeks in between only slightly */
-  &[data-selected][data-week-start] {
-    border-top-left-radius: ${p => p.theme.radius.md};
-    border-bottom-left-radius: ${p => p.theme.radius.md};
-  }
-
-  &[data-selected][data-week-end] {
-    border-top-right-radius: ${p => p.theme.radius.md};
-    border-bottom-right-radius: ${p => p.theme.radius.md};
-  }
-
-  &[data-selected][data-range-start] {
-    border-top-left-radius: ${p => p.theme.radius.full};
-    border-bottom-left-radius: ${p => p.theme.radius.full};
-  }
-
-  &[data-selected][data-range-end] {
-    border-top-right-radius: ${p => p.theme.radius.full};
-    border-bottom-right-radius: ${p => p.theme.radius.full};
-  }
-
-  &[aria-disabled] {
+  &[aria-disabled],
+  &[aria-disabled]:hover {
     background: none;
     color: ${p => p.theme.tokens.content.disabled};
     cursor: not-allowed;
@@ -250,27 +302,11 @@ const Day = styled('div')`
   }
 
   &:focus-visible {
-    position: relative;
-    ${p => p.theme.focusRing(`inset 0 0 0 2px ${p.theme.tokens.background.primary}`)}
-  }
-`;
-
-const HeaderSelect = styled('select')`
-  appearance: none;
-  background: none;
-  border: none;
-  border-radius: ${p => p.theme.radius.md};
-  color: ${p => p.theme.tokens.content.primary};
-  cursor: pointer;
-  font-size: ${p => p.theme.font.size.lg};
-  padding: ${p => p.theme.space['2xs']} ${p => p.theme.space.md};
-  text-align: center;
-
-  &:hover {
-    background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
-  }
-
-  &:focus-visible {
+    z-index: 1;
     ${p => p.theme.focusRing()}
+  }
+
+  &[data-selected]:focus-visible {
+    ${p => p.theme.focusRing(`inset 0 0 0 2px ${p.theme.tokens.background.primary}`)}
   }
 `;

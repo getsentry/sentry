@@ -88,7 +88,7 @@ export function NativeDatePicker({
   'aria-label': ariaLabel = t('Date'),
 }: DatePickerProps) {
   return (
-    <Stack padding="xl">
+    <Stack padding="lg">
       <NativeDateInput
         aria-label={ariaLabel}
         value={date && toCalendarDate(date)}
@@ -119,7 +119,7 @@ export function NativeDateRangePicker({
     onChange({startDate: fromCalendarDate(newStart), endDate: fromCalendarDate(newEnd)});
 
   return (
-    <Grid columns="repeat(2, minmax(0, 1fr))" gap="md" minWidth="300px" padding="xl">
+    <Grid columns="repeat(2, minmax(0, 1fr))" gap="md" minWidth="300px" padding="lg">
       <Stack gap="xs">
         <Text size="sm" variant="muted" aria-hidden>
           {t('Start')}

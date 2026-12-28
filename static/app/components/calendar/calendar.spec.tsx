@@ -1,19 +1,14 @@
 import {useState} from 'react';
 import {UserFixture} from 'sentry-fixture/user';
 
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  userEvent,
-  within,
-} from 'sentry-test/reactTestingLibrary';
+import {act, fireEvent, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+
+import {DateTimeProvider} from '@sentry/scraps/dateTime';
 
 import {ConfigStore} from 'sentry/stores/configStore';
 
 import type {DateRange} from './types';
-import {DatePicker, DateRangePicker, TimeField} from '.';
+import {DatePicker, DateRangePicker, TimeField, TimezoneControl} from '.';
 
 const onChange = jest.fn();
 
@@ -55,19 +50,22 @@ describe('DatePicker', () => {
       />
     );
 
-    const year = await screen.findByRole('combobox', {name: 'Year'});
-    expect(within(year).getAllByRole('option')).toHaveLength(2);
-    expect(year).toHaveValue('2018');
-    await userEvent.selectOptions(year, '2017');
+    await userEvent.click(await screen.findByRole('button', {name: 'Year: 2018'}));
+    expect(screen.getAllByRole('option')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('option', {name: '2017'}));
 
     // The same day in 2017 is before the min date
     expect(screen.getByRole('grid', {name: 'October 2017'})).toBeInTheDocument();
-    // oxlint-disable-next-line @sentry/prefer-aria-disabled-assertion -- Native option
-    expect(screen.getByRole('option', {name: 'September'})).toBeDisabled();
     expect(screen.getByRole('button', {name: 'Previous'})).toBeDisabled();
     expect(
       screen.getByRole('button', {name: 'Thursday, October 19, 2017'})
     ).toHaveAttribute('aria-disabled', 'true');
+
+    await userEvent.click(screen.getByRole('button', {name: 'Month: October'}));
+    expect(screen.getByRole('option', {name: 'September'})).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
   });
 });
 
@@ -150,6 +148,44 @@ describe('TimeField', () => {
     await userEvent.tab({shift: true});
     expect(hour).toHaveAttribute('aria-valuetext', '9 AM');
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('TimezoneControl', () => {
+  it('names the timezone of the user for the date', async () => {
+    const {rerender} = render(
+      <DateTimeProvider value={{timezone: 'America/New_York'}}>
+        <TimezoneControl
+          date={new Date('2017-10-17T00:00:00Z')}
+          utc
+          onChange={onChange}
+        />
+      </DateTimeProvider>
+    );
+    expect(screen.getByRole('radio', {name: 'UTC'})).toBeChecked();
+    await userEvent.click(screen.getByRole('radio', {name: 'EDT'}));
+    expect(onChange).toHaveBeenCalledWith(false);
+
+    rerender(
+      <DateTimeProvider value={{timezone: 'America/New_York'}}>
+        <TimezoneControl
+          date={new Date('2017-12-17T00:00:00Z')}
+          utc
+          onChange={onChange}
+        />
+      </DateTimeProvider>
+    );
+    expect(screen.getByRole('radio', {name: 'EST'})).toBeInTheDocument();
+  });
+
+  it('has nothing to switch when the user uses UTC', () => {
+    render(
+      <DateTimeProvider value={{timezone: 'UTC'}}>
+        <TimezoneControl date={new Date()} utc onChange={onChange} />
+      </DateTimeProvider>
+    );
+    expect(screen.getByText('UTC')).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   });
 });
 

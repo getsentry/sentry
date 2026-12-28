@@ -1,17 +1,21 @@
-import {useId, useState} from 'react';
+import {useState} from 'react';
 import {useMatches} from 'react-router';
 import styled from '@emotion/styled';
 import moment from 'moment-timezone';
 
-import {Checkbox} from '@sentry/scraps/checkbox';
+import {Stack} from '@sentry/scraps/layout';
 
-import {DateRangePicker} from 'sentry/components/calendar';
+import {DateRangePicker, TimezoneControl} from 'sentry/components/calendar';
 import type {DateRange as SelectedDateRange} from 'sentry/components/calendar/types';
 import {MAX_PICKABLE_DAYS} from 'sentry/constants';
-import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {getEndOfDay, getStartOfPeriodAgo, setDateToTime} from 'sentry/utils/dates';
+import {
+  getDateWithTimezoneInUtc,
+  getEndOfDay,
+  getInternalDate,
+  setDateToTime,
+} from 'sentry/utils/dates';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 
 import {TimePicker} from './timePicker';
@@ -33,9 +37,9 @@ type Props = {
   onChange: (data: ChangeData) => void;
 
   /**
-   * handle UTC checkbox change
+   * Called when the user switches between their timezone and UTC
    */
-  onChangeUtc: () => void;
+  onChangeUtc: (utc: boolean) => void;
 
   /**
    * Start date value for absolute date selector
@@ -83,7 +87,6 @@ function BaseDateRange({
   start: startProp,
   utc,
 }: Props) {
-  const utcInputId = useId();
   const [now] = useState(() => new Date());
 
   const start = startProp ?? undefined;
@@ -113,7 +116,10 @@ function BaseDateRange({
   // Subtract additional day  because we force the end date to be inclusive,
   // so when you pick Jan 1 the time becomes Jan 1 @ 23:59:59,
   // (or really, Jan 2 @ 00:00:00 - 1 second), while the start time is at 00:00
-  const minDate = getStartOfPeriodAgo('days', maxPickableDays - 1);
+  const today = getInternalDate(now, utc);
+  const minDate = moment(today)
+    .subtract(maxPickableDays - 1, 'days')
+    .toDate();
 
   return (
     <div className={className} data-test-id="date-range">
@@ -122,26 +128,25 @@ function BaseDateRange({
         startDate={start}
         endDate={end}
         minDate={minDate}
-        maxDate={now}
+        maxDate={today}
         maxDateRange={maxDateRange}
         onChange={handleSelectDateRange}
       />
-      {showTimePicker && (
-        <TimeAndUtcPicker>
-          {start && end && (
-            <TimePicker
-              start={getTimeStringFromDate(start)}
-              end={getTimeStringFromDate(end)}
-              onChangeStart={time => handleChangeTime('start', time)}
-              onChangeEnd={time => handleChangeTime('end', time)}
-              hasErrors={start > end}
-            />
-          )}
-          <UtcPicker>
-            <Checkbox onChange={onChangeUtc} checked={utc || false} id={utcInputId} />
-            <UtcPickerLabel htmlFor={utcInputId}>{t('UTC')}</UtcPickerLabel>
-          </UtcPicker>
-        </TimeAndUtcPicker>
+      {showTimePicker && start && end && (
+        <Stack gap="md" padding="lg" borderTopColor="secondary">
+          <TimePicker
+            start={getTimeStringFromDate(start)}
+            end={getTimeStringFromDate(end)}
+            onChangeStart={time => handleChangeTime('start', time)}
+            onChangeEnd={time => handleChangeTime('end', time)}
+            hasErrors={start > end}
+          />
+          <TimezoneControl
+            date={getDateWithTimezoneInUtc(start, utc)}
+            utc={utc ?? false}
+            onChange={onChangeUtc}
+          />
+        </Stack>
       )}
     </div>
   );
@@ -157,28 +162,4 @@ export const DateRange = styled(DateRangeWithAnalyticsPath)`
   display: flex;
   flex-direction: column;
   border-left: 1px solid ${p => p.theme.tokens.border.primary};
-`;
-
-const TimeAndUtcPicker = styled('div')`
-  display: flex;
-  align-items: center;
-  gap: ${p => p.theme.space.md};
-  margin: 0 ${p => p.theme.space.xl};
-  padding: ${p => p.theme.space.lg} 0;
-  border-top: 1px solid ${p => p.theme.tokens.border.secondary};
-`;
-
-const UtcPicker = styled('div')`
-  color: ${p => p.theme.tokens.content.secondary};
-  white-space: nowrap;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: ${p => p.theme.space.xs};
-`;
-
-const UtcPickerLabel = styled('label')`
-  margin: 0;
-  font-weight: ${p => p.theme.font.weight.sans.regular};
-  color: inherit;
 `;
