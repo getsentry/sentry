@@ -36,6 +36,11 @@ class TokenIssuanceFlow(StrEnum):
     AGENT_HANDOFF = "agent-handoff"
 
 
+# Listed in `auth.token-sso.enforced-flows` to reject older personal tokens. It isn't a way
+# to issue a token, so it stays out of TokenIssuanceFlow.
+TOKEN_REPLACEMENT_FLOW = "token-replacement"
+
+
 @dataclass(frozen=True)
 class OrganizationSso:
     """An organization that requires SSO, and whether this session has completed it."""
@@ -169,6 +174,9 @@ def needs_token_replacement(auth: object, organization_id: int) -> bool:
 
     The range covers tokens issued before issuance required SSO. Token IDs are the only
     creation order that is available in every silo.
+
+    Until `TOKEN_REPLACEMENT_FLOW` is enforced, this only records the tokens it would
+    reject and returns False.
     """
     min_id = options.get("auth.token-sso.replace-min-id")
     max_id = options.get("auth.token-sso.replace-max-id")
@@ -185,12 +193,17 @@ def needs_token_replacement(auth: object, organization_id: int) -> bool:
     if provider is None or provider.flags.allow_unlinked:
         return False
 
-    metrics.incr("token_sso.replacement_required")
+    enforced = TOKEN_REPLACEMENT_FLOW in options.get("auth.token-sso.enforced-flows")
+    metrics.incr("token_sso.replacement_required", tags={"enforced": enforced})
     logger.info(
         "token-sso.replacement-required",
-        extra={"token_id": token.entity_id, "organization_id": organization_id},
+        extra={
+            "enforced": enforced,
+            "token_id": token.entity_id,
+            "organization_id": organization_id,
+        },
     )
-    return True
+    return enforced
 
 
 def require_token_replacement(auth: object, organization_id: int) -> None:
