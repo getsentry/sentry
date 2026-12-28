@@ -319,6 +319,52 @@ class GetSentryAppsTest(SentryAppsTest):
         assert self.published_app.uuid not in response_uuids
         assert self.unowned_unpublished_app.uuid not in response_uuids
 
+    def test_users_only_see_unpublished_and_internal_apps_after_sso(self) -> None:
+        self.setup_internal_app()
+        for organization in (self.organization, self.internal_organization):
+            auth_provider = self.create_auth_provider(
+                organization_id=organization.id, provider="dummy"
+            )
+            self.create_auth_identity(auth_provider=auth_provider, user=self.user, ident="foo")
+            with assume_test_silo_mode(SiloMode.CELL):
+                member = OrganizationMember.objects.get(
+                    organization_id=organization.id, user_id=self.user.id
+                )
+                setattr(member.flags, "sso:linked", True)
+                member.save()
+
+        for status in ("unpublished", "internal"):
+            response = self.get_success_response(qs_params={"status": status}, status_code=200)
+            assert response.data == []
+
+        self.login_as(
+            self.user, organization_ids=[self.organization.id, self.internal_organization.id]
+        )
+        for status, app in (
+            ("unpublished", self.unpublished_app),
+            ("internal", self.internal_app),
+        ):
+            response = self.get_success_response(qs_params={"status": status}, status_code=200)
+            assert [a["uuid"] for a in response.data] == [app.uuid]
+
+    def test_published_app_owner_details_require_sso(self) -> None:
+        other_org = self.create_organization(owner=self.user)
+        other_app = self.create_sentry_app(name="Other", organization=other_org, published=True)
+        auth_provider = self.create_auth_provider(
+            organization_id=self.organization.id, provider="dummy"
+        )
+        self.create_auth_identity(auth_provider=auth_provider, user=self.user, ident="foo")
+
+        for params in ({"status": "published"}, {}):
+            response = self.get_success_response(qs_params=params, status_code=200)
+            apps = {a["uuid"]: a for a in response.data}
+            assert (
+                apps[self.published_app.uuid]
+                .keys()
+                .isdisjoint({"clientId", "clientSecret", "owner"})
+            )
+            assert apps[other_app.uuid]["owner"]["id"] == other_org.id
+
     def test_user_filter_on_published(self) -> None:
         response = self.get_success_response(qs_params={"status": "published"}, status_code=200)
         response_uuids = {o["uuid"] for o in response.data}
