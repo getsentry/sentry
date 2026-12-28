@@ -1,4 +1,5 @@
 import {useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useFocusWithin} from '@react-aria/interactions';
 import {mergeProps} from '@react-aria/utils';
@@ -163,6 +164,7 @@ function FilterDelete({token, state, item}: SearchQueryTokenProps) {
 }
 
 export function SearchQueryBuilderFilter({item, state, token}: SearchQueryTokenProps) {
+  const theme = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   const [filterMenuOpen, setFilterMenuOpen] = useState(false);
 
@@ -224,96 +226,102 @@ export function SearchQueryBuilderFilter({item, state, token}: SearchQueryTokenP
   );
 
   return (
-    <InvalidTokenTooltip
-      token={token}
-      state={state}
-      item={item}
-      forceVisible={filterMenuOpen ? false : undefined}
-      warning={
-        keyIsInvalid && !hasTokenInvalid
-          ? (invalidFilterKeyMessage ??
-            t('Invalid key. "%s" is not a supported search key.', filterKeyName))
-          : undefined
-      }
-    >
-      <Chip.Root
-        ref={ref}
-        size="sm"
-        focus="manual"
-        readonly={disabled}
-        multiline={showAllFilterValues}
-        state={tokenHasError ? 'invalid' : tokenHasWarning ? 'warning' : undefined}
-        aria-label={token.text}
-        aria-invalid={tokenHasError}
-        {...modifiedRowProps}
-      >
-        {token.filter === FilterType.IS || token.filter === FilterType.HAS ? null : (
-          <Chip.Property
-            render={renderGridCell(
-              gridCellProps,
-              isAggregateFilterToken(token) ? (
-                <AggregateKey
-                  filterRef={ref}
-                  item={item}
-                  token={token}
-                  state={state}
-                  onActiveChange={setFilterMenuOpen}
-                />
-              ) : (
-                <FilterKey
-                  token={token}
-                  state={state}
-                  item={item}
-                  onActiveChange={setFilterMenuOpen}
-                />
-              )
-            )}
+    // Leaves room for the text cursor next to a token that fills the whole row
+    <Container maxWidth={`calc(100% - ${theme.space['2xl']})`}>
+      {props => (
+        <InvalidTokenTooltip
+          token={token}
+          state={state}
+          item={item}
+          forceVisible={filterMenuOpen ? false : undefined}
+          warning={
+            keyIsInvalid && !hasTokenInvalid
+              ? (invalidFilterKeyMessage ??
+                t('Invalid key. "%s" is not a supported search key.', filterKeyName))
+              : undefined
+          }
+        >
+          <Chip.Root
+            ref={ref}
+            size="sm"
+            focus="manual"
+            readonly={disabled}
+            multiline={showAllFilterValues}
+            state={tokenHasError ? 'invalid' : tokenHasWarning ? 'warning' : undefined}
+            aria-label={token.text}
+            aria-invalid={tokenHasError}
+            {...props}
+            {...modifiedRowProps}
           >
-            {isAggregateFilterToken(token) ? (
-              <AggregateKeyVisual token={token} />
-            ) : (
-              middleEllipsis(getKeyLabel(token.key), 40, /[\s-_:]/)
+            {token.filter === FilterType.IS || token.filter === FilterType.HAS ? null : (
+              <Chip.Property
+                render={renderGridCell(
+                  gridCellProps,
+                  isAggregateFilterToken(token) ? (
+                    <AggregateKey
+                      filterRef={ref}
+                      item={item}
+                      token={token}
+                      state={state}
+                      onActiveChange={setFilterMenuOpen}
+                    />
+                  ) : (
+                    <FilterKey
+                      token={token}
+                      state={state}
+                      item={item}
+                      onActiveChange={setFilterMenuOpen}
+                    />
+                  )
+                )}
+              >
+                {isAggregateFilterToken(token) ? (
+                  <AggregateKeyVisual token={token} />
+                ) : (
+                  middleEllipsis(getKeyLabel(token.key), 40, /[\s-_:]/)
+                )}
+              </Chip.Property>
             )}
-          </Chip.Property>
-        )}
-        <Chip.Operator
-          render={renderGridCell(
-            gridCellProps,
-            <FilterOperator
-              token={token}
-              state={state}
-              item={item}
-              onOpenChange={setFilterMenuOpen}
+            <Chip.Operator
+              render={renderGridCell(
+                gridCellProps,
+                <FilterOperator
+                  token={token}
+                  state={state}
+                  item={item}
+                  onOpenChange={setFilterMenuOpen}
+                />
+              )}
+            >
+              {operatorLabel}
+            </Chip.Operator>
+            <Chip.Value
+              ellipsis
+              render={renderGridCell(
+                gridCellProps,
+                <FilterValue
+                  token={token}
+                  state={state}
+                  item={item}
+                  filterRef={ref}
+                  onActiveChange={setFilterMenuOpen}
+                />
+              )}
+            >
+              <Container maxWidth={showAllFilterValues ? undefined : '400px'}>
+                <FilterValueText token={token} />
+              </Container>
+            </Chip.Value>
+            <Chip.Dismiss
+              render={renderGridCell(
+                gridCellProps,
+                <FilterDelete token={token} state={state} item={item} />
+              )}
             />
-          )}
-        >
-          {operatorLabel}
-        </Chip.Operator>
-        <Chip.Value
-          ellipsis
-          render={renderGridCell(
-            gridCellProps,
-            <FilterValue
-              token={token}
-              state={state}
-              item={item}
-              filterRef={ref}
-              onActiveChange={setFilterMenuOpen}
-            />
-          )}
-        >
-          <Container maxWidth={showAllFilterValues ? undefined : '400px'}>
-            <FilterValueText token={token} />
-          </Container>
-        </Chip.Value>
-        <Chip.Dismiss
-          render={renderGridCell(
-            gridCellProps,
-            <FilterDelete token={token} state={state} item={item} />
-          )}
-        />
-      </Chip.Root>
-    </InvalidTokenTooltip>
+          </Chip.Root>
+        </InvalidTokenTooltip>
+      )}
+    </Container>
   );
 }
 
