@@ -46,6 +46,7 @@ export type ProfilingEventParameters = {
   'profiling_views.flamegraph.click.open_in': {
     profile_type: ProfileSource | AggregateProfileSource;
   };
+  'profiling_views.flamegraph.click.open_in_perfetto': NoParams;
   'profiling_views.flamegraph.click.profile': {
     profile_type: ProfileSource | AggregateProfileSource;
   };
@@ -82,6 +83,8 @@ export const profilingEventMap: Record<EventKey, string> = {
     'Profiling Views: Aggregate Flamegraph Click Highligh All Occurrences',
   'profiling_views.flamegraph.click.open_in':
     'Profiling Views: Aggregate Flamegraph Click Open In',
+  'profiling_views.flamegraph.click.open_in_perfetto':
+    'Profiling Views: Flamegraph Click Open In Perfetto',
   'profiling_views.flamegraph.click.profile':
     'Profiling Views: Aggregate Flamegraph Click Profile',
   'profiling_views.flamegraph.click.highlight_frame':
