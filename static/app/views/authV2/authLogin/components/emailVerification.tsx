@@ -4,7 +4,7 @@ import {IconArrow} from '@sentry/icons/arrow';
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
 import {OTPInput} from '@sentry/scraps/input';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
@@ -105,14 +105,17 @@ export function EmailVerification({
             ),
           })}
         </Text>
-        <OTPInput
-          key={inputKey}
-          aria-label={t('Code from your email')}
-          autoFocus
-          disabled={isProcessing}
-          format="00000000"
-          onComplete={verifyCode}
-        />
+        {/* Eight boxes are wider than the page on small phones, so let them shrink */}
+        <Container maxWidth="100%">
+          <OTPInput
+            key={inputKey}
+            aria-label={t('Code from your email')}
+            autoFocus
+            disabled={isProcessing}
+            format="00000000"
+            onComplete={verifyCode}
+          />
+        </Container>
         {hasResent && (
           <Text as="p" role="status" align="center" size="sm">
             {t('We sent a new code. Earlier codes no longer work.')}

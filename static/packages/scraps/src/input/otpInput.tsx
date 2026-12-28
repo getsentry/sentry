@@ -154,7 +154,6 @@ export function OTPInput<const Format extends string>({
 const OTPInputSlot = styled(Flex)<{$isActive: boolean}>`
   ${p => inputStyles({theme: p.theme})};
   display: flex;
-  min-width: ${p => p.theme.form.md.height};
   padding: 0;
   width: ${p => p.theme.form.md.height};
 
