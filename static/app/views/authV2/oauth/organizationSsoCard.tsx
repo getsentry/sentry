@@ -20,7 +20,7 @@ interface OrganizationSsoCardProps {
  */
 export function OrganizationSsoCard({organizations, returnTo}: OrganizationSsoCardProps) {
   return (
-    <Container borderColor="secondary" radius="md" maxHeight="280px" overflowY="auto">
+    <Container borderColor="secondary" radius="md">
       <Stack as="ul" margin="0" padding="0">
         {organizations.map(organization => (
           <Flex
