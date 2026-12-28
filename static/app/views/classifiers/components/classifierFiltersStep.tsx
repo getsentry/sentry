@@ -41,7 +41,7 @@ export function ClassifierFiltersStep({
           <Stack gap="xl">
             <Stack gap="md">
               <Heading as="h2" size="md">
-                {t('Filter classifier')}
+                {t('Filter conversation')}
               </Heading>
               <Flex gap="md" align="center" wrap="wrap">
                 <ClassifierProjectSelect resetParams={resetParamsOnProjectChange} />
