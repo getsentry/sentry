@@ -31,7 +31,7 @@ from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import (
     has_user,
     is_in_allowed_organization,
-    is_owned_by_acting_user,
+    is_own_membership,
     require_user,
 )
 from sentry.auth.staff import is_active_staff
@@ -219,14 +219,13 @@ class OrganizationIndexEndpoint(Endpoint):
                 queryset = queryset.none()
         elif not (is_active_superuser(request) and request.GET.get("show") == "all"):
             queryset = queryset.filter(
-                id__in=OrganizationMember.objects.filter(
-                    is_owned_by_acting_user(request.user)
-                ).values("organization")
+                id__in=OrganizationMember.objects.filter(is_own_membership(request)).values(
+                    "organization"
+                )
             )
             if request.auth and request.auth.organization_id is not None and queryset.count() > 1:
                 # If a token is limited to one organization, this endpoint should only return that one organization
                 queryset = queryset.filter(id=request.auth.organization_id)
-            queryset = queryset.filter(is_in_allowed_organization(request, "id"))
 
         query = request.GET.get("query")
         if query:
@@ -334,13 +333,12 @@ class OrganizationIndexEndpoint(Endpoint):
         elif not (is_active_superuser(request) and request.GET.get("show") == "all"):
             queryset = queryset.filter(
                 organization_id__in=OrganizationMemberMapping.objects.filter(
-                    is_owned_by_acting_user(request.user)
+                    is_own_membership(request)
                 ).values("organization_id")
             )
             if request.auth and request.auth.organization_id is not None and queryset.count() > 1:
                 # If a token is limited to one organization, this endpoint should only return that one organization
                 queryset = queryset.filter(organization_id=request.auth.organization_id)
-            queryset = queryset.filter(is_in_allowed_organization(request))
 
         query = request.GET.get("query")
         if query:
@@ -427,15 +425,15 @@ class OrganizationIndexEndpoint(Endpoint):
     def _get_owned_from_control(
         self, request: Request, *, organization_id: int | None = None
     ) -> Response:
+        require_user(request)
         owner_role = roles.get_top_dog().id
 
         owner_org_ids = OrganizationMemberMapping.objects.filter(
-            user_id=require_user(request).id,
+            is_own_membership(request),
             role=owner_role,
         ).values_list("organization_id", flat=True)
 
         org_mappings_query = OrganizationMapping.objects.filter(
-            is_in_allowed_organization(request),
             organization_id__in=owner_org_ids,
             status=OrganizationStatus.ACTIVE,
             cell_name__in=list(find_all_cell_names()),
