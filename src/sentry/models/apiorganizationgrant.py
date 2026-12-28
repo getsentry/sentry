@@ -10,6 +10,8 @@ from sentry.db.models import DefaultFieldsModel, FlexibleForeignKey, control_sil
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 
 if TYPE_CHECKING:
+    from sentry.auth.services.auth import AuthenticatedToken
+    from sentry.hybridcloud.models.apitokenreplica import ApiTokenReplica
     from sentry.models.apitoken import ApiToken
 
 
@@ -64,7 +66,14 @@ class OrganizationAccess(NamedTuple):
     sso_identity_ids: list[int]
 
 
-def get_organization_access(token: ApiToken) -> OrganizationAccess:
+def get_organization_access(
+    token: AuthenticatedToken | ApiToken | ApiTokenReplica,
+) -> OrganizationAccess:
+    from sentry.models.apitoken import ApiToken
+
+    if not isinstance(token, ApiToken):
+        return OrganizationAccess(token.organization_ids, token.sso_identity_ids)
+
     grants = get_organization_grants(token)
     if grants is None:
         return OrganizationAccess(organization_ids=None, sso_identity_ids=[])

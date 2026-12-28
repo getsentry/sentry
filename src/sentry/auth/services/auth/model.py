@@ -99,9 +99,8 @@ class AuthenticatedToken(RpcModel):
 
     @classmethod
     def from_token(cls, token: Any) -> Optional["AuthenticatedToken"]:
-        from sentry.hybridcloud.models import ApiTokenReplica
         from sentry.models.apiorganizationgrant import get_organization_access
-        from sentry.models.apitoken import ApiToken
+        from sentry.models.apitoken import is_api_token_auth
 
         if token is None:
             return None
@@ -122,11 +121,8 @@ class AuthenticatedToken(RpcModel):
 
         organization_ids: list[int] | None = None
         sso_identity_ids: list[int] = []
-        if isinstance(token, ApiToken):
+        if is_api_token_auth(token):
             organization_ids, sso_identity_ids = get_organization_access(token)
-        elif isinstance(token, ApiTokenReplica):
-            organization_ids = token.organization_ids
-            sso_identity_ids = token.sso_identity_ids
 
         return cls(
             allowed_origins=token.get_allowed_origins(),
