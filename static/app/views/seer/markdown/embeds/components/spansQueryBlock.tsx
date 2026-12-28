@@ -16,7 +16,6 @@ import {
 } from './queryEmbed/queryEmbedChart';
 import {QUERY_EMBED_ROW_LIMIT} from './queryEmbed/queryEmbedConstants';
 import {
-  useHasUnsupportedQueryTransformations,
   useQueryEmbedEventsStats,
   useQueryEmbedEventsTable,
 } from './queryEmbed/queryEmbedQueries';
@@ -46,9 +45,6 @@ function SpansQueryChart({
   hasTable: boolean;
 }) {
   const yAxisFields = resolveChartYAxes(data);
-  const unsupportedTransformations = useHasUnsupportedQueryTransformations(
-    data.transformations
-  );
   const hasTransformations = hasQueryTransformations(data.transformations);
   const query = useQueryEmbedEventsStats(
     buildSpansChartQuery(eventView, data, yAxisFields),
@@ -58,7 +54,7 @@ function SpansQueryChart({
   const transformedQuery = useFetchEventsTimeSeries(
     DiscoverDatasets.SPANS,
     {
-      enabled: hasTransformations && !unsupportedTransformations,
+      enabled: hasTransformations,
       yAxis: yAxisFields,
       transformations: data.transformations,
       interval: getQueryEmbedInterval(data),
@@ -94,7 +90,6 @@ function SpansQueryChart({
           ? chartUnitFromTimeSeries(timeSeries)
           : toChartUnit(aggregateOutputType(yAxisFields[0]))
       }
-      unsupportedTransformations={unsupportedTransformations}
     />
   );
 }

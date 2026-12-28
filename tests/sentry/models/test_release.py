@@ -46,6 +46,7 @@ from sentry.models.releaseheadcommit import ReleaseHeadCommit
 from sentry.models.releaseprojectenvironment import ReleaseProjectEnvironment, ReleaseStages
 from sentry.models.releases.release_project import ReleaseProject
 from sentry.models.repository import Repository
+from sentry.monitors.grouptype import MonitorIncidentType
 from sentry.search.events.filter import parse_semver
 from sentry.signals import receivers_raise_on_send
 from sentry.testutils.cases import SetRefsTestCase, TestCase, TransactionTestCase
@@ -719,6 +720,26 @@ class SetCommitsTestCase(TestCase):
         assert resolution.actor_id is None
 
         assert Group.objects.get(id=group.id).status == GroupStatus.RESOLVED
+
+    @receivers_raise_on_send()
+    def test_commit_does_not_resolve_cron_issue(self) -> None:
+        cron_group = self.create_group(type=MonitorIncidentType.type_id)
+        error_group = self.create_group()
+        repo = self.create_repo(project=self.project, name="test/repo")
+        commit = self.create_commit(
+            repo=repo,
+            message=f"fixes {cron_group.qualified_short_id}, {error_group.qualified_short_id}",
+        )
+
+        release = self.create_release(project=self.project, version="abcdabc")
+        release.set_commits([{"id": commit.key, "repository": repo.name}])
+
+        assert GroupLink.objects.filter(group_id=cron_group.id, linked_id=commit.id).exists()
+        assert not GroupResolution.objects.filter(group=cron_group).exists()
+        cron_group.refresh_from_db()
+        assert cron_group.status == GroupStatus.UNRESOLVED
+        error_group.refresh_from_db()
+        assert error_group.status == GroupStatus.RESOLVED
 
     @receivers_raise_on_send()
     def test_commit_resolves_only_when_released_to_issue_project(self) -> None:

@@ -11,6 +11,7 @@ import {
   ComboBoxLayoutContext,
   type ComboBoxMenuPresentation,
 } from 'sentry/components/tokenizedInput/token/comboBoxLayout';
+export type {ComboBoxMenuPresentation} from 'sentry/components/tokenizedInput/token/comboBoxLayout';
 import {QueryBuilderPanel} from 'sentry/components/tokenizedInput/token/queryBuilderPanel';
 import type {FieldDefinition} from 'sentry/utils/fields';
 import {FieldKind} from 'sentry/utils/fields';
@@ -20,8 +21,6 @@ import {useArithmeticBuilderAction, type ArithmeticBuilderAction} from './action
 import {ArithmeticBuilderContext} from './context';
 import type {Expression} from './expression';
 import type {FunctionArgument} from './types';
-
-export type {ComboBoxMenuPresentation};
 
 interface ArithmeticBuilderProps {
   aggregations: string[];

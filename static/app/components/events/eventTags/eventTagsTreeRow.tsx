@@ -179,7 +179,7 @@ function EventTagsTreeRowDropdown({
       hidden: !hasExploreEnabled || isFeedback,
       to: getSearchInExploreTarget(
         organization,
-        location,
+        location.query,
         project.id,
         originalTag.key,
         originalTag.value,

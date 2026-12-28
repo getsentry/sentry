@@ -74,7 +74,7 @@ export default function SharedGroupDetails() {
     <SentryDocumentTitle noSuffix title={group?.title ?? 'Sentry'}>
       <OrganizationContext value={org as Organization}>
         <PatternBackground />
-        <Container padding="3xl 0">
+        <Container padding="3xl 0" edgeGutter="0">
           <Surface variant="overlay" elevation="medium" maxWidth="960px" margin="0 auto">
             <Flex
               align="center"

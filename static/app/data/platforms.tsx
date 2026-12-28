@@ -216,6 +216,13 @@ export const platforms: PlatformIntegration[] = [
     language: 'go',
   },
   {
+    id: 'go-laravel',
+    name: 'Laravel Go',
+    type: 'framework',
+    language: 'go',
+    link: 'https://docs.sentry.io/platforms/go/guides/laravel/',
+  },
+  {
     link: 'https://docs.sentry.io/platforms/go/guides/martini/',
     type: 'framework',
     id: 'go-martini',
@@ -796,6 +803,13 @@ export const platforms: PlatformIntegration[] = [
     type: 'language',
     language: 'rust',
     link: 'https://docs.sentry.io/platforms/rust/',
+  },
+  {
+    id: 'rust-laravel',
+    name: 'Laravel Rust',
+    type: 'framework',
+    language: 'rust',
+    link: 'https://docs.sentry.io/platforms/rust/guides/laravel-rust/',
   },
   {
     id: 'unity',

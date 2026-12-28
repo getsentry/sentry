@@ -5,7 +5,7 @@ import {formatDateTime, type DateTimeOptions} from '@sentry/scraps/dateTime';
 import {Stack} from '@sentry/scraps/layout';
 
 import {AlertBadge} from 'sentry/components/core/badge/alertBadge';
-import {IncidentStatus} from 'sentry/views/alerts/types';
+import {IncidentStatus} from 'sentry/types/alerts';
 
 import type {SpikeDetails} from 'getsentry/views/spikeProtection/types';
 

@@ -1,16 +1,5 @@
 import styled from '@emotion/styled';
 
-export const AskSeerPane = styled('div')`
-  grid-area: seer;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  padding: 0;
-  border-bottom: 1px solid ${p => p.theme.tokens.border.secondary};
-  background-color: ${p => p.theme.tokens.background.transparent.accent.muted};
-  width: 100%;
-`;
-
 export const AskSeerListItem = styled('div')<{
   cursor?: 'pointer' | 'auto';
   justifyContent?: 'flex-start' | 'space-between';

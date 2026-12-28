@@ -10,6 +10,7 @@ from sentry.api.helpers.oauth_consent import (
     persist_authorization,
     resolve_organization,
 )
+from sentry.db.models.utils import fits_ascii_column
 from sentry.models.apiapplication import ApiApplicationStatus
 from sentry.models.apidevicecode import (
     USER_CODE_GROUP_LENGTH,
@@ -81,10 +82,12 @@ def get_device_request(user_code: str, client_ip: str | None) -> ApiDeviceCode:
         logger.warning("oauth.device-verification-rate-limited", extra={"ip": client_ip})
         raise InvalidDeviceRequest(DeviceRequestErrorCode.RATE_LIMITED)
 
+    normalized = normalize_user_code(user_code)
+    if not fits_ascii_column(ApiDeviceCode, "user_code", normalized):
+        raise InvalidDeviceRequest(DeviceRequestErrorCode.INVALID_CODE)
+
     try:
-        device = ApiDeviceCode.objects.select_related("application").get(
-            user_code=normalize_user_code(user_code)
-        )
+        device = ApiDeviceCode.objects.select_related("application").get(user_code=normalized)
     except ApiDeviceCode.DoesNotExist:
         raise InvalidDeviceRequest(DeviceRequestErrorCode.INVALID_CODE)
 

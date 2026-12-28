@@ -758,3 +758,10 @@ class Quota(Service):
         Checks if the organization has access to Seer for the given data category and seat object.
         """
         return True
+
+    def get_replay_sample_rate_defaults(self, org_id: int) -> tuple[float, float]:
+        """
+        Returns the Session Replay sample rates that new SDK setups of the organization should
+        start with, as ``(session sample rate, on-error sample rate)``.
+        """
+        return (0.1, 1.0)

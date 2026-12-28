@@ -34,11 +34,7 @@ interface GetTeamBadgeProps
     TeamBadgeProps,
     AddedBaseBadgeProps {}
 
-interface GetProjectBadgeProps
-  extends
-    Omit<BaseBadgeProps, 'displayName' | 'project'>,
-    ProjectBadgeProps,
-    AddedBaseBadgeProps {}
+interface GetProjectBadgeProps extends ProjectBadgeProps, AddedBaseBadgeProps {}
 
 interface GetActorBadgeProps
   extends

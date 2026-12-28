@@ -1,4 +1,3 @@
-import base64
 import csv
 import io
 import logging
@@ -12,7 +11,6 @@ from google.cloud.storage_transfer_v1 import (
     CreateTransferJobRequest,
     GcsData,
     NotificationConfig,
-    RunTransferJobRequest,
     Schedule,
     TransferJob,
     TransferSpec,
@@ -40,7 +38,6 @@ from sentry.services.filestore.gcs import GoogleCloudStorage
 from sentry.snuba.referrer import Referrer
 from sentry.tasks.base import instrumented_task
 from sentry.taskworker.namespaces import replays_tasks
-from sentry.utils import json
 from sentry.utils.snuba import raw_snql_query
 
 logger = logging.getLogger(__name__)
@@ -152,8 +149,7 @@ def create_transfer_job[T](
     the transfer-job twice you will need to manually create a transfer-job-run on the second attempt.
 
     Failure notifications are handled by pubsub. When the transfer service fails it will send a
-    notification to the specified topic. That topic should be configured to propagate the failure
-    notice to our HTTP endpoint which will then call the appropriate retry function.
+    notification to the specified topic.
 
     :param gcp_project_id: The GCP project_id. This can be extracted from the storage class
         returned by `get_storage` function.
@@ -207,44 +203,6 @@ def create_transfer_job[T](
 
     request = CreateTransferJobRequest(transfer_job=transfer_job)
     return do_create_transfer_job(request)
-
-
-def request_run_transfer_job(request: RunTransferJobRequest) -> None:
-    client = storage_transfer_v1.StorageTransferServiceClient()
-    client.run_transfer_job(request)
-    return None
-
-
-def retry_transfer_job_run[T](
-    event: dict[str, Any],
-    do_run_transfer_job: Callable[[RunTransferJobRequest], T],
-) -> T | None:
-    """
-    Retry a failed transfer job run.
-
-    This function expects an event structured in the Google Cloud pubsub notification format.
-
-    :param event:
-    :param do_run_transfer_job: Any callback function which triggers a `run_transfer_job` action
-        on GCP. You should use `request_run_transfer_job` by default unless you need to manually
-        specify credentials or have some other divergent behavior.
-    """
-    if "data" not in event:
-        return None
-
-    # Decode the Pub/Sub message payload
-    message = base64.b64decode(event["data"]).decode("utf-8")
-    payload = json.loads(message)
-
-    # Check for a failed transfer operation
-    if "transferOperation" in payload and payload["transferOperation"]["status"] == "FAILED":
-        job_name = payload["transferOperation"]["transferJobName"]
-        gcp_project_id = payload["transferOperation"]["projectId"]
-
-        request = RunTransferJobRequest(job_name=job_name, project_id=gcp_project_id)
-        return do_run_transfer_job(request)
-
-    return None
 
 
 # $$$$$$$\  $$$$$$$$\ $$$$$$$\  $$\        $$$$$$\ $$\     $$\

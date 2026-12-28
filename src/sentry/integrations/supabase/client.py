@@ -54,7 +54,9 @@ class SupabaseOAuthApp(SeerContextOAuthApp):
             return None
         return {"external_id": slug, "name": name}
 
-    def organization_metadata(self, organization: SeerContextOrganization) -> dict[str, str]:
+    def organization_metadata(self, organizations: list[SeerContextOrganization]) -> dict[str, Any]:
+        # A Supabase grant covers one organization.
+        [organization] = organizations
         return {"organization_slug": organization["external_id"]}
 
     def revoke_request(

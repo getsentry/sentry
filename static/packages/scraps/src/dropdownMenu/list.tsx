@@ -459,6 +459,7 @@ function DropdownMenuList({
       autoFocus={isRootMenu || Boolean(autoFocus) || Boolean(searchState)}
     >
       <PositionWrapper
+        data-test-id="dropdown-menu-overlay"
         zIndex={zIndex === undefined ? theme.zIndex.dropdown : Number(zIndex)}
         {...overlayPositionProps}
         style={{...overlayPositionProps.style, maxWidth: positionedMaxWidth}}

@@ -17,8 +17,8 @@ import {openPipelineModal} from 'sentry/components/pipeline/modal';
 const organization = OrganizationFixture();
 const PIPELINE = `/organizations/${organization.slug}/pipeline/integration_pipeline/`;
 const VERIFY = `/organizations/${organization.slug}/monitoring-providers/aws/verify-connection/`;
-const {init, step1_ok, bad_arn, verify_ok} = AwsSeerResponses;
-const {roleArn} = step1_ok.request;
+const {init, step1_ok, bad_account_id, verify_ok} = AwsSeerResponses;
+const {accountId} = step1_ok.request;
 
 function mockRecorded(
   url: string,
@@ -37,12 +37,12 @@ async function openDialog() {
   renderGlobalModal({organization});
   const onComplete = jest.fn();
   act(() => openPipelineModal({type: 'integration', provider: 'aws', onComplete}));
-  await screen.findByRole('button', {name: 'Download template'});
+  await screen.findByRole('button', {name: 'Launch stack in AWS'});
   return onComplete;
 }
 
 async function submitRole() {
-  await userEvent.type(screen.getByRole('textbox', {name: 'IAM Role ARN'}), roleArn);
+  await userEvent.type(screen.getByRole('textbox', {name: 'AWS Account ID'}), accountId);
   await userEvent.click(screen.getByRole('button', {name: 'Continue'}));
 }
 
@@ -69,6 +69,10 @@ describe('AWS setup against recorded backend responses', () => {
     );
     expect(screen.getByRole('textbox', {name: 'Sentry Workload Role'})).toHaveValue(
       init.body.data.principalArn
+    );
+    expect(screen.getByRole('button', {name: 'Launch stack in AWS'})).toHaveAttribute(
+      'href',
+      init.body.data.quickCreateUrls['us-east-1']
     );
     await submitRole();
     await userEvent.click(
@@ -100,13 +104,33 @@ describe('AWS setup against recorded backend responses', () => {
     }
   );
 
-  it('maps a server-side role error onto the role field', async () => {
-    mockRecorded(PIPELINE, bad_arn);
+  it('maps a server-side account ID error onto the account ID field', async () => {
+    // The client accepts any 12 digits, so pair the recorded rejection with a request it
+    // would send; the server has the final say.
+    mockRecorded(PIPELINE, {...bad_account_id, request: step1_ok.request});
 
     await openAndSubmitRole();
 
-    expect(await screen.findByText(bad_arn.body.roleArn[0]!)).toBeInTheDocument();
+    expect(
+      await screen.findByText(bad_account_id.body.accountId[0]!)
+    ).toBeInTheDocument();
+    expect(screen.getByRole('textbox', {name: 'AWS Account ID'})).toHaveAttribute(
+      'aria-invalid',
+      'true'
+    );
   });
+});
+
+it('offers the template download where the template is not published', async () => {
+  mockRecorded(PIPELINE, AwsSeerResponses.init_without_quick_create);
+  renderGlobalModal({organization});
+
+  act(() => openPipelineModal({type: 'integration', provider: 'aws'}));
+
+  expect(await screen.findByRole('button', {name: 'Download template'})).toBeEnabled();
+  expect(
+    screen.queryByRole('button', {name: 'Launch stack in AWS'})
+  ).not.toBeInTheDocument();
 });
 
 it('shows why setup cannot start when the cell is not configured', async () => {

@@ -3,7 +3,7 @@ import {useState} from 'react';
 import {useEffectAfterFirstRender} from './useEffectAfterFirstRender';
 import {usePrevious} from './usePrevious';
 
-const useMemoWithPrevious = <T>(
+export const useMemoWithPrevious = <T>(
   factory: (previousInstance: T | null) => T,
   deps: React.DependencyList
 ): T => {
@@ -19,5 +19,3 @@ const useMemoWithPrevious = <T>(
 
   return value;
 };
-
-export {useMemoWithPrevious};

@@ -557,6 +557,57 @@ class OrganizationCodeMappingsBulkTest(APITestCase):
             "second/source/root",
         }
 
+    def test_same_roots_in_another_repo_creates_new_mapping(self) -> None:
+        repo2 = self.create_repo(
+            project=self.project1, name="getsentry/other", integration_id=self.integration.id
+        )
+        other_config = self.create_code_mapping(
+            project=self.project1,
+            repo=repo2,
+            stack_root="com/example/maps",
+            source_root="modules/maps/src/main/java/com/example/maps",
+            default_branch="old-branch",
+        )
+
+        response = self.make_post()
+
+        assert response.status_code == 200, response.content
+        assert response.data["created"] == 1
+        assert response.data["updated"] == 0
+        other_config.refresh_from_db()
+        assert other_config.project_repository.repository_id == repo2.id
+        assert other_config.default_branch == "old-branch"
+        assert RepositoryProjectPathConfig.objects.filter(
+            project_repository__repository=self.repo1,
+            stack_root="com/example/maps",
+            source_root="modules/maps/src/main/java/com/example/maps",
+        ).exists()
+
+    def test_same_roots_in_multiple_repos_updates_only_target_repo(self) -> None:
+        repo2 = self.create_repo(
+            project=self.project1, name="getsentry/other", integration_id=self.integration.id
+        )
+        configs = {
+            repo.id: self.create_code_mapping(
+                project=self.project1,
+                repo=repo,
+                stack_root="com/example/maps",
+                source_root="modules/maps/src/main/java/com/example/maps",
+                default_branch="old-branch",
+            )
+            for repo in (self.repo1, repo2)
+        }
+
+        response = self.make_post()
+
+        assert response.status_code == 200, response.content
+        assert response.data["created"] == 0
+        assert response.data["updated"] == 1
+        configs[self.repo1.id].refresh_from_db()
+        configs[repo2.id].refresh_from_db()
+        assert configs[self.repo1.id].default_branch == "main"
+        assert configs[repo2.id].default_branch == "old-branch"
+
     def test_multiple_repos_same_name_returns_409(self) -> None:
         # Intentionally use Repository.objects.create since create_repo uses
         # get_or_create which would return the existing repo instead of a duplicate.

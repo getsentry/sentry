@@ -115,7 +115,7 @@ def fetch_installation_provider(
         return None
 
     if integration.provider == "bitbucket":
-        # Installs without a uuid go by their name, as in BitbucketIntegration.get_repositories.
+        # Installs without a uuid go by their name.
         workspace = integration.metadata.get("uuid", integration.name)
         return BitbucketInstallationProvider(client, organization_id, workspace)
     return None

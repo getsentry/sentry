@@ -123,6 +123,7 @@ function localOverloaded(value = 10) {
   return value;
 }
 
+// oxlint-disable-next-line eslint-js/no-restricted-syntax -- Exercise default resolution through aliases and overloads in a local export list.
 export {
   local as renamedLocal,
   local as shadowed,

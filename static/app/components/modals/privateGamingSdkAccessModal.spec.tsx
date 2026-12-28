@@ -5,7 +5,6 @@ import {selectEvent} from 'sentry-test/selectEvent';
 
 import {
   makeClosableHeader,
-  makeCloseButton,
   ModalBody,
   ModalFooter,
   type ModalRenderProps,
@@ -23,7 +22,6 @@ describe('PrivateGamingSdkAccessModal', () => {
     Header: makeClosableHeader(closeModal),
     Body: ModalBody,
     Footer: ModalFooter,
-    CloseButton: makeCloseButton(closeModal),
     closeModal,
   };
   const organization = OrganizationFixture({

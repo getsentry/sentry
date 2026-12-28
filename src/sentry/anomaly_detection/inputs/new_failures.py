@@ -505,6 +505,12 @@ def _regressed_rows(
         return []
     # Snuba stores event timestamps to the second.
     since = {group_id: utc(at).replace(microsecond=0) for group_id, at in regressions.items()}
+    scan_start, scan_end = min(since.values()), end + _MAX_FUTURE_SKEW
+    if scan_start >= scan_end:
+        # A run ends minutes behind the clock, so every group here regressed
+        # after the last event time it scans. No scanned event can start their
+        # episodes, and Snuba rejects a time range that starts after it ends.
+        return []
     episodes = [
         And(
             [
@@ -522,7 +528,7 @@ def _regressed_rows(
             select=[onset, events, first_title],
             groupby=[Column("group_id")],
             where=[
-                *error_where(project, min(since.values()), end + _MAX_FUTURE_SKEW),
+                *error_where(project, scan_start, scan_end),
                 Condition(Column("received"), Op.LT, end),
                 Condition(Column("group_id"), Op.IN, sorted(since)),
                 _any_of(episodes),

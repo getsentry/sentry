@@ -153,7 +153,7 @@ export function InviteRowControl({roleDisabledUnallowed, roleOptions}: Props) {
           multiple
           creatable
           clearable
-          isOpen={false}
+          mode="closed"
         />
       </div>
       <Grid
@@ -170,7 +170,7 @@ export function InviteRowControl({roleDisabledUnallowed, roleOptions}: Props) {
             // A search field opens the on-screen keyboard over the menu on
             // touch devices, and there are only a handful of roles.
             searchable={false}
-            maxMenuWidth="100%"
+            maxMenuWidth="trigger"
             value={role}
             roles={roleOptions}
             disableUnallowed={roleDisabledUnallowed}

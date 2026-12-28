@@ -69,6 +69,28 @@ describe('useTeamsById', () => {
     expect(TeamStore.getState().teams).toEqual(expect.arrayContaining([teamFoo]));
   });
 
+  it('queries each missing slug as its own token', async () => {
+    TeamStore.loadInitialData(mockTeams);
+    const teamFoo = TeamFixture({id: '49', slug: 'foo'});
+    const teamBar = TeamFixture({id: '50', slug: 'bar'});
+    const mockRequest = MockApiClient.addMockResponse({
+      url: `/organizations/${org.slug}/teams/`,
+      method: 'GET',
+      body: [teamFoo, teamBar],
+      match: [MockApiClient.matchQuery({query: 'slug:foo slug:bar'})],
+    });
+
+    const {result} = renderHookWithProviders(useTeamsById, {
+      initialProps: {slugs: ['foo', 'bar']},
+      organization: org,
+    });
+
+    await waitFor(() => {
+      expect(result.current.teams).toHaveLength(2);
+    });
+    expect(mockRequest).toHaveBeenCalled();
+  });
+
   it('only loads slugs when needed', () => {
     TeamStore.loadInitialData(mockTeams);
 

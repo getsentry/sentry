@@ -1,6 +1,4 @@
 import {Fragment, useId, useState} from 'react';
-import {IconHide} from '@sentry/icons/hide';
-import {IconShow} from '@sentry/icons/show';
 
 import {Alert} from '@sentry/scraps/alert';
 import {Button} from '@sentry/scraps/button';
@@ -10,9 +8,12 @@ import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import {Text} from '@sentry/scraps/text';
 
-import {PasswordStrengthIndicator} from 'sentry/components/passwordStrengthIndicator';
 import {t, tct} from 'sentry/locale';
-import type {SignupResult, SignupSecondaryAction} from 'sentry/types/auth';
+import type {
+  SignupAttribution,
+  SignupResult,
+  SignupSecondaryAction,
+} from 'sentry/types/auth';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestErrorUserMessage';
@@ -33,11 +34,17 @@ export type SignupCaptcha = {v2SiteKey: string; v3SiteKey: string};
 type Props = {
   onComplete: (result: SignupResult) => void;
   signupCaptcha: SignupCaptcha;
+  attribution?: SignupAttribution;
   initialCaptchaChallenge?: boolean;
+  returnTo?: string;
   secondaryAction?: SignupSecondaryAction;
 };
 
-async function submitSignup(value: SignupValues) {
+async function submitSignup(
+  value: SignupValues,
+  returnTo?: string,
+  attribution: SignupAttribution = {referrer: 'in-app-signup'}
+) {
   const {captchaProof} = value;
   if (!captchaProof?.token) {
     return;
@@ -52,22 +59,24 @@ async function submitSignup(value: SignupValues) {
   return fetchMutation<SignupResult>({
     method: 'POST',
     url: getApiUrl('/signup/'),
+    options: returnTo ? {query: {next: returnTo}} : undefined,
     data: {
       ...signupData,
       ...captchaData,
-      referrer: 'in-app-signup',
+      ...attribution,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     },
   });
 }
 
 export function SignupForm({
+  attribution,
   onComplete,
+  returnTo,
   signupCaptcha,
   initialCaptchaChallenge,
   secondaryAction,
 }: Props) {
-  const [isPasswordVisible, setPasswordVisible] = useState(false);
   const [showPromoCode, setShowPromoCode] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -87,7 +96,7 @@ export function SignupForm({
     onSubmit: async ({value, formApi}) => {
       setErrorMessage(null);
       try {
-        const result = await submitSignup(value);
+        const result = await submitSignup(value, returnTo, attribution);
 
         if (result) {
           // The server consumed the v2 answer, so signing up with a different email needs a new challenge.
@@ -181,32 +190,12 @@ export function SignupForm({
           <form.AppField name="password">
             {field => (
               <field.Layout.Stack label={t('Password')} required>
-                <field.Input
-                  type={isPasswordVisible ? 'text' : 'password'}
+                <field.Password
                   value={field.state.value}
                   onChange={field.handleChange}
                   autoComplete="new-password"
                   placeholder="hunter2"
-                  trailingItems={
-                    <Fragment>
-                      <PasswordStrengthIndicator value={field.state.value} />
-                      <Button
-                        size="xs"
-                        variant="transparent"
-                        icon={
-                          isPasswordVisible ? (
-                            <IconShow size="xs" />
-                          ) : (
-                            <IconHide size="xs" />
-                          )
-                        }
-                        aria-label={
-                          isPasswordVisible ? t('Hide password') : t('Show password')
-                        }
-                        onClick={() => setPasswordVisible(visible => !visible)}
-                      />
-                    </Fragment>
-                  }
+                  showStrength
                 />
               </field.Layout.Stack>
             )}
@@ -271,8 +260,9 @@ export function SignupForm({
           </Stack>
           <Text as="p" size="xs" variant="muted">
             {tct(
-              "This form is protected by reCAPTCHA. [privacy:Google's Privacy Policy] and [terms:Google's Terms of Service] apply.",
+              "This form is protected by reCAPTCHA.[break][privacy:Google's Privacy Policy] and [terms:Google's Terms of Service] apply.",
               {
+                break: <br />,
                 privacy: <ExternalLink href="https://policies.google.com/privacy" />,
                 terms: <ExternalLink href="https://policies.google.com/terms" />,
               }

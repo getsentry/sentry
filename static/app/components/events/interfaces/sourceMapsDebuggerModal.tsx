@@ -19,11 +19,11 @@ import {CodeBlock} from '@sentry/scraps/codeBlock';
 import {Flex, Stack, Container} from '@sentry/scraps/layout';
 import {ExternalLink, Link} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
+import {ProgressRing} from '@sentry/scraps/progressRing';
 import {Tabs} from '@sentry/scraps/tabs';
 
 import {ContentSliderDiff} from 'sentry/components/contentSliderDiff';
 import {FeedbackButton} from 'sentry/components/feedbackButton/feedbackButton';
-import {ProgressRing} from 'sentry/components/progressRing';
 import {t, tct} from 'sentry/locale';
 import {ConfigStore} from 'sentry/stores/configStore';
 import type {Organization} from 'sentry/types/organization';
@@ -565,9 +565,7 @@ export function SourceMapsDebuggerModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <h4>{t('Make Your Stack Traces Readable')}</h4>
-      </Header>
+      <Header title={t('Make Your Stack Traces Readable')} />
       <Body>
         <p>
           {t(

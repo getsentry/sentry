@@ -4,7 +4,7 @@ import type {FlamegraphTheme} from 'sentry/utils/profiling/flamegraph/flamegraph
 import {getContext} from 'sentry/utils/profiling/gl/utils';
 import {Rect} from 'sentry/utils/profiling/speedscope';
 
-class PositionIndicatorRenderer {
+export class PositionIndicatorRenderer {
   canvas: HTMLCanvasElement;
   context: CanvasRenderingContext2D;
   theme: FlamegraphTheme;
@@ -56,5 +56,3 @@ class PositionIndicatorRenderer {
     this.context.strokeRect(...offsetRectForBorderWidth);
   }
 }
-
-export {PositionIndicatorRenderer};

@@ -37,7 +37,7 @@ export function ReleaseDropdownFilter({version}: {version: string}) {
           onAction: () =>
             navigate(
               makeReleaseDrawerPathname({
-                location,
+                query: location.query,
                 release: version,
                 projectId: projectIds,
                 source: 'replay-tags',

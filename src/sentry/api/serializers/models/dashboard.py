@@ -10,8 +10,10 @@ import sentry_sdk
 from django.contrib.auth.models import AnonymousUser
 from django.db.models import prefetch_related_objects
 
+from sentry.api.helpers.creator import serialize_creators
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.apidocs.descriptions import ApiDescription
+from sentry.apidocs.omissions import DeprecatedField, sentry_schema_serializer
 from sentry.discover.arithmetic import get_equation_alias_index, is_equation, is_equation_alias
 from sentry.models.dashboard import (
     Dashboard,
@@ -32,7 +34,6 @@ from sentry.models.dashboard_widget import (
 from sentry.organizations.absolute_url import has_customer_domain, organization_absolute_url
 from sentry.search.eap.constants import QueryPriorities
 from sentry.search.events.fields import is_function, parse_arguments
-from sentry.snuba.metrics.extraction import OnDemandMetricSpecVersioning
 from sentry.users.api.serializers.user import UserSerializerResponse
 from sentry.users.models.user import User
 from sentry.users.services.user.model import RpcUser
@@ -43,10 +44,13 @@ from sentry.utils.dates import outside_retention_with_modified_start, parse_time
 
 DATASET_SOURCES = dict(DatasetSourcesTypes.as_choices())
 
+# Preserve the version selected for the dashboard API's historical onDemand field.
+LEGACY_ON_DEMAND_SPEC_VERSION = 1
+
 
 class OnDemandResponse(TypedDict):
     enabled: Annotated[
-        bool, ApiDescription("Whether on-demand metric extraction is enabled for the query")
+        bool, ApiDescription("Whether on-demand metric extraction was enabled for the query")
     ]
     extractionState: Annotated[
         str,
@@ -62,6 +66,15 @@ class LinkedDashboardResponse(TypedDict):
     dashboardId: Annotated[int, ApiDescription("ID of the linked dashboard")]
 
 
+@sentry_schema_serializer(
+    deprecate={
+        "onDemand": DeprecatedField(
+            "This field only contains historical extraction state. Clients can ignore it.",
+            replacement=None,
+            no_replacement_reason="Dashboards no longer use on-demand metric extraction.",
+        )
+    }
+)
 class DashboardWidgetQueryResponse(TypedDict):
     id: Annotated[str, ApiDescription("ID of the widget query")]
     name: Annotated[str, ApiDescription("Name of the query, used as the series name")]
@@ -79,7 +92,8 @@ class DashboardWidgetQueryResponse(TypedDict):
     orderby: Annotated[str, ApiDescription("Field the results are sorted by")]
     widgetId: Annotated[str, ApiDescription("ID of the widget the query belongs to")]
     onDemand: Annotated[
-        list[OnDemandResponse], ApiDescription("On-demand metric extraction settings for the query")
+        list[OnDemandResponse],
+        ApiDescription("Deprecated. Historical on-demand metric extraction state for the query."),
     ]
     isHidden: Annotated[bool, ApiDescription("Whether the query is hidden from the UI")]
     selectedAggregate: Annotated[
@@ -218,7 +232,7 @@ class DashboardWidgetSerializer(Serializer[DashboardWidgetResponse]):
         data_sources = serialize(
             list(
                 DashboardWidgetQuery.objects.filter(widget_id__in=[i.id for i in item_list])
-                .prefetch_related("dashboardwidgetqueryondemand_set", "dashboardfieldlink_set")
+                .prefetch_related("dashboardfieldlink_set")
                 .order_by("order")
             )
         )
@@ -501,16 +515,13 @@ class DashboardWidgetQuerySerializer(Serializer[DashboardWidgetQueryResponse]):
     ) -> dict[DashboardWidgetQuery, dict[str, list[object]]]:
         result = {}
 
-        stateful_extraction_version = (
-            OnDemandMetricSpecVersioning.get_default_spec_version().version
-        )
         data_sources = cast(
             "list[OnDemandResponse]",
             serialize(
                 list(
                     DashboardWidgetQueryOnDemand.objects.filter(
                         dashboard_widget_query_id__in=[i.id for i in item_list],
-                        spec_version=stateful_extraction_version,
+                        spec_version=LEGACY_ON_DEMAND_SPEC_VERSION,
                     )
                 )
             ),
@@ -736,19 +747,7 @@ class DashboardListSerializer(Serializer, DashboardFiltersMixin):
 
             result[dashboard]["widget_preview"].append(widget_preview)
 
-        serialized_users = {
-            user["id"]: user
-            for user in user_service.serialize_many(
-                filter={
-                    "user_ids": [
-                        dashboard.created_by_id
-                        for dashboard in item_list
-                        if dashboard.created_by_id
-                    ]
-                },
-                as_user=user,
-            )
-        }
+        creators = serialize_creators(item_list, as_user=user)
 
         for permission in permissions:
             dashboard = item_dict[permission.dashboard_id]
@@ -756,7 +755,7 @@ class DashboardListSerializer(Serializer, DashboardFiltersMixin):
 
         for dashboard in item_dict.values():
             result[dashboard]["last_visited"] = user_last_visited_map.get(dashboard.id)
-            result[dashboard]["created_by"] = serialized_users.get(str(dashboard.created_by_id))
+            result[dashboard]["created_by"] = creators[dashboard]
             result[dashboard]["is_favorited"] = dashboard.id in favorited_dashboard_ids
 
             page_filters, tag_filters = self.get_filters(dashboard)
@@ -887,20 +886,11 @@ class DashboardDetailsModelSerializer(Serializer, DashboardFiltersMixin):
             user=user,
         )
 
-        creator_ids = [d.created_by_id for d in item_list if d.created_by_id is not None]
-        serialized_creators = (
-            user_service.serialize_many(filter={"user_ids": creator_ids}) if creator_ids else []
-        )
-        serialized_users = {u["id"]: u for u in serialized_creators}
+        creators = serialize_creators(item_list)
 
         for dashboard in item_list:
             dashboard_widgets = [w for w in widgets if w and w["dashboardId"] == str(dashboard.id)]
-            created_by = (
-                serialized_users.get(str(dashboard.created_by_id))
-                if dashboard.created_by_id is not None
-                else None
-            )
-            result[dashboard] = {"widgets": dashboard_widgets, "created_by": created_by}
+            result[dashboard] = {"widgets": dashboard_widgets, "created_by": creators[dashboard]}
 
         return result
 

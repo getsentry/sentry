@@ -1,9 +1,11 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import {IconCopy} from '@sentry/icons/copy';
 import {IconDelete} from '@sentry/icons/delete';
 import {IconEllipsis} from '@sentry/icons/ellipsis';
 import {IconInput} from '@sentry/icons/input';
 import {IconLink} from '@sentry/icons/link';
+import {IconOpen} from '@sentry/icons/open';
 import {IconSeer} from '@sentry/icons/seer';
 import {IconStack} from '@sentry/icons/stack';
 import {useQueryClient} from '@tanstack/react-query';
@@ -17,7 +19,7 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {
@@ -29,6 +31,7 @@ import {useInvestigationAskSeer} from 'sentry/views/investigations/investigation
 import {useOpenRenameInvestigationModal} from 'sentry/views/investigations/renameInvestigationModal';
 import type {InvestigationDetail} from 'sentry/views/investigations/types';
 import {
+  getInvestigationAgentTraceUrl,
   getInvestigationDisplayTitle,
   getInvestigationPath,
   getInvestigationsPath,
@@ -57,6 +60,11 @@ function InvestigationDetailPageInner({
   const renameDisabledReason = getRenameDisabledReason(investigation);
   const {getLLMContext} = useLLMContext();
   const askSeer = useInvestigationAskSeer();
+  const isSentryEmployee = useIsSentryEmployee();
+  // The trace is an internal view, so only employees get the link.
+  const agentTraceUrl = isSentryEmployee
+    ? getInvestigationAgentTraceUrl(investigation)
+    : null;
   const duplicateMutation = useDuplicateInvestigationMutation(organization.slug, {
     onSuccess: duplicate => {
       toast.success(t('Investigation duplicated.'));
@@ -119,6 +127,16 @@ function InvestigationDetailPageInner({
                     {successMessage: t('Investigation link copied.')}
                   ),
               },
+              ...(agentTraceUrl
+                ? [
+                    {
+                      key: 'agent-trace',
+                      label: t('Open agent trace'),
+                      leadingItems: <IconOpen />,
+                      externalHref: agentTraceUrl,
+                    },
+                  ]
+                : []),
               {
                 key: 'rename',
                 label: t('Rename'),

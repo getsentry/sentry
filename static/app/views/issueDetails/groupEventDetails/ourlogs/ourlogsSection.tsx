@@ -1,4 +1,5 @@
 import {useCallback, useEffect, useMemo, useRef} from 'react';
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import {useQuery} from '@tanstack/react-query';
@@ -26,7 +27,6 @@ import {LogsAnalyticsPageSource} from 'sentry/utils/analytics/logsAnalyticsEvent
 import {getReplayIdFromEvent} from 'sentry/utils/replays/getReplayIdFromEvent';
 import {replayRecordApiOptions} from 'sentry/utils/replays/hooks/useReplayData';
 import {mapResponseToReplayRecord} from 'sentry/utils/replays/replayDataUtils';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {EXPLORE_FIVE_MIN_STALE_TIME} from 'sentry/views/explore/constants';
 import {

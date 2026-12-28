@@ -25,8 +25,6 @@ import type {Project} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import type {NotificationOptionsObject} from './constants';
 import {OrganizationSelectHeader} from './organizationSelectHeader';
@@ -69,10 +67,11 @@ export function WeeklyReportProjectExclusions({
   handleEditNotificationOption,
   handleRemoveNotificationOption,
 }: WeeklyReportProjectExclusionsProps) {
-  const location = useLocation();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [organizationIdParam] = useQueryState('organizationId', parseAsString);
+  const [organizationIdParam, setOrganizationId] = useQueryState(
+    'organizationId',
+    parseAsString
+  );
   const [currentPage, setCurrentPage] = useState(0);
 
   const customerDomain = ConfigStore.get('customerDomain');
@@ -169,7 +168,7 @@ export function WeeklyReportProjectExclusions({
   };
 
   const handleOrgChange = (organizationId: string) => {
-    navigate({...location, query: {organizationId}}, {replace: true});
+    void setOrganizationId(organizationId);
   };
 
   const userDefault = notificationOptions.find(
@@ -187,22 +186,22 @@ export function WeeklyReportProjectExclusions({
     : undefined;
   const reportEnabled = orgOverride ? orgOverride.value === 'always' : defaultEnabled;
 
-  const handleReportToggle = () => {
-    if (!organization) {
+  const handleReportToggle = (enabled: boolean) => {
+    if (!organization || enabled === reportEnabled) {
       return;
     }
-    if (orgOverride) {
-      if (reportEnabled) {
-        handleEditNotificationOption({...orgOverride, value: 'never'});
-      } else {
-        handleRemoveNotificationOption(orgOverride.id);
-      }
+
+    const value = enabled ? 'always' : 'never';
+    if (orgOverride && enabled === defaultEnabled) {
+      handleRemoveNotificationOption(orgOverride.id);
+    } else if (orgOverride) {
+      handleEditNotificationOption({...orgOverride, value});
     } else {
       handleAddNotificationOption({
         type: 'reports',
         scopeType: 'organization',
         scopeIdentifier: organization.id,
-        value: 'never',
+        value,
       });
     }
   };
@@ -241,12 +240,7 @@ export function WeeklyReportProjectExclusions({
                 {value: 'always', label: t('On')},
                 {value: 'never', label: t('Off')},
               ]}
-              onChange={({value}: {value: string}) => {
-                if ((value === 'always') === reportEnabled) {
-                  return;
-                }
-                handleReportToggle();
-              }}
+              onChange={({value}) => handleReportToggle(value === 'always')}
               aria-label={t('Toggle weekly report for %s', organization.name)}
             />
           )}

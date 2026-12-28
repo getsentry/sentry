@@ -139,7 +139,7 @@ describe('useAnnotationBand', () => {
     expect(band.tooltipSection?.(bar(20))).toBeNull();
 
     const {unmount} = render(band.tooltipSection!(bar(5))!);
-    expect(screen.getByText('Release')).toBeInTheDocument();
+    expect(screen.getByText('Releases')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
     unmount();
 
@@ -165,17 +165,25 @@ describe('useAnnotationBand', () => {
     expect(screen.getByText('2')).toBeInTheDocument();
   });
 
-  it('passes the range of a clicked bucket to onClick, even when it has no annotations', () => {
+  it('passes the range and contents of a clicked bucket to onClick, even when it has no annotations', () => {
     const onClick = jest.fn();
     const {result} = renderHookWithProviders(() =>
       useAnnotationBand({buckets, counts: [releases(2, 5 * MINUTE)], onClick})
     );
 
     result.current!.onClick?.(5 * MINUTE);
-    expect(onClick).toHaveBeenCalledWith(bar(5));
+    expect(onClick).toHaveBeenCalledWith(bar(5), {
+      element: 'band',
+      categories: ['release'],
+      count: 2,
+    });
 
     result.current!.onClick?.(3 * MINUTE);
-    expect(onClick).toHaveBeenLastCalledWith(bar(3));
+    expect(onClick).toHaveBeenLastCalledWith(bar(3), {
+      element: 'band',
+      categories: [],
+      count: 0,
+    });
   });
 
   it('counts each category in the band on its own tooltip row', () => {
@@ -188,10 +196,10 @@ describe('useAnnotationBand', () => {
 
     render(result.current!.tooltipSection!(bar(5))!);
 
-    expect(screen.getByText('Release')).toBeInTheDocument();
+    expect(screen.getByText('Releases')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
     expect(screen.getByText('Feature flags')).toBeInTheDocument();
     expect(screen.getByText('0')).toBeInTheDocument();
-    expect(screen.queryByText('Infrastructure change')).not.toBeInTheDocument();
+    expect(screen.queryByText('Infrastructure changes')).not.toBeInTheDocument();
   });
 });

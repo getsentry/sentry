@@ -1,3 +1,5 @@
+from django.urls import reverse
+
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import control_silo_test
 from sentry.users.models.user_option import UserOption
@@ -74,3 +76,8 @@ class UserNotificationEmailTest(UserNotificationEmailTestBase):
 
         data = {str(self.project2.id): "alias2@example.com"}
         self.get_error_response("me", status_code=400, **data)
+
+    def test_rejects_non_object_body(self) -> None:
+        url = reverse(self.endpoint, args=["me"])
+        response = self.client.put(url, data=[], format="json")
+        assert response.status_code == 400

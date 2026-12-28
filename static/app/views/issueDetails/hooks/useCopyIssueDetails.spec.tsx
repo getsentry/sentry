@@ -1119,6 +1119,38 @@ LIMIT 21`;
       expect(result).toContain('5000000 B');
     });
 
+    it('includes payload size for large HTTP payload issues with new attribute names', () => {
+      const payloadGroup = GroupFixture({
+        issueCategory: IssueCategory.PERFORMANCE,
+        issueType: IssueType.PERFORMANCE_LARGE_HTTP_PAYLOAD,
+      });
+      const payloadEvent = EventFixture({
+        ...event,
+        occurrence: {
+          type: 1015,
+          evidenceData: {offenderSpanIds: ['s1']},
+          evidenceDisplay: [],
+        },
+        entries: [
+          {
+            type: EntryType.SPANS,
+            data: [
+              {
+                span_id: 's1',
+                op: 'http.client',
+                description: 'GET /big.json',
+                data: {'http.response.body.size': 5_000_000},
+              },
+            ],
+          },
+        ],
+      });
+
+      const result = formatSpanEvidenceToMarkdown(payloadEvent, payloadGroup);
+      expect(result).toContain('**Payload Size:**');
+      expect(result).toContain('5000000 B');
+    });
+
     it('includes FCP delay for render-blocking asset issues', () => {
       const renderBlockingGroup = GroupFixture({
         issueCategory: IssueCategory.PERFORMANCE,

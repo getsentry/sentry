@@ -12,6 +12,7 @@ from sentry import tagstore
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
 from sentry.api.bases import NoProjects, OrganizationEventsEndpointBase
+from sentry.api.bases.organization import OrganizationTelemetryPermission
 from sentry.api.paginator import GenericOffsetPaginator
 from sentry.api.utils import handle_query_errors, update_snuba_params_with_timestamp
 from sentry.apidocs.constants import RESPONSE_NOT_FOUND
@@ -55,6 +56,7 @@ class OrganizationEventsFacetsQuerySerializer(serializers.Serializer[dict[str, s
 
 @cell_silo_endpoint
 class OrganizationEventsFacetsEndpoint(OrganizationEventsEndpointBase):
+    permission_classes = (OrganizationTelemetryPermission,)
     publish_status = {
         "GET": ApiPublishStatus.PRIVATE,
     }

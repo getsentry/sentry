@@ -43,7 +43,7 @@ const GlobalFeedbackFormContext = createContext<OpenForm>(null);
  * return <Button onClick={() => openForm({formTitle: 'Custom Title'})}>{t('Give Feedback')}</button>;
  * ```
  *
- * @deprecated This hook is too low level. Use `<FeedbackButton/>` or `<FloatingFeedbackButton/>` instead.
+ * @deprecated This hook is too low level. Use `<FeedbackButton/>` instead.
  */
 export function useFeedbackForm() {
   return useContext(GlobalFeedbackFormContext);

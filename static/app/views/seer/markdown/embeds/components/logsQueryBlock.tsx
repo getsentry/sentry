@@ -16,10 +16,7 @@ import {
   seriesFromTimeSeries,
 } from './queryEmbed/queryEmbedChart';
 import {QUERY_EMBED_ROW_LIMIT} from './queryEmbed/queryEmbedConstants';
-import {
-  useHasUnsupportedQueryTransformations,
-  useQueryEmbedEventsTable,
-} from './queryEmbed/queryEmbedQueries';
+import {useQueryEmbedEventsTable} from './queryEmbed/queryEmbedQueries';
 import {
   eventColumns,
   eventRowKey,
@@ -94,16 +91,12 @@ function LogsQueryChart({
   sort: Sort | undefined;
 }) {
   const groupBy = getLogsGroupBy(data);
-  const unsupportedTransformations = useHasUnsupportedQueryTransformations(
-    data.transformations
-  );
 
   // Logs charts through `/events-timeseries/` like the Logs page itself, not
   // the `/events-stats/` endpoint the Discover-backed embeds use.
   const query = useFetchEventsTimeSeries(
     DiscoverDatasets.OURLOGS,
     {
-      enabled: !unsupportedTransformations,
       yAxis: resolveLogsYAxes(data),
       transformations: data.transformations,
       interval: getQueryEmbedInterval(data),
@@ -130,7 +123,6 @@ function LogsQueryChart({
       series={seriesFromTimeSeries(timeSeries, data)}
       title={data.title ?? t('Logs over time')}
       unit={chartUnitFromTimeSeries(timeSeries)}
-      unsupportedTransformations={unsupportedTransformations}
     />
   );
 }

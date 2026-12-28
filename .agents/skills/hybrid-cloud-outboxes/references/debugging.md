@@ -5,7 +5,7 @@
 Understanding the pipeline helps locate where things break:
 
 1. **Model save/delete** writes outbox row inside `outbox_context(transaction.atomic(...))`
-2. **On commit**: if `flush=True`, `drain_shard()` runs synchronously for that shard
+2. **On commit**: if `flush=True`, `drain_shard()` runs synchronously for that shard. Otherwise, if the caller passed `drain_soon=True`, a `drain_outbox_shards` (or `drain_outbox_shards_control`) task is enqueued for just that row's shard
 3. **Periodic task**: `enqueue_outbox_jobs` (cell) / `enqueue_outbox_jobs_control` (control) runs on a cron schedule
 4. **`schedule_batch`** partitions the ID range into `CONCURRENCY=5` chunks and spawns `drain_outbox_shards` tasks
 5. **`drain_outbox_shards`** calls `process_outbox_batch` which:

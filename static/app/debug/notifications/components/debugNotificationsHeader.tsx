@@ -1,3 +1,4 @@
+import {useLocation} from 'react-router';
 import {IconGithub} from '@sentry/icons/github';
 import {IconLink} from '@sentry/icons/link';
 import {IconMoon} from '@sentry/icons/moon';
@@ -9,7 +10,6 @@ import {Link} from '@sentry/scraps/link';
 import {Heading} from '@sentry/scraps/text';
 
 import {ConfigStore} from 'sentry/stores/configStore';
-import {useLocation} from 'sentry/utils/useLocation';
 
 import {DebugNotificationsSearch} from './debugNotificationsSearch';
 

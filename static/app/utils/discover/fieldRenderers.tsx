@@ -46,7 +46,7 @@ import {decodeScalar} from 'sentry/utils/queryString';
 import {makeReplaysPathname} from 'sentry/utils/replays/pathnames';
 import {isValidUrl} from 'sentry/utils/string/isValidUrl';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {type DashboardFilters, type Widget} from 'sentry/views/dashboards/types';
 import {
   findLinkedDashboardForField,
@@ -112,7 +112,7 @@ import {ViewReplayLink} from './viewReplayLink';
  */
 export type RenderFunctionBaggage = {
   location: Location;
-  navigate: ReactRouter3Navigate;
+  navigate: (to: {pathname: string; search: string}) => void;
   organization: Organization;
   theme: Theme;
   /**
@@ -712,7 +712,8 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
   user: {
     renderFunc: data => {
       if (data.user?.split) {
-        const [key, value] = data.user.split(':');
+        const [key, ...parts] = data.user.split(':');
+        const value = parts.length ? parts.join(':') : undefined;
         const userObj = {
           id: '',
           name: '',
@@ -777,7 +778,7 @@ const SPECIAL_FIELDS: Record<string, SpecialField> = {
     renderFunc: data => {
       const label = ADOPTION_STAGE_LABELS[data.adoption_stage];
       return data.adoption_stage && label ? (
-        <Tooltip title={label.tooltipTitle}>
+        <Tooltip aria-label={t('Release adoption')} title={label.tooltipTitle}>
           <Tag variant={label.variant}>{label.name}</Tag>
         </Tooltip>
       ) : (
@@ -1069,7 +1070,7 @@ const SPECIAL_FUNCTIONS: SpecialFunctions = {
 
       if (!(userMiseryField in data)) {
         return (
-          <Tooltip title={missingUserMisery} showUnderline>
+          <Tooltip aria-label={t('User Misery')} title={missingUserMisery} showUnderline>
             <NumberContainer>{emptyValue}</NumberContainer>
           </Tooltip>
         );
@@ -1078,7 +1079,7 @@ const SPECIAL_FUNCTIONS: SpecialFunctions = {
       const userMisery = data[userMiseryField];
       if (userMisery === null || isNaN(userMisery)) {
         return (
-          <Tooltip title={missingUserMisery} showUnderline>
+          <Tooltip aria-label={t('User Misery')} title={missingUserMisery} showUnderline>
             <NumberContainer>{emptyValue}</NumberContainer>
           </Tooltip>
         );
@@ -1202,6 +1203,7 @@ export const spanOperationRelativeBreakdownRenderer = (
         return (
           <div key={operationName} style={{width: toPercent(widthPercentage || 0)}}>
             <Tooltip
+              aria-label={t('Operation duration')}
               title={
                 <div>
                   <div>{operationName}</div>
@@ -1236,7 +1238,10 @@ export const spanOperationRelativeBreakdownRenderer = (
                   });
                   navigate({
                     pathname: location.pathname,
-                    query: {...location.query, ...filterToLocationQuery(filter)},
+                    search: qs.stringifySearch({
+                      ...location.query,
+                      ...filterToLocationQuery(filter),
+                    }),
                   });
                 }}
               />
@@ -1245,7 +1250,7 @@ export const spanOperationRelativeBreakdownRenderer = (
         );
       })}
       <div key="other" style={{width: toPercent(otherPercentage || 0)}}>
-        <Tooltip title={<div>{t('Other')}</div>} containerDisplayMode="block">
+        <Tooltip title={t('Other')} containerDisplayMode="block">
           <OtherRelativeOpsBreakdown />
         </Tooltip>
       </div>

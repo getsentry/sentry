@@ -26,6 +26,20 @@ import {
 import {flattenErrors} from 'sentry/views/dashboards/utils';
 import {getResultsLimit} from 'sentry/views/dashboards/widgetBuilder/utils';
 
+function getDashboardErrorMessage(error: unknown): string | undefined {
+  if (!(error instanceof RequestError) || !error.responseJSON) {
+    return undefined;
+  }
+
+  const errors = flattenErrors(error.responseJSON, {});
+  for (const message of Object.values(errors)) {
+    if (typeof message === 'string' && message.trim()) {
+      return message;
+    }
+  }
+  return undefined;
+}
+
 export function fetchDashboards(
   api: Client,
   orgSlug: string,
@@ -39,15 +53,7 @@ export function fetchDashboards(
   );
 
   promise.catch(response => {
-    const errorResponse =
-      response instanceof RequestError ? response?.responseJSON : null;
-
-    if (errorResponse) {
-      const errors = flattenErrors(errorResponse, {});
-      toast.error(errors[Object.keys(errors)[0]!] as string);
-    } else {
-      toast.error(t('Unable to fetch dashboards'));
-    }
+    toast.error(getDashboardErrorMessage(response) ?? t('Unable to fetch dashboards'));
   });
 
   return promise;
@@ -94,15 +100,7 @@ export function createDashboard(
   );
 
   promise.catch(response => {
-    const errorResponse =
-      response instanceof RequestError ? response?.responseJSON : null;
-
-    if (errorResponse) {
-      const errors = flattenErrors(errorResponse, {});
-      toast.error(errors[Object.keys(errors)[0]!] as string);
-    } else {
-      toast.error(t('Unable to create dashboard'));
-    }
+    toast.error(getDashboardErrorMessage(response) ?? t('Unable to create dashboard'));
   });
 
   return promise;
@@ -175,16 +173,12 @@ export async function updateDashboardFavorite(
     queryClient.invalidateQueries({queryKey: getStarredDashboardsQueryKey(organization)});
     toast.success(isFavorited ? t('Added as favorite') : t('Removed as favorite'));
   } catch (response) {
-    const errorResponse =
-      response instanceof RequestError ? response?.responseJSON : null;
-    if (errorResponse) {
-      const errors = flattenErrors(errorResponse, {});
-      toast.error(errors[Object.keys(errors)[0]!]! as string);
-    } else if (isFavorited) {
-      toast.error(t('Unable to favorite dashboard'));
-    } else {
-      toast.error(t('Unable to unfavorite dashboard'));
-    }
+    toast.error(
+      getDashboardErrorMessage(response) ??
+        (isFavorited
+          ? t('Unable to favorite dashboard')
+          : t('Unable to unfavorite dashboard'))
+    );
     throw response;
   }
 }
@@ -202,15 +196,7 @@ export function fetchDashboard(
   );
 
   promise.catch(response => {
-    const errorResponse =
-      response instanceof RequestError ? response?.responseJSON : null;
-
-    if (errorResponse) {
-      const errors = flattenErrors(errorResponse, {});
-      toast.error(errors[Object.keys(errors)[0]!] as string);
-    } else {
-      toast.error(t('Unable to load dashboard'));
-    }
+    toast.error(getDashboardErrorMessage(response) ?? t('Unable to load dashboard'));
   });
   return promise;
 }
@@ -265,22 +251,14 @@ export function updateDashboard(
   // that it can be more specific than just "Dashboard updated," but do the
   // error-handling here, since it doesn't depend on the caller's context
   promise.catch(response => {
-    const errorResponse =
-      response instanceof RequestError ? response?.responseJSON : null;
-
-    if (errorResponse) {
-      const errors = flattenErrors(errorResponse, {});
-      const error = errors[Object.keys(errors)[0]!] as string;
-      toast.error(
-        STALE_DASHBOARD_ERRORS.includes(error)
-          ? t(
-              'This dashboard may have been updated somewhere else. Refresh the page and try again.'
-            )
-          : error
-      );
-    } else {
-      toast.error(t('Unable to update dashboard'));
-    }
+    const message = getDashboardErrorMessage(response) ?? t('Unable to update dashboard');
+    toast.error(
+      STALE_DASHBOARD_ERRORS.includes(message)
+        ? t(
+            'This dashboard may have been updated somewhere else. Refresh the page and try again.'
+          )
+        : message
+    );
   });
 
   return promise;
@@ -304,15 +282,7 @@ export function deleteDashboard(
   });
 
   promise.catch(response => {
-    const errorResponse =
-      response instanceof RequestError ? response?.responseJSON : null;
-
-    if (errorResponse) {
-      const errors = flattenErrors(errorResponse, {});
-      toast.error(errors[Object.keys(errors)[0]!] as string);
-    } else {
-      toast.error(t('Unable to delete dashboard'));
-    }
+    toast.error(getDashboardErrorMessage(response) ?? t('Unable to delete dashboard'));
   });
 
   return promise;
@@ -359,15 +329,7 @@ export function updateDashboardTitle(
   });
 
   promise.catch(response => {
-    const errorResponse =
-      response instanceof RequestError ? response?.responseJSON : null;
-
-    if (errorResponse) {
-      const errors = flattenErrors(errorResponse, {});
-      toast.error(errors[Object.keys(errors)[0]!]! as string);
-    } else {
-      toast.error(t('Unable to rename dashboard'));
-    }
+    toast.error(getDashboardErrorMessage(response) ?? t('Unable to rename dashboard'));
   });
 
   return promise;
@@ -393,14 +355,9 @@ export function updateDashboardPermissions(
 }
 
 export function showDashboardPermissionsError(response: unknown) {
-  const errorResponse = response instanceof RequestError ? response?.responseJSON : null;
-
-  if (errorResponse) {
-    const errors = flattenErrors(errorResponse, {});
-    toast.error(errors[Object.keys(errors)[0]!]! as string);
-  } else {
-    toast.error(t('Unable to update dashboard permissions'));
-  }
+  toast.error(
+    getDashboardErrorMessage(response) ?? t('Unable to update dashboard permissions')
+  );
 }
 
 export function validateWidget(

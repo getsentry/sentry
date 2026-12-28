@@ -1,4 +1,4 @@
-import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {act, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {Container} from '@sentry/scraps/layout';
 
@@ -472,16 +472,11 @@ describe('SnapshotMainContent', () => {
             viewMode="single"
           />
         );
-      return {
-        navigateTo: (nextImg: SnapshotImage) => renderItem(soloItem(nextImg)),
-        // Re-render the same view, as the app's theme provider does when the
-        // site theme changes (the isolated test tree has no such subscriber).
-        rerender: () => renderItem(item),
-      };
+      return {navigateTo: (nextImg: SnapshotImage) => renderItem(soloItem(nextImg))};
     }
 
     afterEach(() => {
-      ConfigStore.set('theme', 'light');
+      act(() => ConfigStore.set('theme', 'light'));
     });
 
     it('seeds the canvas from an explicit canvas_theme hint', () => {
@@ -501,13 +496,12 @@ describe('SnapshotMainContent', () => {
     });
 
     it('keeps following the site theme for an unhinted image after it changes', () => {
-      const {rerender} = renderSingleView(untagged);
+      renderSingleView(untagged);
       expectLightCanvas();
 
       // An unhinted image must track the site theme live, not freeze to the
       // theme that happened to be active when it first mounted.
-      ConfigStore.set('theme', 'dark');
-      rerender();
+      act(() => ConfigStore.set('theme', 'dark'));
       expectDarkCanvas();
     });
 

@@ -118,6 +118,18 @@ class StaleWorkflow(APIException):
     default_detail = "Workflow state changed."
 
 
+def current_child_id(checkpoint: dict[str, Any]) -> str | None:
+    if child := checkpoint.get("child"):
+        return str(child["id"])
+    explorer_run_id = checkpoint.get("explorer_run_id")
+    return None if explorer_run_id is None else str(explorer_run_id)
+
+
+class ChildRef(serializers.Serializer):
+    executor = serializers.ChoiceField(choices=("explorer", "harness"))
+    id = serializers.CharField(max_length=255)
+
+
 class NodeCheckpoint(serializers.Serializer):
     id = serializers.UUIDField()
     node_id = serializers.CharField(max_length=128)
@@ -136,6 +148,7 @@ class NodeCheckpoint(serializers.Serializer):
     organization_id = serializers.IntegerField(min_value=1)
     item_index = serializers.IntegerField(min_value=0, allow_null=True)
     explorer_run_id = serializers.IntegerField(min_value=1, allow_null=True)
+    child = ChildRef(required=False, allow_null=True)
     state = serializers.DictField()
     attempt = serializers.IntegerField(min_value=0)
     next_check_at = serializers.DateTimeField(allow_null=True)
@@ -600,7 +613,7 @@ def public_snapshot(run: WorkflowRun, *, activity: bool) -> dict[str, Any]:
                 "item": node["item_index"],
                 "round": state.get("round"),
                 "attempt": node["attempt"],
-                "child": node["explorer_run_id"],
+                "child": current_child_id(node),
                 "error": state.get("error"),
                 "input": state.get("items", state.get("input_value", state.get("input"))),
                 "output": state.get("output"),

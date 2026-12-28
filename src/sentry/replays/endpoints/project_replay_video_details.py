@@ -27,7 +27,11 @@ from sentry.replays.lib.http import (
     parse_range_header,
 )
 from sentry.replays.lib.storage import make_video_filename
-from sentry.replays.usecases.reader import download_video, fetch_segment_metadata
+from sentry.replays.usecases.reader import (
+    download_video,
+    fetch_segment_metadata,
+    has_bounded_segment_reads,
+)
 
 logger = logging.getLogger()
 
@@ -66,7 +70,7 @@ class ProjectReplayVideoDetailsEndpoint(ProjectReplayEndpoint):
         if not segment:
             return self.respond({"detail": "Replay recording segment not found."}, status=404)
 
-        video = download_video(segment)
+        video = download_video(segment, bounded=has_bounded_segment_reads(project.organization))
         if video is None:
             return self.respond({"detail": "Replay recording segment not found."}, status=404)
 

@@ -505,14 +505,14 @@ class EventAttachmentDetailsPermissionTest(PermissionTestCase, CreateAttachmentM
         )
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(["organizations:event-attachments", "organizations:service-accounts"])
+    @with_feature("organizations:event-attachments")
     def test_service_account_with_attachment_write_can_delete(self) -> None:
         viewer_context = self.attachment_write_service_account_viewer_context()
         response = self.client.delete(self.path, HTTP_X_VIEWER_CONTEXT=viewer_context)
         assert response.status_code == 204, response.content
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    @with_feature(["organizations:event-attachments", "organizations:service-accounts"])
+    @with_feature("organizations:event-attachments")
     def test_service_account_with_attachment_write_cannot_delete_for_owner_role(self) -> None:
         self.organization.update_option("sentry:attachments_role", "owner")
         viewer_context = self.attachment_write_service_account_viewer_context()

@@ -136,7 +136,7 @@ export function useCreateDetector<T extends Detector = Detector>() {
   const api = useApi({persistInFlight: true});
   const queryClient = useQueryClient();
 
-  return useMutation<T, void, BaseDetectorUpdatePayload>({
+  return useMutation<T, Error, BaseDetectorUpdatePayload>({
     mutationFn: data =>
       api.requestPromise(
         getApiUrl(
@@ -148,8 +148,12 @@ export function useCreateDetector<T extends Detector = Detector>() {
     onSuccess: _ => {
       invalidateDetectorQueries(queryClient, org);
     },
-    onError: _ => {
-      toast.error(t('Unable to create monitor'));
+    onError: error => {
+      toast.error(
+        (error instanceof RequestError
+          ? getWorkflowEngineResponseErrorMessage(error.responseJSON)
+          : undefined) ?? t('Unable to create monitor')
+      );
     },
   });
 }

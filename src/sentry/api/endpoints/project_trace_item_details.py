@@ -18,7 +18,7 @@ from sentry import features, options
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint
+from sentry.api.bases.project import ProjectEndpoint, ProjectTraceItemPermission
 from sentry.api.conditional_get import CacheTier, ConditionalGetResponseMixin
 from sentry.api.exceptions import BadRequest
 from sentry.api.utils import get_date_range_from_params
@@ -522,6 +522,7 @@ class ProjectTraceItemDetailsEndpointSerializer(serializers.Serializer):
 @cell_silo_endpoint
 class ProjectTraceItemDetailsEndpoint(ConditionalGetResponseMixin, ProjectEndpoint):
     owner = ApiOwner.DATA_BROWSING
+    permission_classes = (ProjectTraceItemPermission,)
     publish_status = {
         # The response shape is still changing.
         "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,

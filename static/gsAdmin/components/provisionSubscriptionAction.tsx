@@ -47,6 +47,18 @@ function getIntervalAgnosticPlanId(planId: string): string {
   return planId.replace(/(-\d+|_auf|_ac)$/, '');
 }
 
+/**
+ * Line items with no data category, such as Seer credits. Billing platform plans
+ * and subscriptions key these by line item uid instead of category.
+ */
+function getUncategorizedLineItemUids(
+  recordByCategory: Record<string, unknown> | undefined
+): string[] {
+  return Object.keys(recordByCategory ?? {}).filter(
+    key => getCategoryInfoFromPlural(key as DataCategory) === null
+  );
+}
+
 type Props = {
   billingConfig: BillingConfig | null;
   onSuccess: () => void;
@@ -205,7 +217,7 @@ const SoftCapTypeField = memo(function SoftCapTypeField({
         options={SOFT_CAP_TYPE_OPTIONS}
         disabled={disabled}
         value={value ?? null}
-        onChange={(option: any) => onChange(capitalizedApiName, option?.value)}
+        onChange={option => onChange(capitalizedApiName, option?.value)}
       />
     </SelectFieldWrapper>
   );
@@ -475,9 +487,23 @@ function ProvisionSubscriptionModal({
       state.provisionablePlans[postData.plan]?.categories.includes(c)
     );
 
-    // remove fields for any categories that are not in the selected plan
-    allCategories.forEach(category => {
-      if (!planCategories.includes(category)) {
+    // remove fields for any categories or uncategorized line items that are not in
+    // the selected plan
+    const planFields = new Set<string>([
+      ...planCategories,
+      ...getUncategorizedLineItemUids(
+        state.provisionablePlans[postData.plan]?.categoryDisplayNames
+      ),
+    ]);
+    const allFields = new Set<string>([
+      ...allCategories,
+      ...getUncategorizedLineItemUids(subscription.categories),
+      ...Object.values(state.provisionablePlans).flatMap(plan =>
+        getUncategorizedLineItemUids(plan.categoryDisplayNames)
+      ),
+    ]);
+    allFields.forEach(category => {
+      if (!planFields.has(category)) {
         const categorySuffix = upperFirst(category);
         delete postData[`reserved${categorySuffix}`];
         delete postData[`customPrice${categorySuffix}`];
@@ -619,10 +645,21 @@ function ProvisionSubscriptionModal({
   const hasCustomSkuPrices = Boolean(data.plan);
   const hasCustomPrice = hasCustomSkuPrices || !!data.managed; // Refers to ACV
   const selectedPlan = state.provisionablePlans[data.plan];
+  const uncategorizedLineItems = getUncategorizedLineItemUids(
+    selectedPlan?.categoryDisplayNames
+  ).map(uid => ({
+    uid,
+    fieldSuffix: upperFirst(uid),
+    titleName: getPlanCategoryName({
+      plan: selectedPlan,
+      category: uid as DataCategory,
+      title: true,
+    }),
+  }));
 
   return (
     <Fragment>
-      <Header>Provision Subscription Changes</Header>
+      <Header title="Provision Subscription Changes" />
       <Body>
         <form
           onSubmit={e => {
@@ -647,8 +684,7 @@ function ProvisionSubscriptionModal({
                       value: id,
                       label: `${plan.name} (${plan.id})`,
                     }))}
-                  onChange={(option: any) => {
-                    const v = option?.value;
+                  onChange={({value: plan}) => {
                     // Reset reserved CPEs when changing plans
                     const nextReservedCpes = Object.keys(state.data)
                       .filter(key => key.startsWith('reservedCpe'))
@@ -657,7 +693,7 @@ function ProvisionSubscriptionModal({
                       }, {});
                     setState(prev => ({
                       ...prev,
-                      data: {...prev.data, plan: v, ...nextReservedCpes},
+                      data: {...prev.data, plan, ...nextReservedCpes},
                     }));
                   }}
                   value={state.data.plan}
@@ -732,12 +768,8 @@ function ProvisionSubscriptionModal({
                   ]}
                   disabled={!state.data.plan}
                   value={state.data.billingInterval}
-                  onChange={(option: any) => {
-                    const v = option?.value;
-                    setState(prev => ({
-                      ...prev,
-                      data: {...state.data, billingInterval: v},
-                    }));
+                  onChange={({value: billingInterval}) => {
+                    setState(prev => ({...prev, data: {...prev.data, billingInterval}}));
                   }}
                 />
               </SelectFieldWrapper>
@@ -768,15 +800,14 @@ function ProvisionSubscriptionModal({
                     {value: 'invoiced', label: 'Invoiced'},
                     {value: 'credit_card', label: 'Credit Card'},
                   ]}
-                  onChange={(option: any) => {
-                    const v = option?.value;
-                    if (v === 'credit_card') {
+                  onChange={({value: type}) => {
+                    if (type === 'credit_card') {
                       setState(prev => ({
                         ...prev,
                         data: {...prev.data, onDemandInvoicedManual: ''},
                       }));
                     }
-                    setState(prev => ({...prev, data: {...prev.data, type: v}}));
+                    setState(prev => ({...prev, data: {...prev.data, type}}));
                   }}
                   value={state.data.type}
                 />
@@ -808,11 +839,11 @@ function ProvisionSubscriptionModal({
                     clearable
                     disabled={state.data.type === 'credit_card' || isEnablingSoftCap()}
                     value={state.data.onDemandInvoicedManual}
-                    onChange={(option: any) => {
-                      const v = option?.value;
+                    onChange={option => {
+                      const value = option?.value;
                       setState(prev => ({
                         ...prev,
-                        data: {...prev.data, onDemandInvoicedManual: v ? v : null},
+                        data: {...prev.data, onDemandInvoicedManual: value || null},
                       }));
                     }}
                   />
@@ -1006,6 +1037,33 @@ function ProvisionSubscriptionModal({
                       </Fragment>
                     );
                   })}
+                  {uncategorizedLineItems.map(({uid, fieldSuffix, titleName}) => (
+                    <FormFieldWrapper
+                      key={uid}
+                      label={`Reserved ${titleName}`}
+                      name={`reserved${fieldSuffix}`}
+                    >
+                      <Input
+                        id={`id-reserved${fieldSuffix}`}
+                        type="number"
+                        name={`reserved${fieldSuffix}`}
+                        min={0}
+                        required
+                        value={data[`reserved${fieldSuffix}`] ?? ''}
+                        onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                          setState(prev => ({
+                            ...prev,
+                            data: {
+                              ...prev.data,
+                              [`reserved${fieldSuffix}`]: e.target.value
+                                ? Number(e.target.value)
+                                : '',
+                            },
+                          }))
+                        }
+                      />
+                    </FormFieldWrapper>
+                  ))}
                   {isSettingSeerBudget() && (
                     <FormFieldWrapper
                       label="Seer Budget"
@@ -1099,6 +1157,36 @@ function ProvisionSubscriptionModal({
                   </FormFieldWrapper>
                 );
               })}
+              {uncategorizedLineItems.map(({uid, fieldSuffix, titleName}) => (
+                <FormFieldWrapper
+                  key={uid}
+                  label={`Price for ${titleName}`}
+                  name={`customPrice${fieldSuffix}`}
+                >
+                  <DollarsContainer>
+                    <span className="dollar-sign">$</span>
+                    <Input
+                      id={`id-customPrice${fieldSuffix}`}
+                      type="number"
+                      name={`customPrice${fieldSuffix}`}
+                      min={0}
+                      required
+                      value={data[`customPrice${fieldSuffix}`] ?? ''}
+                      onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                        setState(prev => ({
+                          ...prev,
+                          data: {
+                            ...prev.data,
+                            [`customPrice${fieldSuffix}`]: e.target.value
+                              ? Number(e.target.value)
+                              : '',
+                          },
+                        }))
+                      }
+                    />
+                  </DollarsContainer>
+                </FormFieldWrapper>
+              ))}
               <FormFieldWrapper label="Price for PCSS" name="customPricePcss">
                 <DollarsContainer>
                   <span className="dollar-sign">$</span>

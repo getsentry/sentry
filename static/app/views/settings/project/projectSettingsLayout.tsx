@@ -1,5 +1,5 @@
 import {useContext, useEffect, useEffectEvent} from 'react';
-import {Outlet, useOutletContext} from 'react-router';
+import {useLocation, useNavigate, Outlet, useOutletContext} from 'react-router';
 import {IconProject} from '@sentry/icons/project';
 
 import {Button} from '@sentry/scraps/button';
@@ -12,8 +12,7 @@ import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {DetailedProject} from 'sentry/types/project';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
-import {useLocation} from 'sentry/utils/useLocation';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import {loadProjectQuery} from 'sentry/utils/url/pageFilterParsers';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {
@@ -74,10 +73,11 @@ export default function ProjectSettingsLayout() {
   const organization = useOrganization();
   const params = useParams<{projectId: string}>();
   const location = useLocation();
+  const {project: projectIds} = loadProjectQuery(location.search);
   const navigate = useNavigate();
 
   const onMissingProject = useEffectEvent(() => {
-    navigateTo(location.pathname, navigate, location);
+    navigateTo(location.pathname, navigate, projectIds);
   });
 
   useEffect(() => {
@@ -96,7 +96,7 @@ export default function ProjectSettingsLayout() {
             action={
               <Button
                 variant="primary"
-                onClick={() => navigateTo(location.pathname, navigate, location)}
+                onClick={() => navigateTo(location.pathname, navigate, projectIds)}
               >
                 {t('Choose Project')}
               </Button>

@@ -12,6 +12,8 @@ const BASE_SUPPORTED_PROVIDERS = [
   'integrations:github_enterprise',
   'gitlab',
   'integrations:gitlab',
+  'bitbucket',
+  'integrations:bitbucket',
 ];
 
 /**

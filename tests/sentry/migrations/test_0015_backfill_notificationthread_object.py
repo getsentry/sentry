@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 from django.db.migrations.state import StateApps
 from sentry.testutils.cases import TestMigrations
@@ -5,6 +6,7 @@ from sentry.testutils.cases import TestMigrations
 
 class BackfillNotificationThreadObjectTest(TestMigrations):
     app = "notifications"
+    run_until = date(2026, 11, 7)
     migrate_from = "0014_add_notificationthread_object"
     migrate_to = "0015_backfill_notificationthread_object"
 

@@ -25,7 +25,7 @@ const CONFIG_TO_PHYSICAL_SPACE = mat3.create();
 const VERTICES_PER_FRAME = 6;
 const UNIFORMS = ['u_border_width', 'u_model', 'u_projection'] as const;
 
-class UIFramesRendererWebGL extends UIFramesRenderer {
+export class UIFramesRendererWebGL extends UIFramesRenderer {
   ctx: WebGLRenderingContext | null = null;
   program: WebGLProgram | null = null;
 
@@ -255,5 +255,3 @@ class UIFramesRendererWebGL extends UIFramesRenderer {
     );
   }
 }
-
-export {UIFramesRendererWebGL};

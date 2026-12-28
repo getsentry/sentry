@@ -17,12 +17,16 @@ describe('ProjectAlertSettings', () => {
     router: {params: {projectId: project.slug}},
   });
 
-  it('renders', async () => {
+  it('links to monitors for this project and shows delivery intervals', async () => {
     render(<ProjectAlertSettings />, {
       outletContext: {project, canEditRule: true},
       organization,
     });
 
+    expect(screen.getByRole('button', {name: 'View Alert Rules'})).toHaveAttribute(
+      'href',
+      `/organizations/${organization.slug}/monitors/?project=${project.id}`
+    );
     expect(
       await screen.findByPlaceholderText('e.g. $shortID - $title')
     ).toBeInTheDocument();

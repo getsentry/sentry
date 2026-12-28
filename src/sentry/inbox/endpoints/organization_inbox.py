@@ -1,7 +1,6 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import TypedDict
 
-from django.db import router, transaction
 from django.db.models import QuerySet
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -18,7 +17,6 @@ from sentry.apidocs.parameters import GlobalParams
 from sentry.apidocs.utils import inline_sentry_response_serializer
 from sentry.auth.principal import require_user
 from sentry.constants import ObjectStatus
-from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
 from sentry.inbox.endpoints.base import PAGINATION_PARAMETERS, OrganizationInboxEndpoint
 from sentry.inbox.filters import InboxFilterSerializer, filter_inbox_items
 from sentry.inbox.paginator import InboxPaginator
@@ -33,12 +31,10 @@ from sentry.utils.cursors import StringCursor
 class InboxUpdateRequest(TypedDict, total=False):
     isRead: bool
     isArchived: bool
-    undoRemoval: bool
 
 
 class InboxUpdate(TypedDict, total=False):
     last_read_at: datetime | None
-    status: int
     is_archived: bool
 
 
@@ -51,20 +47,15 @@ class InboxUpdateSerializer(serializers.Serializer[None, InboxUpdate]):
         required=False,
         help_text="Set to `true` to archive items, or `false` to return them to the inbox.",
     )
-    undoRemoval = serializers.BooleanField(
-        required=False, help_text="Set to `true` to restore recently removed items."
-    )
 
     def validate(self, attrs: InboxUpdateRequest) -> InboxUpdate:
         if not attrs:
-            raise serializers.ValidationError("Provide isRead, isArchived, or undoRemoval.")
+            raise serializers.ValidationError("Provide isRead or isArchived.")
         updates: InboxUpdate = {}
         if "isRead" in attrs:
             updates["last_read_at"] = timezone.now() if attrs["isRead"] else None
         if "isArchived" in attrs:
             updates["is_archived"] = attrs["isArchived"]
-        if attrs.get("undoRemoval"):
-            updates["status"] = ObjectStatus.ACTIVE
         return updates
 
 
@@ -74,9 +65,8 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
         "PUT": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
-        "DELETE": ApiPublishStatus.PUBLIC_EXPERIMENTAL,
     }
-    # Retries can mark newer activity read or remove newly matching items.
+    # Retries can mark newer activity read or archive newly matching items.
     idempotent_methods = frozenset()
 
     @extend_schema(
@@ -142,7 +132,7 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
     def put(
         self, request: AuthenticatedHttpRequest, organization: Organization
     ) -> Response[InboxUpdateResponse]:
-        """Update the read or archive state of inbox items, or undo a recent removal.
+        """Update the read or archive state of inbox items.
 
         Updates select unarchived items by default. Unarchiving (`isArchived: false`)
         selects archived items by default. Use `is_archived` to select either set explicitly.
@@ -160,69 +150,10 @@ class OrganizationInboxIndexEndpoint(OrganizationInboxEndpoint):
         items: QuerySet[InboxItem] = InboxItem.objects.filter(
             organization=organization,
             user_id=require_user(request).id,
+            status=ObjectStatus.ACTIVE,
         )
         item_filters = filters.validated_data
         if updates.get("is_archived") is False:
             item_filters.setdefault("is_archived", "true")
         items = filter_inbox_items(items, item_filters)
-        if "status" in updates:
-            items = items.filter(status__in=[ObjectStatus.ACTIVE, ObjectStatus.PENDING_DELETION])
-        else:
-            items = items.filter(status=ObjectStatus.ACTIVE)
         return Response({"updatedCount": items.update(**updates)})
-
-    @extend_schema(
-        operation_id="Remove Personal Inbox Items",
-        parameters=[GlobalParams.ORG_ID_OR_SLUG, InboxFilterSerializer],
-        request=None,
-        responses={
-            204: None,
-            400: constants.RESPONSE_BAD_REQUEST,
-            401: constants.RESPONSE_UNAUTHORIZED,
-            403: constants.RESPONSE_FORBIDDEN,
-            404: constants.RESPONSE_NOT_FOUND,
-        },
-    )
-    def delete(
-        self, request: AuthenticatedHttpRequest, organization: Organization
-    ) -> Response[None]:
-        """Remove inbox items from the authenticated user's inbox.
-
-        By default, this removes matching unarchived items. Use `is_archived=true`
-        to remove archived items. To undo a removal within one hour, use the same
-        archive filter and set `undoRemoval` to `true`.
-        """
-        filters = InboxFilterSerializer(data=request.GET)
-        if not filters.is_valid():
-            raise ParseError({"detail": filters.errors})
-        user = require_user(request)
-        items = InboxItem.objects.filter(organization=organization, user_id=user.id)
-        matching_items = filter_inbox_items(
-            items.filter(status=ObjectStatus.ACTIVE), filters.validated_data
-        )
-        with transaction.atomic(using=router.db_for_write(InboxItem)):
-            item_ids = list(
-                matching_items.order_by("id").select_for_update().values_list("id", flat=True)
-            )
-            if item_ids:
-                items.filter(id__in=item_ids).update(status=ObjectStatus.PENDING_DELETION)
-                # Replace old schedules so queued jobs cannot act on a renewed removal.
-                CellScheduledDeletion.objects.filter(
-                    app_label=InboxItem._meta.app_label,
-                    model_name=InboxItem.__name__,
-                    object_id__in=item_ids,
-                ).delete()
-                scheduled_at = timezone.now() + timedelta(hours=1)
-                CellScheduledDeletion.objects.bulk_create(
-                    [
-                        CellScheduledDeletion(
-                            app_label=InboxItem._meta.app_label,
-                            model_name=InboxItem.__name__,
-                            object_id=item_id,
-                            date_scheduled=scheduled_at,
-                            actor_id=user.id,
-                        )
-                        for item_id in item_ids
-                    ]
-                )
-        return Response(status=204)

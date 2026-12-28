@@ -6,7 +6,6 @@ from django.db.models import Q
 from sentry import features
 from sentry.api.exceptions import ConflictError
 from sentry.apidocs.descriptions import ApiDescription
-from sentry.issues.merge_tracking import uses_legacy_similarity
 from sentry.issues.models.issuemergeoperation import (
     UNFINISHED_STATUSES,
     IssueMergeOperation,
@@ -22,13 +21,7 @@ class OperationReceipt(TypedDict):
 
 
 def merge_conflict_checks_enabled(project: Project) -> bool:
-    org = project.organization
-    return (
-        features.has("organizations:issue-merge-conflict-checks", org)
-        and features.has("organizations:resumable-issue-merge", org)
-        and features.has("organizations:resumable-issue-unmerge", org)
-        and not uses_legacy_similarity(project)
-    )
+    return features.has("organizations:issue-merge-conflict-checks", project.organization)
 
 
 def check_move_conflicts(

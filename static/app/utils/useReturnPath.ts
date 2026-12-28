@@ -1,8 +1,7 @@
 import {useEffect} from 'react';
-import {matchPath} from 'react-router';
+import {matchPath, useLocation} from 'react-router';
 
 import {sessionStorageWrapper} from './sessionStorage';
-import {useLocation} from './useLocation';
 
 interface CaptureReturnPathOptions {
   /**

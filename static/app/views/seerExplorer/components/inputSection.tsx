@@ -80,9 +80,9 @@ export function InputSection({
   leadingToolbarItems,
 }: InputSectionProps) {
   const organization = useOrganization({allowNull: true});
-  // Autofix single runs and ask-seer-create-pr runs open PRs, so show links to them.
+  // Autofix single runs and scm-git-endpoint runs open PRs, so show links to them.
   const agentCreatesPRs =
-    isSingleRun || organization?.features.includes('ask-seer-create-pr');
+    isSingleRun || organization?.features.includes('scm-git-endpoint');
   // Keyed by run so collapse state resets when switching conversations.
   const prLinksBar = agentCreatesPRs ? (
     <PRLinksBar key={runId ?? undefined} repoPRStates={repoPRStates} />

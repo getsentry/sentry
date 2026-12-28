@@ -12,11 +12,13 @@ from sentry.anomaly_detection.contracts import (
     AnomalyKey,
     ChangeType,
     Episode,
+    Level,
     Metric,
     Minute,
     SeriesKey,
     SeriesRow,
     Signal,
+    Size,
     Urgency,
     hour_of,
     utc_minute,
@@ -201,7 +203,8 @@ def test_duration_promotion_waits_for_supported_anomaly_after_gap() -> None:
     )
     (opened,) = expected
     assert opened.timestamp == supported_return and not opened.is_resolved
-    assert routine.detected_at == supported_return
+    key = routine.key
+    assert evaluator.correlator.by_episode[key].members[key].detected_at == supported_return
 
     # A restarted poll catches up through the gap and healthy return, publishing
     # exactly what the uninterrupted evaluator published from the checkpoint on.
@@ -267,7 +270,8 @@ def test_duration_judgment_does_not_see_backdated_peer_opened_on_same_tick() -> 
     (peer,) = evaluator.novelty.state.history[peer_key]
     assert peer.detected_at == duration_look
     assert evaluator.novelty.observed_duration(peer, duration_look) == 4
-    assert routine.detected_at == duration_look
+    key = routine.key
+    assert evaluator.correlator.by_episode[key].members[key].detected_at == duration_look
     assert verdicts[routine.series_key] == prior
     assert (
         evaluator.novelty.judge_duration(routine, 60, duration_look).pooled_rate > prior.pooled_rate
@@ -453,7 +457,7 @@ def test_shape_support_keeps_shapes_of_open_totals_and_slices() -> None:
     for key in (total, endpoint):
         series_states[key] = SeriesState(
             active_episode=Episode(key, ChangeType.SPIKE, T0, 2.0, 1.0, 0.9),
-            frozen_baseline=FrozenBaseline(level=1.0, sigma=0.1, point_count=60),
+            frozen_baseline=FrozenBaseline(level=Level(1.0), sigma=0.1, point_count=60),
         )
     series_states[idle] = SeriesState()
     evaluator.shapes.update(dict.fromkeys((total, endpoint, idle), shape))
@@ -474,7 +478,7 @@ def test_simultaneous_episodes_do_not_change_each_others_prior() -> None:
         evaluator.novelty.observe(right_key, minute)
     earlier = episode.replace(start=T0 + MINUTE)
     evaluator.novelty.record(earlier)
-    prior = evaluator.novelty.judge(episode, 1.0, episode_start)
+    prior = evaluator.novelty.judge(episode, Size(1.0), episode_start)
 
     # Drive the production minute step with both endpoints opening in the same minute.
     with (

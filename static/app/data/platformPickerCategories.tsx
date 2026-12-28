@@ -72,6 +72,7 @@ const server = new Set<PlatformKey>([
   'go-fiber',
   'go-gin',
   'go-iris',
+  'go-laravel',
   'go-negroni',
   'java',
   'java-log4j2',
@@ -120,6 +121,7 @@ const server = new Set<PlatformKey>([
   'ruby-rack',
   'ruby-rails',
   'rust',
+  'rust-laravel',
 ]);
 
 const mobile = new Set<PlatformKey>([

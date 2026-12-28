@@ -4,11 +4,13 @@ import {metricsFullStack} from 'sentry/gettingStartedDocs/javascript/metrics';
 import {profilingFullStack} from 'sentry/gettingStartedDocs/javascript/profiling';
 import {agentMonitoring} from 'sentry/gettingStartedDocs/node/agentMonitoring';
 
+import {feedback} from './feedback';
 import {mcp} from './mcp';
 import {onboarding} from './onboarding';
 
 export const docs: Docs = {
   onboarding,
+  feedbackOnboardingNpm: feedback,
   profilingOnboarding: profilingFullStack({
     packageName: '@sentry/tanstackstart-react',
     browserProfilingLink:

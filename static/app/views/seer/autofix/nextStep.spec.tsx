@@ -129,10 +129,10 @@ describe('SeerDrawerNextStep', () => {
     jest
       .mocked(useSeerExplorerContext)
       .mockReturnValue({
-        autoOpenSeerExplorer: jest.fn(),
         closeSeerExplorer: jest.fn(),
         hideSidebar: jest.fn(),
         isOpen: false,
+        markSidebarUsed: jest.fn(),
         openChatPrompt,
         openSeerExplorer: jest.fn(),
         sessionState: 'inactive',
@@ -832,6 +832,30 @@ describe('SeerDrawerNextStep', () => {
       );
       await userEvent.click(await screen.findByRole('button', {name: 'Yes, draft a PR'}));
       expect(autofix.createPR).toHaveBeenCalledWith(1);
+    });
+
+    it('disables drafting a PR when Sentry can only read the repo', async () => {
+      addRepoPermissionsResponse(false);
+      addGithubIntegrationResponse({providerKey: 'bitbucket', providerName: 'Bitbucket'});
+      const autofix = makeAutofix();
+      render(
+        <SeerDrawerNextStep
+          group={GroupFixture()}
+          sections={[makeSection('code_changes')]}
+          autofix={autofix}
+        />
+      );
+
+      const button = await screen.findByRole('button', {name: 'Yes, draft a PR'});
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      await userEvent.hover(button);
+      expect(
+        await screen.findByText(
+          "Seer can't open a PR because Sentry can only read this repository."
+        )
+      ).toBeInTheDocument();
+      await userEvent.click(button);
+      expect(autofix.createPR).not.toHaveBeenCalled();
     });
 
     it('keeps the write-access gate in code mode', async () => {

@@ -531,12 +531,6 @@ class GitlabPRCommentWorkflow(PRCommentWorkflow):
     referrer_id = GITLAB_PR_BOT_REFERRER
 
     @staticmethod
-    def format_comment_subtitle(subtitle: str | None) -> str:
-        if subtitle is None:
-            return ""
-        return subtitle[:47] + "..." if len(subtitle) > 50 else subtitle
-
-    @staticmethod
     def format_comment_url(url: str, referrer: str) -> str:
         return url + "?referrer=" + referrer
 

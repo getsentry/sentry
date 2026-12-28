@@ -13,7 +13,8 @@ import type {ExternalTeam} from './integrations';
 import type {OnboardingTaskStatus} from './onboarding';
 import type {Project} from './project';
 import type {Relay} from './relay';
-import type {BaseRole, OrgRole, TeamRole} from './roles';
+import type {OrgRole, TeamRole} from './roles';
+export type {BaseRole, OrgRole, TeamRole} from './roles';
 import type {CodeReviewTrigger} from './seer';
 import type {User} from './user';
 
@@ -114,6 +115,7 @@ export interface Organization extends OrganizationSummary {
   enabledConsolePlatforms?: string[];
   experiments?: Record<string, string>;
   ingestThroughTrustedRelaysOnly?: 'enabled' | 'disabled';
+  isTest?: boolean;
   orgRole?: string;
   planSampleRate?: number | null;
   relayDsnEndpoint?: string | null;
@@ -140,8 +142,6 @@ export interface Team {
 export interface DetailedTeam extends Team {
   projects: Project[];
 }
-
-export type {BaseRole, OrgRole, TeamRole};
 
 /**
  * Returned from /organizations/org/users/

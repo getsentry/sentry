@@ -1,11 +1,12 @@
 import {Fragment, type ReactNode} from 'react';
-import {useParams} from 'react-router';
+import {useLocation, useParams} from 'react-router';
 import {IconIssues} from '@sentry/icons/issues';
 import {IconSeer} from '@sentry/icons/seer';
 import {useQuery} from '@tanstack/react-query';
 import {parseAsString, parseAsStringLiteral, useQueryState, useQueryStates} from 'nuqs';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
+import {LinkButton} from '@sentry/scraps/button';
 import {Container, Flex, Grid, Stack} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
 import {Tabs} from '@sentry/scraps/tabs';
@@ -31,7 +32,6 @@ import type {Project} from 'sentry/types/project';
 import {getMessage, getTitle} from 'sentry/utils/events';
 import {formatPercentage} from 'sentry/utils/number/formatPercentage';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {
@@ -41,7 +41,10 @@ import {
 import {getInvestigationPath} from 'sentry/views/investigations/utils';
 import {GroupActions} from 'sentry/views/issueDetails/actions/index';
 import {ActivitySection} from 'sentry/views/issueDetails/activitySection';
-import {IssueDetailsContextProvider} from 'sentry/views/issueDetails/context';
+import {
+  IssueDetailsContextProvider,
+  useIssueDetails,
+} from 'sentry/views/issueDetails/context';
 import {EventDetailsHeader} from 'sentry/views/issueDetails/eventDetailsHeader';
 import {GroupDataContextProvider} from 'sentry/views/issueDetails/groupDataContext';
 import {GroupEventDetails} from 'sentry/views/issueDetails/groupEventDetails/groupEventDetails';
@@ -65,6 +68,7 @@ import {
 import {groupApiOptions} from 'sentry/views/issueDetails/useGroup';
 import {useGroupEvent} from 'sentry/views/issueDetails/useGroupEvent';
 import {useIssueDrawersFromUrl} from 'sentry/views/issueDetails/useIssueDrawersFromUrl';
+import {useSyncDetectorDetails} from 'sentry/views/issueDetails/useSyncDetectorDetails';
 
 import {InboxIssueKeyTelemetry} from './inboxIssueKeyTelemetry';
 import {InboxIssueSeen} from './inboxIssueSeen';
@@ -175,12 +179,14 @@ function InboxIssuePreviewContent({group, project, event}: InboxIssueSectionProp
                 {layoutProps => (
                   <TabPanels {...layoutProps}>
                     <TabPanels.Item key="overview">
-                      <InboxIssueOverview
-                        group={group}
-                        project={project}
-                        event={event}
-                        onZoom={showTelemetry}
-                      />
+                      <IssueDetailsContextProvider scrollContext="pane">
+                        <InboxIssueOverview
+                          group={group}
+                          project={project}
+                          event={event}
+                          onZoom={showTelemetry}
+                        />
+                      </IssueDetailsContextProvider>
                     </TabPanels.Item>
                     <TabPanels.Item key="telemetry">
                       <PageFiltersContainer
@@ -242,54 +248,51 @@ function InboxIssueOverview({
 }: InboxIssueSectionProps & {onZoom: (zoomRange: ZoomRangeMs) => void}) {
   const location = useLocation();
   const highlightedActivityId = location.hash.match(/^#activity[-=](.+)$/)?.[1];
+  useSyncDetectorDetails({event, project});
 
   return (
-    <IssueDetailsContextProvider scrollContext="pane">
-      <Grid
-        flex={1}
-        columns={{zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 300px'}}
-        background="primary"
-      >
-        <Stack gap="xl" padding="lg xl" minWidth={0}>
-          <ErrorBoundary mini>
-            <InboxIssueKeyTelemetry
-              group={group}
-              project={project}
-              event={event}
-              onZoom={onZoom}
-            />
-          </ErrorBoundary>
-          {event && <InboxIssueStackTrace event={event} group={group} />}
-          <Stack gap="lg">
-            <Heading as="h3" size="md">
-              {t('Issue timeline')}
-            </Heading>
-            <ActivitySection
-              group={group}
-              highlightedActivityId={highlightedActivityId}
-              minHeight={40}
-              variant="standalone"
-              placeholder={t('Add a comment. Tag users with @, or teams with #')}
-            />
-          </Stack>
+    <Grid
+      flex={1}
+      columns={{zero: 'minmax(0, 1fr)', xl: 'minmax(0, 1fr) 300px'}}
+      background="primary"
+    >
+      <Stack gap="xl" padding="lg xl" minWidth={0}>
+        <ErrorBoundary mini>
+          <InboxIssueKeyTelemetry group={group} event={event} onZoom={onZoom} />
+        </ErrorBoundary>
+        {event && <InboxIssueStackTrace event={event} group={group} />}
+        <Stack gap="lg">
+          <Heading as="h3" size="md">
+            {t('Issue timeline')}
+          </Heading>
+          <ActivitySection
+            group={group}
+            highlightedActivityId={highlightedActivityId}
+            minHeight={40}
+            variant="standalone"
+            placeholder={t('Add a comment. Tag users with @, or teams with #')}
+          />
         </Stack>
-        <Container
-          as="aside"
-          aria-label={t('Issue overview')}
-          background="primary"
-          padding="lg xl"
-          borderLeftColor={{zero: 'none', xl: 'primary'}}
-          borderTopColor={{zero: 'primary', xl: 'none'}}
-          minWidth={0}
-        >
-          <InboxIssueSidebar group={group} project={project} event={event} />
-        </Container>
-      </Grid>
-    </IssueDetailsContextProvider>
+      </Stack>
+      <Container
+        as="aside"
+        aria-label={t('Issue overview')}
+        background="primary"
+        padding="lg xl"
+        borderLeftColor={{zero: 'none', xl: 'primary'}}
+        borderTopColor={{zero: 'primary', xl: 'none'}}
+        minWidth={0}
+      >
+        <InboxIssueSidebar group={group} project={project} event={event} />
+      </Container>
+    </Grid>
   );
 }
 
 function InboxIssueSidebar({group, project, event}: InboxIssueSectionProps) {
+  const {detectorDetails} = useIssueDetails();
+  const {detectorType, detectorId, detectorPath, description} = detectorDetails;
+
   return (
     <Stack gap="xl">
       <SidebarField label={t('Assignee')}>
@@ -318,6 +321,16 @@ function InboxIssueSidebar({group, project, event}: InboxIssueSectionProps) {
       <ErrorBoundary mini>
         <InboxIssueExternalLinks group={group} event={event} />
       </ErrorBoundary>
+      {detectorType === 'metric_alert' && detectorId && detectorPath && (
+        <SidebarField label={t('Metric monitor')}>
+          <Stack gap="md">
+            <Text variant="muted">{description}</Text>
+            <LinkButton size="sm" to={detectorPath}>
+              {t('View monitor details')}
+            </LinkButton>
+          </Stack>
+        </SidebarField>
+      )}
     </Stack>
   );
 }
@@ -479,6 +492,7 @@ function InboxIssueRelatedRow({
         <Tooltip
           skipWrapper
           maxWidth={350}
+          aria-label={t('Issue preview')}
           title={
             <Stack gap="xs">
               <Text bold>

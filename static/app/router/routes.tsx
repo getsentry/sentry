@@ -53,6 +53,7 @@ import {Tab as TransactionSummaryTab} from 'sentry/views/performance/transaction
 import {ProjectEventRedirect} from 'sentry/views/projectEventRedirect';
 import {redirectDeprecatedProjectRoute} from 'sentry/views/projects/redirectDeprecatedProjectRoute';
 import {RouteNotFound} from 'sentry/views/routeNotFound';
+import {SEER_AUTO_OPEN_HANDLE} from 'sentry/views/seerExplorer/autoOpen';
 import {SettingsWrapper} from 'sentry/views/settings/components/settingsWrapper';
 import {
   EDIT_SERVICE_ACCOUNT_PATH,
@@ -67,7 +68,7 @@ const routeHook = (name: OverrideName): SentryRouteObject => {
   return getOverride(name)?.() ?? {};
 };
 
-function buildRoutes(): RouteObject[] {
+export function buildRoutes(): RouteObject[] {
   // Read this to understand where to add new routes, how / why the routing
   // tree is structured the way it is, and how the lazy-loading /
   // code-splitting works for pages.
@@ -433,7 +434,7 @@ function buildRoutes(): RouteObject[] {
     },
     {
       path: 'subscriptions/',
-      name: t('Subscriptions'),
+      name: t('Marketing Emails'),
       component: make(() => import('sentry/views/settings/account/accountSubscriptions')),
     },
     {
@@ -1597,6 +1598,7 @@ function buildRoutes(): RouteObject[] {
   const traceView: SentryRouteObject = {
     path: 'trace/:traceSlug/',
     component: make(() => import('sentry/views/performance/traceDetails/index')),
+    handle: SEER_AUTO_OPEN_HANDLE,
   };
 
   const dashboardChildren: SentryRouteObject[] = [
@@ -1605,7 +1607,11 @@ function buildRoutes(): RouteObject[] {
       component: withDomainRequired(NoOp),
       customerDomainOnlyRoute: true,
       children: [
-        {index: true, component: make(() => import('sentry/views/dashboards/manage'))},
+        {
+          index: true,
+          component: make(() => import('sentry/views/dashboards/manage')),
+          handle: SEER_AUTO_OPEN_HANDLE,
+        },
         traceView,
       ],
     },
@@ -1613,7 +1619,11 @@ function buildRoutes(): RouteObject[] {
       path: '/organizations/:orgId/dashboards/',
       component: withDomainRedirect(NoOp),
       children: [
-        {index: true, component: make(() => import('sentry/views/dashboards/manage'))},
+        {
+          index: true,
+          component: make(() => import('sentry/views/dashboards/manage')),
+          handle: SEER_AUTO_OPEN_HANDLE,
+        },
         traceView,
       ],
     },
@@ -3249,7 +3259,6 @@ function buildRoutes(): RouteObject[] {
 export const routes = memoize(buildRoutes);
 
 // Exported for use in tests.
-export {buildRoutes};
 
 function NoOp() {
   return <Outlet />;

@@ -85,9 +85,12 @@ def report_savepoint_overflow(tags: dict[str, str]) -> None:
     if settings.SENTRY_LOCAL_CELL:
         event_tags["sentry_region"] = settings.SENTRY_LOCAL_CELL
     # Sentry shows an event's transaction as its issue's culprit.
+    # A process runs tasks, serves requests or consumes Kafka, so at most one of these is set.
     culprit = tags["taskname"]
     if culprit == "none":
         culprit = tags["view"]
+    if culprit == "none":
+        culprit = tags["consumer_name"]
     with _preserve_task_deadline():
         active_trace = sentry_sdk.get_current_scope().get_trace_context()
         trace_ids = {

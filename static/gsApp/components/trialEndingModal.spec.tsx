@@ -5,6 +5,8 @@ import {SubscriptionFixture} from 'getsentry-test/fixtures/subscription';
 import {render, screen} from 'sentry-test/reactTestingLibrary';
 import {resetMockDate, setMockDate} from 'sentry-test/utils';
 
+import {makeClosableHeader} from '@sentry/scraps/modal';
+
 import TrialEndingModal from 'getsentry/components/trialEndingModal';
 import {SubscriptionStore} from 'getsentry/stores/subscriptionStore';
 
@@ -29,7 +31,13 @@ describe('TrialEndingModal', () => {
     const sub = SubscriptionFixture({organization: org});
     SubscriptionStore.set(org.slug, sub);
 
-    render(<TrialEndingModal closeModal={jest.fn()} organization={org} />);
+    render(
+      <TrialEndingModal
+        Header={makeClosableHeader(jest.fn())}
+        closeModal={jest.fn()}
+        organization={org}
+      />
+    );
 
     expect(screen.getByTestId('trial-ending-modal')).toBeInTheDocument();
     expect(screen.getByLabelText('Request Upgrade')).toBeInTheDocument();
@@ -40,7 +48,13 @@ describe('TrialEndingModal', () => {
     const sub = SubscriptionFixture({organization: org});
     SubscriptionStore.set(org.slug, sub);
 
-    render(<TrialEndingModal closeModal={jest.fn()} organization={org} />);
+    render(
+      <TrialEndingModal
+        Header={makeClosableHeader(jest.fn())}
+        closeModal={jest.fn()}
+        organization={org}
+      />
+    );
 
     expect(screen.getByTestId('trial-ending-modal')).toBeInTheDocument();
     expect(screen.getByLabelText('Upgrade Now')).toBeInTheDocument();
@@ -51,10 +65,18 @@ describe('TrialEndingModal', () => {
     const sub = SubscriptionFixture({organization: org, trialEnd: '2021-03-06'});
     SubscriptionStore.set(org.slug, sub);
 
-    render(<TrialEndingModal closeModal={jest.fn()} organization={org} />);
+    render(
+      <TrialEndingModal
+        Header={makeClosableHeader(jest.fn())}
+        closeModal={jest.fn()}
+        organization={org}
+      />
+    );
 
     expect(screen.getByTestId('trial-ending-modal')).toBeInTheDocument();
-    expect(screen.getByText('Trial Ends in 3 Days')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {name: 'Trial Ends in 3 Days'})
+    ).toBeInTheDocument();
     expect(screen.getByText(/Developer Plan in 3 days/)).toBeInTheDocument();
   });
 
@@ -63,9 +85,17 @@ describe('TrialEndingModal', () => {
     const sub = SubscriptionFixture({organization: org, trialEnd: '2021-03-04'});
     SubscriptionStore.set(org.slug, sub);
 
-    render(<TrialEndingModal closeModal={jest.fn()} organization={org} />);
+    render(
+      <TrialEndingModal
+        Header={makeClosableHeader(jest.fn())}
+        closeModal={jest.fn()}
+        organization={org}
+      />
+    );
 
-    expect(screen.getByText('Trial Ends in 1 Day')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {name: 'Trial Ends in 1 Day'})
+    ).toBeInTheDocument();
     expect(screen.getByText(/Developer Plan in 1 day/)).toBeInTheDocument();
   });
 
@@ -74,7 +104,13 @@ describe('TrialEndingModal', () => {
     const sub = SubscriptionFixture({organization: org, trialEnd: '2021-03-01'});
     SubscriptionStore.set(org.slug, sub);
 
-    render(<TrialEndingModal closeModal={jest.fn()} organization={org} />);
+    render(
+      <TrialEndingModal
+        Header={makeClosableHeader(jest.fn())}
+        closeModal={jest.fn()}
+        organization={org}
+      />
+    );
 
     expect(screen.queryByTestId('trial-ending-modal')).not.toBeInTheDocument();
   });

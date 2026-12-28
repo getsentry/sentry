@@ -1,4 +1,5 @@
 import {Fragment, useEffect, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {useMutation, useQuery} from '@tanstack/react-query';
 
@@ -16,7 +17,6 @@ import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 import {OrganizationDropdown} from 'sentry/views/navigation/primary/organizationDropdown';
 import {UserDropdown} from 'sentry/views/navigation/primary/userDropdown';
@@ -207,7 +207,8 @@ const MinimalistSidebar = styled('div')`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 ${p => p.theme.space.xl};
+  padding-left: max(${p => p.theme.space.xl}, var(--safe-area-left, 0px));
+  padding-right: max(${p => p.theme.space.xl}, var(--safe-area-right, 0px));
 `;
 
 const DisabledMemberButtonBar = styled((props: GridProps) => (

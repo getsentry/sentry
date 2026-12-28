@@ -91,9 +91,7 @@ describe('WidgetPreview', () => {
 
       render(<WidgetPreview dashboard={dashboard} dashboardFilters={{}} />, {
         ...renderOptions,
-        organization: OrganizationFixture({
-          features: ['explore-interpolation-and-smoothing'],
-        }),
+        organization: OrganizationFixture({}),
         initialRouterConfig: {
           location: {
             pathname: DASHBOARD_WIDGET_BUILDER_PATHNAME,

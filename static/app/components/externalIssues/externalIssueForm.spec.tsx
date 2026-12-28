@@ -11,12 +11,7 @@ import {
 } from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {
-  makeClosableHeader,
-  makeCloseButton,
-  ModalBody,
-  ModalFooter,
-} from '@sentry/scraps/modal';
+import {makeClosableHeader, ModalBody, ModalFooter} from '@sentry/scraps/modal';
 import {toast} from '@sentry/scraps/toast';
 
 import type {IntegrationIssueConfig} from 'sentry/types/integrations';
@@ -56,7 +51,6 @@ describe('ExternalIssueForm', () => {
         Body={ModalBody}
         Header={makeClosableHeader(closeModal)}
         Footer={ModalFooter}
-        CloseButton={makeCloseButton(closeModal)}
         closeModal={closeModal}
         onChange={onChange}
         group={group}
@@ -280,7 +274,6 @@ describe('ExternalIssueForm', () => {
           Body={ModalBody}
           Header={makeClosableHeader(closeModal)}
           Footer={ModalFooter}
-          CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
           onChange={onChange}
           group={group}
@@ -349,7 +342,6 @@ describe('ExternalIssueForm', () => {
           Body={ModalBody}
           Header={makeClosableHeader(closeModal)}
           Footer={ModalFooter}
-          CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
           onChange={onChange}
           group={group}
@@ -541,7 +533,6 @@ describe('ExternalIssueForm', () => {
           Body={ModalBody}
           Header={makeClosableHeader(closeModal)}
           Footer={ModalFooter}
-          CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
           onChange={onChange}
           group={group}
@@ -659,7 +650,6 @@ describe('ExternalIssueForm', () => {
           Body={ModalBody}
           Header={makeClosableHeader(closeModal)}
           Footer={ModalFooter}
-          CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
           onChange={onChange}
           group={group}
@@ -774,7 +764,6 @@ describe('ExternalIssueForm', () => {
           Body={ModalBody}
           Header={makeClosableHeader(closeModal)}
           Footer={ModalFooter}
-          CloseButton={makeCloseButton(closeModal)}
           closeModal={closeModal}
           onChange={onChange}
           group={group}

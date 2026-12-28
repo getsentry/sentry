@@ -3,10 +3,10 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Organization} from 'sentry/types/organization';
@@ -75,9 +75,7 @@ function ChangeAgenticTriageCohortModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Heading as="h2">Change Agentic Triage Cohort</Heading>
-      </Header>
+      <Header title="Change Agentic Triage Cohort" />
       <Body>
         <Stack gap="xl">
           <Text>
@@ -107,10 +105,8 @@ function ChangeAgenticTriageCohortModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Save</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Save</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

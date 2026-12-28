@@ -89,7 +89,7 @@ function HovercardContent({
   );
 }
 
-function Hovercard({
+export function Hovercard({
   body,
   bodyClassName,
   children,
@@ -169,7 +169,7 @@ const StyledHovercard = styled(Overlay)`
   }
 `;
 
-const Header = styled('div')`
+export const Header = styled('div')`
   font-size: ${p => p.theme.font.size.md};
   background: ${p => p.theme.tokens.background.secondary};
   border-bottom: 1px solid ${p => p.theme.tokens.border.primary};
@@ -178,10 +178,8 @@ const Header = styled('div')`
   padding: ${p => p.theme.space.lg};
 `;
 
-const Body = styled('div')`
+export const Body = styled('div')`
   padding: ${p => p.theme.space.xl};
   min-height: 30px;
   word-wrap: break-word;
 `;
-
-export {Hovercard, Header, Body};

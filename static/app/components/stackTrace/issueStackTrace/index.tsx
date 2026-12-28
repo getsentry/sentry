@@ -3,7 +3,10 @@ import {useMemo} from 'react';
 import {Stack} from '@sentry/scraps/layout';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
-import {getStacktracePlatform} from 'sentry/components/events/interfaces/utils';
+import {
+  getStacktracePlatform,
+  isStacktraceNewestFirst,
+} from 'sentry/components/events/interfaces/utils';
 import {SuspectCommits} from 'sentry/components/events/suspectCommits';
 import {StackTraceDisplayOptionsProvider} from 'sentry/components/stackTrace/displayOptionsContext';
 import {supportsAppleCrashReport} from 'sentry/components/stackTrace/native/appleCrashReport';
@@ -107,6 +110,7 @@ export function IssueStackTrace(props: IssueStackTraceProps) {
     <StackTraceDisplayOptionsProvider
       // Reset display and frame state when switching events
       key={event.id}
+      defaultIsNewestFirst={isStacktraceNewestFirst()}
       platform={platform}
       storageKey={storageKey}
       hasMinifiedStacktrace={hasMinifiedStacktrace}

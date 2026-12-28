@@ -217,20 +217,28 @@ describe('ConfigureIntegration settings tab', () => {
       key: 'linear',
       name: 'Linear',
       oauthUrl: 'https://linear.app/oauth/authorize?actor=app',
+      acknowledge: async () => {},
     },
     {
       key: 'supabase',
       name: 'Supabase',
       oauthUrl: 'https://api.supabase.com/v1/oauth/authorize',
+      acknowledge: async () => {},
     },
     {
       key: 'planetscale',
       name: 'PlanetScale',
       oauthUrl: 'https://app.planetscale.com/oauth/authorize',
+      // Installs require acknowledging that a service account is recommended.
+      acknowledge: async () => {
+        await userEvent.click(
+          await screen.findByRole('checkbox', {name: /PlanetScale service account/})
+        );
+      },
     },
   ])(
     'reconnects a disabled $name integration through OAuth',
-    async ({key, name, oauthUrl}) => {
+    async ({key, name, oauthUrl, acknowledge}) => {
       const provider = IntegrationProviderFixture({
         key,
         slug: key,
@@ -274,6 +282,7 @@ describe('ConfigureIntegration settings tab', () => {
       await userEvent.click(
         await screen.findByRole('button', {name: `Reconnect ${name}`})
       );
+      await acknowledge();
 
       expect(
         await screen.findByRole('button', {name: `Authorize ${name}`})
@@ -311,6 +320,56 @@ describe('ConfigureIntegration settings tab', () => {
     expect(screen.getByRole('tab', {name: 'Team Mappings'})).toBeInTheDocument();
     expect(screen.queryByRole('tab', {name: 'Settings'})).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', {name: 'Code Mappings'})).not.toBeInTheDocument();
+  });
+
+  it.each(['github', 'gitlab'])(
+    'disables the %s settings for members who cannot save them',
+    async providerKey => {
+      const memberOrg = OrganizationFixture({access: ['org:read']});
+      mockRequests(
+        OrganizationIntegrationsFixture({
+          provider: {...githubProvider, key: providerKey},
+          configOrganization: [{name: 'toggle', type: 'boolean', label: 'Toggle'}],
+          configData: {toggle: false},
+        }),
+        GitHubIntegrationProviderFixture({key: providerKey, features: []})
+      );
+      const saveMock = MockApiClient.addMockResponse({
+        url: `/organizations/${org.slug}/integrations/${integrationId}/`,
+        method: 'POST',
+        statusCode: 403,
+        body: {detail: 'You do not have permission to perform this action.'},
+      });
+
+      renderConfigure(providerKey, memberOrg);
+
+      const toggle = await screen.findByRole('checkbox', {name: 'Toggle'});
+      expect(toggle).toBeDisabled();
+
+      await userEvent.click(toggle);
+      expect(saveMock).not.toHaveBeenCalled();
+
+      await userEvent.hover(screen.getByRole('img', {name: 'Disabled'}));
+      expect(
+        await screen.findByText(
+          'You must be an organization owner, manager or admin to change these settings.'
+        )
+      ).toBeInTheDocument();
+    }
+  );
+
+  it('keeps the settings editable for members who can manage integrations', async () => {
+    mockRequests(
+      OrganizationIntegrationsFixture({
+        provider: {...githubProvider, key: 'github'},
+        configOrganization: [{name: 'toggle', type: 'boolean', label: 'Toggle'}],
+      }),
+      codeownersProvider
+    );
+
+    renderConfigure('github', codeownersOrg);
+
+    expect(await screen.findByRole('checkbox', {name: 'Toggle'})).toBeEnabled();
   });
 
   it('shows the Settings tab when there is organization config', async () => {

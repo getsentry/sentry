@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any
 from uuid import uuid4
 
@@ -7,6 +8,7 @@ from sentry.testutils.cases import TestMigrations
 
 class BackfillCheckinConfigTest(TestMigrations):
     app = "monitors"
+    run_until = date(2026, 10, 30)
     migrate_from = "0019_drop_checkin_project_id"
     migrate_to = "0020_backfill_checkin_config"
     connection = "secondary"

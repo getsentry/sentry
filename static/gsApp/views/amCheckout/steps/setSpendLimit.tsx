@@ -43,28 +43,28 @@ export function SetSpendLimit({
 
   return (
     <Stack gap="2xl" id={`step${stepNumber}`}>
-      <SpendLimitSettings
-        organization={organization}
-        subscription={subscription}
-        header={
-          <StepHeader title={t('Set your %s limit', displayBudgetName(activePlan))} />
-        }
-        activePlan={activePlan}
-        onDemandBudgets={
-          formData.onDemandBudget ?? parseOnDemandBudgetsFromSubscription(subscription)
-        }
-        onUpdate={({onDemandBudgets}) => handleBudgetChange({onDemandBudgets})}
-        currentReserved={formData.reserved}
-        footer={
-          <ReserveAdditionalVolume
-            activePlan={activePlan}
-            formData={formData}
-            onUpdate={onUpdate}
-            organization={organization}
-            subscription={subscription}
-          />
-        }
-      />
+      <Stack gap="sm">
+        <StepHeader title={t('Set your %s limit', displayBudgetName(activePlan))} />
+        <SpendLimitSettings
+          organization={organization}
+          subscription={subscription}
+          activePlan={activePlan}
+          onDemandBudgets={
+            formData.onDemandBudget ?? parseOnDemandBudgetsFromSubscription(subscription)
+          }
+          onUpdate={({onDemandBudgets}) => handleBudgetChange({onDemandBudgets})}
+          currentReserved={formData.reserved}
+          footer={
+            <ReserveAdditionalVolume
+              activePlan={activePlan}
+              formData={formData}
+              onUpdate={onUpdate}
+              organization={organization}
+              subscription={subscription}
+            />
+          }
+        />
+      </Stack>
     </Stack>
   );
 }

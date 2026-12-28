@@ -8,7 +8,10 @@ import {BottomSheet, type BottomSheetProps} from '@sentry/scraps/bottomSheet';
 import {GlobalDrawer, useDrawer} from '@sentry/scraps/drawer';
 import {InfoText} from '@sentry/scraps/info';
 import {closeModal, GlobalModal, openModal} from '@sentry/scraps/modal';
+import {OverlayContextProvider} from '@sentry/scraps/overlayContext';
 import {lightTheme} from '@sentry/scraps/theme';
+
+import {addBrowserExtensionNode} from '../../test/browserExtension';
 
 function Wrapper({children}: {children: ReactNode}) {
   return <ThemeProvider theme={lightTheme}>{children}</ThemeProvider>;
@@ -131,6 +134,25 @@ function setScrollPosition(region: HTMLElement, scrollTop: number) {
 }
 
 describe('BottomSheet', () => {
+  it('keeps focus on the sheet when grabbing the handle above an input', async () => {
+    render(
+      <Example>
+        <input aria-label="Search options" />
+      </Example>,
+      {wrapper: Wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    const sheet = screen.getByRole('dialog', {name: 'Details'});
+    const user = userEvent.setup();
+    await user.pointer({
+      keys: '[MouseLeft>]',
+      target: within(sheet).getByTestId('bottom-sheet-handle'),
+    });
+    expect(sheet).toHaveFocus();
+    await user.pointer('[/MouseLeft]');
+  });
+
   it('requires exactly one of aria-label or aria-labelledby', () => {
     type Base = {
       children: ReactNode;
@@ -183,6 +205,23 @@ describe('BottomSheet', () => {
     expect(onOpenChange.mock.calls).toEqual([[false]]);
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('stays open when a child handles Escape', async () => {
+    const onOpenChange = jest.fn();
+    render(
+      <Example onOpenChange={onOpenChange}>
+        <input aria-label="Search" onKeyDown={event => event.preventDefault()} />
+      </Example>,
+      {wrapper: Wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    await userEvent.click(screen.getByRole('textbox', {name: 'Search'}));
+    await userEvent.keyboard('{Escape}');
+
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', {name: 'Details'})).toBeInTheDocument();
   });
 
   it('closes on a backdrop press', async () => {
@@ -328,11 +367,50 @@ describe('BottomSheet', () => {
     expect(onOpenChange.mock.calls).toEqual([[false]]);
   });
 
+  it('lets the keyboard reach a tooltip link and dismiss it without closing the sheet', async () => {
+    render(
+      <Example>
+        <InfoText aria-label="Plans" title={<a href="/plans/">Compare plans</a>}>
+          90 days
+        </InfoText>
+      </Example>,
+      {wrapper: Wrapper}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    await userEvent.tab();
+    const trigger = screen.getByText('90 days');
+    expect(trigger).toHaveFocus();
+    await userEvent.tab();
+    const link = screen.getByRole('link', {name: 'Compare plans'});
+    expect(link).toHaveFocus();
+    await userEvent.tab({shift: true});
+    expect(trigger).toHaveFocus();
+    await userEvent.tab();
+    await userEvent.tab();
+    const next = screen.getByRole('button', {name: 'First action'});
+    expect(next).toHaveFocus();
+
+    await userEvent.tab({shift: true});
+    expect(trigger).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole('link', {name: 'Compare plans'})).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('link', {name: 'Compare plans'})).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', {name: 'Details'})).toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    await userEvent.tab();
+    expect(next).toHaveFocus();
+  });
+
   it('keeps tooltips interactive', async () => {
     const onClick = jest.fn();
     render(
       <Example>
-        <InfoText title={<button onClick={onClick}>Tooltip action</button>}>
+        <InfoText
+          aria-label="Retention"
+          title={<button onClick={onClick}>Tooltip action</button>}
+        >
           Retention
         </InfoText>
       </Example>,
@@ -359,6 +437,71 @@ describe('BottomSheet', () => {
     expect(
       await screen.findByRole('button', {name: 'Outside action'})
     ).toBeInTheDocument();
+  });
+
+  it('makes the app inert while open', async () => {
+    const app = document.body.appendChild(document.createElement('main'));
+    render(
+      <OverlayContextProvider value={{getAppElement: () => app}}>
+        <Example />
+      </OverlayContextProvider>,
+      {wrapper: Wrapper, container: app}
+    );
+
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+    expect(app).toHaveAttribute('inert');
+
+    await userEvent.click(screen.getByRole('button', {name: 'Close details'}));
+    await waitFor(() => expect(app).not.toHaveAttribute('inert'));
+  });
+
+  it('leaves a browser extension node added while it is open usable', async () => {
+    const app = document.body.appendChild(document.createElement('main'));
+    render(
+      <OverlayContextProvider value={{getAppElement: () => app}}>
+        <Example />
+      </OverlayContextProvider>,
+      {wrapper: Wrapper, container: app}
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+
+    const extension = await addBrowserExtensionNode();
+    try {
+      expect(extension).not.toHaveAttribute('inert');
+      expect(extension).not.toHaveAttribute('aria-hidden');
+    } finally {
+      extension.remove();
+    }
+  });
+
+  it('never makes a browser extension node inert without an app element', async () => {
+    render(<Example />, {wrapper: Wrapper});
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+
+    const extension = await addBrowserExtensionNode();
+    try {
+      expect(extension).not.toHaveAttribute('inert');
+    } finally {
+      extension.remove();
+    }
+  });
+
+  it('stays open and lets the press through on a browser extension node', async () => {
+    const onOpenChange = jest.fn();
+    const onExtensionClick = jest.fn();
+    render(<Example onOpenChange={onOpenChange} />, {wrapper: Wrapper});
+    await userEvent.click(screen.getByRole('button', {name: 'Open details'}));
+
+    const extension = await addBrowserExtensionNode();
+    extension.addEventListener('click', onExtensionClick);
+    try {
+      await userEvent.click(extension);
+
+      expect(onExtensionClick).toHaveBeenCalledTimes(1);
+      expect(onOpenChange).not.toHaveBeenCalled();
+    } finally {
+      extension.remove();
+    }
   });
 });
 
@@ -391,6 +534,22 @@ describe('BottomSheet inside a GlobalModal', () => {
     expect(sheet).toHaveFocus();
     await userEvent.tab();
     expect(within(sheet).getByRole('button', {name: 'Sheet action'})).toHaveFocus();
+  });
+
+  it('makes the modal inert while the sheet is open', async () => {
+    render(
+      <Fragment>
+        <ModalOpener />
+        <GlobalModal />
+      </Fragment>,
+      {wrapper: Wrapper}
+    );
+    await userEvent.click(screen.getByRole('button', {name: 'Open modal'}));
+    const modal = await screen.findByRole('dialog');
+    await userEvent.click(within(modal).getByRole('button', {name: 'Open sheet'}));
+
+    expect(screen.getByRole('dialog', {name: 'Sheet'})).toBeInTheDocument();
+    expect(modal).toHaveAttribute('inert');
   });
 
   it('closes only the sheet on Escape and returns focus to its trigger', async () => {

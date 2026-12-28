@@ -13,6 +13,7 @@ resources:
 import {useState} from 'react';
 
 import {Tag} from '@sentry/scraps/badge';
+import {InfoText} from '@sentry/scraps/info';
 
 import {IconCheckmark} from '@sentry/icons/checkmark';
 import {IconCircle} from '@sentry/icons/circle';
@@ -41,6 +42,25 @@ Tags support multiple variants for different semantic meanings.
 <Tag variant="warning">Warning</Tag>
 <Tag variant="info">Info</Tag>
 <Tag variant="promotion">Promotion</Tag>
+```
+
+## With InfoText
+
+Use `variant="inherit"` on `InfoText` so the text and dotted underline use the tag color.
+
+<Storybook.Demo>
+  <Tag variant="danger">
+    <InfoText variant="inherit" title="The email address is invalid.">
+      Not sent
+    </InfoText>
+  </Tag>
+</Storybook.Demo>
+```jsx
+<Tag variant="danger">
+  <InfoText variant="inherit" title="The email address is invalid.">
+    Not sent
+  </InfoText>
+</Tag>
 ```
 
 ## Icons

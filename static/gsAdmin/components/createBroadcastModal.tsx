@@ -1,13 +1,13 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import {useMutation} from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import type {Broadcast} from 'sentry/types/system';
@@ -15,7 +15,6 @@ import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-import {useNavigate} from 'sentry/utils/useNavigate';
 
 import {
   AVAILABLE_PLANCHOICES,
@@ -127,9 +126,7 @@ export function CreateBroadcastModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h3">Add Broadcast</Heading>
-      </Header>
+      <Header title="Add Broadcast" />
       <form.AppForm form={form}>
         <Body>
           <Stack gap="lg">
@@ -322,10 +319,8 @@ export function CreateBroadcastModal({
           </Stack>
         </Body>
         <Footer>
-          <Flex gap="md" justify="end">
-            <Button onClick={closeModal}>Cancel</Button>
-            <form.SubmitButton>Save</form.SubmitButton>
-          </Flex>
+          <Button onClick={closeModal}>Cancel</Button>
+          <form.SubmitButton>Save</form.SubmitButton>
         </Footer>
       </form.AppForm>
     </Fragment>

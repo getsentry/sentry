@@ -8,7 +8,10 @@ from sentry.issues.auto_source_code_config.errors import (
     NeedsExtension,
     UnsupportedFrameInfo,
 )
-from sentry.issues.auto_source_code_config.frame_info import create_frame_info
+from sentry.issues.auto_source_code_config.frame_info import (
+    create_frame_info,
+    create_frame_info_for_setup,
+)
 
 UNSUPPORTED_FRAME_FILENAMES = [
     # HTTP/HTTPS URLs
@@ -210,3 +213,59 @@ class TestFrameInfo:
         frame_info = create_frame_info({"filename": "Sources/App/AppDelegate.swift"}, "cocoa")
         assert frame_info.normalized_path == "Sources/App/AppDelegate.swift"
         assert frame_info.stack_root == "Sources"
+
+
+class TestFrameInfoForSetup:
+    def test_uses_module_when_available(self) -> None:
+        frame = {"module": "com.example.foo.Bar", "abs_path": "Bar.kt", "filename": "Bar.kt"}
+        frame_info = create_frame_info_for_setup(frame, "java")
+        assert frame_info.raw_path == "com/example/foo/Bar.kt"
+        assert frame_info.stack_root == "com/example/foo/"
+
+    @pytest.mark.parametrize(
+        "frame, expected_raw_path",
+        [
+            pytest.param(
+                {"filename": "core.clj", "abs_path": "core.clj", "module": None},
+                "core.clj",
+                id="bare_filename",
+            ),
+            pytest.param(
+                {"filename": "utils.dart", "abs_path": "/build/app/lib/utils.dart", "module": None},
+                "/build/app/lib/utils.dart",
+                id="bare_filename_with_absolute_path",
+            ),
+            pytest.param(
+                {"filename": "utils.dart", "abs_path": "/build/app/other.dart", "module": None},
+                "utils.dart",
+                id="absolute_path_of_another_file",
+            ),
+            pytest.param(
+                {"filename": "utils.dart", "abs_path": "https://foo.com/utils.dart"},
+                "utils.dart",
+                id="abs_path_is_a_url",
+            ),
+            pytest.param(
+                {"filename": "app/core.clj", "abs_path": "/build/src/app/core.clj"},
+                "app/core.clj",
+                id="filename_with_directories",
+            ),
+            pytest.param(
+                {"filename": "Foo.java", "abs_path": "Foo.java", "module": "Foo"},
+                "Foo.java",
+                id="unnamed_package",
+            ),
+        ],
+    )
+    def test_java_falls_back_to_path(self, frame: dict[str, Any], expected_raw_path: str) -> None:
+        assert create_frame_info_for_setup(frame, "java").raw_path == expected_raw_path
+
+    @pytest.mark.parametrize(
+        "filename, expected_exception",
+        [("Foo", NeedsExtension), ("<unknown>", UnsupportedFrameInfo)],
+    )
+    def test_java_fallback_rejects_unusable_filename(
+        self, filename: str, expected_exception: type[Exception]
+    ) -> None:
+        with pytest.raises(expected_exception):
+            create_frame_info_for_setup({"filename": filename}, "java")

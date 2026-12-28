@@ -281,8 +281,7 @@ export function MiniBarChart({
           theme.tokens.dataviz.semantic.accent,
         ];
 
-    for (let i = 0; i < series.length; i++) {
-      const original = series[i]!;
+    for (const [i, original] of series.entries()) {
       const updated: BarChartSeries = {...original, cursor: 'normal', type: 'bar'};
 
       if (i === 0) {

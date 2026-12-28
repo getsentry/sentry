@@ -37,13 +37,13 @@ export function determineSeriesSampleCountAndIsSampled(
 
   const series = data[0]?.values?.map(item => item.sampleCount ?? 0) ?? [];
 
-  for (let i = 0; i < data.length; i++) {
-    for (let j = 0; j < data[i]!.values.length; j++) {
+  for (const [i, timeSeries] of data.entries()) {
+    for (let j = 0; j < timeSeries.values.length; j++) {
       if (i > 0) {
-        series[j] = merge(series[j] || 0, data[i]!.values[j]!.sampleCount || 0);
+        series[j] = merge(series[j] || 0, timeSeries.values[j]!.sampleCount || 0);
       }
 
-      const sampleRate = data[i]!.values[j]!.sampleRate;
+      const sampleRate = timeSeries.values[j]!.sampleRate;
       if (defined(sampleRate) && sampleRate >= 1) {
         hasUnsampledInterval = true;
       } else if (defined(sampleRate) && sampleRate < 1) {
@@ -53,9 +53,9 @@ export function determineSeriesSampleCountAndIsSampled(
 
     if (!dataScanned) {
       // Take one entry of dataScanned, they should all be the same
-      if (data[i]?.meta.dataScanned === 'partial') {
+      if (timeSeries?.meta.dataScanned === 'partial') {
         dataScanned = 'partial';
-      } else if (data[i]?.meta.dataScanned === 'full') {
+      } else if (timeSeries?.meta.dataScanned === 'full') {
         dataScanned = 'full';
       }
     }

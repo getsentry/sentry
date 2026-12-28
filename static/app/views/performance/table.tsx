@@ -97,7 +97,7 @@ function TrackHasDataAnalytics({
       trackAnalytics('performance_views.overview.has_data', {
         table_data_state:
           !!tableData?.data && tableData.data.length > 0 ? 'has_data' : 'no_data',
-        tab: getLandingDisplayFromParam(location)?.field,
+        tab: getLandingDisplayFromParam(location.query.landingDisplay)?.field,
         organization,
       });
     }
@@ -385,7 +385,7 @@ export function Table({
   const handleSummaryClick = () => {
     trackAnalytics('performance_views.overview.navigate.summary', {
       organization,
-      project_platforms: getSelectedProjectPlatforms(location, projects),
+      project_platforms: getSelectedProjectPlatforms(location.query.project, projects),
     });
   };
 

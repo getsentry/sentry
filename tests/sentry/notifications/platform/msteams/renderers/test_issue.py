@@ -39,6 +39,7 @@ from sentry.issues.issue_occurrence import IssueEvidence, IssueOccurrence
 from sentry.models.group import Group, GroupStatus
 from sentry.models.groupassignee import GroupAssignee
 from sentry.models.project import Project
+from sentry.monitors.grouptype import MonitorIncidentType
 from sentry.notifications.additional_attachment_manager import msteams_attachment_manager
 from sentry.notifications.platform.msteams.provider import (
     MSTeamsNotificationProvider,
@@ -49,7 +50,10 @@ from sentry.notifications.platform.templates.issue import (
     IssueNotificationData,
     SerializableRuleProxy,
 )
-from sentry.notifications.platform.tracking import NotificationLinkDecorator
+from sentry.notifications.platform.tracking import (
+    TRACKING_KILLSWITCH_OPTION_KEY,
+    NotificationLinkDecorator,
+)
 from sentry.notifications.platform.types import (
     NotificationData,
     NotificationProviderKey,
@@ -57,6 +61,7 @@ from sentry.notifications.platform.types import (
     NotificationSource,
 )
 from sentry.testutils.cases import TestCase
+from sentry.testutils.helpers.options import override_options
 from sentry.testutils.notifications.platform import MockNotification
 from sentry.types.actor import Actor
 
@@ -73,6 +78,7 @@ def render_issue(
     )
 
 
+@override_options({TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.ISSUE]})
 class IssueMSTeamsRendererTest(TestCase):
     def _create_data(
         self,
@@ -276,6 +282,20 @@ class IssueMSTeamsRendererTest(TestCase):
         assert resolve_action["type"] == ActionType.SUBMIT
         assert resolve_action["data"]["payload"]["actionType"] == ACTION_TYPE.UNRESOLVE
         assert "integrationId" not in resolve_action["data"]["payload"]
+
+    def test_render_omits_resolve_actions_for_cron_issue(self) -> None:
+        data, _, group = self._create_data()
+
+        for status, expected_actions in (
+            (GroupStatus.UNRESOLVED, [IssueConstants.ARCHIVE, IssueConstants.ASSIGN]),
+            (GroupStatus.RESOLVED, [IssueConstants.ASSIGN]),
+        ):
+            group.update(type=MonitorIncidentType.type_id, status=status)
+            result = render_issue(
+                data=data,
+                rendered_template=NotificationRenderedTemplate(subject="Issue Alert", body=[]),
+            )
+            assert [action["title"] for action in self._card_actions(result)] == expected_actions
 
     def test_render_offers_unassign_for_assigned_issue(self) -> None:
         data, _, group = self._create_data()

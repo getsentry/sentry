@@ -26,7 +26,7 @@ describe('getIssueFieldRenderer', () => {
     act(() => ProjectsStore.loadInitialData([project]));
     user = 'email:text@example.com';
 
-    location = {pathname: '/events', query: {}};
+    location = {pathname: '/events', search: ''};
     data = {
       id: '1',
       team_key_transaction: 1,
@@ -208,13 +208,8 @@ describe('getIssueFieldRenderer', () => {
     });
 
     it('forwards the dashboard page filters to the issue detail link', () => {
-      location.query = {
-        environment: 'production',
-        statsPeriod: '30d',
-        project: '2',
-        // Non page-filter params should not be forwarded.
-        widgetId: '5',
-      };
+      location.search =
+        '?environment=production&statsPeriod=30d&project=2&project=3&widgetId=5';
       data['issue.id'] = '123';
       data.issue = 'JS-456';
 
@@ -231,7 +226,7 @@ describe('getIssueFieldRenderer', () => {
 
       expect(screen.getByRole('link', {name: '123'})).toHaveAttribute(
         'href',
-        `/organizations/${organization.slug}/issues/123/?environment=production&project=2&statsPeriod=30d`
+        `/organizations/${organization.slug}/issues/123/?environment=production&project=2&project=3&statsPeriod=30d`
       );
     });
   });

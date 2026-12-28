@@ -251,7 +251,7 @@ function OverflowMenu({overflowMenuItems, disabled}: OverflowMenuProps) {
     <TabListOverflowWrap>
       <DropdownMenu
         items={overflowMenuItems}
-        isDisabled={disabled}
+        disabled={disabled}
         position="bottom-end"
         size="sm"
         offset={4}

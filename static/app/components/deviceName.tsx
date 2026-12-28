@@ -22,7 +22,10 @@ interface DeviceNameProps {
 /**
  * This is used to map iOS Device Names to model name.
  */
-function DeviceName({value, children}: DeviceNameProps): React.ReactElement | null {
+export function DeviceName({
+  value,
+  children,
+}: DeviceNameProps): React.ReactElement | null {
   const deviceName = useMemo(() => deviceNameMapper(value), [value]);
 
   return deviceName ? (
@@ -31,5 +34,3 @@ function DeviceName({value, children}: DeviceNameProps): React.ReactElement | nu
     </span>
   ) : null;
 }
-
-export {DeviceName};

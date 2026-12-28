@@ -4,7 +4,6 @@ import {useTheme} from '@emotion/react';
 import {Stack} from '@sentry/scraps/layout';
 
 import {FormContext} from 'sentry/components/forms/formContext';
-import {PreprodSearchBar} from 'sentry/components/preprod/preprodSearchBar';
 import {Container} from 'sentry/components/workflowEngine/ui/container';
 import {FormSection} from 'sentry/components/workflowEngine/ui/formSection';
 import {t} from 'sentry/locale';
@@ -14,6 +13,7 @@ import {IssueOwnershipSection} from 'sentry/views/detectors/components/forms/com
 import {ProjectSection} from 'sentry/views/detectors/components/forms/common/projectSection';
 import {EditDetectorLayout} from 'sentry/views/detectors/components/forms/editDetectorLayout';
 import {NewDetectorLayout} from 'sentry/views/detectors/components/forms/newDetectorLayout';
+import {PreprodSearchBar} from 'sentry/views/preprod/components/preprodSearchBar';
 import {STATUS_CHECK_ALLOWED_FILTER_KEYS} from 'sentry/views/settings/project/preprod/types';
 
 import {MobileBuildDetectSection} from './detectSection';

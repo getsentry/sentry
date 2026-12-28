@@ -60,7 +60,7 @@ class ApiIndexTest(APITestCase):
         assert response.data["auth"]["scopes"] == ["org:read"]
 
     @override_settings(SEER_API_SHARED_SECRET="service-account-secret")
-    def test_service_account_has_no_user(self) -> None:
+    def test_service_account_is_the_user(self) -> None:
         service_account = self.create_service_account(
             organization=self.organization, scope_list=["org:read"]
         )
@@ -75,5 +75,6 @@ class ApiIndexTest(APITestCase):
             reverse("sentry-api-index"), HTTP_X_VIEWER_CONTEXT=viewer_context
         )
         assert response.status_code == 200, response.content
-        assert response.data["user"] is None
+        assert response.data["user"]["id"] == str(service_account.public_user_id)
+        assert response.data["user"]["kind"] == "service_account"
         assert response.data["auth"]["scopes"] == ["org:read"]

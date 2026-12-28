@@ -41,11 +41,7 @@ describe('logs query embed', () => {
           transformations: [['fill(locf)', 'smooth(sma,3)']],
         }}
       />,
-      {
-        organization: OrganizationFixture({
-          features: ['explore-interpolation-and-smoothing'],
-        }),
-      }
+      {organization: OrganizationFixture({})}
     );
 
     expect(await screen.findByTestId('seer-chart-content')).toBeInTheDocument();
@@ -61,25 +57,6 @@ describe('logs query embed', () => {
         }),
       })
     );
-  });
-
-  it('warns without fetching a chart when log transformations are unavailable', async () => {
-    const timeseries = MockApiClient.addMockResponse({
-      url: '/organizations/org-slug/events-timeseries/',
-      body: {timeSeries: TIME_SERIES},
-    });
-
-    render(
-      <ExampleLogsQueryEmbed
-        data={{mode: 'aggregate', transformations: [['fill(zero)']]}}
-      />,
-      {organization: OrganizationFixture({features: []})}
-    );
-
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Chart transformations are not available for this organization'
-    );
-    expect(timeseries).not.toHaveBeenCalled();
   });
 
   it('builds a logs query using the logs-prefixed params', () => {

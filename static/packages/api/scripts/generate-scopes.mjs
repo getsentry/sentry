@@ -3,10 +3,9 @@
  * component. Operations list only the scopes their endpoints accept, minus the
  * granular ones, so clients can't collect the full list from them.
  */
-import ts from "typescript";
-import { writeSource } from "../lib/generated-source.mjs";
-
-const { factory } = ts;
+import { SyntaxKind } from "tsrs/ast";
+import * as factory from "tsrs/ast/factory";
+import { asConst, documented, exportConstant, exportModifier, string, writeSource } from "../lib/generated-source.mjs";
 
 const COMPONENT = "SentryApiScope";
 
@@ -17,41 +16,21 @@ export function emit({ sourceSpec }) {
   }
 
   writeSource("scopes.gen.ts", [
-    ts.addSyntheticLeadingComment(
-      factory.createVariableStatement(
-        [factory.createModifier(ts.SyntaxKind.ExportKeyword)],
-        factory.createVariableDeclarationList(
-          [
-            factory.createVariableDeclaration(
-              "SENTRY_SCOPES",
-              undefined,
-              undefined,
-              factory.createAsExpression(
-                factory.createArrayLiteralExpression(scopes.map((scope) => factory.createStringLiteral(scope))),
-                factory.createTypeReferenceNode("const"),
-              ),
-            ),
-          ],
-          ts.NodeFlags.Const,
-        ),
-      ),
-      ts.SyntaxKind.MultiLineCommentTrivia,
-      `* Every scope a Sentry token can hold, sorted, from the spec's \`${COMPONENT}\` component. `,
-      true,
+    documented(
+      exportConstant("SENTRY_SCOPES", asConst(factory.createArrayLiteralExpression(scopes.map(string)))),
+      `Every scope a Sentry token can hold, sorted, from the spec's \`${COMPONENT}\` component.`,
     ),
-    ts.addSyntheticLeadingComment(
+    documented(
       factory.createTypeAliasDeclaration(
-        [factory.createModifier(ts.SyntaxKind.ExportKeyword)],
-        "SentryScope",
+        [exportModifier()],
+        factory.createIdentifier("SentryScope"),
         undefined,
         factory.createIndexedAccessTypeNode(
           factory.createTypeQueryNode(factory.createIdentifier("SENTRY_SCOPES")),
-          factory.createKeywordTypeNode(ts.SyntaxKind.NumberKeyword),
+          factory.createKeywordTypeNode(SyntaxKind.NumberKeyword),
         ),
       ),
-      ts.SyntaxKind.MultiLineCommentTrivia,
-      "* A scope a Sentry token can hold. ",
-      true,
+      "A scope a Sentry token can hold.",
     ),
   ]);
   console.log(`generate-scopes: ${scopes.length} scopes`);

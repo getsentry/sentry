@@ -26,7 +26,6 @@ import {usesTimeSeriesData} from 'sentry/views/dashboards/utils';
 import {BuilderStateAction} from 'sentry/views/dashboards/widgetBuilder/constants';
 import {useWidgetBuilderContext} from 'sentry/views/dashboards/widgetBuilder/contexts/useWidgetBuilderContext';
 import {useWidgetBuilderTraceItemConfig} from 'sentry/views/dashboards/widgetBuilder/hooks/useWidgetBuilderTraceItemConfig';
-import type {FieldValueOption} from 'sentry/views/discover/table/queryField';
 import type {FieldValue} from 'sentry/views/discover/table/types';
 import {FieldValueKind} from 'sentry/views/discover/table/types';
 import {ConditionalAggregateFilterBar} from 'sentry/views/explore/components/conditionalAggregateFilterBar';
@@ -65,7 +64,6 @@ const MAX_FUNCTION_PARAMETERS = 4;
 interface SelectRowProps {
   aggregateOptions: Array<SelectValue<string>>;
   aggregates: Array<SelectValue<FieldValue>>;
-  columnOptions: Array<SelectValue<string>>;
   field: QueryFieldValue;
   fieldOptions: Record<string, SelectValue<FieldValue>>;
   fields: QueryFieldValue[];
@@ -73,11 +71,8 @@ interface SelectRowProps {
   index: number;
   isEditing: boolean;
   source: string;
+  traceItemColumnOptions: Array<SelectValue<string>>;
   autoSelectFirstColumn?: boolean;
-  columnFilterMethod?: (
-    option: FieldValueOption,
-    fieldValue?: QueryFieldValue
-  ) => boolean;
   disabled?: boolean;
   error?: Record<string, any>;
   setError?: (error: Record<string, any>) => void;
@@ -150,7 +145,7 @@ export function SelectRow({
   field,
   index,
   hasColumnParameter,
-  columnOptions: defaultColumnOptions,
+  traceItemColumnOptions,
   aggregateOptions,
   stringFields,
   error,
@@ -159,7 +154,6 @@ export function SelectRow({
   source,
   isEditing,
   fieldOptions,
-  columnFilterMethod,
   aggregates,
   disabled,
   autoSelectFirstColumn = false,
@@ -215,7 +209,21 @@ export function SelectRow({
     return parseFunction(fieldString);
   }, [conditionalAggregate, fieldString]);
 
-  const [lockOptions, columnOptions] = useMemo(() => {
+  const columnFilterMethod = useMemo(() => {
+    const filter = isTimeSeriesWidget
+      ? datasetConfig.filterYAxisAggregateParams?.(
+          field,
+          state.displayType ?? DisplayType.LINE
+        )
+      : field.kind === FieldValueKind.FUNCTION
+        ? datasetConfig.filterAggregateParams
+        : datasetConfig.filterTableOptions;
+    return filter ?? (() => true);
+  }, [datasetConfig, field, isTimeSeriesWidget, state.displayType]);
+
+  const [lockOptions, columnOptions] = useMemo<
+    [boolean, Array<SelectValue<string>>]
+  >(() => {
     if (state.dataset === WidgetType.SPANS && field.kind === FieldValueKind.FUNCTION) {
       if (parsedFunction?.name === AggregationKey.COUNT) {
         const options = [
@@ -237,8 +245,32 @@ export function SelectRow({
       }
     }
 
-    return [false, defaultColumnOptions];
-  }, [defaultColumnOptions, state.dataset, field, parsedFunction?.name]);
+    if (
+      field.kind !== FieldValueKind.FUNCTION &&
+      (state.dataset === WidgetType.SPANS ||
+        state.dataset === WidgetType.LOGS ||
+        state.dataset === WidgetType.TRACEMETRICS)
+    ) {
+      return [false, traceItemColumnOptions];
+    }
+
+    return [
+      false,
+      getColumnOptions(
+        state.dataset ?? WidgetType.ERRORS,
+        field,
+        fieldOptions,
+        columnFilterMethod
+      ),
+    ];
+  }, [
+    columnFilterMethod,
+    field,
+    fieldOptions,
+    parsedFunction?.name,
+    state.dataset,
+    traceItemColumnOptions,
+  ]);
 
   const aggregateValue = parsedFunction?.name
     ? getAggregateValueKey(parsedFunction.name)
@@ -366,6 +398,18 @@ export function SelectRow({
     return columnOptionsWithSearched;
   }, [columnValue, columnOptionsWithSearched]);
 
+  // CompactSelect rebuilds the keyed menu items whenever its options array changes.
+  const sortedAggregateOptions = useMemo(
+    () =>
+      showAggregateSelector ? sortSelectedFirst(aggregateValue, aggregateOptions) : [],
+    [aggregateValue, aggregateOptions, showAggregateSelector]
+  );
+  const sortedColumnOptions = useMemo(
+    () =>
+      hasColumnParameter ? sortSelectedFirst(columnValue, columnOptionsWithSelected) : [],
+    [columnValue, columnOptionsWithSelected, hasColumnParameter]
+  );
+
   const applySpansConditionalFilter = (
     nextField: QueryFieldValue,
     nextAggregateName: string
@@ -477,10 +521,10 @@ export function SelectRow({
             search
             hasColumnParameter={hasColumnParameter}
             disabled={disabled || aggregateOptions.length <= 1}
-            options={sortSelectedFirst(aggregateValue, aggregateOptions)}
+            options={sortedAggregateOptions}
             value={aggregateValue}
             position="bottom-start"
-            menuMinWidth={300}
+            minMenuWidth={300}
             onOpenChange={setAggregateMenuOpen}
             onChange={dropdownSelection => {
               const isNone = dropdownSelection.value === NONE;
@@ -559,8 +603,7 @@ export function SelectRow({
                   state.dataset ?? WidgetType.ERRORS,
                   {kind: FieldValueKind.FIELD, field: ''},
                   fieldOptions,
-                  // If no column filter method is provided, show all options
-                  columnFilterMethod ?? (() => true)
+                  columnFilterMethod
                 );
                 const functionArgInValidColumnFields =
                   (currentField.kind === FieldValueKind.FUNCTION &&
@@ -605,8 +648,7 @@ export function SelectRow({
                         state.dataset ?? WidgetType.ERRORS,
                         currentField,
                         fieldOptions,
-                        // If no column filter method is provided, show all options
-                        columnFilterMethod ?? (() => true)
+                        columnFilterMethod
                       );
                       const selectedAggregateIsApdexOrUserMisery =
                         selectedAggregate?.value.meta.name === 'apdex' ||
@@ -787,7 +829,7 @@ export function SelectRow({
                     ? t('No matching attributes')
                     : undefined
               }
-              options={sortSelectedFirst(columnValue, columnOptionsWithSelected)}
+              options={sortedColumnOptions}
               value={columnValue}
               onChange={newField => {
                 const newFields = structuredClone(fields);

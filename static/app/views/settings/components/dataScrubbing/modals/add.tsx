@@ -1,24 +1,11 @@
 import {t} from 'sentry/locale';
-import type {Rule} from 'sentry/views/settings/components/dataScrubbing/types';
 
 import {DataScrubFormModal, type DataScrubFormModalProps} from './dataScrubFormModal';
 
-type Props = Omit<DataScrubFormModalProps, 'title' | 'onGetNewRules'> & {
-  savedRules: Rule[];
-};
+type Props = Omit<DataScrubFormModalProps, 'title' | 'rule'>;
 
-export function Add({savedRules, ...props}: Props) {
-  const handleGetNewRules = (
-    values: Parameters<DataScrubFormModalProps['onGetNewRules']>[0]
-  ) => {
-    return [...savedRules, {...values, id: savedRules.length}] as Rule[];
-  };
-
+export function Add(props: Props) {
   return (
-    <DataScrubFormModal
-      {...props}
-      title={t('Add an advanced data scrubbing rule')}
-      onGetNewRules={handleGetNewRules}
-    />
+    <DataScrubFormModal {...props} title={t('Add an advanced data scrubbing rule')} />
   );
 }

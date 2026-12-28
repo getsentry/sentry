@@ -8,7 +8,10 @@ import {
   EAP_EXTRAPOLATION_MODE_MAP,
   ExtrapolationMode,
 } from 'sentry/views/alerts/rules/metric/types';
-import {SAMPLING_MODE} from 'sentry/views/explore/hooks/useProgressiveQuery';
+import {
+  SAMPLING_MODE,
+  type SamplingMode,
+} from 'sentry/views/explore/hooks/useProgressiveQuery';
 
 /**
  * Transform EventsStats API response into Series format for AreaChart
@@ -86,6 +89,7 @@ interface DiscoverSeriesQueryOptions {
    */
   extra?: {useOnDemandMetrics: 'true'};
   extrapolationMode?: ExtrapolationMode;
+  samplingMode?: SamplingMode;
   start?: string | null;
   /**
    * Relative time period for the query. Example: '7d'.
@@ -106,6 +110,7 @@ export function getDiscoverSeriesQueryOptions({
   start,
   end,
   extrapolationMode,
+  samplingMode,
 }: DiscoverSeriesQueryOptions) {
   return apiOptions.as<EventsStats>()(
     '/organizations/$organizationIdOrSlug/events-stats/',
@@ -123,9 +128,10 @@ export function getDiscoverSeriesQueryOptions({
         start,
         end,
         sampling:
-          extrapolationMode === ExtrapolationMode.NONE
+          samplingMode ??
+          (extrapolationMode === ExtrapolationMode.NONE
             ? SAMPLING_MODE.HIGH_ACCURACY
-            : SAMPLING_MODE.NORMAL,
+            : SAMPLING_MODE.NORMAL),
         extrapolationMode: extrapolationMode
           ? EAP_EXTRAPOLATION_MODE_MAP[extrapolationMode]
           : undefined,

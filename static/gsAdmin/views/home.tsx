@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {useNavigate} from 'react-router';
 import {skipToken} from '@tanstack/react-query';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -17,7 +18,7 @@ import type {Project} from 'sentry/types/project';
 import type {User} from 'sentry/types/user';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getCells} from 'sentry/utils/cells';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 
 import {AdminSearchCombobox} from 'admin/components/adminSearchCombobox';
 import {Overview} from 'admin/views/overview';
@@ -109,13 +110,16 @@ export function HomePage() {
     navigate(`/_admin/customers/${organization.slug}/`);
   };
   const orgSubmit = (query: string) => {
-    navigate({pathname: '/_admin/customers/', query: {query, regionUrl: localityUrl}});
+    navigate({
+      pathname: '/_admin/customers/',
+      search: qs.stringifySearch({query, regionUrl: localityUrl}),
+    });
   };
   const userSelect = (user: User) => {
     navigate(`/_admin/users/${user.id}/`);
   };
   const userSubmit = (query: string) => {
-    navigate({pathname: '/_admin/users/', query: {query}});
+    navigate({pathname: '/_admin/users/', search: qs.stringifySearch({query})});
   };
   const projSelect = (project: ProjectSearchResult) => {
     navigate(`/_admin/customers/${project.organization.slug}/projects/${project.slug}/`);

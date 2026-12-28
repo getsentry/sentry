@@ -32,6 +32,45 @@ describe('WeeklyReportProjectExclusions', () => {
     jest.clearAllMocks();
   });
 
+  it('replaces only the organization ID and keeps the current hash', async () => {
+    const other = OrganizationFixture({id: '4', slug: 'other-org', name: 'Other Org'});
+    for (const org of [organization, other]) {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${org.slug}/projects/`,
+        body: [],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${org.slug}/weekly-report-project-exclusions/`,
+        body: [],
+      });
+    }
+    const pathname = '/settings/account/notifications/reports/';
+    const {router} = render(
+      <WeeklyReportProjectExclusions
+        organizations={[organization, other]}
+        {...defaultNotificationProps}
+      />,
+      {
+        initialRouterConfig: {
+          location: {
+            pathname: `${pathname}?organizationId=${organization.id}&referrer=email#projects`,
+          },
+        },
+      }
+    );
+
+    await selectEvent.select(await screen.findByText(organization.name), other.name);
+
+    await waitFor(() => {
+      expect(router.location).toMatchObject({
+        pathname,
+        query: {organizationId: other.id, referrer: 'email'},
+        hash: '#projects',
+      });
+    });
+    expect(router.historyAction).toBe('REPLACE');
+  });
+
   it('renders all projects with switches ON when no exclusions', async () => {
     MockApiClient.addMockResponse({
       url: `/organizations/${organization.slug}/projects/`,
@@ -340,6 +379,83 @@ describe('WeeklyReportProjectExclusions', () => {
     await selectEvent.select(await screen.findByText('Off'), 'On');
 
     expect(handleRemove).toHaveBeenCalledWith('42');
+  });
+
+  describe('when weekly reports are off by default', () => {
+    const userDefault = {
+      id: '1',
+      type: 'reports',
+      scopeType: 'user',
+      scopeIdentifier: '1',
+      value: 'never',
+    } as const;
+    const orgOption = {
+      type: 'reports',
+      scopeType: 'organization',
+      scopeIdentifier: organization.id,
+    };
+
+    beforeEach(() => {
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/projects/`,
+        body: [projectA],
+      });
+      MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/weekly-report-project-exclusions/`,
+        body: [],
+      });
+    });
+
+    it('enables reports for one organization', async () => {
+      render(
+        <WeeklyReportProjectExclusions
+          organizations={[organization]}
+          {...defaultNotificationProps}
+          notificationOptions={[userDefault]}
+        />
+      );
+
+      await selectEvent.select(await screen.findByText('Off'), 'On');
+
+      expect(defaultNotificationProps.handleAddNotificationOption).toHaveBeenCalledWith({
+        ...orgOption,
+        value: 'always',
+      });
+    });
+
+    it('updates an explicit Off override when switching to On', async () => {
+      render(
+        <WeeklyReportProjectExclusions
+          organizations={[organization]}
+          {...defaultNotificationProps}
+          notificationOptions={[userDefault, {...orgOption, id: '2', value: 'never'}]}
+        />
+      );
+
+      await selectEvent.select(await screen.findByText('Off'), 'On');
+
+      expect(defaultNotificationProps.handleEditNotificationOption).toHaveBeenCalledWith({
+        ...orgOption,
+        id: '2',
+        value: 'always',
+      });
+    });
+
+    it('removes the override when switching back to Off', async () => {
+      render(
+        <WeeklyReportProjectExclusions
+          organizations={[organization]}
+          {...defaultNotificationProps}
+          notificationOptions={[userDefault, {...orgOption, id: '2', value: 'always'}]}
+        />
+      );
+
+      await selectEvent.select(await screen.findByText('On'), 'Off');
+
+      expect(
+        defaultNotificationProps.handleRemoveNotificationOption
+      ).toHaveBeenCalledWith('2');
+    });
   });
 
   describe('pagination', () => {

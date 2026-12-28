@@ -167,6 +167,20 @@ class SourceMapDebugEndpointTestCase(APITestCase):
         )
         assert resp.data["sdk_version"] is None
 
+    def test_invalid_sdk_version(self) -> None:
+        event = self.store_event(
+            data=create_event(sdk={"name": "sentry.javascript.react", "version": "unknown"}),
+            project_id=self.project.id,
+        )
+        resp = self.get_success_response(
+            self.organization.slug,
+            self.project.slug,
+            event.event_id,
+        )
+        assert resp.data["sdk_version"] == "unknown"
+        assert resp.data["sdk_debug_id_support"] == "unofficial-sdk"
+        assert resp.data["min_debug_id_sdk_version"] is None
+
     def test_sdk_debug_id_support_full(self) -> None:
         event = self.store_event(
             data=create_event(sdk={"name": "sentry.javascript.react", "version": "7.66.0"}),
