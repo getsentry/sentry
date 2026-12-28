@@ -9,6 +9,7 @@ from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
 from sentry.models.apitoken import ApiToken
 from sentry.models.apitokenorganization import ApiTokenOrganization
+from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.models.organization import Organization
 from sentry.silo.base import SiloMode
@@ -123,6 +124,34 @@ class TokenOrganizationsTest(TokenOrganizationsTestCase):
 
         assert response.status_code == 403
         assert organization.slug not in str(response.data)
+
+
+@control_silo_test
+class UserIdentitiesTest(TokenOrganizationsTestCase):
+    def setUp(self) -> None:
+        super().setUp()
+        for organization in (self.granted, self.other):
+            provider = AuthProvider.objects.create(
+                organization_id=organization.id, provider="dummy"
+            )
+            AuthIdentity.objects.create(
+                auth_provider=provider, user=self.member, ident=organization.slug
+            )
+
+    def get_identity_organizations(self, token: ApiToken) -> set[str]:
+        response = self.request_as(token, "sentry-api-0-auth")
+        assert response.status_code == 200
+        return {identity["organization"]["slug"] for identity in response.data["identities"]}
+
+    def test_lists_only_identities_of_granted(self) -> None:
+        token = self.create_limited_token(self.granted)
+
+        assert self.get_identity_organizations(token) == {self.granted.slug}
+
+    def test_unlimited_token_lists_every_identity(self) -> None:
+        token = ApiToken.objects.create(user=self.member, scope_list=SCOPES)
+
+        assert self.get_identity_organizations(token) == {self.granted.slug, self.other.slug}
 
 
 @all_silo_test
