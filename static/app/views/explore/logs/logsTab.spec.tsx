@@ -268,11 +268,7 @@ describe('LogsTabContent', () => {
       },
     });
     render(<LogsTabContentHarness datePageFilterProps={datePageFilterProps} />, {
-      organization: {
-        ...organization,
-        hideAiFeatures: false,
-        features: [...organization.features, 'seer-assisted-query-codemode'],
-      },
+      organization: {...organization, hideAiFeatures: false},
       initialRouterConfig,
       additionalWrapper: ProviderWrapper,
     });

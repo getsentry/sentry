@@ -68,7 +68,6 @@ export function trackAiQueryOutcome({
 
   const referrer = `assisted_query.search_bar.${dataset === 'spans' ? 'traces' : dataset}`;
   const conversationUrl = getConversationsUrlForExternalUse('sentry', runId);
-  const codeMode = organization.features.includes('seer-assisted-query-codemode');
   const crossEventEnabled = organization.features.includes(
     'seer-assisted-query-cross-event-explorer'
   );
@@ -82,7 +81,7 @@ export function trackAiQueryOutcome({
     conversation_url: conversationUrl,
     outcome,
     error_reason: errorReason,
-    code_mode: codeMode,
+    code_mode: true,
     cross_event_enabled: crossEventEnabled,
   };
 

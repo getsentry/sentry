@@ -64,9 +64,7 @@ function renderPollingComboBox(
     typeof AskSeerPollingComboBox
   >['fallbackMutationOptions']
 ) {
-  const {organization} = initializeOrg({
-    organization: {hideAiFeatures: false, features: ['seer-assisted-query-codemode']},
-  });
+  const {organization} = initializeOrg({organization: {hideAiFeatures: false}});
 
   render(
     <AiQueryProvider strategy="Traces">
@@ -168,9 +166,7 @@ describe('AskSeerPollingComboBox results', () => {
           },
         },
       });
-      const {organization} = initializeOrg({
-        organization: {features: ['seer-assisted-query-codemode']},
-      });
+      const {organization} = initializeOrg();
       render(
         <AiQueryProvider strategy={strategy}>
           <SearchQueryBuilderProvider {...defaultProviderProps}>

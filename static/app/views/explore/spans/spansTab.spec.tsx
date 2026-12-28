@@ -847,10 +847,7 @@ describe('SpansTabContent', () => {
         const {router} = render(
           <SpansTabContent datePageFilterProps={datePageFilterProps} />,
           {
-            organization: {
-              ...organization,
-              features: [...organization.features, 'seer-assisted-query-codemode'],
-            },
+            organization,
             additionalWrapper: Wrapper,
             initialRouterConfig: {
               location: {pathname: '/organizations/org-slug/explore/traces/'},
@@ -958,10 +955,7 @@ describe('SpansTabContent', () => {
         body: {timeSeries: []},
       });
       render(<SpansTabContent datePageFilterProps={datePageFilterProps} />, {
-        organization: {
-          ...organization,
-          features: [...organization.features, 'seer-assisted-query-codemode'],
-        },
+        organization,
         additionalWrapper: Wrapper,
         initialRouterConfig: {
           location: {pathname: '/organizations/org-slug/explore/traces/'},

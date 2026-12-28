@@ -254,11 +254,7 @@ describe('MetricsTabContent', () => {
         body: {timeSeries: []},
       });
       render(<MetricsTabContent datePageFilterProps={datePageFilterProps} />, {
-        organization: {
-          ...organization,
-          hideAiFeatures: false,
-          features: [...organization.features, 'seer-assisted-query-codemode'],
-        },
+        organization: {...organization, hideAiFeatures: false},
         additionalWrapper: ProviderWrapper,
         initialRouterConfig,
       });
