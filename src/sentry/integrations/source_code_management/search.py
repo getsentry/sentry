@@ -22,7 +22,7 @@ from sentry.integrations.types import IntegrationProviderSlug
 from sentry.integrations.utils.halt_reason import halt_if_integration_error
 from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.organizations.services.organization import RpcOrganization
-from sentry.shared_integrations.constants import ERR_UNAUTHORIZED
+from sentry.shared_integrations.constants import ERR_HTML_RESPONSE, ERR_UNAUTHORIZED
 from sentry.shared_integrations.exceptions import ApiError, IntegrationError
 
 T = TypeVar("T", bound=SourceCodeIssueIntegration)
@@ -99,7 +99,8 @@ class SourceCodeSearchEndpoint(IntegrationEndpoint, Generic[T], ABC):
                 repositories = installation.get_repositories(
                     query or None, page_number_limit=None if query else PREFETCH_PAGE_LIMIT
                 )
-            except (ApiError, IntegrationError, IdentityNotValid) as error:
+            except (ApiError, IntegrationError, IdentityNotValid, ValueError) as error:
+                # The response parser raises ValueError when the provider answers with a web page.
                 return self.handle_search_repositories_error(installation, error, lifecycle)
             return Response(
                 [
@@ -111,10 +112,11 @@ class SourceCodeSearchEndpoint(IntegrationEndpoint, Generic[T], ABC):
     def handle_search_repositories_error(
         self,
         installation: T,
-        error: ApiError | IntegrationError | IdentityNotValid,
+        error: Exception,
         lifecycle: EventLifecycle,
     ) -> Response:
-        if not halt_if_integration_error(lifecycle, installation, error, not_found_halts=False):
+        halted = halt_if_integration_error(lifecycle, installation, error, not_found_halts=False)
+        if not halted:
             lifecycle.record_failure(error)
         # Only an IntegrationError holds a message for users. The text of the other errors can be
         # the provider's raw response.
@@ -122,6 +124,8 @@ class SourceCodeSearchEndpoint(IntegrationEndpoint, Generic[T], ABC):
             detail = str(error)
         elif isinstance(error, IdentityNotValid):
             detail = ERR_UNAUTHORIZED
+        elif isinstance(error, ValueError) and halted:
+            detail = ERR_HTML_RESPONSE.format(provider=installation.model.get_provider().name)
         else:
             detail = installation.message_from_error(error)
         return Response({"detail": detail}, status=400)

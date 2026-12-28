@@ -6,6 +6,7 @@ from typing import Any, cast
 
 from django.urls import reverse
 
+from sentry.auth.exceptions import IdentityNotValid
 from sentry.auth.principal import RequestPrincipal
 from sentry.integrations.mixins.issues import IssuePayload
 from sentry.integrations.models.external_issue import ExternalIssue
@@ -13,6 +14,7 @@ from sentry.integrations.source_code_management.issues import SourceCodeIssueInt
 from sentry.integrations.types import IntegrationIssueConfigField
 from sentry.integrations.utils.issue_url import get_issue_url_path
 from sentry.models.group import Group
+from sentry.shared_integrations.constants import ERR_HTML_RESPONSE
 from sentry.shared_integrations.exceptions import (
     ApiError,
     IntegrationConfigurationError,
@@ -25,10 +27,6 @@ from sentry.utils.http import absolute_uri
 ISSUE_EXTERNAL_KEY_FORMAT = re.compile(r".+:(.+)#(.+)")
 
 ERR_ISSUE_ID_FORMAT = "Use the issue URL, or the format group/project#123."
-ERR_HTML_RESPONSE = (
-    "GitLab returned a web page instead of an API response. Check that Sentry can reach "
-    "your GitLab instance without signing in."
-)
 
 GITLAB_ISSUE_TITLE_MAX_LENGTH = 255
 
@@ -51,8 +49,8 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
         try:
             # default_repo should be the project_id
             project = client.get_project(default_repo)
-        except ApiError as e:
-            if e.code == 404:
+        except (ApiError, IdentityNotValid, ValueError) as e:
+            if isinstance(e, ApiError) and e.code == 404:
                 return ("", "")
             # The project can still exist. Without a value, the form would drop the selection.
             return (default_repo, default_repo)
@@ -198,7 +196,9 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
             # the ValueError the response parser raises when GitLab answers with a web page.
             if self.is_broken_integration_error(e):
                 message = (
-                    ERR_HTML_RESPONSE if isinstance(e, ValueError) else self.message_from_error(e)
+                    ERR_HTML_RESPONSE.format(provider="GitLab")
+                    if isinstance(e, ValueError)
+                    else self.message_from_error(e)
                 )
                 raise IntegrationConfigurationError(message) from e
             raise IntegrationError(self.message_from_error(e)) from e

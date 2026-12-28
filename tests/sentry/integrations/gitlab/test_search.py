@@ -11,6 +11,7 @@ from fixtures.gitlab import GitLabTestCase
 from sentry.integrations.gitlab.client import GitLabApiClient
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.types import EventLifecycleOutcome, IntegrationProviderSlug
+from sentry.shared_integrations.constants import ERR_HTML_RESPONSE
 from sentry.testutils.asserts import assert_middleware_metrics
 from sentry.testutils.silo import control_silo_test
 
@@ -199,6 +200,22 @@ class GitlabSearchTest(GitLabTestCase):
         assert resp.status_code == 400
         assert resp.data == {"detail": "Error Communicating with GitLab (HTTP 500): unknown error"}
         assert EventLifecycleOutcome.FAILURE in [call.args[0] for call in mock_record.mock_calls]
+
+    @responses.activate
+    @patch("sentry.integrations.utils.metrics.EventLifecycle.record_event")
+    def test_projects_request_halts_on_html_response(self, mock_record: MagicMock) -> None:
+        responses.get(
+            "https://example.gitlab.com/api/v4/groups/1/projects",
+            body="<!DOCTYPE html><html><head><title>Sign in</title></head></html>",
+            content_type="text/html",
+        )
+        resp = self.client.get(self.url, data={"field": "project", "query": ""})
+
+        assert resp.status_code == 400
+        assert resp.data == {"detail": ERR_HTML_RESPONSE.format(provider="GitLab")}
+        outcomes = [call.args[0] for call in mock_record.mock_calls]
+        assert EventLifecycleOutcome.HALTED in outcomes
+        assert EventLifecycleOutcome.FAILURE not in outcomes
 
     @responses.activate
     def test_external_issue_without_selected_project(self) -> None:

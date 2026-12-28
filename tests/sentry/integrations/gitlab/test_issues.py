@@ -3,17 +3,20 @@ import pytest
 import responses
 
 from fixtures.gitlab import GitLabTestCase
-from sentry.integrations.gitlab.issues import ERR_HTML_RESPONSE, ERR_ISSUE_ID_FORMAT
+from sentry.integrations.gitlab.issues import ERR_ISSUE_ID_FORMAT
 from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.services.integration import integration_service
 from sentry.models.grouplink import GroupLink
+from sentry.shared_integrations.constants import ERR_HTML_RESPONSE
 from sentry.shared_integrations.exceptions import (
     IntegrationConfigurationError,
     IntegrationError,
     IntegrationFormError,
 )
+from sentry.silo.base import SiloMode
 from sentry.testutils.factories import EventType
 from sentry.testutils.helpers.datetime import before_now
+from sentry.testutils.silo import assume_test_silo_mode
 from sentry.testutils.skips import requires_snuba
 from sentry.utils.http import absolute_uri
 
@@ -266,6 +269,35 @@ class GitlabIssuesTest(GitLabTestCase):
             assert field["choices"] == [("22", "22")], status
 
     @responses.activate
+    def test_issue_config_keeps_selected_project_when_gitlab_refuses_token_refresh(self) -> None:
+        responses.get("https://example.gitlab.com/api/v4/projects/22", status=401)
+        responses.post(
+            "https://example.gitlab.com/oauth/token", status=400, json={"error": "invalid_grant"}
+        )
+
+        # Only the control silo refreshes tokens itself.
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            field = self.installation.get_create_issue_config(
+                None, self.user, params={"project": "22"}
+            )[0]
+
+        assert field["default"] == "22"
+        assert field["choices"] == [("22", "22")]
+
+    @responses.activate
+    def test_issue_config_keeps_selected_project_on_html_response(self) -> None:
+        responses.get(
+            "https://example.gitlab.com/api/v4/projects/22",
+            body="<!DOCTYPE html><html><head><title>Sign in</title></head></html>",
+            content_type="text/html",
+        )
+
+        field = self.installation.get_link_issue_config(self.group, params={"project": "22"})[0]
+
+        assert field["default"] == "22"
+        assert field["choices"] == [("22", "22")]
+
+    @responses.activate
     def test_create_issue(self) -> None:
         issue_iid = "1"
         project_id = "10"
@@ -363,7 +395,7 @@ class GitlabIssuesTest(GitLabTestCase):
 
         with pytest.raises(IntegrationConfigurationError) as exc_info:
             self.installation.get_issue(issue_id="12#13", data={})
-        assert str(exc_info.value) == ERR_HTML_RESPONSE
+        assert str(exc_info.value) == ERR_HTML_RESPONSE.format(provider="GitLab")
 
     @responses.activate
     def test_get_issue_server_error_is_not_a_configuration_error(self) -> None:
