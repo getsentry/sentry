@@ -33,6 +33,10 @@ ERR_HTML_RESPONSE = (
 
 GITLAB_ISSUE_TITLE_MAX_LENGTH = 255
 
+# The issue form waits for these projects before it opens. The project field searches
+# GitLab as the user types, so projects past the first page can still be selected.
+PAGE_LIMIT = 1
+
 
 class GitlabIssuesSpec(SourceCodeIssueIntegration):
     def make_external_key(self, data: Mapping[str, str]) -> str:
@@ -62,7 +66,9 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
         repo = params.get("project") or defaults.get("project")
         params_mut["repo"] = str(repo) if repo is not None else None
 
-        default_project, project_choices = self.get_repository_choices(group, params_mut)
+        default_project, project_choices = self.get_repository_choices(
+            group, params_mut, PAGE_LIMIT
+        )
         return default_project, project_choices
 
     def create_default_repo_choice(self, default_repo: str) -> tuple[str, str]:

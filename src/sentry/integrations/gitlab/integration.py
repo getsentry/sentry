@@ -224,7 +224,9 @@ class GitlabIntegration(
         try:
             # Note: gitlab projects are the same things as repos everywhere else
             group = self.get_group_id()
-            resp = self.get_client().search_projects(group, query)
+            resp = self.get_client().search_projects(
+                group, query, page_number_limit=page_number_limit
+            )
             # GitLab returns {"status": "error", ...} when the group is
             # inaccessible. The pagination layer turns that dict into a list
             # of its keys (e.g. ["status", "error"]), which would crash the

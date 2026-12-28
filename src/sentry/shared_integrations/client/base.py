@@ -545,13 +545,16 @@ class BaseApiClient:
         gen_params: Callable[[int, int], Mapping[str, str | int | bool]],
         get_results: Callable[[Any], Sequence[_TPaginatedResult]],
         *args: Any,
+        page_number_limit: int | None = None,
         raise_on_page_limit: bool = False,
         **kwargs: Any,
     ) -> list[_TPaginatedResult]:
+        if page_number_limit is None:
+            page_number_limit = self.page_number_limit
         page_size = self.page_size
         output: list[_TPaginatedResult] = []
 
-        for i in range(self.page_number_limit):
+        for i in range(page_number_limit):
             resp = self.get(path, *args, params=gen_params(i, page_size), **kwargs)
             results = get_results(resp)
             num_results = len(results)
@@ -563,6 +566,6 @@ class BaseApiClient:
         if raise_on_page_limit:
             raise ApiPaginationTruncated(
                 output,
-                f"pagination stopped at page_number_limit={self.page_number_limit}",
+                f"pagination stopped at page_number_limit={page_number_limit}",
             )
         return output

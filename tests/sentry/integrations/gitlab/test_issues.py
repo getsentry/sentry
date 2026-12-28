@@ -3,6 +3,7 @@ import pytest
 import responses
 
 from fixtures.gitlab import GitLabTestCase
+from sentry.integrations.gitlab.client import GitLabApiClient
 from sentry.integrations.gitlab.issues import ERR_HTML_RESPONSE, ERR_ISSUE_ID_FORMAT
 from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.services.integration import integration_service
@@ -222,6 +223,52 @@ class GitlabIssuesTest(GitLabTestCase):
                 "help": ("Leave blank if you don't want to add a comment to the GitLab issue."),
             },
         ]
+
+    def add_full_projects_page(self) -> responses.BaseResponse:
+        return responses.get(
+            "https://example.gitlab.com/api/v4/groups/%s/projects"
+            % self.installation.model.metadata["group_id"],
+            json=[
+                {
+                    "name_with_namespace": f"getsentry / project-{i}",
+                    "id": i,
+                    "path_with_namespace": f"getsentry/project-{i}",
+                    "web_url": f"https://example.gitlab.com/getsentry/project-{i}",
+                }
+                for i in range(1, GitLabApiClient.page_size + 1)
+            ],
+        )
+
+    @responses.activate
+    def test_issue_configs_fetch_one_page_of_projects(self) -> None:
+        projects = self.add_full_projects_page()
+
+        create_config = self.installation.get_create_issue_config(self.group, self.user)
+        assert projects.call_count == 1
+        assert len(create_config[0]["choices"]) == GitLabApiClient.page_size
+
+        link_config = self.installation.get_link_issue_config(self.group)
+        assert projects.call_count == 2
+        assert len(link_config[0]["choices"]) == GitLabApiClient.page_size
+
+    @responses.activate
+    def test_issue_config_includes_default_project_past_first_page(self) -> None:
+        self.add_full_projects_page()
+        responses.get(
+            "https://example.gitlab.com/api/v4/projects/999",
+            json={"id": 999, "name_with_namespace": "getsentry / older"},
+        )
+        org_integration = self.installation.org_integration
+        assert org_integration is not None
+        org_integration.config["project_issue_defaults"] = {
+            str(self.group.project_id): {"project": "999"}
+        }
+
+        project_field = self.installation.get_create_issue_config(self.group, self.user)[0]
+
+        assert project_field["defaultValue"] == "999"
+        assert project_field["choices"][0] == ("999", "getsentry / older")
+        assert len(project_field["choices"]) == GitLabApiClient.page_size + 1
 
     @responses.activate
     def test_create_issue(self) -> None:
