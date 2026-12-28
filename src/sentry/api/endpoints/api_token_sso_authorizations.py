@@ -69,10 +69,10 @@ class ApiTokenSsoAuthorizationsEndpoint(Endpoint):
         )
         if not organizations:
             raise ResourceDoesNotExist(detail="Organization doesn't require SSO")
-        if must_replace_token(token):
-            raise TokenReplacementRequired()
 
         [sso] = organizations
+        if must_replace_token(token):
+            raise TokenReplacementRequired(sso.organization)
         if not sso.is_complete or sso.identity_id is None:
             raise SsoRequired(
                 organization=sso.organization, request=request, link_identity=sso.is_exempt

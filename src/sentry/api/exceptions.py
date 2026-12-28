@@ -132,44 +132,60 @@ class SsoRequired(SentryAPIException):
 
 class TokenReplacementRequired(SsoRequired):
     """
-    The organization's SSO rule rejects this token, and logging in can't fix it.
+    The organization requires SSO, and this token was created without it.
+
+    A 403, because the token still works for other organizations. `detail` is a plain string,
+    since that is the only form sentry-cli prints as a message. Clients that need to recognize
+    the error can read the ``WWW-Authenticate`` header.
 
     Subclasses SsoRequired so callers that skip organizations needing SSO skip these too.
     """
 
     status_code = status.HTTP_403_FORBIDDEN
-    code = "token-replacement-required"
+    code = ""
     auth_challenge = False
-    message = (
-        "This organization requires single sign-on, and this token was created without it. "
-        "Create a new token to access this organization."
-    )
+    auth_header = 'Bearer error="token_replacement_required"'
     extra_keys = ()
 
-    def __init__(self) -> None:
-        SentryAPIException.__init__(self)
+    def __init__(self, organization: Organization | RpcOrganization) -> None:
+        tokens_url = absolute_uri("/settings/account/api/auth-tokens/")
+        SentryAPIException.__init__(
+            self,
+            detail=(
+                f"The organization '{organization.slug}' requires single sign-on (SSO), and this "
+                f"token was created without it. Sign in with SSO and create a new token at "
+                f"{tokens_url}"
+            ),
+        )
 
 
 class TokenAuthorizationRequired(SsoRequired):
     """
-    The organization requires SSO, and this token isn't authorized for it.
-
-    Subclasses SsoRequired so callers that skip organizations needing SSO skip these too.
+    The organization requires SSO, and this token isn't authorized for it. The response has
+    the same form as TokenReplacementRequired, for the same reasons.
     """
 
     status_code = status.HTTP_403_FORBIDDEN
-    code = "token-authorization-required"
+    code = ""
     auth_challenge = False
-    message = "This organization requires single sign-on, and this token isn't authorized for it."
+    auth_header = 'Bearer error="token_authorization_required"'
     extra_keys = ()
 
-    def __init__(self, is_application: bool) -> None:
+    def __init__(
+        self, organization: Organization | RpcOrganization, *, is_application: bool
+    ) -> None:
         if is_application:
-            fix = "Sign in to the organization with SSO, then reconnect the application."
+            fix = "Sign in with SSO and reconnect the application"
         else:
-            url = absolute_uri("/settings/account/api/auth-tokens/")
-            fix = f"Authorize the token at {url}"
-        SentryAPIException.__init__(self, message=f"{self.message} {fix}")
+            tokens_url = absolute_uri("/settings/account/api/auth-tokens/")
+            fix = f"Sign in with SSO and authorize the token at {tokens_url}"
+        SentryAPIException.__init__(
+            self,
+            detail=(
+                f"The organization '{organization.slug}' requires single sign-on (SSO), and this "
+                f"token isn't authorized for it. {fix}"
+            ),
+        )
 
 
 class MemberDisabledOverLimit(SentryAPIException):
