@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from typing import TYPE_CHECKING, NamedTuple
 
-from django.db import models
-from django.db.models import Q
+from django.db import models, router, transaction
+from django.db.models import Q, QuerySet
 
 from sentry.backup.scopes import RelocationScope
 from sentry.db.models import DefaultFieldsModel, FlexibleForeignKey, control_silo_model, sane_repr
@@ -98,3 +99,65 @@ def get_organization_grants(token: ApiToken) -> list[ApiOrganizationGrant] | Non
     if authorization is None:
         return []
     return list(grants.filter(api_authorization=authorization))
+
+
+def get_current_grants(grants: QuerySet[ApiOrganizationGrant]) -> list[ApiOrganizationGrant]:
+    """
+    Leave out grants that no longer count because the organization's SSO changed. The user has
+    to add those organizations again.
+    """
+    from sentry.models.authprovider import AuthProvider
+
+    found = list(grants.select_related("sso_identity").order_by("organization_id"))
+    required_providers = {
+        provider.organization_id: provider.id
+        for provider in AuthProvider.objects.filter(
+            organization_id__in={grant.organization_id for grant in found}
+        )
+        if not provider.flags.allow_unlinked
+    }
+    return [
+        grant
+        for grant in found
+        if grant.organization_id not in required_providers
+        or (
+            grant.sso_identity is not None
+            and grant.sso_identity.auth_provider_id == required_providers[grant.organization_id]
+        )
+    ]
+
+
+def delete_member_grants(user_id: int, organization_id: int) -> None:
+    """Take the organization away from the user's tokens and applications."""
+    from sentry.hybridcloud.models.outbox import outbox_context
+    from sentry.models.apitoken import ApiToken
+
+    with outbox_context(transaction.atomic(router.db_for_write(ApiOrganizationGrant)), flush=False):
+        grants = ApiOrganizationGrant.objects.filter(
+            Q(api_token__user_id=user_id) | Q(api_authorization__user_id=user_id),
+            organization_id=organization_id,
+        )
+        tokens = Q()
+        for grant in grants.select_related("api_authorization"):
+            authorization = grant.api_authorization
+            tokens |= (
+                Q(id=grant.api_token_id)
+                if authorization is None
+                else Q(
+                    user_id=user_id,
+                    application_id=authorization.application_id,
+                    scoping_organization_id=authorization.organization_id,
+                )
+            )
+        if not tokens:
+            return
+
+        grants.delete()
+        replicate_tokens(ApiToken.objects.filter(tokens))
+
+
+def replicate_tokens(tokens: Iterable[ApiToken]) -> None:
+    """Send the tokens' organizations to the cells again, after their grants changed."""
+    for token in tokens:
+        for outbox in token.outboxes_for_update():
+            outbox.save()

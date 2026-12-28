@@ -15,6 +15,7 @@ from sentry.hybridcloud.services.organizationmember_mapping import (
 from sentry.hybridcloud.services.organizationmember_mapping.serial import (
     serialize_org_member_mapping,
 )
+from sentry.models.apiorganizationgrant import delete_member_grants
 from sentry.models.organizationmembermapping import OrganizationMemberMapping
 from sentry.silo.safety import unguarded_write
 from sentry.users.models.user import User
@@ -112,5 +113,8 @@ class DatabaseBackedOrganizationMemberMappingService(OrganizationMemberMappingSe
             organizationmember_id=organizationmember_id,
         )
         if org_member_map:
+            if org_member_map.user_id is not None:
+                # Otherwise the user's tokens would work here again if they rejoin.
+                delete_member_grants(org_member_map.user_id, organization_id)
             with unguarded_write(using=router.db_for_write(OrganizationMemberMapping)):
                 org_member_map.delete()

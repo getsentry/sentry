@@ -93,6 +93,21 @@ class ParameterValidationError(SentryAPIException):
         super().__init__(message=message, context=".".join(context or []))
 
 
+def get_sso_login_url(
+    organization: Organization | RpcOrganization, request: HttpRequest, link_identity: bool = False
+) -> str:
+    """
+    Pass `link_identity` for a user who can already access the organization without SSO.
+    Otherwise the login page sends them back without offering SSO.
+    """
+    login_url = reverse("sentry-auth-organization", args=[organization.slug])
+    if is_using_customer_domain(request):
+        login_url = organization.absolute_url(path=login_url)
+    if link_identity:
+        login_url = construct_link_with_query(path=login_url, query_params={"link": "1"})
+    return login_url
+
+
 class SsoRequired(SentryAPIException):
     status_code = status.HTTP_401_UNAUTHORIZED
     code = "sso-required"
@@ -105,16 +120,24 @@ class SsoRequired(SentryAPIException):
         organization: Organization | RpcOrganization,
         request: HttpRequest,
         after_login_redirect: str | None = None,
+        link_identity: bool = False,
     ) -> None:
-        login_url = reverse("sentry-auth-organization", args=[organization.slug])
-        if is_using_customer_domain(request):
-            login_url = organization.absolute_url(path=login_url)
-
+        login_url = get_sso_login_url(organization, request, link_identity)
         if after_login_redirect:
             query_params = {REDIRECT_FIELD_NAME: after_login_redirect}
             login_url = construct_link_with_query(path=login_url, query_params=query_params)
 
         super().__init__(loginUrl=login_url, organizationSlug=organization.slug)
+
+
+class RecentSignInRequired(SentryAPIException):
+    """The user has no password to confirm, so they have to sign in again instead."""
+
+    # Not a 401, which the web app treats as the end of the session.
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "recent-sign-in-required"
+    auth_challenge = True
+    message = "Sign in again to continue."
 
 
 class TokenOrganizationRequired(SentryAPIException):

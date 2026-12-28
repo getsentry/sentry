@@ -1,7 +1,9 @@
 import logging
+from collections.abc import Iterable
 
 from django.conf import settings
 from django.db import router, transaction
+from django.db.models import QuerySet
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import serializers
@@ -16,7 +18,16 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
+from sentry.api.decorators import require_sudo
 from sentry.api.exceptions import ResourceDoesNotExist
+from sentry.api.helpers.token_organization_grants import (
+    InvalidOrganizationSelection,
+    OrganizationSelection,
+    are_token_organizations_enabled,
+    check_organization_selection,
+    require_recent_sign_in,
+    save_token_organizations,
+)
 from sentry.api.permissions import DisallowImpersonatedTokenCreation, SentryIsAuthenticated
 from sentry.api.serializers import serialize
 from sentry.auth.elevated_mode import has_elevated_mode
@@ -26,6 +37,7 @@ from sentry.hybridcloud.models.outbox import (
     OutboxFlushError,
     outbox_context,
 )
+from sentry.models.apiorganizationgrant import ApiOrganizationGrant
 from sentry.models.apitoken import ApiToken
 from sentry.security.utils import capture_security_activity
 from sentry.types.token import AuthTokenType
@@ -56,9 +68,39 @@ def is_creation_rate_limited(ip_address: str) -> bool:
     )
 
 
+class TokenOrganizationIdsField(serializers.ListField):
+    child = serializers.IntegerField()
+
+    def to_internal_value(self, data: list[object]) -> list[int]:
+        if not are_token_organizations_enabled():
+            raise serializers.ValidationError("Choosing organizations isn't available yet.")
+        return super().to_internal_value(data)
+
+
+def check_token_organizations(
+    request: Request,
+    organization_ids: Iterable[int],
+    current_grants: QuerySet[ApiOrganizationGrant],
+) -> OrganizationSelection:
+    try:
+        return check_organization_selection(request, organization_ids, current_grants)
+    except InvalidOrganizationSelection:
+        raise serializers.ValidationError(
+            {"organizationIds": ["You aren't a member of one of these organizations."]}
+        )
+
+
 class ApiTokenSerializer(serializers.Serializer):
     name = CharField(max_length=255, allow_blank=True, required=False)
     scopes = serializers.MultipleChoiceField(required=True, choices=list(settings.SENTRY_SCOPES))
+    organizationIds = TokenOrganizationIdsField(required=False)
+
+    def validate(self, attrs: dict[str, object]) -> dict[str, object]:
+        if are_token_organizations_enabled() and "organizationIds" not in attrs:
+            raise serializers.ValidationError(
+                {"organizationIds": ["Choose the organizations this token can access."]}
+            )
+        return attrs
 
     def validate_scopes(self, scopes: set[str]) -> set[str]:
         bundles = scopes & settings.SENTRY_SCOPE_BUNDLES.keys()
@@ -124,6 +166,15 @@ class ApiTokensEndpoint(Endpoint):
         if serializer.is_valid():
             result = serializer.validated_data
 
+            selection: OrganizationSelection | None = None
+            if "organizationIds" in result:
+                selection = check_token_organizations(
+                    request, result["organizationIds"], ApiOrganizationGrant.objects.none()
+                )
+                require_recent_sign_in(request)
+            else:
+                require_sudo(request)
+
             ip_address = request.META["REMOTE_ADDR"]
             if is_creation_rate_limited(ip_address):
                 capture_security_activity(
@@ -153,6 +204,8 @@ class ApiTokensEndpoint(Endpoint):
                         scope_list=result["scopes"],
                         expires_at=None,
                     )
+                    if selection is not None:
+                        save_token_organizations(token, selection)
             except (OutboxDatabaseError, OutboxFlushError):
                 if token is None:
                     raise

@@ -1,0 +1,7 @@
+{% extends "sentry/emails/security_base.txt" %}
+
+{% block security_body %}
+{{ token_label }} can now access these organizations:
+
+{% for organization in organizations %}- {{ organization }}
+{% endfor %}{% endblock %}

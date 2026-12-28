@@ -131,7 +131,9 @@ class ApiTokenPutTest(APITestCase):
             token.id, status_code=status.HTTP_403_FORBIDDEN, **payload
         )
         assert response.content
-        assert response.data == {"error": "Only auth token name can be edited after creation"}
+        assert response.data == {
+            "error": "Only the name and organizations can be edited after creation"
+        }
 
     def test_invalid_token_id(self) -> None:
         payload = {"name": "new token"}
