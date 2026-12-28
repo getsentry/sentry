@@ -93,6 +93,6 @@ class GitHubOAuth2Provider(OAuth2Provider):
             except GitHubApiError as e:
                 # GitHub didn't answer (0), throttled us, or had an outage. That says nothing
                 # about the user, so let the caller treat it as a failed check.
-                if e.status in (0, 429) or e.status >= 500:
+                if e.is_rate_limited or e.status == 0 or e.status >= 500:
                     raise
                 raise IdentityNotValid(e)

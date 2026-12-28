@@ -10,6 +10,7 @@ from requests import Response
 from requests.exceptions import RequestException
 
 from sentry import http
+from sentry.integrations.github.client import is_rate_limit_response
 
 from .constants import API_DOMAIN
 
@@ -22,9 +23,12 @@ MAX_ORG_PAGES = 10
 
 
 class GitHubApiError(Exception):
-    def __init__(self, message: str | bytes = "", status: int = 0) -> None:
+    def __init__(
+        self, message: str | bytes = "", status: int = 0, is_rate_limited: bool = False
+    ) -> None:
         super().__init__(message)
         self.status = status
+        self.is_rate_limited = is_rate_limited
 
 
 class GitHubClient:
@@ -49,7 +53,13 @@ class GitHubClient:
         except RequestException as e:
             raise GitHubApiError(f"{e}", status=getattr(e, "status_code", 0))
         if req.status_code < 200 or req.status_code >= 300:
-            raise GitHubApiError(req.content, status=req.status_code)
+            # A secondary limit can be a 403 with quota left, which only the body identifies.
+            is_rate_limited = is_rate_limit_response(req) or (
+                req.status_code == 403 and b"secondary rate limit" in req.content.lower()
+            )
+            raise GitHubApiError(
+                req.content, status=req.status_code, is_rate_limited=is_rate_limited
+            )
         return req
 
     def _request(self, path: str) -> dict[str, Any] | list[dict[str, Any]]:
