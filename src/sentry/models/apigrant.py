@@ -69,6 +69,8 @@ class ApiGrant(Model):
     # Not a foreign key: service_accounts already references sentry models, so one back would
     # make the apps depend on each other. Issuing the token checks the account is still active.
     service_account_id = BoundedBigIntegerField(db_index=True, null=True)
+    # Copied to ApiToken.sso_identity_ids when the grant is exchanged.
+    sso_identity_ids = ArrayField(BoundedBigIntegerField(), default=list, db_default=[])
 
     class Meta:
         app_label = "sentry"
