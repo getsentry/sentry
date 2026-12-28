@@ -45,6 +45,7 @@ from sentry.users.services.user.service import user_service
 RESULT_ATTRIBUTE_PATTERN = re.compile(r"\A[a-z0-9_]+(\.[a-z0-9_]+)*\Z")
 RESULT_ATTRIBUTE_TAKEN = "Another classifier in this project uses this attribute."
 CUSTOM_PROMPT_MAX_LENGTH = 2_000
+CUSTOM_CLASSIFIER_DATASETS = [Dataset.CONVERSATION.value]
 
 
 class TelemetryClassifierResponse(TypedDict):
@@ -324,7 +325,7 @@ class CompileClassifierRequestSerializer(CamelSnakeSerializer[Any]):
         id_allowed=True,
         help_text="The ID or slug of the project the classifier will run on.",
     )
-    dataset = serializers.ChoiceField(choices=[Dataset.CONVERSATION.value])
+    dataset = serializers.ChoiceField(choices=CUSTOM_CLASSIFIER_DATASETS)
     natural_language_prompt = serializers.CharField(
         max_length=CUSTOM_PROMPT_MAX_LENGTH,
         help_text="Describes what the classifier should match, in the customer's own words.",
