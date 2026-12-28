@@ -15,12 +15,17 @@ from sentry.ai_monitoring.endpoints.organization_ai_conversations import (
     OrganizationAIConversationsEndpoint,
 )
 from sentry.ai_monitoring.serializers import OrganizationAIConversationsSerializer
+from sentry.analytics.events.ai_conversation_tree_returned import AIConversationTreeReturnedEvent
 from sentry.models.project import Project
 from sentry.search.eap.types import FieldsACL, SearchResolverConfig
 from sentry.search.events.types import SnubaParams
 from sentry.snuba.spans_rpc import Spans
 from sentry.testutils.cases import EnrichmentAttributesTestCase
 from sentry.testutils.helpers import parse_link_header
+from sentry.testutils.helpers.analytics import (
+    assert_last_analytics_event,
+    assert_not_analytics_event,
+)
 from sentry.testutils.helpers.datetime import before_now
 
 from .test_organization_ai_conversations_base import (
@@ -1428,6 +1433,10 @@ class OrganizationAIConversationsEndpointTest(
         )
         assert response.status_code == 200, response.data
         assert [row["conversationId"] for row in response.data] == sorted([grandchild, child])
+        assert {row["conversationId"]: row["conversationTree"] for row in response.data} == {
+            grandchild: f"{root}~{child}~{grandchild}",
+            child: f"{root}~{child}",
+        }
         # Totals still cover the conversation's spans that don't set the tree.
         child_row = next(row for row in response.data if row["conversationId"] == child)
         assert child_row["llmCalls"] == 1
@@ -1555,6 +1564,65 @@ class OrganizationAIConversationsEndpointTest(
             response = self.do_request({"project": [self.project.id], **query})
             assert response.status_code == 200, response.data
             assert run_table_query.call_args.kwargs["referrer"] == "api.ai-conversations"
+
+    def test_conversation_tree_is_null_without_tree(self) -> None:
+        now = before_now(days=3).replace(microsecond=0)
+        conversation_id = uuid4().hex
+        self._store_tree_conversation(conversation_id, None, now)
+
+        response = self.do_request(self._tree_query(now, ""))
+        assert response.status_code == 200, response.data
+        assert response.data[0]["conversationTree"] is None
+
+    @patch("sentry.analytics.record")
+    def test_records_returned_conversation_trees(self, record: MagicMock) -> None:
+        now = before_now(days=3).replace(microsecond=0)
+        root, child, untracked = (uuid4().hex for _ in range(3))
+        self._store_tree_conversation(root, root, now)
+        self._store_tree_conversation(child, f"{root}~{child}", now)
+        self._store_tree_conversation(untracked, None, now)
+
+        response = self.do_request(self._tree_query(now, ""))
+        assert response.status_code == 200, response.data
+        assert_last_analytics_event(
+            record,
+            AIConversationTreeReturnedEvent(
+                organization_id=self.organization.id,
+                user_id=self.user.id,
+                endpoint="list",
+                conversation_count=2,
+                project_ids=[self.project.id],
+                tree_lookup=False,
+            ),
+        )
+
+        response = self.do_request(
+            {
+                **self._tree_query(now, f'gen_ai.conversation.tree:"{root}~*"'),
+                "sort": "conversation.conversationId",
+            }
+        )
+        assert response.status_code == 200, response.data
+        assert_last_analytics_event(
+            record,
+            AIConversationTreeReturnedEvent(
+                organization_id=self.organization.id,
+                user_id=self.user.id,
+                endpoint="list",
+                conversation_count=1,
+                project_ids=[self.project.id],
+                tree_lookup=True,
+            ),
+        )
+
+    @patch("sentry.analytics.record")
+    def test_does_not_record_conversations_without_trees(self, record: MagicMock) -> None:
+        now = before_now(days=3).replace(microsecond=0)
+        self._store_tree_conversation(uuid4().hex, None, now)
+
+        response = self.do_request(self._tree_query(now, ""))
+        assert response.status_code == 200, response.data
+        assert_not_analytics_event(record, AIConversationTreeReturnedEvent)
 
     def test_conversation_with_user_data(self) -> None:
         """Test that user data is extracted from spans and returned in the response"""
