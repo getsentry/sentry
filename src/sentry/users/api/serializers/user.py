@@ -10,12 +10,12 @@ from typing import Annotated, Any, Literal, NotRequired, TypedDict, cast
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 
-from sentry.api.helpers.token_organizations import get_request_organization_ids
 from sentry.api.serializers import Serializer, register
 from sentry.apidocs.descriptions import ApiDescription
 from sentry.apidocs.formats import HexId, NumericId, hex_id, numeric_id
 from sentry.app import env
 from sentry.auth.elevated_mode import has_elevated_mode
+from sentry.auth.principal import is_in_allowed_organization
 from sentry.hybridcloud.services.organization_mapping import organization_mapping_service
 from sentry.interfaces.stacktrace import StacktraceOrder
 from sentry.models.authidentity import AuthIdentity
@@ -261,9 +261,10 @@ class UserSerializer(Serializer):
             "auth_provider",
         )
 
-        organization_ids = get_request_organization_ids(env.request) if env.request else None
-        if organization_ids is not None:
-            queryset = queryset.filter(auth_provider__organization_id__in=organization_ids)
+        if env.request:
+            queryset = queryset.filter(
+                is_in_allowed_organization(env.request, "auth_provider__organization_id")
+            )
 
         results: dict[int, list[AuthIdentity]] = {i.id: [] for i in item_list}
         for item in queryset:

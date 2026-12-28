@@ -7,13 +7,13 @@ from rest_framework.response import Response
 
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.helpers.token_organizations import get_request_organization_ids
 from sentry.api.paginator import OffsetPaginator
 from sentry.api.serializers import serialize
 from sentry.api.serializers.models.organization import OrganizationSummarySerializerResponse
 from sentry.apidocs.constants import RESPONSE_FORBIDDEN, RESPONSE_NOT_FOUND, RESPONSE_UNAUTHORIZED
 from sentry.apidocs.parameters import CursorQueryParam
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.principal import is_in_allowed_organization
 from sentry.models.organization import Organization
 from sentry.users.api.bases.user import RegionSiloUserEndpoint
 from sentry.users.services.user import RpcUser
@@ -62,10 +62,9 @@ class UserOrganizationsEndpoint(RegionSiloUserEndpoint):
         """
         Return a list of organizations that the given user is a member of.
         """
-        queryset = Organization.objects.get_for_user_ids({user.id})
-        organization_ids = get_request_organization_ids(request)
-        if organization_ids is not None:
-            queryset = queryset.filter(id__in=organization_ids)
+        queryset = Organization.objects.get_for_user_ids({user.id}).filter(
+            is_in_allowed_organization(request, "id")
+        )
 
         query = request.GET.get("query")
         if query:

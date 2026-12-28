@@ -12,8 +12,7 @@ from rest_framework.request import Request
 from sentry import options
 from sentry.api.decorators import require_sudo
 from sentry.api.exceptions import RecentSignInRequired, SsoRequired, get_sso_login_url
-from sentry.api.helpers.token_organizations import get_request_organization_ids
-from sentry.auth.principal import require_user
+from sentry.auth.principal import is_organization_allowed, require_user
 from sentry.auth.services.access.service import access_service
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.models.apitoken import ApiToken
@@ -105,10 +104,11 @@ def _get_required_sso(
 
 def get_token_organization_options(request: Request) -> list[OrganizationOption]:
     user_id = require_user(request).id
-    organizations = user_service.get_organizations(user_id=user_id, only_visible=True)
-    request_organization_ids = get_request_organization_ids(request)
-    if request_organization_ids is not None:
-        organizations = [org for org in organizations if org.id in request_organization_ids]
+    organizations = [
+        org
+        for org in user_service.get_organizations(user_id=user_id, only_visible=True)
+        if is_organization_allowed(request, org.id)
+    ]
     required_sso = _get_required_sso(request, user_id, {org.id for org in organizations})
 
     def get_login_url(organization_id: int) -> str | None:

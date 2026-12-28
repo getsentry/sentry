@@ -15,21 +15,20 @@ from sentry.api.exceptions import (
     MemberDisabledOverLimit,
     SsoRequired,
     SuperuserRequired,
+    TokenOrganizationRequired,
     TwoFactorRequired,
-)
-from sentry.api.helpers.token_organizations import (
-    check_viewer_context_organization,
-    get_token_organization_error,
+    ViewerContextOrganizationMismatch,
 )
 from sentry.auth import access
 from sentry.auth.deprecated_scope_translation import record_deprecated_scope_translation
-from sentry.auth.principal import acting_user_id, has_user
+from sentry.auth.principal import acting_user_id, has_user, is_organization_allowed
 from sentry.auth.staff import has_staff_option, is_active_staff
 from sentry.auth.superuser import SUPERUSER_ORG_ID, is_active_superuser
 from sentry.auth.system import is_system_auth
 from sentry.demo_mode.utils import get_readonly_scopes, is_demo_mode_enabled, is_demo_user
 from sentry.hybridcloud.rpc import extract_id_from
 from sentry.models.apiscopes import add_scope_hierarchy
+from sentry.models.apitoken import is_api_token_auth
 from sentry.models.orgauthtoken import is_org_auth_token_auth, update_org_auth_token_last_used
 from sentry.organizations.services.organization import (
     RpcOrganization,
@@ -226,6 +225,21 @@ class SentryPermission(ScopedPermission):
     ) -> bool:
         return False
 
+    def _check_organization_allowed(
+        self, request: Request, org_context: RpcUserOrganizationContext
+    ) -> None:
+        """Refuse a member whose credential is limited to other organizations."""
+        organization = org_context.organization
+        # A credential never has more access than a non-member to an organization its user
+        # isn't in, so those aren't checked.
+        if org_context.member is None or is_organization_allowed(request, organization.id):
+            return
+        if is_api_token_auth(request.auth):
+            raise TokenOrganizationRequired(
+                organization, is_application=request.auth.application_id is not None
+            )
+        raise ViewerContextOrganizationMismatch
+
     # This wide typing on organization gives us a lot of flexibility as we move forward with hybrid cloud.
     # Once we have fully encircled all call sites (which are MANY!) we can collapse the typing around a single
     # usage (likely the RpcUserOrganizationContext, which is necessary for access and organization details).
@@ -261,9 +275,7 @@ class SentryPermission(ScopedPermission):
                     auth=agent_auth, rpc_user_org_context=org_context
                 )
             elif has_user(request.user):
-                token_error = get_token_organization_error(request.auth, org_context)
-                if token_error is not None:
-                    raise token_error
+                self._check_organization_allowed(request, org_context)
                 request.access = access.from_request_org_and_scopes(
                     request=request,
                     rpc_user_org_context=org_context,
@@ -292,7 +304,7 @@ class SentryPermission(ScopedPermission):
 
             return
 
-        check_viewer_context_organization(request, org_context)
+        self._check_organization_allowed(request, org_context)
         request.access = access.from_request_org_and_scopes(
             request=request,
             rpc_user_org_context=org_context,

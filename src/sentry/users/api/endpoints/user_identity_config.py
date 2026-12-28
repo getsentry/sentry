@@ -9,9 +9,8 @@ from rest_framework.response import Response
 
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import control_silo_endpoint
-from sentry.api.helpers.token_organizations import get_request_organization_ids
 from sentry.api.serializers import serialize
-from sentry.auth.principal import require_user
+from sentry.auth.principal import is_in_allowed_organization, require_user
 from sentry.integrations.services.github_copilot_identity import github_copilot_identity_service
 from sentry.models.authidentity import AuthIdentity
 from sentry.users.api.bases.user import UserAndStaffPermission, UserEndpoint
@@ -77,14 +76,11 @@ def get_identities(request: Request, user: User) -> Iterable[UserIdentityConfig]
         UserIdentityConfig.wrap(obj, get_global_identity_status(obj))
         for obj in global_identity_objs
     )
-    org_identity_objs = AuthIdentity.objects.filter(user=user).select_related()
-    organization_ids = get_request_organization_ids(request)
-    if organization_ids is not None:
-        org_identity_objs = org_identity_objs.filter(
-            auth_provider__organization_id__in=organization_ids
-        )
     org_identities = (
-        UserIdentityConfig.wrap(obj, get_org_identity_status(obj)) for obj in org_identity_objs
+        UserIdentityConfig.wrap(obj, get_org_identity_status(obj))
+        for obj in AuthIdentity.objects.filter(
+            is_in_allowed_organization(request, "auth_provider__organization_id"), user=user
+        ).select_related()
     )
 
     github_copilot_identities: list[UserIdentityConfig] = []
