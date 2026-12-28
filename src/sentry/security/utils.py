@@ -47,6 +47,9 @@ def capture_security_activity(
     if type == "mfa-removed" or type == "mfa-added":
         assert context is not None
         logger_context["authenticator_id"] = context["authenticator"].id
+    elif type == "api-token-rate-limited":
+        assert context is not None
+        logger_context.update(context)
 
     logger.info("user.%s", type, extra=logger_context)
 

@@ -9,7 +9,7 @@ from rest_framework.fields import CharField
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import analytics, features, ratelimits
+from sentry import analytics, features, options, ratelimits
 from sentry.analytics.events.api_token_created import ApiTokenCreated
 from sentry.analytics.events.api_token_deleted import ApiTokenDeleted
 from sentry.api.api_owners import ApiOwner
@@ -36,10 +36,7 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_FIELDS = ["name", "tokenId"]
 
-CREATE_RATE_LIMIT_WINDOW = 3600
-CREATE_RATE_LIMIT_PER_USER = 10
-CREATE_RATE_LIMIT_PER_IP = 20
-CREATE_RATE_LIMIT_PER_ORGANIZATION = 50
+CREATE_RATE_LIMIT_WINDOW = 24 * 60 * 60
 
 
 def can_use_scope_bundles(user: User) -> bool:
@@ -52,25 +49,27 @@ def can_use_scope_bundles(user: User) -> bool:
     )
 
 
-def is_creation_rate_limited(user_id: int, ip_address: str) -> bool:
-    limits = [
-        (f"user:{user_id}", CREATE_RATE_LIMIT_PER_USER),
-        (f"ip:{ip_address}", CREATE_RATE_LIMIT_PER_IP),
-    ]
+def get_exceeded_creation_limit(user_id: int, ip_address: str) -> dict[str, int | str] | None:
+    """Count one token creation and return the daily limit it goes over, for the security log."""
+    limits: list[tuple[str, int | str]] = [("user", user_id), ("ip", ip_address)]
     # A personal token works in every organization its owner belongs to, so it counts
     # against each of them.
     limits.extend(
-        (f"org:{organization.id}", CREATE_RATE_LIMIT_PER_ORGANIZATION)
+        ("organization", organization.id)
         for organization in user_service.get_organizations(user_id=user_id)
     )
     # Stops at the first limit reached, so a user over their own limit can't use up
     # their organization's.
-    return any(
-        ratelimits.backend.is_limited(
-            f"api-token-create:{key}", limit=limit, window=CREATE_RATE_LIMIT_WINDOW
-        )
-        for key, limit in limits
-    )
+    for scope, identifier in limits:
+        limit = options.get(f"api.personal-token-create.daily-limit.{scope}")
+        if limit and ratelimits.backend.is_limited(
+            f"api-token-create:{scope}:{identifier}", limit=limit, window=CREATE_RATE_LIMIT_WINDOW
+        ):
+            exceeded: dict[str, int | str] = {"limit_scope": scope, "limit": limit}
+            if scope == "organization":
+                exceeded["organization_id"] = identifier
+            return exceeded
+    return None
 
 
 class ApiTokenSerializer(serializers.Serializer):
@@ -141,9 +140,20 @@ class ApiTokensEndpoint(Endpoint):
         if serializer.is_valid():
             result = serializer.validated_data
 
-            if is_creation_rate_limited(user.id, request.META["REMOTE_ADDR"]):
+            exceeded_limit = get_exceeded_creation_limit(user.id, request.META["REMOTE_ADDR"])
+            if exceeded_limit is not None:
+                capture_security_activity(
+                    account=user,
+                    type="api-token-rate-limited",
+                    actor=user,
+                    ip_address=request.META["REMOTE_ADDR"],
+                    context=exceeded_limit,
+                    send_email=False,
+                )
                 return Response(
-                    {"detail": "You are creating tokens too quickly. Please try again later."},
+                    {
+                        "detail": "Too many personal tokens were created today. Try again tomorrow, or use an existing token."
+                    },
                     status=429,
                 )
 
