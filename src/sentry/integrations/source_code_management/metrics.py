@@ -30,7 +30,7 @@ class SCMIntegrationInteractionType(StrEnum):
     GET_STACKTRACE_LINK = "get_stacktrace_link"
     GET_CODEOWNER_FILE = "get_codeowner_file"
 
-    # SourceCodeIssueIntegration (SCM only)
+    # OrganizationIntegrationReposEndpoint
     GET_REPOSITORY_CHOICES = "get_repository_choices"
 
     # SourceCodeSearchEndpoint

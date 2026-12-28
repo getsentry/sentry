@@ -4,7 +4,6 @@ from rest_framework.response import Response
 
 from sentry.api.base import control_silo_endpoint
 from sentry.integrations.gitlab.integration import GitlabIntegration
-from sentry.integrations.models.integration import Integration
 from sentry.integrations.source_code_management.issues import SourceCodeIssueIntegration
 from sentry.integrations.source_code_management.metrics import SCMIntegrationInteractionType
 from sentry.integrations.source_code_management.search import SourceCodeSearchEndpoint
@@ -63,29 +62,5 @@ class GitlabIssueSearchEndpoint(_SearchEndpointBase):
                         "value": "{}#{}".format(i["project_id"], i["iid"]),
                     }
                     for i in response
-                ]
-            )
-
-    def handle_search_repositories(
-        self, integration: Integration, installation: T, query: str
-    ) -> Response:
-        with self.record_event(
-            SCMIntegrationInteractionType.HANDLE_SEARCH_REPOSITORIES,
-            organization_id=installation.organization_id,
-            integration_id=integration.id,
-        ).capture() as lifecyle:
-            assert isinstance(installation, self.installation_class)
-            try:
-                response = installation.search_projects(query)
-            except ApiError as e:
-                lifecyle.record_failure(e)
-                return Response({"detail": str(e)}, status=400)
-            return Response(
-                [
-                    {
-                        "label": project["name_with_namespace"],
-                        "value": project["path_with_namespace"],
-                    }
-                    for project in response
                 ]
             )

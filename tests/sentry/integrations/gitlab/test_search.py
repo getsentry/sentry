@@ -8,6 +8,7 @@ from django.urls import reverse
 from requests import PreparedRequest
 
 from fixtures.gitlab import GitLabTestCase
+from sentry.integrations.gitlab.client import GitLabApiClient
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.integrations.types import EventLifecycleOutcome, IntegrationProviderSlug
 from sentry.testutils.asserts import assert_middleware_metrics
@@ -81,11 +82,13 @@ class GitlabSearchTest(GitLabTestCase):
                     "id": "1",
                     "name_with_namespace": "GetSentry / Sentry",
                     "path_with_namespace": "getsentry/sentry",
+                    "web_url": "https://example.gitlab.com/getsentry/sentry",
                 },
                 {
                     "id": "2",
                     "name_with_namespace": "GetSentry2 / Sentry2",
                     "path_with_namespace": "getsentry2/sentry2",
+                    "web_url": "https://example.gitlab.com/getsentry2/sentry2",
                 },
             ],
         )
@@ -93,8 +96,8 @@ class GitlabSearchTest(GitLabTestCase):
 
         assert resp.status_code == 200
         assert resp.data == [
-            {"value": "getsentry/sentry", "label": "GetSentry / Sentry"},
-            {"value": "getsentry2/sentry2", "label": "GetSentry2 / Sentry2"},
+            {"value": "1", "label": "GetSentry / Sentry"},
+            {"value": "2", "label": "GetSentry2 / Sentry2"},
         ]
         assert len(mock_record.mock_calls) == 6
         middleware_calls = mock_record.mock_calls[:3] + mock_record.mock_calls[-1:]
@@ -109,11 +112,13 @@ class GitlabSearchTest(GitLabTestCase):
             "id": "1",
             "name_with_namespace": "GetSentry / Sentry",
             "path_with_namespace": "getsentry/sentry",
+            "web_url": "https://example.gitlab.com/getsentry/sentry",
         }
         project_b = {
             "id": "2",
             "name_with_namespace": "GetSentry2 / Sentry2",
             "path_with_namespace": "getsentry2/sentry2",
+            "web_url": "https://example.gitlab.com/getsentry2/sentry2",
         }
 
         def request_callback(request: PreparedRequest) -> tuple[int, dict[str, str], str]:
@@ -133,10 +138,49 @@ class GitlabSearchTest(GitLabTestCase):
         resp = self.client.get(self.url, data={"field": "project", "query": "GetSentry"})
 
         assert resp.status_code == 200
-        assert resp.data[0] == {"value": "getsentry/sentry", "label": "GetSentry / Sentry"}
-        assert resp.data[1] == {"value": "getsentry2/sentry2", "label": "GetSentry2 / Sentry2"}
+        assert resp.data[0] == {"value": "1", "label": "GetSentry / Sentry"}
+        assert resp.data[1] == {"value": "2", "label": "GetSentry2 / Sentry2"}
 
         assert len(resp.data) == 220
+
+    @responses.activate
+    def test_prefetches_one_page_of_projects(self) -> None:
+        projects = responses.get(
+            "https://example.gitlab.com/api/v4/groups/1/projects",
+            json=[
+                {
+                    "id": i,
+                    "name_with_namespace": f"GetSentry / Project {i}",
+                    "path_with_namespace": f"getsentry/project-{i}",
+                    "web_url": f"https://example.gitlab.com/getsentry/project-{i}",
+                }
+                for i in range(GitLabApiClient.page_size)
+            ],
+        )
+        resp = self.client.get(self.url, data={"field": "project", "query": ""})
+
+        assert resp.status_code == 200
+        assert resp.data[0] == {"value": "0", "label": "GetSentry / Project 0"}
+        assert len(resp.data) == GitLabApiClient.page_size
+        assert projects.call_count == 1
+
+    @responses.activate
+    def test_projects_request_forbidden(self) -> None:
+        responses.get("https://example.gitlab.com/api/v4/groups/1/projects", status=403)
+        resp = self.client.get(self.url, data={"field": "project", "query": ""})
+
+        assert resp.status_code == 400
+        assert "detail" in resp.data
+
+    @responses.activate
+    def test_external_issue_without_selected_project(self) -> None:
+        resp = self.client.get(
+            self.url, data={"field": "externalIssue", "query": "AEIOU", "project": ""}
+        )
+
+        assert resp.status_code == 200
+        assert resp.data == []
+        assert len(responses.calls) == 0
 
     @responses.activate
     def test_finds_no_external_issues_results(self) -> None:

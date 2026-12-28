@@ -33,10 +33,6 @@ ERR_HTML_RESPONSE = (
 
 GITLAB_ISSUE_TITLE_MAX_LENGTH = 255
 
-# The issue form waits for these projects before it opens. The project field searches
-# GitLab as the user types, so projects past the first page can still be selected.
-PAGE_LIMIT = 1
-
 
 class GitlabIssuesSpec(SourceCodeIssueIntegration):
     def make_external_key(self, data: Mapping[str, str]) -> str:
@@ -50,26 +46,6 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
 
     def get_persisted_default_config_fields(self) -> Sequence[str]:
         return ["project"]
-
-    def get_projects_and_default(
-        self, group: Group | None, params: Mapping[str, object], **kwargs: object
-    ) -> tuple[str, list[tuple[str, str]]]:
-        if group:
-            defaults = self.get_project_defaults(group.project_id)
-        else:
-            defaults = {}
-
-        # XXX: In GitLab repositories are called projects but get_repository_choices
-        # expects the param to be called 'repo', so we need to rename it here.
-        # Django QueryDicts are immutable, so we need to copy it first.
-        params_mut = dict(params)
-        repo = params.get("project") or defaults.get("project")
-        params_mut["repo"] = str(repo) if repo is not None else None
-
-        default_project, project_choices = self.get_repository_choices(
-            group, params_mut, PAGE_LIMIT
-        )
-        return default_project, project_choices
 
     def create_default_repo_choice(self, default_repo: str) -> tuple[str, str]:
         client = self.get_client()
@@ -88,25 +64,25 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
         fields = super().get_create_issue_config(group, user, **kwargs)
         params_obj: object = kwargs.pop("params", dict[str, object]())
         params: Mapping[str, object] = cast(Mapping[str, object], params_obj)
-        default_project, project_choices = self.get_projects_and_default(group, params, **kwargs)
 
-        org = self.organization
-        autocomplete_url = reverse(
-            "sentry-extensions-gitlab-search", args=[org.slug, self.model.id]
+        return [self._get_project_field(group, params, updates_form=False), *fields]
+
+    def _get_search_url(self) -> str:
+        return reverse(
+            "sentry-extensions-gitlab-search", args=[self.organization.slug, self.model.id]
         )
 
-        return [
-            {
-                "name": "project",
-                "label": "GitLab Project",
-                "type": "select",
-                "url": autocomplete_url,
-                "choices": project_choices,
-                "defaultValue": default_project,
-                "required": True,
-            },
-            *fields,
-        ]
+    def _get_project_field(
+        self, group: Group | None, params: Mapping[str, object], *, updates_form: bool
+    ) -> IntegrationIssueConfigField:
+        return self.get_repository_field(
+            group,
+            params,
+            name="project",
+            label="GitLab Project",
+            search_url=self._get_search_url(),
+            updates_form=updates_form,
+        )
 
     def create_issue(self, data: IssuePayload, **kwargs: object) -> IssuePayload:
         client = self.get_client()
@@ -162,30 +138,15 @@ class GitlabIssuesSpec(SourceCodeIssueIntegration):
         self, group: Group, **kwargs: Any
     ) -> list[IntegrationIssueConfigField]:
         params = kwargs.pop("params", {})
-        default_project, project_choices = self.get_projects_and_default(group, params, **kwargs)
-
-        org = group.organization
-        autocomplete_url = reverse(
-            "sentry-extensions-gitlab-search", args=[org.slug, self.model.id]
-        )
 
         return [
-            {
-                "name": "project",
-                "label": "GitLab Project",
-                "type": "select",
-                "default": default_project,
-                "choices": project_choices,
-                "url": autocomplete_url,
-                "updatesForm": True,
-                "required": True,
-            },
+            self._get_project_field(group, params, updates_form=True),
             {
                 "name": "externalIssue",
                 "label": "Issue",
                 "default": "",
                 "type": "select",
-                "url": autocomplete_url,
+                "url": self._get_search_url(),
                 "required": True,
             },
             {

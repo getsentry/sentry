@@ -3,7 +3,6 @@ import pytest
 import responses
 
 from fixtures.gitlab import GitLabTestCase
-from sentry.integrations.gitlab.client import GitLabApiClient
 from sentry.integrations.gitlab.issues import ERR_HTML_RESPONSE, ERR_ISSUE_ID_FORMAT
 from sentry.integrations.models.external_issue import ExternalIssue
 from sentry.integrations.services.integration import integration_service
@@ -111,6 +110,15 @@ class GitlabIssuesTest(GitLabTestCase):
                 ).exists()
         assert len(responses.calls) == 4
 
+    def save_default_project(self, project: str | int) -> None:
+        assert self.installation.org_integration is not None
+        org_integration = integration_service.update_organization_integration(
+            org_integration_id=self.installation.org_integration.id,
+            config={"project_issue_defaults": {str(self.group.project_id): {"project": project}}},
+        )
+        assert org_integration is not None
+        self.installation.org_integration = org_integration
+
     @responses.activate
     def test_get_create_issue_config(self) -> None:
         group_description = (
@@ -122,25 +130,6 @@ class GitlabIssuesTest(GitLabTestCase):
             self.group.qualified_short_id,
             absolute_uri(self.group.get_absolute_url(params={"referrer": "gitlab_integration"})),
         )
-        responses.add(
-            responses.GET,
-            "https://example.gitlab.com/api/v4/groups/%s/projects"
-            % self.installation.model.metadata["group_id"],
-            json=[
-                {
-                    "name_with_namespace": "getsentry / sentry",
-                    "id": 1,
-                    "path_with_namespace": "getsentry/sentry",
-                    "web_url": "https://example.gitlab.com/getsentry/sentry",
-                },
-                {
-                    "name_with_namespace": "getsentry / hello",
-                    "id": 22,
-                    "path_with_namespace": "getsentry/hello",
-                    "web_url": "https://example.gitlab.com/getsentry/hello",
-                },
-            ],
-        )
         assert self.installation.get_create_issue_config(self.group, self.user) == [
             {
                 "url": "/extensions/gitlab/search/baz/%d/" % self.installation.model.id,
@@ -148,8 +137,10 @@ class GitlabIssuesTest(GitLabTestCase):
                 "required": True,
                 "type": "select",
                 "label": "GitLab Project",
-                "choices": [("1", "getsentry / sentry"), ("22", "getsentry / hello")],
-                "defaultValue": "1",
+                "choices": [],
+                "default": "",
+                "updatesForm": False,
+                "prefetch": True,
             },
             {
                 "name": "title",
@@ -167,39 +158,23 @@ class GitlabIssuesTest(GitLabTestCase):
                 "maxRows": 10,
             },
         ]
+        # The form must open without waiting for GitLab.
+        assert len(responses.calls) == 0
 
     @responses.activate
     def test_get_link_issue_config(self) -> None:
-        responses.add(
-            responses.GET,
-            "https://example.gitlab.com/api/v4/groups/%s/projects"
-            % self.installation.model.metadata["group_id"],
-            json=[
-                {
-                    "name_with_namespace": "getsentry / sentry",
-                    "id": 1,
-                    "path_with_namespace": "getsentry/sentry",
-                    "web_url": "https://example.gitlab.com/getsentry/sentry",
-                },
-                {
-                    "name_with_namespace": "getsentry / hello",
-                    "id": 22,
-                    "path_with_namespace": "getsentry/hello",
-                    "web_url": "https://example.gitlab.com/getsentry/hello",
-                },
-            ],
-        )
         autocomplete_url = "/extensions/gitlab/search/baz/%d/" % self.installation.model.id
         assert self.installation.get_link_issue_config(self.group) == [
             {
                 "name": "project",
                 "label": "GitLab Project",
                 "type": "select",
-                "default": "1",
-                "choices": [("1", "getsentry / sentry"), ("22", "getsentry / hello")],
+                "default": "",
+                "choices": [],
                 "url": autocomplete_url,
                 "updatesForm": True,
                 "required": True,
+                "prefetch": True,
             },
             {
                 "name": "externalIssue",
@@ -223,52 +198,60 @@ class GitlabIssuesTest(GitLabTestCase):
                 "help": ("Leave blank if you don't want to add a comment to the GitLab issue."),
             },
         ]
+        assert len(responses.calls) == 0
 
-    def add_full_projects_page(self) -> responses.BaseResponse:
-        return responses.get(
-            "https://example.gitlab.com/api/v4/groups/%s/projects"
-            % self.installation.model.metadata["group_id"],
-            json=[
-                {
-                    "name_with_namespace": f"getsentry / project-{i}",
-                    "id": i,
-                    "path_with_namespace": f"getsentry/project-{i}",
-                    "web_url": f"https://example.gitlab.com/getsentry/project-{i}",
-                }
-                for i in range(1, GitLabApiClient.page_size + 1)
-            ],
+    @responses.activate
+    def test_issue_configs_use_saved_project(self) -> None:
+        self.save_default_project(10)
+        project = responses.get(
+            "https://example.gitlab.com/api/v4/projects/10",
+            json={"id": 10, "name_with_namespace": "This_is / a_project"},
         )
 
-    @responses.activate
-    def test_issue_configs_fetch_one_page_of_projects(self) -> None:
-        projects = self.add_full_projects_page()
+        create_field = self.installation.get_create_issue_config(self.group, self.user)[0]
+        link_field = self.installation.get_link_issue_config(self.group)[0]
 
-        create_config = self.installation.get_create_issue_config(self.group, self.user)
-        assert projects.call_count == 1
-        assert len(create_config[0]["choices"]) == GitLabApiClient.page_size
-
-        link_config = self.installation.get_link_issue_config(self.group)
-        assert projects.call_count == 2
-        assert len(link_config[0]["choices"]) == GitLabApiClient.page_size
+        for field in (create_field, link_field):
+            assert field["default"] == "10"
+            assert field["choices"] == [("10", "This_is / a_project")]
+        assert project.call_count == len(responses.calls) == 2
 
     @responses.activate
-    def test_issue_config_includes_default_project_past_first_page(self) -> None:
-        self.add_full_projects_page()
+    def test_issue_config_converts_saved_project_path_to_id(self) -> None:
+        # Project search used to return paths, so saved defaults can hold one.
+        self.save_default_project("this_is/a_project")
         responses.get(
-            "https://example.gitlab.com/api/v4/projects/999",
-            json={"id": 999, "name_with_namespace": "getsentry / older"},
+            "https://example.gitlab.com/api/v4/projects/this_is%2Fa_project",
+            json={"id": 10, "name_with_namespace": "This_is / a_project"},
         )
-        org_integration = self.installation.org_integration
-        assert org_integration is not None
-        org_integration.config["project_issue_defaults"] = {
-            str(self.group.project_id): {"project": "999"}
-        }
 
-        project_field = self.installation.get_create_issue_config(self.group, self.user)[0]
+        field = self.installation.get_create_issue_config(self.group, self.user)[0]
 
-        assert project_field["defaultValue"] == "999"
-        assert project_field["choices"][0] == ("999", "getsentry / older")
-        assert len(project_field["choices"]) == GitLabApiClient.page_size + 1
+        assert field["default"] == "10"
+        assert field["choices"] == [("10", "This_is / a_project")]
+
+    @responses.activate
+    def test_issue_config_selected_project_overrides_saved_project(self) -> None:
+        self.save_default_project(10)
+        responses.get(
+            "https://example.gitlab.com/api/v4/projects/22",
+            json={"id": 22, "name_with_namespace": "getsentry / hello"},
+        )
+
+        field = self.installation.get_link_issue_config(self.group, params={"project": "22"})[0]
+
+        assert field["default"] == "22"
+        assert field["choices"] == [("22", "getsentry / hello")]
+
+    @responses.activate
+    def test_issue_config_ignores_missing_saved_project(self) -> None:
+        self.save_default_project(10)
+        responses.get("https://example.gitlab.com/api/v4/projects/10", status=404)
+
+        field = self.installation.get_create_issue_config(self.group, self.user)[0]
+
+        assert field["default"] == ""
+        assert field["choices"] == []
 
     @responses.activate
     def test_create_issue(self) -> None:
@@ -382,218 +365,6 @@ class GitlabIssuesTest(GitLabTestCase):
         with pytest.raises(IntegrationError) as exc_info:
             self.installation.get_issue(issue_id="12#13", data={})
         assert not isinstance(exc_info.value, IntegrationConfigurationError)
-
-    @responses.activate
-    def test_create_issue_default_project_in_group_api_call(self) -> None:
-        group_description = (
-            "Sentry Issue: [%s](%s)\n\n"
-            "```\nStacktrace (most recent call first):\n\n"
-            '  File "sentry/models/foo.py", line 29, in build_msg\n'
-            "    string_max_length=self.string_max_length)\n\nmessage\n```"
-        ) % (
-            self.group.qualified_short_id,
-            absolute_uri(self.group.get_absolute_url(params={"referrer": "gitlab_integration"})),
-        )
-        project_id = 10
-        project_name = "This_is / a_project"
-        assert self.installation.org_integration is not None
-        org_integration = integration_service.update_organization_integration(
-            org_integration_id=self.installation.org_integration.id,
-            config={
-                "project_issue_defaults": {str(self.group.project_id): {"project": project_id}}
-            },
-        )
-        assert org_integration is not None
-        self.installation.org_integration = org_integration
-
-        responses.add(
-            responses.GET,
-            "https://example.gitlab.com/api/v4/groups/%s/projects"
-            % self.installation.model.metadata["group_id"],
-            json=[
-                {
-                    "name_with_namespace": "getsentry / sentry",
-                    "id": 1,
-                    "path_with_namespace": "getsentry/sentry",
-                    "web_url": "https://example.gitlab.com/getsentry/sentry",
-                },
-                {
-                    "name_with_namespace": project_name,
-                    "id": project_id,
-                    "path_with_namespace": "this_is/a_project",
-                    "web_url": "https://example.gitlab.com/this_is/a_project",
-                },
-                {
-                    "name_with_namespace": "getsentry / hello",
-                    "id": 22,
-                    "path_with_namespace": "getsentry/hello",
-                    "web_url": "https://example.gitlab.com/getsentry/hello",
-                },
-            ],
-        )
-        responses.add(
-            responses.GET,
-            "https://example.gitlab.com/api/v4/projects/%s" % project_id,
-            json={"path_with_namespace": project_name, "id": project_id},
-        )
-        assert self.installation.get_create_issue_config(self.group, self.user) == [
-            {
-                "url": "/extensions/gitlab/search/baz/%d/" % self.installation.model.id,
-                "name": "project",
-                "required": True,
-                "choices": [
-                    ("1", "getsentry / sentry"),
-                    ("10", "This_is / a_project"),
-                    ("22", "getsentry / hello"),
-                ],
-                "defaultValue": str(project_id),
-                "type": "select",
-                "label": "GitLab Project",
-            },
-            {
-                "name": "title",
-                "label": "Title",
-                "default": self.latest_event_title(),
-                "type": "string",
-                "required": True,
-            },
-            {
-                "name": "description",
-                "label": "Description",
-                "default": group_description,
-                "type": "textarea",
-                "autosize": True,
-                "maxRows": 10,
-            },
-        ]
-
-    @responses.activate
-    def test_create_issue_default_project_not_in_api_call(self) -> None:
-        group_description = (
-            "Sentry Issue: [%s](%s)\n\n"
-            "```\nStacktrace (most recent call first):\n\n"
-            '  File "sentry/models/foo.py", line 29, in build_msg\n'
-            "    string_max_length=self.string_max_length)\n\nmessage\n```"
-        ) % (
-            self.group.qualified_short_id,
-            absolute_uri(self.group.get_absolute_url(params={"referrer": "gitlab_integration"})),
-        )
-        project_id = 10
-        project_name = "This_is / a_project"
-        assert self.installation.org_integration is not None
-        org_integration = integration_service.update_organization_integration(
-            org_integration_id=self.installation.org_integration.id,
-            config={
-                "project_issue_defaults": {str(self.group.project_id): {"project": project_id}}
-            },
-        )
-        assert org_integration is not None
-        self.installation.org_integration = org_integration
-
-        responses.add(
-            responses.GET,
-            "https://example.gitlab.com/api/v4/groups/%s/projects"
-            % self.installation.model.metadata["group_id"],
-            json=[
-                {
-                    "name_with_namespace": "getsentry / sentry",
-                    "id": 1,
-                    "path_with_namespace": "getsentry/sentry",
-                    "web_url": "https://example.gitlab.com/getsentry/sentry",
-                },
-                {
-                    "name_with_namespace": "getsentry / hello",
-                    "id": 22,
-                    "path_with_namespace": "getsentry/hello",
-                    "web_url": "https://example.gitlab.com/getsentry/hello",
-                },
-            ],
-        )
-        responses.add(
-            responses.GET,
-            "https://example.gitlab.com/api/v4/projects/%s" % project_id,
-            json={
-                "name_with_namespace": project_name,
-                "id": project_id,
-                "path_with_namespace": "this_is/a_project",
-                "web_url": "https://example.gitlab.com/this_is/a_project",
-            },
-        )
-        assert self.installation.get_create_issue_config(self.group, self.user) == [
-            {
-                "url": "/extensions/gitlab/search/baz/%d/" % self.installation.model.id,
-                "name": "project",
-                "required": True,
-                "choices": [
-                    ("10", "This_is / a_project"),
-                    ("1", "getsentry / sentry"),
-                    ("22", "getsentry / hello"),
-                ],
-                "defaultValue": str(project_id),
-                "type": "select",
-                "label": "GitLab Project",
-            },
-            {
-                "name": "title",
-                "label": "Title",
-                "default": self.latest_event_title(),
-                "type": "string",
-                "required": True,
-            },
-            {
-                "name": "description",
-                "label": "Description",
-                "default": group_description,
-                "type": "textarea",
-                "autosize": True,
-                "maxRows": 10,
-            },
-        ]
-
-    @responses.activate
-    def test_create_issue_no_projects(self) -> None:
-        group_description = (
-            "Sentry Issue: [%s](%s)\n\n"
-            "```\nStacktrace (most recent call first):\n\n"
-            '  File "sentry/models/foo.py", line 29, in build_msg\n'
-            "    string_max_length=self.string_max_length)\n\nmessage\n```"
-        ) % (
-            self.group.qualified_short_id,
-            absolute_uri(self.group.get_absolute_url(params={"referrer": "gitlab_integration"})),
-        )
-
-        responses.add(
-            responses.GET,
-            "https://example.gitlab.com/api/v4/groups/%s/projects"
-            % self.installation.model.metadata["group_id"],
-            json=[],
-        )
-        assert self.installation.get_create_issue_config(self.group, self.user) == [
-            {
-                "url": "/extensions/gitlab/search/baz/%d/" % self.installation.model.id,
-                "name": "project",
-                "required": True,
-                "choices": [],
-                "defaultValue": "",
-                "type": "select",
-                "label": "GitLab Project",
-            },
-            {
-                "name": "title",
-                "label": "Title",
-                "default": self.latest_event_title(),
-                "type": "string",
-                "required": True,
-            },
-            {
-                "name": "description",
-                "label": "Description",
-                "default": group_description,
-                "type": "textarea",
-                "autosize": True,
-                "maxRows": 10,
-            },
-        ]
 
     @responses.activate
     def test_after_link_issue(self) -> None:

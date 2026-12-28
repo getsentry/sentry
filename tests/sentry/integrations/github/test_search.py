@@ -126,8 +126,8 @@ class GithubSearchTest(APITestCase):
             self._build_repo_query_path(query="ex"),
             json={
                 "items": [
-                    {"name": "example", "full_name": "test/example"},
-                    {"name": "exhaust", "full_name": "test/exhaust"},
+                    {"id": 1, "name": "example", "full_name": "test/example"},
+                    {"id": 2, "name": "exhaust", "full_name": "test/exhaust"},
                 ]
             },
         )

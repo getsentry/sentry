@@ -18,9 +18,13 @@ from sentry.integrations.source_code_management.metrics import (
     SCMIntegrationInteractionType,
 )
 from sentry.integrations.types import IntegrationProviderSlug
+from sentry.integrations.utils.metrics import EventLifecycle
 from sentry.organizations.services.organization import RpcOrganization
+from sentry.shared_integrations.exceptions import ApiError, IntegrationError
 
 T = TypeVar("T", bound=SourceCodeIssueIntegration)
+
+PREFETCH_PAGE_LIMIT = 1
 
 
 class SourceCodeSearchSerializer(serializers.Serializer[dict[str, str]]):
@@ -82,7 +86,30 @@ class SourceCodeSearchEndpoint(IntegrationEndpoint, Generic[T], ABC):
     def handle_search_repositories(
         self, integration: Integration, installation: T, query: str
     ) -> Response:
-        raise NotImplementedError
+        with self.record_event(
+            SCMIntegrationInteractionType.HANDLE_SEARCH_REPOSITORIES,
+            organization_id=installation.organization_id,
+            integration_id=integration.id,
+        ).capture() as lifecycle:
+            try:
+                # Issue forms send an empty query to load options before the user types.
+                repositories = installation.get_repositories(
+                    query or None, page_number_limit=None if query else PREFETCH_PAGE_LIMIT
+                )
+            except (ApiError, IntegrationError) as error:
+                return self.handle_search_repositories_error(error, lifecycle)
+            return Response(
+                [
+                    {"label": repository["name"], "value": repository["identifier"]}
+                    for repository in repositories
+                ]
+            )
+
+    def handle_search_repositories_error(
+        self, error: ApiError | IntegrationError, lifecycle: EventLifecycle
+    ) -> Response:
+        lifecycle.record_failure(error)
+        return Response({"detail": str(error)}, status=400)
 
     def handle_search_field(
         self, installation: T, field: str, query: str, repo: str | None
@@ -124,6 +151,9 @@ class SourceCodeSearchEndpoint(IntegrationEndpoint, Generic[T], ABC):
                         {"detail": f"{self.repository_field} is a required parameter"},
                         status=400,
                     )
+                # The form sends an empty value until the user picks a repository.
+                if not repo:
+                    return Response([])
 
             return self.handle_search_issues(installation, query, repo)
 

@@ -503,11 +503,6 @@ class GitlabIntegration(
     def get_group_id(self) -> int | None:
         return self.model.metadata.get("group_id")
 
-    def search_projects(self, query: str | None) -> list[Mapping[str, object]]:
-        client = self.get_client()
-        group_id = self.get_group_id()
-        return client.search_projects(group_id, query)
-
     # TODO(cathy): define in issue ABC
     def search_issues(self, query: str | None, **kwargs: Any) -> list[dict[str, Any]]:
         client = self.get_client()
