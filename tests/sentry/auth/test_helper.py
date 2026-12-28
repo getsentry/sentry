@@ -8,6 +8,7 @@ from urllib.parse import urlencode
 
 import pytest
 from django.contrib import messages
+from django.contrib.auth import SESSION_KEY
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages.storage.base import Message
 from django.core import mail
@@ -35,6 +36,7 @@ from sentry.auth.helper import (
 from sentry.auth.idpmigration import SSO_VERIFICATION_KEY
 from sentry.auth.provider import MigratingIdentityId
 from sentry.auth.providers.dummy import DummyProvider
+from sentry.auth.sign_in_verification import PENDING_SESSION_KEY, is_verification_required
 from sentry.auth.store import FLOW_LOGIN, FLOW_SETUP_PROVIDER, AuthHelperSessionStore
 from sentry.hybridcloud.models.outbox import ControlOutbox, outbox_context
 from sentry.hybridcloud.outbox.category import OutboxCategory
@@ -383,6 +385,21 @@ class HandleExistingIdentityTest(AuthIdentityHandlerTest, HybridCloudTestMixin):
         login_request, login_user = mock_auth.login.call_args.args
         assert login_request == self.request
         assert login_user == user
+
+    @override_options({"auth.sign-in-verification.rollout-rate": 1.0})
+    @override_settings(SENTRY_SMTP_DISABLED_BACKENDS=frozenset())
+    def test_unknown_browser_is_logged_in_without_emailed_code(self) -> None:
+        user, auth_identity = self.set_up_user_identity()
+        self.request.user = AnonymousUser()
+        # The same browser would need a code to sign in with a password.
+        assert is_verification_required(self.request, user)
+
+        with self.tasks():
+            self.handler.handle_existing_identity(self.state, auth_identity)
+
+        assert self.request.session.get(SESSION_KEY) == str(user.id)
+        assert PENDING_SESSION_KEY not in self.request.session
+        assert mail.outbox == []
 
     @mock.patch("sentry.auth.helper.auth")
     def test_no_invite_members_flag(self, mock_auth: mock.MagicMock) -> None:
