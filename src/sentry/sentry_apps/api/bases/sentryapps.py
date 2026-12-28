@@ -72,6 +72,22 @@ def ensure_scoped_permission(request: Request, allowed_scopes: Sequence[str] | N
     return any(request.access.has_scope(s) for s in set(allowed_scopes))
 
 
+def meets_sso_requirement(request: Request, organization: RpcUserOrganizationContext) -> bool:
+    """
+    Whether the request may act as a member of the organization under its SSO rules.
+    Leaves ``request.access`` unchanged, so it can check organizations other than the
+    one the request is for.
+    """
+    original_access = request.access
+    try:
+        SentryPermission().determine_access(request, organization)
+    except SsoRequired:
+        return False
+    finally:
+        request.access = original_access
+    return True
+
+
 class SentryAppsPermission(SentryPermission):
     scope_map = {
         "GET": (*PARANOID_GET, "sentry_app:read"),

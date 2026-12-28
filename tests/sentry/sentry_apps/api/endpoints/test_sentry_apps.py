@@ -347,6 +347,24 @@ class GetSentryAppsTest(SentryAppsTest):
             response = self.get_success_response(qs_params={"status": status}, status_code=200)
             assert [a["uuid"] for a in response.data] == [app.uuid]
 
+    def test_published_app_owner_details_require_sso(self) -> None:
+        other_org = self.create_organization(owner=self.user)
+        other_app = self.create_sentry_app(name="Other", organization=other_org, published=True)
+        auth_provider = self.create_auth_provider(
+            organization_id=self.organization.id, provider="dummy"
+        )
+        self.create_auth_identity(auth_provider=auth_provider, user=self.user, ident="foo")
+
+        for params in ({"status": "published"}, {}):
+            response = self.get_success_response(qs_params=params, status_code=200)
+            apps = {a["uuid"]: a for a in response.data}
+            assert (
+                apps[self.published_app.uuid]
+                .keys()
+                .isdisjoint({"clientId", "clientSecret", "owner"})
+            )
+            assert apps[other_app.uuid]["owner"]["id"] == other_org.id
+
     def test_user_filter_on_published(self) -> None:
         response = self.get_success_response(qs_params={"status": "published"}, status_code=200)
         response_uuids = {o["uuid"] for o in response.data}
