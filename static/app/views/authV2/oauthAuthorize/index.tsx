@@ -8,6 +8,7 @@ import {getRequestErrorUserMessage} from 'sentry/utils/requestError/getRequestEr
 import {AccountBadge} from 'sentry/views/authV2/components/accountBadge';
 import {ApplicationSummary} from 'sentry/views/authV2/oauth/applicationSummary';
 import {ConsentActions} from 'sentry/views/authV2/oauth/consentActions';
+import {getRequiredSso} from 'sentry/views/authV2/oauth/getRequiredSso';
 import {OAuthAccountFlow} from 'sentry/views/authV2/oauth/oauthAccountFlow';
 import {OAuthFlowTransition} from 'sentry/views/authV2/oauth/oauthFlowTransition';
 import {OAuthLayout} from 'sentry/views/authV2/oauth/oauthLayout';
@@ -24,12 +25,12 @@ export default function OAuthAuthorize() {
     state.status === 'consent' ? state.consent.organizationOptions : [],
     state.status === 'consent' ? state.consent.transactionId : undefined
   );
-  // An application limited to one organization only needs SSO for the selected one.
   const ssoOrganizations =
     state.status === 'consent'
-      ? (state.consent.organizationSso ?? []).filter(
-          ({id}) =>
-            !state.context.application.requiresOrgLevelAccess || id === organization?.id
+      ? getRequiredSso(
+          state.consent.organizationSso,
+          state.context.application,
+          organization
         )
       : [];
   const isLoading = state.status === 'loading' || state.status === 'submitting';
