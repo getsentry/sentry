@@ -1,4 +1,5 @@
 import {useRef, useState} from 'react';
+import {css} from '@emotion/react';
 import styled from '@emotion/styled';
 import {CalendarDate, isSameDay, isToday} from '@internationalized/date';
 import {type AriaButtonProps, useButton} from '@react-aria/button';
@@ -14,6 +15,8 @@ import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 import {Text} from '@sentry/scraps/text';
 
 import {t} from 'sentry/locale';
+
+import {selectableStyles} from './selectableStyles';
 
 // Years to offer when the calendar has no min or max date
 const YEARS_BEFORE_TODAY = 10;
@@ -194,26 +197,25 @@ function CalendarCell({date, state, column}: CalendarCellProps) {
 
   const range = 'highlightedRange' in state ? state.highlightedRange : null;
 
-  const isInRange = !!range && isSelected;
   const isRangeStart = !!range && isSameDay(date, range.start);
   const isRangeEnd = !!range && isSameDay(date, range.end);
+  const isSelectedDay = isSelected && (!range || isRangeStart || isRangeEnd);
+  const isBetween = isSelected && !isSelectedDay;
 
   return (
     <Cell
       {...cellProps}
-      data-in-range={isInRange || undefined}
-      data-round-start={isRangeStart || column === 0 || undefined}
-      data-round-end={isRangeEnd || column === 6 || undefined}
+      data-between={isBetween || undefined}
+      data-round-start={column === 0 || undefined}
+      data-round-end={column === 6 || undefined}
     >
       <Day
         {...buttonProps}
         ref={ref}
         hidden={isOutsideVisibleRange}
         data-today={isToday(date, state.timeZone) || undefined}
-        data-in-range={isInRange || undefined}
-        data-selected={
-          (isSelected && (!range || isRangeStart || isRangeEnd)) || undefined
-        }
+        isBetween={isBetween}
+        isSelected={isSelectedDay}
       >
         <DayNumber>{formattedDate}</DayNumber>
       </Day>
@@ -222,11 +224,12 @@ function CalendarCell({date, state, column}: CalendarCellProps) {
 }
 
 /**
- * Draws the band behind a range, so that it stays connected between days.
+ * Draws the band between the first and last day, so that it stays connected. Those two
+ * have their own background, and stacking both has too little contrast in dark mode.
  */
 const Cell = styled('div')`
-  &[data-in-range] {
-    background: ${p => p.theme.tokens.background.transparent.accent.muted};
+  &[data-between] {
+    background: ${p => p.theme.tokens.interactive.transparent.accent.selected.background.rest};
   }
 
   &[data-round-start] {
@@ -249,35 +252,35 @@ const DayNumber = styled('span')`
   text-align: right;
 `;
 
-const Day = styled('div')`
+const Day = styled('div')<{isBetween: boolean; isSelected: boolean}>`
+  ${selectableStyles}
   position: relative;
   display: grid;
   place-items: center;
   aspect-ratio: 1;
-  color: ${p => p.theme.tokens.content.primary};
   font-size: ${p => p.theme.font.size.md};
-  cursor: pointer;
-  user-select: none;
-  border-radius: ${p => p.theme.radius.md};
 
   &[hidden] {
     visibility: hidden;
   }
 
-  &:hover {
-    background: ${p => p.theme.tokens.interactive.transparent.neutral.background.hover};
-  }
+  ${p =>
+    p.isBetween &&
+    css`
+      color: ${p.theme.tokens.interactive.transparent.accent.content.primary};
 
-  &[data-in-range] {
-    color: ${p => p.theme.tokens.content.accent};
+      &:hover,
+      &:focus-visible {
+        background: ${p.theme.tokens.interactive.transparent.accent.background.hover};
+      }
 
-    &:hover {
-      background: ${p => p.theme.tokens.interactive.transparent.accent.selected.background.hover};
-    }
-  }
+      &:active {
+        background: ${p.theme.tokens.interactive.transparent.accent.background.active};
+      }
+    `}
 
   &[data-today] {
-    color: ${p => p.theme.tokens.content.accent};
+    color: ${p => p.theme.tokens.interactive.transparent.accent.content.primary};
     font-weight: ${p => p.theme.font.weight.sans.medium};
 
     &::after {
@@ -291,13 +294,6 @@ const Day = styled('div')`
     }
   }
 
-  &[data-selected],
-  &[data-selected]:hover {
-    background: ${p => p.theme.tokens.interactive.chonky.embossed.accent.background};
-    color: ${p => p.theme.tokens.interactive.chonky.embossed.accent.content};
-    font-weight: ${p => p.theme.font.weight.sans.medium};
-  }
-
   &[aria-disabled],
   &[aria-disabled]:hover {
     background: none;
@@ -307,14 +303,5 @@ const Day = styled('div')`
 
   &:focus {
     outline: none;
-  }
-
-  &:focus-visible {
-    z-index: 1;
-    ${p => p.theme.focusRing()}
-  }
-
-  &[data-selected]:focus-visible {
-    ${p => p.theme.focusRing(`inset 0 0 0 2px ${p.theme.tokens.background.primary}`)}
   }
 `;
