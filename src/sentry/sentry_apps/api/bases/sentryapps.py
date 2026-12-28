@@ -15,10 +15,14 @@ from sentry import options
 from sentry.api.authentication import ClientIdSecretAuthentication, JWTClientSecretAuthentication
 from sentry.api.base import Endpoint
 from sentry.api.exceptions import SsoRequired, TokenOrganizationRequired
-from sentry.api.helpers.token_organizations import get_token_organization_ids
 from sentry.api.permissions import SentryPermission, StaffPermissionMixin
 from sentry.auth import access
-from sentry.auth.principal import acting_user_id, is_acting_user, require_user
+from sentry.auth.principal import (
+    acting_user_id,
+    is_acting_user,
+    is_organization_allowed,
+    require_user,
+)
 from sentry.auth.scope_declaration import update_permission_scope_declaration
 from sentry.auth.staff import is_active_staff
 from sentry.auth.superuser import is_active_superuser, superuser_has_permission
@@ -326,7 +330,6 @@ class SentryAppPermission(SentryPermission):
         # if app is unpublished, user must be in the Org who owns the app.
         if not sentry_app.is_published and not is_owner_service_account:
             if not any(sentry_app.owner_id == org.id for org in organizations):
-                token_organization_ids = get_token_organization_ids(request.auth)
                 raise SentryAppError(
                     message="User must be in the app owner's organization for unpublished apps",
                     status_code=403,
@@ -334,7 +337,7 @@ class SentryAppPermission(SentryPermission):
                         "user_organizations": [
                             org.slug
                             for org in organizations
-                            if token_organization_ids is None or org.id in token_organization_ids
+                            if is_organization_allowed(request, org.id)
                         ],
                     },
                 )

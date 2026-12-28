@@ -9,11 +9,15 @@ from sentry.api.base import Endpoint, cell_silo_endpoint
 from sentry.api.bases.project import ProjectPermission
 from sentry.api.exceptions import SsoRequired
 from sentry.api.helpers.deprecation import deprecated
-from sentry.api.helpers.token_organizations import get_token_organization_ids
 from sentry.api.paginator import DateTimePaginator
 from sentry.api.serializers import ProjectWithOrganizationSerializer, serialize
 from sentry.auth import access
-from sentry.auth.principal import has_user, is_owned_by_acting_user, require_user
+from sentry.auth.principal import (
+    has_user,
+    is_in_allowed_organization,
+    is_owned_by_acting_user,
+    require_user,
+)
 from sentry.auth.superuser import is_active_superuser
 from sentry.constants import CELL_API_DEPRECATION_DATE, ObjectStatus
 from sentry.db.models.query import in_iexact
@@ -132,9 +136,7 @@ class ProjectIndexEndpoint(Endpoint):
                         raise SsoRequired(organization=organization, request=request)
                 queryset = queryset.exclude(organization__in=needs_sso)
 
-            token_organization_ids = get_token_organization_ids(request.auth)
-            if token_organization_ids is not None:
-                queryset = queryset.filter(organization_id__in=token_organization_ids)
+            queryset = queryset.filter(is_in_allowed_organization(request))
 
         query = request.GET.get("query")
         if query:

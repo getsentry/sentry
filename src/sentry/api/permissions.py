@@ -15,12 +15,12 @@ from sentry.api.exceptions import (
     MemberDisabledOverLimit,
     SsoRequired,
     SuperuserRequired,
+    TokenOrganizationRequired,
     TwoFactorRequired,
 )
-from sentry.api.helpers.token_organizations import get_token_organization_error
 from sentry.auth import access
 from sentry.auth.deprecated_scope_translation import record_deprecated_scope_translation
-from sentry.auth.principal import acting_user_id, has_user
+from sentry.auth.principal import acting_user_id, has_user, is_organization_allowed
 from sentry.auth.staff import has_staff_option, is_active_staff
 from sentry.auth.superuser import SUPERUSER_ORG_ID, is_active_superuser
 from sentry.auth.system import is_system_auth
@@ -258,9 +258,14 @@ class SentryPermission(ScopedPermission):
                     auth=agent_auth, rpc_user_org_context=org_context
                 )
             elif has_user(request.user):
-                token_error = get_token_organization_error(request.auth, org_context)
-                if token_error is not None:
-                    raise token_error
+                # A token never has more access than a non-member to an organization its user
+                # isn't in, so those aren't checked.
+                if org_context.member is not None and not is_organization_allowed(
+                    request, organization.id
+                ):
+                    raise TokenOrganizationRequired(
+                        organization, is_application=request.auth.application_id is not None
+                    )
                 request.access = access.from_request_org_and_scopes(
                     request=request,
                     rpc_user_org_context=org_context,
