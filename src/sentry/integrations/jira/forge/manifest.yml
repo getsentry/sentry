@@ -63,7 +63,7 @@ connectModules:
 modules:
   trigger:
     # Sends the installation and a system token when the site moves to this version,
-    # and on later upgrades.
+    # and on later major upgrades.
     - key: installation
       endpoint: installation-endpoint
       events:
@@ -80,8 +80,9 @@ modules:
       endpoint: installation-endpoint
       interval: hour
   preUninstall:
-    # Lets Sentry drop the token and disable the integration. Not guaranteed for every
-    # uninstall; the stale-token report covers the rest.
+    # Lets Sentry drop the token and disable the integration, once it's keyed by cloud ID.
+    # Until then, the Connect `uninstalled` webhook disables it. Forge doesn't promise this
+    # call for every uninstall; the stale-token report only counts the ones it misses.
     - key: pre-uninstall
       endpoint: installation-endpoint
   endpoint:
