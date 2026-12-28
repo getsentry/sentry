@@ -7,6 +7,7 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 
 from django.db.models import QuerySet
+from rest_framework import serializers
 from rest_framework.request import Request
 
 from sentry import options
@@ -57,8 +58,13 @@ class OrganizationSelection:
     added: Mapping[int, int | None]
 
 
-class InvalidTokenOrganizations(Exception):
-    """The user chose an organization they aren't a member of."""
+class TokenOrganizationIdsField(serializers.ListField):
+    child = serializers.IntegerField()
+
+    def to_internal_value(self, data: list[object]) -> list[int]:
+        if not are_token_organizations_enabled():
+            raise serializers.ValidationError("Choosing organizations isn't available yet.")
+        return super().to_internal_value(data)
 
 
 def _get_required_sso(
@@ -121,7 +127,9 @@ def check_organization_selection(
         org.id for org in user_service.get_organizations(user_id=user_id, only_visible=True)
     }
     if not chosen <= member_of:
-        raise InvalidTokenOrganizations
+        raise serializers.ValidationError(
+            {"organizationIds": ["You aren't a member of one of these organizations."]}
+        )
 
     kept = chosen & {grant.organization_id for grant in get_current_grants(current_grants)}
     new = sorted(chosen - kept)

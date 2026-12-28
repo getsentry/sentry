@@ -1,9 +1,7 @@
 import logging
-from collections.abc import Iterable
 
 from django.conf import settings
 from django.db import router, transaction
-from django.db.models import QuerySet
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import serializers
@@ -21,8 +19,8 @@ from sentry.api.base import Endpoint, control_silo_endpoint
 from sentry.api.decorators import require_sudo
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.token_organization_grants import (
-    InvalidTokenOrganizations,
     OrganizationSelection,
+    TokenOrganizationIdsField,
     are_token_organizations_enabled,
     check_organization_selection,
     require_recent_sign_in,
@@ -66,28 +64,6 @@ def is_creation_rate_limited(ip_address: str) -> bool:
     return bool(limit) and ratelimits.backend.is_limited(
         f"api-token-create:ip:{ip_address}", limit=limit, window=CREATE_RATE_LIMIT_WINDOW
     )
-
-
-class TokenOrganizationIdsField(serializers.ListField):
-    child = serializers.IntegerField()
-
-    def to_internal_value(self, data: list[object]) -> list[int]:
-        if not are_token_organizations_enabled():
-            raise serializers.ValidationError("Choosing organizations isn't available yet.")
-        return super().to_internal_value(data)
-
-
-def check_token_organizations(
-    request: Request,
-    organization_ids: Iterable[int],
-    current_grants: QuerySet[ApiOrganizationGrant],
-) -> OrganizationSelection:
-    try:
-        return check_organization_selection(request, organization_ids, current_grants)
-    except InvalidTokenOrganizations:
-        raise serializers.ValidationError(
-            {"organizationIds": ["You aren't a member of one of these organizations."]}
-        )
 
 
 class ApiTokenSerializer(serializers.Serializer):
@@ -168,7 +144,7 @@ class ApiTokensEndpoint(Endpoint):
 
             selection: OrganizationSelection | None = None
             if "organizationIds" in result:
-                selection = check_token_organizations(
+                selection = check_organization_selection(
                     request, result["organizationIds"], ApiOrganizationGrant.objects.none()
                 )
                 require_recent_sign_in(request)

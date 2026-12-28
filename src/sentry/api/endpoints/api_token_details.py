@@ -15,14 +15,12 @@ from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
-from sentry.api.endpoints.api_tokens import (
-    TokenOrganizationIdsField,
-    check_token_organizations,
-    get_appropriate_user_id,
-)
+from sentry.api.endpoints.api_tokens import get_appropriate_user_id
 from sentry.api.exceptions import ResourceDoesNotExist
 from sentry.api.helpers.token_organization_grants import (
     OrganizationSelection,
+    TokenOrganizationIdsField,
+    check_organization_selection,
     get_organization_names,
     save_token_organizations,
 )
@@ -111,7 +109,7 @@ class ApiTokenDetailsEndpoint(Endpoint):
         if "organizationIds" in result:
             if not is_acting_user(request.user, instance.user_id):
                 raise PermissionDenied("Only the token's owner can choose its organizations.")
-            selection = check_token_organizations(
+            selection = check_organization_selection(
                 request,
                 result["organizationIds"],
                 ApiOrganizationGrant.objects.filter(api_token=instance),
