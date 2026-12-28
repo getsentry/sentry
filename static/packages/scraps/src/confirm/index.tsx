@@ -302,6 +302,12 @@ function ConfirmModal({
   const messageId = focusesOwnButton ? buttonMessageId : descriptionId;
   const describesButton = focusesOwnButton && !renderMessage;
 
+  // Custom button text names its own button. A busy button hides its contents, so
+  // it needs a label to keep a name.
+  const confirmLabel =
+    confirmText === undefined || isConfirming ? t('Confirm') : undefined;
+  const cancelLabel = cancelText === undefined ? t('Cancel') : undefined;
+
   const makeConfirmMessage = () => {
     if (typeof renderMessage === 'function') {
       return renderMessage({
@@ -346,7 +352,7 @@ function ConfirmModal({
             onClick={handleClose}
             autoFocus={!!isDangerous}
             aria-describedby={describesButton && isDangerous ? messageId : undefined}
-            aria-label={typeof cancelText === 'string' ? cancelText : t('Cancel')}
+            aria-label={typeof cancelText === 'string' ? cancelText : cancelLabel}
           >
             {cancelText ?? t('Cancel')}
           </Button>
@@ -363,7 +369,7 @@ function ConfirmModal({
             onClick={handleConfirm}
             autoFocus={!isDangerous}
             aria-describedby={describesButton && !isDangerous ? messageId : undefined}
-            aria-label={typeof confirmText === 'string' ? confirmText : t('Confirm')}
+            aria-label={typeof confirmText === 'string' ? confirmText : confirmLabel}
           >
             {confirmText ?? t('Confirm')}
           </Button>

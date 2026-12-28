@@ -107,6 +107,30 @@ describe('Confirm', () => {
     expect(confirmButton).toHaveAccessibleDescription('This removes all of its issues.');
   });
 
+  it('names the buttons after custom button text', async () => {
+    render(
+      <Confirm
+        message="Are you sure?"
+        confirmText={<span>Disconnect</span>}
+        cancelText={<span>Keep it</span>}
+        onConfirm={() => new Promise(() => {})}
+      >
+        <button>Open</button>
+      </Confirm>
+    );
+    renderGlobalModal();
+    await userEvent.click(screen.getByRole('button', {name: 'Open'}));
+
+    expect(screen.getByRole('button', {name: 'Keep it'})).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Disconnect'}));
+
+    // The busy button hides its text, so it falls back to a generic name.
+    expect(await screen.findByRole('button', {name: 'Confirm'})).toHaveAttribute(
+      'aria-busy',
+      'true'
+    );
+  });
+
   it('describes the cancel button, which has focus, when dangerous', async () => {
     render(
       <Confirm message="This removes all of its issues." isDangerous>
