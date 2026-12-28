@@ -448,9 +448,7 @@ describe('groupDetails', () => {
       expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument()
     );
 
-    expect(
-      await screen.findByText('The issue you were looking for was not found.')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('404 — Page not found.')).toBeInTheDocument();
   });
 
   it('retries the issue request after an initial load failure', async () => {

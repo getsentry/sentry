@@ -1,3 +1,4 @@
+import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
@@ -5,12 +6,14 @@ import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {defined} from 'sentry/utils/defined';
 import {VisuallyCompleteWithData} from 'sentry/utils/performanceForSentry';
-import {RequestError} from 'sentry/utils/requestError/requestError';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
+import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
 
 import {DetectorDetailsContent} from './components/details';
 import {useDetectorQuery} from './hooks';
+import {makeMonitorBasePathname} from './pathnames';
 
 function DetectorDetailsLoadingStates({
   detectorId,
@@ -21,6 +24,7 @@ function DetectorDetailsLoadingStates({
   isFetchingProjects: boolean;
   project: Project | undefined;
 }) {
+  const organization = useOrganization();
   const {
     data: detector,
     isPending,
@@ -33,17 +37,19 @@ function DetectorDetailsLoadingStates({
     return <LoadingIndicator />;
   }
 
-  if (isError) {
+  if (isNotFoundError(error)) {
     return (
-      <LoadingError
-        message={
-          error instanceof RequestError && error.status === 404
-            ? t('The monitor could not be found.')
-            : undefined
-        }
-        onRetry={refetch}
+      <NotFound
+        returnTo={{
+          label: t('Return to monitors'),
+          to: makeMonitorBasePathname(organization.slug),
+        }}
       />
     );
+  }
+
+  if (isError) {
+    return <LoadingError onRetry={refetch} />;
   }
 
   if (!project) {

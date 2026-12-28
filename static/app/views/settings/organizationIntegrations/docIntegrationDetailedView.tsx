@@ -8,12 +8,14 @@ import {DocIntegrationAvatar} from '@sentry/scraps/avatar';
 import {Button} from '@sentry/scraps/button';
 import {ExternalLink} from '@sentry/scraps/link';
 
+import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t} from 'sentry/locale';
 import type {DocIntegration} from 'sentry/types/integrations';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 
@@ -24,7 +26,11 @@ export default function DocIntegrationDetailsView() {
   const organization = useOrganization();
   const {integrationSlug} = useParams<{integrationSlug: string}>();
 
-  const {data: doc, isPending} = useQuery({
+  const {
+    data: doc,
+    error,
+    isPending,
+  } = useQuery({
     ...apiOptions.as<DocIntegration>()('/doc-integrations/$docIntegrationIdOrSlug/', {
       path: {docIntegrationIdOrSlug: integrationSlug},
       staleTime: Infinity,
@@ -91,6 +97,17 @@ export default function DocIntegrationDetailsView() {
 
   if (isPending) {
     return <LoadingIndicator />;
+  }
+
+  if (isNotFoundError(error)) {
+    return (
+      <NotFound
+        returnTo={{
+          label: t('Return to integrations'),
+          to: `/settings/${organization.slug}/integrations/`,
+        }}
+      />
+    );
   }
 
   if (!doc) {

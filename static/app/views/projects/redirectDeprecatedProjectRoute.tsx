@@ -1,15 +1,14 @@
 import {useLocation} from 'react-router';
 
-import {Alert} from '@sentry/scraps/alert';
 import {Flex} from '@sentry/scraps/layout';
 
+import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Redirect} from 'sentry/components/redirect';
-import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {useDetailedProject} from 'sentry/utils/project/useDetailedProject';
-import {RequestError} from 'sentry/utils/requestError/requestError';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useParams} from 'sentry/utils/useParams';
 
 type RedirectOptions = {orgId: string; projectId: null | string};
@@ -55,14 +54,10 @@ export const redirectDeprecatedProjectRoute = (generateRedirectRoute: RedirectCa
     }
 
     if (!hasProjectId || !organizationId) {
-      if (error instanceof RequestError && error.status === 404) {
+      if (isNotFoundError(error)) {
         return (
           <Flex flex={1} padding="2xl">
-            <Alert.Container>
-              <Alert variant="danger" showIcon={false}>
-                {t('The project you were looking for was not found.')}
-              </Alert>
-            </Alert.Container>
+            <NotFound />
           </Flex>
         );
       }

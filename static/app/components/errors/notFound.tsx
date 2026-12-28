@@ -1,4 +1,4 @@
-import {Fragment} from 'react';
+import {Fragment, useMemo} from 'react';
 import {useStore} from 'zustand';
 
 import notFoundIllustration from 'sentry-images/404.svg';
@@ -9,14 +9,19 @@ import {Image} from '@sentry/scraps/image';
 import type {LinkProps} from '@sentry/scraps/link';
 
 import {t} from 'sentry/locale';
+import {useRouteConfig} from 'sentry/router/routeConfigContext';
+import {suggestRoute} from 'sentry/router/suggestRoute';
 import {ConfigStore} from 'sentry/stores/configStore';
+import {ProjectsStore} from 'sentry/stores/projectsStore';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {showIntercom} from 'sentry/utils/intercom';
+import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 
 interface NotFoundProps {
   /**
-   * Where the missing thing would have been listed. Defaults to the issue feed.
+   * Where the missing thing would have been listed. Defaults to the closest page to
+   * the current URL, then to the issue feed.
    */
   returnTo?: {label: string; to: LinkProps['to']};
 }
@@ -54,11 +59,21 @@ export function NotFound({returnTo}: NotFoundProps) {
 
 function ReturnButton({returnTo}: NotFoundProps) {
   const organization = useOrganization({allowNull: true});
+  const suggestion = useSuggestedRoute();
 
   if (returnTo) {
     return (
       <LinkButton variant="primary" to={returnTo.to}>
         {returnTo.label}
+      </LinkButton>
+    );
+  }
+
+  if (suggestion) {
+    // `to` would rewrite customer domain paths such as `/settings/members/`.
+    return (
+      <LinkButton variant="primary" href={suggestion}>
+        {t('Go to %s', suggestion)}
       </LinkButton>
     );
   }
@@ -76,6 +91,23 @@ function ReturnButton({returnTo}: NotFoundProps) {
     <LinkButton variant="primary" href="/">
       {t('Return to Sentry')}
     </LinkButton>
+  );
+}
+
+function useSuggestedRoute() {
+  const {pathname} = useLocation();
+  const routeConfig = useRouteConfig();
+  const orgSlug = useOrganization({allowNull: true})?.slug;
+  const projects = useStore(ProjectsStore, state => state.projects);
+
+  return useMemo(
+    () =>
+      routeConfig &&
+      suggestRoute(routeConfig, pathname, {
+        orgSlug,
+        projectSlugs: new Set(projects.map(({slug}) => slug)),
+      }),
+    [routeConfig, pathname, orgSlug, projects]
   );
 }
 

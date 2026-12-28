@@ -30,7 +30,7 @@ import {t, tct} from 'sentry/locale';
 import type {Member} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {isMemberDisabledFromLimit} from 'sentry/utils/isMemberDisabledFromLimit';
-import type {RequestError} from 'sentry/utils/requestError/requestError';
+import {isNotFoundError, type RequestError} from 'sentry/utils/requestError/requestError';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
@@ -373,6 +373,7 @@ export default function OrganizationMemberDetail() {
     data: member,
     isPending,
     isError,
+    error,
     refetch,
   } = useQuery(memberOptions(organization.slug, params.memberId));
 
@@ -380,7 +381,7 @@ export default function OrganizationMemberDetail() {
     return <LoadingIndicator />;
   }
 
-  if (isError) {
+  if (isError && !isNotFoundError(error)) {
     return <LoadingError onRetry={refetch} />;
   }
 

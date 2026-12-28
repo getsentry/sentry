@@ -7,6 +7,7 @@ import {useQuery} from '@tanstack/react-query';
 import {Button, LinkButton} from '@sentry/scraps/button';
 import {DateTime} from '@sentry/scraps/dateTime';
 
+import {NotFound} from 'sentry/components/errors/notFound';
 import {ExportQueryType} from 'sentry/components/exports/useDataExport';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
@@ -15,7 +16,7 @@ import {TraceItemDataset} from 'sentry/types/traceItem';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {resolveHostname} from 'sentry/utils/api/resolveHostname';
 import {isAggregateField} from 'sentry/utils/discover/fields';
-import {RequestError} from 'sentry/utils/requestError/requestError';
+import {isNotFoundError, RequestError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {stringifySearch} from 'sentry/utils/url/qs';
 import {useParams} from 'sentry/utils/useParams';
@@ -218,6 +219,10 @@ export default function DataDownload() {
   });
 
   const navigate = useNavigate();
+
+  if (isNotFoundError(error)) {
+    return <NotFound />;
+  }
 
   if (isError) {
     const errDetail =

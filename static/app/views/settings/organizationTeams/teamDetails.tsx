@@ -8,7 +8,9 @@ import {LinkTabs} from '@sentry/scraps/tabs';
 import {toast} from '@sentry/scraps/toast';
 
 import {joinTeamPromise} from 'sentry/actionCreators/teams';
+import {NotFound} from 'sentry/components/errors/notFound';
 import {IdBadge} from 'sentry/components/idBadge';
+import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t, tct} from 'sentry/locale';
@@ -55,13 +57,15 @@ export default function TeamDetails() {
     return <LoadingIndicator />;
   }
 
-  if (!team || isError) {
+  if (isError) {
+    return <LoadingError />;
+  }
+
+  if (!team) {
     return (
-      <Alert.Container>
-        <Alert variant="warning" showIcon={false}>
-          <div>{t('This team does not exist, or you do not have access to it.')}</div>
-        </Alert>
-      </Alert.Container>
+      <NotFound
+        returnTo={{label: t('Return to teams'), to: `/settings/${orgSlug}/teams/`}}
+      />
     );
   }
   const routePrefix = `/settings/${orgSlug}/teams/${params.teamId}/`;

@@ -2,6 +2,8 @@ import {OrganizationFixture} from 'sentry-fixture/organization';
 
 import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
+import {RouteConfigProvider} from 'sentry/router/routeConfigContext';
+import {buildRoutes} from 'sentry/router/routes';
 import {ConfigStore} from 'sentry/stores/configStore';
 import {showIntercom} from 'sentry/utils/intercom';
 
@@ -15,6 +17,7 @@ describe('NotFound', () => {
   beforeEach(() => {
     ConfigStore.set('supportEmail', 'support@example.com');
     ConfigStore.set('intercomAppId', 'app-id');
+    ConfigStore.set('customerDomain', null);
   });
 
   it('returns to issues and opens support chat by default', async () => {
@@ -41,6 +44,40 @@ describe('NotFound', () => {
     expect(
       screen.queryByRole('button', {name: 'Return to issues'})
     ).not.toBeInTheDocument();
+  });
+
+  it('suggests the closest page to the current URL', () => {
+    render(
+      <RouteConfigProvider value={buildRoutes()}>
+        <NotFound />
+      </RouteConfigProvider>,
+      {
+        organization,
+        initialRouterConfig: {location: {pathname: '/settings/account/securty/'}},
+      }
+    );
+
+    expect(
+      screen.getByRole('button', {name: 'Go to /settings/account/security/'})
+    ).toHaveAttribute('href', '/settings/account/security/');
+  });
+
+  it('does not rewrite the suggested page on customer domains', () => {
+    ConfigStore.set('customerDomain', {
+      subdomain: 'org-slug',
+      organizationUrl: 'https://org-slug.sentry.io',
+      sentryUrl: 'https://sentry.io',
+    });
+    render(
+      <RouteConfigProvider value={[{path: '/settings/members/'}]}>
+        <NotFound />
+      </RouteConfigProvider>,
+      {organization, initialRouterConfig: {location: {pathname: '/settings/membrs/'}}}
+    );
+
+    expect(
+      screen.getByRole('button', {name: 'Go to /settings/members/'})
+    ).toHaveAttribute('href', '/settings/members/');
   });
 
   it('falls back to the server redirect and email without an organization', () => {

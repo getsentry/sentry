@@ -1,11 +1,13 @@
 import {useNavigate} from 'react-router';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 
+import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
 import type {ProjectKey} from 'sentry/types/project';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
@@ -33,7 +35,7 @@ export default function ProjectKeyDetails() {
       staleTime: 0,
     }
   );
-  const {data: projKeyData, isError, isPending} = useQuery(projectKeyOptions);
+  const {data: projKeyData, error, isError, isPending} = useQuery(projectKeyOptions);
 
   function onDataChange(data: ProjectKey) {
     queryClient.setQueryData(projectKeyOptions.queryKey, previous => ({
@@ -45,6 +47,17 @@ export default function ProjectKeyDetails() {
   const handleRemove = () => {
     navigate(normalizeUrl(`/settings/${organization.slug}/projects/${projectId}/keys/`));
   };
+
+  if (isNotFoundError(error)) {
+    return (
+      <NotFound
+        returnTo={{
+          label: t('Return to client keys'),
+          to: `/settings/${organization.slug}/projects/${projectId}/keys/`,
+        }}
+      />
+    );
+  }
 
   if (isError) {
     return <RouteError />;

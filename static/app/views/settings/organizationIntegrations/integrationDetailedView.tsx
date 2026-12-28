@@ -17,6 +17,7 @@ import {toast} from '@sentry/scraps/toast';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import {updateOrganization} from 'sentry/actionCreators/organizations';
+import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {OverrideOrDefault} from 'sentry/components/overrideOrDefault';
@@ -47,6 +48,7 @@ import {
   isScmProvider,
 } from 'sentry/utils/integrationUtil';
 import {fetchMutation} from 'sentry/utils/queryClient';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {BreadcrumbTitle} from 'sentry/views/settings/components/settingsBreadcrumb/breadcrumbTitle';
@@ -193,6 +195,7 @@ export default function IntegrationDetailedView() {
     data: information,
     isPending: isInformationPending,
     isError: isInformationError,
+    error: informationError,
   } = useQuery({
     ...apiOptions.as<IntegrationInformation>()(
       '/organizations/$organizationIdOrSlug/config/integrations/',
@@ -593,6 +596,17 @@ export default function IntegrationDetailedView() {
         {navigationTabTitle}
         <LoadingIndicator />
       </Fragment>
+    );
+  }
+
+  if (isNotFoundError(informationError)) {
+    return (
+      <NotFound
+        returnTo={{
+          label: t('Return to integrations'),
+          to: `/settings/${organization.slug}/integrations/`,
+        }}
+      />
     );
   }
 

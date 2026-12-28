@@ -18,6 +18,7 @@ import type {Group} from 'sentry/types/group';
 import type {Organization, SharedViewOrganization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {OrganizationContext} from 'sentry/utils/organizationContext';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useParams} from 'sentry/utils/useParams';
 
 import {SharedEventContent} from './sharedEventContent';
@@ -47,6 +48,7 @@ export default function SharedGroupDetails() {
     data: group,
     isLoading,
     isError,
+    error,
     refetch,
   } = useQuery({
     ...apiOptions.as<SharedGroupDetailsResponse>()(
@@ -58,6 +60,10 @@ export default function SharedGroupDetails() {
 
   if (isLoading) {
     return <LoadingIndicator />;
+  }
+
+  if (isNotFoundError(error)) {
+    return <NotFound />;
   }
 
   if (isError) {

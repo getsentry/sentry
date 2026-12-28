@@ -10,6 +10,7 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
@@ -25,7 +26,7 @@ import type {Automation} from 'sentry/types/workflowEngine/automations';
 import {getUtcDateString} from 'sentry/utils/dates';
 import {defined} from 'sentry/utils/defined';
 import {VisuallyCompleteWithData} from 'sentry/utils/performanceForSentry';
-import {RequestError} from 'sentry/utils/requestError/requestError';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {
   makeAutomationBasePathname,
   makeAutomationEditPathname,
@@ -250,6 +251,7 @@ const AutomationDetailContent = registerLLMContext(
 );
 
 function AutomationDetailLoadingStates({automationId}: {automationId: string}) {
+  const organization = useOrganization();
   const {
     data: automation,
     isPending,
@@ -262,17 +264,19 @@ function AutomationDetailLoadingStates({automationId}: {automationId: string}) {
     return <LoadingIndicator />;
   }
 
-  if (isError) {
+  if (isNotFoundError(error)) {
     return (
-      <LoadingError
-        message={
-          error instanceof RequestError && error.status === 404
-            ? t('The alert could not be found.')
-            : undefined
-        }
-        onRetry={refetch}
+      <NotFound
+        returnTo={{
+          label: t('Return to alerts'),
+          to: makeAutomationBasePathname(organization.slug),
+        }}
       />
     );
+  }
+
+  if (isError) {
+    return <LoadingError onRetry={refetch} />;
   }
 
   return <AutomationDetailContent automation={automation} />;

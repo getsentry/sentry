@@ -26,6 +26,7 @@ import {
 } from 'sentry/actionCreators/sentryApps';
 import {AvatarChooser} from 'sentry/components/avatarChooser';
 import {ConfirmDelete} from 'sentry/components/confirmDelete';
+import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {InputCopyButton, TextCopyInput} from 'sentry/components/textCopyInput';
@@ -46,7 +47,7 @@ import {convertMultilineFieldValue, extractMultilineFields} from 'sentry/utils';
 import {trackAnalytics} from 'sentry/utils/analytics';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {fetchMutation} from 'sentry/utils/queryClient';
-import {RequestError} from 'sentry/utils/requestError/requestError';
+import {isNotFoundError, RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
 import {selectText} from 'sentry/utils/selectText';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
@@ -584,6 +585,7 @@ export default function SentryApplicationDetails() {
     data: app,
     isLoading,
     isError,
+    error,
     isPlaceholderData,
     refetch,
   } = useQuery({
@@ -613,6 +615,13 @@ export default function SentryApplicationDetails() {
 
       {isLoading || isPlaceholderData ? (
         <LoadingIndicator />
+      ) : isNotFoundError(error) ? (
+        <NotFound
+          returnTo={{
+            label: t('Return to custom integrations'),
+            to: `/settings/${organization.slug}/developer-settings/`,
+          }}
+        />
       ) : isError ? (
         <LoadingError onRetry={refetch} />
       ) : template && templateFormSlug && TEMPLATE_FORMS[templateFormSlug] ? (

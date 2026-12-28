@@ -64,8 +64,6 @@ describe('redirectDeprecatedProjectRoute', () => {
 
     render(<RedirectDeprecatedProjectRoute />, {initialRouterConfig});
 
-    expect(
-      await screen.findByText('The project you were looking for was not found.')
-    ).toBeInTheDocument();
+    expect(await screen.findByText('404 — Page not found.')).toBeInTheDocument();
   });
 });

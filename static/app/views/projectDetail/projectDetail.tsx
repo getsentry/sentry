@@ -13,6 +13,7 @@ import {fetchTagValues} from 'sentry/actionCreators/tags';
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {ProjectsBadge} from 'sentry/components/core/badge/projectsBadge';
 import {ErrorBoundary} from 'sentry/components/errorBoundary';
+import {NotFound} from 'sentry/components/errors/notFound';
 import * as Layout from 'sentry/components/layouts/thirds';
 import {LoadingError} from 'sentry/components/loadingError';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
@@ -118,6 +119,20 @@ export function ProjectDetail() {
     }
     syncProjectWithSlug();
   }, [projectQueryParam, projectId, navigate, location.pathname, location.query]);
+
+  // An empty list may mean that loading the projects failed, so only that case can retry.
+  if (!loadingProjects && !project && projects.length > 0) {
+    return (
+      <Stack flex={1} padding="2xl 3xl">
+        <NotFound
+          returnTo={{
+            label: t('Return to projects'),
+            to: makeProjectsPathname({path: '/', organization}),
+          }}
+        />
+      </Stack>
+    );
+  }
 
   if (!loadingProjects && !project) {
     return (

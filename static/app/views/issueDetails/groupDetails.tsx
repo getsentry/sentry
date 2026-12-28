@@ -15,6 +15,7 @@ import {
 import {useDrawer} from '@sentry/scraps/drawer';
 import {Container} from '@sentry/scraps/layout';
 
+import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {PageFiltersContainer} from 'sentry/components/pageFilters/container';
@@ -565,7 +566,14 @@ function GroupDetailsContentError({
   switch (errorType) {
     case ERROR_TYPES.GROUP_NOT_FOUND:
       return (
-        <GroupLoadingError message={t('The issue you were looking for was not found.')} />
+        <Container padding="xl">
+          <NotFound
+            returnTo={{
+              label: t('Return to issues'),
+              to: `/organizations/${organization.slug}/issues/`,
+            }}
+          />
+        </Container>
       );
 
     case ERROR_TYPES.MISSING_MEMBERSHIP:

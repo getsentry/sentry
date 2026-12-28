@@ -7,6 +7,7 @@ import {useQueryClient} from '@tanstack/react-query';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
+import {NotFound} from 'sentry/components/errors/notFound';
 import type {FieldValue} from 'sentry/components/forms/model';
 import {FormModel} from 'sentry/components/forms/model';
 import type {OnSubmitCallback} from 'sentry/components/forms/types';
@@ -25,7 +26,11 @@ import {
   type DataConditionGroup,
 } from 'sentry/types/workflowEngine/dataConditions';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {makeAutomationDetailsPathname} from 'sentry/utils/url/automationPathnames';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
+import {
+  makeAutomationBasePathname,
+  makeAutomationDetailsPathname,
+} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useLLMContext} from 'sentry/views/seerExplorer/contexts/llmContext';
@@ -116,17 +121,30 @@ function AlertBuilderNodeInner({
 const AlertBuilderNode = registerLLMContext('alert-builder', AlertBuilderNodeInner);
 
 export default function AutomationEdit() {
+  const organization = useOrganization();
   const params = useParams<{automationId: string}>();
 
   const {
     data: automation,
     isPending,
     isError,
+    error,
     refetch,
   } = useAutomationQuery(params.automationId);
 
   if (isPending) {
     return <LoadingIndicator />;
+  }
+
+  if (isNotFoundError(error)) {
+    return (
+      <NotFound
+        returnTo={{
+          label: t('Return to alerts'),
+          to: makeAutomationBasePathname(organization.slug),
+        }}
+      />
+    );
   }
 
   if (isError || !automation) {

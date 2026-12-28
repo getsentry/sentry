@@ -18,6 +18,7 @@ import {
 } from 'sentry/actionCreators/sentryAppInstallations';
 import {sentryAppApiOptions} from 'sentry/actionCreators/sentryApps';
 import {CircleIndicator} from 'sentry/components/circleIndicator';
+import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {t, tct} from 'sentry/locale';
@@ -27,6 +28,7 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getSpecialPermissions, toPermissions} from 'sentry/utils/consolidatedScopes';
 import {getSentryAppInstallStatus} from 'sentry/utils/integrationUtil';
 import {addQueryParamsToExistingUrl} from 'sentry/utils/queryString';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {testableWindowLocation} from 'sentry/utils/testableWindowLocation';
 import {useApi} from 'sentry/utils/useApi';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -58,6 +60,7 @@ export default function SentryAppDetailedView() {
     data: sentryApp,
     isPending: isSentryAppPending,
     isError: isSentryAppError,
+    error: sentryAppError,
   } = useQuery({
     ...sentryAppApiOptions({appSlug: integrationSlug}),
     retry: false,
@@ -416,6 +419,17 @@ export default function SentryAppDetailedView() {
 
   if (isPending) {
     return <LoadingIndicator />;
+  }
+
+  if (isNotFoundError(sentryAppError)) {
+    return (
+      <NotFound
+        returnTo={{
+          label: t('Return to integrations'),
+          to: `/settings/${organization.slug}/integrations/`,
+        }}
+      />
+    );
   }
 
   if (isError || !sentryApp) {

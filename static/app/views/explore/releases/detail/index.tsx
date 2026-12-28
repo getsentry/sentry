@@ -6,6 +6,7 @@ import {parseAsString, useQueryStates} from 'nuqs';
 import {Alert} from '@sentry/scraps/alert';
 import {Stack} from '@sentry/scraps/layout';
 
+import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingError} from 'sentry/components/loadingError';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {NoProjectMessage} from 'sentry/components/noProjectMessage';
@@ -25,7 +26,7 @@ import type {
 } from 'sentry/types/release';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {deploysApiOptions} from 'sentry/utils/deploysApiOptions';
-import {RequestError} from 'sentry/utils/requestError/requestError';
+import {isNotFoundError, RequestError} from 'sentry/utils/requestError/requestError';
 import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnalyticsParams';
 import {routeTitleGen} from 'sentry/utils/routeTitle';
 import {getCount} from 'sentry/utils/sessions';
@@ -257,13 +258,15 @@ export default function ReleasesDetailContainer() {
     );
   }
 
-  if (isError && error instanceof RequestError && error.status === 404) {
-    // This catches a 404 coming from the release endpoint and displays a custom error message.
+  if (isNotFoundError(error)) {
     return (
       <Stack flex={1} padding="2xl 3xl">
-        <Alert.Container>
-          <Alert variant="danger">{t('This release could not be found.')}</Alert>
-        </Alert.Container>
+        <NotFound
+          returnTo={{
+            label: t('Return to releases'),
+            to: makeReleasesPathname({organization, path: '/'}),
+          }}
+        />
       </Stack>
     );
   }

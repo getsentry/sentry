@@ -15,9 +15,11 @@ import {Stack} from '@sentry/scraps/layout';
 import {toast} from '@sentry/scraps/toast';
 
 import {AnalyticsArea} from 'sentry/components/analyticsArea';
+import {NotFound} from 'sentry/components/errors/notFound';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {SentryDocumentTitle} from 'sentry/components/sentryDocumentTitle';
 import {t} from 'sentry/locale';
+import {isNotFoundError} from 'sentry/utils/requestError/requestError';
 import {useCopyToClipboard} from 'sentry/utils/useCopyToClipboard';
 import {useIsSentryEmployee} from 'sentry/utils/useIsSentryEmployee';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -189,6 +191,7 @@ const InvestigationDetailPage = registerLLMContext(
 );
 
 export function InvestigationBootstrapPage({investigationId}: {investigationId: string}) {
+  const organization = useOrganization();
   const {
     data: investigation,
     error,
@@ -198,6 +201,18 @@ export function InvestigationBootstrapPage({investigationId}: {investigationId: 
 
   if (isPending && !investigation) {
     return <LoadingIndicator />;
+  }
+  if (isNotFoundError(error) && !investigation) {
+    return (
+      <Stack flex={1} padding="2xl 3xl">
+        <NotFound
+          returnTo={{
+            label: t('Return to investigations'),
+            to: getInvestigationsPath(organization.slug),
+          }}
+        />
+      </Stack>
+    );
   }
   if (isError && !investigation) {
     return (
