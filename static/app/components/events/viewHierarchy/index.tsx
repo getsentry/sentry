@@ -1,7 +1,7 @@
 import {Fragment, useCallback, useMemo, useState} from 'react';
 import styled from '@emotion/styled';
 
-import {Container, Flex} from '@sentry/scraps/layout';
+import {Container, Flex, Stack} from '@sentry/scraps/layout';
 
 import {EmptyStateWarning} from 'sentry/components/emptyStateWarning';
 import {trackAnalytics} from 'sentry/utils/analytics';
@@ -157,7 +157,7 @@ export function ViewHierarchy({
     <Fragment>
       <RenderingSystem platform={platform} system={viewHierarchy?.rendering_system} />
       <Flex gap="md" height="700px">
-        <Left hasRight={showWireframe}>
+        <Stack gap="md" width={showWireframe ? '40%' : '100%'}>
           <TreeContainer>
             <div ref={hoveredGhostRowRef} />
             <div ref={clickedGhostRowRef} />
@@ -218,7 +218,7 @@ export function ViewHierarchy({
               />
             </DetailsContainer>
           )}
-        </Left>
+        </Stack>
         {showWireframe && (
           <Right>
             <Wireframe
@@ -240,13 +240,6 @@ export function ViewHierarchy({
     </Container>
   );
 }
-
-const Left = styled('div')<{hasRight?: boolean}>`
-  width: ${p => (p.hasRight ? '40%' : '100%')};
-  display: flex;
-  gap: ${p => p.theme.space.md};
-  flex-direction: column;
-`;
 
 const Right = styled('div')`
   width: 60%;
