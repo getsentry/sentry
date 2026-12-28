@@ -20,6 +20,12 @@ body.narrow {
     line-height: 1.2;
   }
 
+  /* Keep content clear of the iOS notch. The fixed .pattern-bg still fills the screen. */
+  .app {
+    padding: 0 var(--safe-area-right, 0px) var(--safe-area-bottom, 0px)
+      var(--safe-area-left, 0px);
+  }
+
   .app > .container {
     padding-top: 40px;
     max-width: 860px;
