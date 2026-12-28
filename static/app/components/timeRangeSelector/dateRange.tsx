@@ -1,5 +1,4 @@
 import {useId, useState} from 'react';
-import type {Range} from 'react-date-range';
 import {useMatches} from 'react-router';
 import styled from '@emotion/styled';
 import moment from 'moment-timezone';
@@ -7,23 +6,19 @@ import moment from 'moment-timezone';
 import {Checkbox} from '@sentry/scraps/checkbox';
 
 import {DateRangePicker} from 'sentry/components/calendar';
+import type {DateRange as SelectedDateRange} from 'sentry/components/calendar/types';
 import {MAX_PICKABLE_DAYS} from 'sentry/constants';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {
-  getEndOfDay,
-  getStartOfPeriodAgo,
-  isValidTime,
-  setDateToTime,
-} from 'sentry/utils/dates';
+import {getEndOfDay, getStartOfPeriodAgo, setDateToTime} from 'sentry/utils/dates';
 import {getRouteStringFromRoutes} from 'sentry/utils/getRouteStringFromRoutes';
 
 import {TimePicker} from './timePicker';
 
 const getTimeStringFromDate = (date: Date) => moment(date).local().format('HH:mm');
 
-type ChangeData = {end?: Date; hasDateRangeErrors?: boolean; start?: Date};
+type ChangeData = {end?: Date; start?: Date};
 
 type Props = {
   analyticsRoutePath: string;
@@ -88,75 +83,28 @@ function BaseDateRange({
   start: startProp,
   utc,
 }: Props) {
-  const [hasStartErrors, setHasStartErrors] = useState(false);
-  const [hasEndErrors, setHasEndErrors] = useState(false);
   const utcInputId = useId();
   const [now] = useState(() => new Date());
 
-  const handleSelectDateRange = (range: Range) => {
-    const {startDate, endDate} = range;
-    const end = endDate ? getEndOfDay(endDate) : endDate;
+  const start = startProp ?? undefined;
+  const end = endProp ?? undefined;
 
-    onChange({start: startDate, end});
-  };
+  const handleSelectDateRange = ({startDate, endDate}: SelectedDateRange) =>
+    onChange({start: startDate, end: getEndOfDay(endDate)});
 
-  const handleChangeStart = (e: React.ChangeEvent<HTMLInputElement>) => {
-    // Safari does not support "time" inputs, so we don't have access to
-    // `e.target.valueAsDate`, must parse as string
-    //
-    // Time will be in 24hr e.g. "21:00"
-    const start = startProp ?? '';
-    const end = endProp ?? undefined;
-    const startTime = e.target.value;
-    const newStartTime = setDateToTime(start, startTime);
-
-    if (!startTime || !isValidTime(startTime) || (end && newStartTime > end)) {
-      setHasStartErrors(true);
-      onChange({hasDateRangeErrors: true});
-      return;
-    }
-
+  const handleChangeTime = (field: 'start' | 'end', time: string) => {
     trackAnalytics('dateselector.time_changed', {
       organization: organization ?? null,
-      field_changed: 'start',
-      time: startTime,
+      field_changed: field,
+      time,
       path: analyticsRoutePath,
     });
 
-    onChange({start: newStartTime, end, hasDateRangeErrors: hasEndErrors});
-
-    setHasStartErrors(false);
-  };
-
-  const handleChangeEnd = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const start = startProp ?? undefined;
-    const end = endProp ?? '';
-    const endTime = e.target.value;
-    const newEndTime = setDateToTime(end, endTime);
-
-    if (!endTime || !isValidTime(endTime) || (start && start > newEndTime)) {
-      setHasEndErrors(true);
-      onChange({hasDateRangeErrors: true});
-      return;
-    }
-
-    trackAnalytics('dateselector.time_changed', {
-      organization: organization ?? null,
-      field_changed: 'end',
-      time: endTime,
-      path: analyticsRoutePath,
+    onChange({
+      start: field === 'start' && start ? setDateToTime(start, time) : start,
+      end: field === 'end' && end ? setDateToTime(end, time) : end,
     });
-
-    onChange({start, end: newEndTime, hasDateRangeErrors: hasStartErrors});
-
-    setHasEndErrors(false);
   };
-
-  const start = startProp ?? '';
-  const end = endProp ?? '';
-
-  const startTime = getTimeStringFromDate(new Date(start));
-  const endTime = getTimeStringFromDate(new Date(end));
 
   // Restraints on the time range that you can select
   // Can't select dates in the future b/c we're not fortune tellers (yet)
@@ -165,40 +113,30 @@ function BaseDateRange({
   // Subtract additional day  because we force the end date to be inclusive,
   // so when you pick Jan 1 the time becomes Jan 1 @ 23:59:59,
   // (or really, Jan 2 @ 00:00:00 - 1 second), while the start time is at 00:00
-  let minDate = getStartOfPeriodAgo('days', maxPickableDays - 1);
-
-  let maxDate = now;
-
-  // if the start and end date are the same, it means the user can still select another date,
-  // at this point we want to apply the maxDateRange
-  const startDate = moment(start).local();
-  const endDate = moment(end).local();
-  const isSameDay = startDate.isSame(endDate, 'day');
-  if (maxDateRange && isSameDay) {
-    minDate = moment(new Date(start)).subtract(maxDateRange, 'days').toDate();
-    const newMaxDate = moment(new Date(end)).add(maxDateRange, 'days').toDate();
-    maxDate = newMaxDate > maxDate ? maxDate : newMaxDate;
-  }
+  const minDate = getStartOfPeriodAgo('days', maxPickableDays - 1);
 
   return (
     <div className={className} data-test-id="date-range">
       <DateRangePicker
-        startDate={startDate.toDate()}
-        endDate={endDate.toDate()}
+        autoFocus
+        startDate={start}
+        endDate={end}
         minDate={minDate}
-        maxDate={maxDate}
+        maxDate={now}
+        maxDateRange={maxDateRange}
         onChange={handleSelectDateRange}
       />
       {showTimePicker && (
         <TimeAndUtcPicker>
-          <StyledTimePicker
-            start={startTime}
-            end={endTime}
-            onChangeStart={handleChangeStart}
-            onChangeEnd={handleChangeEnd}
-            hasStartErrors={hasStartErrors}
-            hasEndErrors={hasEndErrors}
-          />
+          {start && end && (
+            <TimePicker
+              start={getTimeStringFromDate(start)}
+              end={getTimeStringFromDate(end)}
+              onChangeStart={time => handleChangeTime('start', time)}
+              onChangeEnd={time => handleChangeTime('end', time)}
+              hasErrors={start > end}
+            />
+          )}
           <UtcPicker>
             <Checkbox onChange={onChangeUtc} checked={utc || false} id={utcInputId} />
             <UtcPickerLabel htmlFor={utcInputId}>{t('UTC')}</UtcPickerLabel>
@@ -224,15 +162,10 @@ export const DateRange = styled(DateRangeWithAnalyticsPath)`
 const TimeAndUtcPicker = styled('div')`
   display: flex;
   align-items: center;
+  gap: ${p => p.theme.space.md};
   margin: 0 ${p => p.theme.space.xl};
-  padding: ${p => p.theme.space.xs} 0;
+  padding: ${p => p.theme.space.lg} 0;
   border-top: 1px solid ${p => p.theme.tokens.border.secondary};
-`;
-
-const StyledTimePicker = styled(TimePicker)`
-  && {
-    margin-left: 0;
-  }
 `;
 
 const UtcPicker = styled('div')`
@@ -241,7 +174,6 @@ const UtcPicker = styled('div')`
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  flex: 1;
   gap: ${p => p.theme.space.xs};
 `;
 

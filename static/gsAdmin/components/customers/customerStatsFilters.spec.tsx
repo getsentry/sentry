@@ -40,8 +40,12 @@ it('starts absolute billing periods at local midnight', async () => {
     );
     await userEvent.click(screen.getByRole('button', {name: /On-Demand/}));
     await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
-    expect(screen.getByTestId('startTime')).toHaveValue('00:00');
-    expect(screen.getByTestId('endTime')).toHaveValue('00:00');
+    expect(
+      await screen.findByRole('group', {name: 'Start time'})
+    ).toHaveAccessibleDescription('Selected Time: 12:00 AM');
+    expect(screen.getByRole('group', {name: 'End time'})).toHaveAccessibleDescription(
+      'Selected Time: 12:00 AM'
+    );
   } finally {
     moment.tz.setDefault('UTC');
   }

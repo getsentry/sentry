@@ -176,7 +176,6 @@ export function TimeRangeSelector({
 
   const [search, setSearch] = useState('');
   const [hasChanges, setHasChanges] = useState(false);
-  const [hasDateRangeErrors, setHasDateRangeErrors] = useState(false);
   const [showAbsoluteSelector, setShowAbsoluteSelector] = useState(!showRelative);
 
   const [internalValue, setInternalValue] = useState<ChangeData>(() => {
@@ -189,6 +188,11 @@ export function TimeRangeSelector({
       relative: relative ?? null,
     };
   });
+
+  const hasDateRangeErrors =
+    !!internalValue.start &&
+    !!internalValue.end &&
+    internalValue.start > internalValue.end;
 
   const getOptions = useCallback(
     (items: TimeRangeItem[]): Array<SelectOption<string>> => {
@@ -253,6 +257,10 @@ export function TimeRangeSelector({
     }
 
     setHasChanges(false);
+    if (hasDateRangeErrors) {
+      return;
+    }
+
     onChange?.(
       internalValue.start && internalValue.end
         ? {
@@ -262,7 +270,7 @@ export function TimeRangeSelector({
           }
         : internalValue
     );
-  }, [showRelative, onChange, internalValue, hasChanges]);
+  }, [showRelative, onChange, internalValue, hasChanges, hasDateRangeErrors]);
 
   const handleChange = (option: SelectOption<string>) => {
     // The absolute option was selected -> open absolute selector
@@ -386,12 +394,6 @@ export function TimeRangeSelector({
                       organization={organization ?? undefined}
                       showTimePicker
                       onChange={val => {
-                        if (val.hasDateRangeErrors) {
-                          setHasDateRangeErrors(true);
-                          return;
-                        }
-
-                        setHasDateRangeErrors(false);
                         setInternalValue(cur => ({
                           ...cur,
                           relative: null,

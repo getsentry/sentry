@@ -1,22 +1,33 @@
 import {lazy, Suspense} from 'react';
 
+import {useMedia} from '@sentry/scraps/useMedia';
+
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
 
-import type {DatePickerProps} from './datePicker';
-import type {DateRangePickerProps} from './dateRangePicker';
+import {NativeDatePicker, NativeDateRangePicker, NativeTimeField} from './nativePickers';
+import type {DatePickerProps, DateRangePickerProps, TimeFieldProps} from './types';
 
 // Explicity set component type to avoid complex React.lazy type
 const LazyDatePicker: React.FC<DatePickerProps> = lazy(() => import('./datePicker'));
 const LazyDateRangePicker: React.FC<DateRangePickerProps> = lazy(
   () => import('./dateRangePicker')
 );
+const LazyTimeField: React.FC<TimeFieldProps> = lazy(() => import('./timeField'));
+
+/**
+ * Phones and tablets have date and time pickers that people already know and that are
+ * easier to use by touch, so the inputs open those instead.
+ */
+function useHasPlatformPicker() {
+  return useMedia('(pointer: coarse)');
+}
 
 function CalendarSuspenseWrapper({children}: {children: React.ReactNode}) {
   return (
     <Suspense
       fallback={
-        <Placeholder width="342px" height="254px">
+        <Placeholder width="332px" height="300px">
           <LoadingIndicator />
         </Placeholder>
       }
@@ -27,6 +38,9 @@ function CalendarSuspenseWrapper({children}: {children: React.ReactNode}) {
 }
 
 export function DatePicker(props: DatePickerProps) {
+  if (useHasPlatformPicker()) {
+    return <NativeDatePicker {...props} />;
+  }
   return (
     <CalendarSuspenseWrapper>
       <LazyDatePicker {...props} />
@@ -35,9 +49,23 @@ export function DatePicker(props: DatePickerProps) {
 }
 
 export function DateRangePicker(props: DateRangePickerProps) {
+  if (useHasPlatformPicker()) {
+    return <NativeDateRangePicker {...props} />;
+  }
   return (
     <CalendarSuspenseWrapper>
       <LazyDateRangePicker {...props} />
     </CalendarSuspenseWrapper>
+  );
+}
+
+export function TimeField(props: TimeFieldProps) {
+  if (useHasPlatformPicker()) {
+    return <NativeTimeField {...props} />;
+  }
+  return (
+    <Suspense fallback={<Placeholder height="28px" />}>
+      <LazyTimeField {...props} />
+    </Suspense>
   );
 }

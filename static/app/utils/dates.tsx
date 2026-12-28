@@ -11,18 +11,6 @@ const MICROSECOND_TIMESTAMP = 100_000_000_000_000;
 const NANOSECOND_TIMESTAMP = 100_000_000_000_000_000;
 
 /**
- * Checks if string is valid time. Only accepts 24 hour format.
- *
- * Chrome's time input will (at least for US locale), allow you to input 12
- * hour format with AM/PM but the raw value is in 24 hour.
- *
- * Safari does not do any validation so you could get a value of > 24 hours
- */
-export function isValidTime(str: string): boolean {
-  return moment(str, 'HH:mm', true).isValid();
-}
-
-/**
  * Given a date object, format in datetime in UTC
  * given: Tue Oct 09 2018 00:00:00 GMT-0700 (Pacific Daylight Time)
  * returns: "2018-10-09T07:00:00.000"

@@ -1,0 +1,96 @@
+---
+title: Calendar
+description: Date, date range, and time pickers built on React Aria, with platform pickers on touch devices.
+source: sentry/components/calendar
+---
+
+import {Fragment, useState} from 'react';
+
+import {DatePicker, DateRangePicker, TimeField} from 'sentry/components/calendar';
+import * as Storybook from 'sentry/stories';
+
+export function DatePickerDemo() {
+  const [date, setDate] = useState(() => new Date(2026, 5, 15));
+  return (
+    <Fragment>
+      <p>{date.toDateString()}</p>
+      <DatePicker date={date} onChange={setDate} />
+    </Fragment>
+  );
+}
+
+export function DateRangePickerDemo(/** @type {{maxDateRange?: number}} */ props) {
+  const [range, setRange] = useState(() => ({
+    startDate: new Date(2026, 5, 9),
+    endDate: new Date(2026, 5, 18),
+  }));
+  return (
+    <Fragment>
+      <p>
+        {range.startDate.toDateString()} – {range.endDate.toDateString()}
+      </p>
+      <DateRangePicker {...props} {...range} onChange={setRange} />
+    </Fragment>
+  );
+}
+
+export function TimeFieldDemo(
+  /** @type {{value: string, withSeconds?: boolean}} */ props
+) {
+  const [time, setTime] = useState(props.value);
+  return <TimeField {...props} aria-label="Time" value={time} onChange={setTime} />;
+}
+
+These pickers use plain `Date` objects and 24-hour time strings. On devices whose main input is touch, they render native `date` and `time` inputs that open the platform's own picker.
+
+> [!NOTE]
+> The pickers read and return calendar days in the **system** timezone. Convert dates that belong to the user's configured timezone or UTC with `getInternalDate` first.
+
+## DatePicker
+
+Use `DatePicker` to select one day. `minDate` and `maxDate` limit the days that can be selected.
+
+<Storybook.Demo>
+  <DatePickerDemo />
+</Storybook.Demo>
+```jsx
+<DatePicker date={date} onChange={setDate} />
+```
+
+## DateRangePicker
+
+Use `DateRangePicker` to select a first and last day, by clicking, dragging, or with the keyboard. The first day is reported as a one-day range until the last day is selected.
+
+<Storybook.Demo>
+  <DateRangePickerDemo />
+</Storybook.Demo>
+```jsx
+<DateRangePicker startDate={startDate} endDate={endDate} onChange={setRange} />
+```
+
+`maxDateRange` limits how far apart the two days can be. It applies after the first day is selected, so a range can start on any day.
+
+<Storybook.Demo>
+  <DateRangePickerDemo maxDateRange={7} />
+</Storybook.Demo>
+```jsx
+<DateRangePicker
+  maxDateRange={7}
+  startDate={startDate}
+  endDate={endDate}
+  onChange={setRange}
+/>
+```
+
+## TimeField
+
+Use `TimeField` to enter a time. It follows the user's 24-hour clock preference, but `value` is always in 24-hour format.
+
+<Storybook.Demo>
+  <TimeFieldDemo value="21:30" />
+  <TimeFieldDemo value="21:30:15" withSeconds />
+</Storybook.Demo>
+```jsx
+<TimeField aria-label="Time" value="21:30" onChange={setTime} />
+<TimeField aria-label="Time" value="21:30:15" withSeconds onChange={setTime} />
+```

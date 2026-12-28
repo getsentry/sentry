@@ -144,7 +144,8 @@ export function useQueryBuilderGridItem(
         return;
       }
 
-      if ((e.target as Element).closest('[data-menu-item-details]')) {
+      // These have their own arrow key navigation
+      if ((e.target as Element).closest('[data-menu-item-details], [data-date-picker]')) {
         return;
       }
 

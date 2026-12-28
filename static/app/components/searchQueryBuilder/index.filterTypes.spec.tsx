@@ -2554,12 +2554,13 @@ describe('SearchQueryBuilder', () => {
           screen.getByRole('button', {name: 'Edit value for filter: age'})
         );
         await userEvent.click(await screen.findByRole('option', {name: 'Absolute date'}));
-        const dateInput = await screen.findByTestId('date-picker');
-        await userEvent.type(dateInput, '2017-10-17');
+        await userEvent.click(
+          await screen.findByRole('button', {name: /Monday, October 16, 2017/})
+        );
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
         await waitFor(() => {
-          expect(mockOnChange).toHaveBeenCalledWith('age:>2017-10-17', expect.anything());
+          expect(mockOnChange).toHaveBeenCalledWith('age:>2017-10-16', expect.anything());
         });
       });
 

@@ -1,18 +1,16 @@
-import {Fragment, useEffect, useMemo, useRef, useState} from 'react';
+import {Fragment, useMemo, useState} from 'react';
 import {createPortal} from 'react-dom';
 import styled from '@emotion/styled';
-import {mergeRefs} from '@react-aria/utils';
 import {IconArrow} from '@sentry/icons/arrow';
 import moment from 'moment-timezone';
 
 import {Button} from '@sentry/scraps/button';
 import {Checkbox} from '@sentry/scraps/checkbox';
 import type {SelectOptionWithKey} from '@sentry/scraps/compactSelect';
-import {Input} from '@sentry/scraps/input';
-import {Flex, Grid} from '@sentry/scraps/layout';
+import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {Overlay} from '@sentry/scraps/overlay';
 
-import {DatePicker} from 'sentry/components/calendar';
+import {DatePicker, TimeField} from 'sentry/components/calendar';
 import {useSearchQueryBuilderLayout} from 'sentry/components/searchQueryBuilder/context';
 import type {CustomComboboxMenuProps} from 'sentry/components/searchQueryBuilder/tokens/combobox';
 import {Token} from 'sentry/components/searchSyntax/parser';
@@ -35,7 +33,6 @@ type TimeInputProps = {
   disabled: boolean;
   setTime: (newTime: string) => void;
   time: string;
-  ref?: React.Ref<HTMLInputElement>;
 };
 
 const ISO_DATE_FORMAT = 'YYYY-MM-DD';
@@ -105,22 +102,26 @@ export function SpecificDatePicker({
     <StyledPositionWrapper {...overlayProps} visible={isOpen}>
       <SearchBarDatePickerOverlay
         data-test-id="specific-date-picker"
-        data-menu-presentation={menuPresentation}
+        data-date-picker
         ref={popoverRef}
         // Otherwise clicks will propagate to the grid and close the dropdown
         onClick={e => e.stopPropagation()}
+        // Otherwise the grid moves focus out of the picker
+        onKeyDown={e => {
+          if (e.key === 'Tab') {
+            e.stopPropagation();
+          }
+        }}
       >
         {isOpen ? (
           <Fragment>
             <DatePicker
               date={internalDate}
-              onChange={newDate => {
-                if (newDate instanceof Date) {
-                  handleSelectDateTime(
-                    createDateStringFromSelection({date: newDate, time, utc})
-                  );
-                }
-              }}
+              onChange={newDate =>
+                handleSelectDateTime(
+                  createDateStringFromSelection({date: newDate, time, utc})
+                )
+              }
             />
             <ControlsWrapper>
               <CheckboxLabel>
@@ -213,49 +214,38 @@ export function SpecificDatePicker({
  * back to the search bar. We make sure to keep focus within the input
  * until the user is done making changes.
  */
-function TimeInput({ref, disabled, time, setTime}: TimeInputProps) {
-  const [localTime, setLocalTime] = useState(time);
-  const [isFocused, setIsFocused] = useState(false);
-  const timeInputRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-you-might-not-need-an-effect/no-derived-state, react/set-state-in-effect, react/no-deriving-state-in-effects
-    setLocalTime(time);
-  }, [time]);
+function TimeInput({disabled, time, setTime}: TimeInputProps) {
+  const [draft, setDraft] = useState(time);
+  const [previousTime, setPreviousTime] = useState(time);
+  if (time !== previousTime) {
+    setPreviousTime(time);
+    setDraft(time);
+  }
 
   return (
-    <StyledInput
-      ref={mergeRefs(ref, timeInputRef)}
-      aria-label={t('Time')}
-      disabled={disabled}
-      type="time"
-      data-test-id="search-bar-date-picker-time-input"
-      onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-        const newStartTime = e.target.value || DEFAULT_DAY_START_TIME;
-        setLocalTime(newStartTime);
-
-        if (!isFocused) {
-          setTime(newStartTime);
-        }
-      }}
-      onBlur={() => {
-        setTime(localTime);
-        setIsFocused(false);
-      }}
-      onFocus={() => setIsFocused(true)}
-      onKeyDown={e => {
+    <Container
+      flex="1"
+      // The time segments stop this event from bubbling
+      onKeyDownCapture={e => {
         if (e.key === 'Enter') {
-          setTime(localTime);
-          timeInputRef.current?.blur();
+          setTime(draft);
         }
-        e.stopPropagation();
       }}
-      onClick={e => {
-        e.stopPropagation();
-      }}
-      value={localTime}
-      step={1}
-    />
+      onKeyDown={e => e.stopPropagation()}
+    >
+      <TimeField
+        aria-label={t('Time')}
+        disabled={disabled}
+        withSeconds
+        value={draft}
+        onChange={setDraft}
+        onBlur={() => {
+          if (draft !== time) {
+            setTime(draft);
+          }
+        }}
+      />
+    </Container>
   );
 }
 
@@ -266,19 +256,7 @@ const StyledPositionWrapper = styled('div')<{visible?: boolean}>`
 
 const SearchBarDatePickerOverlay = styled(Overlay)`
   min-width: 332px;
-  min-height: 380px;
   cursor: default;
-
-  &[data-menu-presentation='panel'] {
-    .rdrCalendarWrapper,
-    .rdrMonth {
-      width: 100%;
-    }
-  }
-`;
-
-const StyledInput = styled(Input)`
-  resize: none;
 `;
 
 const ControlsWrapper = styled('div')`

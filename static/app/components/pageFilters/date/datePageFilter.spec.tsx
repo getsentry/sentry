@@ -1,6 +1,6 @@
 import {OrganizationFixture} from 'sentry-fixture/organization';
 
-import {fireEvent, render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
+import {render, screen, userEvent} from 'sentry-test/reactTestingLibrary';
 
 import {PageFiltersStore} from 'sentry/components/pageFilters/store';
 import {OrganizationStore} from 'sentry/stores/organizationStore';
@@ -64,10 +64,12 @@ describe('DatePageFilter', () => {
     // Click 30 day period
     await userEvent.click(screen.getByRole('option', {name: 'Absolute date'}));
 
-    const fromDateInput = await screen.findByTestId('date-range-primary-from');
-    const toDateInput = screen.getByTestId('date-range-primary-to');
-    fireEvent.change(fromDateInput, {target: {value: '2017-10-03'}});
-    fireEvent.change(toDateInput, {target: {value: '2017-10-04'}});
+    await userEvent.click(
+      await screen.findByRole('button', {name: 'Tuesday, October 3, 2017'})
+    );
+    await userEvent.click(
+      screen.getByRole('button', {name: 'Wednesday, October 4, 2017'})
+    );
 
     await userEvent.click(await screen.findByRole('button', {name: 'Apply'}));
 
