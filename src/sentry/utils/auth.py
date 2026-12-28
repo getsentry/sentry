@@ -375,9 +375,9 @@ def login(
         request.session[MFA_SESSION_KEY] = str(user.id)
         request.session.modified = True
 
-    mfa_state = request.session.pop("_pending_2fa", ())
-    if organization_id is None and len(mfa_state) == 3:
-        organization_id = mfa_state[2]
+    pending_login = request.session.pop("_pending_2fa", ())
+    if organization_id is None and len(pending_login) == 3 and pending_login[0] == user.id:
+        organization_id = pending_login[2]
 
     # Check for expired passwords here after we cleared the 2fa flow.
     # While this means that users will have to pass 2fa before they can
