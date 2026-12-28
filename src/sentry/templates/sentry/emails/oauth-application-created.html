@@ -3,6 +3,15 @@
 {% load sentry_helpers %}
 
 {% block security_body %}
-  <p>A new OAuth application, "{{ application.name|sanitize_periods }}", was created in your Sentry account.</p>
-  <p><a href="{% absolute_uri "/settings/account/api/applications/" %}">View or remove your OAuth applications</a></p>
+  <p>Your Sentry account has a new API application: <strong>{{ application.name|sanitize_periods }}</strong>.</p>
+{% endblock %}
+
+{% block security_help %}
+  {% security_contact as security_email %}
+  <h4>Don't recognize this application?</h4>
+  <ol>
+    <li><a href="{% absolute_uri "/settings/account/api/applications/" %}">Remove it</a></li>
+    <li><a href="{% absolute_uri "/settings/account/security/" %}">Change your password</a></li>
+  </ol>
+  {% if security_email %}<p>Questions? Contact <a href="mailto:{{ security_email }}">{{ security_email }}</a>.</p>{% endif %}
 {% endblock %}

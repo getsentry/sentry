@@ -66,13 +66,13 @@ def generate_security_email(
     elif type == "oauth-application-created":
         assert context is not None
         assert "application" in context
-        subject = "OAuth application created in your Sentry account"
+        subject = "New API application in your Sentry account"
         template = "sentry/emails/oauth-application-created.txt"
         html_template = "sentry/emails/oauth-application-created.html"
     elif type == "oauth-application-authorized":
         assert context is not None
         assert "application" in context
-        subject = "Application authorized to access your Sentry account"
+        subject = "An application has new access to your Sentry account"
         template = "sentry/emails/oauth-application-authorized.txt"
         html_template = "sentry/emails/oauth-application-authorized.html"
     elif type == "user.removed":

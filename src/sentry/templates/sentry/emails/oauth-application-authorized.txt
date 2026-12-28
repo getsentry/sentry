@@ -3,8 +3,16 @@
 {% load sentry_helpers %}
 
 {% block security_body %}
-The application "{{ application.name|sanitize_periods }}" was authorized to access your Sentry account.
-
-Review or revoke authorized applications:
-{% absolute_uri "/settings/account/authorizations/" %}
+{{ application.name|sanitize_periods }} has new access to your Sentry account.
 {% endblock %}
+
+{% block security_help %}{% security_contact as security_email %}Don't recognize this application?
+---------------------------------
+
+1. Revoke its access:
+{% absolute_uri "/settings/account/authorizations/" %}
+
+2. Change your password:
+{% absolute_uri "/settings/account/security/" %}
+{% if security_email %}
+Questions? Contact {{ security_email }}.{% endif %}{% endblock %}

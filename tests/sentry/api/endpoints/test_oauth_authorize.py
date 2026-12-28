@@ -522,7 +522,7 @@ class OAuthAuthorizePostTest(APITestCase):
 
         [message] = mail.outbox
         assert message.to == [self.user.email]
-        assert message.subject == "Application authorized to access your Sentry account"
+        assert message.subject == "An application has new access to your Sentry account"
         assert "IP: 127.0.0.1" in message.body
         assert "/settings/account/authorizations/" in message.body
         # The name is broken up so that mail clients don't turn it into a link.

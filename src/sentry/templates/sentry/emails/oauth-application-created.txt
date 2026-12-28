@@ -3,8 +3,16 @@
 {% load sentry_helpers %}
 
 {% block security_body %}
-A new OAuth application, "{{ application.name|sanitize_periods }}", was created in your Sentry account.
-
-View or remove your OAuth applications:
-{% absolute_uri "/settings/account/api/applications/" %}
+Your Sentry account has a new API application: {{ application.name|sanitize_periods }}.
 {% endblock %}
+
+{% block security_help %}{% security_contact as security_email %}Don't recognize this application?
+---------------------------------
+
+1. Remove it:
+{% absolute_uri "/settings/account/api/applications/" %}
+
+2. Change your password:
+{% absolute_uri "/settings/account/security/" %}
+{% if security_email %}
+Questions? Contact {{ security_email }}.{% endif %}{% endblock %}

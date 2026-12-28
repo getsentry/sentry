@@ -43,7 +43,7 @@ class ApiApplicationsCreateTest(APITestCase):
         app = ApiApplication.objects.get(client_id=response.data["id"])
         [message] = mail.outbox
         assert message.to == [self.user.email]
-        assert message.subject == "OAuth application created in your Sentry account"
+        assert message.subject == "New API application in your Sentry account"
         assert app.name in message.body
         assert "IP: 127.0.0.1" in message.body
         assert "/settings/account/api/applications/" in message.body
