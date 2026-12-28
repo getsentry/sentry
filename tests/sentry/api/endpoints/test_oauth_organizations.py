@@ -1,13 +1,20 @@
+from datetime import timedelta
 from threading import Event
 from typing import Any
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from django.core import mail
 from django.db import close_old_connections, router, transaction
+from django.utils import timezone
 
 from sentry.agent_handoff.codes import HandoffFlow, ProjectSetupContext, issue_handoff
-from sentry.api.helpers.oauth_consent import has_existing_consent, persist_authorization
+from sentry.api.helpers.oauth_consent import (
+    has_existing_consent,
+    persist_authorization,
+    revoke_authorization,
+)
 from sentry.api.helpers.token_organization_grants import OrganizationSelection
 from sentry.hybridcloud.models import ApiTokenReplica
 from sentry.models.apiapplication import ApiApplication
@@ -294,6 +301,24 @@ class EditApplicationOrganizationsTest(ApplicationOrganizationsTestCase):
         self.get_success_response(authorization=authorization.id, organizationIds=[])
         self.assert_application_organizations()
 
+    def test_changes_an_expired_token_that_can_still_be_refreshed(self) -> None:
+        authorization = self.authorize(self.first, self.second)
+        with outbox_runner():
+            token = ApiToken.objects.create(
+                user=self.member,
+                application=self.application,
+                all_organizations=False,
+                expires_at=timezone.now() - timedelta(days=1),
+            )
+        self.assert_token_reaches(token, self.first, self.second)
+
+        with outbox_runner():
+            self.get_success_response(
+                authorization=authorization.id, organizationIds=[self.first.id]
+            )
+
+        self.assert_token_reaches(token, self.first)
+
     def test_rejects_an_application_with_one_organization(self) -> None:
         authorization = ApiAuthorization.objects.create(
             application=self.application, user=self.member, organization_id=self.first.id
@@ -355,6 +380,18 @@ class AgentHandoffOrganizationsTest(ApplicationOrganizationsTestCase):
         self.authorize(self.first)
         assert self.claim().get("setupCode") is not None
         self.assert_application_organizations(self.first)
+
+    def test_gives_no_organizations_when_access_is_revoked_meanwhile(self) -> None:
+        self.authorize(self.first)
+
+        def revoke_and_persist(*args: Any) -> None:
+            revoke_authorization(self.member.id, self.application.id, scoping_organization_id=None)
+            persist_authorization(*args)
+
+        with patch("sentry.agent_handoff.claims.persist_authorization", revoke_and_persist):
+            self.claim()
+
+        self.assert_application_organizations()
 
 
 @control_silo_test

@@ -494,6 +494,9 @@ def persist_authorization(
                     user_id=user_id,
                     scope_list=list(scopes),
                     organization_id=organization_id,
+                    # Without a selection, the caller relies on an earlier choice. If the user
+                    # revoked it since, the application must not reach every organization.
+                    all_organizations=not are_token_organizations_enabled(),
                 )
         except IntegrityError:
             # Serialize scope merges so concurrent approvals retain each other's scopes.

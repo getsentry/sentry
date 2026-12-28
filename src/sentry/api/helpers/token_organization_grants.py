@@ -6,8 +6,7 @@ import time
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 
-from django.db.models import Q, QuerySet
-from django.utils import timezone
+from django.db.models import QuerySet
 from rest_framework import serializers
 from rest_framework.request import Request
 
@@ -187,9 +186,9 @@ def save_authorization_organizations(
     """
     _save_grants(selection, api_authorization=authorization)
     authorization.update(all_organizations=False)
+    # Expired tokens too, since the application can be refreshing one right now.
     replicate_tokens(
         ApiToken.objects.filter(
-            Q(expires_at__isnull=True) | Q(expires_at__gt=timezone.now()),
             user_id=authorization.user_id,
             application_id=authorization.application_id,
             scoping_organization_id=authorization.organization_id,
