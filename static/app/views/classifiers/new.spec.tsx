@@ -79,7 +79,7 @@ describe('NewClassifier', () => {
     renderPage({dataset: 'trace_spans'});
 
     expect(await screen.findByText('Coming soon')).toBeInTheDocument();
-    expect(screen.queryByText('Filter classifier')).not.toBeInTheDocument();
+    expect(screen.queryByText('Filter conversation')).not.toBeInTheDocument();
   });
 
   it('keeps the project from the page filters', async () => {
