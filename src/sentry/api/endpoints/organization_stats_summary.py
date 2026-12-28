@@ -209,9 +209,7 @@ class OrganizationStatsSummaryEndpoint(OrganizationEndpoint):
             raise NoProjects("No projects available")
         return [p.id for p in projects]
 
-    def _generate_csv(
-        self, projects: dict[int, dict[str, dict[str, _CategoryStats]]]
-    ) -> str:
+    def _generate_csv(self, projects: dict[int, dict[str, dict[str, _CategoryStats]]]) -> str:
         if not len(projects):
             return ""
 

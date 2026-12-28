@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime
+from typing import Annotated
 
 import msgspec
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -58,12 +59,27 @@ class DeployResponseSerializer(serializers.Serializer):
 
 
 class DeployInput(msgspec.Struct, rename="camel"):
-    environment: str
-    name: str | None = None
-    url: str | None = None
-    date_started: datetime | None = None
-    date_finished: datetime | None = None
-    projects: list[int | str] | msgspec.UnsetType = msgspec.UNSET
+    environment: Annotated[str, msgspec.Meta(description="The environment you're deploying to")]
+    name: Annotated[str | None, msgspec.Meta(description="The optional name of the deploy")] = None
+    url: Annotated[
+        str | None, msgspec.Meta(description="The optional URL that points to the deploy")
+    ] = None
+    date_started: Annotated[
+        datetime | None,
+        msgspec.Meta(description="An optional date that indicates when the deploy started"),
+    ] = None
+    date_finished: Annotated[
+        datetime | None,
+        msgspec.Meta(
+            description="An optional date that indicates when the deploy ended. If not provided, the current time is used."
+        ),
+    ] = None
+    projects: Annotated[
+        list[int | str] | msgspec.UnsetType,
+        msgspec.Meta(
+            description="The optional list of project slugs to create a deploy within. If not provided, deploys are created for all of the release's projects."
+        ),
+    ] = msgspec.UNSET
 
 
 def parse_deploy_input(data: object) -> DeployInput:

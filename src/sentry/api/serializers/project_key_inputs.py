@@ -99,7 +99,12 @@ class DynamicSdkLoaderOptionsInput(msgspec.Struct, rename="camel"):
     }
 )
 class ProjectKeyCreateInput(msgspec.Struct, rename="camel"):
-    name: str | None = None
+    name: Annotated[
+        str | None,
+        msgspec.Meta(
+            description="The optional name of the key. If not provided it will be automatically generated."
+        ),
+    ] = None
     rate_limit: RateLimitInput | msgspec.UnsetType = msgspec.UNSET
     public: Annotated[str, msgspec.Meta(pattern=r"^[a-f0-9]{32}$")] | None = None
     secret: Annotated[str, msgspec.Meta(pattern=r"^[a-f0-9]{32}$")] | None = None
@@ -107,10 +112,19 @@ class ProjectKeyCreateInput(msgspec.Struct, rename="camel"):
 
 
 class ProjectKeyUpdateInput(msgspec.Struct, rename="camel"):
-    name: str | None = None
-    is_active: bool | msgspec.UnsetType = msgspec.UNSET
+    name: Annotated[str | None, msgspec.Meta(description="The name for the client key.")] = None
+    is_active: Annotated[
+        bool | msgspec.UnsetType,
+        msgspec.Meta(description="Activate or deactivate the client key."),
+    ] = msgspec.UNSET
     rate_limit: RateLimitInput | None | msgspec.UnsetType = msgspec.UNSET
-    browser_sdk_version: str | msgspec.UnsetType = msgspec.UNSET
+    browser_sdk_version: Annotated[
+        str | msgspec.UnsetType,
+        msgspec.Meta(
+            description="The version of the JavaScript browser SDK that the loader script loads.",
+            extra_json_schema={"enum": sorted(_BROWSER_SDK_VERSIONS)},
+        ),
+    ] = msgspec.UNSET
     dynamic_sdk_loader_options: DynamicSdkLoaderOptionsInput | None | msgspec.UnsetType = (
         msgspec.UNSET
     )
