@@ -34,8 +34,8 @@ export default function DateRangePicker({
     isDateUnavailable: maxDateRange
       ? (date: DateValue, anchor: CalendarDate | null) =>
           !!anchor &&
-          (date.compare(anchor.subtract({days: maxDateRange})) < 0 ||
-            date.compare(anchor.add({days: maxDateRange})) > 0)
+          // Both the first and last day count
+          Math.abs(date.compare(anchor)) >= maxDateRange
       : undefined,
     onChange: (range: {end: CalendarDate; start: CalendarDate}) =>
       onChange({

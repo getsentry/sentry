@@ -400,6 +400,31 @@ describe('TimeRangeSelector', () => {
     expect(screen.getByRole('button', {name: 'Apply'})).toBeDisabled();
   });
 
+  it('counts whole days toward the longest range', async () => {
+    render(
+      <ExampleTimeRangeSelector
+        utc
+        maxDateRange={3}
+        start={new Date('2017-10-10T00:00:00Z')}
+        end={new Date('2017-10-11T23:59:59Z')}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', {expanded: false}));
+    await userEvent.click(screen.getByRole('option', {name: /Absolute date/}));
+
+    const endDate = screen.getByRole('group', {name: 'End date'});
+    await userEvent.click(within(endDate).getByRole('spinbutton', {name: /day/}));
+    await userEvent.keyboard('13');
+    expect(endDate).toBeInvalid();
+    expect(screen.getByRole('button', {name: 'Apply'})).toBeDisabled();
+
+    await userEvent.click(within(endDate).getByRole('spinbutton', {name: /day/}));
+    await userEvent.keyboard('12');
+    expect(endDate).toBeValid();
+    expect(screen.getByRole('button', {name: 'Apply'})).toBeEnabled();
+  });
+
   it('uses the default absolute date', async () => {
     render(
       <ExampleTimeRangeSelector

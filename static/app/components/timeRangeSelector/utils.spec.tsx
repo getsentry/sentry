@@ -11,6 +11,7 @@ import {ConfigStore} from 'sentry/stores/configStore';
 import {
   getAbsoluteSummary,
   getArbitraryRelativePeriod,
+  getDateRangeError,
   getRelativeSummary,
   parseStatsPeriod,
 } from './utils';
@@ -124,5 +125,15 @@ describe('getAbsoluteSummary', () => {
 
     expect(screen.getByText('Dec 31, 2024 5:00 PM')).toBeInTheDocument();
     expect(screen.getByText('Jan 1, 2025 6:00 PM')).toBeInTheDocument();
+  });
+});
+
+describe('getDateRangeError', () => {
+  it('measures UTC days when daylight saving ends in the system timezone', () => {
+    const start = new Date(2017, 10, 4);
+    const end = new Date(2017, 10, 6, 23, 59, 59);
+
+    expect(getDateRangeError(start, end, {maxDateRange: 3, utc: true})).toBeNull();
+    expect(getDateRangeError(start, end, {maxDateRange: 2, utc: true})).toBe('dates');
   });
 });

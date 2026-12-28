@@ -6,6 +6,8 @@ import {DateTime, useTimezone} from '@sentry/scraps/dateTime';
 import {DEFAULT_RELATIVE_PERIODS} from 'sentry/constants';
 import {t, tn} from 'sentry/locale';
 import type {DateString} from 'sentry/types/core';
+import {getDateWithTimezoneInUtc} from 'sentry/utils/dates';
+import {DAY} from 'sentry/utils/formatters';
 
 import {TimeRangeItemLabel} from './timeRangeItemLabel';
 import type {TimeRangeItem} from './types';
@@ -203,12 +205,17 @@ function AbsoluteRangeSummary({
 export function getDateRangeError(
   start: Date | undefined,
   end: Date | undefined,
-  maxDateRange?: number
+  {maxDateRange, utc}: {maxDateRange?: number; utc?: boolean | null}
 ): 'dates' | 'times' | null {
   if (!start || !end) {
     return null;
   }
-  const isTooLong = !!maxDateRange && moment(end).diff(start, 'days') > maxDateRange;
+  // Page filters reset ranges that are any longer than this. Measure the applied moments
+  // like they do, since the hours in a day can differ between their timezones.
+  const duration =
+    getDateWithTimezoneInUtc(end, utc).getTime() -
+    getDateWithTimezoneInUtc(start, utc).getTime();
+  const isTooLong = !!maxDateRange && duration > maxDateRange * DAY;
   if (isTooLong) {
     return 'dates';
   }

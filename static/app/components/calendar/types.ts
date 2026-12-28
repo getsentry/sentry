@@ -44,7 +44,7 @@ export interface DateRangePickerProps {
   endDate?: Date;
   maxDate?: Date;
   /**
-   * The most days the last day can be after the first.
+   * The most days that can be selected, including the first and last one.
    */
   maxDateRange?: number;
   minDate?: Date;

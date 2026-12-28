@@ -190,11 +190,10 @@ export function TimeRangeSelector({
     };
   });
 
-  const hasDateRangeErrors = !!getDateRangeError(
-    internalValue.start,
-    internalValue.end,
-    maxDateRange
-  );
+  const hasDateRangeErrors = !!getDateRangeError(internalValue.start, internalValue.end, {
+    maxDateRange,
+    utc: internalValue.utc,
+  });
 
   const getOptions = useCallback(
     (items: TimeRangeItem[]): Array<SelectOption<string>> => {

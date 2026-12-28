@@ -107,7 +107,7 @@ describe('DateRangePicker', () => {
   it('limits the range only after the first day is selected', async () => {
     render(<RangePicker maxDateRange={3} />);
 
-    // Further than 3 days from the selected range, but it starts a new range
+    // Outside of the 3 days around the selected range, but it starts a new range
     const firstDay = await screen.findByRole('button', {
       name: 'Friday, October 20, 2017',
     });
@@ -115,10 +115,10 @@ describe('DateRangePicker', () => {
     await userEvent.click(firstDay);
 
     expect(
-      screen.getByRole('button', {name: /^Monday, October 23, 2017/})
+      screen.getByRole('button', {name: /^Sunday, October 22, 2017/})
     ).not.toHaveAttribute('aria-disabled');
     expect(
-      screen.getByRole('button', {name: 'Tuesday, October 24, 2017'})
+      screen.getByRole('button', {name: 'Monday, October 23, 2017'})
     ).toHaveAttribute('aria-disabled', 'true');
   });
 });

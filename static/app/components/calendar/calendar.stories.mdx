@@ -86,7 +86,7 @@ Pair it with a `DateField` for each end of the range. Touch devices have no plat
 <DateRangePicker startDate={startDate} endDate={endDate} onChange={setRange} />
 ```
 
-`maxDateRange` limits how far apart the two days can be. It applies after the first day is selected, so a range can start on any day.
+`maxDateRange` limits how many days can be selected, including the first and last one. It applies after the first day is selected, so a range can start on any day.
 
 <Storybook.Demo>
   <DateRangePickerDemo maxDateRange={7} />

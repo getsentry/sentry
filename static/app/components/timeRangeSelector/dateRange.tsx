@@ -121,7 +121,7 @@ function BaseDateRange({
     .toDate();
 
   const fieldProps = {
-    error: getDateRangeError(start, end, maxDateRange),
+    error: getDateRangeError(start, end, {maxDateRange, utc}),
     minDate,
     maxDate: today,
   };
