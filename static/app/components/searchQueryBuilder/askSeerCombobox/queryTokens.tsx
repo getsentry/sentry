@@ -79,7 +79,7 @@ function NewQueryTokens({
 
   if (visualizations && visualizations.length > 0) {
     tokens.push(
-      <Stack key="visualization">
+      <Stack key="visualization" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Visualization')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
           {visualizations.map((visualization, vIdx) =>
@@ -97,7 +97,7 @@ function NewQueryTokens({
 
   if (interval) {
     tokens.push(
-      <Stack key="interval">
+      <Stack key="interval" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Interval')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
           <QueryParamChip value={interval} />
@@ -108,7 +108,7 @@ function NewQueryTokens({
 
   if (groupBys && groupBys.length > 0) {
     tokens.push(
-      <Stack key="groupBy">
+      <Stack key="groupBy" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Group By')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
           {groupBys.map((groupBy, idx) => (
@@ -132,7 +132,7 @@ function NewQueryTokens({
     const visibleFields = extraFields.slice(0, MAX_FIELD_CHIPS);
 
     tokens.push(
-      <Stack key="fields">
+      <Stack key="fields" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Fields')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
           {visibleFields.map(field => (
@@ -147,7 +147,7 @@ function NewQueryTokens({
   // Display absolute date range if start and end are provided
   if (start && end) {
     tokens.push(
-      <Stack key="timeRange">
+      <Stack key="timeRange" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Time Range')}</ExploreParamTitle>
         <Flex as="span" wrap="wrap" gap="xs" overflow="hidden">
           <QueryParamChip value={formatDateRange(start, end, ' - ')} />
@@ -156,7 +156,7 @@ function NewQueryTokens({
     );
   } else if (statsPeriod && statsPeriod.length > 0) {
     tokens.push(
-      <Stack key="timeRange">
+      <Stack key="timeRange" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Time Range')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
           <QueryParamChip value={statsPeriod} />
@@ -171,7 +171,7 @@ function NewQueryTokens({
       .map(id => projects.find(project => project.id === String(id))?.slug ?? String(id));
     const overflowCount = selectedProjectIds.length - shownSlugs.length;
     tokens.push(
-      <Stack key="projects">
+      <Stack key="projects" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Projects')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
           {shownSlugs.map(slug => (
@@ -190,7 +190,7 @@ function NewQueryTokens({
     const rawSort = descending ? sort.slice(1) : sort;
     const formattedSort = isEquation(rawSort) ? stripEquationPrefix(rawSort) : rawSort;
     tokens.push(
-      <Stack key="sort">
+      <Stack key="sort" minWidth="0" maxWidth="100%">
         <ExploreParamTitle>{t('Sort')}</ExploreParamTitle>
         <Stack as="span" gap="xs" overflow="hidden">
           <QueryParamChip value={formattedSort + (descending ? ' Desc' : ' Asc')} />
@@ -270,12 +270,14 @@ function ExploreParamTitle({children}: {children: React.ReactNode}) {
 
 function QueryParamChip({value}: {value: string}) {
   return (
-    <Chip.Root readonly size="sm">
-      <Chip.Value ellipsis variant="primary">
-        <InfoText mode="overflowOnly" title={value} variant="inherit">
-          {value}
-        </InfoText>
-      </Chip.Value>
-    </Chip.Root>
+    <Container as="span" display="block" width="fit-content" minWidth="0" maxWidth="100%">
+      <Chip.Root readonly size="sm">
+        <Chip.Value ellipsis variant="primary">
+          <InfoText mode="overflowOnly" title={value} variant="inherit">
+            {value}
+          </InfoText>
+        </Chip.Value>
+      </Chip.Root>
+    </Container>
   );
 }
