@@ -1,6 +1,14 @@
-import {useCallback, useEffect, useMemo, useState, type ReactNode} from 'react';
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import {parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
 
+import {LinkButton} from '@sentry/scraps/button';
 import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {Tabs} from '@sentry/scraps/tabs';
 
@@ -9,7 +17,9 @@ import {LoadingIndicator} from 'sentry/components/loadingIndicator';
 import {Placeholder} from 'sentry/components/placeholder';
 import {t} from 'sentry/locale';
 import {trackAnalytics} from 'sentry/utils/analytics';
+import {decodeScalar} from 'sentry/utils/queryString';
 import {parseAsUtcDateTime} from 'sentry/utils/url/parseAsUtcDateTime';
+import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -34,6 +44,7 @@ import {
   type MessageBubble,
 } from './utils/conversationMessages';
 import {parseConversationTree} from './utils/conversationTree';
+import {getConversationsListUrl} from './utils/urlParams';
 
 function useConversationDetailQueryState() {
   return useQueryStates(
@@ -141,10 +152,36 @@ export default function ConversationDetailPage() {
     ? (projects.find(p => p.slug === projectSlug) ?? {slug: projectSlug})
     : undefined;
 
+  const location = useLocation();
+  const referrer = decodeScalar(location.query.referrer) ?? null;
+  const trackPageView = useEffectEvent(() =>
+    trackAnalytics('conversations.detail.page-view', {organization, referrer})
+  );
   useEffect(() => {
-    trackAnalytics('conversations.detail.page-view', {organization});
+    trackPageView();
+    // Once per conversation, not again when its URL changes otherwise.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies
-  }, [organization, conversationId]);
+  }, [conversationId]);
+
+  // Once per conversation in a tree, when its sub-conversations are known: how many
+  // conversations use trees, and how deep and wide they get.
+  const isTreeLoaded = tree !== null && !subConversations.isLoading;
+  const trackTreeView = useEffectEvent(() => {
+    if (tree) {
+      trackAnalytics('conversations.detail.tree-view', {
+        organization,
+        depth: tree.ancestorIds.length,
+        child_count: subConversations.subConversations.length,
+        has_more_children: subConversations.hasMore,
+      });
+    }
+  });
+  useEffect(() => {
+    if (isTreeLoaded) {
+      trackTreeView();
+    }
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies
+  }, [conversationId, isTreeLoaded]);
 
   const handleSelectSpan = useCallback(
     (spanId: string, message?: MessageBubble) => {
@@ -177,7 +214,11 @@ export default function ConversationDetailPage() {
 
   return (
     <ViewportConstrainedPage background="secondary">
-      <ConversationsBreadcrumbs conversationId={conversationId} />
+      <ConversationsBreadcrumbs
+        conversationId={conversationId}
+        ancestorIds={tree?.ancestorIds}
+        projectId={projectId}
+      />
       <ConversationSummary
         classifiers={classifiers}
         stats={stats}
@@ -210,6 +251,18 @@ export default function ConversationDetailPage() {
           )}
           {activeTab === 'transcript' && messages.length > 0 && (
             <Flex align="center" gap="sm">
+              {subConversations.hasMore && subConversations.search && (
+                <LinkButton
+                  size="sm"
+                  to={getConversationsListUrl(organization.slug, {
+                    ...subConversations.search,
+                    projects: projectId === undefined ? undefined : [projectId],
+                    referrer: 'conversation-tree-children',
+                  })}
+                >
+                  {t('All sub-conversations')}
+                </LinkButton>
+              )}
               <ExpandAllButton
                 isExpanded={expandAll?.open ?? false}
                 onToggle={toggleExpandAll}

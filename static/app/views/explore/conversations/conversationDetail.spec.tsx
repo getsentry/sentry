@@ -915,14 +915,38 @@ describe('ConversationDetailPage sub-conversations', () => {
     endTimestamp: 1_600_000,
   });
 
-  function mockSubConversations(body: unknown[] = [CHILD]) {
-    return MockApiClient.addMockResponse({url: LIST_URL, body});
+  function mockSubConversations(
+    body: unknown[] = [CHILD],
+    {hasMore = false}: {hasMore?: boolean} = {}
+  ) {
+    return MockApiClient.addMockResponse({
+      url: LIST_URL,
+      body,
+      headers: hasMore
+        ? {
+            Link: `<${LIST_URL}?cursor=0:100:0>; rel="next"; results="true"; cursor="0:100:0"`,
+          }
+        : undefined,
+    });
+  }
+
+  function getTopBar() {
+    return waitFor(() => {
+      const banner = screen
+        .getAllByRole('banner')
+        .find(element =>
+          within(element).queryByRole('button', {name: 'Copy conversation ID'})
+        );
+      expect(banner).toBeDefined();
+      return banner!;
+    });
   }
 
   beforeEach(() => {
     Element.prototype.scrollTo = jest.fn();
     Element.prototype.scrollIntoView = jest.fn();
     MockApiClient.clearMockResponses();
+    jest.mocked(trackAnalytics).mockClear();
     act(() => {
       PageFiltersStore.reset();
       PageFiltersStore.init();
@@ -936,6 +960,10 @@ describe('ConversationDetailPage sub-conversations', () => {
 
     expect(await screen.findByText('Second answer')).toBeInTheDocument();
     expect(listRequest).not.toHaveBeenCalled();
+    expect(trackAnalytics).not.toHaveBeenCalledWith(
+      'conversations.detail.tree-view',
+      expect.anything()
+    );
   });
 
   it('shows the direct sub-conversations in the transcript', async () => {
@@ -952,6 +980,59 @@ describe('ConversationDetailPage sub-conversations', () => {
         per_page: 100,
         sort: ['conversation.conversationId'],
       })
+    );
+    await waitFor(() =>
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'conversations.detail.tree-view',
+        expect.objectContaining({depth: 1, child_count: 1, has_more_children: false})
+      )
+    );
+    expect(
+      screen.queryByRole('button', {name: 'All sub-conversations'})
+    ).not.toBeInTheDocument();
+  });
+
+  it('links to the conversations above it', async () => {
+    mockApis(
+      null,
+      CONVERSATION_BODY,
+      {},
+      {conversationTree: `top~middle~${CONVERSATION_ID}`}
+    );
+    mockSubConversations([]);
+    renderPage();
+
+    const topBar = await getTopBar();
+    const parent = await within(topBar).findByRole('link', {name: 'Conversation middle'});
+    expect(parent).toHaveAttribute(
+      'href',
+      expect.stringContaining('/explore/agents/conversations/middle/?')
+    );
+    expect(parent).toHaveAttribute(
+      'href',
+      expect.stringContaining('referrer=conversation-tree-ancestor')
+    );
+    expect(
+      within(topBar).getByRole('link', {name: 'Conversation top'})
+    ).toBeInTheDocument();
+  });
+
+  it('links to all sub-conversations when there are more than it shows', async () => {
+    mockApis(null, CONVERSATION_BODY, {}, {conversationTree: TREE});
+    mockSubConversations([CHILD], {hasMore: true});
+    renderPage();
+
+    const allLink = await screen.findByRole('button', {name: 'All sub-conversations'});
+    const href = allLink.getAttribute('href') ?? '';
+    expect(href).toContain('/explore/agents/?');
+    expect(new URL(href, 'https://sentry.io').searchParams.get('query')).toBe(
+      `gen_ai.conversation.tree:"${TREE}~*" !gen_ai.conversation.tree:"${TREE}~*~*"`
+    );
+    await waitFor(() =>
+      expect(trackAnalytics).toHaveBeenCalledWith(
+        'conversations.detail.tree-view',
+        expect.objectContaining({has_more_children: true})
+      )
     );
   });
 });
