@@ -125,7 +125,6 @@ def send_search_agent_start_request(
     metric_context: dict[str, Any] | None = None,
     viewer_context: SeerViewerContext | None = None,
     cross_event: bool = False,
-    code_mode: bool = False,
     result_target: SearchAgentResultTarget | None = None,
     referrer: SearchAgentReferrer | None = None,
     transformation_capabilities: TransformationCapabilities | None = None,
@@ -145,13 +144,13 @@ def send_search_agent_start_request(
 
     options: dict[str, Any] = {
         "cross_event": cross_event,
-        "code_mode": code_mode,
+        "code_mode": True,
     }
     if model_name is not None:
         options["model_name"] = model_name
     if metric_context is not None:
         options["metric_context"] = metric_context
-    if code_mode and transformation_capabilities is not None:
+    if transformation_capabilities is not None:
         options["transformation_capabilities"] = transformation_capabilities
     if result_target is not None:
         options["result_target"] = result_target.value
@@ -246,11 +245,6 @@ class SearchAgentStartEndpoint(OrganizationEndpoint):
                 viewer_context=viewer_context,
                 cross_event=features.has(
                     "organizations:seer-assisted-query-cross-event-explorer",
-                    organization,
-                    actor=request.user,
-                ),
-                code_mode=features.has(
-                    "organizations:seer-assisted-query-codemode",
                     organization,
                     actor=request.user,
                 ),

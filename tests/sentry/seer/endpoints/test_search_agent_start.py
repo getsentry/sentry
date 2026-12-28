@@ -77,7 +77,7 @@ class SendSearchAgentStartRequestTest(TestCase):
             )
 
     @patch("sentry.receivers.outbox.cell.make_search_agent_start_request")
-    def test_flag_options_default_to_false(self, mock_request: Mock) -> None:
+    def test_default_options_sent_to_seer(self, mock_request: Mock) -> None:
         mock_request.return_value = Mock(status=200, json=Mock(return_value={"run_id": 42}))
 
         send_search_agent_start_request(
@@ -88,8 +88,8 @@ class SendSearchAgentStartRequestTest(TestCase):
         )
 
         sent_options = mock_request.call_args[0][0]["options"]
-        for flag in ["cross_event", "code_mode"]:
-            assert sent_options[flag] is False
+        assert sent_options["cross_event"] is False
+        assert sent_options["code_mode"] is True
         assert "result_target" not in sent_options
         assert "source" not in sent_options
 
@@ -104,14 +104,13 @@ class SendSearchAgentStartRequestTest(TestCase):
             natural_language_query="errors today",
             model_name="gpt-5",
             cross_event=True,
-            code_mode=True,
             result_target=SearchAgentResultTarget.AGENT_SEARCH,
             referrer=SearchAgentReferrer.MCP,
         )
 
         sent_options = mock_request.call_args[0][0]["options"]
-        for flag in ["cross_event", "code_mode"]:
-            assert sent_options[flag] is True
+        assert sent_options["cross_event"] is True
+        assert sent_options["code_mode"] is True
         assert sent_options["model_name"] == "gpt-5"
         assert sent_options["result_target"] == "agent_search"
         assert sent_options["source"] == "mcp"
@@ -156,9 +155,8 @@ class SearchAgentStartEndpointTest(APITestCase):
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
     @with_feature("organizations:seer-assisted-query-cross-event-explorer")
-    @with_feature("organizations:seer-assisted-query-codemode")
     def test_start_forwards_feature_flags(self, mock_send_request: MagicMock) -> None:
-        """Feature flags are forwarded to Seer as request options. Code mode tested separately."""
+        """Feature flags are forwarded to Seer as request options."""
         mock_send_request.return_value = Mock(seer_run_state_id=42, uuid="run-uuid")
 
         response = self._post()
@@ -179,31 +177,6 @@ class SearchAgentStartEndpointTest(APITestCase):
         assert response.status_code == status.HTTP_200_OK
         kwargs = mock_send_request.call_args.kwargs
         assert kwargs["cross_event"] is False
-
-    @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
-    @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
-    @with_feature("organizations:seer-assisted-query-codemode")
-    def test_code_mode_enabled_by_flag(self, mock_send_request: MagicMock) -> None:
-        """Code mode follows the flag without callers opting in."""
-        mock_send_request.return_value = Mock(seer_run_state_id=42, uuid="run-uuid")
-
-        response = self._post()
-
-        assert response.status_code == status.HTTP_200_OK
-        assert mock_send_request.call_args.kwargs["code_mode"] is True
-
-    @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
-    @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
-    def test_code_mode_option_ignored_without_flag(self, mock_send_request: MagicMock) -> None:
-        """A client-sent code_mode option can't enable code mode without the flag."""
-        mock_send_request.return_value = Mock(seer_run_state_id=42, uuid="run-uuid")
-
-        response = self._post(options={"code_mode": True, "model_name": "gpt-5"})
-
-        assert response.status_code == status.HTTP_200_OK
-        kwargs = mock_send_request.call_args.kwargs
-        assert kwargs["code_mode"] is False
-        assert kwargs["model_name"] == "gpt-5"
 
     @patch("sentry.seer.endpoints.search_agent_start.send_search_agent_start_request")
     @patch("django.conf.settings.SEER_AUTOFIX_URL", "https://seer.example.com")
@@ -330,7 +303,6 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
                 self.subTest(expected=expected),
                 self.feature(
                     {
-                        "organizations:seer-assisted-query-codemode": True,
                         "organizations:visibility-explore-view": spans,
                         "organizations:ourlogs-enabled": logs,
                         "organizations:tracemetrics-enabled": metrics,
@@ -344,19 +316,6 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
                 assert body["options"]["transformation_capabilities"] == {"datasets": expected}
                 assert body["project_ids"] == [self.project.id]
                 assert body["org_id"] == self.organization.id
-
-    def test_code_mode_disabled_omits_capabilities(self) -> None:
-        with self.feature(
-            {
-                "organizations:seer-assisted-query-codemode": False,
-            }
-        ):
-            response = self._post(options={"code_mode": True})
-
-        assert response.status_code == status.HTTP_200_OK
-        options_sent = self.transport.call_args[0][0]["options"]
-        assert options_sent["code_mode"] is False
-        assert "transformation_capabilities" not in options_sent
 
     def test_client_cannot_claim_capabilities(self) -> None:
         for capabilities in [None, {"datasets": ["spans"]}]:
@@ -372,14 +331,7 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
     def test_omitted_options_preserve_route_default(self) -> None:
         option_variants: list[dict[str, Any]] = [{}, {"options": None}]
         for extra_data in option_variants:
-            with (
-                self.subTest(extra_data=extra_data),
-                self.feature(
-                    {
-                        "organizations:seer-assisted-query-codemode": True,
-                    }
-                ),
-            ):
+            with self.subTest(extra_data=extra_data):
                 response = self._post(**extra_data)
 
                 assert response.status_code == status.HTTP_200_OK
@@ -392,12 +344,7 @@ class SearchAgentTransformationCapabilitiesTest(APITestCase):
 
     def test_capabilities_preserve_query_options(self) -> None:
         metric_context = {"metric_name": "http.request.duration", "metric_type": "distribution"}
-        with self.feature(
-            {
-                "organizations:seer-assisted-query-codemode": True,
-                "organizations:tracemetrics-enabled": True,
-            }
-        ):
+        with self.feature({"organizations:tracemetrics-enabled": True}):
             response = self._post(
                 strategy="Metrics",
                 options={
