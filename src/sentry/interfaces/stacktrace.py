@@ -100,6 +100,9 @@ def get_context(
 
 
 def is_newest_frame_first(event: Any) -> bool:
+    # circular: sentry.auth.principal imports sentry.api
+    from sentry.auth.principal import has_user
+
     # TODO: Investigate if we should keep this special-casing for python, since we don't special
     # case it anywhere else we check stacktrace order. If we do remove it, we might consider
     # ditching this helper altogether, and just checking and using the option value directly in the
@@ -107,7 +110,7 @@ def is_newest_frame_first(event: Any) -> bool:
     # (See https://github.com/getsentry/sentry/pull/96719 for more context.)
     newest_first = event.platform not in ("python", None)
 
-    if env.request and env.request.user.is_authenticated:
+    if env.request and has_user(env.request.user):
         options = user_option_service.get_many(
             filter=dict(user_ids=[env.request.user.id], keys=["stacktrace_order"])
         )

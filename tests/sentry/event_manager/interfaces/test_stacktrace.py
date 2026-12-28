@@ -2,10 +2,14 @@ from typing import Any
 from unittest import mock
 
 import pytest
+from rest_framework.request import Request
 
+from sentry.app import env
 from sentry.event_manager import EventManager
-from sentry.interfaces.stacktrace import get_context, is_url
+from sentry.interfaces.stacktrace import get_context, is_newest_frame_first, is_url
+from sentry.service_accounts.principal import ServiceAccountPrincipal
 from sentry.services import eventstore
+from sentry.testutils.cases import TestCase
 from sentry.testutils.pytest.fixtures import InstaSnapshotter
 from tests.sentry.event_manager.interfaces import CustomSnapshotter as CustomSnapshotterBase
 
@@ -148,3 +152,22 @@ def test_get_stacktrace_with_filename_function_lineno_and_context(
             ]
         )
     )
+
+
+class IsNewestFrameFirstTest(TestCase):
+    def test_service_account_uses_platform_default(self) -> None:
+        http_request = self.make_request()
+        # DRF copies the principal to the Django request that `env.request` holds.
+        Request(http_request).user = ServiceAccountPrincipal(
+            service_account_id=1, organization_id=self.organization.id, name="service-account"
+        )
+        python_event = eventstore.backend.create_event(
+            project_id=self.project.id, data={"platform": "python"}
+        )
+        javascript_event = eventstore.backend.create_event(
+            project_id=self.project.id, data={"platform": "javascript"}
+        )
+
+        with env.active_request(http_request):
+            assert is_newest_frame_first(python_event) is False
+            assert is_newest_frame_first(javascript_event) is True
