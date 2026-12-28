@@ -5,6 +5,7 @@ import {IconProfiling} from '@sentry/icons/profiling';
 
 import {Button, ButtonBar, LinkButton} from '@sentry/scraps/button';
 import {InfoTip} from '@sentry/scraps/info';
+import {Flex} from '@sentry/scraps/layout';
 
 import {SectionHeading} from 'sentry/components/charts/styles';
 import {FrameContent} from 'sentry/components/stackTrace/frame/frameContent';
@@ -289,7 +290,7 @@ export function SpanProfileDetails({metadata, span}: SpanProfileDetailsProps) {
 
   return (
     <SpanContainer>
-      <SpanDetails>
+      <Flex align="center" gap="md" padding="xs md">
         <SpanDetailsItem grow>
           <SectionHeading>{t('Most Frequent Stacks in this Span')}</SectionHeading>
         </SpanDetailsItem>
@@ -347,7 +348,7 @@ export function SpanProfileDetails({metadata, span}: SpanProfileDetailsProps) {
             {t('Profile')}
           </LinkButton>
         </SpanDetailsItem>
-      </SpanDetails>
+      </Flex>
       <StackTraceViewStateProvider platform={metadata.platform || 'other'}>
         <StackTraceProvider
           event={profileEvent}
@@ -503,13 +504,6 @@ const SpanContainer = styled('div')`
   border-radius: ${p => p.theme.radius.md};
   overflow: hidden;
 `;
-const SpanDetails = styled('div')`
-  padding: ${p => p.theme.space.xs} ${p => p.theme.space.md};
-  display: flex;
-  align-items: center;
-  gap: ${p => p.theme.space.md};
-`;
-
 const SpanDetailsItem = styled('span')<{grow?: boolean}>`
   flex: ${p => (p.grow ? '1 2 auto' : 'flex: 0 1 auto')};
 

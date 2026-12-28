@@ -80,7 +80,7 @@ export default function GroupingInfo({
         <GroupInfoSummary groupInfo={groupInfo} showGroupingConfig={showGroupingConfig} />
         {feedbackComponent}
       </Flex>
-      <ToggleContainer>
+      <Flex justify="start" paddingBottom="lg">
         <SegmentedControl
           aria-label={t('Filter by contribution')}
           size="xs"
@@ -92,7 +92,7 @@ export default function GroupingInfo({
           </SegmentedControl.Item>
           <SegmentedControl.Item key="all">{t('All Values')}</SegmentedControl.Item>
         </SegmentedControl>
-      </ToggleContainer>
+      </Flex>
       {variants
         .filter(variant => variant.contributes || showNonContributing)
         .map((variant, index, filteredVariants) => (
@@ -108,11 +108,6 @@ export default function GroupingInfo({
     </Fragment>
   );
 }
-
-const ToggleContainer = styled(Flex)`
-  justify-content: flex-start;
-  padding-bottom: ${p => p.theme.space.lg};
-`;
 
 const VariantDivider = styled('hr')`
   padding-top: ${p => p.theme.space.md};
