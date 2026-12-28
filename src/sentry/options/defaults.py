@@ -295,6 +295,14 @@ register(
     flags=FLAG_ALLOW_EMPTY | FLAG_PRIORITIZE_DISK | FLAG_AUTOMATOR_MODIFIABLE,
 )
 
+# Personal tokens that can be created from one IP address per UTC day. 0 turns the limit off.
+register(
+    "api.rate-limit.personal-token-create",
+    type=Int,
+    default=20,
+    flags=FLAG_AUTOMATOR_MODIFIABLE,
+)
+
 register(
     "api.permission-scope-audit.enabled",
     type=Bool,
