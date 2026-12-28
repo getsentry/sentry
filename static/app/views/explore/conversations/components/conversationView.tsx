@@ -179,9 +179,15 @@ export function ConversationViewContent({
     }
   }, [canAutoFetchNextPage, isLoading, loadNextPage, needsMoreSelectionData]);
 
+  // Search selects each match as the user steps through them. A sheet would
+  // cover the search bar, so it stays closed until the user taps the match.
+  const [searchedSpanId, setSearchedSpanId] = useState<string | null>(null);
+  const sheetNode = selectedNode?.id === searchedSpanId ? undefined : selectedNode;
+
   const handleSelectAndOpenDetail = useCallback(
     (node: AITraceSpanNode, message?: MessageBubble) => {
       setTimelineDefaultDismissed(false);
+      setSearchedSpanId(null);
       handleSelectNode(node, message);
     },
     [handleSelectNode]
@@ -234,6 +240,7 @@ export function ConversationViewContent({
                 loadMore={loadNextPage}
                 onSelectMatch={({spanId, range, message}) => {
                   centerOnSelect(spanId, range);
+                  setSearchedSpanId(spanId);
                   handleSelectSpan(spanId, message);
                 }}
               />
@@ -284,22 +291,26 @@ export function ConversationViewContent({
             )}
           </Fragment>
         }
-        right={
-          // Show the detail pane once a span is resolved: a deep link or manual
-          // selection (either tab), or the timeline's default span. While
-          // loading, only the deep-linked skeleton is known.
-          isDetailLoading || displayedNode ? (
+        onCloseDetail={handleCloseDetail}
+        renderDetail={({isSheet}) => {
+          // Show the detail once a span is resolved: a deep link or manual
+          // selection (either tab), or the timeline's default span. A sheet
+          // covers the timeline, so it skips the default. While loading, only
+          // the deep-linked skeleton is known.
+          const node = isSheet ? sheetNode : displayedNode;
+          return isDetailLoading || node ? (
             <ConversationSpanDetail
+              embedded={isSheet}
               isLoading={isDetailLoading}
               scrollResetKey={activeTab}
-              node={displayedNode ?? undefined}
-              traceId={displayedNode ? (nodeTraceMap?.get(displayedNode.id) ?? '') : ''}
+              node={node}
+              traceId={node ? (nodeTraceMap.get(node.id) ?? '') : ''}
               activeTab={detailState.detailTab}
               onTabChange={detailTab => setDetailState({detailTab})}
               onClose={handleCloseDetail}
             />
-          ) : null
-        }
+          ) : null;
+        }}
       />
     </TraceStateProvider>
   );
