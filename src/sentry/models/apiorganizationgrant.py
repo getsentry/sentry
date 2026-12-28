@@ -11,6 +11,8 @@ from sentry.db.models import DefaultFieldsModel, FlexibleForeignKey, control_sil
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 
 if TYPE_CHECKING:
+    from sentry.auth.services.auth import AuthenticatedToken
+    from sentry.hybridcloud.models.apitokenreplica import ApiTokenReplica
     from sentry.models.apitoken import ApiToken
 
 
@@ -65,7 +67,14 @@ class OrganizationAccess(NamedTuple):
     sso_identity_ids: list[int]
 
 
-def get_organization_access(token: ApiToken) -> OrganizationAccess:
+def get_organization_access(
+    token: AuthenticatedToken | ApiToken | ApiTokenReplica,
+) -> OrganizationAccess:
+    from sentry.models.apitoken import ApiToken
+
+    if not isinstance(token, ApiToken):
+        return OrganizationAccess(token.organization_ids, token.sso_identity_ids)
+
     grants = get_organization_grants(token)
     if grants is None:
         return OrganizationAccess(organization_ids=None, sso_identity_ids=[])
@@ -85,9 +94,12 @@ def get_organization_grants(token: ApiToken) -> list[ApiOrganizationGrant] | Non
     """
     from sentry.models.apiauthorization import ApiAuthorization
 
-    grants = ApiOrganizationGrant.objects.order_by("organization_id")
     if token.application_id is None:
-        return None if token.all_organizations else list(grants.filter(api_token=token))
+        if token.all_organizations:
+            return None
+        return list(
+            ApiOrganizationGrant.objects.filter(api_token=token).order_by("organization_id")
+        )
 
     authorization = ApiAuthorization.objects.get_or_none(
         user_id=token.user_id,
@@ -98,7 +110,11 @@ def get_organization_grants(token: ApiToken) -> list[ApiOrganizationGrant] | Non
         return None
     if authorization is None:
         return []
-    return list(grants.filter(api_authorization=authorization))
+    return list(
+        ApiOrganizationGrant.objects.filter(api_authorization=authorization).order_by(
+            "organization_id"
+        )
+    )
 
 
 def get_current_grants(grants: QuerySet[ApiOrganizationGrant]) -> list[ApiOrganizationGrant]:

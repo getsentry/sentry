@@ -5,9 +5,11 @@ Limits a user token to the organizations its user chose. `get_organization_grant
 
 from __future__ import annotations
 
+from collections.abc import Collection
+
 from sentry.api.exceptions import TokenOrganizationRequired
 from sentry.auth.services.access.service import access_service
-from sentry.auth.services.auth import AuthenticatedToken
+from sentry.models.apiorganizationgrant import get_organization_access
 from sentry.models.apitoken import is_api_token_auth
 from sentry.organizations.services.organization.model import (
     RpcOrganizationMemberSummary,
@@ -19,8 +21,7 @@ def get_token_organization_ids(auth: object) -> list[int] | None:
     """The organizations the token is limited to, or None when it isn't limited."""
     if not is_api_token_auth(auth):
         return None
-    token = AuthenticatedToken.from_token(auth)
-    return token.organization_ids if token is not None else None
+    return get_organization_access(auth).organization_ids
 
 
 def get_token_organization_error(
@@ -36,17 +37,19 @@ def get_token_organization_error(
     if member is None or not is_api_token_auth(auth):
         return None
 
-    token = AuthenticatedToken.from_token(auth)
-    if token is None or token.organization_ids is None:
+    organization_ids, sso_identity_ids = get_organization_access(auth)
+    if organization_ids is None:
         return None
 
     organization = organization_context.organization
-    if organization.id in token.organization_ids and _meets_sso_requirement(token, member):
+    if organization.id in organization_ids and _meets_sso_requirement(sso_identity_ids, member):
         return None
-    return TokenOrganizationRequired(organization, is_application=token.application_id is not None)
+    return TokenOrganizationRequired(organization, is_application=auth.application_id is not None)
 
 
-def _meets_sso_requirement(token: AuthenticatedToken, member: RpcOrganizationMemberSummary) -> bool:
+def _meets_sso_requirement(
+    sso_identity_ids: Collection[int], member: RpcOrganizationMemberSummary
+) -> bool:
     """
     Whether the token was given the organization with the SSO identity the member has now.
 
@@ -60,6 +63,6 @@ def _meets_sso_requirement(token: AuthenticatedToken, member: RpcOrganizationMem
     identity = access_service.get_auth_identity_for_user(provider.id, member.user_id)
     return (
         identity is not None
-        and identity.id in token.sso_identity_ids
+        and identity.id in sso_identity_ids
         and access_service.auth_identity_is_valid(provider, identity, member)
     )
