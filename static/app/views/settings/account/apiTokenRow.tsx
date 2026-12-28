@@ -20,7 +20,11 @@ export const API_TOKEN_COLUMNS: TableColumnConfig[] = [
 ];
 
 /** The columns when the row has `ssoOrganizations`. */
-export const API_TOKEN_SSO_COLUMNS = API_TOKEN_COLUMNS.toSpliced(3, 0, {key: 'sso'});
+export const API_TOKEN_SSO_COLUMNS = API_TOKEN_COLUMNS.toSpliced(3, 0, {
+  key: 'sso',
+  // Keep organization names readable on small screens, where the table scrolls.
+  width: 'minmax(240px, auto)',
+});
 
 type Props = {
   onRemove: (token: InternalAppApiToken) => void;
