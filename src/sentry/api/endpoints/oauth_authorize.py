@@ -258,6 +258,6 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 authorization,
                 request.user.id,
                 decision["selected_organization_id"],
-                get_session_sso_identity_ids(request, request.user.id),
+                get_session_sso_identity_ids(request, require_user(request).id),
             )
         )
