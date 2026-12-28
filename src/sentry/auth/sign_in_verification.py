@@ -18,7 +18,6 @@ import secrets
 from datetime import timedelta
 from time import time
 from typing import TypedDict
-from urllib.parse import urlencode
 
 from django.conf import settings
 from django.http import HttpRequest
@@ -239,7 +238,6 @@ def check_code(request: Request, user: User, pending: PendingSignIn, code: str) 
 
 
 def _send_code(user: User, code: str, ip_address: str) -> None:
-    recover_query = urlencode({"email": user.email})
     message = MessageBuilder(
         subject=f"{settings.EMAIL_SUBJECT_PREFIX}Your sign-in code",
         template="sentry/emails/sign-in-verification.txt",
@@ -251,7 +249,7 @@ def _send_code(user: User, code: str, ip_address: str) -> None:
             "email": user.email,
             "ip_address": ip_address,
             "datetime": timezone.now(),
-            "recover_url": absolute_uri(f"{reverse('sentry-account-recover')}?{recover_query}"),
+            "recover_url": absolute_uri(reverse("sentry-account-recover")),
         },
     )
     message.send_async([user.email], raise_on_failure=True)
