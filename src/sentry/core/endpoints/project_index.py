@@ -51,14 +51,14 @@ class ProjectIndexEndpoint(Endpoint):
             id__in=AuthProviderReplica.objects.values("organization_id"),
         )
 
-    def _get_token_sso_errors(self, request: Request) -> dict[str, SsoRequired]:
+    def _get_token_sso_errors(self, request: Request) -> dict[int, SsoRequired]:
         """Why SSO rules reject the token, by organization ID."""
         if not has_token_sso_rules():
             return {}
 
         user_id = require_user(request).id
         errors = {}
-        for organization in self._get_organizations_with_sso(user_id):
+        for organization in self._get_organizations_with_sso(user_id).order_by("id"):
             context = organization_service.get_access_context(
                 organization_id=organization.id, user_id=user_id
             )
@@ -66,7 +66,7 @@ class ProjectIndexEndpoint(Endpoint):
                 continue
             error = get_token_sso_error(request.auth, context)
             if error is not None:
-                errors[str(organization.id)] = error
+                errors[organization.id] = error
         return errors
 
     def _get_organizations_needing_sso(self, request: Request) -> list[Organization]:
@@ -153,9 +153,15 @@ class ProjectIndexEndpoint(Endpoint):
                 queryset = queryset.exclude(organization__in=needs_sso)
             elif request.auth and not request.user.is_sentry_app:
                 rejections = self._get_token_sso_errors(request)
-                if org_id_filter and org_id_filter in rejections:
-                    raise rejections[org_id_filter]
                 queryset = queryset.exclude(organization_id__in=rejections)
+                hidden = [
+                    error
+                    for organization_id, error in rejections.items()
+                    if org_id_filter in (None, "", str(organization_id))
+                ]
+                # An empty list would hide why the token can't see anything.
+                if hidden and not queryset.exists():
+                    raise hidden[0]
 
         query = request.GET.get("query")
         if query:

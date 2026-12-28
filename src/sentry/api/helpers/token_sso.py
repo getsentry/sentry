@@ -348,12 +348,14 @@ def get_token_sso_error(
     auth: object, organization_context: RpcUserOrganizationContext
 ) -> SsoRequired | None:
     """Return why the organization's SSO rules reject the user token, if they do."""
-    if needs_token_replacement(auth, organization_context.organization.id):
-        return TokenReplacementRequired()
+    organization = organization_context.organization
+    if needs_token_replacement(auth, organization.id):
+        return TokenReplacementRequired(organization)
     member = organization_context.member
     if member is not None and needs_token_authorization(auth, member):
         token = AuthenticatedToken.from_token(auth)
         return TokenAuthorizationRequired(
-            is_application=token is not None and token.application_id is not None
+            organization,
+            is_application=token is not None and token.application_id is not None,
         )
     return None

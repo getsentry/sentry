@@ -34,6 +34,13 @@ def require_authorization_after(token_id: int) -> AbstractContextManager[None]:
     )
 
 
+def assert_token_authorization_required(response: Response, organization: Organization) -> None:
+    # sentry-cli only prints `detail` when it is a string.
+    assert isinstance(response.data["detail"], str)
+    assert f"'{organization.slug}' requires single sign-on (SSO)" in response.data["detail"]
+    assert response["WWW-Authenticate"] == 'Bearer error="token_authorization_required"'
+
+
 class TokenAuthorizationTestCase(TokenSsoTestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -81,7 +88,7 @@ class TokenAuthorizationTestCase(TokenSsoTestCase):
                 reached.append(organization)
             else:
                 assert response.status_code == 403
-                assert response.data["detail"]["code"] == "token-authorization-required"
+                assert_token_authorization_required(response, organization)
         assert reached == list(organizations)
 
 
@@ -174,8 +181,8 @@ class TokenAuthorizationTest(TokenAuthorizationTestCase):
             personal_response = self.request_organization(personal, self.sso_organization)
             application_response = self.request_organization(application, self.sso_organization)
 
-        assert PERSONAL_TOKENS_PATH in personal_response.data["detail"]["message"]
-        assert "reconnect the application" in application_response.data["detail"]["message"]
+        assert PERSONAL_TOKENS_PATH in personal_response.data["detail"]
+        assert "reconnect the application" in application_response.data["detail"]
 
     def test_does_not_describe_organization_to_non_members(self) -> None:
         token = self.create_token(user=self.create_user())
@@ -223,7 +230,7 @@ class TokenAuthorizationTest(TokenAuthorizationTestCase):
             ]
             response = list_projects(organizationId=self.other_sso_organization.id)
             assert response.status_code == 403
-            assert response.data["detail"]["code"] == "token-authorization-required"
+            assert_token_authorization_required(response, self.other_sso_organization)
 
         assert len(list_projects().data) == 2
 
