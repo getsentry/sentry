@@ -289,6 +289,110 @@ describe('EvaluationResults', () => {
     expect(await screen.findByText('Confidence')).toBeInTheDocument();
   });
 
+  it('prefers the reported confidence of a boolean', () => {
+    render(
+      <EvaluationResults
+        answers={[{kind: 'boolean', key: 'isRefund', probability: 0.92, confidence: 0.8}]}
+      />
+    );
+
+    expect(screen.getByText('80%')).toBeInTheDocument();
+    expect(screen.queryByText('92%')).not.toBeInTheDocument();
+  });
+
+  it('shows the selected choices next to all options', () => {
+    render(
+      <EvaluationResults
+        questions={[
+          {
+            key: 'topics',
+            kind: 'question',
+            type: 'multi_choice',
+            criteria: {billing: 'Charges', bug: null, praise: null},
+          },
+        ]}
+        answers={[
+          {
+            kind: 'multi_choice',
+            key: 'topics',
+            choices: ['billing', 'bug'],
+            confidence: 0.7,
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText('billing, bug')).toBeInTheDocument();
+    expect(screen.getByText('praise')).toBeInTheDocument();
+    expect(screen.getByText('70%')).toBeInTheDocument();
+  });
+
+  it('shows extracted values and those that were not found', () => {
+    render(
+      <EvaluationResults
+        questions={[
+          {
+            key: 'total',
+            kind: 'question',
+            type: 'extract_number',
+            instructions: 'Amount due',
+          },
+        ]}
+        answers={[
+          {
+            kind: 'extract',
+            key: 'total',
+            type: 'extract_number',
+            value: 1080,
+            confidence: 0.99,
+            nullProbability: 0.01,
+          },
+          {
+            kind: 'extract',
+            key: 'contacts',
+            type: 'multi_extract_text',
+            value: ['Dana', 'Priya'],
+            nullProbability: undefined,
+          },
+          {
+            kind: 'extract',
+            key: 'poNumber',
+            type: 'extract_text',
+            value: null,
+            confidence: 0.42,
+            nullProbability: 0.95,
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText('Amount due')).toBeInTheDocument();
+    expect(screen.getByText('1080')).toBeInTheDocument();
+    expect(screen.getByText('99%')).toBeInTheDocument();
+    expect(screen.getByText('multi_extract_text')).toBeInTheDocument();
+    expect(screen.getByText('Dana')).toBeInTheDocument();
+    expect(screen.getByText('Priya')).toBeInTheDocument();
+    expect(screen.getByText('Not in source')).toBeInTheDocument();
+    expect(screen.queryByText('42%')).not.toBeInTheDocument();
+  });
+
+  it('shows the coordinates of a box', () => {
+    render(
+      <EvaluationResults
+        answers={[
+          {
+            kind: 'box',
+            key: 'signature',
+            box: {top: 12, left: 40, bottom: 96, right: 210},
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText('box')).toBeInTheDocument();
+    expect(screen.getByText('top 12, left 40, bottom 96, right 210')).toBeInTheDocument();
+  });
+
   it('shows no confidence when the answer has none', () => {
     render(
       <EvaluationResults
