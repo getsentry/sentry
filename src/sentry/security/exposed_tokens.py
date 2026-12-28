@@ -456,7 +456,9 @@ def _revoke_app_token(
             assert api_token.application_id is not None
             deleted.update(
                 revoke_authorization(
-                    api_token.user_id, api_token.application_id, api_token.scoping_organization_id
+                    api_token.user_id,
+                    api_token.application_id,
+                    scoping_organization_id=api_token.scoping_organization_id,
                 )
             )
     return app_token.result(outcome)

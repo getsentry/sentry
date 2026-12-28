@@ -121,7 +121,7 @@ class ApiAuthorizationsEndpoint(Endpoint):
             revoke_authorization(
                 api_authorization.user_id,
                 api_authorization.application_id,
-                api_authorization.organization_id,
+                scoping_organization_id=api_authorization.organization_id,
             )
 
         return Response(status=204)
