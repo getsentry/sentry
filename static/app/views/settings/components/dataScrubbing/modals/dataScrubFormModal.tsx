@@ -72,11 +72,12 @@ function buildRule(
     : {id, source, type, method};
 }
 
+// Attribute names can contain single quotes, so only reject pasted Relay selectors.
 const attributeSchema = z
   .string()
   .refine(
-    value => !value.includes("'"),
-    t('Enter an attribute name without single quotes.')
+    value => !/\$[a-z_]+\.attributes\.'/.test(value),
+    t('Enter an attribute name, not a full selector.')
   );
 
 export type DataScrubFormModalProps = ModalRenderProps & {
