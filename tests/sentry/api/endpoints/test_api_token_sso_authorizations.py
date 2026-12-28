@@ -10,6 +10,7 @@ from sentry.testutils.helpers.impersonation import simulate_impersonation
 from sentry.testutils.helpers.options import override_options
 from sentry.testutils.silo import control_silo_test
 from sentry.users.models.user import User
+from tests.sentry.api.helpers.test_token_sso import assert_token_replacement_required
 from tests.sentry.api.helpers.test_token_sso_authorization import (
     TokenAuthorizationTestCase,
     require_authorization_after,
@@ -116,7 +117,7 @@ class ApiTokenSsoAuthorizationsTest(TokenAuthorizationTestCase):
             response = self.authorize(self.sso_organization)
 
         assert response.status_code == 403
-        assert response.data["detail"]["code"] == "token-replacement-required"
+        assert_token_replacement_required(response, self.sso_organization)
 
     def test_rejects_token_authentication(self) -> None:
         response = self.client.post(
