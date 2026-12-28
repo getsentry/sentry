@@ -6,7 +6,7 @@ import {Container, Flex} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {t, tct} from 'sentry/locale';
+import {t} from 'sentry/locale';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {DiscoverDatasets} from 'sentry/utils/discover/types';
 import {useOrganization} from 'sentry/utils/useOrganization';
@@ -121,7 +121,7 @@ export function LogAttributeView({attribute, identity}: LogAttributeViewProps) {
         <Container data-test-id="seer-log-attribute-breakdown" width="100%">
           <TagDistributionPanel
             formatCount={(count, total) =>
-              tct('[count] of [total] nearby logs', {
+              t('%(count)s of %(total)s nearby logs', {
                 count: count.toLocaleString(),
                 total: total.toLocaleString(),
               })

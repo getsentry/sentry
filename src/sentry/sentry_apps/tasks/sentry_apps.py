@@ -11,7 +11,6 @@ from django.urls import reverse
 from requests import HTTPError, Timeout
 from requests.exceptions import ChunkedEncodingError, ConnectionError, RequestException
 from sentry_sdk import traces
-from taskbroker_client.constants import CompressionType
 from taskbroker_client.retry import NoRetriesRemainingError, Retry, RetryTaskError, retry_task
 
 from sentry import analytics, nodestore, options
@@ -781,7 +780,6 @@ def get_webhook_data(
         on=_SENTRY_APP_WEBHOOK_RETRY_ON,
         ignore=_SENTRY_APP_WEBHOOK_RETRY_IGNORE,
     ),
-    compression_type=CompressionType.ZSTD,
     processing_deadline_duration=12,
     silo_mode=SiloMode.CELL,
     silenced_exceptions=_SENTRY_APP_WEBHOOK_SILENCED,

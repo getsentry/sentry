@@ -51,7 +51,6 @@ const INTEGRATION_FEATURE_PLAN_TYPE: Record<string, PlanType> = {
   'integrations-enterprise-alert-rule': 'business',
   'integrations-enterprise-incident-management': 'business',
   'integrations-event-hooks': 'business',
-  'integrations-scm-multi-org': 'business',
   'integrations-ticket-rules': 'business',
 };
 
@@ -178,9 +177,7 @@ function mapFeatureGroups({
   // There are some deprecated plugins that require this logic that some customers may see.
   const disabledReason =
     disabled && gatedFeatureGroups.length && gatedFeatureGroups[0]!.plan
-      ? tct('Requires [planName] Plan or above', {
-          planName: displayPlanName(gatedFeatureGroups[0]!.plan),
-        })
+      ? t('Requires %s Plan or above', displayPlanName(gatedFeatureGroups[0]!.plan))
       : disabled
         ? t('Integration unavailable on your billing plan.')
         : null;
@@ -197,7 +194,7 @@ type RenderProps = {
   /**
    * The text (translated) reason the integration cannot be installed.
    */
-  disabledReason: React.ReactNode;
+  disabledReason: string | null;
   /**
    * Features grouped by what plan they belong to.
    */

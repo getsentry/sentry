@@ -12,7 +12,7 @@ from sentry import options
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import DEFAULT_DURATION_BUDGET, cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint
+from sentry.api.bases.project import ProjectEndpoint, ProjectTelemetryPermission
 from sentry.api.serializers import EventSerializer, IssueEventSerializer, serialize
 from sentry.api.serializers.models.event import EventSerializerResponse, GroupEventDetailsResponse
 from sentry.api.utils import get_date_range_from_params, to_valid_int_id
@@ -113,6 +113,7 @@ def wrap_event_response(
 @cell_silo_endpoint
 class ProjectEventDetailsEndpoint(ProjectEndpoint):
     owner = ApiOwner.ISSUES
+    permission_classes = (ProjectTelemetryPermission,)
     max_acceptable_duration = DEFAULT_DURATION_BUDGET
     publish_status = {
         "GET": ApiPublishStatus.PUBLIC,

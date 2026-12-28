@@ -1,6 +1,5 @@
 import os
 from dataclasses import asdict
-from datetime import timedelta
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -17,7 +16,6 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.apidocs.response_coverage import find_violations
 from sentry.constants import ObjectStatus
 from sentry.deletions.models.scheduleddeletion import CellScheduledDeletion
-from sentry.deletions.tasks.scheduled import run_deletion, run_scheduled_deletions
 from sentry.inbox.endpoints.base import OrganizationInboxEndpoint
 from sentry.inbox.endpoints.organization_inbox import OrganizationInboxIndexEndpoint
 from sentry.inbox.endpoints.organization_inbox_count import (
@@ -40,7 +38,6 @@ from sentry.inbox.notebook import (
 )
 from sentry.inbox.types import SYSTEM_ACTOR
 from sentry.notifications.models.inboxitem import InboxItem
-from sentry.notifications.models.inboxitemevent import InboxItemEvent
 from sentry.silo.base import SiloMode
 from sentry.tasks.merge import merge_groups
 from sentry.testutils.cases import APITestCase
@@ -97,19 +94,6 @@ def test_api_schema(route: str, endpoint: type[OrganizationInboxEndpoint]) -> No
         assert {"auth_token": [scope]} in operation["security"]
 
 
-def test_delete_api_schema() -> None:
-    schema = generate_schema(
-        "organizations/<str:organization_id_or_slug>/inbox/", view=OrganizationInboxIndexEndpoint
-    )
-    operation = next(iter(schema["paths"].values()))["delete"]
-    assert "204" in operation["responses"]
-    assert "content" not in operation["responses"]["204"]
-    assert "requestBody" not in operation
-    assert {"id", "subject_type", "subject_id", "event_type", "recipient", "is_read"} <= {
-        parameter["name"] for parameter in operation["parameters"]
-    }
-
-
 @with_feature("organizations:universal-inbox")
 class OrganizationInboxIndexTest(APITestCase):
     endpoint = "sentry-api-0-organization-inbox"
@@ -157,6 +141,7 @@ class OrganizationInboxIndexTest(APITestCase):
             "title": self.group.title,
             "metadata": {
                 "shortId": self.group.qualified_short_id,
+                "status": "unresolved",
                 "project": {"id": str(self.group.project_id), "slug": self.group.project.slug},
             },
         }
@@ -745,74 +730,6 @@ class OrganizationInboxUpdateTest(APITestCase):
         assert selected.last_read_at is None
         assert other.last_read_at is not None
 
-    def test_restoring_is_personal_and_organization_scoped(self) -> None:
-        removed = self.create_inbox_item(status=ObjectStatus.PENDING_DELETION)
-        other_user = self.create_inbox_item(
-            user=self.create_user(), status=ObjectStatus.PENDING_DELETION
-        )
-        other_org = self.create_inbox_item(
-            organization=self.create_organization(), status=ObjectStatus.PENDING_DELETION
-        )
-        deleting = self.create_inbox_item(
-            subject_id="deleting", status=ObjectStatus.DELETION_IN_PROGRESS
-        )
-        response = self.get_success_response(
-            self.organization.slug,
-            qs_params={"id": [removed.id, other_user.id, other_org.id, deleting.id, 0]},
-            undoRemoval=True,
-        )
-
-        assert response.data == {"updatedCount": 1}
-        removed.refresh_from_db()
-        assert removed.status == ObjectStatus.ACTIVE
-        assert removed.last_read_at is None
-        other_user.refresh_from_db()
-        other_org.refresh_from_db()
-        deleting.refresh_from_db()
-        assert other_user.status == ObjectStatus.PENDING_DELETION
-        assert other_org.status == ObjectStatus.PENDING_DELETION
-        assert deleting.status == ObjectStatus.DELETION_IN_PROGRESS
-
-    @freeze_time()
-    def test_restore_and_mark_read(self) -> None:
-        item = self.create_inbox_item(status=ObjectStatus.PENDING_DELETION)
-
-        response = self.get_success_response(self.organization.slug, undoRemoval=True, isRead=True)
-
-        assert response.data == {"updatedCount": 1}
-        item.refresh_from_db()
-        assert item.status == ObjectStatus.ACTIVE
-        assert item.last_read_at == timezone.now()
-
-    def test_undo_removal_false_has_no_effect(self) -> None:
-        active = self.create_inbox_item(subject_id="active")
-        removed = self.create_inbox_item(status=ObjectStatus.PENDING_DELETION)
-
-        response = self.get_success_response(self.organization.slug, undoRemoval=False)
-
-        assert response.data == {"updatedCount": 0}
-        active.refresh_from_db()
-        removed.refresh_from_db()
-        assert active.status == ObjectStatus.ACTIVE
-        assert active.last_read_at is None
-        assert removed.status == ObjectStatus.PENDING_DELETION
-        assert removed.last_read_at is None
-
-    @freeze_time()
-    def test_undo_removal_false_only_updates_active_items_read_state(self) -> None:
-        active = self.create_inbox_item(subject_id="active")
-        removed = self.create_inbox_item(status=ObjectStatus.PENDING_DELETION)
-
-        response = self.get_success_response(self.organization.slug, undoRemoval=False, isRead=True)
-
-        assert response.data == {"updatedCount": 1}
-        active.refresh_from_db()
-        removed.refresh_from_db()
-        assert active.status == ObjectStatus.ACTIVE
-        assert active.last_read_at == timezone.now()
-        assert removed.status == ObjectStatus.PENDING_DELETION
-        assert removed.last_read_at is None
-
     def test_archive_preserves_history_and_read_state(self) -> None:
         read_at = before_now(minutes=1)
         item = self.create_inbox_item(last_read_at=read_at)
@@ -933,9 +850,7 @@ class OrganizationInboxUpdateTest(APITestCase):
             {"isRead": "invalid"},
             {"isArchived": None},
             {"isArchived": "invalid"},
-            {"undoRemoval": None},
-            {"undoRemoval": "invalid"},
-            {"isRead": True, "undoRemoval": "invalid"},
+            {"undoRemoval": True},
             {"isRemoved": False},
             {"isRemoved": True},
         ):
@@ -1016,314 +931,3 @@ class OrganizationInboxUpdateTest(APITestCase):
     def test_feature_disabled(self) -> None:
         with self.feature({"organizations:universal-inbox": False}):
             self.get_error_response(self.organization.slug, isRead=True, status_code=404)
-
-
-@with_feature("organizations:universal-inbox")
-class OrganizationInboxDeleteTest(APITestCase):
-    endpoint = "sentry-api-0-organization-inbox"
-    method = "delete"
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.login_as(self.user)
-
-    @freeze_time()
-    def test_remove_all_is_scoped_and_uses_bulk_queries(self) -> None:
-        items = [self.create_inbox_item(subject_id=str(index)) for index in range(3)]
-        events = [self.create_inbox_item_event(item) for item in items]
-        other_user = self.create_inbox_item(user=self.create_user())
-        other_org = self.create_inbox_item(organization=self.create_organization())
-        deleting = self.create_inbox_item(
-            subject_id="deleting", status=ObjectStatus.DELETION_IN_PROGRESS
-        )
-
-        with CaptureQueriesContext(connections[router.db_for_write(InboxItem)]) as queries:
-            self.get_success_response(self.organization.slug)
-
-        updates = [
-            query
-            for query in queries
-            if query["sql"].startswith('UPDATE "notifications_inboxitem"')
-        ]
-        inserts = [
-            query
-            for query in queries
-            if query["sql"].startswith('INSERT INTO "sentry_regionscheduleddeletion"')
-        ]
-        assert len(updates) == 1
-        assert len(inserts) == 1
-        for item in items:
-            item.refresh_from_db()
-            assert item.status == ObjectStatus.PENDING_DELETION
-            assert item.last_read_at is None
-        for item in (other_user, other_org):
-            item.refresh_from_db()
-            assert item.status == ObjectStatus.ACTIVE
-        deleting.refresh_from_db()
-        assert deleting.status == ObjectStatus.DELETION_IN_PROGRESS
-        scheduled = CellScheduledDeletion.objects.filter(model_name="InboxItem")
-        assert {record.object_id for record in scheduled} == {item.id for item in items}
-        for record in scheduled:
-            assert record.app_label == InboxItem._meta.app_label
-            assert record.date_scheduled == timezone.now() + timedelta(hours=1)
-            assert record.actor_id == self.user.id
-        assert InboxItemEvent.objects.filter(id__in=[event.id for event in events]).count() == 3
-
-        response = self.client.get(reverse(self.endpoint, args=[self.organization.slug]))
-        assert response.status_code == 200
-        assert response.data == []
-        response = self.client.get(
-            reverse("sentry-api-0-organization-inbox-count", args=[self.organization.slug]),
-            {"is_read": "false"},
-        )
-        assert response.status_code == 200
-        assert response.data == {"count": 0}
-
-    def test_delete_and_undo_archived_item(self) -> None:
-        item = self.create_inbox_item(is_archived=True)
-        event = self.create_inbox_item_event(item)
-        self.get_success_response(self.organization.slug)
-        assert not CellScheduledDeletion.objects.filter(model_name="InboxItem").exists()
-
-        query = {"is_archived": "true", "id": item.id}
-        self.get_success_response(self.organization.slug, qs_params=query)
-        item.refresh_from_db()
-        assert item.status == ObjectStatus.PENDING_DELETION
-        assert CellScheduledDeletion.objects.filter(
-            model_name="InboxItem", object_id=item.id
-        ).exists()
-        response = self.get_success_response(
-            self.organization.slug, method="put", qs_params=query, isArchived=False
-        )
-        assert response.data == {"updatedCount": 0}
-
-        response = self.get_success_response(
-            self.organization.slug, method="put", qs_params=query, undoRemoval=True
-        )
-        assert response.data == {"updatedCount": 1}
-        item.refresh_from_db()
-        assert item.status == ObjectStatus.ACTIVE
-        assert item.is_archived
-        assert item.events.get().id == event.id
-
-    def test_selected_ids_cannot_remove_other_inboxes(self) -> None:
-        target = self.create_inbox_item(subject_id="target")
-        untouched = self.create_inbox_item(subject_id="untouched")
-        other_user = self.create_inbox_item(user=self.create_user())
-        other_org = self.create_inbox_item(organization=self.create_organization())
-
-        self.get_success_response(
-            self.organization.slug,
-            qs_params={"id": [target.id, target.id, other_user.id, other_org.id, 0]},
-        )
-
-        target.refresh_from_db()
-        assert target.status == ObjectStatus.PENDING_DELETION
-        for item in (untouched, other_user, other_org):
-            item.refresh_from_db()
-            assert item.status == ObjectStatus.ACTIVE
-        assert list(
-            CellScheduledDeletion.objects.filter(model_name="InboxItem").values_list(
-                "object_id", flat=True
-            )
-        ) == [target.id]
-
-    def test_shared_filters_intersect(self) -> None:
-        target = self.create_inbox_item(subject_id="1")
-        self.create_inbox_item_event(target, type="issue.user_assigned")
-        self.create_inbox_item_event(target, type="issue.user_assigned")
-        other_event = self.create_inbox_item(subject_id="2")
-        self.create_inbox_item_event(other_event, type="issue.user_mentioned")
-        already_read = self.create_inbox_item(
-            subject_id="3", last_activity_at=before_now(minutes=1), last_read_at=timezone.now()
-        )
-        self.create_inbox_item_event(already_read, type="issue.user_assigned")
-
-        self.get_success_response(
-            self.organization.slug,
-            qs_params={
-                "id": [target.id, other_event.id, already_read.id],
-                "subject_type": ["issue"],
-                "event_type": ["issue.user_assigned"],
-                "is_read": "false",
-            },
-        )
-
-        assert list(
-            InboxItem.objects.filter(status=ObjectStatus.PENDING_DELETION).values_list(
-                "id", flat=True
-            )
-        ) == [target.id]
-        assert CellScheduledDeletion.objects.filter(model_name="InboxItem").count() == 1
-
-    @freeze_time()
-    def test_repeated_removal_does_not_extend_grace_period(self) -> None:
-        item = self.create_inbox_item()
-        self.get_success_response(self.organization.slug)
-        scheduled = CellScheduledDeletion.objects.get(model_name="InboxItem", object_id=item.id)
-        original_due = scheduled.date_scheduled
-
-        with freeze_time(timezone.now() + timedelta(minutes=10)):
-            self.get_success_response(self.organization.slug)
-
-        scheduled.refresh_from_db()
-        assert scheduled.date_scheduled == original_due
-        assert CellScheduledDeletion.objects.filter(model_name="InboxItem").count() == 1
-
-    @freeze_time()
-    def test_events_and_item_are_deleted_only_after_grace_period(self) -> None:
-        item = self.create_inbox_item()
-        event = self.create_inbox_item_event(item)
-        self.get_success_response(self.organization.slug)
-
-        with freeze_time(timezone.now() + timedelta(minutes=59)), self.tasks():
-            run_scheduled_deletions()
-        assert InboxItem.objects.filter(id=item.id).exists()
-        assert InboxItemEvent.objects.filter(id=event.id).exists()
-
-        with freeze_time(timezone.now() + timedelta(hours=1)), self.tasks():
-            run_scheduled_deletions()
-        assert not InboxItem.objects.filter(id=item.id).exists()
-        assert not InboxItemEvent.objects.filter(id=event.id).exists()
-        assert not CellScheduledDeletion.objects.filter(model_name="InboxItem").exists()
-
-    @freeze_time()
-    def test_restoring_preserves_item_and_events(self) -> None:
-        item = self.create_inbox_item()
-        event = self.create_inbox_item_event(item)
-        self.get_success_response(self.organization.slug)
-        self.get_success_response(self.organization.slug, method="put", undoRemoval=True)
-
-        with freeze_time(timezone.now() + timedelta(hours=1)), self.tasks():
-            run_scheduled_deletions()
-
-        item.refresh_from_db()
-        assert item.status == ObjectStatus.ACTIVE
-        assert InboxItemEvent.objects.filter(id=event.id).exists()
-        assert not CellScheduledDeletion.objects.filter(model_name="InboxItem").exists()
-
-    @freeze_time()
-    def test_removing_a_restored_item_invalidates_queued_deletion(self) -> None:
-        item = self.create_inbox_item()
-        event = self.create_inbox_item_event(item)
-        self.get_success_response(self.organization.slug)
-        original = CellScheduledDeletion.objects.get(model_name="InboxItem", object_id=item.id)
-
-        with freeze_time(original.date_scheduled):
-            CellScheduledDeletion.objects.filter(id=original.id).update(in_progress=True)
-            self.get_success_response(self.organization.slug, method="put", undoRemoval=True)
-            self.get_success_response(self.organization.slug)
-            scheduled = CellScheduledDeletion.objects.get(model_name="InboxItem", object_id=item.id)
-            assert scheduled.date_scheduled == timezone.now() + timedelta(hours=1)
-            with self.tasks():
-                run_deletion(deletion_id=original.id)
-
-        assert InboxItem.objects.filter(id=item.id, status=ObjectStatus.PENDING_DELETION).exists()
-        assert InboxItemEvent.objects.filter(id=event.id).exists()
-        assert CellScheduledDeletion.objects.filter(model_name="InboxItem").count() == 1
-
-    def test_no_matches(self) -> None:
-        item = self.create_inbox_item()
-        self.get_success_response(self.organization.slug, qs_params={"id": [0]})
-        item.refresh_from_db()
-        assert item.status == ObjectStatus.ACTIVE
-        assert not CellScheduledDeletion.objects.filter(model_name="InboxItem").exists()
-
-    def test_recipient_filter(self) -> None:
-        team = self.create_inbox_item(subject_id="team")
-        self.create_inbox_item_event(inbox_item=team, type="issue.team_assigned")
-        user = self.create_inbox_item(subject_id="user")
-        self.create_inbox_item_event(inbox_item=user, type="issue.user_assigned")
-
-        self.get_success_response(self.organization.slug, qs_params={"recipient": "team"})
-
-        team.refresh_from_db()
-        user.refresh_from_db()
-        assert team.status == ObjectStatus.PENDING_DELETION
-        assert user.status == ObjectStatus.ACTIVE
-        assert list(
-            CellScheduledDeletion.objects.filter(model_name="InboxItem").values_list(
-                "object_id", flat=True
-            )
-        ) == [team.id]
-
-    def test_invalid_filters_do_not_remove_items(self) -> None:
-        item = self.create_inbox_item()
-        for filters in (
-            {"recipient": "invalid"},
-            {"id": "invalid"},
-            {"subject_type": "unknown"},
-            {"event_type": "unknown"},
-            {"subject_id": "1"},
-            {"is_read": "invalid"},
-            {"is_archived": "invalid"},
-        ):
-            with self.subTest(filters=filters):
-                response = self.get_error_response(
-                    self.organization.slug, qs_params=filters, status_code=400
-                )
-                assert "detail" in response.data
-        item.refresh_from_db()
-        assert item.status == ObjectStatus.ACTIVE
-        assert not CellScheduledDeletion.objects.filter(model_name="InboxItem").exists()
-
-    def test_scheduling_failure_rolls_back_removal(self) -> None:
-        item = self.create_inbox_item()
-        with patch.object(
-            CellScheduledDeletion.objects,
-            "bulk_create",
-            side_effect=RuntimeError("schedule failed"),
-        ):
-            self.get_error_response(self.organization.slug, status_code=500)
-        item.refresh_from_db()
-        assert item.status == ObjectStatus.ACTIVE
-        assert not CellScheduledDeletion.objects.filter(model_name="InboxItem").exists()
-
-    def test_member_with_inbox_write_scope_and_no_project_membership(self) -> None:
-        member = self.create_user()
-        self.create_member(organization=self.organization, user=member, role="member", teams=[])
-        item = self.create_inbox_item(user=member)
-        token = self.create_user_auth_token(user=member, scope_list=["inbox:write"])
-        with assume_test_silo_mode(SiloMode.CONTROL):
-            self.client.logout()
-
-        self.get_success_response(
-            self.organization.slug,
-            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
-        )
-
-        item.refresh_from_db()
-        assert item.status == ObjectStatus.PENDING_DELETION
-
-    def test_remove_requires_inbox_write(self) -> None:
-        with assume_test_silo_mode(SiloMode.CONTROL):
-            self.client.logout()
-        for scope in ("org:read", "user_preference:write", "inbox:read"):
-            with self.subTest(scope=scope):
-                token = self.create_user_auth_token(user=self.user, scope_list=[scope])
-                self.get_error_response(
-                    self.organization.slug,
-                    extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
-                    status_code=403,
-                )
-
-    def test_org_token_is_rejected(self) -> None:
-        token = generate_token(self.organization.slug, "")
-        self.create_org_auth_token(
-            organization_id=self.organization.id,
-            name="Inbox test token",
-            token_hashed=hash_token(token),
-            token_last_characters=token[-4:],
-            scope_list=["org:read"],
-        )
-        with assume_test_silo_mode(SiloMode.CONTROL):
-            self.client.logout()
-        self.get_error_response(
-            self.organization.slug,
-            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token}"},
-            status_code=403,
-        )
-
-    def test_feature_disabled(self) -> None:
-        with self.feature({"organizations:universal-inbox": False}):
-            self.get_error_response(self.organization.slug, status_code=404)

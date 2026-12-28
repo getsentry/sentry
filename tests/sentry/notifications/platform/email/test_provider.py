@@ -144,6 +144,19 @@ class EmailRendererTest(TestCase):
             for text_block in block.blocks:
                 validate_text_block(text_block, str(text_content), str(html_content))
 
+    def test_plain_text_part_is_not_html_escaped(self) -> None:
+        template = NotificationRenderedTemplate(
+            subject="It's done",
+            body=[ParagraphSection(blocks=[PlainTextBlock(text='a < b & it\'s "quoted"')])],
+            footer="Don't reply",
+        )
+
+        email = render_email(self.data, template)
+
+        assert "It's done" in email.body
+        assert 'a < b & it\'s "quoted"' in email.body
+        assert "Don't reply" in email.body
+
     def test_xss_protection(self) -> None:
         xss_template = NotificationRenderedTemplate(
             subject="Test XSS",
@@ -225,6 +238,19 @@ class EmailRendererTest(TestCase):
         email = render_email(self.data, rendered_template)
 
         assert email.subject == "[Project] Test subject"
+
+    def test_email_subject_replaces_subject_header(self) -> None:
+        rendered_template = NotificationRenderedTemplate(
+            subject="Event subject",
+            body=[],
+            email_subject_prefix="[Project] ",
+            email_subject="Stable\nsubject",
+        )
+
+        email = render_email(self.data, rendered_template)
+
+        assert email.subject == "[Project] Stable subject"
+        assert "[Project] Event subject" in email.body
 
     def test_subject_removes_line_breaks(self) -> None:
         rendered_template = NotificationRenderedTemplate(

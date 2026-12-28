@@ -172,4 +172,56 @@ describe('useMetricDetectorAnomalyThresholds', () => {
       [1609459260000, 12.3],
     ]);
   });
+
+  it('moves bounds one interval later when the series is plotted at bucket end', async () => {
+    const organization = OrganizationFixture();
+
+    const bucketStartSeconds = 1609459200;
+
+    const intervalSeconds = 3600;
+
+    MockApiClient.addMockResponse({
+      url: `/organizations/${organization.slug}/detectors/123/anomaly-data/`,
+      body: {
+        data: [
+          {
+            external_alert_id: 24,
+            timestamp: bucketStartSeconds,
+            value: 100,
+            yhat_lower: 80,
+            yhat_upper: 120,
+          },
+        ],
+      },
+    });
+
+    const bucketEndMs = (bucketStartSeconds + intervalSeconds) * 1000;
+
+    const seriesAtBucketEnd = [
+      {seriesName: 'count()', data: [{name: bucketEndMs, value: 100}]},
+    ];
+
+    const {result} = renderHookWithProviders(
+      () =>
+        useMetricDetectorAnomalyThresholds({
+          detectorId: '123',
+          detectionType: 'dynamic',
+          startTimestamp: bucketStartSeconds,
+          endTimestamp: bucketStartSeconds + intervalSeconds,
+          series: seriesAtBucketEnd,
+          bucketEndIntervalSeconds: intervalSeconds,
+        }),
+      {organization}
+    );
+
+    await waitFor(() => {
+      expect(result.current.anomalyThresholdSeries).toHaveLength(2);
+    });
+
+    const [upperSeries, lowerSeries] = result.current.anomalyThresholdSeries;
+
+    expect(upperSeries?.data).toEqual([[bucketEndMs, 120]]);
+
+    expect(lowerSeries?.data).toEqual([[bucketEndMs, 80]]);
+  });
 });

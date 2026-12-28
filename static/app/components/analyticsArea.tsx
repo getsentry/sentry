@@ -54,7 +54,7 @@ export function AnalyticsArea({
   const parentArea = useAnalyticsArea();
   const area = overrideParent || !parentArea ? name : `${parentArea}.${name}`;
   const markerId = useId();
-  const showMarkers = useAnalyticsXRayActive();
+  const showMarkers = useAnalyticsXRayActive('areas');
 
   // Analytics XRay Mode outlines the DOM between these markers. They are
   // siblings of `children`, not a wrapper: `{false}` keeps its slot when the

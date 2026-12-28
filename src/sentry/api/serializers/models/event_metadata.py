@@ -1,4 +1,5 @@
-from typing import Annotated, TypedDict
+from collections.abc import Mapping
+from typing import Annotated, Any, TypedDict, cast
 
 from sentry.apidocs.descriptions import ApiDescription
 
@@ -47,3 +48,12 @@ class EventMetadataResponse(TypedDict, total=False):
     severity: Annotated[float, ApiDescription("Severity score of the issue's first event")]
     severity_reason: Annotated[str, ApiDescription("Why the severity score is what it is")]
     initial_priority: Annotated[int, ApiDescription("Priority the issue was created with")]
+
+
+def serialize_event_metadata(metadata: Mapping[str, Any]) -> EventMetadataResponse:
+    # A null title means "no custom title", the same as a missing one. Copy rather than
+    # mutate: this is the group's or event's stored metadata.
+    if "title" in metadata and metadata["title"] is None:
+        metadata = dict(metadata)
+        del metadata["title"]
+    return cast(EventMetadataResponse, metadata)

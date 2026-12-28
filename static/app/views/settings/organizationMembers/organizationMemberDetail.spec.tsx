@@ -170,6 +170,32 @@ describe('OrganizationMemberDetail', () => {
       expect(within(row).getByRole('button', {name: 'Remove'})).toBeEnabled();
     });
 
+    it('loads member teams that are missing from the team store', async () => {
+      TeamStore.reset();
+      TeamStore.loadInitialData([]);
+      const teamsRequest = MockApiClient.addMockResponse({
+        url: `/organizations/${organization.slug}/teams/`,
+        body: [team],
+        match: [MockApiClient.matchQuery({query: `slug:${team.slug}`})],
+      });
+
+      render(<OrganizationMemberDetail />, {
+        organization,
+        initialRouterConfig: {
+          location: {pathname: `/settings/${organization.slug}/members/${member.id}/`},
+          route: '/settings/:orgId/members/:memberId/',
+        },
+      });
+
+      const table = await screen.findByRole('table', {name: 'Teams'});
+      const row = await within(table).findByTestId('team-row-for-member');
+      expect(within(row).getByRole('link')).toHaveAttribute(
+        'href',
+        `/settings/${organization.slug}/teams/${team.slug}/`
+      );
+      expect(teamsRequest).toHaveBeenCalled();
+    });
+
     it('renders an empty message when the member has no teams', async () => {
       render(<OrganizationMemberDetail />, {
         organization,

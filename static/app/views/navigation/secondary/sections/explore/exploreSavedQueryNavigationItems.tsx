@@ -1,11 +1,11 @@
 import {useMemo} from 'react';
+import {useLocation} from 'react-router';
 import {useQueryState} from 'nuqs';
 
 import {InfoText} from '@sentry/scraps/info';
 
 import {defined} from 'sentry/utils/defined';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {

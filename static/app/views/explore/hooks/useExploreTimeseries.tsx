@@ -5,7 +5,6 @@ import {determineSeriesSampleCountAndIsSampled} from 'sentry/utils/timeSeries/de
 import {getTimeSeriesForQuery} from 'sentry/utils/timeSeries/getTimeSeriesForQuery';
 import {useShouldSkipTimeseriesCache} from 'sentry/utils/timeSeries/useShouldSkipTimeseriesCache';
 import {useChartInterval} from 'sentry/utils/useChartInterval';
-import {useOrganization} from 'sentry/utils/useOrganization';
 import {defaultAggregateSortBys} from 'sentry/views/explore/contexts/pageParamsContext/aggregateSortBys';
 import {formatSort} from 'sentry/views/explore/contexts/pageParamsContext/sortBys';
 import {DEFAULT_VISUALIZATION} from 'sentry/views/explore/contexts/pageParamsContext/visualizes';
@@ -75,10 +74,6 @@ function useExploreTimeseriesImpl({
   query,
   queryExtras,
 }: UseExploreTimeseriesOptions): UseExploreTimeseriesResults {
-  const organization = useOrganization();
-  const transformationsEnabled = organization.features.includes(
-    'explore-interpolation-and-smoothing'
-  );
   const dataset = useSpansDataset();
   const groupBys = useQueryParamsGroupBys();
   const sortBys = useQueryParamsAggregateSortBys();
@@ -113,11 +108,11 @@ function useExploreTimeseriesImpl({
   const timeseriesQueries = useMemo(() => {
     // injects DEFAULT_VISUALIZATION here as it can be used to populate the
     // confidence footer as a fallback
-    return getVisualizeTimeseriesQueries(
-      [...visualizes, new VisualizeFunction(DEFAULT_VISUALIZATION)],
-      transformationsEnabled
-    ).sort((a, b) => (a.yAxis < b.yAxis ? -1 : a.yAxis > b.yAxis ? 1 : 0));
-  }, [visualizes, transformationsEnabled]);
+    return getVisualizeTimeseriesQueries([
+      ...visualizes,
+      new VisualizeFunction(DEFAULT_VISUALIZATION),
+    ]).sort((a, b) => (a.yAxis < b.yAxis ? -1 : a.yAxis > b.yAxis ? 1 : 0));
+  }, [visualizes]);
 
   const skippedForInvalidConditionalFilter = useMemo(
     () => areAllVisualizesInvalidConditionalFilters(unvalidatedVisualizes),
@@ -132,11 +127,8 @@ function useExploreTimeseriesImpl({
     [timeseriesQueries]
   );
   const transformations = useMemo(
-    () =>
-      transformationsEnabled
-        ? timeseriesQueries.map(timeseriesQuery => timeseriesQuery.transformations)
-        : undefined,
-    [timeseriesQueries, transformationsEnabled]
+    () => timeseriesQueries.map(timeseriesQuery => timeseriesQuery.transformations),
+    [timeseriesQueries]
   );
 
   const options = useMemo(() => {

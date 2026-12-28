@@ -1,3 +1,4 @@
+from datetime import date
 from django.db.migrations.state import StateApps
 
 from sentry.testutils.cases import TestMigrations
@@ -5,6 +6,7 @@ from sentry.testutils.cases import TestMigrations
 
 class NormalizeStringConditionResultsTest(TestMigrations):
     app = "workflow_engine"
+    run_until = date(2026, 12, 4)
     migrate_from = "0126_workflowfirehistory_nullable_group"
     migrate_to = "0127_normalize_string_condition_results"
 

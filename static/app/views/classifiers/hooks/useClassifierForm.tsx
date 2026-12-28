@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {parseAsString, useQueryState} from 'nuqs';
 import {z} from 'zod';
 
@@ -8,12 +9,17 @@ import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
 import {t} from 'sentry/locale';
 import {RequestError} from 'sentry/utils/requestError/requestError';
 import {requestErrorToFieldErrors} from 'sentry/utils/requestError/requestErrorToFieldErrors';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import type {ClassifierDataset, PrebuiltClassifier} from 'sentry/views/classifiers/types';
 import {getClassifierDetailPath} from 'sentry/views/classifiers/utils';
+import {useCanEditDetector} from 'sentry/views/detectors/utils/useCanEditDetector';
 
 import {useCreateClassifier} from './useCreateClassifier';
+import {
+  classifierMonitorSchema,
+  getDefaultMonitorSettings,
+  useCreateClassifierMonitor,
+} from './useCreateClassifierMonitor';
 import {usePrebuiltClassifiers} from './usePrebuiltClassifiers';
 
 const classifierDetailsSchema = z.object({
@@ -27,6 +33,8 @@ const classifierDetailsSchema = z.object({
       /^[a-z0-9_]+(\.[a-z0-9_]+)*$/,
       t('Use lowercase letters, numbers, and underscores, separated by dots')
     ),
+  hasMonitor: z.boolean(),
+  monitor: classifierMonitorSchema,
 });
 
 interface UseClassifierFormOptions {
@@ -46,12 +54,20 @@ export function useClassifierForm({dataset, filterQuery}: UseClassifierFormOptio
   const {data: prebuiltClassifiers} = usePrebuiltClassifiers(dataset);
   const prebuilt = prebuiltClassifiers?.find(({key}) => key === prebuiltKey) ?? null;
   const createClassifier = useCreateClassifier();
+  const {createMonitor, ...monitorProps} = useCreateClassifierMonitor();
+  const canEditDetector = useCanEditDetector({
+    detectorType: 'metric_issue',
+    projectId: selection.projects[0]?.toString() ?? null,
+  });
+  const canCreateMonitor = canEditDetector && prebuilt?.binaryThreshold !== null;
 
   const form = useScrapsForm({
     ...defaultFormOptions,
     defaultValues: {
       name: prebuilt?.name ?? '',
       resultAttribute: prebuilt?.resultAttribute ?? '',
+      hasMonitor: false,
+      monitor: getDefaultMonitorSettings(dataset),
     },
     validators: {onDynamic: classifierDetailsSchema},
     onSubmit: async ({value, formApi}) => {
@@ -60,15 +76,20 @@ export function useClassifierForm({dataset, filterQuery}: UseClassifierFormOptio
         return;
       }
 
+      const {hasMonitor, monitor, ...details} = classifierDetailsSchema.parse(value);
       try {
         const classifier = await createClassifier.mutateAsync({
-          ...classifierDetailsSchema.parse(value),
+          ...details,
           dataset,
           filterQuery,
           prebuiltClassifierKey: prebuilt.key,
           project,
         });
         toast.success(t('Classifier created'));
+        if (canCreateMonitor && hasMonitor) {
+          // A failure shows its own error, and alerts can be set up later on the classifier page.
+          await createMonitor(classifier, monitor).catch(() => {});
+        }
         navigate(getClassifierDetailPath(organization.slug, classifier.id));
       } catch (error) {
         const fieldErrors =
@@ -90,5 +111,5 @@ export function useClassifierForm({dataset, filterQuery}: UseClassifierFormOptio
     form.setFieldValue('resultAttribute', nextPrebuilt.resultAttribute);
   };
 
-  return {form, prebuilt, selectPrebuilt};
+  return {canCreateMonitor, form, prebuilt, selectPrebuilt, ...monitorProps};
 }

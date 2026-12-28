@@ -298,6 +298,9 @@ export function DropdownMenuItem<T extends React.ElementType = 'li'>({
   const mergedMenuItemContentProps: React.HTMLAttributes<HTMLElement> = mergeProps(
     props,
     menuItemProps,
+    // React Aria checks an item only when the menu's selection holds its key, and the
+    // menu has no selection. Without this, every item reads as unchecked.
+    isSelected === undefined || isSubmenu ? {} : {'aria-checked': isSelected},
     keyboardProps,
     makeInnerWrapProps(),
     // oxlint-disable-next-line react/refs

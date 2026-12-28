@@ -1,5 +1,6 @@
 import type {
   DocsParams,
+  NextStep,
   OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
@@ -25,24 +26,15 @@ sentry_sdk.init(
     traces_sample_rate=1.0,`
         : ''
     }${
-      params.isProfilingSelected &&
-      params.profilingOptions?.defaultProfilingMode !== 'continuous'
+      params.isProfilingSelected
         ? `
-    # Set profiles_sample_rate to 1.0 to profile 100%
-    # of sampled transactions.
-    # We recommend adjusting this value in production.
-    profiles_sample_rate=1.0,`
-        : params.isProfilingSelected &&
-            params.profilingOptions?.defaultProfilingMode === 'continuous'
-          ? `
     # Set profile_session_sample_rate to 1.0 to profile 100%
     # of profile sessions.
     profile_session_sample_rate=1.0,`
-          : ''
+        : ''
     }
 )${
-  params.isProfilingSelected &&
-  params.profilingOptions?.defaultProfilingMode === 'continuous'
+  params.isProfilingSelected
     ? `
 
 def slow_function():
@@ -111,7 +103,7 @@ export const onboarding: OnboardingConfig = {
     },
   ],
   nextSteps: params => {
-    const steps = [];
+    const steps: NextStep[] = [];
 
     if (params.isLogsSelected) {
       steps.push({

@@ -19,11 +19,16 @@ from sentry.notifications.platform.msteams.renderers.metric_alert import (
     MSTeamsMetricAlertRenderer,
 )
 from sentry.notifications.platform.templates.metric_alert import MetricAlertNotificationData
-from sentry.notifications.platform.tracking import NotificationLinkDecorator
+from sentry.notifications.platform.tracking import (
+    TRACKING_KILLSWITCH_OPTION_KEY,
+    NotificationLinkDecorator,
+)
 from sentry.notifications.platform.types import (
     NotificationProviderKey,
     NotificationRenderedTemplate,
+    NotificationSource,
 )
+from sentry.testutils.helpers.options import override_options
 from sentry.workflow_engine.types import DetectorPriorityLevel
 from tests.sentry.notifications.notification_action.test_metric_alert_registry_handlers import (
     MetricAlertHandlerBase,
@@ -32,6 +37,7 @@ from tests.sentry.notifications.notification_action.test_metric_alert_registry_h
 NOTIFICATION_UUID = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
 
 
+@override_options({TRACKING_KILLSWITCH_OPTION_KEY: [NotificationSource.METRIC_ALERT]})
 class MSTeamsMetricAlertRendererTest(MetricAlertHandlerBase):
     def build_contexts(
         self, priority: DetectorPriorityLevel

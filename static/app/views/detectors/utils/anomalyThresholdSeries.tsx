@@ -4,6 +4,7 @@ import type {LineSeriesOption} from 'echarts';
 import {createLineSeries} from 'sentry/components/charts/series/lineSeries';
 import type {Series} from 'sentry/types/echarts';
 import type {MetricDetector} from 'sentry/types/workflowEngine/detectors';
+import {ANOMALY_THRESHOLD_AREA_OPACITY} from 'sentry/utils/timeSeries/anomalyDetection/anomalyStyles';
 import {AlertRuleThresholdType} from 'sentry/views/alerts/rules/metric/types';
 
 // These are used as series names for chart lookup - do not translate
@@ -42,6 +43,16 @@ export function smartRound(value: number): number {
   }
 
   return value;
+}
+
+export function shiftAnomalyThresholdsToBucketEnd(
+  anomalyThresholds: AnomalyThresholdDataPoint[],
+  intervalSeconds: number
+): AnomalyThresholdDataPoint[] {
+  return anomalyThresholds.map(point => ({
+    ...point,
+    timestamp: point.timestamp + intervalSeconds,
+  }));
 }
 
 interface CreateAnomalyThresholdSeriesOptions {
@@ -95,7 +106,11 @@ export function createAnomalyThresholdSeries({
       silent: true,
       data: upperBoundData,
       lineStyle: {color: lineColor, type: 'dashed', width: 1, dashOffset: 0},
-      areaStyle: {color: lineColor, opacity: 0.05, origin: 'end'},
+      areaStyle: {
+        color: lineColor,
+        opacity: ANOMALY_THRESHOLD_AREA_OPACITY,
+        origin: 'end',
+      },
       itemStyle: {color: lineColor},
       animation: false,
       animationThreshold: 1,
@@ -109,7 +124,11 @@ export function createAnomalyThresholdSeries({
       silent: true,
       data: lowerBoundData,
       lineStyle: {color: lineColor, type: 'dashed', width: 1, dashOffset: 0},
-      areaStyle: {color: lineColor, opacity: 0.05, origin: 'start'},
+      areaStyle: {
+        color: lineColor,
+        opacity: ANOMALY_THRESHOLD_AREA_OPACITY,
+        origin: 'start',
+      },
       itemStyle: {color: lineColor},
       animation: false,
       animationThreshold: 1,

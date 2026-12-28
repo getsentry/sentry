@@ -662,8 +662,8 @@ def extend_schema_kwarg(decorators: list[ast.expr], name: str) -> Generator[ast.
 
 _QUERY_ATTRS = frozenset(("GET", "query_params"))
 _READ_METHODS = frozenset(("get", "getlist", "pop"))
-# Counting or iterating the dict does not read a parameter out of it, so these
-# are not hand-offs. Anything else receiving the whole dict might read anything.
+# Counting or iterating the dict, or checking its type, does not read a parameter out of it,
+# so these are not hand-offs. Anything else receiving the whole dict might read anything.
 _CONTAINER_OPS = frozenset(
     (
         "len",
@@ -681,6 +681,7 @@ _CONTAINER_OPS = frozenset(
         "update",
         "dumps",
         "isinstance",
+        "hasattr",
     )
 )
 _COPY_METHODS = frozenset(("copy", "dict"))
@@ -696,14 +697,33 @@ _DATE_RANGE_PARAMS = frozenset(
 _UNRESOLVED: Literal["UNRESOLVED"] = "UNRESOLVED"
 
 
+def _is_picked_from_a_serializer_dict(func: ast.expr) -> bool:
+    """Callee is a serializer class looked up in a dict of them, like
+    UPDATE_SERIALIZERS[config.strategy], so the class is only known at runtime
+    `func` the callee
+    Returns whether it's a subscript of a name whose last part ends in `serializers` or
+    `validators`, in any case
+    """
+    if not isinstance(func, ast.Subscript):
+        return False
+    name = _name_of(func.value).rsplit(".", 1)[-1].lower()
+    return name.endswith(("serializers", "validators"))
+
+
 def _looks_like_a_class(func: ast.expr) -> bool:
     """Callee named like a class, which is how a serializer is spelled."""
+    # an uppercase dict of serializers names no class the schema could declare
+    if _is_picked_from_a_serializer_dict(func):
+        return False
     return _name_of(func).rsplit(".", 1)[-1][:1].isupper()
 
 
 def _looks_like_a_class_variable(func: ast.expr) -> bool:
     """Callee is a serializer class held in a variable or attribute, like serializer_cls,
     settings.validator or self.get_serializer, which is another way how a serializer is defined."""
+    # X[config.kind] would read as the name `kind]`
+    if _is_picked_from_a_serializer_dict(func):
+        return True
     name = _name_of(func).rsplit(".", 1)[-1].lower()
     return name.endswith(("_cls", "serializer", "validator"))
 
@@ -2532,8 +2552,10 @@ class SentryVisitor(ast.NodeVisitor):
             # `options.get("k", request.GET)` passes a default, not the dict.
             return
         # Only a serializer's data= is the target shape. This includes uppercase class
-        # names, and lowercase names or attributes whose last part ends in `_cls`,
-        # `serializer` or `validator` (serializer_cls, self.get_serializer, settings.validator).
+        # names, lowercase names or attributes whose last part ends in `_cls`,
+        # `serializer` or `validator` (serializer_cls, self.get_serializer, settings.validator),
+        # and a class looked up in a dict whose name ends in `serializers` or `validators`
+        # (UPDATE_SERIALIZERS[config.strategy]).
         # `my_func(data=...)` hands the dict over exactly as a positional argument would.
         # Known limit: a plain function that happens to end in one of those suffixes, like
         # run_validator(data=...), is exempt too. The variable check is kept separate from

@@ -107,6 +107,17 @@ export function getLogPageParam(
   };
 }
 
+/**
+ * The bytes scanned by a page and every page before it. Empty pages are removed from the cache, so
+ * adding up the cached pages would leave them out. Each page param carries the sum so far instead.
+ */
+export function getTotalBytesScanned(
+  page: ApiResponse<EventsLogsResult>,
+  pageParam: LogPageParam
+) {
+  return (pageParam?.previousBytesScanned ?? 0) + (page.json.meta?.bytesScanned ?? 0);
+}
+
 const JSON_NUMBER_NANOSECOND_ROUNDING = 256n;
 
 /**
@@ -200,6 +211,8 @@ interface BaseLogsPageParams {
   autoRefresh: boolean;
   // The original sort direction of the query.
   sortByDirection: Sort['kind'];
+  // The bytes scanned by all the pages before this one, including pages since removed from the cache.
+  previousBytesScanned?: number;
   // When scrolling is happening towards current time, or during auto refresh, we flip the sort direction passed to the query to get X more rows in the future starting from the last seen row.
   querySortDirection?: Sort;
 }

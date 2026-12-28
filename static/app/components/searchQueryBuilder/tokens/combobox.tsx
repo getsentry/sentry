@@ -25,7 +25,7 @@ import {
 import type {SelectKey, SelectOptionOrSectionWithKey} from '@sentry/scraps/compactSelect';
 import {matchesKeyboardEvent} from '@sentry/scraps/hotkey';
 import {Input, useAutosizeInput} from '@sentry/scraps/input';
-import {Flex, Container} from '@sentry/scraps/layout';
+import {Container, Flex, Grid} from '@sentry/scraps/layout';
 import {focusMenuItemDetails} from '@sentry/scraps/menu';
 import {Overlay} from '@sentry/scraps/overlay';
 import {flipOverlay, shiftOverlay} from '@sentry/scraps/overlayPositioning';
@@ -200,33 +200,54 @@ function menuIsOpen({
   return openState && totalOptions > hiddenOptions.size;
 }
 
-function useHiddenItems({
+function useComboboxItems<T extends SelectOptionOrSectionWithKey<string>>({
   items,
   filterValue,
+  hasStaticChildren,
   maxOptions,
   shouldFilterResults,
 }: {
   filterValue: string;
-  items: Array<SelectOptionOrSectionWithKey<string>>;
+  hasStaticChildren: boolean;
+  items: T[];
   maxOptions?: number;
   shouldFilterResults?: boolean;
 }) {
-  const hiddenOptions = useMemo(() => {
-    const {hidden} = getHiddenOptions(
+  return useMemo(() => {
+    const {hidden: hiddenOptions} = getHiddenOptions(
       items,
       shouldFilterResults ? filterValue : '',
       maxOptions
     );
 
-    return hidden;
-  }, [filterValue, items, maxOptions, shouldFilterResults]);
+    // Static children define the collection independently of the items prop.
+    // Disable hidden keys so keyboard navigation skips them as well.
+    if (hasStaticChildren || !hiddenOptions.size) {
+      return {
+        collectionItems: items,
+        hiddenOptions,
+        disabledKeys: [...getDisabledOptions(items), ...hiddenOptions],
+      };
+    }
 
-  const disabledKeys = useMemo(
-    () => [...getDisabledOptions(items), ...hiddenOptions],
-    [hiddenOptions, items]
-  );
-
-  return {hiddenOptions, disabledKeys};
+    // With a render function, omit hidden items before React Stately builds nodes.
+    const visible: T[] = [];
+    for (const item of items) {
+      if ('options' in item) {
+        const options = item.options.filter(option => !hiddenOptions.has(option.key));
+        if (options.length) {
+          visible.push({...item, options});
+        }
+      } else if (!hiddenOptions.has(item.key)) {
+        visible.push(item);
+      }
+    }
+    return {
+      collectionItems: visible,
+      hiddenOptions,
+      disabledKeys: getDisabledOptions(visible),
+    };
+  }, [filterValue, hasStaticChildren, items, maxOptions, shouldFilterResults]);
 }
 
 function OverlayContent<T extends SelectOptionOrSectionWithKey<string>>({
@@ -374,7 +395,8 @@ export function SearchQueryBuilderCombobox<
   const askSeerButtonRef = useRef<HTMLButtonElement>(null);
   const preventOverflowOptions = useMemo(() => ({boundary: document.body}), []);
 
-  const {hiddenOptions, disabledKeys} = useHiddenItems({
+  const {collectionItems, hiddenOptions, disabledKeys} = useComboboxItems({
+    hasStaticChildren: defined(children) && typeof children !== 'function',
     items,
     filterValue,
     maxOptions,
@@ -396,7 +418,7 @@ export function SearchQueryBuilderCombobox<
   );
 
   const comboBoxProps: Partial<AriaComboBoxProps<T>> = {
-    items,
+    items: collectionItems,
     autoFocus,
     inputValue: filterValue,
     value: null,
@@ -676,10 +698,10 @@ export function SearchQueryBuilderCombobox<
   return (
     <Flex align="stretch" width="100%" height="100%" position="relative">
       {renderInputValue ? (
-        <HighlightStack>
+        <Grid columns="minmax(max-content, 1fr)" flexGrow="1">
           {input}
           <HighlightedValue aria-hidden>{renderInputValue(inputValue)}</HighlightedValue>
-        </HighlightStack>
+        </Grid>
       ) : (
         input
       )}
@@ -738,12 +760,6 @@ const UnstyledInput = styled(Input)`
 
 // The input and its highlighted value share one grid cell at least as wide as the value's
 // text, so the input never scrolls its own text out from under the highlighting.
-const HighlightStack = styled('div')`
-  display: grid;
-  grid-template-columns: minmax(max-content, 1fr);
-  flex-grow: 1;
-`;
-
 // WebKit doesn't kern across the highlighted value's token spans, so neither side kerns.
 const HighlightedInput = styled(UnstyledInput)`
   grid-area: 1 / 1;

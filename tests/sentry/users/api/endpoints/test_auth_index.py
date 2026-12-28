@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from unittest import mock
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.test import override_settings
 
 from sentry.api.validators.auth import MISSING_PASSWORD_OR_U2F_CODE
@@ -62,27 +63,17 @@ class AuthDetailsEndpointTest(APITestCase):
         response = self.client.get(self.path)
         assert response.status_code == 400
 
-
-@control_silo_test
-class AuthLoginEndpointTest(APITestCase):
-    path = "/api/0/auth/"
-
-    def test_valid_password(self) -> None:
+    def test_basic_auth_is_not_supported(self) -> None:
         user = self.create_user("foo@example.com")
-        response = self.client.post(
-            self.path,
-            HTTP_AUTHORIZATION=self.create_basic_auth_header(user.username, "admin"),
-        )
-        assert response.status_code == 200
-        assert response.data["id"] == str(user.id)
+        for password in ("admin", "wrong"):
+            header = self.create_basic_auth_header(user.username, password)
+            response = self.client.get(self.path, HTTP_AUTHORIZATION=header)
+            assert response.status_code == 400
+            assert response.data is None
 
-    def test_invalid_password(self) -> None:
-        user = self.create_user("foo@example.com")
-        response = self.client.post(
-            self.path,
-            HTTP_AUTHORIZATION=self.create_basic_auth_header(user.username, "foobar"),
-        )
-        assert response.status_code == 401
+            response = self.client.post(self.path, HTTP_AUTHORIZATION=header)
+            assert response.status_code == 405
+            assert settings.SESSION_COOKIE_NAME not in response.cookies
 
 
 @control_silo_test
@@ -701,18 +692,6 @@ class AuthLogoutEndpointDemoUserTest(APITestCase):
     def setUp(self) -> None:
         self.normal_user = self.create_user("foo@example.com")
         self.readonly_user = self.create_user("bar@example.com")
-
-    def test_authenticate(self) -> None:
-        with override_options(
-            {"demo-mode.enabled": True, "demo-mode.users": [self.readonly_user.id]}
-        ):
-            self.login_as(self.normal_user)
-            response = self.client.post(self.path)
-            assert response.status_code == 200
-
-            self.login_as(self.readonly_user)
-            response = self.client.post(self.path)
-            assert response.status_code == 403
 
     def test_log_out_single_session(self) -> None:
         with override_options(

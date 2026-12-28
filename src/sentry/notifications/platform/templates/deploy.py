@@ -1,6 +1,7 @@
-from __future__ import annotations
-
-from typing import TypedDict
+import re
+from collections.abc import Iterable
+from itertools import batched
+from typing import NotRequired, TypedDict
 from urllib.parse import urlencode
 
 import meteorjson as orjson
@@ -24,6 +25,7 @@ from sentry.notifications.platform.types import (
     BoldTextBlock,
     CodeTextBlock,
     ItalicTextBlock,
+    LineBreakTextBlock,
     LinkTextBlock,
     NotificationCategory,
     NotificationData,
@@ -44,6 +46,12 @@ from sentry.utils.strings import is_valid_dot_atom
 
 TEXT_DELIMITER = " · "
 MAX_SUBJECT_PROJECTS = 2
+MAX_LINES_PER_SECTION = 10
+# A trailing pull request reference, e.g. "(#123)", as GitHub adds to squash-merged commits.
+PULL_REQUEST_REF_RE = re.compile(r"\(#(?P<number>\d+)\)\s*$")
+# Bitbucket is the only supported provider that doesn't use "{repo_url}/commit/{sha}".
+BITBUCKET_PROVIDERS = frozenset({"bitbucket", "integrations:bitbucket"})
+GITHUB_PROVIDERS = frozenset({"github", "integrations:github", "integrations:github_enterprise"})
 
 
 class DeployReleaseCommit(TypedDict):
@@ -51,6 +59,8 @@ class DeployReleaseCommit(TypedDict):
     date: str  # ISO string
     sha: str
     message: str
+    url: NotRequired[str | None]
+    pull_request_url: NotRequired[str | None]
 
 
 class DeployReleaseProject(TypedDict):
@@ -108,9 +118,60 @@ def build_deploy_subject(data: DeployReleaseData) -> list[NotificationTextBlock]
     ]
 
 
+class CommitPullRequest(TypedDict):
+    title: str  # The commit message without the "(#123)" reference
+    number: str
+    url: str
+
+
+def get_commit_pull_request(commit: DeployReleaseCommit) -> CommitPullRequest | None:
+    url = commit.get("pull_request_url") or commit.get("url")
+    match = PULL_REQUEST_REF_RE.search(commit["message"])
+    if not url or not match:
+        return None
+    return CommitPullRequest(
+        title=commit["message"][: match.start()].rstrip(),
+        number=match.group("number"),
+        url=url,
+    )
+
+
+def build_commit_blocks(commit: DeployReleaseCommit) -> list[NotificationTextBlock]:
+    url = commit.get("url")
+    blocks: list[NotificationTextBlock] = [
+        LinkTextBlock(text=commit["sha"], url=url) if url else CodeTextBlock(text=commit["sha"])
+    ]
+    if pull_request := get_commit_pull_request(commit):
+        blocks += [
+            PlainTextBlock(text=pull_request["title"]),
+            LinkTextBlock(
+                text=f"#{pull_request['number']}", url=pull_request["url"], prefix="(", suffix=")"
+            ),
+        ]
+    else:
+        blocks.append(PlainTextBlock(text=commit["message"]))
+    return [
+        *blocks,
+        PlainTextBlock(text=TEXT_DELIMITER),
+        ItalicTextBlock(text=commit["author_name"]),
+        PlainTextBlock(text=TEXT_DELIMITER),
+        ItalicTextBlock(text=format_datetime(commit["date"])),
+    ]
+
+
+def join_lines(lines: Iterable[list[NotificationTextBlock]]) -> list[NotificationTextBlock]:
+    blocks: list[NotificationTextBlock] = []
+    for line in lines:
+        if blocks:
+            blocks.append(LineBreakTextBlock())
+        blocks += line
+    return blocks
+
+
 def build_deploy_body(data: DeployReleaseData) -> list[NotificationSection]:
     readable_version = parse_release(data.version, json_loads=orjson.loads)["description"]
-    summary_sections: list[NotificationSection] = [
+    project_count = len(data.release_projects)
+    sections: list[NotificationSection] = [
         ParagraphSection(
             blocks=[
                 PlainTextBlock(text="Release"),
@@ -118,62 +179,32 @@ def build_deploy_body(data: DeployReleaseData) -> list[NotificationSection]:
                 PlainTextBlock(
                     text=f"has been deployed to the {data.environment_name} environment."
                 ),
-            ]
-        ),
-        ParagraphSection(
-            blocks=[
-                PlainTextBlock(text=format_datetime(data.date)),
-                PlainTextBlock(text=TEXT_DELIMITER),
-                PlainTextBlock(text=f"{data.commit_count} commit{pluralize(data.commit_count)},"),
+                LineBreakTextBlock(),
                 PlainTextBlock(
-                    text=f"{data.author_count} author{pluralize(data.author_count)}, and"
-                ),
-                PlainTextBlock(
-                    text=f"{data.file_count} file{pluralize(data.file_count)} changed across"
-                ),
-                PlainTextBlock(
-                    text=f"{len(data.release_projects)} project{pluralize(len(data.release_projects))}"
+                    text=f"{format_datetime(data.date)} {TEXT_DELIMITER} "
+                    f"{data.commit_count} commit{pluralize(data.commit_count)}, "
+                    f"{data.author_count} author{pluralize(data.author_count)}, and "
+                    f"{data.file_count} file{pluralize(data.file_count)} changed across "
+                    f"{project_count} project{pluralize(project_count)}"
                 ),
             ]
         ),
     ]
-    project_sections: list[NotificationSection] = []
-    if data.release_projects:
-        project_sections.append(ParagraphSection(blocks=[BoldTextBlock(text="Projects:")]))
-        for rp in data.release_projects:
-            release_project_blocks = [
-                PlainTextBlock(text=f"{rp['project_slug']} ("),
-                LinkTextBlock(text="View Release", url=rp["release_url"]),
-                PlainTextBlock(text=")"),
-            ]
-            if rp["resolved_issue_count"]:
-                release_project_blocks.append(
-                    PlainTextBlock(
-                        text=f"resolving {rp['resolved_issue_count']} issue{pluralize(rp['resolved_issue_count'])}."
-                    )
-                )
-            project_sections.append(ParagraphSection(blocks=release_project_blocks))
 
-    commits_sections: list[NotificationSection] = []
-    if data.repo_name_to_commits:
-        commits_sections.append(ParagraphSection(blocks=[BoldTextBlock(text="Repositories:")]))
-        for repo_name, commits in data.repo_name_to_commits.items():
-            commits_sections.append(ParagraphSection(blocks=[BoldTextBlock(text=repo_name)]))
-            repo_sections: list[NotificationSection] = []
-            for commit in commits:
-                commit_blocks = [
-                    PlainTextBlock(commit["message"]),
-                    PlainTextBlock(text=TEXT_DELIMITER),
-                    ItalicTextBlock(text=commit["author_name"]),
-                    PlainTextBlock(text=TEXT_DELIMITER),
-                    ItalicTextBlock(text=format_datetime(commit["date"])),
-                    PlainTextBlock(text=TEXT_DELIMITER),
-                    CodeTextBlock(text=commit["sha"]),
-                ]
-                repo_sections.append(ParagraphSection(blocks=commit_blocks))
-            commits_sections.extend(repo_sections)
-    else:
-        commits_sections.append(
+    if data.release_projects:
+        project_lines: list[list[NotificationTextBlock]] = [[BoldTextBlock(text="Projects:")]]
+        for rp in data.release_projects:
+            line: list[NotificationTextBlock] = [
+                PlainTextBlock(text=f"{rp['project_slug']} -"),
+                LinkTextBlock(text="View Release", url=rp["release_url"]),
+            ]
+            if count := rp["resolved_issue_count"]:
+                line.append(PlainTextBlock(text=f"resolving {count} issue{pluralize(count)}."))
+            project_lines.append(line)
+        sections.append(ParagraphSection(blocks=join_lines(project_lines)))
+
+    if not data.repo_name_to_commits:
+        sections.append(
             ParagraphSection(
                 blocks=[
                     ItalicTextBlock(
@@ -182,12 +213,19 @@ def build_deploy_body(data: DeployReleaseData) -> list[NotificationSection]:
                 ]
             )
         )
+        return sections
 
-    return [
-        *summary_sections,
-        *project_sections,
-        *commits_sections,
-    ]
+    sections.append(ParagraphSection(blocks=[BoldTextBlock(text="Repositories:")]))
+    for repo_name, commits in data.repo_name_to_commits.items():
+        lines: list[list[NotificationTextBlock]] = [
+            [BoldTextBlock(text=repo_name)],
+            *map(build_commit_blocks, commits),
+        ]
+        sections += [
+            ParagraphSection(blocks=join_lines(chunk))
+            for chunk in batched(lines, MAX_LINES_PER_SECTION)
+        ]
+    return sections
 
 
 def build_deploy_actions(data: DeployReleaseData) -> list[NotificationRenderedAction]:
@@ -242,19 +280,24 @@ class DeployReleaseTemplate(NotificationTemplate[DeployReleaseData]):
                     "author_name": "alice",
                     "date": "2026-01-01T06:00:40+00:00",
                     "sha": "a1b2c3d",
-                    "message": "fix(auth): correct oauth redirect url",
+                    "message": "fix(auth): correct oauth redirect url (#101)",
+                    "url": "https://github.com/getsentry/sentry/commit/a1b2c3d",
+                    "pull_request_url": "https://github.com/getsentry/sentry/pull/101",
                 },
                 {
                     "author_name": "bob",
                     "date": "2026-01-02T07:00:40+00:00",
                     "sha": "a4b5c6d",
-                    "message": "chore(platform): sort modules alphabetically",
+                    "message": "chore(platform): sort modules alphabetically (#102)",
+                    "url": "https://github.com/getsentry/sentry/commit/a4b5c6d",
+                    "pull_request_url": "https://github.com/getsentry/sentry/pull/102",
                 },
                 {
                     "author_name": "charlie",
                     "date": "2026-01-03T08:00:40+00:00",
                     "sha": "a7b8c9d",
                     "message": "tests(infra): skip a few flaky tests",
+                    "url": "https://github.com/getsentry/sentry/commit/a7b8c9d",
                 },
             ],
             "getsentry/getsentry": [
@@ -262,7 +305,9 @@ class DeployReleaseTemplate(NotificationTemplate[DeployReleaseData]):
                     "author_name": "alice",
                     "date": "2026-01-04T09:00:40+00:00",
                     "sha": "d1e2f30",
-                    "message": "fix(platform): undo bob's sorting",
+                    "message": "fix(platform): undo bob's sorting (#7)",
+                    "url": "https://github.com/getsentry/getsentry/commit/d1e2f30",
+                    "pull_request_url": "https://github.com/getsentry/getsentry/pull/7",
                 }
             ],
         },
@@ -286,7 +331,7 @@ class DeployReleaseDataResult(TypedDict):
     projects: set[Project]
 
 
-def build_deploy_release_data(deploy: Deploy, release: Release) -> DeployReleaseDataResult:
+def build_deploy_release_data(deploy: Deploy | None, release: Release) -> DeployReleaseDataResult:
     from sentry.notifications.utils import get_environment_for_deploy, get_group_counts_by_project
 
     organization = release.organization
@@ -320,14 +365,26 @@ def build_deploy_release_data(deploy: Deploy, release: Release) -> DeployRelease
     repo_name_to_commits: dict[str, list[DeployReleaseCommit]] = {}
 
     repositories_by_id = {
-        repo_id: repo_name
-        for repo_id, repo_name in Repository.objects.filter(
+        repo_id: (repo_name, repo_url, repo_provider)
+        for repo_id, repo_name, repo_url, repo_provider in Repository.objects.filter(
             organization_id=organization.id,
             id__in={c.repository_id for c in commit_list},
-        ).values_list("id", "name")
+        ).values_list("id", "name", "url", "provider")
     }
     for commit in commit_list:
-        repo_name = repositories_by_id.get(commit.repository_id, "unknown")
+        repo_name, repo_url, repo_provider = repositories_by_id.get(
+            commit.repository_id, ("unknown", None, None)
+        )
+        commit_url = None
+        pull_request_url = None
+        if repo_url:
+            repo_url = repo_url.rstrip("/")
+            commit_path = "commits" if repo_provider in BITBUCKET_PROVIDERS else "commit"
+            commit_url = f"{repo_url}/{commit_path}/{commit.key}"
+            if repo_provider in GITHUB_PROVIDERS and (
+                match := PULL_REQUEST_REF_RE.search(commit.title)
+            ):
+                pull_request_url = f"{repo_url}/pull/{match.group('number')}"
         author_name = ""
         if commit.author:
             user_option = users_by_email.get(commit.author.email)
@@ -340,12 +397,14 @@ def build_deploy_release_data(deploy: Deploy, release: Release) -> DeployRelease
                 date=commit.date_added.isoformat() if commit.date_added else "",
                 sha=commit.short_id,
                 message=commit.title,
+                url=commit_url,
+                pull_request_url=pull_request_url,
             )
         )
 
     data = DeployReleaseData(
         organization_id=organization.id,
-        date=deploy.date_finished.isoformat() if deploy.date_finished else "",
+        date=deploy.date_finished.isoformat() if deploy and deploy.date_finished else "",
         author_count=len(email_list),
         commit_count=len(commit_list),
         file_count=CommitFileChange.objects.get_count_for_commits(commit_list),

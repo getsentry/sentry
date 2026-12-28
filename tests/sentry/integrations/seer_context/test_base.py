@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+import responses
 from responses import matchers
 
 from sentry.integrations.planetscale.client import PLANETSCALE
@@ -36,7 +37,7 @@ class ProviderSpec:
     provider_cls: type[SeerContextIntegrationProvider]
     # The organization field that becomes the integration's external id.
     organization_id_field: str
-    organization_metadata: dict[str, str]
+    organization_metadata: dict[str, Any]
     wrap_organizations: Callable[[list[Any]], Any]
     # Client authentication sent to the token endpoint.
     token_client_params: dict[str, str]
@@ -45,6 +46,8 @@ class ProviderSpec:
     revoke_matcher: Callable[[str], Any]
     token_status: int = 200
     token_response_extra: dict[str, Any] = field(default_factory=dict)
+    # The request a provider makes to check that the grant covers an organization, if any.
+    grant_check_url: Callable[[str], str] | None = None
 
     def __str__(self) -> str:
         return self.app.key
@@ -78,6 +81,15 @@ class ProviderSpec:
     def organizations_body(self, *organizations: Any) -> Any:
         return self.wrap_organizations(list(organizations or [self.organization()]))
 
+    def mock_grant_check(
+        self, organization_name: str = ORGANIZATION_NAME, status: int = 200
+    ) -> None:
+        """Mock the provider's check that the grant covers the organization, if it has one."""
+        if self.grant_check_url is not None:
+            responses.add(
+                responses.GET, self.grant_check_url(organization_name), status=status, json={}
+            )
+
     def token_response(self, **overrides: Any) -> dict[str, Any]:
         return {
             "access_token": f"{self.key}-access-token",
@@ -110,11 +122,12 @@ PLANETSCALE_SPEC = ProviderSpec(
     integration_cls=PlanetScaleIntegration,
     provider_cls=PlanetScaleIntegrationProvider,
     organization_id_field="id",
-    organization_metadata={"organization_name": ORGANIZATION_NAME},
+    organization_metadata={"organization_names": [ORGANIZATION_NAME]},
     wrap_organizations=lambda organizations: {"data": organizations},
     token_client_params={"client_id": CLIENT_ID, "client_secret": CLIENT_SECRET},
     token_client_headers={},
     token_response_extra={"scope": " ".join(PLANETSCALE.scopes)},
+    grant_check_url=lambda name: f"{PLANETSCALE.organizations_url}/{name}/databases",
     revoke_status=200,
     revoke_matcher=lambda refresh_token: matchers.urlencoded_params_matcher(
         {"token": refresh_token, "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET}

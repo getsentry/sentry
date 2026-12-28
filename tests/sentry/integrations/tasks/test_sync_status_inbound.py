@@ -29,6 +29,7 @@ from sentry.models.group import Group, GroupStatus
 from sentry.models.grouplink import GroupLink
 from sentry.models.groupresolution import GroupResolution
 from sentry.models.release import ReleaseStatus
+from sentry.monitors.grouptype import MonitorIncidentType
 from sentry.signals import issue_unresolved
 from sentry.silo.base import SiloMode
 from sentry.tasks.auto_resolve_issues import auto_resolve_project_issues
@@ -253,6 +254,23 @@ class TestSyncStatusInbound(TestCase):
         self._assert_resolve_activity_created()
 
     @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
+    def test_does_not_resolve_cron_issue(
+        self, mock_get_resolve_sync_action: mock.MagicMock
+    ) -> None:
+        mock_get_resolve_sync_action.return_value = ResolveSyncAction.RESOLVE
+        self.group.update(type=MonitorIncidentType.type_id)
+
+        sync_status_inbound(
+            integration_id=self.integration.id,
+            organization_id=self.organization.id,
+            issue_key=TEST_ISSUE_KEY,
+            data=queued_data,
+        )
+
+        self._assert_group_unresolved(self.group.id)
+        self._assert_no_resolve_activity()
+
+    @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
     def test_unresolve(self, mock_get_resolve_sync_action: mock.MagicMock) -> None:
         self.project.update_option("sentry:resolve_age", 1)
         self.group.update(
@@ -274,6 +292,24 @@ class TestSyncStatusInbound(TestCase):
 
         auto_resolve_project_issues(self.project.id)
         self._assert_group_unresolved(self.group.id)
+
+    @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
+    def test_does_not_unresolve_cron_issue(
+        self, mock_get_resolve_sync_action: mock.MagicMock
+    ) -> None:
+        mock_get_resolve_sync_action.return_value = ResolveSyncAction.UNRESOLVE
+        self.group.update(
+            type=MonitorIncidentType.type_id, status=GroupStatus.RESOLVED, substatus=None
+        )
+
+        sync_status_inbound(
+            integration_id=self.integration.id,
+            organization_id=self.organization.id,
+            issue_key=TEST_ISSUE_KEY,
+            data=queued_data,
+        )
+
+        self._assert_group_resolved(self.group.id)
 
     @mock.patch.object(ProjectManagementEvent, "record_outcome")
     @mock.patch.object(ExampleIntegration, "get_resolve_sync_action")
@@ -661,7 +697,7 @@ class TestSyncStatusInbound(TestCase):
             TaskActivation(
                 retry_state=RetryState(
                     attempts=SYNC_STATUS_INBOUND_RETRY_TIMES - 1,
-                    max_attempts=SYNC_STATUS_INBOUND_RETRY_TIMES + 1,
+                    max_attempts=SYNC_STATUS_INBOUND_RETRY_TIMES,
                 )
             )
         )
@@ -729,7 +765,7 @@ class TestSyncStatusInbound(TestCase):
             TaskActivation(
                 retry_state=RetryState(
                     attempts=SYNC_STATUS_INBOUND_RETRY_TIMES - 1,
-                    max_attempts=SYNC_STATUS_INBOUND_RETRY_TIMES + 1,
+                    max_attempts=SYNC_STATUS_INBOUND_RETRY_TIMES,
                 )
             )
         )

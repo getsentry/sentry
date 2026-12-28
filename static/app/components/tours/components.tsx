@@ -642,6 +642,7 @@ export function TourGuide({
                       arrowProps={{
                         ...arrowProps,
                         strokeWidth: 0,
+                        // oxlint-disable-next-line react/todo
                         className: css`
                           path.fill {
                             fill: ${currentTheme.tokens.background.primary};

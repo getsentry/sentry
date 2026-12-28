@@ -6,11 +6,7 @@ import styled from '@emotion/styled';
 import {Container} from '@sentry/scraps/layout';
 import {useResolvedTheme} from '@sentry/scraps/theme';
 
-import type {
-  AnnotationCount,
-  AnnotationItem,
-} from 'sentry/components/charts/annotations/types';
-import type {BandBucket} from 'sentry/components/charts/bands/bandShapes';
+import type {ChartAnnotations} from 'sentry/components/charts/annotations/types';
 import {TransparentLoadingMask} from 'sentry/components/charts/transparentLoadingMask';
 import type {ChartXRangeSelectionProps} from 'sentry/components/charts/useChartXRangeSelection';
 import type {DroppedDataProps} from 'sentry/components/droppedData/types';
@@ -20,6 +16,7 @@ import {markDelayedData} from 'sentry/utils/timeSeries/markDelayedData';
 import {usePrevious} from 'sentry/utils/usePrevious';
 import {plottablesCanBeVisualized} from 'sentry/views/dashboards/widgets/plottablesCanBeVisualized';
 import {formatTimeSeriesLabel} from 'sentry/views/dashboards/widgets/timeSeriesWidget/formatters/formatTimeSeriesLabel';
+import type {Anomalies} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/anomalies';
 import {Area} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/area';
 import {Bars} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/bars';
 import {Line} from 'sentry/views/dashboards/widgets/timeSeriesWidget/plottables/line';
@@ -36,17 +33,16 @@ import type {ChartInfo} from './types';
 
 interface ChartVisualizationProps {
   chartInfo: ChartInfo;
-  annotationCounts?: AnnotationCount[];
+  annotations?: ChartAnnotations;
+  anomalies?: Anomalies;
   chartRef?: Ref<ReactEchartsRef>;
   chartXRangeSelection?: Partial<ChartXRangeSelectionProps>;
   droppedData?: DroppedDataProps;
   isDroppedDataLoading?: boolean;
-  onAnnotationClick?: (range: BandBucket) => void;
   /**
    * Overrides the plottables derived from `chartInfo`, e.g. when several
    * aggregates are plotted on the same chart.
    */
-  pinnedAnnotations?: AnnotationItem[];
   plottables?: Plottable[];
   showConfidence?: boolean;
   /**
@@ -110,14 +106,13 @@ export function useChartInfosPlottables(chartInfos: ChartInfo[]) {
 }
 
 export function ChartVisualization({
-  annotationCounts,
+  annotations,
+  anomalies,
   chartXRangeSelection,
   chartInfo,
   chartRef,
   droppedData,
   isDroppedDataLoading = false,
-  onAnnotationClick,
-  pinnedAnnotations,
   plottables: plottablesOverride,
   showConfidence,
   tooltipLimit,
@@ -131,6 +126,7 @@ export function ChartVisualization({
   // mounts mid-load must not seed it, or it would draw without the band.
   const previousPlottables = usePrevious(isLoading ? [] : plottables, isLoading);
   const previousDroppedData = usePrevious(isLoading ? undefined : droppedData, isLoading);
+  const previousAnnotations = usePrevious(isLoading ? undefined : annotations, isLoading);
   const renderTooltipSeriesDetails = useIncompleteBucketTooltipDetails(
     chartInfo.series,
     chartInfo.timeseriesResult.meta?.ingestion?.completeThrough
@@ -138,6 +134,9 @@ export function ChartVisualization({
 
   const activePlottables = isLoading ? previousPlottables : plottables;
   const activeDroppedData = isLoading ? previousDroppedData : droppedData;
+  const activeAnnotations = isLoading
+    ? {...previousAnnotations, onClick: annotations?.onClick}
+    : annotations;
 
   if (isLoading && !plottablesCanBeVisualized(previousPlottables)) {
     const loadingMessage =
@@ -175,11 +174,10 @@ export function ChartVisualization({
       <TimeSeriesWidgetVisualization
         ref={chartRef}
         plottables={activePlottables}
+        anomalies={isLoading ? undefined : anomalies}
         chartXRangeSelection={chartXRangeSelection}
         droppedData={activeDroppedData}
-        annotationCounts={annotationCounts}
-        pinnedAnnotations={pinnedAnnotations}
-        onAnnotationClick={onAnnotationClick}
+        annotations={activeAnnotations}
         renderTooltipSeriesDetails={renderTooltipSeriesDetails}
         showConfidence={showConfidence}
         tooltipLimit={tooltipLimit}

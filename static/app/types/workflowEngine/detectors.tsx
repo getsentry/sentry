@@ -111,10 +111,14 @@ interface MetricDetectorConfigDynamic {
   detectionType: 'dynamic';
 }
 
-export type MetricDetectorConfig =
+export type MetricDetectorConfig = (
   | MetricDetectorConfigStatic
   | MetricDetectorConfigPercent
-  | MetricDetectorConfigDynamic;
+  | MetricDetectorConfigDynamic
+) & {
+  /** Set when a classifier created the monitor, which then owns it */
+  classifierId?: number;
+};
 
 interface UptimeDetectorConfig {
   downtimeThreshold: number;

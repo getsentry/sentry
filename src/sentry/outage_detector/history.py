@@ -8,13 +8,17 @@ from dataclasses import dataclass
 from sentry.outage_detector.keys import bucket_start, volume_key
 from sentry.outage_detector.settings import ClassSettings
 from sentry.outage_detector.store import Client
+from sentry.utils import json
 from sentry.utils.redis import load_redis_script
 
 RECENT_SLOT_SECONDS = 5 * 60
 OLD_SLOT_SECONDS = 60 * 60
 RECENT_SECONDS = 24 * 60 * 60
+# Redis only adds integers, so squared failing shares are stored in billionths. Even if every
+# window had 100k orgs all failing, 8 days of 30-second windows stays under 2**63.
+SHARE_SQ_SCALE = 10**9
 
-_TOTALS = ("total:windows", "total:active", "total:failing")
+_TOTALS = ("total:windows", "total:active", "total:failing", "total:share_sq")
 _FIRST = "first"
 # Start of the first window recorded, usable or not.
 _SEEN = "seen"
@@ -32,6 +36,9 @@ _STASH_FIELDS = (
     _STASH_AT,
 )
 _LAST_WINDOW = "last_window"
+# Windows, active and failing orgs for each hour of the day (UTC), as of the last compaction.
+_HOURS = "hours"
+_HOUR_FIELDS = ("windows", "active", "failing")
 
 hash_move_fields = load_redis_script("utils/hash_move_fields.lua")
 
@@ -58,6 +65,8 @@ class Baseline:
     recent_active: tuple[int, ...] = ()
     # The last window recorded for the dependency, usable or not.
     last_window: int | None = None
+    # Sum of each window's failing share squared times its active orgs, times SHARE_SQ_SCALE.
+    share_sq: int = 0
     seen: int | None = None
     # The baseline from before a level shift as (windows, active, failing), how many windows in
     # a row have been healthy against it, and when we stashed it.
@@ -74,6 +83,19 @@ class Baseline:
     @property
     def failing_share(self) -> float:
         return self.failing / self.active if self.active else 0.0
+
+    @property
+    def dispersion(self) -> float | None:
+        """How much the failing share varies between windows, divided by what a binomial would give.
+
+        It assumes every window has the mean active orgs, so it's rough when that swings a lot.
+        """
+        p = self.failing_share
+        if self.windows < 2 or not 0 < p < 1:
+            return None
+        # Weight each window's share by its active orgs, like p is, or this can go negative.
+        variance = max(self.share_sq / SHARE_SQ_SCALE / self.active - p * p, 0.0)
+        return variance / (p * (1 - p) * self.windows / self.active)
 
     @property
     def recent_active_orgs(self) -> float | None:
@@ -125,8 +147,8 @@ def read_baselines(
     results = pipeline.execute()
     baselines = []
     for values, recent in zip(results[::2], results[1::2]):
-        windows, active, failing, first, compacted, last, seen = values[:7]
-        s_windows, s_active, s_failing, s_healthy, s_at = values[7:]
+        windows, active, failing, share_sq, first, compacted, last, seen = values[:8]
+        s_windows, s_active, s_failing, s_healthy, s_at = values[8:]
         baselines.append(
             Baseline(
                 windows=int(windows or 0),
@@ -136,6 +158,7 @@ def read_baselines(
                 compacted_at=int(compacted) if compacted is not None else None,
                 recent_active=tuple(int(count) for count in recent),
                 last_window=int(last) if last is not None else None,
+                share_sq=int(share_sq or 0),
                 seen=int(seen) if seen is not None else None,
                 stash=(
                     (int(s_windows), int(s_active or 0), int(s_failing or 0))
@@ -159,6 +182,8 @@ class WindowRecord:
     # Orgs whose calls hang drop out of an outage's windows, so leave those windows out of the
     # recent active orgs.
     in_outage: bool = False
+    # Active orgs with the chronic ones, for the recent active orgs. None means the same as active.
+    all_active: int | None = None
 
 
 def record_windows(
@@ -174,7 +199,7 @@ def record_windows(
     for record in records:
         if not record.in_outage:
             key = active_orgs_key(window_seconds, client_class, record.dependency)
-            pipeline.lpush(key, record.active)
+            pipeline.lpush(key, record.active if record.all_active is None else record.all_active)
             pipeline.ltrim(key, 0, settings.active_orgs_windows - 1)
             pipeline.expire(key, RECENT_SECONDS)
         key = baseline_key(window_seconds, client_class, record.dependency)
@@ -182,10 +207,12 @@ def record_windows(
         pipeline.hset(key, _LAST_WINDOW, bucket)
         pipeline.hsetnx(key, _SEEN, bucket)
         if record.usable:
+            share_sq = record.failing**2 / record.active if record.active else 0.0
             for name, value in (
                 ("windows", 1),
                 ("active", record.active),
                 ("failing", record.failing),
+                ("share_sq", round(share_sq * SHARE_SQ_SCALE)),
             ):
                 pipeline.hincrby(key, f"{slot}:{name}", value)
                 pipeline.hincrby(key, f"total:{name}", value)
@@ -204,7 +231,10 @@ def _slots(fields: Mapping[str, str]) -> dict[tuple[int, str], int]:
 
 
 def compact_baselines(client: Client, keys: Sequence[str], now: float, max_days: int) -> None:
-    """Fold 5-minute slots older than a day into hourly ones, and drop slots past max_days."""
+    """Fold 5-minute slots older than a day into hourly ones, and drop slots past max_days.
+
+    Also store the kept slots' totals for each hour of the day.
+    """
     pipeline = client.pipeline(transaction=False)
     for key in keys:
         pipeline.hgetall(key)
@@ -213,14 +243,18 @@ def compact_baselines(client: Client, keys: Sequence[str], now: float, max_days:
     pipeline = client.pipeline(transaction=False)
     for key, fields in zip(keys, hashes):
         moves: list[str | int] = []
-        for slot, name in _slots(fields):
+        hours = [[0] * len(_HOUR_FIELDS) for _ in range(24)]
+        for (slot, name), value in _slots(fields).items():
             if slot < now - max_days * 24 * 60 * 60:
                 moves += [f"{slot}:{name}", f"total:{name}", -1]
-            elif slot < now - RECENT_SECONDS and slot % OLD_SLOT_SECONDS:
+                continue
+            if slot < now - RECENT_SECONDS and slot % OLD_SLOT_SECONDS:
                 moves += [f"{slot}:{name}", f"{slot - slot % OLD_SLOT_SECONDS}:{name}", 1]
+            if name in _HOUR_FIELDS:
+                hours[slot % RECENT_SECONDS // OLD_SLOT_SECONDS][_HOUR_FIELDS.index(name)] += value
         if moves:
             hash_move_fields([key], moves, client)
-        pipeline.hset(key, _COMPACTED, int(now))
+        pipeline.hmset(key, {_COMPACTED: int(now), _HOURS: json.dumps(hours)})
     pipeline.execute()
 
 
@@ -305,3 +339,45 @@ def recent_volume(
         pipeline.get(volume_key(window_seconds, client_class, last - i * window_seconds))
     volumes = [int(volume) for volume in pipeline.execute() if volume]
     return statistics.median(volumes) if volumes else None
+
+
+def day_failing_shares(client: Client, keys: Sequence[str], now: float) -> list[float | None]:
+    """Each baseline's failing share over the last day's usable windows, or None if it has none."""
+    first = bucket_start(now - RECENT_SECONDS, RECENT_SLOT_SECONDS)
+    fields = [
+        f"{slot}:{name}"
+        for slot in range(first, int(now) + 1, RECENT_SLOT_SECONDS)
+        for name in ("active", "failing")
+    ]
+    pipeline = client.pipeline(transaction=False)
+    for key in keys:
+        pipeline.hmget(key, fields)
+    shares: list[float | None] = []
+    for values in pipeline.execute():
+        active = sum(int(value) for value in values[0::2] if value)
+        failing = sum(int(value) for value in values[1::2] if value)
+        shares.append(failing / active if active else None)
+    return shares
+
+
+def same_hour_counts(
+    client: Client, keys: Sequence[str], bucket: int
+) -> list[tuple[int, int, int] | None]:
+    """Each baseline's windows, active and failing orgs within an hour of the window's hour of day.
+
+    Returns None for a baseline that hasn't been compacted or has no active orgs then.
+    """
+    hour = bucket % RECENT_SECONDS // OLD_SLOT_SECONDS
+    pipeline = client.pipeline(transaction=False)
+    for key in keys:
+        pipeline.hget(key, _HOURS)
+    counts: list[tuple[int, int, int] | None] = []
+    for raw in pipeline.execute():
+        if raw is None:
+            counts.append(None)
+            continue
+        hours = json.loads(raw)
+        near = [hours[(hour + offset) % 24] for offset in (-1, 0, 1)]
+        windows, active, failing = (sum(values) for values in zip(*near))
+        counts.append((windows, active, failing) if active else None)
+    return counts

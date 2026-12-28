@@ -248,14 +248,16 @@ describe('LogsTabContent', () => {
                 mode: 'samples',
                 visualization: [
                   {
+                    chart_type: 0,
                     y_axes: ['count(message)'],
                     interval: '1h',
                     transformations: ['fill(locf)', 'smooth(sma,5)'],
                   },
                   {
+                    chart_type: 0,
                     y_axes: ['count(message)'],
                     interval: '1h',
-                    transformations: ['smooth(ema)'],
+                    transformations: ['smooth(ema,3)'],
                   },
                 ],
               },
@@ -269,11 +271,7 @@ describe('LogsTabContent', () => {
       organization: {
         ...organization,
         hideAiFeatures: false,
-        features: [
-          ...organization.features,
-          'explore-interpolation-and-smoothing',
-          'seer-assisted-query-codemode',
-        ],
+        features: [...organization.features, 'seer-assisted-query-codemode'],
       },
       initialRouterConfig,
       additionalWrapper: ProviderWrapper,
@@ -287,7 +285,7 @@ describe('LogsTabContent', () => {
       'smooth logs{Enter}'
     );
     const option = await screen.findByRole('option', {
-      name: /count\(message\) with fill\(locf\), then smooth\(sma,5\).*count\(message\) with smooth\(ema\)/,
+      name: /count\(message\) with fill\(locf\), then smooth\(sma,5\).*count\(message\) with smooth\(ema,3\)/,
     });
     expect(option).toHaveTextContent(
       'count(message) with fill(locf), then smooth(sma,5)'
@@ -301,7 +299,7 @@ describe('LogsTabContent', () => {
             interval: '1h',
             yAxis: ['count(message)', 'count(message)', 'count(message)'],
             'transformations[0]': ['fill(locf)', 'smooth(sma,5)'],
-            'transformations[1]': ['smooth(ema)'],
+            'transformations[1]': ['smooth(ema,3)'],
           }),
         })
       )
@@ -371,10 +369,7 @@ describe('LogsTabContent', () => {
             },
           },
         },
-        organization: OrganizationFixture({
-          ...organization,
-          features: [...organization.features, 'explore-interpolation-and-smoothing'],
-        }),
+        organization: OrganizationFixture({...organization}),
         additionalWrapper: ProviderWrapper,
       }
     );

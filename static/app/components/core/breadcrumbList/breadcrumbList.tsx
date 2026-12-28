@@ -39,7 +39,6 @@ interface BreadcrumbListCurrentProps {
 }
 
 function renderItem(item: BreadcrumbItem) {
-  // Strip the `type` discriminant so it never leaks onto the sub-component.
   switch (item.type) {
     case 'link': {
       const {type: _type, ...props} = item;
@@ -92,7 +91,6 @@ export function BreadcrumbList({items}: BreadcrumbListProps) {
     return null;
   }
 
-  // Collect links and the current destination of each select for the narrow menu.
   const menuItems = items.flatMap((item, index) => {
     const key = `${index}`;
     if (item.type === 'link') {
@@ -110,37 +108,22 @@ export function BreadcrumbList({items}: BreadcrumbListProps) {
         ];
   });
 
-  // Responsive display values using container queries (bare breakpoint keys):
-  //   'zero' is the base (0px) → applies until the first override
-  //   'sm'   = 512px → overrides at container width ≥ 512px
   const visibleWhenWide = {zero: 'none', sm: 'flex'} as const;
   const visibleWhenNarrow = {zero: 'flex', sm: 'none'} as const;
 
   return (
-    // Renders parent links as inline content (no <nav> landmark). The TopBar
-    // title item owns the page heading, so this list only contains supporting
-    // parent links.
     <Container width={hasParentQueryContainer ? 'auto' : '100%'}>
-      {/*
-       * When there is already a query container (for example, the flexible
-       * content region in TopBar), use it instead of introducing inline-size
-       * containment into the content-sized breadcrumbs flex item. Standalone
-       * BreadcrumbLists establish their own container here.
-       */}
       <Container
         containerType={hasParentQueryContainer ? 'normal' : 'inline-size'}
         width="100%"
       >
         <Flex as="ol" align="center" gap="xs" margin="0" padding="0" wrap="nowrap">
           {items.map((item, index) => (
-            // Wide: show every item. Narrow: hide them all; items with a
-            // destination reappear as links in the overflow menu below.
             <BreadcrumbDividerCombo key={index} display={visibleWhenWide}>
               {renderItem(item)}
             </BreadcrumbDividerCombo>
           ))}
 
-          {/* Overflow menu — only visible in narrow layout when there are destinations to show */}
           {menuItems.length > 0 && (
             <BreadcrumbDividerCombo display={visibleWhenNarrow}>
               <BreadcrumbItemMenuBreadcrumbs items={menuItems} />

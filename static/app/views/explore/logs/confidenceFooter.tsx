@@ -273,6 +273,7 @@ function DownsampledTooltip({
 }) {
   return (
     <Tooltip
+      aria-label={t('Log sampling')}
       title={
         <div>
           {t(

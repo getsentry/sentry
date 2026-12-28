@@ -29,7 +29,7 @@ from sentry.integrations.messaging.metrics import (
 )
 from sentry.issues.action_log import ActionSource, GroupActionActor, action_context_scope
 from sentry.models.activity import ActivityIntegration
-from sentry.models.group import Group
+from sentry.models.group import Group, GroupStatus
 from sentry.models.grouphistory import STATUS_TO_STRING_LOOKUP, GroupHistoryStatus
 from sentry.types.group import SUBSTATUS_TO_STR, GroupSubStatus
 from sentry.users.services.user.model import RpcUser
@@ -48,6 +48,9 @@ RESOLVE_DIALOG_OPTIONS = [
 RESOLVED = "The issue has been resolved."
 RESOLVED_IN_NEXT_RELEASE = "The issue will be resolved in the next release."
 RESOLVED_IN_CURRENT_RELEASE = "The issue will be resolved in the current release."
+NOT_MANUALLY_RESOLVABLE = (
+    "You can't do that, because this issue's monitor decides when it resolves and reopens."
+)
 UNRESOLVED = "The issue has been unresolved."
 MARKED_ONGOING = "The issue has been marked as ongoing."
 ARCHIVE_UNTIL_ESCALATES = "The issue will be archived until it escalates."
@@ -201,6 +204,9 @@ class DiscordMessageComponentHandler(DiscordInteractionHandler):
         return self.send_message(message, update=True)
 
     def resolve_dialog(self) -> Response:
+        if self.group and not self.group.issue_type.enable_user_resolution:
+            return self.send_message(NOT_MANUALLY_RESOLVABLE)
+
         resolve_selector = DiscordSelectMenu(
             custom_id=f"{CustomIds.RESOLVE}:{self.group_id}",
             placeholder="Select the resolution target",
@@ -213,6 +219,9 @@ class DiscordMessageComponentHandler(DiscordInteractionHandler):
         return self.send_message(message)
 
     def resolve(self) -> Response:
+        if self.group and not self.group.issue_type.enable_user_resolution:
+            return self.send_message(NOT_MANUALLY_RESOLVABLE)
+
         status: dict[str, object] = {
             "status": STATUS_TO_STRING_LOOKUP[GroupHistoryStatus.RESOLVED],
         }
@@ -233,6 +242,13 @@ class DiscordMessageComponentHandler(DiscordInteractionHandler):
         return self.send_message(message, update=self.request.is_select_component())
 
     def unresolve(self, from_mark_ongoing: bool = False) -> Response:
+        if (
+            self.group
+            and self.group.status == GroupStatus.RESOLVED
+            and not self.group.issue_type.enable_user_resolution
+        ):
+            return self.send_message(NOT_MANUALLY_RESOLVABLE)
+
         self.update_group(
             {
                 "status": STATUS_TO_STRING_LOOKUP[GroupHistoryStatus.UNRESOLVED],
@@ -245,6 +261,13 @@ class DiscordMessageComponentHandler(DiscordInteractionHandler):
         return self.send_message(UNRESOLVED)
 
     def archive(self) -> Response:
+        if (
+            self.group
+            and self.group.status == GroupStatus.RESOLVED
+            and not self.group.issue_type.enable_user_resolution
+        ):
+            return self.send_message(NOT_MANUALLY_RESOLVABLE)
+
         self.update_group(
             {
                 "status": STATUS_TO_STRING_LOOKUP[GroupHistoryStatus.IGNORED],

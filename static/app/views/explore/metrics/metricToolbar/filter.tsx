@@ -6,6 +6,8 @@ import {
   SearchQueryBuilderProvider,
   useSearchQueryBuilderAI,
 } from 'sentry/components/searchQueryBuilder/context';
+import {FilterType, parseSearch, Token} from 'sentry/components/searchSyntax/parser';
+import {getKeyName} from 'sentry/components/searchSyntax/utils';
 import type {TagCollection} from 'sentry/types/group';
 import {TraceItemDataset} from 'sentry/types/traceItem';
 import {FieldKind} from 'sentry/utils/fields';
@@ -38,6 +40,68 @@ import {
 import type {EventValidationData} from 'sentry/views/explore/utils/validateEventParamsOptions';
 
 const EMPTY_ALIASES: TagCollection = {};
+
+function collectAttributeKeys(collections: Record<string, TagCollection>): Set<string> {
+  const keys = new Set<string>();
+  for (const collection of Object.values(collections)) {
+    for (const tag of Object.values(collection)) {
+      keys.add(tag.key);
+      for (const alias of tag.secondaryAliases ?? []) {
+        keys.add(alias);
+      }
+    }
+  }
+  return keys;
+}
+
+function getFilterKeysOnlyOnOtherMetrics(
+  query: string,
+  metricAttributes: Record<string, TagCollection>,
+  datasetAttributes: Record<string, TagCollection>
+): string[] {
+  const parsed = parseSearch(query, {flattenParenGroups: true});
+  if (!parsed) {
+    return [];
+  }
+
+  const metricKeys = collectAttributeKeys(metricAttributes);
+  const datasetKeys = collectAttributeKeys(datasetAttributes);
+
+  const keysOnlyOnOtherMetrics = new Set<string>();
+  for (const token of parsed) {
+    if (
+      token.type !== Token.FILTER ||
+      token.filter === FilterType.HAS ||
+      token.filter === FilterType.IS
+    ) {
+      continue;
+    }
+
+    const {key} = token;
+    if (
+      key.type === Token.KEY_AGGREGATE ||
+      key.type === Token.KEY_EXPLICIT_FLAG ||
+      key.type === Token.KEY_EXPLICIT_STRING_FLAG
+    ) {
+      continue;
+    }
+
+    const keyName = getKeyName(key);
+    const innerKey = key.type === Token.KEY_ARRAY_INCLUDES ? key.key : key;
+    const names = [
+      keyName,
+      innerKey.type === Token.KEY_SIMPLE ? innerKey.value : innerKey.key.value,
+    ];
+    if (
+      names.some(name => datasetKeys.has(name)) &&
+      !names.some(name => metricKeys.has(name))
+    ) {
+      keysOnlyOnOtherMetrics.add(keyName);
+    }
+  }
+
+  return Array.from(keysOnlyOnOtherMetrics);
+}
 
 interface MetricFilterBarProps {
   onSearch: (query: string) => void;
@@ -147,6 +211,17 @@ export function MetricFilterBar({
       environments,
     }),
     enabled: skipTraceMetricFilter || Boolean(traceMetricFilter),
+    select: selectTraceItemTagCollection(),
+  });
+  const {data: datasetData} = useQuery({
+    ...traceItemAttributeKeysOptions({
+      organization,
+      selection,
+      traceItemType: TraceItemDataset.TRACEMETRICS,
+      projectIds,
+      environments,
+    }),
+    enabled: Boolean(attributeQuery),
     select: selectTraceItemTagCollection(),
   });
   const isSearchBarDisabled =
@@ -283,6 +358,15 @@ export function MetricFilterBar({
       localInvalidFilterKeys.push(item.name);
     }
 
+    // Column-backed keys like `trace` are in neither list, so only flag keys another metric reports.
+    if (attributeQuery && data && datasetData) {
+      for (const key of getFilterKeysOnlyOnOtherMetrics(query, data, datasetData)) {
+        if (!localInvalidFilterKeys.includes(key)) {
+          localInvalidFilterKeys.push(key);
+        }
+      }
+    }
+
     return {
       validatedArrayTags: localArrayTags,
       validatedNumberTags: localNumberTags,
@@ -291,6 +375,10 @@ export function MetricFilterBar({
       invalidFilterKeys: localInvalidFilterKeys,
     };
   }, [
+    attributeQuery,
+    data,
+    datasetData,
+    query,
     supportsArrays,
     validatedFields,
     visibleArrayTags,

@@ -1,4 +1,5 @@
 import {Fragment, useMemo} from 'react';
+import {useNavigate} from 'react-router';
 import {IconArrow} from '@sentry/icons/arrow';
 
 import {Alert} from '@sentry/scraps/alert';
@@ -18,7 +19,6 @@ import {PluginIcon} from 'sentry/icons/pluginIcon';
 import {t} from 'sentry/locale';
 import type {Project} from 'sentry/types/project';
 import {trackAnalytics} from 'sentry/utils/analytics';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';

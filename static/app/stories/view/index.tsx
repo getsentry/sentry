@@ -1,4 +1,5 @@
 import {type PropsWithChildren, useEffect, useState} from 'react';
+import {useLocation} from 'react-router';
 import {css, Global, useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {useQueryState} from 'nuqs';
@@ -9,7 +10,6 @@ import {Container, Grid, Stack, useResponsivePropValue} from '@sentry/scraps/lay
 import {TrackingContextProvider} from '@sentry/scraps/trackingContext';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
-import {useLocation} from 'sentry/utils/useLocation';
 import {OrganizationContainer} from 'sentry/views/organizationContainer';
 import {RouteAnalyticsContextProvider} from 'sentry/views/routeAnalyticsContextProvider';
 
@@ -233,6 +233,7 @@ function GlobalStoryStyles() {
   const location = useLocation();
   const isIndex = isLandingPage(location);
   const sidebarWidth = useResponsivePropValue(SIDEBAR_WIDTH);
+  // oxlint-disable-next-line react/todo
   const styles = css`
     /* match body background with header story styles */
     body {

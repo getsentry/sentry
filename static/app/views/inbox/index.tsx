@@ -3,12 +3,7 @@ import {Navigate, Outlet, useMatches} from 'react-router';
 import {useTheme} from '@emotion/react';
 import {IconArrow} from '@sentry/icons/arrow';
 import {IconChevron} from '@sentry/icons/chevron';
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQueryClient,
-  type UseInfiniteQueryResult,
-} from '@tanstack/react-query';
+import {useInfiniteQuery, type UseInfiniteQueryResult} from '@tanstack/react-query';
 
 import {FeatureBadge} from '@sentry/scraps/badge';
 import {Button, LinkButton} from '@sentry/scraps/button';
@@ -27,7 +22,7 @@ import {useOrganization} from 'sentry/utils/useOrganization';
 import {useSyncedLocalStorageState} from 'sentry/utils/useSyncedLocalStorageState';
 import {TopBar} from 'sentry/views/navigation/topBar';
 
-import {inboxItemsApiOptions, updateInboxItemsMutationOptions} from './inboxApiOptions';
+import {inboxItemsApiOptions} from './inboxApiOptions';
 import {InboxItemList} from './inboxItemList';
 import {InboxListHeader} from './inboxListHeader';
 import {INBOX_SUBJECT_TYPES, type InboxItem, type InboxSubjectRef} from './types';
@@ -37,6 +32,7 @@ import {
   type InboxFilters,
   type SetInboxFilters,
 } from './useInboxFilters';
+import {useInboxItemActions} from './useInboxItemActions';
 import {hasInboxFilters} from './utils';
 
 const INBOX_LIST_SIZE_STORAGE_KEY = 'universal-inbox-list-size';
@@ -45,21 +41,19 @@ const INBOX_LIST_MIN_SIZE = 320;
 const INBOX_LIST_MAX_SIZE = 640;
 
 interface UseMarkInboxItemReadOnViewOptions {
+  archived: boolean;
   isPending: boolean;
   item: InboxItem | undefined;
   subject: InboxSubjectRef | null;
 }
 
 function useMarkInboxItemReadOnView({
+  archived,
   subject,
   item,
   isPending,
 }: UseMarkInboxItemReadOnViewOptions) {
-  const organization = useOrganization();
-  const queryClient = useQueryClient();
-  const {mutate: updateInboxItems} = useMutation(
-    updateInboxItemsMutationOptions({organization, queryClient})
-  );
+  const {updateInboxItems} = useInboxItemActions();
   // Last activity seen during the current visit, so a failed request is not retried
   // in a loop. Undefined means it was marked before its item was loaded.
   const attemptedRef = useRef<{
@@ -71,7 +65,7 @@ function useMarkInboxItemReadOnView({
   const lastActivityAt = item?.lastActivityAt;
 
   useEffect(() => {
-    const subjectKey = subject ? `${subject.type}:${subject.id}` : null;
+    const subjectKey = subject ? `${subject.type}:${subject.id}:${archived}` : null;
     if (attemptedRef.current?.subjectKey !== subjectKey) {
       attemptedRef.current = null;
     }
@@ -87,9 +81,9 @@ function useMarkInboxItemReadOnView({
     // Remember already-read items too, so explicitly marking the open item unread
     // does not immediately mark it read again without new activity.
     if (!alreadyAttempted && isUnread !== false) {
-      updateInboxItems({subject, update: {isRead: true}});
+      updateInboxItems({target: subject, archived, isRead: true});
     }
-  }, [subject, item, isPending, isUnread, lastActivityAt, updateInboxItems]);
+  }, [subject, item, isPending, isUnread, lastActivityAt, archived, updateInboxItems]);
 }
 
 interface InboxListProps {
@@ -116,6 +110,7 @@ function InboxList({filters, setFilters, selectedSubject}: InboxListProps) {
       )
     : undefined;
   useMarkInboxItemReadOnView({
+    archived: filters.archived,
     subject: selectedSubject,
     item: selectedItem,
     isPending: query.isEnabled && query.isPending,
@@ -201,7 +196,7 @@ function InboxListBody({
     return <LoadingError onRetry={refetch} />;
   }
 
-  // Loaded pages can be emptied by removals while later pages still have items
+  // Archiving or restoring can empty the loaded pages while later pages still have items.
   if ((!isPending || !query.isEnabled) && items.length === 0 && !hasNextPage) {
     return hasInboxFilters(filters) ? (
       <EmptyState

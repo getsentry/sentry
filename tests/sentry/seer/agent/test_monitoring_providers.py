@@ -914,6 +914,7 @@ class TestAwsMonitoringProviderConnections(TestCase):
                 "integration_id": integration.id,
                 "auth_method": "aws_assume_role",
                 "refreshable": True,
+                "provider_organizations": None,
             }
         ]
 

@@ -1,5 +1,10 @@
 import {createContext, useContext} from 'react';
 
+type Log = (
+  message: string,
+  attributes?: Record<string, boolean | number | string>
+) => void;
+
 export interface Diagnostics {
   captureException: (
     error: Error,
@@ -9,12 +14,7 @@ export interface Diagnostics {
       tags?: Record<string, string>;
     }
   ) => void;
-  logger: {
-    error: (
-      message: string,
-      attributes?: Record<string, boolean | number | string>
-    ) => void;
-  };
+  logger: {error: Log; warn?: Log};
 }
 
 const defaultDiagnostics: Diagnostics = {

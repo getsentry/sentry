@@ -20,8 +20,7 @@ if TYPE_CHECKING:
 
     # A read hook receives the key and its resolved registry entry and returns
     # either a value to serve or READ_HOOK_FALLBACK to defer to the normal
-    # disk/default resolution for SaaS runtime configuration, or the legacy
-    # store/disk/default chain for other options.
+    # disk/default resolution for SaaS or the self-hosted store.
     ReadHook = Callable[[str, Key], object]
 
 # Prevent ourselves from clobbering the builtin
@@ -199,7 +198,7 @@ class OptionsManager:
     """
     A backend for storing generic configuration within Sentry.
 
-    SaaS runtime configuration resolves from a read hook or local configuration,
+    SaaS configuration resolves from a read hook or local configuration,
     independently of the database and cache. Self-hosted configuration and
     application state retain the database-backed store.
 
@@ -241,10 +240,10 @@ class OptionsManager:
         """
         # This policy must also hold when Python assertions are disabled.
         opt = self.lookup_key(key)
-        if self._is_saas_runtime_option(opt):
+        _validate_write_channel(channel)
+        if not settings.SENTRY_SELF_HOSTED:
             raise AssertionError("%r cannot be changed at runtime" % key)
 
-        _validate_write_channel(channel)
         not_writable_reason = self.can_update(key, channel)
 
         # If an option isn't able to exist in the store or is immutable, we can't set it at runtime
@@ -304,21 +303,21 @@ class OptionsManager:
 
         Keep in mind that if an option is deleted, any new calls to options.get()
         will repopulate the cache, resulting in this method to return true.
-        SaaS runtime configuration never consults or populates the store; only
+        SaaS never consults or populates the store; only
         an explicit hook or disk value counts as set, including null values.
         """
         opt = self.lookup_key(key)
-        authoritative = self._is_saas_runtime_option(opt)
+        self_hosted = settings.SENTRY_SELF_HOSTED
 
         # Keep parity with get(): a value served by the read hook counts as set.
         if (
             self._read_hook is not None
-            and not (authoritative and key in SAAS_WIZARD_OPTIONS)
+            and (self_hosted or key not in SAAS_WIZARD_OPTIONS)
             and self._read_hook(key, opt) is not READ_HOOK_FALLBACK
         ):
             return True
 
-        if not authoritative and not opt.has_any_flag({FLAG_NOSTORE}):
+        if self_hosted and not opt.has_any_flag({FLAG_NOSTORE}):
             result = self.store.get(opt, silent=True)
             if result is not None:
                 return True
@@ -332,17 +331,10 @@ class OptionsManager:
         return key in settings.SENTRY_OPTIONS
 
     def is_saas_runtime_option(self, key: str) -> bool:
-        """Whether this option uses authoritative SaaS configuration.
-
-        Such options never access legacy storage for reads, presence checks,
-        metadata or rejected mutations. The automator flag and wizard key list
-        determine this policy; a key's prefix does not classify its purpose.
-        """
-        return self._is_saas_runtime_option(self.lookup_key(key))
-
-    def _is_saas_runtime_option(self, opt: Key) -> bool:
+        """Whether a key is managed by the SaaS automator or setup wizard policy."""
+        opt = self.lookup_key(key)
         return not settings.SENTRY_SELF_HOSTED and (
-            bool(opt.flags & FLAG_AUTOMATOR_MODIFIABLE) or opt.name in SAAS_WIZARD_OPTIONS
+            bool(opt.flags & FLAG_AUTOMATOR_MODIFIABLE) or key in SAAS_WIZARD_OPTIONS
         )
 
     def get(self, key: str, silent: object = False) -> TAny:
@@ -368,9 +360,9 @@ class OptionsManager:
             sample_rate=0.01,
         ) as tags:
             opt = self.lookup_key(key)
-            authoritative = self._is_saas_runtime_option(opt)
+            self_hosted = settings.SENTRY_SELF_HOSTED
 
-            if self._read_hook is not None and not (authoritative and key in SAAS_WIZARD_OPTIONS):
+            if self._read_hook is not None and (self_hosted or key not in SAAS_WIZARD_OPTIONS):
                 result = self._read_hook(key, opt)
                 if result is not READ_HOOK_FALLBACK:
                     tags["source"] = "hook"
@@ -380,18 +372,18 @@ class OptionsManager:
             # First check if the option should exist on disk, and if it actually
             # has a value set, let's use that one instead without even attempting
             # to fetch from network storage.
-            if authoritative or opt.has_any_flag({FLAG_PRIORITIZE_DISK}):
+            if not self_hosted or opt.has_any_flag({FLAG_PRIORITIZE_DISK}):
                 try:
                     result = settings.SENTRY_OPTIONS[key]
                 except KeyError:
                     pass
                 else:
-                    if authoritative or result is not None:
+                    if not self_hosted or result is not None:
                         tags["source"] = "disk"
                         record_option(key, result)
                         return result
 
-            if not authoritative and not (opt.flags & FLAG_NOSTORE):
+            if self_hosted and not (opt.flags & FLAG_NOSTORE):
                 result = self.store.get(opt, silent=cast(bool, silent))
                 if result is not None:
                     tags["source"] = "store"
@@ -408,7 +400,7 @@ class OptionsManager:
                     optval = opt.default()
             # options already present in store are cached by store
             # caching here to avoid database queries
-            if not authoritative:
+            if self_hosted:
                 self.store.set_cache(opt, optval)
             tags["source"] = "default"
             record_option(key, optval)
@@ -426,7 +418,7 @@ class OptionsManager:
         """
         opt = self.lookup_key(key)
 
-        if self._is_saas_runtime_option(opt):
+        if not settings.SENTRY_SELF_HOSTED:
             raise AssertionError("%r cannot be changed at runtime" % key)
 
         # If an option isn't able to exist in the store, we can't set it at runtime
@@ -550,11 +542,11 @@ class OptionsManager:
 
     def get_last_update_channel(self, key: str) -> UpdateChannel | None:
         """
-        Checks how the given key was last changed. SaaS runtime configuration has
+        Checks how the given key was last changed. SaaS configuration has
         no legacy update channel and returns None without reading storage.
         """
         opt = self.lookup_key(key)
-        if self._is_saas_runtime_option(opt):
+        if not settings.SENTRY_SELF_HOSTED:
             return None
         return self.store.get_last_update_channel(opt)
 
@@ -571,10 +563,10 @@ class OptionsManager:
 
         required_flag = WRITE_REQUIRED_FLAGS.get(channel)
         opt = self.lookup_key(key)
-        if self._is_saas_runtime_option(opt):
-            return NotWritableReason.READONLY
         if channel is UpdateChannel.AUTOMATOR:
             return NotWritableReason.CHANNEL_NOT_ALLOWED
+        if not settings.SENTRY_SELF_HOSTED:
+            return NotWritableReason.READONLY
         if opt.has_any_flag({FLAG_NOSTORE, FLAG_IMMUTABLE}):
             return NotWritableReason.READONLY
         if opt.has_any_flag({FLAG_PRIORITIZE_DISK}) and key in settings.SENTRY_OPTIONS:

@@ -122,7 +122,7 @@ export function CheckInCell({cellKey, project, checkIn}: CheckInRowProps) {
     <Flex align="center">
       <StatusIndicator
         status={checkStatusToIndicatorStatus[status]}
-        tooltipTitle={tct('Check-in Status: [statusText]', {statusText})}
+        tooltipTitle={t('Check-in Status: %s', statusText)}
       />
       {statusText}
     </Flex>
@@ -205,7 +205,11 @@ export function CheckInCell({cellKey, project, checkIn}: CheckInRowProps) {
 
   const durationColumn = defined(duration) ? (
     <Flex align="center">
-      <Tooltip skipWrapper title={<Duration exact seconds={duration / 1000} />}>
+      <Tooltip
+        skipWrapper
+        aria-label={t('Check-in duration')}
+        title={<Duration exact seconds={duration / 1000} />}
+      >
         <Duration seconds={duration / 1000} />
       </Tooltip>
     </Flex>
@@ -317,7 +321,7 @@ function OffScheduleIndicator({checkIn}: OffScheduleIndicatorProps) {
       );
 
   return (
-    <Tooltip skipWrapper title={title}>
+    <Tooltip skipWrapper aria-label={t('Early check-in')} title={title}>
       <Tag variant="danger">{t('Early')}</Tag>
     </Tooltip>
   );
@@ -402,7 +406,7 @@ function CompletedLateIndicator({checkIn}: TimeoutLateByProps) {
   );
 
   return (
-    <Tooltip skipWrapper title={title}>
+    <Tooltip skipWrapper aria-label={t('Late check-in')} title={title}>
       <Tag variant="danger">
         {t('%s late', <Duration abbreviation seconds={lateBySeconds} />)}
       </Tag>

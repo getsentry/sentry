@@ -1,4 +1,5 @@
 import {Fragment, lazy, useEffect, useState} from 'react';
+import {useNavigate} from 'react-router';
 import styled from '@emotion/styled';
 import {IconAdd} from '@sentry/icons/add';
 import {IconArrow} from '@sentry/icons/arrow';
@@ -39,7 +40,7 @@ import type {Organization} from 'sentry/types/organization';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {useAddIntegration} from 'sentry/utils/integrations/useAddIntegration';
-import {canManageIntegrations} from 'sentry/utils/integrationUtil';
+import {canManageIntegrations, getReconnectLabel} from 'sentry/utils/integrationUtil';
 import {isActiveSuperuser} from 'sentry/utils/isActiveSuperuser';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {useRouteAnalyticsEventNames} from 'sentry/utils/routeAnalytics/useRouteAnalyticsEventNames';
@@ -47,7 +48,7 @@ import {useRouteAnalyticsParams} from 'sentry/utils/routeAnalytics/useRouteAnaly
 import {buildGcpVerifyPayload} from 'sentry/utils/seer/gcpConnection';
 import {unreachable} from 'sentry/utils/unreachable';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
-import {useNavigate} from 'sentry/utils/useNavigate';
+import * as qs from 'sentry/utils/url/qs';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {useProjects} from 'sentry/utils/useProjects';
@@ -124,20 +125,6 @@ function withJiraStatusMappingRemovals(
   );
 
   return {...data, sync_status_forward: {...submittedMappings, ...removedMappings}};
-}
-
-/** Providers whose shared OAuth grant is refreshed by authorizing again. */
-function getReconnectLabel(providerKey: string): string | null {
-  switch (providerKey) {
-    case 'linear':
-      return t('Reconnect Linear');
-    case 'supabase':
-      return t('Reconnect Supabase');
-    case 'planetscale':
-      return t('Reconnect PlanetScale');
-    default:
-      return null;
-  }
 }
 
 function IntegrationAction({
@@ -231,6 +218,7 @@ function IntegrationMainTab({
     provider.key === 'vercel' &&
     integration.configOrganization?.some(field => field.name === 'project_mappings');
   const usesExplicitMappingRemovals = provider.key === 'jira';
+  const canEditSettings = canManageIntegrations(organization);
   const hasSettings =
     !hasVercelProjectMappings &&
     (externalUrl || (integration.configOrganization?.length ?? 0) > 0);
@@ -369,7 +357,17 @@ function IntegrationMainTab({
             integration.configOrganization?.map(fieldConfig => (
               <BackendJsonAutoSaveForm
                 key={fieldConfig.name}
-                field={fieldConfig}
+                field={
+                  canEditSettings
+                    ? fieldConfig
+                    : {
+                        ...fieldConfig,
+                        disabled: true,
+                        disabledReason: t(
+                          'You must be an organization owner, manager or admin to change these settings.'
+                        ),
+                      }
+                }
                 initialValue={
                   integration.configData?.[fieldConfig.name] as FieldValue<
                     typeof fieldConfig
@@ -522,9 +520,7 @@ export default function ConfigureIntegration() {
       !isActiveSuperuser()
     ) {
       navigate(
-        normalizeUrl({
-          pathname: `/settings/${organization.slug}/integrations/${providerKey}/`,
-        })
+        normalizeUrl(`/settings/${organization.slug}/integrations/${providerKey}/`)
       );
     }
   }, [navigate, organization, providerKey]);
@@ -667,7 +663,10 @@ function IntegrationNavigationHeader({
 }) {
   const organization = useOrganization();
   const {providerKey} = useParams<{providerKey: string}>();
-  const configurationsHref = `/settings/${organization.slug}/integrations/${providerKey}/?tab=configurations`;
+  const configurationsHref = {
+    pathname: `/settings/${organization.slug}/integrations/${providerKey}/`,
+    search: qs.stringifySearch({tab: 'configurations'}),
+  };
 
   return (
     <Fragment>

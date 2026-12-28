@@ -1,5 +1,6 @@
 import type {
   DocsParams,
+  NextStep,
   OnboardingConfig,
 } from 'sentry/components/onboarding/gettingStartedDoc/types';
 import {StepType} from 'sentry/components/onboarding/gettingStartedDoc/types';
@@ -140,7 +141,7 @@ export const onboarding: OnboardingConfig = {
     },
   ],
   nextSteps: params => {
-    const steps = [];
+    const steps: NextStep[] = [];
 
     if (params.isPerformanceSelected) {
       steps.push({

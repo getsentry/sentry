@@ -8,6 +8,7 @@ import {t} from 'sentry/locale';
 import {EQUATION_PREFIX} from 'sentry/utils/discover/fields';
 import {
   DEFAULT_EQUATION_LABEL,
+  ORDERED_AGGREGATES,
   RATE_AGGREGATES,
 } from 'sentry/views/explore/metrics/constants';
 import {EquationBuilder} from 'sentry/views/explore/metrics/equationBuilder';
@@ -31,9 +32,13 @@ import {
 const RATE_AGGREGATE_DISABLED_REASON = t(
   'Rate aggregates are not supported in equations'
 );
-const DISABLED_EQUATION_AGGREGATES: Record<string, string> = Object.fromEntries(
-  Array.from(RATE_AGGREGATES, agg => [agg, RATE_AGGREGATE_DISABLED_REASON])
-);
+const DISABLED_EQUATION_AGGREGATES: Record<string, string> = Object.fromEntries([
+  ...Array.from(RATE_AGGREGATES, agg => [agg, RATE_AGGREGATE_DISABLED_REASON]),
+  ...Array.from(ORDERED_AGGREGATES, agg => [
+    agg,
+    t('Latest value aggregates are not supported in equations'),
+  ]),
+]);
 
 const GRID_COLUMNS = 'auto 1fr auto';
 

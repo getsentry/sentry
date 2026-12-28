@@ -103,7 +103,7 @@ class MetricAlertPlatformDispatchTest(MetricAlertHandlerBase):
         client.chat_postMessage.assert_called_once()
         call_kwargs = client.chat_postMessage.call_args.kwargs
         assert call_kwargs["channel"] == "channel123"
-        assert "referrer=metric_alert_slack&" in call_kwargs["text"]
+        assert "referrer=metric-alert-slack&" in call_kwargs["text"]
         assert "thread_ts" not in call_kwargs
         blocks: list[Any] = call_kwargs["attachments"][0]["blocks"]
         assert "123.45" in blocks[0]["text"]["text"]

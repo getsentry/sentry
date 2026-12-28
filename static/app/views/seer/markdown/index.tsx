@@ -5,7 +5,12 @@ import * as Sentry from '@sentry/react';
 
 import {Container} from '@sentry/scraps/layout';
 import {Link} from '@sentry/scraps/link';
-import {isInternalHref, Markdown, type MarkdownProps} from '@sentry/scraps/markdown';
+import {
+  isInternalHref,
+  Markdown,
+  stripAnnotations,
+  type MarkdownProps,
+} from '@sentry/scraps/markdown';
 import {Heading} from '@sentry/scraps/text';
 
 import {USING_CUSTOMER_DOMAIN} from 'sentry/constants';
@@ -13,6 +18,7 @@ import {useRouteConfig} from 'sentry/router/routeConfigContext';
 import {Redirect} from 'sentry/router/translateSentryRoute';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 
+import {DiffCodeBlock, isDiffLanguage} from './diff/diffCodeBlock';
 import {
   type SeerEmbedBlockHostActions,
   SeerEmbedBlockHostActionsContext,
@@ -268,6 +274,14 @@ const SEER_EMBED_COMPONENTS: MarkdownProps['components'] = {
       );
     }
     return <Default>{children}</Default>;
+  },
+  CodeBlock: function SeerCodeBlock({children, Default, lang}) {
+    const codeBlock = <Default lang={lang}>{children}</Default>;
+    return isDiffLanguage(lang) ? (
+      <DiffCodeBlock diff={stripAnnotations(children)} fallback={codeBlock} />
+    ) : (
+      codeBlock
+    );
   },
   Heading: ({children, level}) => (
     <Heading as={`h${level}`} size="lg">

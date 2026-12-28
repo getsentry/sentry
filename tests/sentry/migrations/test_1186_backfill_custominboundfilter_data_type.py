@@ -1,12 +1,12 @@
-import pytest
+from datetime import date
 
 from django.db.migrations.state import StateApps
 from sentry.testutils.cases import TestMigrations
 
 
-@pytest.mark.skip(reason="Migration already applied; test is slow and only useful before merge")
 class BackfillCustomInboundFilterDataTypeTest(TestMigrations):
     app = "sentry"
+    run_until = date(2026, 10, 12)
     migrate_from = "1185_backfill_release_new_id"
     migrate_to = "1186_backfill_custominboundfilter_data_type"
 

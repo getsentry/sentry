@@ -294,6 +294,33 @@ export const SEER_EMBED_SCHEMAS = {
     schema: z.object({version: z.string().min(1), projectId: idString.optional()}),
     examples: [{label: 'Release', data: {version: 'example-app@1.2.3', projectId: '1'}}],
   },
+  pullRequestDiff: {
+    description:
+      'The ONLY way to show the diff of a pull request: never write it in a code block. ' +
+      'Use it whenever the user asks to see the diff or the changes of a pull request. ' +
+      'Renders every changed file with line numbers. The browser loads the diff from ' +
+      'the source provider, so do not fetch it just to show it. It shows in full even ' +
+      'when you could only read a part of it. Do not repeat the diff as text. ' +
+      '`repo` is the full repository name, such as "owner/name". ' +
+      '`url` is the web URL of the pull request. Set it when you know it. ' +
+      'For a single commit or a change you suggest, write a `diff` code block instead.',
+    level: ['block'],
+    schema: z.object({
+      repo: z.string().min(1),
+      number: idString,
+      url: z.string().min(1).optional(),
+    }),
+    examples: [
+      {
+        label: 'Pull request',
+        data: {
+          repo: 'example-org/example-repo',
+          number: 123,
+          url: 'https://github.com/example-org/example-repo/pull/123',
+        },
+      },
+    ],
+  },
   chart: {
     description:
       'Display numeric data as a compact Sentry-style chart. For line, area, and bar charts, ' +

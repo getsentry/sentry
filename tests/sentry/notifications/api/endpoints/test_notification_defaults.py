@@ -42,6 +42,6 @@ class NotificationDefaultTest(APITestCase):
                 "inboxTeamAssignments": "never",
                 "inboxMentions": "always",
                 "inboxPullRequestsReady": "always",
-                "inboxCompletionStatus": "always",
+                "inboxInvestigations": "always",
             },
         }

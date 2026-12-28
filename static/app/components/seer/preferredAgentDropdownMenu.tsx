@@ -23,7 +23,7 @@ export function PreferredAgentDropdownMenu({
 
   return (
     <DropdownMenu
-      isDisabled={isDisabled}
+      disabled={isDisabled}
       size="xs"
       triggerLabel={t('Agent')}
       items={

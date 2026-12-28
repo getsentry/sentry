@@ -14,7 +14,7 @@ import {Container, Flex, Stack} from '@sentry/scraps/layout';
 import {useModal} from '@sentry/scraps/modal';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {Switch} from '@sentry/scraps/switch';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {hasEveryAccess} from 'sentry/components/acl/access';
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -222,11 +222,7 @@ function EditAccessModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h3" size="xl">
-          {t('View Permissions')}
-        </Heading>
-      </Header>
+      <Header title={t('View Permissions')} />
       <Body>
         <Stack gap="md">
           {!userCanEditDashboardPermissions && (
@@ -355,25 +351,19 @@ function EditAccessModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>{t('Cancel')}</Button>
-          <Button
-            variant="primary"
-            onClick={handleApply}
-            disabled={!userCanEditDashboardPermissions || !isDirty}
-            tooltipProps={
-              userCanEditDashboardPermissions
-                ? undefined
-                : {
-                    title: t(
-                      'Only the creator of this dashboard can manage editor access'
-                    ),
-                  }
-            }
-          >
-            {t('Apply')}
-          </Button>
-        </Flex>
+        <Button onClick={closeModal}>{t('Cancel')}</Button>
+        <Button
+          variant="primary"
+          onClick={handleApply}
+          disabled={!userCanEditDashboardPermissions || !isDirty}
+          tooltipProps={
+            userCanEditDashboardPermissions
+              ? undefined
+              : {title: t('Only the creator of this dashboard can manage editor access')}
+          }
+        >
+          {t('Apply')}
+        </Button>
       </Footer>
     </Fragment>
   );

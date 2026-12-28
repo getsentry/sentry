@@ -70,6 +70,7 @@ from sentry.service_accounts.models import (
     ServiceAccount,
     ServiceAccountProjectReplica,
     ServiceAccountReplica,
+    reserve_public_user_id,
 )
 from sentry.silo.base import SiloMode
 from sentry.snuba.models import QuerySubscription, SnubaQuery
@@ -1575,6 +1576,67 @@ class CollisionTests(ImportTestCase):
 
             with open(tmp_path, "rb") as tmp_file:
                 verify_models_in_output(expected_models, orjson.loads(tmp_file.read()))
+
+    @expect_models(COLLISION_TESTED, ServiceAccount)
+    def test_colliding_service_account(self, expected_models: list[type[Model]]) -> None:
+        owner = self.create_exhaustive_user("owner")
+        invited = self.create_exhaustive_user("invited")
+        member = self.create_exhaustive_user("member")
+        self.create_exhaustive_organization("some-org", owner, invited, [member])
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            exported_ids = set(ServiceAccount.objects.values_list("public_user_id", flat=True))
+            colliding = ServiceAccount.objects.filter(is_active=True).first()
+            assert colliding is not None and None not in exported_ids
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = self.export_to_tmp_file_and_clear_database(tmp_dir)
+
+            # After clearing the database, an account in another org already holds one of the
+            # public user ids in the export.
+            org = self.create_organization()
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                colliding.id = None
+                colliding.organization_id = org.id
+                colliding.created_by = None
+                colliding.save()
+                assert ServiceAccount.objects.get().public_user_id in exported_ids
+
+            with open(tmp_path, "rb") as tmp_file:
+                import_in_organization_scope(tmp_file, printer=NOOP_PRINTER)
+
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                imported = ServiceAccount.objects.exclude(organization_id=org.id)
+                imported_ids = list(imported.values_list("public_user_id", flat=True))
+                assert len(imported_ids) == len(exported_ids)
+                # Each imported account draws a new id, so none repeats an exported one, the
+                # existing account's, or a user's.
+                assert None not in imported_ids
+                assert len(set(imported_ids)) == len(imported_ids)
+                assert not exported_ids & set(imported_ids)
+                assert not User.objects.filter(id__in=imported_ids).exists()
+
+            with open(tmp_path, "rb") as tmp_file:
+                verify_models_in_output(expected_models, orjson.loads(tmp_file.read()))
+
+    def test_import_never_rewinds_the_user_id_sequence(self) -> None:
+        self.create_exhaustive_user(username="owner")
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = self.export_to_tmp_file_and_clear_database(tmp_dir)
+            self.create_exhaustive_user(username="owner")
+            with assume_test_silo_mode(SiloMode.CONTROL):
+                # As a service account created after the newest user does.
+                reserved = reserve_public_user_id(router.db_for_write(User))
+
+            # Merging reuses the existing user, so no user is inserted.
+            with open(tmp_path, "rb") as tmp_file:
+                import_in_user_scope(
+                    tmp_file, flags=ImportFlags(merge_users=True), printer=NOOP_PRINTER
+                )
+
+        with assume_test_silo_mode(SiloMode.CONTROL):
+            assert self.create_user().id > reserved
 
     @expect_models(COLLISION_TESTED, ProjectKey)
     def test_colliding_project_key(self, expected_models: list[type[Model]]) -> None:

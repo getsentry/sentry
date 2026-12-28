@@ -6,6 +6,7 @@ import {Table} from '@sentry/scraps/table';
 import {Tooltip} from '@sentry/scraps/tooltip';
 
 import type {ColumnAlign} from 'sentry/components/tables/sortableHeaderCell';
+import {t} from 'sentry/locale';
 
 type BaseRecord = Record<string, unknown>;
 export interface SortConfig<RecordType extends BaseRecord> {
@@ -49,7 +50,10 @@ export function HeaderCell<T extends BaseRecord>({
     >
       {label}
       {tooltipTitle ? (
-        <Tooltip title={<CatchClicks>{tooltipTitle}</CatchClicks>}>
+        <Tooltip
+          aria-label={t('Column details')}
+          title={<CatchClicks>{tooltipTitle}</CatchClicks>}
+        >
           <StyledIconInfo size="xs" />
         </Tooltip>
       ) : null}

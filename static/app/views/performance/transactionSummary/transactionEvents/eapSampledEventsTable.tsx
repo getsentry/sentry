@@ -1,4 +1,5 @@
 import {Fragment} from 'react';
+import {useNavigate} from 'react-router';
 import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {IconPlay} from '@sentry/icons/play';
@@ -25,7 +26,10 @@ import {t, tct} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {TableDataRow} from 'sentry/utils/discover/discoverQuery';
 import type {EventsMetaType, EventView} from 'sentry/utils/discover/eventView';
-import {getFieldRenderer} from 'sentry/utils/discover/fieldRenderers';
+import {
+  getFieldRenderer,
+  type RenderFunctionBaggage,
+} from 'sentry/utils/discover/fieldRenderers';
 import {
   getSpanOperationName,
   SPAN_OP_BREAKDOWN_FIELDS,
@@ -39,8 +43,6 @@ import {projectSupportsReplay} from 'sentry/utils/replays/projectSupportsReplay'
 import {MutableSearch} from 'sentry/utils/tokenizeSearch';
 import {normalizeUrl} from 'sentry/utils/url/normalizeUrl';
 import {useLocation} from 'sentry/utils/useLocation';
-import type {ReactRouter3Navigate} from 'sentry/utils/useNavigate';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useProjects} from 'sentry/utils/useProjects';
 import {getColumnSort} from 'sentry/views/insights/common/components/tableCells/renderHeadCell';
@@ -267,7 +269,7 @@ function renderBodyCell(
   row: Record<string, any>,
   meta: EventsMetaType | undefined,
   location: Location,
-  navigate: ReactRouter3Navigate,
+  navigate: RenderFunctionBaggage['navigate'],
   organization: Organization,
   theme: Theme
 ) {
@@ -417,6 +419,7 @@ function renderOperationDurationCell(row: Record<string, any>, theme: Theme) {
         return (
           <div key={operationName} style={{width: toPercent(widthPercentage || 0)}}>
             <Tooltip
+              aria-label={t('Operation duration')}
               title={
                 <Fragment>
                   {operationName}
@@ -438,7 +441,7 @@ function renderOperationDurationCell(row: Record<string, any>, theme: Theme) {
         );
       })}
       <div key="other" style={{width: toPercent(Math.max(otherPercentage, 0))}}>
-        <Tooltip title={<div>{t('Other')}</div>} containerDisplayMode="block">
+        <Tooltip title={t('Other')} containerDisplayMode="block">
           <OtherRelativeOpsBreakdown />
         </Tooltip>
       </div>

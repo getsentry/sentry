@@ -4,6 +4,7 @@ import {DescriptionList} from '@sentry/scraps/descriptionList';
 import {InfoText} from '@sentry/scraps/info';
 import {Container, Stack, type ContainerProps} from '@sentry/scraps/layout';
 import {Text} from '@sentry/scraps/text';
+import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 import {BaseLayout, LayoutLabel} from './layout/base';
 import {useStackedLayout} from './layout/useStackedLayout';
@@ -33,6 +34,7 @@ function DisplayLayout({
   variant,
   stacked,
 }: DisplayFieldProps & {stacked: boolean}) {
+  const {t} = useTranslation();
   const compact = variant === 'compact';
 
   const hint =
@@ -49,7 +51,9 @@ function DisplayLayout({
           <DescriptionList.Term {...labelProps}>
             <Text>
               {compact && hintText ? (
-                <InfoText title={hintText}>{label}</InfoText>
+                <InfoText title={hintText} aria-label={t('Field description')}>
+                  {label}
+                </InfoText>
               ) : (
                 label
               )}

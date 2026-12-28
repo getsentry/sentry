@@ -546,6 +546,20 @@ export const isNewPayingCustomer = (
   hasPartnerMigrationFeature(organization);
 
 /**
+ * Whether a checkout moved a free or trialing subscription onto a paid Team or
+ * Business plan.
+ */
+export const isFirstPaidUpgrade = ({
+  previousSubscription,
+  plan,
+}: {
+  previousSubscription: Subscription;
+  plan?: Plan;
+}) =>
+  (previousSubscription.isFree || previousSubscription.onTrialPlan) &&
+  Boolean(isTeamPlanFamily(plan) || isBizPlanFamily(plan));
+
+/**
  * Get the number of days left on trial
  */
 export function getTrialDaysLeft(subscription: Subscription): number {

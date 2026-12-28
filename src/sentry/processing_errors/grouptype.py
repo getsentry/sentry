@@ -264,7 +264,8 @@ class SourcemapConfigurationType(GroupType):
     enable_escalation_detection = False
     creation_quota = Quota(3600, 60, 100)
     notification_config = NotificationConfig(context=[])
-    enable_user_status_and_priority_changes = False
+    enable_user_priority_changes = False
+    enable_user_resolution = False
     # For the moment, we only want to show these issue types in the ui
     enable_status_change_workflow_notifications = False
     enable_workflow_notifications = False
@@ -297,7 +298,8 @@ class LowValueSpanConfigurationType(GroupType):
     enable_escalation_detection = False
     creation_quota = Quota(3600, 60, 100)
     notification_config = NotificationConfig(context=[])
-    enable_user_status_and_priority_changes = False
+    enable_user_priority_changes = False
+    enable_user_resolution = False
     enable_status_change_workflow_notifications = False
     enable_workflow_notifications = False
     in_default_search = False

@@ -63,6 +63,7 @@ class SpecCases:
         responses.add(
             responses.GET, self.spec.app.organizations_url, json=self.spec.organizations_body()
         )
+        self.spec.mock_grant_check()
 
 
 class ProviderCases(SpecCases, IntegrationTestCase):
@@ -107,19 +108,30 @@ class ProviderCases(SpecCases, IntegrationTestCase):
         provider.set_pipeline(self.pipeline)
         organization = {"external_id": self.spec.external_id, "name": "Example"}
         assert provider.build_integration(
-            {"oauth_data": {"organization": organization, "token": self.token_metadata}}
+            {
+                "oauth_data": {"token": self.token_metadata},
+                "provider_organizations": [organization],
+            }
         ) == {
             "external_id": self.spec.external_id,
             "name": f"{self.spec.app.name} (Example)",
             "metadata": self.metadata,
         }
 
-    def test_instructions_name_the_provider(self) -> None:
-        installation = self.installation(self.create_grant())
-        [instructions] = installation.get_dynamic_display_information()["configure_integration"][
+    def test_build_integration_requires_organizations(self) -> None:
+        provider = self.provider()
+        provider.set_pipeline(self.pipeline)
+        with pytest.raises(IntegrationConfigurationError):
+            provider.build_integration({"oauth_data": {"token": self.token_metadata}})
+
+    def instructions(self, installation: SeerContextIntegration) -> list[str]:
+        return installation.get_dynamic_display_information()["configure_integration"][
             "instructions"
         ]
-        assert instructions == (
+
+    def test_instructions_name_the_provider(self) -> None:
+        installation = self.installation(self.create_grant())
+        assert self.instructions(installation)[0] == (
             f"{installation.access_description} "
             f"Reconnect {self.spec.app.name} to update its authorization."
         )
@@ -411,22 +423,6 @@ class PipelineCases(SpecCases, APITestCase):
         assert self.authorize(url, oauth_url).data["status"] == "complete"
 
     @responses.activate
-    def test_grant_for_several_organizations_is_not_installed(self) -> None:
-        url, oauth_url = self.initialize_pipeline()
-        self.mock_provider()
-        responses.replace(
-            responses.GET,
-            self.spec.app.organizations_url,
-            json=self.spec.organizations_body(
-                self.spec.organization(), self.spec.organization("other-org", "Other")
-            ),
-        )
-        response = self.authorize(url, oauth_url)
-        assert response.status_code == 400
-        assert response.data["data"]["detail"] == self.spec.app.multiple_organizations_error
-        assert not Integration.objects.filter(provider=self.spec.key).exists()
-
-    @responses.activate
     def test_callback_uses_the_existing_trampoline(self) -> None:
         _, oauth_url = self.initialize_pipeline()
         response = self.client.get(
@@ -469,10 +465,26 @@ class PipelineCases(SpecCases, APITestCase):
         self.mock_provider()
         response = self.authorize(url, oauth_url)
         assert response.status_code == 400
-        assert "different organization" in response.data["data"]["detail"]
+        assert response.data["data"]["detail"] == self.spec.app.organization_change_error
         integration.refresh_from_db()
         assert integration.metadata == self.metadata
         assert Integration.objects.filter(provider=self.spec.key).count() == 1
+
+    @responses.activate
+    def test_uninstalled_grant_does_not_block_connecting_other_provider_organizations(
+        self,
+    ) -> None:
+        integration = self.create_grant(external_id="existing-org")
+        OrganizationIntegration.objects.get(integration=integration).update(
+            status=ObjectStatus.PENDING_DELETION
+        )
+        url, oauth_url = self.initialize_pipeline()
+        self.mock_provider()
+        response = self.authorize(url, oauth_url)
+        assert response.status_code == 200, response.content
+        assert Integration.objects.filter(
+            provider=self.spec.key, external_id=self.spec.external_id
+        ).exists()
 
     def test_details_do_not_expose_credentials(self) -> None:
         integration = self.create_grant()
@@ -516,6 +528,10 @@ class SupabaseProviderTest(ProviderCases):
     __test__ = True
     spec = SUPABASE_SPEC
 
+    def test_instructions_leave_out_the_single_organization(self) -> None:
+        installation = self.installation(self.create_grant())
+        assert len(self.instructions(installation)) == 1
+
 
 @control_silo_test
 @override_settings(**SUPABASE_SPEC.settings)
@@ -524,12 +540,68 @@ class SupabasePipelineTest(PipelineCases):
     __test__ = True
     spec = SUPABASE_SPEC
 
+    @responses.activate
+    def test_grant_for_several_organizations_is_not_installed(self) -> None:
+        url, oauth_url = self.initialize_pipeline()
+        self.mock_provider()
+        responses.replace(
+            responses.GET,
+            self.spec.app.organizations_url,
+            json=self.spec.organizations_body(
+                self.spec.organization(), self.spec.organization("other-org", "Other")
+            ),
+        )
+        response = self.authorize(url, oauth_url)
+        assert response.status_code == 400
+        assert response.data["data"]["detail"] == self.spec.app.multiple_organizations_error
+        assert not Integration.objects.filter(provider=self.spec.key).exists()
+
 
 @control_silo_test
 @override_settings(**PLANETSCALE_SPEC.settings)
 class PlanetScaleProviderTest(ProviderCases):
     __test__ = True
     spec = PLANETSCALE_SPEC
+
+    def installation_with_metadata(self, **metadata: Any) -> SeerContextIntegration:
+        integration = self.create_grant()
+        integration.update(metadata={**self.token_metadata, **metadata})
+        return self.installation(integration)
+
+    def test_instructions_list_the_granted_organizations(self) -> None:
+        installation = self.installation_with_metadata(organization_names=["acme", "acme-staging"])
+        assert self.instructions(installation)[1] == (
+            "Authorized PlanetScale organizations: `acme`, `acme-staging`"
+        )
+
+    def test_instructions_list_one_granted_organization(self) -> None:
+        installation = self.installation_with_metadata(organization_names=["acme"])
+        assert self.instructions(installation)[1] == "Authorized PlanetScale organization: `acme`"
+
+    def test_instructions_list_the_organization_of_an_older_install(self) -> None:
+        installation = self.installation_with_metadata(organization_name="acme")
+        assert self.instructions(installation)[1] == "Authorized PlanetScale organization: `acme`"
+
+    def test_instructions_keep_organization_names_inside_code(self) -> None:
+        installation = self.installation_with_metadata(organization_names=["ac`me"])
+        assert self.instructions(installation)[1] == "Authorized PlanetScale organization: `acme`"
+
+    def test_instructions_leave_out_an_empty_organization_list(self) -> None:
+        installation = self.installation_with_metadata(organization_names=[])
+        assert not any(line.startswith("Authorized") for line in self.instructions(installation))
+
+    def test_instructions_explain_how_to_change_the_organizations(self) -> None:
+        installation = self.installation_with_metadata(organization_names=["acme"])
+        assert self.instructions(installation)[-1] == (
+            "To change which PlanetScale organizations Seer can read, uninstall this "
+            "integration, then install it again."
+        )
+
+    def test_organization_change_error_explains_how_to_change_the_organizations(self) -> None:
+        assert self.spec.app.organization_change_error == (
+            "To change which PlanetScale organizations Seer can read, uninstall the current "
+            "PlanetScale integration, then install it again."
+        )
 
 
 @control_silo_test
@@ -538,3 +610,62 @@ class PlanetScaleProviderTest(ProviderCases):
 class PlanetScalePipelineTest(PipelineCases):
     __test__ = True
     spec = PLANETSCALE_SPEC
+
+    def mock_organizations(self, *organizations: dict[str, str]) -> None:
+        responses.replace(
+            responses.GET,
+            self.spec.app.organizations_url,
+            json=self.spec.organizations_body(*organizations),
+        )
+
+    @responses.activate
+    def test_installs_only_the_organizations_the_grant_covers(self) -> None:
+        url, oauth_url = self.initialize_pipeline()
+        self.mock_provider()
+        # The list holds every organization the user belongs to, selected or not.
+        self.mock_organizations(
+            self.spec.organization(),
+            self.spec.organization("other-org", "Other"),
+            self.spec.organization("unselected-org", "Unselected"),
+        )
+        self.spec.mock_grant_check("Other")
+        self.spec.mock_grant_check("Unselected", status=403)
+        assert self.authorize(url, oauth_url).data["status"] == "complete"
+        integration = Integration.objects.get(provider=self.spec.key)
+        assert integration.external_id.startswith("orgs-")
+        assert integration.name == "PlanetScale (Example, Other)"
+        assert integration.metadata["organization_names"] == ["Example", "Other"]
+
+    @responses.activate
+    def test_same_organizations_share_one_grant_in_any_order(self) -> None:
+        url, oauth_url = self.initialize_pipeline()
+        self.mock_provider()
+        self.mock_organizations(
+            self.spec.organization(), self.spec.organization("other-org", "Other")
+        )
+        self.spec.mock_grant_check("Other")
+        assert self.authorize(url, oauth_url).status_code == 200
+        other_org = self.create_organization(owner=self.user)
+        url, oauth_url = self.initialize_pipeline(other_org.slug)
+        self.mock_organizations(
+            self.spec.organization("other-org", "Other"), self.spec.organization()
+        )
+        assert self.authorize(url, oauth_url).status_code == 200
+        integration = Integration.objects.get(provider=self.spec.key)
+        assert OrganizationIntegration.objects.filter(integration=integration).count() == 2
+
+    @responses.activate
+    def test_grant_covering_no_listed_organization_is_not_installed(self) -> None:
+        url, oauth_url = self.initialize_pipeline()
+        self.mock_provider()
+        responses.replace(
+            responses.GET,
+            f"{self.spec.app.organizations_url}/Example/databases",
+            status=404,
+            json={},
+        )
+        response = self.authorize(url, oauth_url)
+        assert response.status_code == 400
+        assert response.data["data"]["detail"] == self.spec.app.no_granted_organizations_error
+        assert "select at least one organization" in response.data["data"]["detail"]
+        assert not Integration.objects.filter(provider=self.spec.key).exists()

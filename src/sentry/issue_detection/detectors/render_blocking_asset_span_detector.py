@@ -9,6 +9,7 @@ from sentry.issues.issue_occurrence import IssueEvidence
 
 from ..base import DetectorType, PerformanceDetector
 from ..detectors.utils import (
+    RESPONSE_BODY_SIZE_KEYS,
     fingerprint_resource_span,
     get_notification_attachment_body,
     get_numeric_value_from_span,
@@ -136,7 +137,7 @@ class RenderBlockingAssetSpanDetector(PerformanceDetector):
 
         encoded_body_size = get_numeric_value_from_span(
             span,
-            keys=["http.response_content_length"],
+            keys=RESPONSE_BODY_SIZE_KEYS,
             detector="render_blocking_asset",
             number_type=int,
         )

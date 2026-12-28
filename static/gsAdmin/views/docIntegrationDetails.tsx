@@ -1,3 +1,4 @@
+import {useNavigate} from 'react-router';
 import {useMutation, useQueryClient, useQuery} from '@tanstack/react-query';
 
 import {DocIntegrationAvatar} from '@sentry/scraps/avatar';
@@ -13,14 +14,13 @@ import type {DocIntegration} from 'sentry/types/integrations';
 import {apiOptions} from 'sentry/utils/api/apiOptions';
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
 import {useApi} from 'sentry/utils/useApi';
-import {useNavigate} from 'sentry/utils/useNavigate';
 import {useParams} from 'sentry/utils/useParams';
 
 import {DetailLabel} from 'admin/components/detailLabel';
 import {DetailsContainer} from 'admin/components/detailsContainer';
-import type {ActionItem} from 'admin/components/detailsPage';
 import {DetailsPage} from 'admin/components/detailsPage';
 import {DocIntegrationModal} from 'admin/components/docIntegrationModal';
+import type {ActionItem} from 'admin/components/dropdownActions';
 
 export function DocIntegrationDetails() {
   const {openModal} = useModal();
@@ -94,7 +94,6 @@ export function DocIntegrationDetails() {
         key: 'publish',
         name: 'Publish App',
         help: 'Publishes this Doc Integration',
-        skipConfirmModal: true,
         onAction: () =>
           onUpdateMutation.mutate({
             ...data,
@@ -106,7 +105,6 @@ export function DocIntegrationDetails() {
         key: 'unpublish',
         name: 'Unpublish App',
         help: 'Revert This Doc Integration to Draft Mode',
-        skipConfirmModal: true,
         onAction: () =>
           onUpdateMutation.mutate({
             ...data,
@@ -119,7 +117,6 @@ export function DocIntegrationDetails() {
     key: 'update-details',
     name: 'Update Details',
     help: 'Update the details of this Doc Integration (e.g. popularity)',
-    skipConfirmModal: true,
     onAction: () => {
       openModal(deps => (
         <DocIntegrationModal
@@ -143,10 +140,10 @@ export function DocIntegrationDetails() {
     help: '🚨 Delete this Doc Integration FOREVER (irreversible) 🚨',
     confirmModalOpts: {
       showAuditFields: false,
-      priority: 'danger',
+      variant: 'danger',
       confirmText: 'Delete Doc Integration 😨',
     },
-    onAction: () => onDeleteMutation.mutate(),
+    onConfirm: () => onDeleteMutation.mutate(),
   };
 
   const actions = [updateDetailsAction, publishingAction, deleteAction];

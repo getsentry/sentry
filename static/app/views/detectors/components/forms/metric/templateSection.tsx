@@ -28,6 +28,7 @@ const DATASET_LABELS: Record<DetectorDataset, string> = {
   [DetectorDataset.RELEASES]: t('Releases'),
   [DetectorDataset.TRANSACTIONS]: t('Transactions'),
   [DetectorDataset.METRICS]: t('Application Metrics'),
+  [DetectorDataset.CLASSIFIERS]: t('Classifiers'),
 };
 
 /**

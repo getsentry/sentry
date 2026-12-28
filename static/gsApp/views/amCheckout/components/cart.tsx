@@ -38,9 +38,11 @@ import {
   isDeveloperPlan,
 } from 'getsentry/utils/billing';
 import {getPlanCategoryName, getSingularCategoryName} from 'getsentry/utils/dataCategory';
-import type {State as CheckoutState} from 'getsentry/views/amCheckout/';
 import {CartDiff} from 'getsentry/views/amCheckout/components/cartDiff';
-import type {CheckoutFormData} from 'getsentry/views/amCheckout/types';
+import type {
+  CheckoutFormData,
+  CheckoutSubmitResult,
+} from 'getsentry/views/amCheckout/types';
 import * as utils from 'getsentry/views/amCheckout/utils';
 
 const PRICE_PLACEHOLDER_WIDTH = '70px';
@@ -57,15 +59,7 @@ interface CartProps {
   activePlan: Plan;
   formData: CheckoutFormData;
   formDataForPreview: CheckoutFormData;
-  onSuccess: ({
-    invoice,
-    nextQueryParams,
-    isSubmitted,
-    previewData,
-  }: Pick<
-    CheckoutState,
-    'invoice' | 'nextQueryParams' | 'isSubmitted' | 'previewData'
-  >) => void;
+  onSuccess: (result: CheckoutSubmitResult) => void;
   organization: Organization;
   subscription: Subscription;
   referrer?: string;
@@ -247,15 +241,15 @@ function ItemsSummary({activePlan, formData}: ItemsSummaryProps) {
                     <Tag variant="muted">{t('Available')}</Tag>
                   ) : (
                     <Tooltip
-                      title={tct('This product is only available with [budgetTerm].', {
-                        budgetTerm:
-                          (activePlan.budgetTerm === 'pay-as-you-go' ? t('a') : t('an')) +
+                      title={t(
+                        'This product is only available with %s.',
+                        (activePlan.budgetTerm === 'pay-as-you-go' ? t('a') : t('an')) +
                           ' ' +
                           displayBudgetName(activePlan, {
                             abbreviated: activePlan.budgetTerm === 'pay-as-you-go',
                             withBudget: true,
-                          }),
-                      })}
+                          })
+                      )}
                     >
                       <Tag variant="muted" icon={<IconLock locked size="xs" />}>
                         <Text size={{zero: 'xs', sm: 'sm'}}>
@@ -614,7 +608,10 @@ function TotalSummary({
               variant="danger"
               onClick={() => onSubmit(true)}
               disabled={buttonDisabled || previewDataLoading || isSubmitting}
-              tooltipProps={{title: buttonDisabled ? buttonDisabledText : undefined}}
+              tooltipProps={{
+                'aria-label': t('Checkout availability'),
+                title: buttonDisabled ? buttonDisabledText : undefined,
+              }}
               icon={<IconLightning />}
             >
               {isSubmitting ? t('Checking out...') : t('Migrate Now')}
@@ -625,7 +622,10 @@ function TotalSummary({
             variant="primary"
             onClick={() => onSubmit()}
             disabled={buttonDisabled || previewDataLoading || isSubmitting}
-            tooltipProps={{title: buttonDisabled ? buttonDisabledText : undefined}}
+            tooltipProps={{
+              'aria-label': t('Checkout availability'),
+              title: buttonDisabled ? buttonDisabledText : undefined,
+            }}
             icon={<IconLock locked />}
           >
             {isSubmitting ? t('Checking out...') : buttonText}

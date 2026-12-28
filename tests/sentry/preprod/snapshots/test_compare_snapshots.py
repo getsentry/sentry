@@ -62,8 +62,10 @@ class ChunksDoneIndicesTest(TestCase):
         assert (timezone.now() - comparison.date_updated).total_seconds() < 5
 
 
-@patch("sentry.preprod.snapshots.tasks.time.sleep")
-def test_put_json_serializes_once_across_retries(mock_sleep: MagicMock) -> None:
+# These tests patch the module's own `time` reference. Patching `time.sleep` would also record the
+# sleeps of every other thread in the test process.
+@patch("sentry.preprod.snapshots.tasks.time")
+def test_put_json_serializes_once_across_retries(mock_time: MagicMock) -> None:
     session = MagicMock()
     session.put.side_effect = [RequestError("unavailable", 503, "unavailable"), None]
     model = MagicMock()
@@ -79,11 +81,11 @@ def test_put_json_serializes_once_across_retries(mock_sleep: MagicMock) -> None:
         call(b'{"images":{}}', key="chunk.json", content_type="application/json"),
     ]
     assert session.put.call_args_list[0].args[0] is session.put.call_args_list[1].args[0]
-    mock_sleep.assert_called_once_with(0.5)
+    mock_time.sleep.assert_called_once_with(0.5)
 
 
-@patch("sentry.preprod.snapshots.tasks.time.sleep")
-def test_retry_objectstore_retries_once_on_429(mock_sleep: MagicMock) -> None:
+@patch("sentry.preprod.snapshots.tasks.time")
+def test_retry_objectstore_retries_once_on_429(mock_time: MagicMock) -> None:
     calls = {"n": 0}
 
     def op() -> str:
@@ -94,7 +96,7 @@ def test_retry_objectstore_retries_once_on_429(mock_sleep: MagicMock) -> None:
 
     assert _retry_objectstore(op) == "ok"
     assert calls["n"] == 2
-    mock_sleep.assert_called_once_with(0.5)
+    mock_time.sleep.assert_called_once_with(0.5)
 
 
 def test_retry_objectstore_fails_fast_on_404() -> None:
@@ -105,15 +107,15 @@ def test_retry_objectstore_fails_fast_on_404() -> None:
         _retry_objectstore(op)
 
 
-@patch("sentry.preprod.snapshots.tasks.time.sleep")
-def test_retry_objectstore_gives_up_after_max_attempts(mock_sleep: MagicMock) -> None:
+@patch("sentry.preprod.snapshots.tasks.time")
+def test_retry_objectstore_gives_up_after_max_attempts(mock_time: MagicMock) -> None:
     operation = MagicMock(side_effect=RequestError("unavailable", 503, "unavailable"))
 
     with pytest.raises(RequestError):
         _retry_objectstore(operation)
 
     assert operation.call_count == 2
-    mock_sleep.assert_called_once_with(0.5)
+    mock_time.sleep.assert_called_once_with(0.5)
 
 
 def _mock_session_with_manifests(manifests_by_key: dict[str, bytes]) -> MagicMock:

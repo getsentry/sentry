@@ -1,10 +1,9 @@
 import {Fragment} from 'react';
 
 import {Button, LinkButton} from '@sentry/scraps/button';
-import {Grid} from '@sentry/scraps/layout';
 import {ExternalLink} from '@sentry/scraps/link';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 
 import {t, tct} from 'sentry/locale';
 
@@ -18,9 +17,7 @@ export function AutofixGithubCopilotPurchaseModal({
 }: ModalRenderProps) {
   return (
     <Fragment>
-      <Header closeButton>
-        <Heading as="h3">{t('GitHub Copilot License Required')}</Heading>
-      </Header>
+      <Header title={t('GitHub Copilot License Required')} />
       <Body>
         <Text as="p">
           {tct(
@@ -30,12 +27,10 @@ export function AutofixGithubCopilotPurchaseModal({
         </Text>
       </Body>
       <Footer>
-        <Grid flow="column" align="center" gap="md">
-          <Button onClick={closeModal}>{t('Remind me later')}</Button>
-          <LinkButton href={GITHUB_COPILOT_URL} external variant="primary">
-            {t('Get GitHub Copilot')}
-          </LinkButton>
-        </Grid>
+        <Button onClick={closeModal}>{t('Remind me later')}</Button>
+        <LinkButton href={GITHUB_COPILOT_URL} external variant="primary">
+          {t('Get GitHub Copilot')}
+        </LinkButton>
       </Footer>
     </Fragment>
   );

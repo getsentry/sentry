@@ -1,10 +1,11 @@
+import type {ProductSolution} from 'sentry/components/onboarding/gettingStartedDoc/types';
 import type {OnboardingSelectedSDK} from 'sentry/types/onboarding';
 import type {Project} from 'sentry/types/project';
 
 export type StepProps = {
   onComplete: (
     selectedPlatforms?: OnboardingSelectedSDK,
-    query?: Record<string, string[]>
+    query?: {product: ProductSolution[]}
   ) => void;
   genBackButton?: () => React.ReactNode;
   isRecentCreatedProjectUnavailable?: boolean;

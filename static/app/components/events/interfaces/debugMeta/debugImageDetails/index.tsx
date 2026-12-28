@@ -4,9 +4,9 @@ import {useQuery} from '@tanstack/react-query';
 import partition from 'lodash/partition';
 
 import {LinkButton} from '@sentry/scraps/button';
-import {Container, Grid} from '@sentry/scraps/layout';
+import {Grid} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getFileName} from 'sentry/components/events/interfaces/debugMeta/utils';
@@ -306,18 +306,7 @@ export function DebugImageDetails({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <Container width="calc(100% - 40px)">
-          <Heading as="h2" size="xl" variant="inherit" wordBreak="break-all">
-            <Grid as="span" align="center" columns="max-content 1fr" gap="md">
-              {t('Image')}
-              <Text monospace size="xl">
-                {fileName ?? t('Unknown')}
-              </Text>
-            </Grid>
-          </Heading>
-        </Container>
-      </Header>
+      <Header title={t('Image %(fileName)s', {fileName: fileName ?? t('Unknown')})} />
       <Body>
         <Text size="md">
           {textProps => (

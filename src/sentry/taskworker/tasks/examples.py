@@ -9,7 +9,6 @@ from typing import Any
 
 from arroyo.backends.kafka import FutureTrackingProducer, KafkaPayload, KafkaProducer
 from arroyo.types import Topic
-from taskbroker_client.constants import CompressionType
 from taskbroker_client.retry import LastAction, NoRetriesRemainingError, Retry, RetryTaskError
 from taskbroker_client.retry import retry_task as retry_task_helper
 
@@ -109,7 +108,7 @@ def timed_task(sleep_seconds: float | str, *args: list[Any], **kwargs: dict[str,
     logger.debug("timed_task complete")
 
 
-@exampletasks.register(name="examples.simple_task", compression_type=CompressionType.ZSTD)
+@exampletasks.register(name="examples.simple_task")
 def simple_task_compressed(*args: list[Any], **kwargs: dict[str, Any]) -> None:
     sleep(0.1)
     logger.debug("simple_task_compressed complete")

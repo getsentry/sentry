@@ -78,7 +78,7 @@ export function AddCodeOwnerModal({
   if (!codeMappings.length) {
     return (
       <Fragment>
-        <Header closeButton>{t('Add Code Owner File')}</Header>
+        <Header title={t('Add Code Owner File')} />
         <Body>
           <LinkCodeOwners organization={organization} project={project} />
         </Body>
@@ -170,7 +170,7 @@ function ApplyCodeMappings({
 
   return (
     <form.AppForm form={form}>
-      <Header closeButton>{t('Add Code Owner File')}</Header>
+      <Header title={t('Add Code Owner File')} />
       <Body>
         <Stack gap="xl">
           <form.AppField name="codeMappingId">

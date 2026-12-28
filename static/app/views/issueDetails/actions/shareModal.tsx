@@ -125,9 +125,7 @@ export function ShareIssueModal({
 
   return (
     <Fragment>
-      <Header closeButton>
-        <h4>{t('Share Issue')}</h4>
-      </Header>
+      <Header title={t('Share Issue')} />
       <Body>
         <Stack gap="md">
           <UrlContainer>

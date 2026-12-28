@@ -207,6 +207,7 @@ function FrameLocationTooltip({
 
   return (
     <Tooltip
+      aria-label={t('Stack frame details')}
       title={
         <TooltipContent>
           {absPath ? (

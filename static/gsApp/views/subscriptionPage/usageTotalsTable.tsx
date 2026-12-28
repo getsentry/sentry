@@ -5,7 +5,6 @@ import styled from '@emotion/styled';
 import {InfoTip} from '@sentry/scraps/info';
 import {Flex, Stack} from '@sentry/scraps/layout';
 import {Heading, Text} from '@sentry/scraps/text';
-import type {TooltipProps} from '@sentry/scraps/tooltip';
 
 import {TextOverflow} from 'sentry/components/textOverflow';
 import {t, tct} from 'sentry/locale';
@@ -62,7 +61,7 @@ type RowProps = {
   /**
    * Adds an info tooltip to `name`
    */
-  tooltipTitle?: TooltipProps['title'];
+  tooltipTitle?: string;
 };
 
 function OutcomeRow({

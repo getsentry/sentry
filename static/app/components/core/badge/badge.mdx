@@ -25,7 +25,7 @@ import {IconCircle} from '@sentry/icons/circle';
 import {IconRefresh} from '@sentry/icons/refresh';
 import {IconWarning} from '@sentry/icons/warning';
 import * as Storybook from 'sentry/stories';
-import {IncidentStatus} from 'sentry/views/alerts/types';
+import {IncidentStatus} from 'sentry/types/alerts';
 
 export const documentation = import('!!type-loader!@sentry/scraps/badge');
 
@@ -192,7 +192,7 @@ Generally, the default tooltip should suffice, but if your special feature requi
 
 The `AlertBadge` component displays an indicator for all Alert types that Sentry supports.
 
-- For metric alerts, set the `status` prop to the `IncidentStatus` enum (from `sentry/views/alerts/types`).
+- For metric alerts, set the `status` prop to the `IncidentStatus` enum (from `sentry/types/alerts`).
 
 <Storybook.Demo>
   <AlertBadge status={IncidentStatus.OPENED} />

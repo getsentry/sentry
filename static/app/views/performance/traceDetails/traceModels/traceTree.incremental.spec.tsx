@@ -77,7 +77,6 @@ describe('incremental trace fetch', () => {
     tree.fetchAdditionalTraces({
       replayTraces: traces,
       api: new MockApiClient(),
-      filters: {},
       organization,
       rerender: () => {},
       urlParams: {},
@@ -147,7 +146,6 @@ describe('incremental trace fetch', () => {
     tree.fetchAdditionalTraces({
       replayTraces: traces,
       api: new MockApiClient(),
-      filters: {},
       organization,
       rerender: () => {},
       urlParams: {},

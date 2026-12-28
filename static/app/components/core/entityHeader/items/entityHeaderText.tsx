@@ -6,6 +6,7 @@ import {ExternalLink, Link} from '@sentry/scraps/link';
 import type {TextProps} from '@sentry/scraps/text';
 import {Text} from '@sentry/scraps/text';
 import {Tooltip} from '@sentry/scraps/tooltip';
+import {useTranslation} from '@sentry/scraps/translation/useTranslation';
 
 /**
  * Narrower than `ContentVariant`, because a tooltipped value also colours its
@@ -99,6 +100,7 @@ export function EntityHeaderText({
   children,
   ...typography
 }: EntityHeaderTextProps) {
+  const {t} = useTranslation();
   if (behavior.type === 'link') {
     return (
       <Text {...typography} variant="accent">
@@ -114,7 +116,12 @@ export function EntityHeaderText({
             </EntityHeaderDestinationLink>
           );
           return behavior.tooltip ? (
-            <Tooltip title={behavior.tooltip} skipWrapper showUnderline>
+            <Tooltip
+              aria-label={typeof children === 'string' ? children : t('Item details')}
+              title={behavior.tooltip}
+              skipWrapper
+              showUnderline
+            >
               {link}
             </Tooltip>
           ) : (
@@ -127,7 +134,12 @@ export function EntityHeaderText({
 
   if (behavior.tooltip) {
     return (
-      <InfoText {...typography} title={behavior.tooltip} variant={behavior.variant}>
+      <InfoText
+        {...typography}
+        aria-label={typeof children === 'string' ? children : t('Item details')}
+        title={behavior.tooltip}
+        variant={behavior.variant}
+      >
         {children}
       </InfoText>
     );

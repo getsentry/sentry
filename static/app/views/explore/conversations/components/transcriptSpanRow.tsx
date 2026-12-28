@@ -39,6 +39,7 @@ export function TranscriptSpanRow({
   // Widen past the content so the outline clears the icon/duration, then pull
   // back with a negative margin to keep them message-aligned (no scraps prop
   // for negative margins or hover).
+  // oxlint-disable-next-line react/todo
   const rowCss = css`
     width: calc(100% + ${theme.space.sm} * 2);
     margin: 0 -${theme.space.sm};

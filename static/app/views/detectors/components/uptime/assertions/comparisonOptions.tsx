@@ -5,7 +5,7 @@ import {t} from 'sentry/locale';
 import {UptimeComparisonType} from 'sentry/views/detectors/components/uptime/types';
 
 export const COMPARISON_OPTIONS: Array<
-  SelectOption<UptimeComparisonType> & {symbol: string}
+  SelectOption<UptimeComparisonType> & {label: string; symbol: string}
 > = [
   {
     value: UptimeComparisonType.EQUALS,

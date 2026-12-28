@@ -3,8 +3,9 @@ from unittest.mock import patch
 
 from django.utils import timezone
 
-from sentry.telemetry_classifiers.datasets.conversations import ConversationDataset
+from sentry.telemetry_classifiers.datasets.conversations import EVENT_COLUMNS, ConversationDataset
 from sentry.telemetry_classifiers.types import TelemetryInput
+from sentry.utils import json
 from tests.sentry.api.endpoints.test_organization_ai_conversations_base import (
     BaseAIConversationsTestCase,
 )
@@ -82,50 +83,77 @@ class LoadConversationTest(BaseAIConversationsTestCase):
         super().setUp()
         self.start = timezone.now().replace(microsecond=0) - timedelta(minutes=30)
 
-    def test_loads_distinct_messages_oldest_first(self) -> None:
-        self.store_ai_span(
+    def test_loads_message_and_tool_spans_oldest_first(self) -> None:
+        first_input = [{"role": "user", "content": "Use PostgreSQL."}]
+        first_output = [{"role": "assistant", "content": "Here is MySQL."}]
+        second_input = [{"role": "user", "content": "I said PostgreSQL!"}]
+        first = self.store_ai_span(
             "conversation",
             self.start,
             operation_type="ai_client",
             trace_id="1" * 32,
-            input_messages=[
-                {"role": "system", "content": "You are helpful."},
-                {"role": "user", "content": "Use PostgreSQL."},
-            ],
-            output_messages=[{"role": "assistant", "content": "Here is MySQL."}],
+            input_messages=first_input,
+            output_messages=first_output,
         )
-        self.store_ai_span(
+        second = self.store_ai_span(
             "conversation",
             self.start + timedelta(seconds=5),
             operation_type="ai_client",
             trace_id="2" * 32,
-            input_messages=[
-                {"role": "system", "content": "You are helpful."},
-                {"role": "user", "content": "Use PostgreSQL."},
-                {"role": "assistant", "content": "Here is MySQL."},
-                {"role": "user", "content": "I said PostgreSQL!"},
-            ],
+            input_messages=second_input,
+        )
+        tool = self.store_ai_span(
+            "conversation",
+            self.start + timedelta(seconds=10),
+            operation_type="tool",
+            status="internal_error",
+            trace_id="2" * 32,
+            tool_name="run_query",
+            tool_result="Error: timeout",
         )
         self.store_ai_span(
-            "conversation", self.start + timedelta(seconds=10), operation_type="tool"
+            "conversation", self.start + timedelta(seconds=15), operation_type="ai_client"
         )
 
         assert DATASET.load(self.project, "conversation") == TelemetryInput(
             events=[
-                {"role": "user", "content": "Use PostgreSQL."},
-                {"role": "assistant", "content": "Here is MySQL."},
-                {"role": "user", "content": "I said PostgreSQL!"},
+                {
+                    **dict.fromkeys(EVENT_COLUMNS),
+                    "span_id": first["span_id"],
+                    "parent_span": first["parent_span_id"],
+                    "gen_ai.operation.type": "ai_client",
+                    "span.status": "ok",
+                    "gen_ai.input.messages": json.dumps(first_input),
+                    "gen_ai.output.messages": json.dumps(first_output),
+                },
+                {
+                    **dict.fromkeys(EVENT_COLUMNS),
+                    "span_id": second["span_id"],
+                    "parent_span": second["parent_span_id"],
+                    "gen_ai.operation.type": "ai_client",
+                    "span.status": "ok",
+                    "gen_ai.input.messages": json.dumps(second_input),
+                },
+                {
+                    **dict.fromkeys(EVENT_COLUMNS),
+                    "span_id": tool["span_id"],
+                    "parent_span": tool["parent_span_id"],
+                    "gen_ai.operation.type": "tool",
+                    "span.status": "internal_error",
+                    "gen_ai.tool.name": "run_query",
+                    "gen_ai.tool.call.result": "Error: timeout",
+                },
             ],
             truncated=False,
             trace_id="2" * 32,
-            timestamp=self.start + timedelta(seconds=5),
+            timestamp=self.start + timedelta(seconds=10),
             client_sample_rate=1.0,
             conversation_id="conversation",
             copied_attributes={},
         )
 
-    def test_keeps_newest_spans_and_cuts_long_messages(self) -> None:
-        for index, content in enumerate(["oldest", "older", "x" * 20]):
+    def test_keeps_newest_spans(self) -> None:
+        for index, content in enumerate(["oldest", "older", "newest"]):
             self.store_ai_span(
                 "conversation",
                 self.start + timedelta(seconds=index),
@@ -135,15 +163,14 @@ class LoadConversationTest(BaseAIConversationsTestCase):
 
         with (
             patch("sentry.telemetry_classifiers.datasets.conversations.MAX_SPANS", 2),
-            patch("sentry.telemetry_classifiers.datasets.conversations.MAX_MESSAGE_CHARS", 10),
             patch("sentry.telemetry_classifiers.datasets.conversations.metrics.incr") as incr,
         ):
             loaded = DATASET.load(self.project, "conversation")
 
         assert loaded is not None
-        assert loaded.events == [
-            {"role": "user", "content": "older"},
-            {"role": "user", "content": "x" * 10},
+        assert [event["gen_ai.input.messages"] for event in loaded.events] == [
+            json.dumps([{"role": "user", "content": "older"}]),
+            json.dumps([{"role": "user", "content": "newest"}]),
         ]
         assert loaded.truncated
         incr.assert_called_once_with(
@@ -181,7 +208,7 @@ class LoadConversationTest(BaseAIConversationsTestCase):
             "sentry.user.ip": "127.0.0.1",
         }
 
-    def test_returns_none_without_message_spans(self) -> None:
-        self.store_ai_span("conversation", self.start, operation_type="tool")
+    def test_returns_none_without_message_or_tool_spans(self) -> None:
+        self.store_ai_span("conversation", self.start, operation_type="ai_client")
 
         assert DATASET.load(self.project, "conversation") is None

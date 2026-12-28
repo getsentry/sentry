@@ -20,7 +20,7 @@ project creation retains its session for the current visit.
 
 export function ProjectSetupExample() {
   const [state, setState] = useState('connecting');
-  const run =
+  const run = /** @type {import('./types').AgenticProgressRun | undefined} */ (
     state === 'connecting'
       ? undefined
       : {
@@ -53,7 +53,8 @@ export function ProjectSetupExample() {
               extra: null,
             },
           ],
-        };
+        }
+  );
   return (
     <Stack width="100%" maxWidth="700px" gap="2xl">
       <ButtonBar>
@@ -64,9 +65,6 @@ export function ProjectSetupExample() {
       </ButtonBar>
       <AgenticSetup
         run={run}
-        prompt={
-          'Help me create and set up Sentry projects for this application.\n\norg slug: org-slug\nrun code: Example123'
-        }
         isAgentConnected={state !== 'connecting'}
         hasInitFailed={false}
         hasProgressFailed={false}

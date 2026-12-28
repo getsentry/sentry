@@ -5,7 +5,7 @@ import {parseAsString, useQueryStates} from 'nuqs';
 import {DropdownMenu} from '@sentry/scraps/dropdownMenu';
 import {OverlayTrigger} from '@sentry/scraps/overlayTrigger';
 
-import {useRole} from 'sentry/components/acl/useRole';
+import {hasEveryAccess} from 'sentry/components/acl/access';
 import {t} from 'sentry/locale';
 import type {Organization} from 'sentry/types/organization';
 import type {Project} from 'sentry/types/project';
@@ -56,7 +56,7 @@ function getDownloadUrl(
 export function ProfileChunkAttachmentsButton() {
   const organization = useOrganization();
   const project = useCurrentProjectFromRouteParam();
-  const {hasRole: hasAttachmentRole} = useRole({role: 'attachmentsRole'});
+  const hasAttachmentRole = hasEveryAccess(['attachment:read'], {organization});
 
   const [{profilerId, start, end}] = useQueryStates(profileChunkWindowParsers);
 
@@ -103,7 +103,7 @@ export function ProfileChunkAttachmentsButton() {
           {t('Download')}
         </OverlayTrigger.Button>
       )}
-      isDisabled={!hasAttachmentRole}
+      disabled={!hasAttachmentRole}
       position="bottom-end"
       items={attachments.map(attachment => ({
         key: attachment.id,

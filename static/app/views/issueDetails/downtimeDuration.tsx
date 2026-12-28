@@ -42,6 +42,7 @@ export function DowntimeDuration({group}: {group: Group}) {
   const {durationMs, startDate, endDate} = useDowntimeDuration({group});
   return (
     <Tooltip
+      aria-label={t('Downtime duration')}
       title={
         <DowntimeTooltipTitle>
           <DowntimeLabel>{t('From:')}</DowntimeLabel>

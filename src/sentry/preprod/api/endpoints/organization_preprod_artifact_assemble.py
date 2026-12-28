@@ -14,7 +14,7 @@ from sentry import analytics
 from sentry.api.api_owners import ApiOwner
 from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.base import cell_silo_endpoint
-from sentry.api.bases.project import ProjectEndpoint, ProjectReleasePermission
+from sentry.api.bases.project import ProjectArtifactPermission, ProjectEndpoint
 from sentry.apidocs.constants import (
     RESPONSE_BAD_REQUEST,
     RESPONSE_FORBIDDEN,
@@ -177,7 +177,7 @@ class ProjectPreprodArtifactAssembleEndpoint(ProjectEndpoint):
     # A resend after the build left the uploading state creates another build, and every
     # request queues assembly and status check tasks again.
     idempotent_methods = frozenset()
-    permission_classes = (ProjectReleasePermission,)
+    permission_classes = (ProjectArtifactPermission,)
 
     rate_limits = RateLimitConfig(
         limit_overrides={

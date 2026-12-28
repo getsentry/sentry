@@ -6,8 +6,6 @@ import {SentryAppInstallationFixture} from 'sentry-fixture/sentryAppInstallation
 import {render, screen, userEvent, waitFor} from 'sentry-test/reactTestingLibrary';
 import {selectEvent} from 'sentry-test/selectEvent';
 
-import {makeCloseButton} from '@sentry/scraps/modal';
-
 import type {
   FieldFromSchema,
   SchemaFormConfig,
@@ -85,7 +83,6 @@ describe('SentryAppRuleModal', () => {
         onSubmitSuccess={() => {}}
         resetValues={resetValues}
         closeModal={jest.fn()}
-        CloseButton={makeCloseButton(() => {})}
         Body={styledWrapper()}
         Footer={styledWrapper()}
         {...props}

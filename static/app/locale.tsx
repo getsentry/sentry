@@ -1,4 +1,5 @@
 import {cloneElement, Fragment, isValidElement} from 'react';
+import {logger} from '@sentry/core';
 import {sprintf} from 'sprintf-js';
 
 import type {Translation} from '@sentry/scraps/translation';
@@ -386,8 +387,7 @@ function translatePlural(
     // This would break under any locale that used different formatting and
     // other undesirable behaviors.
     if ((singular + plural).includes('%d')) {
-      // eslint-disable-next-line no-console
-      console.error(new Error('You should not use %d within tn(), use %s instead'));
+      logger.error('You should not use %d within tn(), use %s instead');
     } else {
       args = args.with(0, countFormat.format(countArg));
     }

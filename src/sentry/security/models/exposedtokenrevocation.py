@@ -16,6 +16,30 @@ class ExposedTokenNotificationStatus(models.TextChoices):
     PENDING = "pending"
     SENT = "sent"
     NO_RECIPIENTS = "no_recipients"
+    # Nothing was revoked, so nobody needs to be told.
+    NOT_NEEDED = "not_needed"
+
+
+class ExposedTokenKind(models.TextChoices):
+    """What an exposed ApiToken with an application belongs to."""
+
+    INTERNAL_INTEGRATION = "internal_integration"
+    SCIM = "scim"
+    PUBLIC_INTEGRATION = "public_integration"
+    OAUTH_CONFIDENTIAL = "oauth_confidential"
+    OAUTH_PUBLIC = "oauth_public"
+
+
+class ExposedTokenAction(models.TextChoices):
+    DELETED = "deleted"
+    EXPIRED = "expired"
+    # An integration's refresh token is useless without its client secret.
+    NONE = "none"
+
+
+class ExposedTokenCredential(models.TextChoices):
+    ACCESS = "access"
+    REFRESH = "refresh"
 
 
 @control_silo_model
@@ -45,6 +69,16 @@ class ExposedTokenRevocation(DefaultFieldsModel):
     # Plain ids rather than foreign keys, so the record outlives the token, user and org.
     organization_id = BoundedBigIntegerField(null=True)
     user_id = BoundedBigIntegerField(null=True)
+    # Set for ApiTokens that belong to an integration or OAuth application.
+    token_kind = models.CharField(max_length=32, choices=ExposedTokenKind.choices, null=True)
+    action = models.CharField(max_length=16, choices=ExposedTokenAction.choices, null=True)
+    credential = models.CharField(max_length=16, choices=ExposedTokenCredential.choices, null=True)
+    application_id = BoundedBigIntegerField(null=True)
+    sentry_app_id = BoundedBigIntegerField(null=True)
+    sentry_app_installation_id = BoundedBigIntegerField(null=True)
+    # The organization an OAuth token was limited to. The notice goes to the user,
+    # so `organization_id` stays empty.
+    scoping_organization_id = BoundedBigIntegerField(null=True)
 
     reference = models.CharField(max_length=REFERENCE_MAX_LENGTH)
     source = models.TextField(null=True)

@@ -11,7 +11,7 @@
     "declaration": true,
     "emitDeclarationOnly": true,
     "outDir": "dist",
-    // TypeScript 6 defaults rootDir to this directory and types to [].
+    // rootDir defaults to this directory and types to [].
     "rootDir": "src",
     "types": ["node"],
     "resolveJsonModule": true,

@@ -1,4 +1,5 @@
 import {Fragment, useDeferredValue, useMemo} from 'react';
+import {useLocation} from 'react-router';
 import styled from '@emotion/styled';
 import {IconChevron} from '@sentry/icons/chevron';
 import {useMutation, useQuery, useQueryClient} from '@tanstack/react-query';
@@ -26,7 +27,6 @@ import {getDisplayName} from 'sentry/utils/environment';
 import {formatAbbreviatedNumber} from 'sentry/utils/formatters';
 import {fetchMutation} from 'sentry/utils/queryClient';
 import {fzf} from 'sentry/utils/search/fzf';
-import {useLocation} from 'sentry/utils/useLocation';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
 import {SettingsPageHeader} from 'sentry/views/settings/components/settingsPageHeader';

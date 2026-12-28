@@ -220,7 +220,7 @@ export function OrganizationDropdown(props: OrganizationDropdownProps) {
           portalContainerRef={portalContainerRef}
           zIndex={theme.zIndex.modal}
           trigger={trigger}
-          maxWidth={ORGANIZATION_MENU_MAX_WIDTH}
+          maxMenuWidth={ORGANIZATION_MENU_MAX_WIDTH}
           menuTitle={
             <NavigationMenuHeader
               organization={organization}

@@ -9,7 +9,7 @@ import {DateTime} from '@sentry/scraps/dateTime';
 import {Link} from '@sentry/scraps/link';
 import {Pagination} from '@sentry/scraps/pagination';
 import {Table, type TableColumnConfig} from '@sentry/scraps/table';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {LoadingIndicator} from 'sentry/components/loadingIndicator';
@@ -68,7 +68,7 @@ export function ManualPausesTable({orgId, project}: ManualPausesTableProps) {
 
   const confirmRemove = (pause: ManualPause) =>
     openConfirmModal({
-      header: <Heading as="h2">Remove Pause</Heading>,
+      title: 'Remove Pause',
       message: (
         <Text as="p">
           {pause.project === null ? (

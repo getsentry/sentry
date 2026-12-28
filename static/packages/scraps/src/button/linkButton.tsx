@@ -31,12 +31,7 @@ export function LinkButton({
   const {hasChildren, accessibleLabel} = useButtonFunctionality({...props, disabled});
 
   return (
-    <Tooltip
-      skipWrapper
-      {...tooltipProps}
-      title={tooltipProps?.title}
-      disabled={!tooltipProps?.title}
-    >
+    <Tooltip skipWrapper {...(tooltipProps ?? {title: undefined})}>
       <StyledLinkButton
         aria-label={accessibleLabel}
         aria-disabled={disabled}
@@ -94,7 +89,7 @@ const StyledLinkButton = styled(
     shapeVariant: _shapeVariant,
     ...props
   }: ResolvedLinkButtonProps & {shapeVariant: 'rectangular' | 'square'}) => {
-    const {handleClick} = useClickTracking(props, 'link');
+    const {handleClick, trackingAttributes} = useClickTracking(props, 'link');
 
     if ('to' in props && props.to) {
       const {openInNewTab, ...linkProps} = props;
@@ -121,6 +116,7 @@ const StyledLinkButton = styled(
       return (
         <a
           {...rest}
+          {...trackingAttributes}
           onClick={handleClick}
           {...(external ? {target: '_blank', rel: 'noreferrer noopener'} : {})}
           role="button"
@@ -141,7 +137,7 @@ const StyledLinkButton = styled(
       ...rest
       // cast because props cannot be statically determined at this point
     } = props as any;
-    return <a {...rest} onClick={handleClick} role="button" />;
+    return <a {...rest} {...trackingAttributes} onClick={handleClick} role="button" />;
   },
   {
     shouldForwardProp: prop =>

@@ -7,7 +7,6 @@ import pytest
 from django.db import OperationalError
 from django.utils import timezone
 from rest_framework.exceptions import APIException, ParseError, Throttled, ValidationError
-from sentry_sdk import Scope
 from snuba_sdk.column import InvalidColumnError
 
 from sentry.api.event_search import parse_search_query
@@ -19,7 +18,6 @@ from sentry.api.utils import (
     get_date_range_from_params,
     handle_query_errors,
     is_member_disabled_from_limit,
-    print_and_capture_handler_exception,
     to_valid_int_id,
     to_valid_int_id_list,
 )
@@ -132,65 +130,6 @@ class GetDateRangeFromParamsTest(unittest.TestCase):
     def test_relative_date_range_incomplete(self) -> None:
         with pytest.raises(InvalidParams):
             start, end = get_date_range_from_params({"timeframeStart": "14d"})
-
-
-class PrintAndCaptureHandlerExceptionTest(APITestCase):
-    def setUp(self) -> None:
-        self.handler_error = Exception("nope")
-
-    @patch("sys.stderr.write")
-    def test_logs_error_locally(self, mock_stderr_write: MagicMock) -> None:
-        try:
-            raise self.handler_error
-        except Exception as e:
-            print_and_capture_handler_exception(e)
-
-        (((s,), _),) = mock_stderr_write.call_args_list
-        assert s.splitlines()[-1] == "Exception: nope"
-
-    @patch("sentry.api.utils.capture_exception")
-    def test_passes_along_exception(
-        self,
-        mock_capture_exception: MagicMock,
-    ) -> None:
-        print_and_capture_handler_exception(self.handler_error)
-
-        assert mock_capture_exception.call_args.args[0] == self.handler_error
-
-    @patch("sentry.api.utils.capture_exception")
-    def test_merges_handler_context_with_scope(
-        self,
-        mock_capture_exception: MagicMock,
-    ) -> None:
-        handler_context = {"api_request_URL": "http://dogs.are.great/"}
-        scope = Scope()
-        tags = {"maisey": "silly", "charlie": "goofy"}
-        for tag, value in tags.items():
-            scope.set_tag(tag, value)
-
-        cases = [
-            # The first half of each tuple is what's passed to
-            # `print_and_capture_handler_exception`, and the second half is what we expect in the
-            # scope passed to `capture_exception`
-            (None, None, {}, {}),
-            (handler_context, None, {"Request Handler Data": handler_context}, {}),
-            (None, scope, {}, tags),
-            (
-                handler_context,
-                scope,
-                {"Request Handler Data": handler_context},
-                tags,
-            ),
-        ]
-
-        for handler_context_arg, scope_arg, expected_scope_contexts, expected_scope_tags in cases:
-            print_and_capture_handler_exception(self.handler_error, handler_context_arg, scope_arg)
-
-            capture_exception_scope_kwarg = mock_capture_exception.call_args.kwargs.get("scope")
-
-            assert isinstance(capture_exception_scope_kwarg, Scope)
-            assert capture_exception_scope_kwarg._contexts == expected_scope_contexts
-            assert capture_exception_scope_kwarg._tags == expected_scope_tags
 
 
 class FooBarError(Exception):

@@ -3,10 +3,10 @@ import {z} from 'zod';
 
 import {Button} from '@sentry/scraps/button';
 import {defaultFormOptions, setFieldErrors, useScrapsForm} from '@sentry/scraps/form';
-import {Flex, Stack} from '@sentry/scraps/layout';
+import {Stack} from '@sentry/scraps/layout';
 import type {ModalRenderProps} from '@sentry/scraps/modal';
 import {openModal} from '@sentry/scraps/modal';
-import {Heading, Text} from '@sentry/scraps/text';
+import {Text} from '@sentry/scraps/text';
 import {toast} from '@sentry/scraps/toast';
 
 import {getApiUrl} from 'sentry/utils/api/getApiUrl';
@@ -84,9 +84,7 @@ function ChangeBalanceModal({
 
   return (
     <form.AppForm form={form}>
-      <Header>
-        <Heading as="h2">Add or Remove Credit</Heading>
-      </Header>
+      <Header title="Add or Remove Credit" />
       <Body>
         <Stack gap="lg">
           <Text>
@@ -135,10 +133,8 @@ function ChangeBalanceModal({
         </Stack>
       </Body>
       <Footer>
-        <Flex gap="md" justify="end">
-          <Button onClick={closeModal}>Cancel</Button>
-          <form.SubmitButton>Submit</form.SubmitButton>
-        </Flex>
+        <Button onClick={closeModal}>Cancel</Button>
+        <form.SubmitButton>Submit</form.SubmitButton>
       </Footer>
     </form.AppForm>
   );

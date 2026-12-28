@@ -126,15 +126,16 @@ export function selectTraceItemTagCollection(
 export function selectTraceItemTagCollection(
   type?: TraceItemAttributeKeysOptions['type']
 ): (data: ApiResponse<TraceItemAttribute[]>) => TagCollection | TraceItemTagCollections {
-  return function (data: ApiResponse<TraceItemAttribute[]>) {
-    const {json} = selectJsonWithHeaders(data);
+  if (type === undefined || Array.isArray(type)) {
+    return selectAllAttributes;
+  }
 
-    if (type === undefined || Array.isArray(type)) {
-      return getTraceItemTagCollection(json);
-    }
+  return data => getTraceItemTagCollection(selectJsonWithHeaders(data).json, type);
+}
 
-    return getTraceItemTagCollection(json, type);
-  };
+// React Query reuses the selected result while the selector and response are stable.
+function selectAllAttributes(data: ApiResponse<TraceItemAttribute[]>) {
+  return getTraceItemTagCollection(selectJsonWithHeaders(data).json);
 }
 
 export function getTraceItemTagCollection(

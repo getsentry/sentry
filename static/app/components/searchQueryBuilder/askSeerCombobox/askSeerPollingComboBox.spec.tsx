@@ -19,7 +19,8 @@ import {
 
 import {AiQueryProvider} from './aiQueryContext';
 import {AskSeerPollingComboBox} from './askSeerPollingComboBox';
-import type {AskSeerStrategy} from './types';
+import type {AskSeerSearchQuery, AskSeerStrategy} from './types';
+import {mapSeerResponseItem, transformSeerResponse} from './useSeerComboBoxSetup';
 
 const defaultProviderProps = {
   enableAISearch: true,
@@ -64,10 +65,7 @@ function renderPollingComboBox(
   >['fallbackMutationOptions']
 ) {
   const {organization} = initializeOrg({
-    organization: {
-      hideAiFeatures: false,
-      features: ['explore-interpolation-and-smoothing', 'seer-assisted-query-codemode'],
-    },
+    organization: {hideAiFeatures: false, features: ['seer-assisted-query-codemode']},
   });
 
   render(
@@ -171,12 +169,7 @@ describe('AskSeerPollingComboBox results', () => {
         },
       });
       const {organization} = initializeOrg({
-        organization: {
-          features: [
-            'explore-interpolation-and-smoothing',
-            'seer-assisted-query-codemode',
-          ],
-        },
+        organization: {features: ['seer-assisted-query-codemode']},
       });
       render(
         <AiQueryProvider strategy={strategy}>
@@ -268,6 +261,96 @@ describe('AskSeerPollingComboBox results', () => {
         '/organizations/org-slug/search-agent/start/',
         expect.objectContaining({data: expect.objectContaining({referrer: 'search_bar'})})
       )
+    );
+  });
+
+  it('applies the completed Assisted Query suggestion from the Seer proxy', async () => {
+    const startUrl = '/organizations/org-slug/agents/assisted_query/conversations/';
+    const messagesUrl = `${startUrl}conv_abc123/messages/`;
+    const startRequest = MockApiClient.addMockResponse({
+      url: startUrl,
+      method: 'POST',
+      statusCode: 201,
+      body: {conversation: {id: 'conv_abc123'}},
+    });
+    const messages = [
+      {
+        content: [
+          {
+            type: 'tool_result',
+            structuredContent: {
+              assisted_query_result: {
+                responses: [{query: 'span.duration:>30s'}],
+                unsupported_reason: null,
+              },
+            },
+          },
+        ],
+      },
+    ];
+    const pendingRequest = MockApiClient.addMockResponse({
+      url: messagesUrl,
+      body: {messages},
+    });
+    const {organization} = initializeOrg({
+      organization: {
+        features: [
+          'enable-harness-v2',
+          'seer-assisted-query-cross-event-explorer',
+          'use-harness-v2-for-assisted-query',
+          'visibility-explore-view',
+        ],
+      },
+    });
+    const apply = jest.fn();
+    render(
+      <AiQueryProvider strategy="Traces">
+        <SearchQueryBuilderProvider {...defaultProviderProps}>
+          <AskSeerPollingComboBox<AskSeerSearchQuery>
+            initialQuery=""
+            projectIds={[7]}
+            strategy="Traces"
+            applySeerSearchQuery={apply}
+            transformResponse={response =>
+              transformSeerResponse(response, mapSeerResponseItem)
+            }
+          />
+        </SearchQueryBuilderProvider>
+      </AiQueryProvider>,
+      {organization}
+    );
+
+    await submitQuery();
+    await waitFor(() => expect(pendingRequest).toHaveBeenCalled());
+    expect(startRequest).toHaveBeenCalledWith(
+      startUrl,
+      expect.objectContaining({
+        headers: expect.objectContaining({'Idempotency-Key': expect.any(String)}),
+        data: {
+          message: {content: [{type: 'text', text: 'find slow spans'}]},
+          parameters: expect.objectContaining({
+            strategy: 'Traces',
+            projectIds: [7],
+            crossEvent: true,
+            timezone: expect.any(String),
+            transformationCapabilities: {datasets: ['spans']},
+          }),
+        },
+      })
+    );
+    expect(
+      screen.queryByRole('option', {name: /^Query parameters:/})
+    ).not.toBeInTheDocument();
+
+    MockApiClient.addMockResponse({
+      url: messagesUrl,
+      body: {messages, events: [{type: 'run_completed'}]},
+    });
+    await screen.findByRole('option', {name: /^Query parameters:/});
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(apply).toHaveBeenCalledWith(
+      expect.objectContaining({query: 'span.duration:>30s'}),
+      'conv_abc123'
     );
   });
 
@@ -453,6 +536,53 @@ describe('AskSeerPollingComboBox error state', () => {
       await screen.findByText('Seer failed to process your search. Please try again.')
     ).toBeInTheDocument();
     expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
+  });
+
+  it('shows the error when a messages poll fails after a pending response', async () => {
+    const startUrl = '/organizations/org-slug/agents/assisted_query/conversations/';
+    const messagesUrl = `${startUrl}conv_abc123/messages/`;
+    MockApiClient.addMockResponse({
+      url: startUrl,
+      method: 'POST',
+      statusCode: 201,
+      body: {conversation: {id: 'conv_abc123'}},
+    });
+    const pendingRequest = MockApiClient.addMockResponse({
+      url: messagesUrl,
+      body: {messages: []},
+    });
+    const {organization} = initializeOrg({
+      organization: {
+        features: ['enable-harness-v2', 'use-harness-v2-for-assisted-query'],
+      },
+    });
+    render(
+      <AiQueryProvider strategy="Traces">
+        <SearchQueryBuilderProvider {...defaultProviderProps}>
+          <AskSeerPollingComboBox
+            initialQuery=""
+            projectIds={[7]}
+            strategy="Traces"
+            applySeerSearchQuery={jest.fn()}
+          />
+        </SearchQueryBuilderProvider>
+      </AiQueryProvider>,
+      {organization}
+    );
+
+    await submitQuery();
+    await waitFor(() => expect(pendingRequest).toHaveBeenCalled());
+    MockApiClient.addMockResponse({
+      url: messagesUrl,
+      statusCode: 502,
+      body: {detail: 'Seer is unavailable.'},
+    });
+
+    expect(
+      await screen.findByText('Seer failed to process your search. Please try again.')
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('loading-indicator')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Try again'})).toBeInTheDocument();
   });
 
   it('explains when Seer returns no queries', async () => {

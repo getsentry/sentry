@@ -11,6 +11,19 @@ globalThis.ResizeObserver = class ResizeObserver {
   disconnect() {}
 };
 
+// jsdom does not implement inert. React Aria falls back to aria-hidden without
+// it, so reflect the attribute to test the code path that browsers run. jsdom
+// still lets clicks and focus reach inert elements.
+Object.defineProperty(HTMLElement.prototype, 'inert', {
+  configurable: true,
+  get(this: HTMLElement) {
+    return this.hasAttribute('inert');
+  },
+  set(this: HTMLElement, value: boolean) {
+    this.toggleAttribute('inert', Boolean(value));
+  },
+});
+
 // jsdom does not lay out elements. Skip Floating UI's geometry work and the
 // React updates it schedules; overlay interactions still use the real component
 // code. Positioning tests can opt back in with jest.unmock('@floating-ui/react-dom').

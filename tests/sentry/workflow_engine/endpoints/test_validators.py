@@ -342,6 +342,63 @@ class DetectorValidatorTest(BaseValidatorTest):
             ErrorDetail(string="Detector type not compatible with detectors", code="invalid")
         ]
 
+    def test_validate_rejects_config_failing_schema_on_create(self) -> None:
+        config = {"detection_type": AlertRuleDetectionType.STATIC.value, "unknown_key": True}
+        validator = MockDetectorValidator(
+            data={**self.valid_data, "config": config}, context=self.context
+        )
+
+        # The config is rejected during validation, before `create` can run
+        assert not validator.is_valid()
+        assert validator.errors.get("config") == [
+            ErrorDetail(
+                string="Invalid config: Additional properties are not allowed "
+                + "('unknown_key' was unexpected)",
+                code="invalid",
+            )
+        ]
+
+    def test_validate_rejects_config_failing_schema_on_update(self) -> None:
+        detector = self.create_detector(
+            project=self.project,
+            type=MetricIssue.slug,
+            config={"detection_type": AlertRuleDetectionType.STATIC.value},
+        )
+        config = {"detection_type": AlertRuleDetectionType.STATIC.value, "unknown_key": True}
+        # No `type` is sent, so the schema has to come from the detector being updated
+        validator = MockDetectorValidator(
+            instance=detector, data={"config": config}, context=self.context, partial=True
+        )
+
+        # The config is rejected during validation, before `update` can run
+        assert not validator.is_valid()
+        assert validator.errors.get("config") == [
+            ErrorDetail(
+                string="Invalid config: Additional properties are not allowed "
+                + "('unknown_key' was unexpected)",
+                code="invalid",
+            )
+        ]
+
+    def test_validate_checks_config_schema_after_subclass_validate(self) -> None:
+        class CleaningDetectorValidator(MockDetectorValidator):
+            def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+                attrs = super().validate(attrs)
+                attrs["config"].pop("unknown_key", None)
+                return attrs
+
+        config = {"detection_type": AlertRuleDetectionType.STATIC.value, "unknown_key": True}
+        validator = CleaningDetectorValidator(
+            data={**self.valid_data, "config": config}, context=self.context
+        )
+
+        # The schema rejects unknown keys, so this only passes if the subclass's `validate` has
+        # already removed the key by the time the schema check runs
+        assert validator.is_valid(), validator.errors
+        assert validator.validated_data["config"] == {
+            "detection_type": AlertRuleDetectionType.STATIC.value
+        }
+
     def test_delete(self) -> None:
         """Test that delete() schedules the detector for deletion"""
         validator = MockDetectorValidator(data=self.valid_data, context=self.context)

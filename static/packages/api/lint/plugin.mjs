@@ -5,7 +5,7 @@
  * nodes and printed with `writeSource` (lib/generated-source.mjs). Writing a
  * `.ts` file from a string, template, concatenation or `.join()`, or patching
  * one with `replaceOnce`, builds source text by hand, which nothing checks
- * until tsc runs on the output.
+ * until the build typechecks the output.
  */
 
 const WRITERS = new Set(["writeFileSync", "appendFileSync"]);

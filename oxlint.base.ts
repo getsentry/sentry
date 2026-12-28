@@ -87,11 +87,6 @@ export const restrictedImportPaths = [
       'Do not use this directly in your view component, see https://sentry.sentry.io/stories/shared/views/dashboards/widgets/timeserieswidget/timeserieswidgetvisualization#deeplinking for more information',
   },
   {
-    name: 'sentry/views/insights/common/components/insightsAreaChartWidget',
-    message:
-      'Do not use this directly in your view component, see https://sentry.sentry.io/stories/shared/views/dashboards/widgets/timeserieswidget/timeserieswidgetvisualization#deeplinking for more information',
-  },
-  {
     name: 'color',
     message:
       'Only @sentry/scraps is allowed to use color package, please use the values set on the team or reach out to design-engineering for help',
@@ -479,6 +474,7 @@ const base = defineConfig({
     '@sentry/no-styled-shortcut': 'error',
     '@sentry/no-unnecessary-use-callback': 'error',
     '@sentry/no-useless-css-interpolation-semicolon': 'error',
+    '@sentry/prefer-array-entries': 'error',
     '@sentry/prefer-react-component': 'error',
     '@sentry/scraps/no-core-import': 'error',
     '@sentry/scraps/no-double-dollar-interpolation': 'error',

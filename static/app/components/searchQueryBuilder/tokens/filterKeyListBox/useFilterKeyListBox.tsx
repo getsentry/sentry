@@ -85,11 +85,15 @@ function findNextMatchingItem(
   return nextItem;
 }
 
-function useFilterKeyItems() {
+function useFilterKeyItems({enabled}: {enabled: boolean}) {
   const {filterKeySections, getFieldDefinition, filterKeys} =
     useSearchQueryBuilderConfig();
 
   const sectionedItems = useMemo(() => {
+    if (!enabled) {
+      return [];
+    }
+
     const flatFilterKeys = Object.keys(filterKeys);
 
     const categorizedItems = filterKeySections
@@ -116,7 +120,7 @@ function useFilterKeyItems() {
       );
     }
     return sections;
-  }, [filterKeySections, filterKeys, getFieldDefinition]);
+  }, [enabled, filterKeySections, filterKeys, getFieldDefinition]);
 
   return {sectionedItems};
 }
@@ -181,20 +185,25 @@ const logicFilterItems = [
 ];
 
 interface UseFilterKeyListBoxArgs {
+  enabled: boolean;
   filterValue: string;
 }
 
-export function useFilterKeyListBox({filterValue}: UseFilterKeyListBoxArgs) {
+export function useFilterKeyListBox({enabled, filterValue}: UseFilterKeyListBoxArgs) {
   const {filterKeys, getFieldDefinition, disallowLogicalOperators} =
     useSearchQueryBuilderConfig();
-  const {sectionedItems} = useFilterKeyItems();
+  const {sectionedItems} = useFilterKeyItems({enabled});
   const {data: recentSearches} = useRecentSearches();
-  const recentFilters = useRecentSearchFilters(recentSearches);
+  const recentFilters = useRecentSearchFilters(enabled ? recentSearches : undefined);
   const {sections, selectedSection, setSelectedSection} = useFilterKeySections({
     recentSearches,
   });
 
   const filterKeyMenuItems = useMemo(() => {
+    if (!enabled) {
+      return [];
+    }
+
     const recentFilterItems = makeRecentFilterItems({recentFilters});
 
     if (selectedSection === RECENT_SEARCH_CATEGORY_VALUE) {
@@ -222,6 +231,7 @@ export function useFilterKeyListBox({filterValue}: UseFilterKeyListBoxArgs) {
     return [...recentFilterItems, ...filteredByCategory];
   }, [
     disallowLogicalOperators,
+    enabled,
     filterKeys,
     getFieldDefinition,
     recentFilters,

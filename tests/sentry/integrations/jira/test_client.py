@@ -346,6 +346,31 @@ class JiraClientForgeTokenTest(TestCase):
             client.get_server_info()
             assert client.site_url == "https://example.atlassian.net"
 
+    def test_outbound_rate_switches_unlisted_integrations(self) -> None:
+        connect = self.integration_for({"shared_secret": secret, "forge": self.forge()})
+        with override_options({"jira.forge.outbound-rollout-rate": 1.0}):
+            assert JiraCloudClient(connect, verify_ssl=True).base_url == self.api_base_url
+        # Without a Forge token, there's nothing to switch to.
+        connect = self.integration_for({"shared_secret": secret})
+        with override_options({"jira.forge.outbound-rollout-rate": 1.0}):
+            assert JiraCloudClient(connect, verify_ssl=True).forge_token is None
+
+    def test_excluded_integrations_stay_on_connect(self) -> None:
+        connect = self.integration_for({"shared_secret": secret, "forge": self.forge()})
+        with override_options(
+            {
+                "jira.forge.integration-ids": [connect.id],
+                "jira.forge.outbound-rollout-rate": 1.0,
+                "jira.forge.excluded-integration-ids": [connect.id],
+            }
+        ):
+            client = JiraCloudClient(connect, verify_ssl=True)
+        assert client.base_url == "https://example.atlassian.net"
+        # Forge-only integrations have no Connect secret, so they aren't gated.
+        forge_only = self.integration_for({"forge": self.forge()})
+        with override_options({"jira.forge.excluded-integration-ids": [forge_only.id]}):
+            assert JiraCloudClient(forge_only, verify_ssl=True).base_url == self.api_base_url
+
     @responses.activate
     @mock.patch("sentry.integrations.jira.client.metrics")
     def test_tags_responses_with_the_credential_used(self, mock_metrics: mock.MagicMock) -> None:

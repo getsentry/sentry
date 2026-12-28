@@ -42,6 +42,7 @@ const COLUMNS = [
       <Flex gap="sm" align="center">
         {t('Trigger')}
         <InfoTip
+          aria-label={t('Code review')}
           title={tct(
             'Code review can always be triggered manaully by mentioning [code:@sentry review].',
             {code: <code />}

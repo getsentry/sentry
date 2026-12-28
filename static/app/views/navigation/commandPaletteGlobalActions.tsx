@@ -1,4 +1,5 @@
 import {useMemo} from 'react';
+import {useLocation} from 'react-router';
 import {SentryGlobalSearch} from '@sentry-internal/global-search';
 import {IconAdd} from '@sentry/icons/add';
 import {IconAllProjects} from '@sentry/icons/allProjects';
@@ -66,7 +67,7 @@ import {EXPLORE_AGENTS_SUB_PATH} from 'sentry/utils/url/conversationPathnames';
 import {makeFeedbackPathname} from 'sentry/utils/url/feedbackPathnames';
 import {pageFilterParsers} from 'sentry/utils/url/pageFilterParsers';
 import {makeProjectsPathname} from 'sentry/utils/url/projectPathnames';
-import {useLocation} from 'sentry/utils/useLocation';
+import * as qs from 'sentry/utils/url/qs';
 import {useUserOptionsMutationOptions} from 'sentry/utils/useMutateUserOptions';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {useParams} from 'sentry/utils/useParams';
@@ -406,7 +407,10 @@ export function GlobalCommandPaletteActions() {
           />
           <CMDKAction
             display={{label: t('Agents')}}
-            to={`${prefix}/explore/${EXPLORE_AGENTS_SUB_PATH}/?referrer=cmdk`}
+            to={{
+              pathname: `${prefix}/explore/${EXPLORE_AGENTS_SUB_PATH}/`,
+              search: qs.stringifySearch({referrer: 'cmdk'}),
+            }}
           />
           <CMDKAction
             display={{label: t('Saved Queries')}}
@@ -429,7 +433,13 @@ export function GlobalCommandPaletteActions() {
           {hasPrebuiltDashboards && (
             <CMDKAction
               display={{label: t('Sentry Built')}}
-              to={`${prefix}/dashboards/?filter=${DashboardFilter.ONLY_PREBUILT}&sort=${DEFAULT_PREBUILT_SORT}`}
+              to={{
+                pathname: `${prefix}/dashboards/`,
+                search: qs.stringifySearch({
+                  filter: DashboardFilter.ONLY_PREBUILT,
+                  sort: DEFAULT_PREBUILT_SORT,
+                }),
+              }}
             />
           )}
           {starredDashboards.length > 0 && (
@@ -971,7 +981,10 @@ export function GlobalCommandPaletteActions() {
                   icon: <ProjectAvatar project={project} size={16} />,
                 },
                 keywords: [project.name, project.slug],
-                to: `/organizations/${organization.slug}/issues/?project=${project.id}`,
+                to: {
+                  pathname: `/organizations/${organization.slug}/issues/`,
+                  search: qs.stringifySearch({project: project.id}),
+                },
               })),
             enabled: state === 'selected',
             staleTime: Infinity,

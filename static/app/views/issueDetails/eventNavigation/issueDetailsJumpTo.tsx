@@ -133,6 +133,7 @@ function JumpToLink({config}: {config: JumpToSectionConfig}) {
       }}
       variant="transparent"
       size="xs"
+      // oxlint-disable-next-line react/todo
       css={css`
         color: ${theme.tokens.content.secondary};
         font-weight: ${theme.font.weight.sans.regular};

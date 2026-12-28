@@ -14,6 +14,20 @@ export function getInvestigationPath(organizationSlug: string, investigationId: 
   );
 }
 
+/**
+ * Seer's agents report their traces to the `sentry` organization, so the link
+ * leaves the current one.
+ */
+export function getInvestigationAgentTraceUrl(investigation: InvestigationDetail) {
+  const traceId = investigation.workflowReport?.traceId;
+  if (!traceId) {
+    return null;
+  }
+  // We send no timestamp, because the investigation can be days older than its latest
+  // run, and the trace view only widens an empty search when the link has none.
+  return `https://sentry.io/organizations/sentry/explore/traces/trace/${encodeURIComponent(traceId)}/`;
+}
+
 /** The saved title, or the one a Seer workflow is still writing. */
 export function getInvestigationDisplayTitle(investigation: InvestigationDetail) {
   return investigation.workflowReport?.titlePreview ?? investigation.title;
@@ -28,14 +42,14 @@ export function getRenameDisabledReason(
     : undefined;
 }
 
+const SOURCE_TYPE_LABELS: Partial<Record<string, string>> = {
+  detector: t('Detector'),
+  manual: t('Manual investigation'),
+  metric_open_period: t('Breached metric'),
+};
+
 export function formatSourceType(sourceType: string) {
-  if (sourceType === 'metric_open_period') {
-    return t('Breached metric');
-  }
-  if (sourceType === 'manual') {
-    return t('Manual investigation');
-  }
-  return sourceType.replaceAll('_', ' ');
+  return SOURCE_TYPE_LABELS[sourceType] ?? sourceType.replaceAll('_', ' ');
 }
 
 export function useInvestigationsEnabled() {

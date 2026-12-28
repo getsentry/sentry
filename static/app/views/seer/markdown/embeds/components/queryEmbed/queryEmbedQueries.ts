@@ -6,23 +6,11 @@ import {apiOptions} from 'sentry/utils/api/apiOptions';
 import type {EventsTableData} from 'sentry/utils/discover/discoverQuery';
 import type {EventView} from 'sentry/utils/discover/eventView';
 import {useOrganization} from 'sentry/utils/useOrganization';
-import {hasQueryTransformations} from 'sentry/views/seer/markdown/embeds/components/queryEmbedParams';
-import type {EmbedOutput} from 'sentry/views/seer/markdown/embeds/utils';
 
 import {QUERY_EMBED_ROW_LIMIT} from './queryEmbedConstants';
 
 /** Previews are cheap and short-lived; don't refetch one the reader just saw. */
 const STALE_TIME = 30_000;
-
-export function useHasUnsupportedQueryTransformations(
-  transformations: EmbedOutput<'spansQuery'>['transformations']
-) {
-  const organization = useOrganization();
-  return (
-    hasQueryTransformations(transformations) &&
-    !organization.features.includes('explore-interpolation-and-smoothing')
-  );
-}
 
 /**
  * The row preview behind `/organizations/$org/events/`. Every Discover-backed

@@ -196,9 +196,7 @@ export function TimeRangeSelector({
         if (item.value === 'absolute') {
           return {
             value: item.value,
-            // Wrap inside OptionLabel to offset custom margins from SelectorItemLabel
-            // TODO: Remove SelectorItemLabel & OptionLabel
-            label: <OptionLabel>{item.label}</OptionLabel>,
+            label: item.label,
             details:
               start && end ? (
                 <AbsoluteSummary>{getAbsoluteSummary(start, end, utc)}</AbsoluteSummary>
@@ -214,11 +212,7 @@ export function TimeRangeSelector({
           };
         }
 
-        return {
-          value: item.value,
-          label: <OptionLabel>{item.label}</OptionLabel>,
-          textValue: item.textValue,
-        };
+        return {value: item.value, label: item.label, textValue: item.textValue};
       };
 
       // Return the default options if there's nothing in search
@@ -495,14 +489,6 @@ const TriggerLabel = styled('span')`
   overflow: hidden;
   text-overflow: ellipsis;
   width: auto;
-`;
-
-const OptionLabel = styled('span')`
-  /* Remove custom margin added by SelectorItemLabel. Once we update custom hooks and
-  remove SelectorItemLabel, we can delete this. */
-  div {
-    margin: 0;
-  }
 `;
 
 const AbsoluteSummary = styled('span')`

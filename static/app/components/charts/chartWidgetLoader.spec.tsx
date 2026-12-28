@@ -43,7 +43,7 @@ describe('ChartWidgetLoader', () => {
   });
 
   it('renders error state when widget import fails', async () => {
-    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const logError = jest.spyOn(Sentry.logger, 'error').mockImplementation(() => {});
 
     mockUseQuery.mockReturnValue({
       isPending: false,
@@ -59,11 +59,14 @@ describe('ChartWidgetLoader', () => {
     });
 
     expect(Sentry.captureException).toHaveBeenCalled();
-    consoleSpy.mockRestore();
+    expect(logError).toHaveBeenCalledWith('Failed to load chart widget', {
+      'error.type': 'Error',
+    });
+    logError.mockRestore();
   });
 
   it('renders error state when component is missing from loaded module', async () => {
-    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const logError = jest.spyOn(Sentry.logger, 'error').mockImplementation(() => {});
 
     mockUseQuery.mockReturnValue({
       isPending: false,
@@ -78,7 +81,10 @@ describe('ChartWidgetLoader', () => {
     });
 
     expect(Sentry.captureException).toHaveBeenCalled();
-    consoleSpy.mockRestore();
+    expect(logError).toHaveBeenCalledWith('Failed to load chart widget', {
+      'error.type': 'Error',
+    });
+    logError.mockRestore();
   });
 
   it('renders the widget component when loaded successfully', async () => {

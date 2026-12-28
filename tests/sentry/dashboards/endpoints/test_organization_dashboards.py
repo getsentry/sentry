@@ -3437,7 +3437,6 @@ class OrganizationDashboardsGranularScopesTest(OrganizationDashboardWidgetTestCa
         assert response.status_code == 201, response.content
 
 
-@with_feature("organizations:explore-interpolation-and-smoothing")
 class OrganizationDashboardTransformationsTest(APITestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -3766,12 +3765,6 @@ class OrganizationDashboardTransformationsTest(APITestCase):
                 "revision_id": revision.id,
             },
         )
-        with self.feature({"organizations:explore-interpolation-and-smoothing": False}):
-            response = self.client.post(url)
-        assert response.status_code == 400, response.data
-        assert DashboardRevision.objects.filter(dashboard_id=dashboard_id).count() == 1
-        assert DashboardWidgetQuery.objects.filter(widget_id=widget["id"]).count() == 2
-
         response = self.client.post(url)
         assert response.status_code == 200, response.data
         assert response.data["widgets"][0]["queries"][0]["id"] != old_query_id
@@ -3917,34 +3910,25 @@ class OrganizationDashboardTransformationsTest(APITestCase):
         query = DashboardWidgetQuery.objects.get(id=response.data["widgets"][0]["queries"][0]["id"])
         assert query.transformations is None
 
-    def test_feature_disabled_rejects_new_transformations(self) -> None:
-        with self.feature({"organizations:explore-interpolation-and-smoothing": False}):
-            response = self.client.post(self.url, self.data)
-        assert response.status_code == 400, response.data
-        assert response.data["widgets"][0]["queries"][0]["transformations"] == [
-            "Transformations are not enabled for this organization."
-        ]
-
-    def test_feature_disabled_preserves_and_clears_saved_transformations(self) -> None:
+    def test_update_preserves_and_clears_saved_transformations(self) -> None:
         response = self.client.post(self.url, self.data)
         assert response.status_code == 201, response.data
         url = self.details_url(response.data["id"])
         widget = response.data["widgets"][0]
         query_id = widget["queries"][0]["id"]
-        with self.feature({"organizations:explore-interpolation-and-smoothing": False}):
-            response = self.client.put(url, {"title": "Renamed dashboard"})
-            assert response.status_code == 200, response.data
-            assert response.data["widgets"][0]["queries"][0]["transformations"] == {
-                "0": ["fill(locf)", "smooth(sma,3)"],
-                "1": ["fill(zero)"],
-            }
-            response = self.client.put(
-                url,
-                {
-                    "widgets": [
-                        {"id": widget["id"], "queries": [{"id": query_id, "transformations": {}}]}
-                    ]
-                },
-            )
+        response = self.client.put(url, {"title": "Renamed dashboard"})
+        assert response.status_code == 200, response.data
+        assert response.data["widgets"][0]["queries"][0]["transformations"] == {
+            "0": ["fill(locf)", "smooth(sma,3)"],
+            "1": ["fill(zero)"],
+        }
+        response = self.client.put(
+            url,
+            {
+                "widgets": [
+                    {"id": widget["id"], "queries": [{"id": query_id, "transformations": {}}]}
+                ]
+            },
+        )
         assert response.status_code == 200, response.data
         assert response.data["widgets"][0]["queries"][0]["transformations"] == {}

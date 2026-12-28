@@ -391,7 +391,8 @@ describe('ActivitySection', () => {
 
     await userEvent.hover(screen.getByRole('img', {name: 'Claude via MCP'}));
     expect(await screen.findByText('Claude via MCP')).toBeInTheDocument();
-    expect(screen.getByText(`${user.name} (${user.email})`)).toBeInTheDocument();
+    expect(screen.getByText(user.name)).toBeInTheDocument();
+    expect(screen.getByText(user.email)).toBeInTheDocument();
   });
 
   it('renders messaging integration activity sources', async () => {
@@ -448,7 +449,8 @@ describe('ActivitySection', () => {
 
     await userEvent.hover(screen.getByRole('img', {name: 'via Slack'}));
     expect(await screen.findByText('via Slack')).toBeInTheDocument();
-    expect(screen.getByText(`${user.name} (${user.email})`)).toBeInTheDocument();
+    expect(screen.getByText(user.name)).toBeInTheDocument();
+    expect(screen.getByText(user.email)).toBeInTheDocument();
   });
 
   it('renders Seer as the actor for Slack-sourced Seer activity without a user', async () => {
@@ -1513,7 +1515,7 @@ describe('ActivitySection', () => {
     }
   });
 
-  it('renders reprocessed events as a linked activity update', () => {
+  it('links reprocessed events to the issue feed with the widest date range', async () => {
     const activityGroup = GroupFixture({
       id: '1339',
       activity: [
@@ -1527,15 +1529,24 @@ describe('ActivitySection', () => {
       project,
     });
 
-    render(
+    const {router} = render(
       <GroupDataContextProvider group={activityGroup} project={activityGroup.project}>
         <ActivitySection group={activityGroup} variant="standalone" />
       </GroupDataContextProvider>
     );
 
     expect(screen.getByText('Reprocessed')).toBeInTheDocument();
-    expect(screen.getByRole('link', {name: '4 new events'})).toBeInTheDocument();
     expect(screen.getByRole('img', {name: 'Activity update'})).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('link', {name: '4 new events'}));
+
+    expect(router.location.pathname).toBe('/organizations/org-slug/issues/');
+    expect(router.location.query).toEqual({
+      project: project.id,
+      query: 'reprocessing.original_issue_id:1',
+      statsPeriod: '90d',
+      referrer: 'group-activity-reprocesses',
+    });
   });
 
   it('renders unlink events with provider details and available links', async () => {

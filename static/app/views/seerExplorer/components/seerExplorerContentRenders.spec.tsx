@@ -70,10 +70,11 @@ function makeTurn(turn: number): Block[] {
 
 const defaultHookReturn: ReturnType<typeof useSeerExplorerModule.useSeerExplorer> = {
   sessionData: null,
+  hasLoadedSession: true,
   featureId: null,
-  billingFeature: null,
+  billingFeature: 1,
   ownerOnly: true,
-  isPolling: false,
+  isBusy: false,
   isError: false,
   hasSessionLoadError: false,
   errorStatusCode: undefined,
@@ -177,7 +178,7 @@ describe('SeerExplorerContent re-renders', () => {
     const poll = (blocks: Block[], updatedAt: string) =>
       hook.mockReturnValue({
         ...defaultHookReturn,
-        isPolling: true,
+        isBusy: true,
         sessionData: {blocks: [...blocks], status: 'processing', updated_at: updatedAt},
       });
     const content = (
