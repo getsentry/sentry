@@ -1,11 +1,18 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from django.db import models
-from django.db.models import Q
+from django.db.models import Q, QuerySet
 from django.utils import timezone
 
 from sentry.backup.scopes import RelocationScope
 from sentry.db.models import FlexibleForeignKey, Model, control_silo_model, sane_repr
 from sentry.db.models.fields.hybrid_cloud_foreign_key import HybridCloudForeignKey
 from sentry.models.apiscopes import HasApiScopes
+
+if TYPE_CHECKING:
+    from sentry.models.apitoken import ApiToken
 
 
 @control_silo_model
@@ -33,8 +40,8 @@ class ApiAuthorization(Model, HasApiScopes):
         on_delete="CASCADE",
     )
 
-    # Off when the user chose organizations. Its ApiOrganizationGrant rows are then the only ones
-    # the application's tokens may access.
+    # Off when the user chose organizations. The application's tokens can then only access its
+    # ApiAuthorizationOrganization rows.
     all_organizations = models.BooleanField(default=True, db_default=True)
 
     class Meta:
@@ -54,6 +61,16 @@ class ApiAuthorization(Model, HasApiScopes):
         ]
 
     __repr__ = sane_repr("user_id", "application_id")
+
+    def get_tokens(self) -> QuerySet[ApiToken]:
+        """The tokens that the application holds under this authorization."""
+        from sentry.models.apitoken import ApiToken
+
+        return ApiToken.objects.filter(
+            user_id=self.user_id,
+            application_id=self.application_id,
+            scoping_organization_id=self.organization_id,
+        )
 
     def get_relocation_scope(self) -> RelocationScope:
         if getattr(self, "application_id", None) is not None:

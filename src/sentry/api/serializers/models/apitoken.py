@@ -6,8 +6,8 @@ from typing import NotRequired, TypedDict, cast
 from sentry.api.serializers import Serializer, register, serialize
 from sentry.api.serializers.models.apiapplication import ApiApplicationSerializerResponse
 from sentry.auth.principal import RequestPrincipal
-from sentry.models.apiorganizationgrant import ApiOrganizationGrant, get_current_grants
 from sentry.models.apitoken import ApiToken
+from sentry.models.apitokenorganization import ApiTokenOrganization
 from sentry.types.token import AuthTokenType
 
 
@@ -45,12 +45,12 @@ class ApiTokenSerializer(Serializer[ApiTokenSerializerResponse]):
             for item in item_list
             if item.application_id is None and not item.all_organizations
         ]
-        # Grants are only in the control silo, so don't query them without a reason.
+        # These are only in the control silo, so don't query them without a reason.
         if limited:
-            for grant in get_current_grants(
-                ApiOrganizationGrant.objects.filter(api_token__in=limited)
+            for row in ApiTokenOrganization.objects.filter(api_token__in=limited).order_by(
+                "organization_id"
             ):
-                organization_ids[grant.api_token_id].append(str(grant.organization_id))
+                organization_ids[row.api_token_id].append(str(row.organization_id))
 
         attrs: dict[ApiToken, dict[str, object]] = {}
         for item in item_list:

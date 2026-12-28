@@ -48,7 +48,6 @@ class RpcApiToken(RpcModel):
     scope_list: list[str] = Field(default_factory=list)
     scoping_organization_id: int | None = None
     organization_ids: list[int] | None = None
-    sso_identity_ids: list[int] = Field(default_factory=list)
 
 
 class RpcMemberSsoState(RpcModel):
@@ -74,8 +73,6 @@ class AuthenticatedToken(RpcModel):
     superuser: SuperuserAccess | None = Field(default=None, repr=False)
     # The organizations an ApiToken is limited to. None means all of its user's.
     organization_ids: list[int] | None = None
-    # The SSO identities those organizations were granted with.
-    sso_identity_ids: list[int] = Field(default_factory=list)
 
     def token_has_org_access(self, organization_id: int) -> bool:
         return self.kind == "api_token" and self.organization_id == organization_id
@@ -99,9 +96,6 @@ class AuthenticatedToken(RpcModel):
 
     @classmethod
     def from_token(cls, token: Any) -> Optional["AuthenticatedToken"]:
-        from sentry.models.apiorganizationgrant import get_organization_access
-        from sentry.models.apitoken import is_api_token_auth
-
         if token is None:
             return None
 
@@ -119,11 +113,6 @@ class AuthenticatedToken(RpcModel):
         if kind != "system":
             entity_id = getattr(token, "entity_id", getattr(token, "id", None))
 
-        organization_ids: list[int] | None = None
-        sso_identity_ids: list[int] = []
-        if is_api_token_auth(token):
-            organization_ids, sso_identity_ids = get_organization_access(token)
-
         return cls(
             allowed_origins=token.get_allowed_origins(),
             scopes=token.get_scopes(),
@@ -134,8 +123,7 @@ class AuthenticatedToken(RpcModel):
             organization_id=getattr(token, "organization_id", None),
             application_id=getattr(token, "application_id", None),
             project_id=getattr(token, "project_id", None),
-            organization_ids=organization_ids,
-            sso_identity_ids=sso_identity_ids,
+            organization_ids=getattr(token, "organization_ids", None),
         )
 
     def get_audit_log_data(self) -> dict[str, Any]:

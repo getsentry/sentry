@@ -64,11 +64,12 @@ from sentry.integrations.models.integration import Integration
 from sentry.integrations.models.organization_integration import OrganizationIntegration
 from sentry.models.activity import Activity
 from sentry.models.apiauthorization import ApiAuthorization
+from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
 from sentry.models.apidevicecode import ApiDeviceCode
 from sentry.models.apigrant import ApiGrant
 from sentry.models.apikey import ApiKey
-from sentry.models.apiorganizationgrant import ApiOrganizationGrant
 from sentry.models.apitoken import ApiToken
+from sentry.models.apitokenorganization import ApiTokenOrganization
 from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.models.code_review_event import CodeReviewEvent, CodeReviewEventStatus
@@ -991,13 +992,20 @@ class ExhaustiveFixtures(Fixtures):
         authorization = ApiAuthorization.objects.create(
             application=app.application, user=owner, all_organizations=False
         )
-        ApiOrganizationGrant.objects.create(api_authorization=authorization, organization_id=org.id)
+        ApiAuthorizationOrganization.objects.create(
+            api_authorization=authorization, organization_id=org.id
+        )
         ApiToken.objects.create(
             application=app.application,
             user=owner,
             expires_at=None,
             name="create_exhaustive_sentry_app",
+            all_organizations=False,
         )
+        personal_token = ApiToken.objects.create(
+            user=owner, expires_at=None, name="limited", all_organizations=False
+        )
+        ApiTokenOrganization.objects.create(api_token=personal_token, organization_id=org.id)
         ApiGrant.objects.create(
             user=owner,
             application=app.application,

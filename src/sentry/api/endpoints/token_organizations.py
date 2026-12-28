@@ -10,7 +10,7 @@ from sentry.api.api_publish_status import ApiPublishStatus
 from sentry.api.authentication import SessionNoAuthTokenAuthentication
 from sentry.api.base import Endpoint, control_silo_endpoint
 from sentry.api.exceptions import ResourceDoesNotExist
-from sentry.api.helpers.token_organization_grants import (
+from sentry.api.helpers.token_organization_selection import (
     OrganizationOption,
     are_token_organizations_enabled,
     get_token_organization_options,

@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
-from django.db.models import QuerySet
 from rest_framework import serializers
 from rest_framework.request import Request
 
@@ -16,8 +15,8 @@ from sentry.api.exceptions import RecentSignInRequired, SsoRequired, get_sso_log
 from sentry.auth.principal import require_user
 from sentry.auth.services.access.service import access_service
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
-from sentry.models.apiorganizationgrant import ApiOrganizationGrant, get_current_grants
 from sentry.models.apitoken import ApiToken
+from sentry.models.apitokenorganization import ApiTokenOrganization
 from sentry.models.authprovider import AuthProvider
 from sentry.organizations.services.organization import RpcOrganization, organization_service
 from sentry.users.services.user.service import user_service
@@ -34,8 +33,8 @@ class RequiredSso:
     """SSO that an organization requires from the user."""
 
     organization: RpcOrganization
-    # The identity to record with a grant. None when the session still has to complete SSO.
-    identity_id: int | None
+    # Whether the session has completed it.
+    is_complete: bool
     # Whether the user can access the organization on the web without SSO, for now.
     is_exempt: bool
 
@@ -54,8 +53,7 @@ class OrganizationSelection:
     """The organizations the user chose, checked by `check_organization_selection`."""
 
     kept: frozenset[int]
-    # Each new organization and the SSO identity it was granted with.
-    added: Mapping[int, int | None]
+    added: frozenset[int]
 
 
 class TokenOrganizationIdsField(serializers.ListField):
@@ -84,10 +82,13 @@ def _get_required_sso(
             organization_id=provider.organization_id, is_super_user=False, member=context.member
         )
         identity = access_service.get_auth_identity_for_user(provider.id, user_id)
-        is_complete = sso_state.is_valid and has_completed_sso(request, provider.organization_id)
         required[provider.organization_id] = RequiredSso(
             organization=context.organization,
-            identity_id=identity.id if identity is not None and is_complete else None,
+            is_complete=(
+                identity is not None
+                and sso_state.is_valid
+                and has_completed_sso(request, provider.organization_id)
+            ),
             is_exempt=not sso_state.is_required,
         )
     return required
@@ -100,7 +101,7 @@ def get_token_organization_options(request: Request) -> list[OrganizationOption]
 
     def get_login_url(organization_id: int) -> str | None:
         sso = required_sso.get(organization_id)
-        if sso is None or sso.identity_id is not None:
+        if sso is None or sso.is_complete:
             return None
         return get_sso_login_url(sso.organization, request, link_identity=sso.is_exempt)
 
@@ -113,7 +114,7 @@ def get_token_organization_options(request: Request) -> list[OrganizationOption]
 def check_organization_selection(
     request: Request,
     organization_ids: Iterable[int],
-    current_grants: QuerySet[ApiOrganizationGrant],
+    current_ids: Collection[int],
 ) -> OrganizationSelection:
     """
     Check that the user may give a token these organizations. Adding one takes a recent sign-in,
@@ -131,17 +132,13 @@ def check_organization_selection(
             {"organizationIds": ["You aren't a member of one of these organizations."]}
         )
 
-    kept = chosen & {grant.organization_id for grant in get_current_grants(current_grants)}
-    new = sorted(chosen - kept)
-    required_sso = _get_required_sso(request, user_id, new)
-    added: dict[int, int | None] = {}
-    for organization_id in new:
-        sso = required_sso.get(organization_id)
-        if sso is not None and sso.identity_id is None:
+    kept = chosen.intersection(current_ids)
+    added = chosen - kept
+    for _, sso in sorted(_get_required_sso(request, user_id, added).items()):
+        if not sso.is_complete:
             raise SsoRequired(
                 organization=sso.organization, request=request, link_identity=sso.is_exempt
             )
-        added[organization_id] = sso.identity_id if sso is not None else None
 
     if added:
         require_recent_sign_in(request)
@@ -168,13 +165,11 @@ def save_token_organizations(token: ApiToken, selection: OrganizationSelection) 
     Limit a personal token to the selection. Call it in a transaction that created or locked
     the token.
     """
-    grants = ApiOrganizationGrant.objects.filter(api_token=token)
+    organizations = ApiTokenOrganization.objects.filter(api_token=token)
     # An organization that another request removed since the check stays removed.
-    grants.exclude(organization_id__in=selection.kept).delete()
-    ApiOrganizationGrant.objects.bulk_create(
-        ApiOrganizationGrant(
-            api_token=token, organization_id=organization_id, sso_identity_id=sso_identity_id
-        )
-        for organization_id, sso_identity_id in selection.added.items()
+    organizations.exclude(organization_id__in=selection.kept).delete()
+    ApiTokenOrganization.objects.bulk_create(
+        ApiTokenOrganization(api_token=token, organization_id=organization_id)
+        for organization_id in selection.added
     )
     token.update(all_organizations=False)

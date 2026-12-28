@@ -7,8 +7,9 @@ from django.utils import timezone
 from sentry.hybridcloud.models import ApiTokenReplica
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
-from sentry.models.apiorganizationgrant import ApiOrganizationGrant
+from sentry.models.apiauthorizationorganization import ApiAuthorizationOrganization
 from sentry.models.apitoken import ApiToken
+from sentry.models.apitokenorganization import ApiTokenOrganization
 from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
 from sentry.models.organization import Organization
@@ -33,14 +34,17 @@ class TokenOrganizationsTestCase(APITestCase):
         self.second = self.create_organization(name="Second", owner=self.member)
         self.login_as(self.member)
 
-    def require_sso(self, organization: Organization) -> AuthIdentity:
+    def require_sso(self, organization: Organization) -> None:
         """Require SSO, and link the member to it."""
         with outbox_runner():
             provider = AuthProvider.objects.create(
                 organization_id=organization.id, provider="dummy"
             )
-            identity = AuthIdentity.objects.create(
-                auth_provider=provider, user=self.member, ident="a", last_verified=timezone.now()
+            AuthIdentity.objects.create(
+                auth_provider=provider,
+                user=self.member,
+                ident=organization.slug,
+                last_verified=timezone.now(),
             )
         with assume_test_silo_mode(SiloMode.CELL), outbox_runner():
             member = OrganizationMember.objects.get(
@@ -48,7 +52,6 @@ class TokenOrganizationsTestCase(APITestCase):
             )
             setattr(member.flags, "sso:linked", True)
             member.save()
-        return identity
 
     def create_token(self, *organizations: Organization) -> ApiToken:
         token = ApiToken.objects.create(
@@ -59,7 +62,7 @@ class TokenOrganizationsTestCase(APITestCase):
             all_organizations=False,
         )
         for organization in organizations:
-            ApiOrganizationGrant.objects.create(api_token=token, organization_id=organization.id)
+            ApiTokenOrganization.objects.create(api_token=token, organization_id=organization.id)
         return token
 
     def without_sudo(self) -> MagicMock:
@@ -73,8 +76,8 @@ class TokenOrganizationsTestCase(APITestCase):
         expected = {organization.id for organization in organizations}
         token.refresh_from_db()
         assert token.all_organizations is False
-        grants = ApiOrganizationGrant.objects.filter(api_token=token)
-        assert {grant.organization_id for grant in grants} == expected
+        rows = ApiTokenOrganization.objects.filter(api_token=token)
+        assert {row.organization_id for row in rows} == expected
         with assume_test_silo_mode(SiloMode.CELL):
             replica = ApiTokenReplica.objects.get(apitoken_id=token.id)
         assert replica.organization_ids is not None
@@ -158,7 +161,7 @@ class CreateTokenOrganizationsTest(TokenOrganizationsTestCase):
         assert response.data["organizationIds"] is None
 
     def test_requires_sso_only_for_chosen_organizations(self) -> None:
-        identity = self.require_sso(self.first)
+        self.require_sso(self.first)
 
         self.get_success_response(
             scopes=["org:read"], organizationIds=[self.second.id], status_code=201
@@ -172,8 +175,7 @@ class CreateTokenOrganizationsTest(TokenOrganizationsTestCase):
         response = self.get_success_response(
             scopes=["org:read"], organizationIds=[self.first.id], status_code=201
         )
-        grant = ApiOrganizationGrant.objects.get(api_token_id=response.data["id"])
-        assert grant.sso_identity_id == identity.id
+        self.assert_organizations(ApiToken.objects.get(id=response.data["id"]), self.first)
 
     def test_requires_sudo(self) -> None:
         self.without_sudo()
@@ -244,36 +246,28 @@ class EditTokenOrganizationsTest(TokenOrganizationsTestCase):
 
         self.assert_organizations(token, self.first)
 
-    def test_adds_an_organization_again_after_its_sso_changed(self) -> None:
-        token = self.create_token(self.first, self.second)
-        identity = self.require_sso(self.first)
+    def test_adding_requires_sso_but_keeping_does_not(self) -> None:
+        token = self.create_token(self.first)
+        for organization in (self.first, self.second):
+            self.require_sso(organization)
 
-        # The token no longer works there, so it isn't listed.
-        response = self.get_success_response(token.id, name="a")
-        assert response.data["organizationIds"] == [str(self.second.id)]
-        self.get_error_response(token.id, organizationIds=[self.first.id], status_code=401)
-
-        self.login_as(self.member, organization_id=self.first.id)
         self.get_success_response(token.id, organizationIds=[self.first.id])
-        assert ApiOrganizationGrant.objects.get(api_token=token).sso_identity_id == identity.id
-
-    def test_keeps_an_organization_without_repeating_sso(self) -> None:
-        identity = self.require_sso(self.first)
-        token = self.create_token(self.second)
-        ApiOrganizationGrant.objects.create(
-            api_token=token, organization_id=self.first.id, sso_identity=identity
+        response = self.get_error_response(
+            token.id, organizationIds=[self.first.id, self.second.id], status_code=401
         )
-
-        self.get_success_response(token.id, organizationIds=[self.first.id])
-
+        assert response.data["detail"]["code"] == "sso-required"
         self.assert_organizations(token, self.first)
+
+        self.login_as(self.member, organization_id=self.second.id)
+        self.get_success_response(token.id, organizationIds=[self.first.id, self.second.id])
+        self.assert_organizations(token, self.first, self.second)
 
     def test_does_not_restore_an_organization_removed_meanwhile(self) -> None:
         token = self.create_token(self.first)
         self.without_sudo()
 
         def remove_first(*args: object, **kwargs: object) -> ApiToken:
-            ApiOrganizationGrant.objects.filter(api_token=token).delete()
+            ApiTokenOrganization.objects.filter(api_token=token).delete()
             return token
 
         with patch(
@@ -296,10 +290,7 @@ class EditTokenOrganizationsTest(TokenOrganizationsTestCase):
         self.get_error_response(
             token.id, userId=self.member.id, organizationIds=[], status_code=403
         )
-        self.assert_grants_unchanged(token)
-
-    def assert_grants_unchanged(self, token: ApiToken) -> None:
-        assert ApiOrganizationGrant.objects.get(api_token=token).organization_id == self.first.id
+        assert ApiTokenOrganization.objects.get(api_token=token).organization_id == self.first.id
 
 
 @control_silo_test
@@ -311,7 +302,7 @@ class LeaveOrganizationTest(TokenOrganizationsTestCase):
             user=self.member, application=application, all_organizations=False
         )
         for organization in (self.first, self.second):
-            ApiOrganizationGrant.objects.create(
+            ApiAuthorizationOrganization.objects.create(
                 api_authorization=authorization, organization_id=organization.id
             )
         app_token = ApiToken.objects.create(user=self.member, application=application)
@@ -337,3 +328,13 @@ class LeaveOrganizationTest(TokenOrganizationsTestCase):
             member.save()
 
         self.assert_organizations(token, self.second)
+
+    def test_merging_another_member_keeps_the_organization(self) -> None:
+        token = self.create_token(self.first)
+        duplicate = self.create_user()
+        self.create_member(organization=self.first, user=duplicate)
+
+        with assume_test_silo_mode(SiloMode.MONOLITH), outbox_runner():
+            duplicate.merge_to(self.member)
+
+        assert ApiTokenOrganization.objects.get(api_token=token).organization_id == self.first.id
