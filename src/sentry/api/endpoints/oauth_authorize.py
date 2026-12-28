@@ -57,6 +57,7 @@ from sentry.api.serializers.rest_framework.oauth_consent import (
     ConsentDecisionSerializer,
 )
 from sentry.apidocs.utils import inline_sentry_response_serializer
+from sentry.auth.principal import require_user
 from sentry.hybridcloud.services.organization_mapping.model import RpcOrganizationMapping
 from sentry.ratelimits.config import RateLimitConfig
 from sentry.types.ratelimit import RateLimit, RateLimitCategory
@@ -175,7 +176,7 @@ class OAuthAuthorizeEndpoint(Endpoint):
                 raise prompt_error(authorization, "interaction_required")
             if not existing_consent:
                 raise prompt_error(authorization, "consent_required")
-            if session_needs_sso(request, request.user.id, TokenIssuanceFlow.OAUTH):
+            if session_needs_sso(request, require_user(request).id, TokenIssuanceFlow.OAUTH):
                 raise prompt_error(authorization, "interaction_required")
 
         organizations = get_organization_options(application, request.user.id)
@@ -217,7 +218,7 @@ class OAuthAuthorizeEndpoint(Endpoint):
         if decision["op"] == "approve":
             require_sso_to_approve_application(
                 request,
-                request.user.id,
+                require_user(request).id,
                 authorization.application,
                 decision["selected_organization_id"],
             )
