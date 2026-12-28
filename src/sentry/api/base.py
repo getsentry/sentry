@@ -500,7 +500,10 @@ class Endpoint(APIView):
                 merge_context_into_scope("Request Handler Data", handler_context, scope)
             event_id = capture_exception(err, scope=scope)
 
-            response_body = {"detail": "Internal Error", "errorId": event_id}
+            response_body = {
+                "detail": "Something went wrong on our end. Try again in a few minutes.",
+                "errorId": event_id,
+            }
             response = Response(response_body, status=500)
             response.exception = True
 

@@ -608,7 +608,7 @@ class EndpointHandleExceptionTest(APITestCase):
 
                 assert response.status_code == 500
                 assert response.data == {
-                    "detail": "Internal Error",
+                    "detail": "Something went wrong on our end. Try again in a few minutes.",
                     "errorId": "1231201211212012",
                 }
                 assert response.exception is True
