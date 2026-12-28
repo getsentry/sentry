@@ -45,7 +45,7 @@ export default function AccountNotificationFineTuningController() {
       return (
         <NotFound
           returnTo={{
-            label: t('Return to notifications'),
+            label: t('Go to notifications'),
             to: '/settings/account/notifications/',
           }}
         />

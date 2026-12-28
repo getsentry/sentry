@@ -190,7 +190,7 @@ export function OrgDashboards({children, initialDashboard}: OrgDashboardsProps) 
       return (
         <NotFound
           returnTo={{
-            label: t('Return to dashboards'),
+            label: t('Go to dashboards'),
             to: `/organizations/${organization.slug}/dashboards/`,
           }}
         />

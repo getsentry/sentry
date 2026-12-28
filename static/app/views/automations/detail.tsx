@@ -268,7 +268,7 @@ function AutomationDetailLoadingStates({automationId}: {automationId: string}) {
     return (
       <NotFound
         returnTo={{
-          label: t('Return to alerts'),
+          label: t('Go to alerts'),
           to: makeAutomationBasePathname(organization.slug),
         }}
       />

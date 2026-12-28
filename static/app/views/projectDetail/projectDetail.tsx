@@ -126,7 +126,7 @@ export function ProjectDetail() {
       <Stack flex={1} padding="2xl 3xl">
         <NotFound
           returnTo={{
-            label: t('Return to projects'),
+            label: t('Go to projects'),
             to: makeProjectsPathname({path: '/', organization}),
           }}
         />

@@ -33,7 +33,7 @@ export default function DetectorEdit() {
     return (
       <NotFound
         returnTo={{
-          label: t('Return to monitors'),
+          label: t('Go to monitors'),
           to: makeMonitorBasePathname(organization.slug),
         }}
       />

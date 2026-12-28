@@ -63,9 +63,7 @@ export default function TeamDetails() {
 
   if (!team) {
     return (
-      <NotFound
-        returnTo={{label: t('Return to teams'), to: `/settings/${orgSlug}/teams/`}}
-      />
+      <NotFound returnTo={{label: t('Go to teams'), to: `/settings/${orgSlug}/teams/`}} />
     );
   }
   const routePrefix = `/settings/${orgSlug}/teams/${params.teamId}/`;

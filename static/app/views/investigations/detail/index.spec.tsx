@@ -3595,7 +3595,7 @@ describe('Investigation detail', () => {
     renderView();
 
     expect(
-      await screen.findByRole('button', {name: 'Return to investigations'})
+      await screen.findByRole('button', {name: 'Go to investigations'})
     ).toBeInTheDocument();
   });
 

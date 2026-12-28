@@ -83,7 +83,7 @@ describe('ProjectDetail', () => {
     renderProjectDetail();
 
     expect(await screen.findByText('404 — Page not found.')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Return to projects'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Go to projects'})).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
   });
 

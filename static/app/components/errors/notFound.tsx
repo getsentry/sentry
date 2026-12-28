@@ -72,8 +72,8 @@ function ReturnButton({returnTo}: NotFoundProps) {
   if (suggestion) {
     // `to` would rewrite customer domain paths such as `/settings/members/`.
     return (
-      <LinkButton variant="primary" href={suggestion}>
-        {t('Go to %s', suggestion)}
+      <LinkButton variant="primary" href={suggestion.path}>
+        {t('Go to %s', suggestion.label)}
       </LinkButton>
     );
   }
@@ -81,7 +81,7 @@ function ReturnButton({returnTo}: NotFoundProps) {
   if (organization) {
     return (
       <LinkButton variant="primary" to={`/organizations/${organization.slug}/issues/`}>
-        {t('Return to issues')}
+        {t('Go to issues')}
       </LinkButton>
     );
   }
@@ -89,7 +89,7 @@ function ReturnButton({returnTo}: NotFoundProps) {
   // Without an organization, let the server decide between login and the last used org.
   return (
     <LinkButton variant="primary" href="/">
-      {t('Return to Sentry')}
+      {t('Go to Sentry')}
     </LinkButton>
   );
 }
@@ -119,13 +119,13 @@ function ContactButton() {
   if (!supportEmail) {
     return (
       <LinkButton external href="https://github.com/getsentry/sentry/issues/new/choose">
-        {t('Open a GitHub issue')}
+        {t('Contact us')}
       </LinkButton>
     );
   }
 
   if (!organization || !intercomAppId) {
-    return <LinkButton href={`mailto:${supportEmail}`}>{t('Email support')}</LinkButton>;
+    return <LinkButton href={`mailto:${supportEmail}`}>{t('Contact us')}</LinkButton>;
   }
 
   return (
@@ -139,7 +139,7 @@ function ContactButton() {
         }
       }}
     >
-      {t('Chat with support')}
+      {t('Contact us')}
     </Button>
   );
 }

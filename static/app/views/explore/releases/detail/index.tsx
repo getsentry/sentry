@@ -263,7 +263,7 @@ export default function ReleasesDetailContainer() {
       <Stack flex={1} padding="2xl 3xl">
         <NotFound
           returnTo={{
-            label: t('Return to releases'),
+            label: t('Go to releases'),
             to: makeReleasesPathname({organization, path: '/'}),
           }}
         />

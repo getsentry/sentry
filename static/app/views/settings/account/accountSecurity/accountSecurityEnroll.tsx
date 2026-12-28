@@ -71,10 +71,7 @@ export default function AccountSecurityEnroll() {
     if (error instanceof RequestError && error.status === 404) {
       return (
         <NotFound
-          returnTo={{
-            label: t('Return to security settings'),
-            to: '/settings/account/security/',
-          }}
+          returnTo={{label: t('Go to security'), to: '/settings/account/security/'}}
         />
       );
     }

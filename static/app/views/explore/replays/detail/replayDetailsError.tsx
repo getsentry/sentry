@@ -27,7 +27,7 @@ export function ReplayDetailsError({fetchError, onRetry}: Props) {
   return fetchError instanceof RequestError && fetchError.status === 404 ? (
     <NotFound
       returnTo={{
-        label: t('Return to replays'),
+        label: t('Go to replays'),
         to: makeReplaysPathname({path: '/', organization}),
       }}
     />

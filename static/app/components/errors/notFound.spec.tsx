@@ -23,27 +23,25 @@ describe('NotFound', () => {
   it('returns to issues and opens support chat by default', async () => {
     render(<NotFound />, {organization});
 
-    expect(screen.getByRole('button', {name: 'Return to issues'})).toHaveAttribute(
+    expect(screen.getByRole('button', {name: 'Go to issues'})).toHaveAttribute(
       'href',
       '/organizations/org-slug/issues/'
     );
 
-    await userEvent.click(screen.getByRole('button', {name: 'Chat with support'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Contact us'}));
     expect(showIntercom).toHaveBeenCalledWith('org-slug');
   });
 
   it('returns to the given page', () => {
-    render(<NotFound returnTo={{label: 'Return to replays', to: '/replays/'}} />, {
+    render(<NotFound returnTo={{label: 'Go to replays', to: '/replays/'}} />, {
       organization,
     });
 
-    expect(screen.getByRole('button', {name: 'Return to replays'})).toHaveAttribute(
+    expect(screen.getByRole('button', {name: 'Go to replays'})).toHaveAttribute(
       'href',
       '/replays/'
     );
-    expect(
-      screen.queryByRole('button', {name: 'Return to issues'})
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Go to issues'})).not.toBeInTheDocument();
   });
 
   it('suggests the closest page to the current URL', () => {
@@ -57,9 +55,10 @@ describe('NotFound', () => {
       }
     );
 
-    expect(
-      screen.getByRole('button', {name: 'Go to /settings/account/security/'})
-    ).toHaveAttribute('href', '/settings/account/security/');
+    expect(screen.getByRole('button', {name: 'Go to security'})).toHaveAttribute(
+      'href',
+      '/settings/account/security/'
+    );
   });
 
   it('does not rewrite the suggested page on customer domains', () => {
@@ -75,19 +74,20 @@ describe('NotFound', () => {
       {organization, initialRouterConfig: {location: {pathname: '/settings/membrs/'}}}
     );
 
-    expect(
-      screen.getByRole('button', {name: 'Go to /settings/members/'})
-    ).toHaveAttribute('href', '/settings/members/');
+    expect(screen.getByRole('button', {name: 'Go to members'})).toHaveAttribute(
+      'href',
+      '/settings/members/'
+    );
   });
 
   it('falls back to the server redirect and email without an organization', () => {
     render(<NotFound />, {organization: null});
 
-    expect(screen.getByRole('button', {name: 'Return to Sentry'})).toHaveAttribute(
+    expect(screen.getByRole('button', {name: 'Go to Sentry'})).toHaveAttribute(
       'href',
       '/'
     );
-    expect(screen.getByRole('button', {name: 'Email support'})).toHaveAttribute(
+    expect(screen.getByRole('button', {name: 'Contact us'})).toHaveAttribute(
       'href',
       'mailto:support@example.com'
     );
@@ -97,7 +97,7 @@ describe('NotFound', () => {
     ConfigStore.set('intercomAppId', undefined);
     render(<NotFound />, {organization});
 
-    expect(screen.getByRole('button', {name: 'Email support'})).toHaveAttribute(
+    expect(screen.getByRole('button', {name: 'Contact us'})).toHaveAttribute(
       'href',
       'mailto:support@example.com'
     );
@@ -107,7 +107,7 @@ describe('NotFound', () => {
     ConfigStore.set('supportEmail', '');
     render(<NotFound />, {organization});
 
-    expect(screen.getByRole('button', {name: 'Open a GitHub issue'})).toHaveAttribute(
+    expect(screen.getByRole('button', {name: 'Contact us'})).toHaveAttribute(
       'href',
       'https://github.com/getsentry/sentry/issues/new/choose'
     );

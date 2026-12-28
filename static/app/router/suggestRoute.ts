@@ -1,12 +1,21 @@
 import {matchRoutes, type RouteObject} from 'react-router';
 
 import {USING_CUSTOMER_DOMAIN} from 'sentry/constants';
+import {t} from 'sentry/locale';
 
 import {isRedirectRoute, matchesKnownRoute} from './matchesKnownRoute';
 
 interface KnownResources {
   projectSlugs: Set<string>;
   orgSlug?: string;
+}
+
+interface SuggestedRoute {
+  /**
+   * A short name for the page, such as `auth tokens`.
+   */
+  label: string;
+  path: string;
 }
 
 /**
@@ -18,7 +27,7 @@ export function suggestRoute(
   routeConfig: RouteObject[],
   pathname: string,
   known: KnownResources
-): string | null {
+): SuggestedRoute | null {
   const segments = pathname.split('/').filter(Boolean);
   // Not normalizeUrl, which takes a mistyped `/settings/` page for an org slug.
   if (USING_CUSTOMER_DOMAIN && segments[1] === known.orgSlug) {
@@ -47,7 +56,7 @@ export function suggestRoute(
       isSafeDestination(routeConfig, path, known)
     );
     if (match) {
-      return match.path;
+      return {label: getLabel(match.path, known), path: match.path};
     }
   }
 
@@ -83,6 +92,18 @@ function isSafeDestination(
         return false;
     }
   });
+}
+
+function getLabel(path: string, {orgSlug, projectSlugs}: KnownResources): string {
+  const name = path.split('/').findLast(Boolean) ?? '';
+  // Slugs can be long, so name the kind of page instead.
+  if (projectSlugs.has(name)) {
+    return t('project');
+  }
+  if (name === orgSlug) {
+    return t('organization');
+  }
+  return name.replaceAll('-', ' ');
 }
 
 function getRoutePatterns(routes: RouteObject[], parent: string[] = []): string[][] {

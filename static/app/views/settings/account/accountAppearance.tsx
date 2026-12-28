@@ -42,10 +42,7 @@ export default function AccountAppearance() {
   if (!organization?.features.includes('theme-variants')) {
     return (
       <NotFound
-        returnTo={{
-          label: t('Return to account settings'),
-          to: '/settings/account/details/',
-        }}
+        returnTo={{label: t('Go to account'), to: '/settings/account/details/'}}
       />
     );
   }

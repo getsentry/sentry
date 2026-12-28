@@ -42,7 +42,7 @@ export function ReplayDetailsPage({readerResult}: Props) {
         <Stack flex={1} padding="2xl 3xl">
           <NotFound
             returnTo={{
-              label: t('Return to replays'),
+              label: t('Go to replays'),
               to: makeReplaysPathname({path: '/', organization}),
             }}
           />

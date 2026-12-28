@@ -52,7 +52,7 @@ export default function ProjectKeyDetails() {
     return (
       <NotFound
         returnTo={{
-          label: t('Return to client keys'),
+          label: t('Go to client keys'),
           to: `/settings/${organization.slug}/projects/${projectId}/keys/`,
         }}
       />

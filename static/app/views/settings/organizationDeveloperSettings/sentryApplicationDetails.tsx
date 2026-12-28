@@ -618,7 +618,7 @@ export default function SentryApplicationDetails() {
       ) : isNotFoundError(error) ? (
         <NotFound
           returnTo={{
-            label: t('Return to custom integrations'),
+            label: t('Go to integrations'),
             to: `/settings/${organization.slug}/developer-settings/`,
           }}
         />

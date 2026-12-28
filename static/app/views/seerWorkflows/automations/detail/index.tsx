@@ -119,7 +119,7 @@ export default function AutomationDetail() {
         ) : (
           <NotFound
             returnTo={{
-              label: t('Return to automations'),
+              label: t('Go to automations'),
               to: getAutomationsPath(organization.slug),
             }}
           />

@@ -389,7 +389,7 @@ export default function OrganizationMemberDetail() {
     return (
       <NotFound
         returnTo={{
-          label: t('Return to members'),
+          label: t('Go to members'),
           to: `/settings/${organization.slug}/members/`,
         }}
       />

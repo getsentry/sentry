@@ -207,7 +207,7 @@ export function InvestigationBootstrapPage({investigationId}: {investigationId: 
       <Stack flex={1} padding="2xl 3xl">
         <NotFound
           returnTo={{
-            label: t('Return to investigations'),
+            label: t('Go to investigations'),
             to: getInvestigationsPath(organization.slug),
           }}
         />

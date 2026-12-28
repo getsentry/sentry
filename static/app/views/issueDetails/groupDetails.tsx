@@ -569,7 +569,7 @@ function GroupDetailsContentError({
         <Container padding="xl">
           <NotFound
             returnTo={{
-              label: t('Return to issues'),
+              label: t('Go to issues'),
               to: `/organizations/${organization.slug}/issues/`,
             }}
           />

@@ -603,7 +603,7 @@ export default function IntegrationDetailedView() {
     return (
       <NotFound
         returnTo={{
-          label: t('Return to integrations'),
+          label: t('Go to integrations'),
           to: `/settings/${organization.slug}/integrations/`,
         }}
       />

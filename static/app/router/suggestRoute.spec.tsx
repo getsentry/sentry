@@ -54,21 +54,30 @@ describe('suggestRoute', () => {
     ['ignores unrelated paths', '/completely/unrelated/path/', null],
     ['stays on this site', '//example.com/settings/account/', null],
   ])('%s', (_name, pathname, expected) => {
-    expect(suggestRoute(buildRoutes(), pathname, known)).toBe(expected);
+    expect(suggestRoute(buildRoutes(), pathname, known)?.path ?? null).toBe(expected);
+  });
+
+  it.each([
+    ['/settings/acme/auth-tokns/', 'auth tokens'],
+    ['/settings/acme/projects/web/nope-page/', 'project'],
+  ])('labels the suggestion for %s', (pathname, label) => {
+    expect(suggestRoute(buildRoutes(), pathname, known)?.label).toBe(label);
   });
 
   it('suggests paths without the organization on customer domains', () => {
     jest.spyOn(constants, 'USING_CUSTOMER_DOMAIN', 'get').mockReturnValue(true);
     const routes = buildRoutes();
 
-    expect(suggestRoute(routes, '/monitors/nope/deeper/', known)).toBe('/monitors/');
-    expect(suggestRoute(routes, '/organizations/acme/monitrs/', known)).toBe(
+    expect(suggestRoute(routes, '/monitors/nope/deeper/', known)?.path).toBe(
       '/monitors/'
     );
-    expect(suggestRoute(routes, '/settings/acme/projects/web/nope/', known)).toBe(
+    expect(suggestRoute(routes, '/organizations/acme/monitrs/', known)?.path).toBe(
+      '/monitors/'
+    );
+    expect(suggestRoute(routes, '/settings/acme/projects/web/nope/', known)?.path).toBe(
       '/settings/projects/web/'
     );
-    expect(suggestRoute(routes, '/settings/projcts/web/keys/', known)).toBe(
+    expect(suggestRoute(routes, '/settings/projcts/web/keys/', known)?.path).toBe(
       '/settings/projects/web/keys/'
     );
   });

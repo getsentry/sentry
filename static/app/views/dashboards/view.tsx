@@ -47,7 +47,7 @@ export default function ViewEditDashboard() {
         return error ? (
           <NotFound
             returnTo={{
-              label: t('Return to dashboards'),
+              label: t('Go to dashboards'),
               to: `/organizations/${organization.slug}/dashboards/`,
             }}
           />

@@ -158,7 +158,7 @@ describe('OrganizationMemberDetail', () => {
       });
 
       expect(
-        await screen.findByRole('button', {name: 'Return to members'})
+        await screen.findByRole('button', {name: 'Go to members'})
       ).toBeInTheDocument();
     });
 

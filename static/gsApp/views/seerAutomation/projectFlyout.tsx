@@ -50,7 +50,7 @@ export default function SeerProjectFlyout() {
             ) : (
               <NotFound
                 returnTo={{
-                  label: t('Return to projects'),
+                  label: t('Go to projects'),
                   to: `/settings/${organization.slug}/seer/projects/`,
                 }}
               />

@@ -41,7 +41,7 @@ function DetectorDetailsLoadingStates({
     return (
       <NotFound
         returnTo={{
-          label: t('Return to monitors'),
+          label: t('Go to monitors'),
           to: makeMonitorBasePathname(organization.slug),
         }}
       />

@@ -100,7 +100,7 @@ function IssueViewWrapper({children}: Props) {
     return (
       <NotFound
         returnTo={{
-          label: t('Return to all views'),
+          label: t('Go to views'),
           to: `/organizations/${organization.slug}/issues/views/`,
         }}
       />

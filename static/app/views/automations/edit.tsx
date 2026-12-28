@@ -140,7 +140,7 @@ export default function AutomationEdit() {
     return (
       <NotFound
         returnTo={{
-          label: t('Return to alerts'),
+          label: t('Go to alerts'),
           to: makeAutomationBasePathname(organization.slug),
         }}
       />
