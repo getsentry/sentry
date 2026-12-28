@@ -1,4 +1,4 @@
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from contextlib import AbstractContextManager
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -9,7 +9,7 @@ from rest_framework.response import Response
 
 from sentry.api.endpoints.setup_wizard import SETUP_WIZARD_CACHE_KEY
 from sentry.api.helpers.oauth_consent import persist_authorization
-from sentry.api.helpers.token_sso import TokenIssuanceFlow
+from sentry.api.helpers.token_sso import TOKEN_REPLACEMENT_FLOW, TokenIssuanceFlow
 from sentry.cache import default_cache
 from sentry.models.apidevicecode import DeviceCodeStatus
 from sentry.models.apigrant import ApiGrant
@@ -312,9 +312,15 @@ class TokenReplacementTest(TokenSsoTestCase):
             assert_token_replacement_required(response, organization)
         return response.status_code
 
-    def replace_range(self, first: ApiToken, last: ApiToken) -> AbstractContextManager[None]:
+    def replace_range(
+        self,
+        first: ApiToken,
+        last: ApiToken,
+        enforced_flows: Sequence[str] = (TOKEN_REPLACEMENT_FLOW,),
+    ) -> AbstractContextManager[None]:
         return override_options(
             {
+                "auth.token-sso.enforced-flows": enforced_flows,
                 "auth.token-sso.replace-min-id": first.id,
                 "auth.token-sso.replace-max-id": last.id,
             }
@@ -332,6 +338,24 @@ class TokenReplacementTest(TokenSsoTestCase):
             assert self.request_organization(after, self.sso_organization) == 200
 
         assert self.request_organization(first, self.sso_organization) == 200
+
+    def test_only_logged_until_enforced(self) -> None:
+        token = self.create_user_auth_token(user=self.member, scope_list=["org:read"])
+
+        with (
+            self.replace_range(token, token, enforced_flows=[]),
+            patch("sentry.api.helpers.token_sso.logger") as logger,
+        ):
+            assert self.request_organization(token, self.sso_organization) == 200
+
+        logger.info.assert_called_once_with(
+            "token-sso.replacement-required",
+            extra={
+                "enforced": False,
+                "token_id": token.id,
+                "organization_id": self.sso_organization.id,
+            },
+        )
 
     def test_applies_to_owner_who_can_skip_sso_on_the_web(self) -> None:
         self.owner = self.create_user()

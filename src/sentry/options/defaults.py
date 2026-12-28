@@ -151,13 +151,15 @@ register(
 
 # Ways to issue a user token that require completed SSO for each organization the token can
 # reach that requires it. Values are from TokenIssuanceFlow. Other flows are only logged.
+# "token-replacement" enforces the ID range below, which is also only logged without it.
 register(
     "auth.token-sso.enforced-flows",
     type=Sequence,
     default=[],
     flags=FLAG_ALLOW_EMPTY | FLAG_AUTOMATOR_MODIFIABLE,
 )
-# Personal tokens in this inclusive ID range can't access organizations that require SSO.
+# Personal tokens in this inclusive ID range can't access organizations that require SSO,
+# once "token-replacement" is in auth.token-sso.enforced-flows. Until then they are logged.
 # Set the last ID only after personal-token is enforced everywhere. 0 disables the check.
 register(
     "auth.token-sso.replace-min-id",
