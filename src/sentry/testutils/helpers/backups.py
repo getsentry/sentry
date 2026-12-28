@@ -67,6 +67,7 @@ from sentry.models.apiauthorization import ApiAuthorization
 from sentry.models.apidevicecode import ApiDeviceCode
 from sentry.models.apigrant import ApiGrant
 from sentry.models.apikey import ApiKey
+from sentry.models.apiorganizationgrant import ApiOrganizationGrant
 from sentry.models.apitoken import ApiToken
 from sentry.models.authidentity import AuthIdentity
 from sentry.models.authprovider import AuthProvider
@@ -987,7 +988,10 @@ class ExhaustiveFixtures(Fixtures):
         updater.run(owner)
 
         # Api*
-        ApiAuthorization.objects.create(application=app.application, user=owner)
+        authorization = ApiAuthorization.objects.create(
+            application=app.application, user=owner, all_organizations=False
+        )
+        ApiOrganizationGrant.objects.create(api_authorization=authorization, organization_id=org.id)
         ApiToken.objects.create(
             application=app.application,
             user=owner,

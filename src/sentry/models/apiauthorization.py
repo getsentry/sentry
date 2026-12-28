@@ -33,6 +33,10 @@ class ApiAuthorization(Model, HasApiScopes):
         on_delete="CASCADE",
     )
 
+    # Off when the user chose organizations. Its ApiOrganizationGrant rows are then the only ones
+    # the application's tokens may access.
+    all_organizations = models.BooleanField(default=True, db_default=True)
+
     class Meta:
         app_label = "sentry"
         db_table = "sentry_apiauthorization"
