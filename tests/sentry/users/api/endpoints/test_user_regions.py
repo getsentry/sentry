@@ -1,5 +1,6 @@
 from django.test import override_settings
 
+from sentry.models.apitokenorganization import ApiTokenOrganization
 from sentry.seer import agent_token
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.cell import override_cells
@@ -104,6 +105,21 @@ class UserUserRolesTest(APITestCase):
             de_locality.api_serialize(),
             us_locality.api_serialize(),
         ]
+
+    @override_cells(cell_config)
+    def test_limited_token_gets_only_regions_of_its_organizations(self) -> None:
+        organization = self.create_organization(cell="us", owner=self.user)
+        self.create_organization(cell="de", owner=self.user)
+        auth_token = self.create_user_auth_token(
+            user=self.user, scope_list=["org:read"], all_organizations=False
+        )
+        ApiTokenOrganization.objects.create(api_token=auth_token, organization_id=organization.id)
+
+        response = self.get_success_response(
+            "me", extra_headers={"HTTP_AUTHORIZATION": f"Bearer {auth_token.token}"}
+        )
+
+        assert response.data["regions"] == [us_locality.api_serialize()]
 
     @override_cells(cell_config)
     @override_settings(SEER_API_SHARED_SECRET=SECRET)
