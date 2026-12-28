@@ -1,9 +1,8 @@
+import {TitleCell} from 'sentry/components/workflowEngine/gridCell/titleCell';
 import type {Automation} from 'sentry/types/workflowEngine/automations';
 import {makeAutomationDetailsPathname} from 'sentry/utils/url/automationPathnames';
 import {useOrganization} from 'sentry/utils/useOrganization';
 import {getAutomationActionsWarning} from 'sentry/views/automations/hooks/utils';
-
-import {TitleCell} from './titleCell';
 
 interface Props {
   automation: Automation;

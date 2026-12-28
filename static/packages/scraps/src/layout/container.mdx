@@ -97,6 +97,18 @@ The `padding` prop uses the theme's spacing system with shorthand support:
 <Container padding="xs sm md lg">2px top, 6px right, 8px bottom, 12px left</Container>
 ```
 
+### Edge Gutter
+
+Use `edgeGutter` instead of horizontal padding on anything that touches the left or right edge of
+the screen, such as a header or footer. In landscape, it grows to keep content clear of a phone's
+notch while the background still runs underneath. Everywhere else it's the same as padding.
+
+```jsx
+<Container as="header" edgeGutter="lg" background="primary">
+```
+
+Don't use it on elements nested inside a padded page, or the notch gets counted twice.
+
 ### Border Radius
 
 Apply rounded corners using theme radius values:

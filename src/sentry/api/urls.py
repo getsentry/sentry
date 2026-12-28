@@ -834,7 +834,7 @@ from .endpoints.assistant import AssistantEndpoint
 from .endpoints.auth_2fa import AuthTwoFactorChallengeEndpoint, AuthTwoFactorEndpoint
 from .endpoints.auth_config import AuthConfigEndpoint
 from .endpoints.auth_index import AuthIndexEndpoint
-from .endpoints.auth_login import AuthLoginEndpoint
+from .endpoints.auth_login import AuthLoginEndpoint, AuthLoginVerifyEndpoint
 from .endpoints.auth_organization_config import AuthOrganizationConfigEndpoint
 from .endpoints.auth_organization_demo_login import AuthDemoLoginEndpoint
 from .endpoints.auth_recovery import AuthRecoveryConfirmEndpoint, AuthRecoveryEndpoint
@@ -963,7 +963,7 @@ from .endpoints.project_profiling_profile import (
     ProjectProfilingRawChunkEndpoint,
     ProjectProfilingRawProfileEndpoint,
 )
-from .endpoints.project_repo import ProjectRepoEndpoint
+from .endpoints.project_repo import ProjectRepoDetailsEndpoint, ProjectRepoEndpoint
 from .endpoints.project_repo_path_parsing import ProjectRepoPathParsingEndpoint
 from .endpoints.project_reprocessing import ProjectReprocessingEndpoint
 from .endpoints.project_servicehook_details import ProjectServiceHookDetailsEndpoint
@@ -1187,6 +1187,11 @@ AUTH_URLS = [
         r"^login/$",
         AuthLoginEndpoint.as_view(),
         name="sentry-api-0-auth-login",
+    ),
+    re_path(
+        r"^login/verify/$",
+        AuthLoginVerifyEndpoint.as_view(),
+        name="sentry-api-0-auth-login-verify",
     ),
     re_path(
         r"^register/$",
@@ -3583,6 +3588,11 @@ PROJECT_URLS: list[URLPattern | URLResolver] = [
         r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/repo/$",
         ProjectRepoEndpoint.as_view(),
         name="sentry-api-0-project-repo",
+    ),
+    re_path(
+        r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/repo/(?P<repo_id>\d+)/$",
+        ProjectRepoDetailsEndpoint.as_view(),
+        name="sentry-api-0-project-repo-details",
     ),
     re_path(
         r"^(?P<organization_id_or_slug>[^/]+)/(?P<project_id_or_slug>[^/]+)/repo-path-parsing/$",

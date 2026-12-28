@@ -4,7 +4,9 @@ from django.utils import timezone
 
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apiauthorization import ApiAuthorization
+from sentry.models.apidevicecode import ApiDeviceCode, DeviceCodeStatus
 from sentry.models.apigrant import ApiGrant
+from sentry.models.apisetupcode import ApiSetupCode
 from sentry.models.apitoken import ApiToken
 from sentry.testutils.cases import APITestCase
 from sentry.testutils.silo import control_silo_test
@@ -40,6 +42,13 @@ class ApiAuthorizationsListTest(ApiAuthorizationsTest):
         response = self.get_success_response()
         assert len(response.data) == 1
         assert response.data[0]["application"]["clientSecret"] is None
+
+    def test_rejects_token(self) -> None:
+        token = self.create_user_auth_token(self.user, scope_list=["org:read"])
+
+        self.get_error_response(
+            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"}, status_code=403
+        )
 
     def test_org_level_auth(self) -> None:
         org = self.create_organization(owner=self.user, slug="test-org-slug")
@@ -141,6 +150,32 @@ class ApiAuthorizationsDeleteTest(ApiAuthorizationsTest):
 
         # Verify associated tokens are deleted
         assert not ApiToken.objects.filter(id=token.id).exists()
+
+    def test_deletes_codes_that_were_not_exchanged(self) -> None:
+        device_code = ApiDeviceCode.objects.create(
+            application=self.application, user=self.user, status=DeviceCodeStatus.APPROVED
+        )
+        setup_code, _ = ApiSetupCode.mint(self.application, self.user.id, ["org:read"], None)
+        other_device_code = ApiDeviceCode.objects.create(
+            application=self.application, user=self.create_user(), status=DeviceCodeStatus.APPROVED
+        )
+
+        self.get_success_response(authorization=self.authorization.id, status_code=204)
+
+        assert not ApiDeviceCode.objects.filter(id=device_code.id).exists()
+        assert not ApiSetupCode.objects.filter(id=setup_code.id).exists()
+        assert ApiDeviceCode.objects.filter(id=other_device_code.id).exists()
+
+    def test_rejects_token(self) -> None:
+        token = self.create_user_auth_token(self.user, scope_list=["org:admin"])
+
+        self.get_error_response(
+            authorization=self.authorization.id,
+            extra_headers={"HTTP_AUTHORIZATION": f"Bearer {token.token}"},
+            status_code=403,
+        )
+
+        assert ApiAuthorization.objects.filter(id=self.authorization.id).exists()
 
     def test_delete_authorization_with_no_grants(self) -> None:
         """Test that deletion works when there are no associated grants"""

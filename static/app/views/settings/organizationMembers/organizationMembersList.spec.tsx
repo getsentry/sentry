@@ -127,6 +127,50 @@ describe('OrganizationMembersList', () => {
     OrganizationsStore.load([organization]);
   });
 
+  it('explains when the user is not allowed to view members', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/members/',
+      method: 'GET',
+      statusCode: 403,
+      body: {detail: 'You do not have permission to perform this action.'},
+    });
+
+    render(<OrganizationMembersList />, {
+      organization: OrganizationFixture({access: ['org:read']}),
+    });
+
+    expect(
+      await screen.findByText(
+        'You do not have permission to view the members of this organization.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText('No members found.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Retry'})).not.toBeInTheDocument();
+  });
+
+  it('can retry when members fail to load', async () => {
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/members/',
+      method: 'GET',
+      statusCode: 500,
+      body: {},
+    });
+
+    render(<OrganizationMembersList />, {organization});
+
+    const retry = await screen.findByRole('button', {name: 'Retry'});
+    expect(screen.queryByText('No members found.')).not.toBeInTheDocument();
+
+    MockApiClient.addMockResponse({
+      url: '/organizations/org-slug/members/',
+      method: 'GET',
+      body: [member],
+    });
+    await userEvent.click(retry);
+
+    expect(await screen.findByTestId(member.email)).toBeInTheDocument();
+  });
+
   it('can remove a member', async () => {
     const deleteMock = MockApiClient.addMockResponse({
       url: `/organizations/org-slug/members/${members[0]!.id}/`,

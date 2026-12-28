@@ -134,7 +134,12 @@ function renderPage(features: string[] = [], query?: Record<string, string>) {
 }
 
 describe('ConversationDetailPage span default selection', () => {
+  let clientWidth: jest.SpyInstance;
+
   beforeEach(() => {
+    clientWidth = jest
+      .spyOn(Element.prototype, 'clientWidth', 'get')
+      .mockReturnValue(1200);
     // jsdom implements neither scroll API the view relies on.
     Element.prototype.scrollTo = jest.fn();
     Element.prototype.scrollIntoView = jest.fn();
@@ -147,6 +152,10 @@ describe('ConversationDetailPage span default selection', () => {
     Object.assign(navigator, {
       clipboard: {writeText: jest.fn().mockResolvedValue(undefined)},
     });
+  });
+
+  afterEach(() => {
+    clientWidth.mockRestore();
   });
 
   it('tracks switching between the transcript and timeline tabs', async () => {

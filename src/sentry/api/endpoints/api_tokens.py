@@ -9,7 +9,7 @@ from rest_framework.fields import CharField
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from sentry import analytics, features
+from sentry import analytics, features, options, ratelimits
 from sentry.analytics.events.api_token_created import ApiTokenCreated
 from sentry.analytics.events.api_token_deleted import ApiTokenDeleted
 from sentry.api.api_owners import ApiOwner
@@ -36,6 +36,8 @@ logger = logging.getLogger(__name__)
 
 ALLOWED_FIELDS = ["name", "tokenId"]
 
+CREATE_RATE_LIMIT_WINDOW = 24 * 60 * 60
+
 
 def can_use_scope_bundles(user: User) -> bool:
     # Personal tokens aren't tied to an organization, so bundles are allowed once any
@@ -44,6 +46,13 @@ def can_use_scope_bundles(user: User) -> bool:
     return any(
         features.has("organizations:permission-bundles", organization, actor=user)
         for organization in user_service.get_organizations(user_id=user.id)
+    )
+
+
+def is_creation_rate_limited(ip_address: str) -> bool:
+    limit = options.get("api.rate-limit.personal-token-create")
+    return bool(limit) and ratelimits.backend.is_limited(
+        f"api-token-create:ip:{ip_address}", limit=limit, window=CREATE_RATE_LIMIT_WINDOW
     )
 
 
@@ -115,6 +124,22 @@ class ApiTokensEndpoint(Endpoint):
         if serializer.is_valid():
             result = serializer.validated_data
 
+            ip_address = request.META["REMOTE_ADDR"]
+            if is_creation_rate_limited(ip_address):
+                capture_security_activity(
+                    account=user,
+                    type="api-token-rate-limited",
+                    actor=user,
+                    ip_address=ip_address,
+                    send_email=False,
+                )
+                return Response(
+                    {
+                        "detail": "Too many personal tokens were created from your network today. Try again tomorrow, or use an existing token."
+                    },
+                    status=429,
+                )
+
             token: ApiToken | None = None
             try:
                 # This transaction is required to bind the token to a variable
@@ -145,7 +170,7 @@ class ApiTokensEndpoint(Endpoint):
                 account=user,
                 type="api-token-generated",
                 actor=user,
-                ip_address=request.META["REMOTE_ADDR"],
+                ip_address=ip_address,
                 context={},
                 send_email=True,
             )
