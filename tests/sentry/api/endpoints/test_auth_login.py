@@ -1367,6 +1367,20 @@ class AuthLoginEndpointTest(APITestCase):
         response = self.get_success_response(username=self.user.username, password="admin")
         assert response.data["nextUri"] == "/auth/reactivate/"
 
+    def test_login_expired_password(self) -> None:
+        self.user.update(is_password_expired=True)
+
+        # The response must not reveal whether the password was correct.
+        for password in ("admin", "wrong-password"):
+            response = self.get_error_response(
+                username=self.user.username, password=password, status_code=400
+            )
+
+            assert response.data["errors"]["__all__"] == [
+                "Your password has expired. Reset your password to log in."
+            ]
+            assert "_auth_user_id" not in self.client.session
+
     def test_login_suspended_user(self) -> None:
         self.user.update(is_suspended=True)
 
