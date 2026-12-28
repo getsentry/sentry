@@ -271,7 +271,7 @@ class SentryPermission(ScopedPermission):
                 )
 
             if has_user(request.user) and not request.user.is_sentry_app:
-                require_token_replacement(request.auth, organization.id)
+                require_token_replacement(request.auth, organization)
 
             if org_context.member and self.is_not_2fa_compliant(request, organization):
                 logger.info(

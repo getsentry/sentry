@@ -135,13 +135,17 @@ class ProjectIndexEndpoint(Endpoint):
                 queryset = queryset.exclude(organization__in=needs_sso)
             elif request.auth and not request.user.is_sentry_app:
                 rejects_token = [
-                    organization.id
-                    for organization in self._get_organizations_with_sso(require_user(request).id)
+                    organization
+                    for organization in self._get_organizations_with_sso(
+                        require_user(request).id
+                    ).order_by("id")
                     if needs_token_replacement(request.auth, organization.id)
                 ]
-                if org_id_filter and org_id_filter in map(str, rejects_token):
-                    raise TokenReplacementRequired()
-                queryset = queryset.exclude(organization_id__in=rejects_token)
+                queryset = queryset.exclude(organization__in=rejects_token)
+                hidden = [o for o in rejects_token if org_id_filter in (None, "", str(o.id))]
+                # An empty list would hide why the token can't see anything.
+                if hidden and not queryset.exists():
+                    raise TokenReplacementRequired(hidden[0])
 
         query = request.GET.get("query")
         if query:

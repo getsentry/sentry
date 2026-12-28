@@ -24,6 +24,14 @@ from sentry.testutils.silo import all_silo_test, assume_test_silo_mode, control_
 from sentry.users.models.user import User
 
 
+def assert_token_replacement_required(response: Response, organization: Organization) -> None:
+    # sentry-cli only prints `detail` when it is a string.
+    assert isinstance(response.data["detail"], str)
+    assert f"'{organization.slug}' requires single sign-on (SSO)" in response.data["detail"]
+    assert "http://testserver/settings/account/api/auth-tokens/" in response.data["detail"]
+    assert response["WWW-Authenticate"] == 'Bearer error="token_replacement_required"'
+
+
 class TokenSsoTestCase(APITestCase):
     def setUp(self) -> None:
         super().setUp()
@@ -301,7 +309,7 @@ class TokenReplacementTest(TokenSsoTestCase):
                 HTTP_AUTHORIZATION=f"Bearer {token.token}",
             )
         if response.status_code == 403:
-            assert response.data["detail"]["code"] == "token-replacement-required"
+            assert_token_replacement_required(response, organization)
         return response.status_code
 
     def replace_range(self, first: ApiToken, last: ApiToken) -> AbstractContextManager[None]:
@@ -364,6 +372,7 @@ class TokenReplacementTest(TokenSsoTestCase):
 
     def test_lists_only_projects_the_token_can_reach(self) -> None:
         other_organization = self.create_organization(owner=self.member)
+        second_sso_organization = self.create_sso_organization(linked=[self.member])
         projects = {}
         for organization in (self.sso_organization, other_organization):
             with assume_test_silo_mode(SiloMode.CELL):
@@ -388,9 +397,20 @@ class TokenReplacementTest(TokenSsoTestCase):
             assert [p["id"] for p in response.data] == [str(projects[other_organization].id)]
             response = list_projects(organizationId=self.sso_organization.id)
             assert response.status_code == 403
-            assert response.data["detail"]["code"] == "token-replacement-required"
+            assert_token_replacement_required(response, self.sso_organization)
+            response = list_projects(organizationId=second_sso_organization.id)
+            assert response.status_code == 403
+            assert_token_replacement_required(response, second_sso_organization)
 
         assert {p["id"] for p in list_projects().data} == {str(p.id) for p in projects.values()}
+
+        # With nothing left to list, the error says why.
+        with assume_test_silo_mode(SiloMode.CELL):
+            projects[other_organization].delete()
+        with self.replace_range(token, token):
+            response = list_projects()
+            assert response.status_code == 403
+            assert_token_replacement_required(response, self.sso_organization)
 
     def test_lists_only_apps_the_token_can_reach(self) -> None:
         other_organization = self.create_organization(owner=self.member)

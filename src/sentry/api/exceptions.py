@@ -18,7 +18,7 @@ from sentry.users.services.user.model import RpcUser
 if TYPE_CHECKING:
     from rest_framework.exceptions import _Detail
 from sentry.utils.auth import construct_link_with_query
-from sentry.utils.http import is_using_customer_domain
+from sentry.utils.http import absolute_uri, is_using_customer_domain
 
 
 class ResourceDoesNotExist(APIException):
@@ -123,22 +123,31 @@ class SsoRequired(SentryAPIException):
 
 class TokenReplacementRequired(SsoRequired):
     """
-    The organization's SSO rule rejects this token, and logging in can't fix it.
+    The organization requires SSO, and this token was created without it.
+
+    A 403, because the token still works for other organizations. `detail` is a plain string,
+    since that is the only form sentry-cli prints as a message. Clients that need to recognize
+    the error can read the ``WWW-Authenticate`` header.
 
     Subclasses SsoRequired so callers that skip organizations needing SSO skip these too.
     """
 
     status_code = status.HTTP_403_FORBIDDEN
-    code = "token-replacement-required"
+    code = ""
     auth_challenge = False
-    message = (
-        "This organization requires single sign-on, and this token was created without it. "
-        "Create a new token to access this organization."
-    )
+    auth_header = 'Bearer error="token_replacement_required"'
     extra_keys = ()
 
-    def __init__(self) -> None:
-        SentryAPIException.__init__(self)
+    def __init__(self, organization: Organization | RpcOrganization) -> None:
+        tokens_url = absolute_uri("/settings/account/api/auth-tokens/")
+        SentryAPIException.__init__(
+            self,
+            detail=(
+                f"The organization '{organization.slug}' requires single sign-on (SSO), and this "
+                f"token was created without it. Sign in with SSO and create a new token at "
+                f"{tokens_url}"
+            ),
+        )
 
 
 class MemberDisabledOverLimit(SentryAPIException):

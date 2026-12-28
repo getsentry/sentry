@@ -20,6 +20,7 @@ from sentry.auth.services.auth import AuthenticatedToken
 from sentry.models.apiapplication import ApiApplication
 from sentry.models.apitoken import is_api_token_auth
 from sentry.models.authprovider import AuthProvider
+from sentry.models.organization import Organization
 from sentry.organizations.services.organization import organization_service
 from sentry.organizations.services.organization.model import RpcOrganization
 from sentry.users.services.user.service import user_service
@@ -193,6 +194,6 @@ def needs_token_replacement(auth: object, organization_id: int) -> bool:
     return True
 
 
-def require_token_replacement(auth: object, organization_id: int) -> None:
-    if needs_token_replacement(auth, organization_id):
-        raise TokenReplacementRequired()
+def require_token_replacement(auth: object, organization: RpcOrganization | Organization) -> None:
+    if needs_token_replacement(auth, organization.id):
+        raise TokenReplacementRequired(organization)
