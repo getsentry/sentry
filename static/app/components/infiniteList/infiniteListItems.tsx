@@ -78,7 +78,15 @@ export function InfiniteListItems<ListItem, Response = Array<ApiResult<ListItem[
   }, [hasNextPage, fetchNextPage, loadedRows.length, isFetchingNextPage, items]);
 
   return (
-    <FlexOverscroll ref={parentRef} data-scrollable>
+    <Stack
+      width="100%"
+      height="100%"
+      overflow="auto"
+      overscrollBehavior="contain"
+      contain="strict"
+      ref={parentRef}
+      data-scrollable
+    >
       <Stack width="100%" position="absolute" style={{height: totalSize}}>
         <PositionedList style={{transform: `translateY(${items[0]?.start ?? 0}px)`}}>
           {items.length ? null : emptyMessage()}
@@ -102,7 +110,7 @@ export function InfiniteListItems<ListItem, Response = Array<ApiResult<ListItem[
           })}
         </PositionedList>
       </Stack>
-    </FlexOverscroll>
+    </Stack>
   );
 }
 
@@ -121,16 +129,6 @@ function LoadingMoreMessage() {
 function LoadingCompleteMessage() {
   return <p>{t('Nothing more to load')}</p>;
 }
-
-const FlexOverscroll = styled('div')`
-  display: flex;
-  width: 100%;
-  height: 100%;
-  flex-direction: column;
-  overflow: auto;
-  overscroll-behavior: contain;
-  contain: strict;
-`;
 
 const PositionedList = styled('ul')`
   position: absolute;
