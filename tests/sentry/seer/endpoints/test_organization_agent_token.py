@@ -41,6 +41,7 @@ from sentry.flags.models import PROVIDER_MAP, ActionEnum, CreatedByTypeEnum, Fla
 from sentry.hybridcloud.outbox.category import OutboxCategory
 from sentry.incidents.models.alert_rule import AlertRuleDetectionType
 from sentry.incidents.utils.subscription_limits import METRIC_SUBSCRIPTION_FEATURE_FLAGS
+from sentry.integrations.github.install_session import create_install_session
 from sentry.issues.endpoints.group_tags import GroupTagsEndpoint
 from sentry.models.custominboundfilter import CustomInboundFilter
 from sentry.models.dashboard import DashboardRevision
@@ -710,6 +711,8 @@ SERVICE_ACCOUNT_USER_REQUIRED = frozenset(
         "DataForwardingIndex_post",
         "OrganizationDashboardsStarred",
         "OrganizationDetails_put",
+        "OrganizationGithubInstallSessionDetails",
+        "OrganizationGithubInstallSessions_post",
         "OrganizationGroupSearchViews_post",
         "OrganizationInboxCount",
         "OrganizationInboxIndex",
@@ -1547,6 +1550,14 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             resource = self.create_project_repository(
                 project=self.project, repository=self._resource("repository")
             )
+        elif name == "github_install_session":
+            # Only the user who started a session can retrieve it.
+            resource = create_install_session(
+                organization_id=self.org.id,
+                creator_id=self.owner.id,
+                created_by_agent=False,
+                github_org="octo-org",
+            )
         elif name == "secondary_member":
             secondary_user = self.create_user()
             resource = self.create_member(
@@ -1772,6 +1783,8 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
         if placeholder == "segment_id":
             self._resource("replay_recording_segment")
             return "0"
+        if placeholder == "session_id":
+            return self._resource("github_install_session").id
         if placeholder == "snapshot_id" and endpoint.endpoint_name in {
             "OrganizationPreprodSnapshotArchiveEndpoint",
             "OrganizationPreprodSnapshotEndpoint",
@@ -1965,6 +1978,8 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
             "EventAttachmentDetailsEndpoint": "organizations:event-attachments",
             "GroupIntegrationDetailsEndpoint": "organizations:integrations-issue-basic",
             "OrganizationEventsEndpoint": "organizations:discover-basic",
+            "OrganizationGithubInstallSessionDetailsEndpoint": "organizations:github-headless-install",
+            "OrganizationGithubInstallSessionsEndpoint": "organizations:github-headless-install",
             "OrganizationGroupSearchViewsEndpoint": "organizations:issue-views",
             "OrganizationProfilingChunksEndpoint": "organizations:continuous-profiling",
             "OrganizationProfilingFlamegraphEndpoint": "organizations:profiling",
@@ -2210,6 +2225,7 @@ class AgentTokenPublicGetMatrixTest(APITestCase, OurLogTestCase):
                 ],
             },
             ("OrganizationAuthTokensEndpoint", "POST"): {"name": "Permission matrix token"},
+            ("OrganizationGithubInstallSessionsEndpoint", "POST"): {"githubOrg": "octo-org"},
             ("CustomInboundFiltersEndpoint", "POST"): {
                 "name": "Permission matrix new filter",
                 "dataType": "all",
